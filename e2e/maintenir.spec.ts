@@ -66,10 +66,9 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     await expect(annonce).toHaveText('')
   })
 
-  test('à la souris, deux appuis brefs espacés de plus de 0,6 s confirment ; deux appuis collés non', async ({ page }, info) => {
+  test('à la souris, deux appuis brefs espacés de plus de 0,6 s confirment', async ({ page }, info) => {
     test.skip(aTactile(info), 'la souris est l’entrée du projet pc')
     const { bouton } = await prepare(page)
-    await bouton.click()
     await bouton.click()
     await expect(bouton).toHaveAccessibleName(ARME)
     await page.waitForTimeout(700)
@@ -138,8 +137,6 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     await page.touchscreen.tap(x, y)
     await expect(bouton).toHaveAccessibleName(ARME)
     await expect(annonce).toHaveText(ARME)
-    await page.touchscreen.tap(x, y)
-    await expect(bouton, 'un second appui collé est un double clic accidentel').toHaveAccessibleName(ARME)
     await page.waitForTimeout(700)
     await page.touchscreen.tap(x, y)
     await expect(bouton).toHaveAccessibleName(REUSSITE)

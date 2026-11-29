@@ -712,6 +712,86 @@ describe('HoldButton : l’alternative sans maintien (deux appuis brefs)', () =>
     expect(onHold).not.toHaveBeenCalled()
   })
 
+  it('un second appui trop rapide (double clic) laisse la région sur la phrase d’armement, non sur « Continue de maintenir »', async () => {
+    const user = configure()
+    monte()
+    await appuiBref(user)
+    avance(200)
+    await appuiBref(user)
+    expect(bouton()).toHaveAccessibleName(ARME)
+    expect(annonce()).toHaveTextContent(ARME)
+  })
+
+  it('l’armement se compte depuis le relâchement : un maintien de 1,5 s puis un appui aussitôt ne confirme pas', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(1500)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    avance(100)
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('un second appui COMMENCÉ avant 0,6 s ne confirme pas, même relâché après : c’est le début de l’appui qui compte', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(200)
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(800)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('un clic seul qui arrive longtemps après une confirmation au pointeur arme de nouveau, sans contredire le libellé', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(700)
+    await appuiBref(user)
+    expect(bouton()).toHaveAccessibleName(REUSSITE)
+    avance(600)
+    fireEvent.click(bouton())
+    expect(bouton()).toHaveAccessibleName(ARME)
+    expect(bouton()).not.toHaveAttribute('data-abouti')
+    expect(annonce()).toHaveTextContent(ARME)
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('le délai de 0,6 s suit les minuteurs, pas l’horloge du système : un saut d’horloge ne le fausse pas', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    vi.setSystemTime(Date.now() + 3_600_000)
+    avance(50)
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('l’armement qui expire en plein maintien ne vide pas la région', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(4500)
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(500)
+    expect(annonce()).toHaveTextContent('Continue de maintenir')
+    avance(1500)
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('une preuve qui tombe puis revient désarme et vide la région : le prochain armement est annoncé', async () => {
+    const user = configure()
+    const { remonte } = monte()
+    await appuiBref(user)
+    remonte({ preuveFaite: false })
+    remonte({ preuveFaite: true })
+    expect(annonce()).toBeEmptyDOMElement()
+    await appuiBref(user)
+    expect(annonce()).toHaveTextContent(ARME)
+  })
+
   it('n’a aucune violation axe une fois armé', async () => {
     const user = configure()
     const { container } = monte()

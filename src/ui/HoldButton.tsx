@@ -80,6 +80,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   const minuteurArme = useRef<ReturnType<typeof setTimeout> | null>(null)
   const armeLe = useRef<number | null>(null)
   const pointeurRelacheLe = useRef(Number.NEGATIVE_INFINITY)
+  const debutLe = useRef(0)
 
   const arreteMaintien = () => {
     if (minuteur.current === null) return
@@ -113,7 +114,8 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     setPreuveVue(preuveFaite)
     setPhase('repos')
     setArme(false)
-    if (phase === 'tenu') setAnnonce(maintien.relache)
+    // Vide, sinon le prochain armement redirait le même texte, que la région n'annonce pas.
+    setAnnonce(phase === 'tenu' ? maintien.relache : '')
   }
 
   const demarre = (origine: Source) => {
@@ -123,6 +125,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     }
     if (minuteur.current !== null) return
     source.current = origine
+    debutLe.current = performance.now()
     minuteur.current = setTimeout(() => confirmeDuDernierRendu.current(), durationMs)
     setEssai((n) => n + 1)
     setPhase('tenu')
@@ -130,21 +133,23 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   }
 
   /** Un appui bref : le premier arme, le second (0,6 s à 5 s plus tard) confirme. */
-  const appuiBref = () => {
+  const appuiBref = (debut: number) => {
     if (armeLe.current === null) {
-      armeLe.current = Date.now()
+      armeLe.current = performance.now()
       minuteurArme.current = setTimeout(() => {
         minuteurArme.current = null
         armeLe.current = null
         setArme(false)
-        // Vide, pour que le prochain armement redise la phrase (une région n'annonce qu'un texte qui change).
-        setAnnonce('')
+        // Vide, pour que le prochain armement redise la phrase (une région n'annonce qu'un texte qui change) ; sauf si un maintien parle déjà.
+        if (minuteur.current === null) setAnnonce('')
       }, ARMEMENT_MS)
       setArme(true)
       setAnnonce(maintien.arme)
       return
     }
-    if (Date.now() - armeLe.current >= DELAI_CONFIRMATION_MS) confirme()
+    // Le délai se compte depuis le DÉBUT du second appui : relâché plus tard, un appui commencé trop tôt reste un double clic.
+    if (debut - armeLe.current >= DELAI_CONFIRMATION_MS) confirme()
+    else setAnnonce(maintien.arme)
   }
 
   /** Le pointeur ou la touche se relève avant la fin : c'est un appui bref. */
@@ -152,7 +157,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     if (minuteur.current === null || source.current !== origine) return
     arreteMaintien()
     setPhase('repos')
-    appuiBref()
+    appuiBref(debutLe.current)
   }
 
   /** Le geste est abandonné (le pointeur sort ou est interrompu, Échap, le focus part) : rien n'est fait, et sans origine le bouton armé se désarme. */
@@ -204,7 +209,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   }
   const auPointeurRelache = (evenement: PointerEvent<HTMLButtonElement>) => {
     if (!evenement.isPrimary || evenement.button > 0) return
-    pointeurRelacheLe.current = Date.now()
+    pointeurRelacheLe.current = performance.now()
     relache('pointeur')
   }
   const auPointeurAbandonne = (evenement: PointerEvent<HTMLButtonElement>) => {
@@ -212,8 +217,11 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   }
   // Un clic que ni le pointeur ni une touche n'ont produit : l'activation d'un lecteur d'écran ou d'une commande vocale.
   const auClic = () => {
-    if (Date.now() - pointeurRelacheLe.current < SUITE_DU_POINTEUR_MS) return
-    appuiBref()
+    const maintenant = performance.now()
+    if (maintenant - pointeurRelacheLe.current < SUITE_DU_POINTEUR_MS) return
+    // Après une réussite le bouton montre « Supprimé » : un nouveau geste repart du repos, sans quoi le libellé contredirait l'annonce.
+    setPhase('repos')
+    appuiBref(maintenant)
   }
 
   const phaseAffichee = forceEtat === 'tenu' || forceEtat === 'abouti' ? forceEtat : phase

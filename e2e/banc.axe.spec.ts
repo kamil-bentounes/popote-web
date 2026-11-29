@@ -24,7 +24,7 @@ const incompletsAdmis = (projet: string) => (projet === 'pc' ? 1 : 2)
 const INCOMPLETS_PAR_SECTION: Record<string, number> = { 'La marmite': 1, 'Écran de réveil': 3 }
 // 187 mesurés au PC (186 au téléphone) avec F14b et F17 : le décor en ajoute 10, le tampon qui arrive 4, le tampon du bloc 1, la marmite 10 (162 et 161 avec F14a). Même marge qu'avant (9), pour WebKit, non joué en local.
 // F13 : le bloc de la référence passe de 15 à 36 contrastes (le suivi, les lignes d'effet), « Icônes » en ajoute 2 et « Jauge qui se remplit » 4 : 227 mesurés au PC, 226 au téléphone ; même marge (9).
-// F10b : le bouton à maintenir ajoute ses états à la section « Bouton » (236 mesurés au PC, 235 au téléphone, 27 pour la section) ; même marge (9). Le bouton sans preuve est `aria-disabled` : axe ne mesure pas son contraste.
+// F10b : le bouton à maintenir ajoute ses états à la section « Bouton » (236 mesurés au PC, 235 au téléphone, 27 pour la section) ; même marge (10). Le bouton sans preuve est `aria-disabled` : axe ne mesure pas son contraste.
 const REUSSITES_MIN = 226
 // Le plancher global ne voit pas la perte d'une section entière de F12 (la bulle seule : 7 sur 154 ; l'entrée d'écran, mesurée une fois ses éléments posés : 7 ; le décor : 10 sur 187). Un plancher par section, mesuré, le voit.
 // F13 : le bloc de la référence porte maintenant le suivi (étapes, lues par axe) et les lignes d'effet ; « Icônes » et « Jauge qui se remplit » n'ont que des légendes (les barres et les signes ne sont pas du texte pour axe : le plancher prouve qu'il les lit encore).
@@ -41,6 +41,8 @@ async function mesure(page: Page, include: string) {
 // passes : avec et sans mouvement réduit, qui change ce que le système dessine (`composants.css`, fin du fichier).
 for (const mouvement of ['no-preference', 'reduce'] as const) {
   test(`axe ne trouve aucune violation WCAG A et AA dans chaque section, et mesure le contraste (mouvement : ${mouvement})`, async ({ page }, info) => {
+    // Une analyse par section, l'une après l'autre : ≈ 30 s seul, plus sous la charge des autres specs ; chaque lot de composants l'allonge.
+    test.setTimeout(120_000)
     await page.emulateMedia({ reducedMotion: mouvement })
     await ouvreLeBanc(page)
     const titres = await titresDesSections(page)
