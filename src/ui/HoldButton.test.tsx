@@ -62,7 +62,7 @@ describe('HoldButton : rendu', () => {
     expect(bouton()).toHaveAccessibleDescription('Cela retire Léa du foyer')
   })
 
-  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])('refuse une durée de %s : un maintien qui n’en est pas un', (duree) => {
+  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31])('refuse une durée de %s : un maintien qui n’en est pas un', (duree) => {
     const erreur = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(() => monte({ durationMs: duree })).toThrow(RangeError)
     erreur.mockRestore()
@@ -177,10 +177,23 @@ describe('HoldButton : au pointeur', () => {
     const user = configure()
     const { onHold } = monte()
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
-    fireEvent.pointerCancel(bouton())
+    fireEvent.pointerCancel(bouton(), { isPrimary: true })
     avance(5000)
     expect(onHold).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('un second doigt, ou un autre bouton de la souris, qui se lève ou s’en va n’annule pas le maintien du premier', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(500)
+    fireEvent.pointerUp(bouton(), { isPrimary: false, button: 0 })
+    fireEvent.pointerLeave(bouton(), { isPrimary: false })
+    fireEvent.pointerCancel(bouton(), { isPrimary: false })
+    fireEvent.pointerUp(bouton(), { isPrimary: true, button: 2 })
+    avance(1500)
+    expect(onHold).toHaveBeenCalledTimes(1)
   })
 
   it('le bouton droit ne maintient pas', async () => {
@@ -322,15 +335,53 @@ describe('HoldButton : au clavier', () => {
     expect(onHold).not.toHaveBeenCalled()
   })
 
-  it('le clavier tenu n’est pas annulé par le pointeur qui passe, ni l’inverse', async () => {
+  it('un `pointerleave` ne coupe pas un maintien au clavier, ni un `keyup` un maintien au pointeur', async () => {
     const user = configure()
     const { onHold } = monte()
     await user.tab()
     await user.keyboard('{ >}')
     avance(500)
-    await user.pointer({ target: document.body })
+    fireEvent.pointerLeave(bouton())
+    fireEvent.pointerUp(bouton())
     avance(1500)
     expect(onHold).toHaveBeenCalledTimes(1)
+    await user.keyboard('{/ }')
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(500)
+    fireEvent.keyUp(bouton(), { key: ' ' })
+    avance(1500)
+    expect(onHold).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([['Ctrl', { ctrlKey: true }], ['Alt', { altKey: true }], ['Meta', { metaKey: true }], ['Maj', { shiftKey: true }]])(
+    '%s + Espace ne maintient pas et laisse passer le raccourci',
+    async (_nom, modificateur) => {
+      const user = configure()
+      const { onHold } = monte()
+      await user.tab()
+      expect(fireEvent.keyDown(bouton(), { key: ' ', ...modificateur })).toBe(true)
+      avance(5000)
+      expect(onHold).not.toHaveBeenCalled()
+      expect(bouton()).not.toHaveAttribute('data-tenu')
+    },
+  )
+
+  it.each([['{Enter>}', '{/Enter}'], ['{ >}', '{/ }']])('%s : aucun clic n’atteint un parent (Entrée en fait un au `keydown`, Espace au `keyup`)', async (appui, relache) => {
+    const user = configure()
+    const clic = vi.fn<() => void>()
+    render(
+      // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- ce parent n'est qu'un espion de clics qui remontent
+      <div onClick={clic}>
+        <MotionProvider>
+          <HoldButton onHold={vi.fn<() => void>()} label={LIBELLE} doneLabel={REUSSITE} preuveFaite />
+        </MotionProvider>
+      </div>,
+    )
+    await user.tab()
+    await user.keyboard(appui)
+    avance(500)
+    await user.keyboard(relache)
+    expect(clic).not.toHaveBeenCalled()
   })
 })
 
@@ -423,6 +474,15 @@ describe('HoldButton : la preuve d’identité', () => {
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
     avance(2000)
     expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('une preuve qui tombe en cours de maintien le dit : « Relâché », plus de maintien affiché', async () => {
+    const user = configure()
+    const { remonte } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    remonte({ preuveFaite: false })
+    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
+    expect(bouton()).not.toHaveAttribute('data-tenu')
   })
 
   it('une preuve qui tombe en cours de maintien : rien n’est appelé', async () => {

@@ -9,7 +9,10 @@ import { useMouvementReduit } from './useMouvementReduit'
 export const DUREE_MAINTIEN_MS = 2000
 
 export interface HoldButtonProps {
-  /** Appelé une seule fois par maintien abouti. */
+  /**
+   * Appelé une seule fois par maintien abouti. Le bouton reste armé ensuite : un second maintien rappelle `onHold`. Un écran dont l'action est
+   * asynchrone passe donc `preuveFaite` à faux ou démonte le bouton, sinon deux maintiens feraient deux fois l'action.
+   */
   onHold: () => void
   /** Ce que dit le bouton au repos (« Maintiens pour supprimer »). */
   label: string
@@ -17,6 +20,7 @@ export interface HoldButtonProps {
   doneLabel: string
   /** Lu comme description du bouton ; par défaut, « Maintiens appuyé 2 secondes pour confirmer ». */
   hint?: string
+  /** Lue au départ de chaque maintien ; en millisecondes, de 1 à 2 147 483 647 (la borne d'un minuteur). */
   durationMs?: number
   /**
    * La preuve d'identité est faite. Sans elle le bouton est en pause : ni le maintien ni rien d'autre ne compte. C'est l'écran qui la pose
@@ -28,7 +32,10 @@ export interface HoldButtonProps {
 
 type Source = 'pointeur' | 'clavier'
 
+const MINUTEUR_MAX_MS = 2 ** 31 - 1
+
 const estTouchePourMaintenir = (touche: string): boolean => touche === ' ' || touche === 'Enter'
+const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey || evenement.altKey || evenement.metaKey || evenement.shiftKey
 
 /**
  * Le bouton à maintenir (`.bouton.maintenir`) : le geste de suppression. Le voile avance pendant `durationMs`, puis `onHold` part, une
@@ -37,9 +44,10 @@ const estTouchePourMaintenir = (touche: string): boolean => touche === ' ' || to
  * voile n'est qu'un affichage, jamais l'horloge. Un clic, lui, ne fait rien : ni Espace ni Entrée n'en produisent ici (`preventDefault`).
  *
  * La région d'annonce (`<output>`, de rôle `status`) est dans le premier rendu et ne change que de texte : une région montée avec son texte n'est pas annoncée de façon fiable.
+ * Hors d'un `<form>` : `form.reset()` en vide le contenu.
  */
 export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_MAINTIEN_MS, preuveFaite, className }: HoldButtonProps) {
-  if (!Number.isFinite(durationMs) || durationMs <= 0) throw new RangeError(`HoldButton : durée invalide (${durationMs})`)
+  if (!(durationMs > 0 && durationMs <= MINUTEUR_MAX_MS)) throw new RangeError(`HoldButton : durée invalide (${durationMs})`)
   const reduit = useMouvementReduit()
   const idIndication = useId()
   const [phase, setPhase] = useState<PhaseMaintien>('repos')
@@ -66,6 +74,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   if (preuveVue !== preuveFaite) {
     setPreuveVue(preuveFaite)
     setPhase('repos')
+    if (phase === 'tenu') setAnnonce(maintien.relache)
   }
 
   const arrete = () => {
@@ -103,7 +112,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
 
   const auxTouches = (evenement: KeyboardEvent<HTMLButtonElement>) => {
     if (evenement.key === 'Escape') return relache()
-    if (!estTouchePourMaintenir(evenement.key)) return
+    if (!estTouchePourMaintenir(evenement.key) || aUnModificateur(evenement)) return
     // Sans cela, Entrée ou Espace feraient aussi un clic (et enverraient un formulaire).
     evenement.preventDefault()
     if (!evenement.repeat) demarre('clavier')
@@ -113,8 +122,12 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     evenement.preventDefault()
     relache('clavier')
   }
+  // Le doigt ou le bouton principal seulement : un second doigt, ou un clic droit relâché, ne touche pas au maintien du premier.
   const auPointeurEnfonce = (evenement: PointerEvent<HTMLButtonElement>) => {
     if (evenement.button === 0 && evenement.isPrimary) demarre('pointeur')
+  }
+  const auPointeurRelache = (evenement: PointerEvent<HTMLButtonElement>) => {
+    if (evenement.isPrimary && evenement.button <= 0) relache('pointeur')
   }
 
   const intitule = !preuveFaite ? maintien.preuveRequise : phase === 'abouti' ? doneLabel : label
@@ -128,9 +141,9 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
         data-tenu={phase === 'tenu' ? '' : undefined}
         data-abouti={phase === 'abouti' ? '' : undefined}
         onPointerDown={auPointeurEnfonce}
-        onPointerUp={() => relache('pointeur')}
-        onPointerLeave={() => relache('pointeur')}
-        onPointerCancel={() => relache('pointeur')}
+        onPointerUp={auPointeurRelache}
+        onPointerLeave={auPointeurRelache}
+        onPointerCancel={auPointeurRelache}
         onKeyDown={auxTouches}
         onKeyUp={auRelachementDeTouche}
         onBlur={() => relache()}
