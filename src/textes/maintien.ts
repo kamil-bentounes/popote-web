@@ -11,6 +11,8 @@ export const maintien = {
   },
   enCours: 'Continue de maintenir',
   relache: "Relâché : rien n'a été fait",
+  /** Dit par le libellé du bouton armé ET par la région d'annonce : la même phrase, pour tout le monde. */
+  arme: 'Appuie encore pour confirmer',
   fait: "C'est fait",
   preuveRequise: "Confirme ton identité d'abord",
 } as const

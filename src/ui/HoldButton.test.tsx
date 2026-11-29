@@ -1,3 +1,4 @@
+import { readFileSync, globSync } from 'node:fs'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
@@ -9,6 +10,7 @@ import * as mouvement from './mouvement'
 
 const LIBELLE = 'Maintiens pour supprimer'
 const REUSSITE = 'Supprimé'
+const ARME = 'Appuie encore pour confirmer'
 const INDICATION = 'Maintiens appuyé 2 secondes pour confirmer'
 
 // Testing Library ne reconnaît les faux minuteurs que par un objet `jest` : sans lui, l'attente de ses fonctions asynchrones (`user.pointer`) ne finit jamais.
@@ -148,17 +150,18 @@ describe('HoldButton : au pointeur', () => {
     expect(bouton().querySelector('.voile')).not.toBe(ancien)
   })
 
-  it('relâché à 1 500 ms : rien n’est appelé, même longtemps après', async () => {
+  it('relâché à 1 500 ms : rien n’est appelé, même longtemps après ; le bouton est armé, puis se désarme', async () => {
     const user = configure()
     const { onHold } = monte()
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
     avance(1500)
     await user.pointer({ keys: '[/MouseLeft]' })
+    expect(onHold).not.toHaveBeenCalled()
+    expect(bouton()).toHaveAccessibleName(ARME)
+    expect(bouton()).not.toHaveAttribute('data-tenu')
     avance(10_000)
     expect(onHold).not.toHaveBeenCalled()
-    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
     expect(bouton()).toHaveAccessibleName(LIBELLE)
-    expect(bouton()).not.toHaveAttribute('data-tenu')
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -210,7 +213,7 @@ describe('HoldButton : au pointeur', () => {
     expect(fireEvent.contextMenu(bouton())).toBe(false)
   })
 
-  it('un clic sans maintien n’appelle rien', async () => {
+  it('un clic sans maintien ne confirme pas d’emblée', async () => {
     const user = configure()
     const { onHold } = monte()
     await user.click(bouton())
@@ -261,7 +264,7 @@ describe('HoldButton : au clavier', () => {
     expect(annonce()).toHaveTextContent("C'est fait")
   })
 
-  it('une touche relâchée à 1 500 ms annule', async () => {
+  it('une touche relâchée à 1 500 ms n’appelle rien : elle arme le bouton', async () => {
     const user = configure()
     const { onHold } = monte()
     await user.tab()
@@ -270,7 +273,6 @@ describe('HoldButton : au clavier', () => {
     await user.keyboard('{/ }')
     avance(10_000)
     expect(onHold).not.toHaveBeenCalled()
-    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
   })
 
   it('les `keydown` répétés par le système ne relancent rien : tenir 4,5 s ne confirme qu’une fois', async () => {
@@ -506,5 +508,242 @@ describe('HoldButton : le mouvement', () => {
     expect(onHold).not.toHaveBeenCalled()
     avance(1)
     expect(onHold).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HoldButton : l’alternative sans maintien (deux appuis brefs)', () => {
+  const appuiBref = (user: ReturnType<typeof configure>) => user.pointer({ keys: '[MouseLeft]', target: bouton() })
+
+  it('un appui bref arme : le libellé et la région disent la même phrase, rien n’est appelé', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+    expect(bouton()).toHaveAccessibleName(ARME)
+    expect(annonce()).toHaveTextContent(ARME)
+    expect(bouton()).toHaveAttribute('data-arme')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('un second appui bref à 700 ms confirme, une seule fois, et le bouton revient au repos', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(700)
+    await appuiBref(user)
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(bouton()).toHaveAccessibleName(REUSSITE)
+    expect(bouton()).toHaveAttribute('data-abouti')
+    expect(bouton()).not.toHaveAttribute('data-arme')
+    expect(annonce()).toHaveTextContent("C'est fait")
+    avance(10_000)
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('un second appui à 300 ms est un double clic accidentel : rien n’est appelé et le bouton reste armé', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(300)
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+    expect(bouton()).toHaveAccessibleName(ARME)
+    avance(400)
+    await appuiBref(user)
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [599, 0],
+    [600, 1],
+    [4999, 1],
+    [5000, 0],
+  ])('le second appui à %i ms appelle %i fois (de 0,6 s inclus à 5 s exclu)', async (delai, appels) => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(delai)
+    await appuiBref(user)
+    expect(onHold).toHaveBeenCalledTimes(appels)
+  })
+
+  it('sans second appui en 5 s, le bouton se désarme : le libellé d’origine revient et la région se vide', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(4999)
+    expect(bouton()).toHaveAccessibleName(ARME)
+    avance(1)
+    expect(bouton()).toHaveAccessibleName(LIBELLE)
+    expect(bouton()).not.toHaveAttribute('data-arme')
+    expect(annonce()).toBeEmptyDOMElement()
+    avance(1000)
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+    expect(annonce()).toHaveTextContent(ARME)
+  })
+
+  it('un clic seul (lecteur d’écran, commande vocale) arme, puis un second clic à 700 ms confirme', () => {
+    const { onHold } = monte()
+    fireEvent.click(bouton())
+    expect(bouton()).toHaveAccessibleName(ARME)
+    avance(300)
+    fireEvent.click(bouton())
+    expect(onHold).not.toHaveBeenCalled()
+    avance(400)
+    fireEvent.click(bouton())
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('le clic qui suit un appui du pointeur n’est pas compté deux fois', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.click(bouton())
+    avance(700)
+    await user.click(bouton())
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('un appui annulé (le pointeur sort) ne fait pas ignorer le clic seul qui suit', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    await user.pointer({ target: document.body })
+    fireEvent.click(bouton())
+    expect(bouton()).toHaveAccessibleName(ARME)
+    avance(700)
+    fireEvent.click(bouton())
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Espace', '{ }'],
+    ['Entrée', '{Enter}'],
+  ])('%s, appui bref : arme, puis un second appui à 700 ms confirme', async (_nom, touche) => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.tab()
+    await user.keyboard(touche)
+    expect(bouton()).toHaveAccessibleName(ARME)
+    expect(annonce()).toHaveTextContent(ARME)
+    avance(700)
+    await user.keyboard(touche)
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it('le maintien de 2 s confirme toujours d’un coup, armé ou non, et laisse le bouton désarmé', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(100)
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(2000)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(bouton()).not.toHaveAttribute('data-arme')
+    avance(1000)
+    await appuiBref(user)
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(bouton()).toHaveAccessibleName(ARME)
+  })
+
+  it('armé, un maintien relâché à 1 500 ms après 0,6 s confirme (c’est le second appui, un peu long)', async () => {
+    const user = configure()
+    const { onHold } = monte()
+    await appuiBref(user)
+    avance(700)
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(1500)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    expect(onHold).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Échap', () => fireEvent.keyDown(bouton(), { key: 'Escape' })],
+    ['perdre le focus', () => act(() => bouton().blur())],
+  ])('%s désarme le bouton armé', async (_nom, geste) => {
+    const user = configure()
+    const { onHold } = monte()
+    await user.tab()
+    await user.keyboard('{ }')
+    expect(bouton()).toHaveAccessibleName(ARME)
+    geste()
+    expect(bouton()).toHaveAccessibleName(LIBELLE)
+    avance(1000)
+    await user.keyboard('{ }')
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('sans preuve d’identité, ni un appui bref ni un clic n’arment ni ne confirment', async () => {
+    const user = configure()
+    const { onHold } = monte({ preuveFaite: false })
+    await appuiBref(user)
+    avance(700)
+    await appuiBref(user)
+    fireEvent.click(bouton())
+    avance(700)
+    fireEvent.click(bouton())
+    expect(onHold).not.toHaveBeenCalled()
+    expect(bouton()).not.toHaveAttribute('data-arme')
+    expect(annonce()).toHaveTextContent("Confirme ton identité d'abord")
+  })
+
+  it('une preuve qui tombe pendant que le bouton est armé le désarme', async () => {
+    const user = configure()
+    const { onHold, remonte } = monte()
+    await appuiBref(user)
+    remonte({ preuveFaite: false })
+    remonte({ preuveFaite: true })
+    expect(bouton()).toHaveAccessibleName(LIBELLE)
+    avance(700)
+    await appuiBref(user)
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('le démontage pendant que le bouton est armé ne laisse aucun minuteur et n’appelle rien', async () => {
+    const user = configure()
+    const { onHold, unmount } = monte()
+    await appuiBref(user)
+    expect(vi.getTimerCount()).toBe(1)
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    avance(10_000)
+    expect(onHold).not.toHaveBeenCalled()
+  })
+
+  it('n’a aucune violation axe une fois armé', async () => {
+    const user = configure()
+    const { container } = monte()
+    await appuiBref(user)
+    vi.useRealTimers()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('HoldButton : l’état figé du banc', () => {
+  it.each([
+    ['tenu', 'data-tenu', LIBELLE],
+    ['arme', 'data-arme', ARME],
+    ['abouti', 'data-abouti', REUSSITE],
+  ] as const)('`forceEtat="%s"` montre cet état sans interaction ni minuteur', (etat, attribut, nom) => {
+    const { onHold } = monte({ forceEtat: etat })
+    expect(bouton()).toHaveAttribute(attribut)
+    expect(bouton()).toHaveAccessibleName(nom)
+    expect(vi.getTimerCount()).toBe(0)
+    avance(10_000)
+    expect(onHold).not.toHaveBeenCalled()
+    expect(bouton()).toHaveAttribute(attribut)
+  })
+
+  it('l’état figé « tenu » est à mi-course : le voile est à 50 %', () => {
+    monte({ forceEtat: 'tenu' })
+    expect(bouton().querySelector('.voile')).toHaveStyle({ width: '50%' })
+  })
+
+  it('aucun fichier hors du banc et des tests ne fige un état', () => {
+    const fichiers = globSync('src/**/*.{ts,tsx}').filter((f) => !f.startsWith('src/banc/') && !/\.test\.tsx?$/.test(f) && !f.endsWith('HoldButton.tsx'))
+    const fautifs = fichiers.filter((f) => readFileSync(f, 'utf8').includes('forceEtat'))
+    expect(fautifs).toEqual([])
   })
 })

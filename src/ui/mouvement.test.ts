@@ -162,6 +162,8 @@ describe('variantesMaintien', () => {
 
   it('le mouvement réduit garde le remplissage : c’est la jauge du geste, pas un décor ; seul le retour est instantané', () => {
     expect(variantesMaintien('tenu', 2000, true).transition.duration).toBe(2)
+    // Sans cela Motion pose `width` d'un coup sous `reducedMotion="always"` (c'est une valeur de position) : constaté dans Chromium.
+    expect(variantesMaintien('tenu', 2000, true).transition.reduceMotion).toBe(false)
     expect(variantesMaintien('repos', 2000, true).transition.duration).toBe(0.001)
   })
 })
