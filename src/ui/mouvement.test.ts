@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesRemplissage, variantesTampon } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesTampon } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -136,5 +136,32 @@ describe('variantesRemplissage', () => {
 
   it('en mouvement réduit : l’étape est pleine en 1 ms', () => {
     expect(variantesRemplissage(true).transition.duration).toBe(0.001)
+  })
+})
+
+describe('variantesMaintien', () => {
+  it('au repos le voile est vide ; tenu, il se remplit en `dureeMs` exactement, en ligne droite : il montre le temps qui reste', () => {
+    expect(variantesMaintien('repos', 2000, false).animate).toEqual({ width: '0%' })
+    const { initial, animate, transition } = variantesMaintien('tenu', 2000, false)
+    expect(initial).toEqual({ width: '0%' })
+    expect(animate).toEqual({ width: '100%' })
+    expect(transition.duration).toBe(2)
+    expect(transition.ease).toBe('linear')
+  })
+
+  it('la durée suit `dureeMs` (en secondes pour Motion)', () => {
+    expect(variantesMaintien('tenu', 500, false).transition.duration).toBe(0.5)
+  })
+
+  it('relâché, le voile se vide vite ; abouti, il reste plein', () => {
+    expect(variantesMaintien('repos', 2000, false).transition.duration).toBe(0.12)
+    const abouti = variantesMaintien('abouti', 2000, false)
+    expect(abouti.animate).toEqual({ width: '100%' })
+    expect(abouti.transition.duration).toBe(0.001)
+  })
+
+  it('le mouvement réduit garde le remplissage : c’est la jauge du geste, pas un décor ; seul le retour est instantané', () => {
+    expect(variantesMaintien('tenu', 2000, true).transition.duration).toBe(2)
+    expect(variantesMaintien('repos', 2000, true).transition.duration).toBe(0.001)
   })
 })

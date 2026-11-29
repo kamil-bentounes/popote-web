@@ -143,6 +143,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     // Le remplissage d'une étape de suivi passe par Motion aussi (`Steps`, `variantesRemplissage`) : un vrai élément, plus un `::after` animé.
     '.suivi div[data-fait] i::after { content: ""; display: block; height: 100%; background: var(--color-menthe); animation: remplit 0.6s var(--ease-sortie) both }',
     '@keyframes remplit { from { width: 0 } to { width: 100% } }',
+    // Le voile du bouton à maintenir passe par Motion aussi (`HoldButton`, `variantesMaintien`) : il se remplit en `durationMs` exactement, et c'est lui qui dit quand il finit.
+    '.maintenir[data-tenu] > .voile { width: 100%; transition: width 2s linear }',
   ]
   const AJOUTS = [
     // La jauge (F13) : ses rayures ne défilent que le temps du remplissage (`data-anime`, posé par `Gauge`), et le remplissage est Motion.

@@ -29,6 +29,9 @@ export const RANG_MAX = 9
 /** Un mouvement réduit apparaît, il ne se déplace pas : l'opacité seule, en 1 ms (le système coupe ses animations à 1 ms aussi). */
 const DUREE_REDUITE = 0.001
 
+/** Le voile qu'on relâche se vide en 120 ms : assez pour se voir, trop court pour se confondre avec le remplissage. */
+const DUREE_RETOUR_MAINTIEN = 0.12
+
 const enSecondes = (millisecondes: number): number => millisecondes / 1000
 
 type Courbe = readonly [number, number, number, number]
@@ -111,4 +114,25 @@ export function variantesRemplissage(reduit: boolean): MouvementRemplissage {
   const animate = { width: '100%' }
   if (reduit) return { initial, animate, transition: { duration: DUREE_REDUITE } }
   return { initial, animate, transition: { duration: enSecondes(DUREES.remplissage), ease: COURBES.sortie } }
+}
+
+export type PhaseMaintien = 'repos' | 'tenu' | 'abouti'
+
+export interface MouvementMaintien {
+  initial: { width: string }
+  animate: { width: string }
+  transition: { duration: number; ease?: 'linear' }
+}
+
+/**
+ * Le voile du bouton à maintenir : il se remplit de 0 à 100 % en `dureeMs` exactement et en ligne droite (la transition de `width` du système,
+ * que ceci remplace), de sorte qu'il montre le temps qui reste. Relâché, il se vide vite ; abouti, il reste plein. Contrairement aux autres
+ * mouvements, le remplissage n'est PAS réduit : c'est la jauge du geste (sans elle, rien ne dit combien tenir encore), il ne déplace rien et le
+ * système ne le coupe pas non plus ; seul le retour à vide devient instantané.
+ */
+export function variantesMaintien(phase: PhaseMaintien, dureeMs: number, reduit: boolean): MouvementMaintien {
+  const initial = { width: '0%' }
+  if (phase === 'tenu') return { initial, animate: { width: '100%' }, transition: { duration: enSecondes(dureeMs), ease: 'linear' } }
+  if (phase === 'abouti') return { initial, animate: { width: '100%' }, transition: { duration: DUREE_REDUITE } }
+  return { initial, animate: { width: '0%' }, transition: { duration: reduit ? DUREE_REDUITE : DUREE_RETOUR_MAINTIEN } }
 }
