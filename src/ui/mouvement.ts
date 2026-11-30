@@ -138,6 +138,23 @@ export function variantesTremblement(faux: boolean, reduit: boolean): MouvementT
   }
 }
 
+export interface MouvementFeuille {
+  animate: { y: string }
+  transition: { duration: number; ease?: Courbe }
+}
+
+/** La feuille monte de 105 % à 0 (les `@keyframes monte` du système, que ceci remplace) et redescend de même : la sortie se joue avant que le `<dialog>` se ferme. Réduite, elle se pose et se retire sans glisser. */
+export function variantesFeuille(visible: boolean, reduit: boolean): MouvementFeuille {
+  const animate = { y: visible ? '0%' : '105%' }
+  if (reduit) return { animate, transition: { duration: DUREE_REDUITE } }
+  return { animate, transition: { duration: enSecondes(DUREES.ecran), ease: COURBES.sortie } }
+}
+
+/** Combien de temps la feuille reste ouverte pendant qu'elle redescend, en ms : celui de son glissement, aucun s'il n'y en a pas. */
+export function dureeSortieFeuille(reduit: boolean): number {
+  return reduit ? 0 : DUREES.ecran
+}
+
 export type PhaseMaintien = 'repos' | 'tenu' | 'abouti'
 
 export interface MouvementMaintien {

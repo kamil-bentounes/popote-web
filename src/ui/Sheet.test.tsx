@@ -1,0 +1,200 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { verifieAxe } from '../test/axe'
+import { MotionProvider } from './MotionProvider'
+import { Sheet, type SheetProps } from './Sheet'
+import * as mouvement from './mouvement'
+
+const TITRE = 'Ajouter un repas'
+
+const feuille = (props: Partial<SheetProps> = {}, reduit = false) => (
+  <MotionProvider reduit={reduit}>
+    <Sheet open onClose={() => undefined} title={TITRE} {...props}>
+      <button type="button">Dedans</button>
+    </Sheet>
+  </MotionProvider>
+)
+const dialogue = () => document.querySelector('dialog')!
+/** Ce qu'Échap fait au navigateur : un `cancel` qu'on peut annuler. */
+const echap = () => {
+  const evenement = new Event('cancel', { cancelable: true })
+  act(() => void dialogue().dispatchEvent(evenement))
+  return evenement
+}
+const avance = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
+
+describe('Sheet', () => {
+  it('ouverte, c’est un dialogue nommé par son titre', () => {
+    render(feuille())
+    expect(screen.getByRole('dialog', { name: TITRE })).toBe(dialogue())
+    expect(screen.getByRole('heading', { name: TITRE, level: 2 })).toBeInTheDocument()
+    expect(dialogue()).toHaveAttribute('aria-labelledby', screen.getByRole('heading').id)
+  })
+
+  it('s’ouvre par `showModal()` (piège de focus, Échap, retour du focus : c’est le navigateur), non par `show()`', () => {
+    const modale = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
+    const simple = vi.spyOn(HTMLDialogElement.prototype, 'show')
+    render(feuille())
+    expect(modale).toHaveBeenCalledTimes(1)
+    expect(simple).not.toHaveBeenCalled()
+    expect(dialogue().open).toBe(true)
+    modale.mockRestore()
+    simple.mockRestore()
+  })
+
+  it('fermée, rien n’est dans l’arbre d’accessibilité ni dans le DOM de son contenu', () => {
+    render(feuille({ open: false }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Dedans' })).toBeNull()
+    expect(screen.queryByText(TITRE)).toBeNull()
+    expect(dialogue().open).toBe(false)
+  })
+
+  it('un contenu qui a changé pendant qu’elle était fermée repart à neuf à la réouverture', () => {
+    const { rerender } = render(feuille({ open: true }))
+    rerender(feuille({ open: false }))
+    avance(500)
+    expect(screen.queryByRole('button', { name: 'Dedans' })).toBeNull()
+    rerender(feuille({ open: true }))
+    expect(screen.getByRole('button', { name: 'Dedans' })).toBeInTheDocument()
+  })
+
+  it('laisse passer `className` à la feuille', () => {
+    render(feuille({ className: 'mon-ajout' }))
+    expect(dialogue()).toHaveClass('feuille', 'mon-ajout')
+  })
+
+  it('refuse un titre vide : sans lui la feuille n’aurait pas de nom', () => {
+    const erreur = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(feuille({ title: ' ' }))).toThrow(RangeError)
+    erreur.mockRestore()
+  })
+
+  describe('Échap (`cancel`)', () => {
+    it('est annulé : par défaut le navigateur fermerait aussitôt et la sortie ne se jouerait jamais', () => {
+      render(feuille())
+      expect(echap().defaultPrevented).toBe(true)
+    })
+
+    it('le dialogue reste OUVERT pendant la sortie, puis se ferme à la fin du glissement ; `onClose` part une seule fois', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      echap()
+      expect(dialogue().open).toBe(true)
+      avance(499)
+      expect(dialogue().open).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+      avance(1)
+      expect(dialogue().open).toBe(false)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('un second Échap pendant la sortie ne la rejoue pas et n’appelle pas `onClose` deux fois', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      echap()
+      avance(200)
+      expect(echap().defaultPrevented).toBe(true)
+      avance(1000)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('en mouvement réduit elle se ferme sans attendre', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }, true))
+      echap()
+      avance(0)
+      expect(dialogue().open).toBe(false)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('le fond', () => {
+    it('un clic sur le fond (le `<dialog>` lui-même) suit le même chemin : sortie, puis fermeture, `onClose` une fois', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      fireEvent.click(dialogue())
+      expect(dialogue().open).toBe(true)
+      avance(500)
+      expect(dialogue().open).toBe(false)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('un clic dedans ne la ferme pas : ni sur un contrôle, ni sur sa marge intérieure', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      fireEvent.click(screen.getByRole('button', { name: 'Dedans' }))
+      fireEvent.click(screen.getByRole('heading'))
+      fireEvent.click(dialogue().firstElementChild!)
+      avance(1000)
+      expect(dialogue().open).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('quand le parent la ferme (`open` passe à faux)', () => {
+    it('elle redescend d’abord, se ferme ensuite, et n’appelle pas `onClose` : c’est lui qui l’a demandé', () => {
+      const onClose = vi.fn<() => void>()
+      const { rerender } = render(feuille({ onClose }))
+      rerender(feuille({ onClose, open: false }))
+      expect(dialogue().open).toBe(true)
+      avance(500)
+      expect(dialogue().open).toBe(false)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('un `open` qui revient en pleine sortie la garde ouverte', () => {
+      const { rerender } = render(feuille())
+      rerender(feuille({ open: false }))
+      avance(200)
+      rerender(feuille({ open: true }))
+      avance(1000)
+      expect(dialogue().open).toBe(true)
+    })
+  })
+
+  describe('le navigateur la ferme lui-même (Échap sans geste récent : le `cancel` n’est alors pas annulable)', () => {
+    it('`onClose` part une fois, sans sortie à jouer', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      act(() => void dialogue().close())
+      expect(onClose).toHaveBeenCalledTimes(1)
+      avance(1000)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('la fermeture que la feuille fait elle-même ne compte pas deux fois', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      echap()
+      avance(500)
+      avance(100)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('démontée pendant la sortie, elle ne lève pas et n’appelle pas `onClose`', () => {
+    const onClose = vi.fn<() => void>()
+    const { unmount } = render(feuille({ onClose }))
+    echap()
+    unmount()
+    expect(() => avance(1000)).not.toThrow()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('demande à la politique de mouvement si elle est visible et la préférence du fournisseur (mouvement réduit : %s)', (reduit) => {
+    const variantes = vi.spyOn(mouvement, 'variantesFeuille')
+    render(feuille({}, reduit))
+    expect(variantes).toHaveBeenCalledWith(true, reduit)
+    variantes.mockRestore()
+  })
+
+  it('n’a aucune violation axe, ouverte', async () => {
+    vi.useRealTimers()
+    render(feuille())
+    expect(await verifieAxe(dialogue())).toEqual([])
+  })
+})
