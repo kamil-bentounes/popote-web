@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -227,5 +227,23 @@ describe('dureeSortieFeuille', () => {
 
   it('en mouvement réduit il n’y a rien à attendre', () => {
     expect(dureeSortieFeuille(true)).toBe(0)
+  })
+})
+
+describe('variantesConfetti', () => {
+  const particule = { couleur: 2, dx: 120, dy: 150, rotation: -300, duree: 1.7 }
+
+  it('la particule part de l’origine, entière, et finit à sa place, tournée et disparue (le script de la référence)', () => {
+    const { initial, animate, transition } = variantesConfetti(particule)
+    expect(initial).toEqual({ x: 0, y: 0, rotate: 0, opacity: 1 })
+    expect(animate).toEqual({ x: 120, y: 150, rotate: -300, opacity: 0 })
+    expect(transition.duration).toBe(1.7)
+    expect([...transition.ease]).toEqual([0.2, 0.6, 0.4, 1])
+  })
+
+  it('la courbe est celle de la référence : le script de démonstration écrit `cubic-bezier(.2,.6,.4,1)`', () => {
+    const systeme = readFileSync(resolve(process.cwd(), '.design/systeme/reference.html'), 'utf8')
+    expect(systeme).toContain("easing: 'cubic-bezier(.2,.6,.4,1)'")
+    expect([...COURBE_CONFETTI]).toEqual([0.2, 0.6, 0.4, 1])
   })
 })

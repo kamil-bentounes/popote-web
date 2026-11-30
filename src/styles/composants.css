@@ -151,6 +151,14 @@
 
   /* Confettis : petits rectangles à contour, lancés par le script de référence */
   .confetti { position: absolute; width: 12px; height: 16px; border: var(--trait-fin) solid var(--color-encre); border-radius: var(--radius-confetti); pointer-events: none; }
+  /* écart au système : `Confetti` (Motion, `variantesConfetti`) pose un calque décoratif qui rogne le jet et ne prend aucun toucher, et la couleur de chaque
+     particule est une classe sur un jeton (le script de la référence la posait par `style.background`, que la CSP refuse). */
+  .confetti-calque { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .confetti--0 { background: var(--color-tomate); }
+  .confetti--1 { background: var(--color-jaune); }
+  .confetti--2 { background: var(--color-menthe); }
+  .confetti--3 { background: var(--color-ciel); }
+  .confetti--4 { background: var(--color-rose); }
 
   /* ——— La marmite : le visage de Popote et de son assistant ———
      Un seul SVG, sept états posés par data-etat. Chaque état a un signe dessiné, visible même sans aucun mouvement :
