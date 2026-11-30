@@ -5,7 +5,7 @@ import { Sun } from '../ui/Sun'
 /** La scène « Soleil ciel » de `reference.html` : « Ce lien a expiré », la marmite inquiète sous le soleil ciel, le texte posé sur le sol. */
 export function SceneCielInquiete() {
   return (
-    <div className="scene scene--sonde bg-ciel" data-decor="ciel-inquiet">
+    <div className="scene bg-ciel" data-decor="ciel-inquiet">
       <Sun variant="ciel" />
       <Ground className="top-[190px]" />
       <Pot etat="inquiet" className="absolute left-1/2 top-[40px] -ml-[65px] h-[130px] w-[130px]" />

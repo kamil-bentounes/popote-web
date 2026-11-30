@@ -11,7 +11,7 @@ import { Sun } from '../ui/Sun'
 /**
  * La scène « Touche le bouton : confettis et joie » de `reference.html` : le soleil, le sol, la marmite, sa bulle, un titre et le bouton, qui
  * arrivent l'un après l'autre ; le bouton fête (la marmite saute de joie, les confettis partent de 160 × 240 px), « Rejouer l'entrée » remonte
- * les éléments. Le texte et le bouton sont posés sur le sol, jamais sur le dégradé du soleil.
+ * les éléments (la légende « Touche le bouton… » est celle du cas : la référence la réunit au lien dans une seule `<small>`). Le texte et le bouton sont posés sur le sol, jamais sur le dégradé du soleil.
  */
 export function SceneQuiFete() {
   const [entrees, setEntrees] = useState(0)
@@ -19,7 +19,7 @@ export function SceneQuiFete() {
   const [etat, setEtat] = useState<'repos' | 'joie'>('repos')
   return (
     <>
-      <div className="scene scene--sonde" data-decor="fete">
+      <div className="scene" data-decor="fete">
         <Sun />
         <Ground className="top-[190px]" />
         <Pot etat={etat} onJoieFinie={() => setEtat('repos')} className="absolute left-[22px] top-[40px] h-[130px] w-[130px]" />
@@ -32,7 +32,7 @@ export function SceneQuiFete() {
         </div>
         <Confetti declencheur={fetes} origine={{ x: 160, y: 240 }} />
       </div>
-      <small>Touche le bouton : confettis et joie. <LinkButton onClick={() => setEntrees(entrees + 1)}>Rejouer l’entrée</LinkButton></small>
+      <small><LinkButton onClick={() => setEntrees(entrees + 1)}>Rejouer l’entrée</LinkButton></small>
     </>
   )
 }
