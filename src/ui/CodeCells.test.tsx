@@ -137,6 +137,24 @@ describe('CodeCells', () => {
       expect(onComplete.mock.calls).toEqual([['482913'], ['482917']])
     })
 
+    it('un collage remplace le code, même complet : le bon code collé après un faux est pris', async () => {
+      const user = userEvent.setup()
+      const onComplete = vi.fn<(code: string) => void>()
+      const { container } = rend({ onComplete, defaultValue: '135790' })
+      await user.click(champ())
+      await user.paste('482 913')
+      expect(cases(container)).toEqual(['4', '8', '2', '9', '1', '3'])
+      expect(onComplete).toHaveBeenCalledExactlyOnceWith('482913')
+    })
+
+    it('un collage sans chiffre ne vide pas le code', async () => {
+      const user = userEvent.setup()
+      const { container } = rend({ defaultValue: '482' })
+      await user.click(champ())
+      await user.paste('abc')
+      expect(cases(container)).toEqual(['4', '8', '2', '', '', ''])
+    })
+
     it('part pour un collage de six chiffres, une seule fois', async () => {
       const user = userEvent.setup()
       const onComplete = vi.fn<(code: string) => void>()
@@ -222,6 +240,14 @@ describe('CodeCells', () => {
       expect(container.querySelector('.cases')).toHaveAttribute('data-etat', 'saisie')
     })
 
+    it('un faux remplacé par un autre faux remonte les cases : le tremblement repart (le même `animate` ne le relancerait pas)', async () => {
+      const user = userEvent.setup()
+      const { container } = rend({ etat: 'faux', defaultValue: '135790' })
+      const avant = container.querySelector('.cases')
+      await user.type(champ(), '{Backspace}1')
+      expect(container.querySelector('.cases')).not.toBe(avant)
+    })
+
     it('demande à la politique de mouvement si le code est faux, et la préférence du fournisseur', () => {
       const variantes = vi.spyOn(mouvement, 'variantesTremblement')
       rend({ etat: 'faux' }, true)
@@ -262,6 +288,14 @@ describe('CodeCells', () => {
     expect(champ()).not.toHaveAttribute('maxlength')
     expect(champ()).not.toHaveAttribute('type', 'password')
     expect(champ()).not.toHaveAttribute('pattern')
+  })
+
+  it('retire à l’exécution les `aria-*` et le `style` d’un appelant en JavaScript : le nom vient du libellé', () => {
+    const intrus = { 'aria-label': 'Autre nom', 'aria-describedby': 'ailleurs', style: { color: 'red' } } as object
+    rend(intrus)
+    expect(champ()).toHaveAccessibleName(LIBELLE)
+    expect(champ()).not.toHaveAttribute('aria-describedby', 'ailleurs')
+    expect(champ()).not.toHaveAttribute('style')
   })
 
   it('refuse une longueur invalide et un libellé vide', () => {

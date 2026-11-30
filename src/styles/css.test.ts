@@ -162,6 +162,7 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.cases-code > label { display: block; margin: 0 0 6px 4px; font-size: var(--text-libelle) }',
     '.cases-champ { position: relative }',
     '.cases-champ > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: var(--text-case) }',
+    '.cases-champ > .cases { pointer-events: none }',
     '.cases-message { display: block; margin: 8px 0 0 4px; font-size: var(--text-note); color: var(--color-gris) }',
     '.cases-message:empty { margin: 0 }',
     '.cases-message[data-etat="faux"] { color: var(--color-erreur) }',

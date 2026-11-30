@@ -1,15 +1,19 @@
 import * as m from 'motion/react-m'
-import { useId, useState, type ChangeEvent, type InputHTMLAttributes } from 'react'
+import { useId, useState, type ChangeEvent, type ClipboardEvent, type InputHTMLAttributes } from 'react'
 import { code as textes } from '../textes/code'
 import { nettoieLeCode } from './code'
 import { classes } from './classes'
 import { Coche, Croix } from './icones'
 import { variantesTremblement } from './mouvement'
+import { sans } from './nonInteractif'
 import { useMouvementReduit } from './useMouvementReduit'
 
 export type EtatDuCode = 'saisie' | 'juste' | 'faux'
 
 const ETATS: readonly EtatDuCode[] = ['saisie', 'juste', 'faux']
+
+// Le nom, la description et l'état du champ sont posés ici : un `aria-*` ou un `style` glissé par un appelant en JavaScript l'emporterait sur eux.
+const A_NOUS = /^(aria-.*|style)$/
 
 export type CodeCellsProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -21,11 +25,15 @@ export type CodeCellsProps = Omit<
   etat?: EtatDuCode
   /** Le nombre de chiffres attendus ; 6 par défaut (le code reçu par mail). */
   longueur?: number
-  /** Un code de départ (nettoyé) : il ne déclenche ni `onChange` ni `onComplete`. */
+  /** Un code de départ (nettoyé) : il ne déclenche ni `onChange` ni `onComplete`. Le composant n'est pas contrôlé : pour vider le code, le parent change sa `key`. */
   defaultValue?: string
   /** À chaque changement du code, nettoyé (chiffres seulement, tronqué à `longueur`). */
   onChange?: (code: string) => void
-  /** Quand le code atteint `longueur` chiffres, avec ce code : une seule fois par code (un 7e chiffre ou un collage identique ne le redonne pas). */
+  /**
+   * Quand le code atteint `longueur` chiffres, avec ce code : une seule fois par code (un 7e chiffre ou un collage identique ne le redonne pas).
+   * Un collage remplace tout le code. Pour passer de `faux` à `faux` (un autre code complet), les cases retremblent, mais la région `status` ne
+   * change pas de texte : elle ne le redit pas.
+   */
   onComplete?: (code: string) => void
   /** Pour le conteneur, non pour le champ. */
   className?: string
@@ -51,12 +59,21 @@ export function CodeCells({ label, etat = 'saisie', longueur = 6, defaultValue =
   const message = jugement === 'saisie' ? '' : textes[jugement]
   const idMessage = `${identifiant}-message`
 
-  function saisit(evenement: ChangeEvent<HTMLInputElement>) {
-    const suivant = nettoieLeCode(evenement.target.value, longueur)
+  function pose(suivant: string) {
     if (suivant === code) return
     setCode(suivant)
     onChange?.(suivant)
     if (suivant.length === longueur) onComplete?.(suivant)
+  }
+
+  const saisit = (evenement: ChangeEvent<HTMLInputElement>) => pose(nettoieLeCode(evenement.target.value, longueur))
+
+  // Un collage REMPLACE le code : inséré dans un champ plein, « 135790 » après « 482913 » serait tronqué en « 482913 » et la correction
+  // d'un code faux passerait sans bruit. Un collage sans chiffre ne vide rien.
+  function colle(evenement: ClipboardEvent<HTMLInputElement>) {
+    evenement.preventDefault()
+    const colle = nettoieLeCode(evenement.clipboardData.getData('text'), longueur)
+    if (colle !== '') pose(colle)
   }
 
   return (
@@ -64,7 +81,7 @@ export function CodeCells({ label, etat = 'saisie', longueur = 6, defaultValue =
       <label htmlFor={identifiant}>{label}</label>
       <div className="cases-champ">
         <input
-          {...reste}
+          {...sans(reste, A_NOUS)}
           id={identifiant}
           type="text"
           inputMode="numeric"
@@ -73,10 +90,13 @@ export function CodeCells({ label, etat = 'saisie', longueur = 6, defaultValue =
           pattern={undefined}
           value={code}
           onChange={saisit}
+          onPaste={colle}
           aria-invalid={faux ? true : undefined}
           aria-describedby={message === '' ? undefined : idMessage}
         />
         <m.div
+          // Un faux remplacé par un autre faux (le parent n'a pas eu le temps de repasser à `saisie`) ne change pas `animate` : Motion ne rejouerait rien.
+          key={faux ? `faux-${code}` : 'repos'}
           {...variantesTremblement(faux, reduit)}
           className="cases"
           aria-hidden="true"

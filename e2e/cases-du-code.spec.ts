@@ -14,10 +14,11 @@ function releve(page: Page, duree: number) {
   return page.evaluate(
     ({ selecteur, duree: ms }) =>
       new Promise<Array<{ x: number; tremble: boolean }>>((fini) => {
-        const cases = document.querySelector(selecteur)!
         const images: Array<{ x: number; tremble: boolean }> = []
         const fin = performance.now() + ms
+        // Relue à chaque image : un code faux remplacé par un autre remonte les cases.
         const lit = () => {
+          const cases = document.querySelector(selecteur)!
           images.push({ x: new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41, tremble: cases.hasAttribute('data-tremble') })
           if (performance.now() < fin) requestAnimationFrame(lit)
           else fini(images)
@@ -92,12 +93,30 @@ test('un code faux fait trembler les cases une fois, de 10 px de part et d’aut
 test('un second code faux fait trembler de nouveau', async ({ page }) => {
   await page.locator(CHAMP).focus()
   await page.keyboard.type('135790')
+  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
   await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
   await page.keyboard.press('Backspace')
   const images = releve(page, 1200)
   await page.keyboard.type('1')
   const xs = (await images).map((i) => i.x)
   expect(Math.max(...xs)).toBeGreaterThanOrEqual(6)
+})
+
+test('un autre code faux, collé à la place du premier, fait trembler de nouveau, et un toucher en plein tremblement atteint le champ', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.type('135790')
+  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
+  await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
+  await page.keyboard.press('ControlOrMeta+A')
+  const images = releve(page, 1200)
+  await page.keyboard.insertText('246801')
+  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
+  const centre = await page.locator(CASES).evaluate((cases) => {
+    const boite = cases.getBoundingClientRect()
+    return document.elementFromPoint(boite.x + boite.width / 2, boite.y + boite.height / 2)?.tagName
+  })
+  expect(centre, 'pendant le tremblement, le champ reste sous le doigt').toBe('INPUT')
+  expect(Math.max(...(await images).map((i) => i.x))).toBeGreaterThanOrEqual(6)
 })
 
 test.describe('mouvement réduit', () => {

@@ -84,6 +84,8 @@
   .cases-champ { position: relative; }
   .cases-champ > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: var(--text-case); }
   /* Le message de l'état (coche et « Code bon », croix et message d'erreur) : la région `status`, vide au repos et sans marge alors. */
+  /* Pendant le tremblement `.cases` porte un `transform`, donc un contexte d'empilement, et, venant après le champ, passerait au-dessus de lui : un toucher à ce moment tomberait sur une case. */
+  .cases-champ > .cases { pointer-events: none; }
   .cases-message { display: block; margin: 8px 0 0 4px; font-size: var(--text-note); color: var(--color-gris); }
   .cases-message:empty { margin: 0; }
   .cases-message[data-etat="faux"] { color: var(--color-erreur); }
