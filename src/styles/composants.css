@@ -75,7 +75,19 @@
     background: var(--color-papier); box-shadow: var(--shadow-dur-petit); font-style: normal; font-family: var(--font-titre); font-size: var(--text-case); }
   .cases[data-etat="juste"] > i { background: var(--color-menthe-pale); }
   .cases[data-etat="faux"] > i { background: var(--color-tomate-pale); }
-  .cases[data-etat="faux"] { animation: tremble 0.42s; }
+  /* écart au système : le tremblement du code faux passe par Motion (`CodeCells`, `variantesTremblement`) ; ses `@keyframes tremble` n'existent plus (D11). */
+
+  /* écart au système : le code est UN champ réel (`CodeCells`), posé par-dessus des cases décoratives. Il est le frère de `.cases` (un champ DANS `.cases`
+     en serait un septième élément flex), dans `.cases-champ`, transparent, de la taille de l'ensemble : un toucher ou un collage n'importe où l'atteint.
+     Sa taille de texte, d'au moins 16 px, évite le zoom d'iOS à la prise de focus. */
+  .cases-code > label { display: block; margin: 0 0 6px 4px; font-size: var(--text-libelle); }
+  .cases-champ { position: relative; }
+  .cases-champ > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: var(--text-case); }
+  /* Le message de l'état (coche et « Code bon », croix et message d'erreur) : la région `status`, vide au repos et sans marge alors. */
+  .cases-message { display: block; margin: 8px 0 0 4px; font-size: var(--text-note); color: var(--color-gris); }
+  .cases-message:empty { margin: 0; }
+  .cases-message[data-etat="faux"] { color: var(--color-erreur); }
+  .cases-message .icone { display: inline-block; margin-right: 6px; vertical-align: -2px; }
 
   /* Bulle : ce que dit la marmite */
   .bulle { position: relative; display: inline-block; padding: 11px 14px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bouton); background: var(--color-papier); box-shadow: var(--shadow-dur-petit); }
@@ -174,6 +186,8 @@
      battrait pas le `box-shadow` de `.avatar`. */
   .cases:focus-within, .avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; }
   .cases:focus-within { border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune); }
+  /* Le champ réel de `CodeCells` n'est pas DANS `.cases` : c'est lui qui porte le focus, et c'est l'ensemble des cases qui reçoit l'anneau. */
+  .cases-champ > input:focus-visible + .cases { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune); }
   .avatar:focus-visible { box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
   .avatar--libre:focus-visible { box-shadow: 0 0 0 11px var(--color-jaune); } /* la place libre n'a pas d'ombre dure : le halo seul */
 
@@ -192,7 +206,7 @@
 
   /* Mouvement réduit : plus rien ne bouge tout seul. Les états restent lisibles par leur dessin (voir la marmite). */
   @media (prefers-reduced-motion: reduce) {
-    .soleil, .jauge > i, .cases[data-etat="faux"], .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important; }
+    .soleil, .jauge > i, .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important; }
     .feuille { animation-duration: 1ms !important; animation-delay: 0ms !important; }
     /* écart au système : `!important`, pour qu'un utilitaire (`transition-all`, couche supérieure) ne rende pas la transition. */
     .bouton, .jauge > i { transition: none !important; }
@@ -201,7 +215,6 @@
 }
 
 /* Hors couche : les animations. */
-@keyframes tremble { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
 @keyframes defile { to { background-position: -28px 0; } }
 @keyframes tourne { to { transform: rotate(360deg); } }
 @keyframes monte { from { transform: translateY(105%); } to { transform: translateY(0); } }

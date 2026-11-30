@@ -1,11 +1,9 @@
 import type { Section } from '../section'
 import { Field } from '../../ui/Field'
 
-/** La section « Champ et cases de code » de `reference.html` : le champ ; F11 y ajoute les cases du code. */
+/** La section « Champ et cases de code » de `reference.html` : le champ ; les cases du code sont dans `cases-du-code.tsx`, fusionné ici par `reference`. */
 export const section: Section = {
   reference: 'Champ et cases de code',
-  // F11 porte les trois états des cases du code et retire cette ligne.
-  reportees: ['En cours de saisie', 'Juste', 'Faux'],
   cas: [
     {
       legende: 'Au repos, avec une aide',

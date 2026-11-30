@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesTampon } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesTampon, variantesTremblement } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -105,6 +105,34 @@ describe('mouvement : les durées de la jauge et du suivi sont celles du systèm
   it('DUREES.remplissage vaut l’animation `remplit` du suivi (0,6 s), à la courbe de sortie', () => {
     expect(systeme).toMatch(/animation: remplit 0\.6s var\(--ease-sortie\)/)
     expect(DUREES.remplissage).toBe(600)
+  })
+
+  it('DUREES.tremblement vaut l’animation `tremble` des cases (0,42 s), de 10 px de part et d’autre', () => {
+    expect(systeme).toMatch(/\.cases\[data-etat="faux"\] \{ animation: tremble 0\.42s; \}/)
+    expect(systeme).toMatch(/@keyframes tremble \{ 0%, 100% \{ transform: translateX\(0\); \} 20%, 60% \{ transform: translateX\(-10px\); \} 40%, 80% \{ transform: translateX\(10px\); \} \}/)
+    expect(DUREES.tremblement).toBe(420)
+  })
+})
+
+describe('variantesTremblement', () => {
+  it('une fois, 10 px à gauche puis à droite, aux cinquièmes de 0,42 s des images clés du système', () => {
+    const { initial, animate, transition } = variantesTremblement(true, false)
+    expect(initial).toEqual({ x: 0 })
+    expect(animate).toEqual({ x: [0, -10, 10, -10, 10, 0] })
+    expect(transition.duration).toBe(0.42)
+    expect(transition.times).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1])
+  })
+
+  it('une saisie ou un code juste ne tremble pas : la case reste à sa place', () => {
+    const { initial, animate } = variantesTremblement(false, false)
+    expect(initial).toEqual({ x: 0 })
+    expect(animate).toEqual({ x: 0 })
+  })
+
+  it('en mouvement réduit, un faux code ne bouge pas non plus (le message le dit)', () => {
+    const { animate, transition } = variantesTremblement(true, true)
+    expect(animate).toEqual({ x: 0 })
+    expect(transition.duration).toBe(0.001)
   })
 })
 
