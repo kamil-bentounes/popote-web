@@ -18,11 +18,11 @@ section > h2 { font-size: var(--text-titre-m); margin-bottom: 18px; }
 .scene--sonde { margin-block: 300px; }
 /* « Décor, bulle, entrée d'écran, confettis » : deux scènes à soleil, mesurées par axe comme celles de « Décor » mais sans la marge `.scene--sonde`, qui gonflerait le `.cas` que la comparaison mesure (1 030 px au lieu de 400).
    Le soleil de 700 px déborde de sa scène (250 px au-dessus, 126 au-dessous) et axe lit sa boîte sans le rognage ; sa rotation l'élargit encore (jusqu'à 990 px). Ici : (1) il ne tourne pas (la rotation et sa coupure en mouvement réduit sont
-   prouvées dans « Décor ») ; (2) la marge est sur la grille, au-dessus, entre les scènes et au-dessous, et devant la première légende de chaque cas (le `.cas` ne grandit que de ces 126 px) ; (3) une scène par ligne, car côte à côte le soleil de l'une
+   prouvées dans « Décor ») ; (2) la marge est sur la grille, au-dessus, entre les scènes et au-dessous, et devant ce qui suit la scène (lien ou légende) dans chaque cas (le `.cas` ne grandit que de ces 126 px) ; (3) une scène par ligne, car côte à côte le soleil de l'une
    passerait sur le texte de l'autre. Largeur : celle d'une colonne de la référence (au PC ; au téléphone, toute la ligne). */
 [data-section="Décor, bulle, entrée d’écran, confettis"] .soleil { animation: none; }
 [data-section="Décor, bulle, entrée d’écran, confettis"] .grille { grid-template-columns: minmax(0, 1fr); row-gap: 260px; margin-block: 260px; }
-[data-section="Décor, bulle, entrée d’écran, confettis"] .cas > small:first-of-type { margin-top: 126px; }
+[data-section="Décor, bulle, entrée d’écran, confettis"] .cas > .scene + small { margin-top: 126px; }
 @media (min-width: 768px) { [data-section="Décor, bulle, entrée d’écran, confettis"] .grille { max-width: 337.33px; } }
 /* Bloc, pastille, avatar, bulle : la mise en page de `reference.html` (pastilles à 8 px, avatars à 14 px), en classes. */
 .carte-titre { font-size: var(--text-titre-s); margin: 2px 0 8px; }

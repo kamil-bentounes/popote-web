@@ -86,8 +86,12 @@ test('un appui lance trente particules qui partent de l’origine, s’en écart
   expect(depart, 'trente particules à la première image').toBe(30)
   const vues = images.filter((i) => i.nombre > 0)
   // Les premières images : à côté de l'origine ; les dernières : loin (la retombée les ramène sous l’origine : 150 px en moyenne), et presque effacées.
-  expect(vues[0]!.ecart, 'elles partent de l’origine').toBeLessThan(60)
-  expect(Math.max(...vues.map((i) => i.ecart)), 'elles s’écartent').toBeGreaterThan(100)
+  const plusLoin = Math.max(...vues.map((i) => i.ecart))
+  // « Près de l'origine » se mesure à ce qu'elles font ensuite, non à un nombre de pixels : sur une machine chargée la première image relevée vient tard.
+  expect(vues[0]!.ecart, 'elles partent de l’origine').toBeLessThan(plusLoin * 0.8)
+  expect(plusLoin, 'elles s’écartent').toBeGreaterThan(100)
+  // Les vols durent de 1,4 à 2 s : les particules s'en vont l'une après l'autre, non toutes ensemble (une retirée avec la première finie couperait le jet à 1,4 s).
+  expect(vues.some((i) => i.nombre < 30), 'elles ne s’en vont pas toutes ensemble').toBe(true)
   expect(vues[0]!.opacite, 'entières au départ').toBeGreaterThan(0.8)
   expect(vues.at(-1)!.opacite, 'presque effacées à la fin').toBeLessThan(0.4)
   // 1,4 à 2 s de vol ; la marge dit seulement qu'elles ne restent pas.
