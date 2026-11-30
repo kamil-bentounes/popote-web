@@ -35,3 +35,5 @@ section > h2 { font-size: var(--text-titre-m); margin-bottom: 18px; }
 .marmite-centre { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 /* L'écran de réveil : le vrai couvre la fenêtre, ici il tient dans une scène de la hauteur d'un téléphone. */
 .scene--reveil { height: 480px; }
+/* L'écran d'erreur : plus haut qu'un téléphone n'a de scène, il prend la hauteur de son contenu. */
+.scene--erreur { height: auto; }

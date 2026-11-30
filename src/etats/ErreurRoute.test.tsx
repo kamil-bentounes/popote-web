@@ -50,11 +50,11 @@ describe('ErreurRoute, bouton « Réessayer »', () => {
     vi.unstubAllGlobals()
   })
 
-  it('ne journalise rien de l’erreur reçue (le routeur et React s’en chargent ; F19 posera la référence)', async () => {
+  it('journalise une seule ligne, sans rien de l’erreur reçue : la référence seulement (ici, aucune)', async () => {
     const trace = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     monteAvecErreur(new Error('secret-journal'))
     await screen.findByRole('button', { name: 'Réessayer' })
-    const appelsDeErreurRoute = trace.mock.calls.filter(([premier]) => premier === 'erreur de route')
-    expect(appelsDeErreurRoute).toEqual([])
+    const lignes = trace.mock.calls.filter(([premier]) => premier === 'erreur de route :')
+    expect(lignes).toEqual([['erreur de route :', 'sans référence']])
   })
 })

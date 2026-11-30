@@ -1,12 +1,11 @@
-import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
-import { navigation } from '../textes/navigation'
+import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { estEchecDeChargementDeModule } from './chargement-module'
+import { ErreurEcran } from './ErreurEcran'
 
 /**
- * La frontière d'erreur de chaque route. Provisoire : F19 en remplace le contenu sans toucher aux
- * routes. Jamais `error.message` ni la pile à l'écran (souvent en anglais, parfois technique). Le
- * journal de l'erreur n'est pas ici : le routeur et React la consignent déjà, et F19 posera la
- * référence à communiquer.
+ * La frontière d'erreur de chaque route (la règle de la spec : une frontière par route), dans la coque. « Réessayer » rejoue le
+ * chargement de la route (`invalidate`), sauf quand un morceau de code n'a pas pu être chargé : le routeur garde l'échec, seul un
+ * rechargement de la page repart de zéro.
  */
 export function ErreurRoute({ error }: ErrorComponentProps) {
   const routeur = useRouter()
@@ -14,17 +13,5 @@ export function ErreurRoute({ error }: ErrorComponentProps) {
     if (estEchecDeChargementDeModule(error)) location.reload()
     else void routeur.invalidate()
   }
-  return (
-    <section>
-      {/* Seul le message est annoncé : les boutons ne font pas partie de l'alerte. */}
-      <div role="alert">
-        <h1>{navigation.erreurTitre}</h1>
-        <p>{navigation.erreurAide}</p>
-      </div>
-      <button type="button" onClick={reessayer}>
-        {navigation.reessayer}
-      </button>{' '}
-      <Link to="/">{navigation.retourAccueil}</Link>
-    </section>
-  )
+  return <ErreurEcran erreur={error} reessayer={reessayer} />
 }

@@ -160,6 +160,11 @@
   .confetti--3 { background: var(--color-ciel); }
   .confetti--4 { background: var(--color-rose); }
 
+  /* Le squelette d'un chargement (F19, `Chargement`) : un bloc aux couleurs du filet, que le système n'a pas. Il ne pulse que 5 fois (4,5 s : moins que les 5 s
+     de WCAG 2.2.2) et finit à pleine opacité, jamais sous `prefers-reduced-motion`. */
+  .squelette { border-radius: var(--radius-petit); background: var(--color-filet); animation: pulse-squelette 0.9s ease-in-out 5 alternate both; }
+  @media (prefers-reduced-motion: reduce) { .squelette { animation: none; } }
+
   /* ——— La marmite : le visage de Popote et de son assistant ———
      Un seul SVG, sept états posés par data-etat. Chaque état a un signe dessiné, visible même sans aucun mouvement :
      sommeil = yeux fermés et « z z » ; écoute = ondes de chaque côté ; réflexion = vapeur et regard en l'air ;
@@ -239,3 +244,5 @@
 @keyframes mijote { to { transform: rotate(5deg); } }
 @keyframes parle { to { transform: scaleY(0.45); } }
 @keyframes saute { to { transform: translateY(-38px); } }
+/* Le squelette du chargement (F19) : un fondu, jamais un déplacement. */
+@keyframes pulse-squelette { from { opacity: 0.55; } to { opacity: 1; } }

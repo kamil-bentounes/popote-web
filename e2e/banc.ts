@@ -24,7 +24,8 @@ export async function attendLeRepos(page: Page): Promise<void> {
   await page.evaluate(() =>
     Promise.allSettled(
       document.getAnimations()
-        .filter((a) => a.playState !== 'paused' && a.effect?.getComputedTiming().iterations !== Infinity)
+        // Le squelette du chargement pulse 5 fois (4,5 s), pour rien dans une mesure : sa fin n'est pas attendue (il ne porte aucun texte).
+        .filter((a) => a.playState !== 'paused' && a.effect?.getComputedTiming().iterations !== Infinity && !(a instanceof CSSAnimation && a.animationName === 'pulse-squelette'))
         .map((a) => a.finished),
     ),
   )
