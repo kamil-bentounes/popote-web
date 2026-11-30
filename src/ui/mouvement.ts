@@ -7,6 +7,8 @@
  * `scale`, `rotate`), jamais l'opacité. Le système veut « plus de rotation ni de saut » mais garde l'apparition, en 1 ms.
  */
 
+import type { Trajectoire } from './confetti'
+
 /** Les durées des jetons de `jetons.css`, en millisecondes. Un test les compare au fichier : un jeton retouché seul échoue. */
 export const DUREES = {
   entree: 550, // `--duree-entree` : un élément qui rebondit en place
@@ -181,4 +183,25 @@ export function variantesMaintien(phase: PhaseMaintien, dureeMs: number, reduit:
 export function variantesMaintienFige(part: number): MouvementMaintien {
   const largeur = { width: `${part}%` }
   return { initial: largeur, animate: largeur, transition: { duration: DUREE_REDUITE } }
+}
+
+/** La courbe des confettis, celle du script de démonstration de `reference.html` (`cubic-bezier(.2,.6,.4,1)`) : ce n'est pas un jeton. */
+export const COURBE_CONFETTI = [0.2, 0.6, 0.4, 1] as const
+
+export interface MouvementConfetti {
+  initial: { x: number; y: number; rotate: number; opacity: number }
+  animate: { x: number; y: number; rotate: number; opacity: number }
+  transition: { duration: number; ease: Courbe }
+}
+
+/**
+ * Le vol d'une particule : de l'origine à sa place, en tournant, en s'effaçant (le script de la référence, que ceci remplace). Il n'y a pas de
+ * variante réduite : un mouvement réduit ne lance aucun confetti (`Confetti` ne rend rien), la fête est alors la joie de la marmite et le texte.
+ */
+export function variantesConfetti(particule: Pick<Trajectoire, 'dx' | 'dy' | 'rotation' | 'duree'>): MouvementConfetti {
+  return {
+    initial: { x: 0, y: 0, rotate: 0, opacity: 1 },
+    animate: { x: particule.dx, y: particule.dy, rotate: particule.rotation, opacity: 0 },
+    transition: { duration: particule.duree, ease: COURBE_CONFETTI },
+  }
 }

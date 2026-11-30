@@ -193,6 +193,13 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.marmite .m-fond-jaune { fill: var(--color-jaune) }',
     '.marmite .m-fond-ciel { fill: var(--color-ciel) }',
     '.marmite .zzz { font-family: var(--font-titre) }',
+    // Les confettis (F16) : un calque décoratif qui rogne le jet, et la couleur de chaque particule par classe sur un jeton (le système la posait par `style.background`).
+    '.confetti-calque { position: absolute; inset: 0; overflow: hidden; pointer-events: none }',
+    '.confetti--0 { background: var(--color-tomate) }',
+    '.confetti--1 { background: var(--color-jaune) }',
+    '.confetti--2 { background: var(--color-menthe) }',
+    '.confetti--3 { background: var(--color-ciel) }',
+    '.confetti--4 { background: var(--color-rose) }',
   ]
   // [avant, après] : lignes du système modifiées. `pulse` se nomme `pulse-ondes` : Tailwind a son propre @keyframes `pulse`, qui
   // écrase le nôtre au build ; la transition de la marmite et des boutons est coupée `!important` pour qu'un utilitaire ne la rende pas.

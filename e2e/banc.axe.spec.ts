@@ -27,12 +27,13 @@ const INCOMPLETS_PAR_SECTION: Record<string, number> = { 'La marmite': 1, 'Écra
 // F10b : le bouton à maintenir ajoute ses états à la section « Bouton » (236 mesurés au PC, 235 au téléphone, 27 pour la section) ; même marge (10). Le bouton sans preuve est `aria-disabled` : axe ne mesure pas son contraste.
 // F11 : les cases du code ajoutent leur libellé, leur message et les légendes (266 mesurés au PC, 265 au téléphone) ; même marge (10).
 // F15 : la section « Feuille » (fermée : sa légende et son bouton) compte 3 contrastes (268 mesurés au PC, 267 au téléphone) ; même marge (10). La feuille ouverte est mesurée par `e2e/feuille.spec.ts`.
-const REUSSITES_MIN = 257
+// F16 : la section « Décor, bulle, entrée d’écran, confettis » (deux scènes, leurs titres, notes, légendes et le bouton) compte 9 contrastes, sans incomplet (277 mesurés au PC, 276 au téléphone) ; même marge (10). Les confettis en vol ne sont pas mesurés ici : `e2e/confettis.spec.ts` y passe axe sans le contraste.
+const REUSSITES_MIN = 266
 // Le plancher global ne voit pas la perte d'une section entière de F12 (la bulle seule : 7 sur 154 ; l'entrée d'écran, mesurée une fois ses éléments posés : 7 ; le décor : 10 sur 187). Un plancher par section, mesuré, le voit.
 // F13 : le bloc de la référence porte maintenant le suivi (étapes, lues par axe) et les lignes d'effet ; « Icônes » et « Jauge qui se remplit » n'ont que des légendes (les barres et les signes ne sont pas du texte pour axe : le plancher prouve qu'il les lit encore).
 // F11 : « Champ et cases de code » porte le champ et les trois états du code (libellé, message d'état, légendes) ; « Code qui juge » n'a que le libellé et sa légende.
 // Le décor : titre et note de chaque scène, sur le sol (jamais sur le dégradé du soleil, que `incompletsAdmis` ne laisse pas passer).
-const REUSSITES_PAR_SECTION: Record<string, number> = { Bouton: 27, 'Bloc, pastille, tampon, avatar': 36, Bulle: 7, 'Entrée d’écran': 7, Décor: 10, Tampon: 4, 'La marmite': 10, 'Écran de réveil': 12, Icônes: 2, 'Jauge qui se remplit': 4, 'Champ et cases de code': 36, 'Code qui juge': 4, Feuille: 3 }
+const REUSSITES_PAR_SECTION: Record<string, number> = { Bouton: 27, 'Bloc, pastille, tampon, avatar': 36, Bulle: 7, 'Entrée d’écran': 7, Décor: 10, Tampon: 4, 'La marmite': 10, 'Écran de réveil': 12, Icônes: 2, 'Jauge qui se remplit': 4, 'Champ et cases de code': 36, 'Code qui juge': 4, Feuille: 3, 'Décor, bulle, entrée d’écran, confettis': 9 }
 
 async function mesure(page: Page, include: string) {
   const { violations, incomplete, passes } = await new AxeBuilder({ page }).include(include).withTags(BALISES).analyze()
