@@ -56,7 +56,7 @@ describe('composants.css', () => {
   })
 
   const ECHAPPE = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const AVEC_ANNEAU = ['.bouton:focus-visible', '.champ input:focus-visible', '.lien:focus-visible', '.cases:focus-within', '.cases-champ > input:focus-visible + .cases', '.avatar:focus-visible']
+  const AVEC_ANNEAU = ['.bouton:focus-visible', '.champ input:focus-visible', '.lien:focus-visible', '.cases-champ > input:focus-visible + .cases', '.avatar:focus-visible']
 
   it.each(AVEC_ANNEAU)('donne l’anneau d’encre de 4 px à %s (le même que partout : 3:1 sur tous nos fonds)', (selecteur) => {
     const trouvees: string[] = []
@@ -157,8 +157,7 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.suivi .icone { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px }',
     // Les signes SVG (F13), qui remplacent les glyphes ✕ ✓ → : couleur et taille viennent du contexte.
     '.icone { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }',
-    '.cases:focus-within, .avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
-    '.cases:focus-within { border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune) }',
+    '.avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
     // Le code (F11) : un champ réel frère des cases, transparent par-dessus, et la voix de l'état (coche ou croix, message) ; le focus du champ cerne les cases.
     '.cases-code > label { display: block; margin: 0 0 6px 4px; font-size: var(--text-libelle) }',
     '.cases-champ { position: relative }',

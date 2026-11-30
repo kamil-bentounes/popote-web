@@ -181,11 +181,10 @@
   .marmite[data-etat="inquiet"] .yeux { animation: none; }
 
   /* écart au système : l'anneau de focus du système n'allait qu'au bouton, au champ et au lien (revue de la PR #38,
-     point 19). Les cases du code et l'avatar, touchables dès qu'ils portent une saisie ou un choix, ont le même :
+     point 19). Les cases du code (leur champ réel, voir plus haut) et l'avatar, touchables dès qu'ils portent une saisie ou un choix, ont le même :
      encre de 4 px (3:1 sur tous nos fonds), cerné de jaune. Dans la couche des composants, car la couche de base ne
      battrait pas le `box-shadow` de `.avatar`. */
-  .cases:focus-within, .avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; }
-  .cases:focus-within { border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune); }
+  .avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; }
   /* Le champ réel de `CodeCells` n'est pas DANS `.cases` : c'est lui qui porte le focus, et c'est l'ensemble des cases qui reçoit l'anneau. */
   .cases-champ > input:focus-visible + .cases { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune); }
   .avatar:focus-visible { box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }

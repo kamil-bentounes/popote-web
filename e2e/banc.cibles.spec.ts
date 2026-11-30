@@ -2,9 +2,7 @@ import { test, expect } from './garde.ts'
 import { CONTROLES, ouvreLeBanc } from './banc.ts'
 
 /** Les exceptions à la cible de 44 px, une par une, avec leur raison. */
-const EXCEPTIONS: Record<string, string> = {
-  '.cases > .sr-seul': 'le champ réel des cases du code est caché : les cases dessinées sont ce qu’on touche (F11 en fait le conteneur touchable)',
-}
+const EXCEPTIONS: Record<string, string> = {}
 
 test('chaque contrôle visible du banc mesure 44 × 44 px au moins (règle 10 du système)', async ({ page }) => {
   await ouvreLeBanc(page)
@@ -27,12 +25,16 @@ test('Tab parcourt les contrôles dans l’ordre du DOM, chacun a un indicateur 
     const actif = document.activeElement
     if (!actif || actif === document.body) return { rang: null, indicateur: false }
     const rang = actif.getAttribute('data-rang')
-    // L'anneau peut être sur un ancêtre (`.cases:focus-within` autour du champ caché).
-    let noeud: Element | null = actif
-    while (noeud && noeud !== document.body) {
+    // L'anneau peut être sur un ancêtre, ou sur les cases qui suivent le champ réel du code (`.cases-champ > input:focus-visible + .cases`).
+    const anneau = (noeud: Element) => {
       const style = getComputedStyle(noeud)
       // L'anneau du système : plein et d'au moins 3 px. Le contour par défaut du navigateur (`auto`) ne compte pas.
-      if (style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3) return { rang: rang === null ? null : Number(rang), indicateur: true }
+      return style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 3
+    }
+    if (actif.matches('.cases-champ > input') && actif.nextElementSibling && anneau(actif.nextElementSibling)) return { rang: rang === null ? null : Number(rang), indicateur: true }
+    let noeud: Element | null = actif
+    while (noeud && noeud !== document.body) {
+      if (anneau(noeud)) return { rang: rang === null ? null : Number(rang), indicateur: true }
       noeud = noeud.parentElement
     }
     return { rang: rang === null ? null : Number(rang), indicateur: false }

@@ -1,0 +1,125 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './garde.ts'
+import { ouvreLeBanc } from './banc.ts'
+
+const SECTION = '[data-section="Code qui juge"]'
+const CHAMP = `${SECTION} input`
+const CASES = `${SECTION} .cases`
+
+/** Ce que les six cases montrent, dans l'ordre (une case vide vaut ''). */
+const chiffres = (page: Page) => page.locator(`${CASES} > i`).evaluateAll((cases) => cases.map((c) => c.textContent))
+
+/** Relève, image par image pendant `duree` ms, le décalage horizontal des cases (le `translateX` que Motion pose) et si `data-tremble` est posé. */
+function releve(page: Page, duree: number) {
+  return page.evaluate(
+    ({ selecteur, duree: ms }) =>
+      new Promise<Array<{ x: number; tremble: boolean }>>((fini) => {
+        const cases = document.querySelector(selecteur)!
+        const images: Array<{ x: number; tremble: boolean }> = []
+        const fin = performance.now() + ms
+        const lit = () => {
+          images.push({ x: new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41, tremble: cases.hasAttribute('data-tremble') })
+          if (performance.now() < fin) requestAnimationFrame(lit)
+          else fini(images)
+        }
+        requestAnimationFrame(lit)
+      }),
+    { selecteur: CASES, duree },
+  )
+}
+
+test.beforeEach(async ({ page }) => {
+  await ouvreLeBanc(page)
+  await page.locator(SECTION).scrollIntoViewIfNeeded()
+})
+
+test('un toucher sur une case prend le focus du champ réel, qui les recouvre, et la saisie y suit', async ({ page }) => {
+  const cases = await page.locator(CASES).boundingBox()
+  const champ = await page.locator(CHAMP).boundingBox()
+  expect(champ!.x).toBeCloseTo(cases!.x, 0)
+  expect(champ!.width).toBeCloseTo(cases!.width, 0)
+  expect(champ!.height).toBeCloseTo(cases!.height, 0)
+  // Au centre de la 4e case : le toucher tombe sur le champ, non sur une case décorative.
+  const quatrieme = (await page.locator(`${CASES} > i`).nth(3).boundingBox())!
+  const x = quatrieme.x + quatrieme.width / 2
+  const y = quatrieme.y + quatrieme.height / 2
+  expect(await page.evaluate(([cx, cy]) => document.elementFromPoint(cx!, cy!)?.tagName, [x, y])).toBe('INPUT')
+  await page.mouse.click(x, y)
+  await expect(page.locator(CHAMP)).toBeFocused()
+  await page.keyboard.type('48a2')
+  expect(await chiffres(page)).toEqual(['4', '8', '2', '', '', ''])
+})
+
+test('un collage de « 482 913 » donne les six chiffres : aucun `maxLength` ne le coupe avant le nettoyage', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.insertText('482 913')
+  expect(await chiffres(page)).toEqual(['4', '8', '2', '9', '1', '3'])
+  await expect(page.locator(`${SECTION} output`)).toHaveText('Code bon')
+})
+
+test('le focus cerne les cases d’un anneau d’encre de 4 px et d’un halo jaune, au clavier', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(page.locator(CHAMP)).toBeFocused()
+  const anneau = await page.locator(CASES).evaluate((cases) => {
+    const style = getComputedStyle(cases)
+    return { largeur: style.outlineWidth, forme: style.outlineStyle, ombre: style.boxShadow }
+  })
+  expect(anneau.largeur).toBe('4px')
+  expect(anneau.forme).toBe('solid')
+  expect(anneau.ombre, 'le halo jaune de 11 px').toContain('11px')
+})
+
+test('un code faux fait trembler les cases une fois, de 10 px de part et d’autre, puis elles se posent', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.type('13579')
+  const images = releve(page, 1200)
+  await page.keyboard.type('0')
+  const vues = await images
+  const xs = vues.map((i) => i.x)
+  expect(Math.min(...xs), 'les cases vont à gauche').toBeLessThanOrEqual(-6)
+  expect(Math.max(...xs), 'et à droite').toBeGreaterThanOrEqual(6)
+  expect(Math.min(...xs), 'sans dépasser 10 px').toBeGreaterThanOrEqual(-10.5)
+  expect(Math.max(...xs)).toBeLessThanOrEqual(10.5)
+  expect(vues.some((i) => i.tremble), '`data-tremble` est posé pendant le mouvement').toBe(true)
+  expect(vues.at(-1), 'puis plus rien ne bouge').toEqual({ x: 0, tremble: false })
+  await expect(page.locator(CHAMP)).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator(`${SECTION} output`)).toHaveText("Ce code n'est pas le bon")
+  await expect(page.locator(`${SECTION} output svg`)).toBeVisible()
+})
+
+test('un second code faux fait trembler de nouveau', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.type('135790')
+  await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
+  await page.keyboard.press('Backspace')
+  const images = releve(page, 1200)
+  await page.keyboard.type('1')
+  const xs = (await images).map((i) => i.x)
+  expect(Math.max(...xs)).toBeGreaterThanOrEqual(6)
+})
+
+test.describe('mouvement réduit', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('un code faux ne fait pas trembler les cases, mais la croix et le message le disent', async ({ page }) => {
+    await page.locator(CHAMP).focus()
+    await page.keyboard.type('13579')
+    const images = releve(page, 800)
+    await page.keyboard.type('0')
+    const vues = await images
+    expect(vues.map((i) => i.x).every((x) => x === 0), 'aucun décalage').toBe(true)
+    await expect(page.locator(`${SECTION} output`)).toHaveText("Ce code n'est pas le bon")
+    await expect(page.locator(CHAMP)).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+test('corriger un code faux rend la main : plus d’erreur, plus de message', async ({ page }) => {
+  await page.locator(CHAMP).focus()
+  await page.keyboard.type('135790')
+  await expect(page.locator(CHAMP)).toHaveAttribute('aria-invalid', 'true')
+  await page.keyboard.press('Backspace')
+  await expect(page.locator(CHAMP)).not.toHaveAttribute('aria-invalid')
+  await expect(page.locator(`${SECTION} output`)).toHaveText('')
+})
