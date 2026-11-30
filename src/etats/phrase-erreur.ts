@@ -1,12 +1,16 @@
-import { ErreurApi, ErreurReseau } from '../api/erreurs'
+import { ErreurApi, ErreurReseau, REFERENCE } from '../api/erreurs'
 import { erreurs, titreDeStatut } from '../textes/erreurs'
-import { etats, problemes } from '../textes/etats'
+import { etats, parDefaut, problemes } from '../textes/etats'
 import { estEchecDeChargementDeModule } from './chargement-module'
 
 export interface PhraseDErreur {
   /** Ce qu'on dit à la personne, en français, tiré du catalogue. */
   phrase: string
-  /** L'identifiant de la requête que l'API a posé (`instance`) : ce qu'on lui demande de nous communiquer. Absent s'il n'y en a pas. */
+  /** Ce qu'on ajoute sous la phrase, `null` quand il n'y a rien à ajouter. */
+  aide: string | null
+  /** « Réessayer » peut-il servir ? Non pour une erreur qu'on ne répare pas en recommençant (`404`, `403`). */
+  rejouable: boolean
+  /** L'identifiant de la requête que l'API a posé (`instance`) : ce qu'on demande à la personne de nous communiquer. Absent s'il n'y en a pas, ou s'il n'a pas la forme d'un identifiant. */
   reference?: string
 }
 
@@ -15,14 +19,18 @@ const TYPE_DE_NOTRE_DOMAINE = /^https:\/\/notre-popote\.fr\/problemes\/([a-z0-9_
 /**
  * La phrase d'une erreur, jamais tirée de l'erreur elle-même : ni `message`, ni pile, ni `detail`, ni `title` du serveur (souvent en
  * anglais, parfois techniques ; amendement A2 du plan). Pour une erreur de l'API : la phrase du catalogue du `type` (ou du `code`
- * quand il n'y a pas de `type`), sinon celle de la classe de statut. Un `type` d'un autre domaine ne choisit rien.
+ * quand il n'y a pas de `type`), sinon celle de la classe de statut. Un `type` d'un autre domaine ne choisit rien, et une `instance`
+ * qui n'a pas la forme d'un identifiant (un objet forgé) n'est pas reprise.
  */
 export function phraseDErreur(erreur: unknown): PhraseDErreur {
   if (erreur instanceof ErreurApi) {
     const code = (erreur.type === undefined ? undefined : TYPE_DE_NOTRE_DOMAINE.exec(erreur.type)?.[1]) ?? erreur.code
-    return { phrase: (code === undefined ? undefined : problemes.get(code)) ?? titreDeStatut(erreur.status), reference: erreur.instance }
+    const probleme = code === undefined ? undefined : problemes.get(code)
+    const reference = erreur.instance !== undefined && REFERENCE.test(erreur.instance) ? erreur.instance : undefined
+    if (probleme) return { ...probleme, reference }
+    return { phrase: titreDeStatut(erreur.status), ...parDefaut, reference }
   }
-  if (erreur instanceof ErreurReseau) return { phrase: erreur.nature === 'delai' ? erreurs.delai : erreurs.reseau }
-  if (estEchecDeChargementDeModule(erreur)) return { phrase: etats.moduleIndisponible }
-  return { phrase: erreurs.inattendu }
+  if (erreur instanceof ErreurReseau) return { phrase: erreur.nature === 'delai' ? erreurs.delai : erreurs.reseau, ...parDefaut }
+  if (estEchecDeChargementDeModule(erreur)) return { phrase: etats.moduleIndisponible, ...parDefaut }
+  return { phrase: erreurs.inattendu, ...parDefaut }
 }

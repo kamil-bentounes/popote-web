@@ -286,6 +286,15 @@ describe('les frontières d’erreur attrapent, à chaque phase, sans rien montr
     expect(appels).toBeGreaterThanOrEqual(2)
   })
 
+  it('« Réessayer » garde le focus dans le contenu (le bouton disparaît pendant que la route se recharge : sans cela le focus tomberait sur `body`)', async () => {
+    const user = userEvent.setup()
+    const route = routeDeTest('/obstinee', { loader: () => { throw new Error('secret-obstine') } })
+    monteAvec([route], '/obstinee')
+    await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
+    expect(contenu()).toHaveFocus()
+    await screen.findByRole('button', { name: 'Réessayer' })
+  })
+
   it('la VRAIE route /entrer : son composant qui plante est attrapé par sa frontière, puis « Réessayer » le récupère', async () => {
     const user = userEvent.setup()
     panne.entrer = true

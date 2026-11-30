@@ -6,6 +6,7 @@ import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { phraseDErreur } from './phrase-erreur'
+import { useEnVeille } from './useEnVeille'
 
 interface ContenuProps {
   erreur: unknown
@@ -22,7 +23,7 @@ interface ContenuProps {
  * d'erreur ne doit rien exiger de ce qui a peut-être justement échoué, ni un fournisseur de mouvement absent.
  */
 export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuProps) {
-  const { phrase, reference } = phraseDErreur(erreur)
+  const { phrase, aide, rejouable, reference } = phraseDErreur(erreur)
   return (
     <div className={classes('flex flex-col items-center gap-6 px-4 py-8', className)}>
       <Pot etat="inquiet" className="size-36" />
@@ -30,7 +31,7 @@ export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuP
         <div role="alert">
           <h1 className="titre text-titre-s">{etats.erreurTitre}</h1>
           <p className="mt-2">{phrase}</p>
-          <p className="mt-2 text-note texte-doux">{etats.aide}</p>
+          {aide !== null && <p className="mt-2 text-note texte-doux">{aide}</p>}
           {reference !== undefined && (
             <p className="mt-2 text-note texte-doux">
               {etats.reference} <span className="block break-all">{reference}</span>
@@ -38,7 +39,7 @@ export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuP
           )}
         </div>
         <div className="mt-5 flex flex-col items-center gap-3">
-          <Button onClick={reessayer}>{etats.reessayer}</Button>
+          {rejouable && <Button onClick={reessayer}>{etats.reessayer}</Button>}
           {retour}
         </div>
       </Block>
@@ -49,16 +50,21 @@ export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuP
 /**
  * L'écran d'erreur d'une route, dans la coque. Journalise UNE fois, avec la référence seulement (ni message, ni pile, ni détail : la
  * pile et l'erreur d'origine sont déjà dans le journal du routeur et de React, et l'API a gardé la sienne, reliée par la référence).
+ * Pendant l'écran de réveil la coque est inerte : une alerte insérée là-dessous ne serait jamais annoncée (rien ne s'émet quand
+ * `inert` tombe). L'écran attend donc la fermeture de l'écran de réveil, et pose alors son alerte, qui s'annonce.
  */
 export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer: () => void }) {
   const { reference } = phraseDErreur(erreur)
-  const journalisee = useRef<unknown>(undefined)
+  const enVeille = useEnVeille()
+  // Un tableau d'un élément : `undefined` (un `throw undefined`) est une erreur comme une autre, qu'une simple comparaison ne distinguerait pas de « rien journalisé ».
+  const journalisee = useRef<readonly [unknown] | null>(null)
   useEffect(() => {
     // Le mode strict joue l'effet deux fois : une seule ligne par erreur.
-    if (journalisee.current === erreur) return
-    journalisee.current = erreur
+    if (journalisee.current !== null && Object.is(journalisee.current[0], erreur)) return
+    journalisee.current = [erreur]
     console.error('erreur de route :', reference ?? 'sans référence')
   }, [erreur, reference])
+  if (enVeille) return null
   return (
     <ContenuErreur
       erreur={erreur}

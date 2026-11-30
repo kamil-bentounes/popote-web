@@ -11,19 +11,33 @@ export const etats = {
   reference: 'Si ça continue, donne cette référence :',
 } as const
 
+export interface Probleme {
+  phrase: string
+  /** Ce qu'on ajoute sous la phrase ; `null` : rien (la phrase dit déjà tout, ou il n'y a rien à tenter). */
+  aide: string | null
+  /** Réessayer peut-il servir ? Un `404` ou un `403` ne se répare pas en recommençant : ni bouton ni aide. */
+  rejouable: boolean
+}
+
+const reessaie = (phrase: string, aide: string | null = etats.aide): Probleme => ({ phrase, aide, rejouable: true })
+const definitif = (phrase: string): Probleme => ({ phrase, aide: null, rejouable: false })
+
+/** Ce qu'on propose quand l'erreur n'a pas de phrase à elle (classe de statut, réseau, inattendu) : on peut réessayer. */
+export const parDefaut: Pick<Probleme, 'aide' | 'rejouable'> = { aide: etats.aide, rejouable: true }
+
 /** Le code d'un problème (la fin de son `type`, `https://notre-popote.fr/problemes/<code>`) vers sa phrase. Une table : un `Map` n'a rien d'hérité. */
-export const problemes: ReadonlyMap<string, string> = new Map([
-  ['erreur_interne', 'Popote a un souci de son côté.'],
-  ['service_indisponible', 'Popote est momentanément indisponible.'],
-  ['base_indisponible', 'Popote est momentanément indisponible.'],
-  ['reessayer', 'Popote est un peu occupée, ça devrait passer tout de suite.'],
-  ['delai_depasse', 'Popote met trop de temps à répondre.'],
-  ['mauvaise_passerelle', 'Popote est momentanément indisponible.'],
-  ['delai_de_passerelle_depasse', 'Popote met trop de temps à répondre.'],
-  ['introuvable', 'Ce que tu cherches n’existe plus, ou n’est pas dans ton foyer.'],
-  ['interdit', 'Tu n’as pas le droit de faire ça.'],
-  ['conflit', 'Quelqu’un vient de modifier la même chose.'],
-  ['precondition_echouee', 'Quelqu’un vient de modifier la même chose.'],
-  ['donnees_invalides', 'Popote n’a pas compris ce qui a été envoyé.'],
-  ['requete_mal_formee', 'Popote n’a pas compris ce qui a été envoyé.'],
+export const problemes: ReadonlyMap<string, Probleme> = new Map([
+  ['erreur_interne', reessaie('Popote a un souci de son côté.')],
+  ['service_indisponible', reessaie('Popote est momentanément indisponible.')],
+  ['base_indisponible', reessaie('Popote est momentanément indisponible.')],
+  ['reessayer', reessaie('Popote est un peu occupée, ça devrait passer tout de suite.', null)],
+  ['delai_depasse', reessaie('Popote met trop de temps à répondre.')],
+  ['mauvaise_passerelle', reessaie('Popote est momentanément indisponible.')],
+  ['delai_de_passerelle_depasse', reessaie('Popote met trop de temps à répondre.')],
+  ['introuvable', definitif('Ce que tu cherches n’existe plus, ou n’est pas dans ton foyer.')],
+  ['interdit', definitif('Tu n’as pas le droit de faire ça.')],
+  ['conflit', reessaie('Quelqu’un vient de modifier la même chose.', 'Réessaie pour voir la dernière version.')],
+  ['precondition_echouee', reessaie('Quelqu’un vient de modifier la même chose.', 'Réessaie pour voir la dernière version.')],
+  ['donnees_invalides', definitif('Popote n’a pas compris ce qui a été envoyé.')],
+  ['requete_mal_formee', definitif('Popote n’a pas compris ce qui a été envoyé.')],
 ])

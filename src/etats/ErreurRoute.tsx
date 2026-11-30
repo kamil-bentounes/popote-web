@@ -11,7 +11,11 @@ export function ErreurRoute({ error }: ErrorComponentProps) {
   const routeur = useRouter()
   const reessayer = () => {
     if (estEchecDeChargementDeModule(error)) location.reload()
-    else void routeur.invalidate()
+    else {
+      // Le bouton disparaît pendant que la route se recharge : le focus tomberait sur `body`. Il reste dans le contenu.
+      document.getElementById('contenu')?.focus()
+      void routeur.invalidate()
+    }
   }
   return <ErreurEcran erreur={error} reessayer={reessayer} />
 }

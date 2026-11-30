@@ -25,7 +25,7 @@ const scene = (erreur: unknown) => (
 /**
  * L'écran d'erreur d'une route (F19) : le contenu seul, en scène (le vrai est dans la coque, sous le lien d'évitement). Une erreur de l'API
  * (la phrase de son `type` et la référence ; son `title` et son `detail`, en anglais ici, n'apparaissent pas), une coupure de réseau,
- * une erreur inattendue (la phrase générique) et un morceau de code introuvable. Sans pendant dans `reference.html`.
+ * une erreur inattendue (la phrase générique) et un morceau de code introuvable. Les erreurs qu'on ne peut pas réessayer (404, 403) n'ont ni bouton ni aide : ils sont dans les tests. Sans pendant dans `reference.html`.
  */
 export const section: Section = {
   titre: 'Écran d’erreur',
@@ -34,6 +34,6 @@ export const section: Section = {
     { legende: 'Une erreur de l’API : la phrase de son type, et la référence à donner', rendu: scene(DE_L_API) },
     { legende: 'Le réseau est coupé : la phrase du catalogue, sans référence', rendu: scene(DE_RESEAU) },
     { legende: 'Une erreur inattendue : la phrase générique, rien du message d’origine', rendu: scene(INATTENDUE) },
-    { legende: 'Un morceau de code introuvable : « Réessayer » recharge la page', rendu: scene(MODULE) },
+    { legende: 'Un morceau de code introuvable : la phrase dit de vérifier la connexion', rendu: scene(MODULE) },
   ],
 }

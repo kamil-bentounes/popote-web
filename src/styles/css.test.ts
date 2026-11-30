@@ -102,6 +102,8 @@ describe('composants.css', () => {
     expect(regle, 'la règle du squelette').not.toBeNull()
     expect(regle![2], 'un nombre de répétitions fini').not.toBe('infinite')
     expect(Number(regle![1]) * Number(regle![2])).toBeLessThan(5)
+    // `alternate` : un nombre impair de pulsations finit sur `to`, à pleine opacité ; un nombre pair laisserait le squelette terne.
+    expect(Number(regle![2]) % 2, 'un nombre impair de pulsations').toBe(1)
     const coupes: string[] = []
     composants.walkAtRules('media', (media) => {
       if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkRules((r) => void coupes.push(...r.selectors))

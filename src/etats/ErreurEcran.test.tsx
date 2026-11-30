@@ -1,12 +1,14 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { verifieAxe } from '../test/axe'
 import { erreurs } from '../textes/erreurs'
 import { etats, problemes } from '../textes/etats'
+import { evenements } from '../api/evenements'
+import { AFFICHAGE_MIN_MS, reveil, SEUIL_MS } from './reveil'
 import { ErreurEcran } from './ErreurEcran'
 
 afterEach(() => vi.restoreAllMocks())
@@ -32,7 +34,7 @@ describe('ErreurEcran', () => {
     monte(piege)
     await screen.findByRole('alert')
     const alerte = screen.getByRole('alert')
-    expect(alerte).toHaveTextContent(problemes.get('erreur_interne')!)
+    expect(alerte).toHaveTextContent(problemes.get('erreur_interne')!.phrase)
     expect(alerte).toHaveTextContent(`${etats.reference} req_a1b2c3`)
     expect(document.body).not.toHaveTextContent(/NullPointer|Internal|Service\.java/)
   })
@@ -72,6 +74,52 @@ describe('ErreurEcran', () => {
     await user.click(await screen.findByRole('button', { name: etats.reessayer }))
     expect(reessayer).toHaveBeenCalledOnce()
     expect(screen.getByRole('link', { name: etats.retourAccueil })).toHaveAttribute('href', '/')
+  })
+
+  it('une erreur qu’on ne peut pas réessayer (403, 404) n’offre ni « Réessayer » ni l’aide, seulement le retour', async () => {
+    monte(new ErreurApi({ status: 404, title: 'x', type: 'https://notre-popote.fr/problemes/introuvable', instance: 'req_a' }))
+    const alerte = await screen.findByRole('alert')
+    expect(alerte).toHaveTextContent(problemes.get('introuvable')!.phrase)
+    expect(alerte).not.toHaveTextContent(etats.aide)
+    expect(screen.queryByRole('button', { name: etats.reessayer })).toBeNull()
+    expect(screen.getByRole('link', { name: etats.retourAccueil })).toBeInTheDocument()
+  })
+
+  it('une erreur qu’on peut réessayer montre l’aide et « Réessayer »', async () => {
+    monte(piege)
+    expect(await screen.findByRole('alert')).toHaveTextContent(etats.aide)
+    expect(screen.getByRole('button', { name: etats.reessayer })).toBeInTheDocument()
+  })
+
+  it('une erreur `undefined` (un `throw undefined`) est journalisée aussi', async () => {
+    const trace = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    monte(undefined)
+    await screen.findByRole('alert')
+    expect(trace.mock.calls.filter(([premier]) => premier === 'erreur de route :')).toEqual([['erreur de route :', 'sans référence']])
+  })
+
+  describe('sous l’écran de réveil', () => {
+    let arrete: () => void
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-11-14T10:00:00Z') })
+      arrete = reveil.demarre()
+    })
+    afterEach(() => {
+      arrete()
+      vi.useRealTimers()
+    })
+
+    it('ne pose pas l’alerte tant que la coque est inerte (une alerte insérée sous un sous-arbre inerte n’est jamais annoncée), mais la pose à sa fermeture', async () => {
+      const requete = { id: 'a', methode: 'GET', chemin: '/api/v1/me' }
+      act(() => evenements.emet('requete:debut', requete))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(SEUIL_MS)))
+      monte(piege)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50)))
+      expect(screen.queryByRole('alert')).toBeNull()
+      act(() => evenements.emet('requete:fin', { ...requete, issue: 'coupure' }))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(AFFICHAGE_MIN_MS + 100)))
+      expect(screen.getByRole('alert')).toHaveTextContent(problemes.get('erreur_interne')!.phrase)
+    })
   })
 
   it('journalise UNE fois, avec la référence seulement : ni message, ni pile, ni détail (même en mode strict)', async () => {

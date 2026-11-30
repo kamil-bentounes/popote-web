@@ -92,7 +92,8 @@ export class ErreurReseau extends Error {
 }
 
 const CODE = /^[a-z0-9_]{1,100}$/
-const REFERENCE = /^[\w:.-]{1,100}$/
+/** La forme d'un identifiant de requête (`instance`) : ce qu'on peut communiquer sans rien révéler. */
+export const REFERENCE = /^[\w:.-]{1,100}$/
 const TEXTE_MAX = 300
 
 const estObjet = (valeur: unknown): valeur is Record<string, unknown> =>
