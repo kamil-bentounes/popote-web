@@ -56,7 +56,7 @@ describe('composants.css', () => {
   })
 
   const ECHAPPE = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const AVEC_ANNEAU = ['.bouton:focus-visible', '.champ input:focus-visible', '.lien:focus-visible', '.cases:focus-within', '.avatar:focus-visible']
+  const AVEC_ANNEAU = ['.bouton:focus-visible', '.champ input:focus-visible', '.lien:focus-visible', '.cases-champ > input:focus-visible + .cases', '.avatar:focus-visible']
 
   it.each(AVEC_ANNEAU)('donne l’anneau d’encre de 4 px à %s (le même que partout : 3:1 sur tous nos fonds)', (selecteur) => {
     const trouvees: string[] = []
@@ -75,12 +75,12 @@ describe('composants.css', () => {
     expect(lis('composants.css')).toMatch(new RegExp(`${ECHAPPE(selecteur)}\\s*\\{[^}]*0 0 0 11px var\\(--color-jaune\\)`))
   })
 
-  it('coupe, sous prefers-reduced-motion, chaque mouvement continu : soleil, jauge, tremblement des cases, marmite', () => {
+  it('coupe, sous prefers-reduced-motion, chaque mouvement continu : soleil, jauge, marmite', () => {
     const coupes: string[] = []
     composants.walkAtRules('media', (media) => {
       if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkRules((r) => void coupes.push(...r.selectors))
     })
-    const attendus = ['.soleil', '.jauge > i', '.cases[data-etat="faux"]', '.marmite svg', '.marmite .yeux', '.feuille']
+    const attendus = ['.soleil', '.jauge > i', '.marmite svg', '.marmite .yeux', '.feuille']
     expect(attendus.filter((attendu) => !coupes.includes(attendu))).toEqual([])
   })
 
@@ -145,6 +145,9 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '@keyframes remplit { from { width: 0 } to { width: 100% } }',
     // Le voile du bouton à maintenir passe par Motion aussi (`HoldButton`, `variantesMaintien`) : il se remplit en `durationMs` exactement, et c'est lui qui dit quand il finit.
     '.maintenir[data-tenu] > .voile { width: 100%; transition: width 2s linear }',
+    // Le tremblement des cases d'un code faux passe par Motion aussi (`CodeCells`, `variantesTremblement`) : la règle et ses images clés n'existent plus.
+    '.cases[data-etat="faux"] { animation: tremble 0.42s }',
+    '@keyframes tremble { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-10px) } 40%, 80% { transform: translateX(10px) } }',
   ]
   const AJOUTS = [
     // La jauge (F13) : ses rayures ne défilent que le temps du remplissage (`data-anime`, posé par `Gauge`), et le remplissage est Motion.
@@ -154,8 +157,17 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.suivi .icone { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px }',
     // Les signes SVG (F13), qui remplacent les glyphes ✕ ✓ → : couleur et taille viennent du contexte.
     '.icone { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }',
-    '.cases:focus-within, .avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
-    '.cases:focus-within { border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune) }',
+    '.avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
+    // Le code (F11) : un champ réel frère des cases, transparent par-dessus, et la voix de l'état (coche ou croix, message) ; le focus du champ cerne les cases.
+    '.cases-code > label { display: block; margin: 0 0 6px 4px; font-size: var(--text-libelle) }',
+    '.cases-champ { position: relative }',
+    '.cases-champ > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: var(--text-case) }',
+    '.cases-champ > .cases { pointer-events: none }',
+    '.cases-message { display: block; margin: 8px 0 0 4px; font-size: var(--text-note); color: var(--color-gris) }',
+    '.cases-message:empty { margin: 0 }',
+    '.cases-message[data-etat="faux"] { color: var(--color-erreur) }',
+    '.cases-message .icone { display: inline-block; margin-right: 6px; vertical-align: -2px }',
+    '.cases-champ > input:focus-visible + .cases { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: var(--radius-champ); box-shadow: 0 0 0 11px var(--color-jaune) }',
     '.avatar:focus-visible { box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune) }',
     '.avatar--libre:focus-visible { box-shadow: 0 0 0 11px var(--color-jaune) }',
     // `pause` (F9, le compte à rebours de F20) : le système n'a que `:disabled`, qui retire le bouton du clavier. Un bouton
@@ -191,6 +203,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     ['.suivi > div[data-fait] { color: var(--color-encre) }', '.suivi > li[data-fait] { color: var(--color-encre) }'],
     // `.entre` n'existe plus, ni l'animation de `.tampon` (voir RETRAITS) : le mouvement réduit de l'entrée et du tampon est la politique de `mouvement.ts`, celui du remplissage d'une étape aussi (F13).
     ['@media (prefers-reduced-motion: reduce) :: .entre, .tampon, .feuille, .suivi div[data-fait] i::after { animation-duration: 1ms !important; animation-delay: 0ms !important }', '@media (prefers-reduced-motion: reduce) :: .feuille { animation-duration: 1ms !important; animation-delay: 0ms !important }'],
+    // Le tremblement n'est plus une animation CSS (voir RETRAITS) : il n'a plus à être coupé ici ; `variantesTremblement` ne bouge pas en mouvement réduit.
+    ['@media (prefers-reduced-motion: reduce) :: .soleil, .jauge > i, .cases[data-etat="faux"], .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important }', '@media (prefers-reduced-motion: reduce) :: .soleil, .jauge > i, .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important }'],
     ['@media (prefers-reduced-motion: reduce) :: .bouton, .jauge > i { transition: none }', '@media (prefers-reduced-motion: reduce) :: .bouton, .jauge > i { transition: none !important }'],
   ]
 

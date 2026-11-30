@@ -32,7 +32,7 @@ for (const cas of ANNEAUX) {
         return couleur
       }
       const actif = document.activeElement!
-      const porteur = actif.closest('.cases') ?? actif // l'anneau des cases est sur `.cases`, pas sur son champ caché
+      const porteur = actif.matches('.cases-champ > input') ? actif.nextElementSibling! : actif // l'anneau des cases est sur `.cases`, frère de leur champ réel
       const style = getComputedStyle(porteur)
       return { style: style.outlineStyle, largeur: style.outlineWidth, couleur: style.outlineColor, ombre: style.boxShadow, encre: jeton('--color-encre'), jaune: jeton('--color-jaune') }
     })

@@ -15,6 +15,7 @@ export const DUREES = {
   appui: 90, // `--duree-appui` : un bouton qui s'enfonce
   jauge: 900, // la transition de `.jauge > i` du système (pas un jeton) : un test la relit dans `composants.css` du système
   remplissage: 600, // l'animation `remplit` du suivi du système (pas un jeton), relue de même
+  tremblement: 420, // l'animation `tremble` des cases du code du système (pas un jeton), relue de même
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -114,6 +115,27 @@ export function variantesRemplissage(reduit: boolean): MouvementRemplissage {
   const animate = { width: '100%' }
   if (reduit) return { initial, animate, transition: { duration: DUREE_REDUITE } }
   return { initial, animate, transition: { duration: enSecondes(DUREES.remplissage), ease: COURBES.sortie } }
+}
+
+export interface MouvementTremblement {
+  initial: { x: number }
+  animate: { x: number | number[] }
+  transition: { duration: number; times?: number[]; ease?: 'easeInOut' }
+}
+
+/**
+ * Les cases d'un code faux tremblent une fois : 10 px à gauche, à droite, à gauche, à droite, puis au repos, en 0,42 s (les `@keyframes tremble` du
+ * système, que ceci remplace). Un code qui n'est pas faux reste en place, et en mouvement réduit le faux ne bouge pas : la croix et le message le
+ * disent, ce n'est donc jamais le mouvement seul qui porte le sens.
+ */
+export function variantesTremblement(faux: boolean, reduit: boolean): MouvementTremblement {
+  const initial = { x: 0 }
+  if (!faux || reduit) return { initial, animate: { x: 0 }, transition: { duration: DUREE_REDUITE } }
+  return {
+    initial,
+    animate: { x: [0, -10, 10, -10, 10, 0] },
+    transition: { duration: enSecondes(DUREES.tremblement), times: [0, 0.2, 0.4, 0.6, 0.8, 1], ease: 'easeInOut' },
+  }
 }
 
 export type PhaseMaintien = 'repos' | 'tenu' | 'abouti'
