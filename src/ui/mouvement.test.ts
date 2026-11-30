@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesTampon, variantesTremblement } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -193,5 +193,39 @@ describe('variantesMaintien', () => {
     // Sans cela Motion pose `width` d'un coup sous `reducedMotion="always"` (c'est une valeur de position) : constaté dans Chromium.
     expect(variantesMaintien('tenu', 2000, true).transition.reduceMotion).toBe(false)
     expect(variantesMaintien('repos', 2000, true).transition.duration).toBe(0.001)
+  })
+})
+
+describe('variantesFeuille', () => {
+  it('monte de 105 % à 0 en 500 ms avec la courbe de sortie (la règle `.feuille` et `@keyframes monte` du système)', () => {
+    const { animate, transition } = variantesFeuille(true, false)
+    expect(animate).toEqual({ y: '0%' })
+    expect(transition.duration).toBe(0.5)
+    expect(transition.ease).toEqual([0.22, 1, 0.36, 1])
+  })
+
+  it('redescend à 105 % avec la même durée et la même courbe', () => {
+    const { animate, transition } = variantesFeuille(false, false)
+    expect(animate).toEqual({ y: '105%' })
+    expect(transition.duration).toBe(variantesFeuille(true, false).transition.duration)
+    expect(transition.ease).toEqual([0.22, 1, 0.36, 1])
+  })
+
+  it('en mouvement réduit elle se pose et se retire en 1 ms, sans glisser', () => {
+    for (const visible of [true, false]) {
+      const { transition } = variantesFeuille(visible, true)
+      expect(transition.duration).toBe(0.001)
+      expect(transition.ease).toBeUndefined()
+    }
+  })
+})
+
+describe('dureeSortieFeuille', () => {
+  it('attend la fin du glissement avant de fermer : la durée de l’écran, 500 ms', () => {
+    expect(dureeSortieFeuille(false)).toBe(DUREES.ecran)
+  })
+
+  it('en mouvement réduit il n’y a rien à attendre', () => {
+    expect(dureeSortieFeuille(true)).toBe(0)
   })
 })

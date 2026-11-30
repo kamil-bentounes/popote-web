@@ -80,7 +80,7 @@ describe('composants.css', () => {
     composants.walkAtRules('media', (media) => {
       if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkRules((r) => void coupes.push(...r.selectors))
     })
-    const attendus = ['.soleil', '.jauge > i', '.marmite svg', '.marmite .yeux', '.feuille']
+    const attendus = ['.soleil', '.jauge > i', '.marmite svg', '.marmite .yeux']
     expect(attendus.filter((attendu) => !coupes.includes(attendu))).toEqual([])
   })
 
@@ -146,6 +146,10 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     // Le voile du bouton à maintenir passe par Motion aussi (`HoldButton`, `variantesMaintien`) : il se remplit en `durationMs` exactement, et c'est lui qui dit quand il finit.
     '.maintenir[data-tenu] > .voile { width: 100%; transition: width 2s linear }',
     // Le tremblement des cases d'un code faux passe par Motion aussi (`CodeCells`, `variantesTremblement`) : la règle et ses images clés n'existent plus.
+    // La feuille est un `<dialog>` que `Sheet` monte par Motion (`variantesFeuille`, la sortie jouée avant `close()`) : `animation: monte`, ses images clés, et la coupure
+    // sous `prefers-reduced-motion` (la durée de 1 ms de l'animation, de `.entre`, `.tampon` et du suivi : tous partis) n'existent plus.
+    '@keyframes monte { from { transform: translateY(105%) } to { transform: translateY(0) } }',
+    '@media (prefers-reduced-motion: reduce) :: .entre, .tampon, .feuille, .suivi div[data-fait] i::after { animation-duration: 1ms !important; animation-delay: 0ms !important }',
     '.cases[data-etat="faux"] { animation: tremble 0.42s }',
     '@keyframes tremble { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-10px) } 40%, 80% { transform: translateX(10px) } }',
   ]
@@ -158,6 +162,10 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     // Les signes SVG (F13), qui remplacent les glyphes ✕ ✓ → : couleur et taille viennent du contexte.
     '.icone { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }',
     '.avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
+    // La feuille (F15) : un `<dialog>` posé en bas, dont la marge intérieure est celle de `.feuille-corps`, et dont le fond est `::backdrop`.
+    '.feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain; border: var(--trait) solid var(--color-encre); border-bottom: 0; background: var(--color-papier); color: var(--color-encre) }',
+    '.feuille-corps { padding: 22px 18px calc(30px + env(safe-area-inset-bottom)) }',
+    '.feuille::backdrop { background: var(--color-voile) }',
     // Le code (F11) : un champ réel frère des cases, transparent par-dessus, et la voix de l'état (coche ou croix, message) ; le focus du champ cerne les cases.
     '.cases-code > label { display: block; margin: 0 0 6px 4px; font-size: var(--text-libelle) }',
     '.cases-champ { position: relative }',
@@ -201,8 +209,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     ['.suivi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }', '.suivi { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; list-style: none; padding: 0; margin: 0 }'],
     ['.suivi > div { text-align: center; font-size: var(--text-pastille); color: var(--color-gris) }', '.suivi > li { text-align: center; font-size: var(--text-pastille); color: var(--color-gris) }'],
     ['.suivi > div[data-fait] { color: var(--color-encre) }', '.suivi > li[data-fait] { color: var(--color-encre) }'],
-    // `.entre` n'existe plus, ni l'animation de `.tampon` (voir RETRAITS) : le mouvement réduit de l'entrée et du tampon est la politique de `mouvement.ts`, celui du remplissage d'une étape aussi (F13).
-    ['@media (prefers-reduced-motion: reduce) :: .entre, .tampon, .feuille, .suivi div[data-fait] i::after { animation-duration: 1ms !important; animation-delay: 0ms !important }', '@media (prefers-reduced-motion: reduce) :: .feuille { animation-duration: 1ms !important; animation-delay: 0ms !important }'],
+    // La feuille (F15) : plus d'animation CSS, plus de marge intérieure sur le `<dialog>` lui-même (voir AJOUTS).
+    ['.feuille { border-radius: var(--radius-feuille) var(--radius-feuille) 0 0; padding: 22px 18px 30px; animation: monte var(--duree-ecran) var(--ease-sortie) both }', '.feuille { border-radius: var(--radius-feuille) var(--radius-feuille) 0 0; padding: 0 }'],
     // Le tremblement n'est plus une animation CSS (voir RETRAITS) : il n'a plus à être coupé ici ; `variantesTremblement` ne bouge pas en mouvement réduit.
     ['@media (prefers-reduced-motion: reduce) :: .soleil, .jauge > i, .cases[data-etat="faux"], .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important }', '@media (prefers-reduced-motion: reduce) :: .soleil, .jauge > i, .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important }'],
     ['@media (prefers-reduced-motion: reduce) :: .bouton, .jauge > i { transition: none }', '@media (prefers-reduced-motion: reduce) :: .bouton, .jauge > i { transition: none !important }'],

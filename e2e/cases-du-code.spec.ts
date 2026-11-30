@@ -26,7 +26,8 @@ function releve(page: Page, duree: number) {
           const cases = document.querySelector(selecteur)!
           const tremble = cases.hasAttribute('data-tremble')
           images.push({ x: new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41, tremble })
-          vu ||= tremble
+          // Un tremblement « vu » est un vrai décalage : un remontage des cases pose et retire `data-tremble` sans rien bouger (WebKit le fait après le relevé).
+          vu ||= tremble && Math.abs(images.at(-1)!.x) > 1
           if (vu && !tremble) apres += 1
           if (performance.now() < fin && apres < 3) requestAnimationFrame(lit)
           else fini(images)

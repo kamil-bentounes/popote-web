@@ -138,8 +138,14 @@
   .soleil--rose { background: repeating-conic-gradient(var(--color-soleil-rose-a) 0 12deg, var(--color-soleil-rose-b) 12deg 24deg); }
   .sol { position: absolute; left: -40px; right: -40px; top: 300px; bottom: -40px; background: var(--color-creme); border-top: var(--trait) solid var(--color-encre); border-radius: 50% 50% 0 0 / 38px 38px 0 0; }
 
-  /* Feuille : monte du bas pour une saisie courte */
-  .feuille { border-radius: var(--radius-feuille) var(--radius-feuille) 0 0; padding: 22px 18px 30px; animation: monte var(--duree-ecran) var(--ease-sortie) both; }
+  /* Feuille : monte du bas pour une saisie courte. écart au système : c'est un `<dialog>` (`Sheet`, Motion, `variantesFeuille`) : la règle `animation: monte` et ses
+     `@keyframes` n'existent plus (D11), la marge intérieure est celle de `.feuille-corps` (le fond du dialogue est le `<dialog>` lui-même : un clic sur sa marge
+     ne doit pas le fermer), et le fond sous la feuille est `::backdrop`, le jeton `--color-voile`. */
+  .feuille { border-radius: var(--radius-feuille) var(--radius-feuille) 0 0; padding: 0; }
+  .feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain; border: var(--trait) solid var(--color-encre); border-bottom: 0;
+    background: var(--color-papier); color: var(--color-encre); }
+  .feuille-corps { padding: 22px 18px calc(30px + env(safe-area-inset-bottom)); }
+  .feuille::backdrop { background: var(--color-voile); }
 
   /* écart au système : `.entre` et `@keyframes entre` sont retirés. L'entrée d'écran est le composant `Enter` (Motion, `src/ui/mouvement.ts`), comme l'arrivée du tampon (`Stamp`). */
 
@@ -208,7 +214,6 @@
   /* Mouvement réduit : plus rien ne bouge tout seul. Les états restent lisibles par leur dessin (voir la marmite). */
   @media (prefers-reduced-motion: reduce) {
     .soleil, .jauge > i, .marmite svg, .marmite .yeux, .marmite .couvercle, .marmite .vapeur, .marmite .zzz, .marmite .ondes, .marmite .bouche-ouverte { animation: none !important; }
-    .feuille { animation-duration: 1ms !important; animation-delay: 0ms !important; }
     /* écart au système : `!important`, pour qu'un utilitaire (`transition-all`, couche supérieure) ne rende pas la transition. */
     .bouton, .jauge > i { transition: none !important; }
     .bouton[aria-busy="true"]::after { content: "…"; width: auto; height: auto; border: 0; animation: none; }
@@ -218,7 +223,6 @@
 /* Hors couche : les animations. */
 @keyframes defile { to { background-position: -28px 0; } }
 @keyframes tourne { to { transform: rotate(360deg); } }
-@keyframes monte { from { transform: translateY(105%); } to { transform: translateY(0); } }
 @keyframes cligne { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
 @keyframes respire { 50% { transform: scale(1.03, 0.97); } }
 @keyframes flotte { to { transform: translate(6px, -8px); } }
