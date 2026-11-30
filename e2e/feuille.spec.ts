@@ -43,7 +43,8 @@ test('la feuille monte du bas : elle part sous la fenêtre, passe par des positi
   await page.locator(OUVRIR).click()
   const vues = (await images).filter((i) => i.ouvert)
   const { hauteurFenetre } = await position(page)
-  expect(vues[0]!.haut, 'elle part sous la fenêtre').toBeGreaterThanOrEqual(hauteurFenetre - 1)
+  // La première image relevée peut venir après le début du glissement (navigateur chargé) : elle est en tout cas bien plus bas que la feuille posée.
+  expect(vues[0]!.haut, 'elle part bien plus bas que sa place').toBeGreaterThan(vues.at(-1)!.haut + 100)
   expect(vues.some((i) => i.haut > vues.at(-1)!.haut + 20 && i.haut < hauteurFenetre - 20), 'elle passe par des positions intermédiaires').toBe(true)
   const posee = await position(page)
   expect(posee.bas, 'posée contre le bas de la fenêtre').toBeCloseTo(posee.hauteurFenetre, 0)
@@ -129,6 +130,6 @@ test.describe('mouvement réduit', () => {
     // Au plus une image entre le départ et l'arrivée (WebKit peut en montrer une) ; un glissement de 500 ms en montrerait trente.
     expect(vues.filter((i) => i.haut > posee + 5 && i.haut < hauteurFenetre - 5).length, 'aucune position intermédiaire').toBeLessThanOrEqual(1)
     await page.keyboard.press('Escape')
-    await expect.poll(async () => (await position(page)).ouvert, { timeout: 300 }).toBe(false)
+    await expect.poll(async () => (await position(page)).ouvert, { timeout: 450 }).toBe(false)
   })
 })

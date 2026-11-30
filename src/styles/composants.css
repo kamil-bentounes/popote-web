@@ -142,7 +142,7 @@
      `@keyframes` n'existent plus (D11), la marge intérieure est celle de `.feuille-corps` (le fond du dialogue est le `<dialog>` lui-même : un clic sur sa marge
      ne doit pas le fermer), et le fond sous la feuille est `::backdrop`, le jeton `--color-voile`. */
   .feuille { border-radius: var(--radius-feuille) var(--radius-feuille) 0 0; padding: 0; }
-  .feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; border: var(--trait) solid var(--color-encre); border-bottom: 0;
+  .feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain; border: var(--trait) solid var(--color-encre); border-bottom: 0;
     background: var(--color-papier); color: var(--color-encre); }
   .feuille-corps { padding: 22px 18px calc(30px + env(safe-area-inset-bottom)); }
   .feuille::backdrop { background: var(--color-voile); }

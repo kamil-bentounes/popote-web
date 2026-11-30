@@ -163,7 +163,7 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.icone { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }',
     '.avatar:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px }',
     // La feuille (F15) : un `<dialog>` posé en bas, dont la marge intérieure est celle de `.feuille-corps`, et dont le fond est `::backdrop`.
-    '.feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; border: var(--trait) solid var(--color-encre); border-bottom: 0; background: var(--color-papier); color: var(--color-encre) }',
+    '.feuille { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain; border: var(--trait) solid var(--color-encre); border-bottom: 0; background: var(--color-papier); color: var(--color-encre) }',
     '.feuille-corps { padding: 22px 18px calc(30px + env(safe-area-inset-bottom)) }',
     '.feuille::backdrop { background: var(--color-voile) }',
     // Le code (F11) : un champ réel frère des cases, transparent par-dessus, et la voix de l'état (coche ou croix, message) ; le focus du champ cerne les cases.

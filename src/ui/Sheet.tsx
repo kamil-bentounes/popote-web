@@ -35,6 +35,8 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
   const [ouvertVu, setOuvertVu] = useState(false)
   // La personne (et non le parent) a demandé la fermeture : seule alors `onClose` part.
   const demandee = useRef(false)
+  // Un appui parti du contenu (une sélection de texte) et relâché sur le fond n'est pas un clic sur le fond : `null`, aucun appui vu (un clic d'une aide technique).
+  const appuiSurLeFond = useRef<boolean | null>(null)
   // `dialog.close()` de la feuille elle-même : son événement `close` n'est pas une fermeture du navigateur.
   const fermeParNous = useRef(false)
   const previens = useEffectEvent(() => onClose())
@@ -48,14 +50,18 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
   }
 
   useEffect(() => {
-    if (phase === 'ouverte' && dialogue.current && !dialogue.current.open) dialogue.current.showModal()
+    if (phase !== 'ouverte') return
+    // Une feuille rouverte en pleine sortie n'est plus « demandée » par la personne : sa prochaine fermeture dira qui la veut.
+    demandee.current = false
+    if (dialogue.current && !dialogue.current.open) dialogue.current.showModal()
   }, [phase])
 
   const sortieMs = dureeSortieFeuille(reduit)
   useEffect(() => {
     if (phase !== 'sortie') return
     const minuteur = setTimeout(() => {
-      fermeParNous.current = true
+      // Le drapeau ne se pose que si `close()` produira un événement : sur un dialogue déjà fermé il resterait levé et masquerait la prochaine fermeture du navigateur.
+      fermeParNous.current = dialogue.current?.open ?? false
       dialogue.current?.close()
       setPhase('fermee')
       if (demandee.current) previens()
@@ -83,8 +89,11 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
       }}
       // Le fond (`::backdrop`) est le `<dialog>` lui-même pour la souris et le doigt ; le contenu est dans `.feuille-corps`, que ce clic n'atteint pas.
       // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- le clavier a Échap (`onCancel`), natif au dialogue
+      onPointerDown={(evenement) => void (appuiSurLeFond.current = evenement.target === evenement.currentTarget)}
       onClick={(evenement) => {
-        if (evenement.target === evenement.currentTarget) demande()
+        const appui = appuiSurLeFond.current
+        appuiSurLeFond.current = null
+        if (evenement.target === evenement.currentTarget && appui !== false) demande()
       }}
       onClose={() => {
         if (fermeParNous.current) {
@@ -98,7 +107,8 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
       }}
     >
       {phase !== 'fermee' && (
-        <div className="feuille-corps">
+        // Inerte pendant la sortie : un second appui sur « Ajouter » pendant qu'elle redescend ne soumet pas deux fois.
+        <div className="feuille-corps" inert={phase === 'sortie'}>
           <h2 id={identifiantTitre} className="titre text-titre-s">{title}</h2>
           {children}
         </div>

@@ -26,7 +26,7 @@ const INCOMPLETS_PAR_SECTION: Record<string, number> = { 'La marmite': 1, 'Écra
 // F13 : le bloc de la référence passe de 15 à 36 contrastes (le suivi, les lignes d'effet), « Icônes » en ajoute 2 et « Jauge qui se remplit » 4 : 227 mesurés au PC, 226 au téléphone ; même marge (9).
 // F10b : le bouton à maintenir ajoute ses états à la section « Bouton » (236 mesurés au PC, 235 au téléphone, 27 pour la section) ; même marge (10). Le bouton sans preuve est `aria-disabled` : axe ne mesure pas son contraste.
 // F11 : les cases du code ajoutent leur libellé, leur message et les légendes (266 mesurés au PC, 265 au téléphone) ; même marge (10).
-// F15 : la section « Feuille » (fermée : sa légende et son bouton) ajoute 2 contrastes (268 mesurés au PC, 267 au téléphone) ; même marge (10). La feuille ouverte est mesurée par `e2e/feuille.spec.ts`.
+// F15 : la section « Feuille » (fermée : sa légende et son bouton) compte 3 contrastes (268 mesurés au PC, 267 au téléphone) ; même marge (10). La feuille ouverte est mesurée par `e2e/feuille.spec.ts`.
 const REUSSITES_MIN = 257
 // Le plancher global ne voit pas la perte d'une section entière de F12 (la bulle seule : 7 sur 154 ; l'entrée d'écran, mesurée une fois ses éléments posés : 7 ; le décor : 10 sur 187). Un plancher par section, mesuré, le voit.
 // F13 : le bloc de la référence porte maintenant le suivi (étapes, lues par axe) et les lignes d'effet ; « Icônes » et « Jauge qui se remplit » n'ont que des légendes (les barres et les signes ne sont pas du texte pour axe : le plancher prouve qu'il les lit encore).

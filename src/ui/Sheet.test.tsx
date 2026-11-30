@@ -53,13 +53,22 @@ describe('Sheet', () => {
     expect(dialogue().open).toBe(false)
   })
 
-  it('un contenu qui a changé pendant qu’elle était fermée repart à neuf à la réouverture', () => {
-    const { rerender } = render(feuille({ open: true }))
-    rerender(feuille({ open: false }))
+  it('un contenu à état repart à neuf à la réouverture : une saisie ne survit pas à la fermeture', () => {
+    const avecChamp = (open: boolean) => (
+      <MotionProvider>
+        <Sheet open={open} onClose={() => undefined} title={TITRE}>
+          <input aria-label="Repas" />
+        </Sheet>
+      </MotionProvider>
+    )
+    const { rerender } = render(avecChamp(true))
+    fireEvent.change(screen.getByLabelText('Repas'), { target: { value: 'Lasagnes' } })
+    expect(screen.getByLabelText('Repas')).toHaveValue('Lasagnes')
+    rerender(avecChamp(false))
     avance(500)
-    expect(screen.queryByRole('button', { name: 'Dedans' })).toBeNull()
-    rerender(feuille({ open: true }))
-    expect(screen.getByRole('button', { name: 'Dedans' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Repas')).toBeNull()
+    rerender(avecChamp(true))
+    expect(screen.getByLabelText('Repas')).toHaveValue('')
   })
 
   it('laisse passer `className` à la feuille', () => {
@@ -123,6 +132,25 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
 
+    it('un glisser parti du contenu (une sélection de texte) et relâché sur le fond ne la ferme pas', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      fireEvent.pointerDown(screen.getByRole('heading'))
+      fireEvent.click(dialogue())
+      avance(1000)
+      expect(dialogue().open).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('un appui sur le fond, relâché sur le fond, la ferme', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      fireEvent.pointerDown(dialogue())
+      fireEvent.click(dialogue())
+      avance(500)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
     it('un clic dedans ne la ferme pas : ni sur un contrôle, ni sur sa marge intérieure', () => {
       const onClose = vi.fn<() => void>()
       render(feuille({ onClose }))
@@ -166,6 +194,17 @@ describe('Sheet', () => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
 
+    it('fermée par le navigateur en pleine sortie (le second Échap n’est plus annulable), `onClose` part une fois', () => {
+      const onClose = vi.fn<() => void>()
+      render(feuille({ onClose }))
+      echap()
+      avance(200)
+      act(() => void dialogue().close())
+      expect(onClose).toHaveBeenCalledTimes(1)
+      avance(1000)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
     it('la fermeture que la feuille fait elle-même ne compte pas deux fois', () => {
       const onClose = vi.fn<() => void>()
       render(feuille({ onClose }))
@@ -174,6 +213,13 @@ describe('Sheet', () => {
       avance(100)
       expect(onClose).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('pendant la sortie son contenu est inerte : pas de seconde soumission pendant qu’elle redescend', () => {
+    render(feuille())
+    expect(document.querySelector('.feuille-corps')).not.toHaveAttribute('inert')
+    echap()
+    expect(document.querySelector('.feuille-corps')).toHaveAttribute('inert')
   })
 
   it('démontée pendant la sortie, elle ne lève pas et n’appelle pas `onClose`', () => {
@@ -192,7 +238,8 @@ describe('Sheet', () => {
     variantes.mockRestore()
   })
 
-  it('n’a aucune violation axe, ouverte', async () => {
+  // Sans contraste ni mise en page (happy-dom) : le contraste de la feuille ouverte est mesuré par `e2e/feuille.spec.ts`.
+  it('n’a aucune violation axe sémantique, ouverte', async () => {
     vi.useRealTimers()
     render(feuille())
     expect(await verifieAxe(dialogue())).toEqual([])
