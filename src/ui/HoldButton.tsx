@@ -2,7 +2,7 @@ import * as m from 'motion/react-m'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { maintien } from '../textes/maintien'
 import { Button } from './Button'
-import { variantesMaintien, type PhaseMaintien } from './mouvement'
+import { variantesMaintien, variantesMaintienFige, type PhaseMaintien } from './mouvement'
 import { useMouvementReduit } from './useMouvementReduit'
 
 /** Règle 8 du système : « un appui de 2 secondes » confirme un geste grave (supprimer, retirer quelqu'un). Défini ici une seule fois. */
@@ -28,11 +28,25 @@ export interface HoldButtonProps {
    */
   preuveFaite: boolean
   className?: string
+  /**
+   * Réservé au banc : montre un état sans interaction ni minuteur (`tenu` : le voile figé à 50 %). Aucun écran ne s'en sert : un test
+   * le garde.
+   */
+  forceEtat?: 'tenu' | 'arme' | 'abouti'
 }
 
 type Source = 'pointeur' | 'clavier'
 
 const MINUTEUR_MAX_MS = 2 ** 31 - 1
+
+/** Un bouton armé (après un appui bref) se désarme au bout de 5 s : la confirmation par deux appuis a une fin (WCAG 3.3.4). */
+export const ARMEMENT_MS = 5000
+/** Un second appui plus proche que cela du premier est un double clic accidentel : il ne confirme pas. */
+export const DELAI_CONFIRMATION_MS = 600
+/** Un clic qui suit son `pointerup` de si près est celui de cet appui, non un clic seul (lecteur d'écran, commande vocale). */
+const SUITE_DU_POINTEUR_MS = 500
+/** La part du voile montrée par l'état figé « tenu » du banc. */
+const MI_COURSE = 50
 
 const estTouchePourMaintenir = (touche: string): boolean => touche === ' ' || touche === 'Enter'
 const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey || evenement.altKey || evenement.metaKey || evenement.shiftKey
@@ -43,30 +57,55 @@ const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey
  * ou Entrée démarrent (un `keydown` répété est ignoré), `keyup`, `blur` et Échap annulent. Un seul minuteur, nettoyé au démontage ; le
  * voile n'est qu'un affichage, jamais l'horloge. Un clic, lui, ne fait rien : ni Espace ni Entrée n'en produisent ici (`preventDefault`).
  *
+ *
+ * **L'alternative sans maintien** (WCAG 2.1.1, 2.5.1) : une personne qui ne peut pas tenir 2 s (clavier, doigt, lecteur d'écran, commande vocale)
+ * confirme par deux appuis brefs. Un appui relâché avant la fin, ou un `click` que ni un pointeur ni une touche n'ont précédé, ARME le bouton
+ * (libellé et annonce « Appuie encore pour confirmer ») ; un second appui accepté entre 0,6 s et 5 s appelle `onHold`. Le maintien confirme
+ * toujours d'un coup. Pas de case « Je confirme » : la preuve d'identité (`preuveFaite`) reste exigée dans les deux cas.
+ *
  * La région d'annonce (`<output>`, de rôle `status`) est dans le premier rendu et ne change que de texte : une région montée avec son texte n'est pas annoncée de façon fiable.
  * Hors d'un `<form>` : `form.reset()` en vide le contenu.
  */
-export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_MAINTIEN_MS, preuveFaite, className }: HoldButtonProps) {
+export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_MAINTIEN_MS, preuveFaite, className, forceEtat }: HoldButtonProps) {
   if (!(durationMs > 0 && durationMs <= MINUTEUR_MAX_MS)) throw new RangeError(`HoldButton : durée invalide (${durationMs})`)
   const reduit = useMouvementReduit()
   const idIndication = useId()
   const [phase, setPhase] = useState<PhaseMaintien>('repos')
+  const [arme, setArme] = useState(false)
   // Chaque maintien repart d'un voile vide : une nouvelle clé remonte le voile (le précédent est resté plein s'il avait abouti).
   const [essai, setEssai] = useState(0)
   const [annonce, setAnnonce] = useState('')
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null)
   const source = useRef<Source | null>(null)
+  const minuteurArme = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const armeLe = useRef<number | null>(null)
+  const pointeurRelacheLe = useRef(Number.NEGATIVE_INFINITY)
+  const debutLe = useRef(0)
 
-  // Le minuteur appelle le dernier rendu, non celui où le maintien a commencé : le rappel peut avoir changé entre-temps (une preuve retirée, elle, arrête le minuteur : voir plus bas).
-  const confirme = useRef<() => void>(() => undefined)
+  const arreteMaintien = () => {
+    if (minuteur.current === null) return
+    clearTimeout(minuteur.current)
+    minuteur.current = null
+    source.current = null
+  }
+  const arreteArmement = () => {
+    if (minuteurArme.current !== null) clearTimeout(minuteurArme.current)
+    minuteurArme.current = null
+    armeLe.current = null
+  }
+
+  const confirme = () => {
+    arreteMaintien()
+    arreteArmement()
+    setArme(false)
+    setPhase('abouti')
+    setAnnonce(maintien.fait)
+    onHold()
+  }
+  // Les minuteurs appellent le dernier rendu, non celui où ils ont été posés : le rappel peut avoir changé entre-temps.
+  const confirmeDuDernierRendu = useRef(confirme)
   useEffect(() => {
-    confirme.current = () => {
-      minuteur.current = null
-      source.current = null
-      setPhase('abouti')
-      setAnnonce(maintien.fait)
-      onHold()
-    }
+    confirmeDuDernierRendu.current = confirme
   })
 
   // Une preuve qui change remet le bouton au repos, pendant le rendu (et non dans un effet).
@@ -74,14 +113,9 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   if (preuveVue !== preuveFaite) {
     setPreuveVue(preuveFaite)
     setPhase('repos')
-    if (phase === 'tenu') setAnnonce(maintien.relache)
-  }
-
-  const arrete = () => {
-    if (minuteur.current === null) return
-    clearTimeout(minuteur.current)
-    minuteur.current = null
-    source.current = null
+    setArme(false)
+    // Vide, sinon le prochain armement redirait le même texte, que la région n'annonce pas.
+    setAnnonce(phase === 'tenu' ? maintien.relache : '')
   }
 
   const demarre = (origine: Source) => {
@@ -91,27 +125,74 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     }
     if (minuteur.current !== null) return
     source.current = origine
-    minuteur.current = setTimeout(() => confirme.current(), durationMs)
+    debutLe.current = performance.now()
+    minuteur.current = setTimeout(() => confirmeDuDernierRendu.current(), durationMs)
     setEssai((n) => n + 1)
     setPhase('tenu')
     setAnnonce(maintien.enCours)
   }
 
-  const relache = (origine?: Source) => {
-    if (minuteur.current === null || (origine !== undefined && source.current !== origine)) return
-    arrete()
+  /** Un appui bref : le premier arme, le second (0,6 s à 5 s plus tard) confirme. */
+  const appuiBref = (debut: number) => {
+    if (armeLe.current === null) {
+      armeLe.current = performance.now()
+      minuteurArme.current = setTimeout(() => {
+        minuteurArme.current = null
+        armeLe.current = null
+        setArme(false)
+        // Vide, pour que le prochain armement redise la phrase (une région n'annonce qu'un texte qui change) ; sauf si un maintien parle déjà.
+        if (minuteur.current === null) setAnnonce('')
+      }, ARMEMENT_MS)
+      setArme(true)
+      setAnnonce(maintien.arme)
+      return
+    }
+    // Le délai se compte depuis le DÉBUT du second appui : relâché plus tard, un appui commencé trop tôt reste un double clic.
+    if (debut - armeLe.current >= DELAI_CONFIRMATION_MS) confirme()
+    else setAnnonce(maintien.arme)
+  }
+
+  /** Le pointeur ou la touche se relève avant la fin : c'est un appui bref. */
+  const relache = (origine: Source) => {
+    if (minuteur.current === null || source.current !== origine) return
+    arreteMaintien()
     setPhase('repos')
+    appuiBref(debutLe.current)
+  }
+
+  /** Le geste est abandonné (le pointeur sort ou est interrompu, Échap, le focus part) : rien n'est fait, et sans origine le bouton armé se désarme. */
+  const annule = (origine?: Source) => {
+    const tenait = minuteur.current !== null && (origine === undefined || source.current === origine)
+    const etaitArme = origine === undefined && armeLe.current !== null
+    if (!tenait && !etaitArme) return
+    if (tenait) {
+      arreteMaintien()
+      setPhase('repos')
+    }
+    if (etaitArme) {
+      arreteArmement()
+      setArme(false)
+    }
     setAnnonce(maintien.relache)
   }
 
-  // Une preuve retirée en cours de maintien ou un démontage : le minuteur ne survit à aucun des deux.
+  // Une preuve retirée ou un démontage : aucun minuteur ne survit.
   useEffect(() => {
-    if (!preuveFaite) arrete()
+    if (!preuveFaite) {
+      arreteMaintien()
+      arreteArmement()
+    }
   }, [preuveFaite])
-  useEffect(() => arrete, [])
+  useEffect(
+    () => () => {
+      arreteMaintien()
+      arreteArmement()
+    },
+    [],
+  )
 
   const auxTouches = (evenement: KeyboardEvent<HTMLButtonElement>) => {
-    if (evenement.key === 'Escape') return relache()
+    if (evenement.key === 'Escape') return annule()
     if (!estTouchePourMaintenir(evenement.key) || aUnModificateur(evenement)) return
     // Sans cela, Entrée ou Espace feraient aussi un clic (et enverraient un formulaire).
     evenement.preventDefault()
@@ -127,10 +208,32 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     if (evenement.button === 0 && evenement.isPrimary) demarre('pointeur')
   }
   const auPointeurRelache = (evenement: PointerEvent<HTMLButtonElement>) => {
-    if (evenement.isPrimary && evenement.button <= 0) relache('pointeur')
+    if (!evenement.isPrimary || evenement.button > 0) return
+    pointeurRelacheLe.current = performance.now()
+    relache('pointeur')
+  }
+  const auPointeurAbandonne = (evenement: PointerEvent<HTMLButtonElement>) => {
+    if (evenement.isPrimary) annule('pointeur')
+  }
+  // Un clic que ni le pointeur ni une touche n'ont produit : l'activation d'un lecteur d'écran ou d'une commande vocale.
+  const auClic = () => {
+    const maintenant = performance.now()
+    if (maintenant - pointeurRelacheLe.current < SUITE_DU_POINTEUR_MS) return
+    // Après une réussite le bouton montre « Supprimé » : un nouveau geste repart du repos, sans quoi le libellé contredirait l'annonce.
+    setPhase('repos')
+    appuiBref(maintenant)
   }
 
-  const intitule = !preuveFaite ? maintien.preuveRequise : phase === 'abouti' ? doneLabel : label
+  const phaseAffichee = forceEtat === 'tenu' || forceEtat === 'abouti' ? forceEtat : phase
+  const armeAffiche = forceEtat === 'arme' || arme
+  const intitule = !preuveFaite
+    ? maintien.preuveRequise
+    : phaseAffichee === 'abouti'
+      ? doneLabel
+      : armeAffiche && phaseAffichee !== 'tenu'
+        ? maintien.arme
+        : label
+  const actif = forceEtat === undefined
   return (
     <>
       <Button
@@ -138,18 +241,25 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
         pause={!preuveFaite}
         className={className === undefined ? 'maintenir' : `maintenir ${className}`}
         aria-describedby={idIndication}
-        data-tenu={phase === 'tenu' ? '' : undefined}
-        data-abouti={phase === 'abouti' ? '' : undefined}
-        onPointerDown={auPointeurEnfonce}
-        onPointerUp={auPointeurRelache}
-        onPointerLeave={auPointeurRelache}
-        onPointerCancel={auPointeurRelache}
-        onKeyDown={auxTouches}
-        onKeyUp={auRelachementDeTouche}
-        onBlur={() => relache()}
+        data-tenu={phaseAffichee === 'tenu' ? '' : undefined}
+        data-arme={armeAffiche && phaseAffichee !== 'abouti' ? '' : undefined}
+        data-abouti={phaseAffichee === 'abouti' ? '' : undefined}
+        onPointerDown={actif ? auPointeurEnfonce : undefined}
+        onPointerUp={actif ? auPointeurRelache : undefined}
+        onPointerLeave={actif ? auPointeurAbandonne : undefined}
+        onPointerCancel={actif ? auPointeurAbandonne : undefined}
+        onKeyDown={actif ? auxTouches : undefined}
+        onKeyUp={actif ? auRelachementDeTouche : undefined}
+        onBlur={actif ? () => annule() : undefined}
+        onClick={actif ? auClic : undefined}
         onContextMenu={(evenement) => evenement.preventDefault()}
       >
-        <m.i key={essai} className="voile" aria-hidden="true" {...variantesMaintien(phase, durationMs, reduit)} />
+        <m.i
+          key={essai}
+          className="voile"
+          aria-hidden="true"
+          {...(forceEtat === 'tenu' ? variantesMaintienFige(MI_COURSE) : variantesMaintien(phaseAffichee, durationMs, reduit))}
+        />
         <span>{intitule}</span>
       </Button>
       <span id={idIndication} className="sr-seul">

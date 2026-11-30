@@ -121,7 +121,7 @@ export type PhaseMaintien = 'repos' | 'tenu' | 'abouti'
 export interface MouvementMaintien {
   initial: { width: string }
   animate: { width: string }
-  transition: { duration: number; ease?: 'linear' }
+  transition: { duration: number; ease?: 'linear'; reduceMotion?: boolean }
 }
 
 /**
@@ -132,7 +132,14 @@ export interface MouvementMaintien {
  */
 export function variantesMaintien(phase: PhaseMaintien, dureeMs: number, reduit: boolean): MouvementMaintien {
   const initial = { width: '0%' }
-  if (phase === 'tenu') return { initial, animate: { width: '100%' }, transition: { duration: enSecondes(dureeMs), ease: 'linear' } }
+  // `reduceMotion: false` : sous `MotionConfig reducedMotion="always"` Motion pose d'un coup toute valeur de position (`width` en est une), ce qui viderait la jauge du geste.
+  if (phase === 'tenu') return { initial, animate: { width: '100%' }, transition: { duration: enSecondes(dureeMs), ease: 'linear', reduceMotion: false } }
   if (phase === 'abouti') return { initial, animate: { width: '100%' }, transition: { duration: DUREE_REDUITE } }
   return { initial, animate: { width: '0%' }, transition: { duration: reduit ? DUREE_REDUITE : DUREE_RETOUR_MAINTIEN } }
+}
+
+/** Le voile posé à une part donnée, sans mouvement : l'état « tenu » que le banc montre figé. */
+export function variantesMaintienFige(part: number): MouvementMaintien {
+  const largeur = { width: `${part}%` }
+  return { initial: largeur, animate: largeur, transition: { duration: DUREE_REDUITE } }
 }
