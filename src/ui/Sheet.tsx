@@ -33,6 +33,9 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
   const dialogue = useRef<HTMLDialogElement>(null)
   const [phase, setPhase] = useState<Phase>('fermee')
   const [ouvertVu, setOuvertVu] = useState(false)
+  // Le dialogue est affiché (`showModal()` fait) : Motion ne monte la feuille qu'alors. Sur un `display: none` il ne peut pas mesurer les 105 % de sa propre
+  // hauteur, et WebKit saute alors le glissement (la feuille apparaît posée).
+  const [affichee, setAffichee] = useState(false)
   // La personne (et non le parent) a demandé la fermeture : seule alors `onClose` part.
   const demandee = useRef(false)
   // Un appui parti du contenu (une sélection de texte) et relâché sur le fond n'est pas un clic sur le fond : `null`, aucun appui vu (un clic d'une aide technique).
@@ -54,6 +57,8 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
     // Une feuille rouverte en pleine sortie n'est plus « demandée » par la personne : sa prochaine fermeture dira qui la veut.
     demandee.current = false
     if (dialogue.current && !dialogue.current.open) dialogue.current.showModal()
+    // oxlint-disable-next-line react/set-state-in-effect -- attendre que le dialogue soit affiché (`showModal`, un effet de bord du DOM) avant de lancer le mouvement
+    setAffichee(true)
   }, [phase])
 
   const sortieMs = dureeSortieFeuille(reduit)
@@ -64,6 +69,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
       fermeParNous.current = dialogue.current?.open ?? false
       dialogue.current?.close()
       setPhase('fermee')
+      setAffichee(false)
       if (demandee.current) previens()
       demandee.current = false
     }, sortieMs)
@@ -80,7 +86,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
     <m.dialog
       ref={dialogue}
       initial={false}
-      {...variantesFeuille(phase === 'ouverte', reduit)}
+      {...variantesFeuille(phase === 'ouverte' && affichee, reduit)}
       className={classes('feuille', className)}
       aria-labelledby={identifiantTitre}
       onCancel={(evenement) => {
@@ -103,6 +109,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
         // Le navigateur l'a fermée sans `cancel` annulable (Échap sans geste récent) : rien à jouer, la personne l'a fermée.
         demandee.current = false
         setPhase('fermee')
+        setAffichee(false)
         onClose()
       }}
     >
