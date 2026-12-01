@@ -6,11 +6,28 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const SCRIPT = fileURLToPath(new URL('./garde-du-build.sh', import.meta.url))
-const SW = 'define(["./workbox-1"],function(e){"use strict";self.skipWaiting(),e.clientsClaim(),e.precacheAndRoute([],{})});'
+const POLICES = ['fredoka-latin', 'fredoka-latin-ext', 'nunito-latin', 'nunito-latin-ext'].map((nom) => `assets/${nom}.woff2`)
+const ENTREES = ['index.html', ...POLICES].map((url) => `{url:"${url}",revision:null}`).join(',')
+const SW =
+  'define(["./workbox-1"],function(e){"use strict";self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()}),' +
+  `e.precacheAndRoute([${ENTREES}],{}),e.cleanupOutdatedCaches(),` +
+  'e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"),{denylist:[/^\\/api\\//,/^\\/mail\\//]}))});'
+const CREME = '#FFF3D9'
+const MANIFESTE = JSON.stringify({
+  id: '/', name: 'Popote', short_name: 'Popote', lang: 'fr', start_url: '/', scope: '/', display: 'standalone', background_color: CREME, theme_color: CREME,
+  icons: [
+    { src: '/i192.png', sizes: '192x192' },
+    { src: '/i512.png', sizes: '512x512' },
+    { src: '/imask.png', sizes: '512x512', purpose: 'maskable' },
+  ],
+})
 const PROPRE = {
-  'index.html': '<!doctype html><html lang="fr"><head><meta charset="utf-8"><script type="module" src="/assets/a.js"></script></head><body></body></html>',
+  'index.html': `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="theme-color" content="${CREME}"><link rel="apple-touch-icon" href="/apple.png"><script type="module" src="/assets/a.js"></script></head><body></body></html>`,
   'sw.js': SW,
+  'manifest.webmanifest': MANIFESTE,
+  'apple.png': '', 'i192.png': '', 'i512.png': '', 'imask.png': '',
   'assets/a.js': 'console.log("ok")',
+  ...Object.fromEntries(POLICES.map((police) => [police, 'wOF2'])),
 }
 
 let dossier
@@ -36,7 +53,8 @@ describe('garde-du-build.sh', () => {
   it.each([
     ['index.html manque', { 'index.html': null }],
     ['sw.js manque', { 'sw.js': null }],
-    ['le sw.js ne s’active pas seul', { 'sw.js': 'define([],function(e){e.precacheAndRoute([])})' }],
+    ['le sw.js force son activation (la mise à jour ne doit pas attendre le clic)', { 'sw.js': SW.replace('self.addEventListener', 'self.skipWaiting(),self.addEventListener') }],
+    ['le manifeste manque', { 'manifest.webmanifest': null }],
     ['un script en ligne (verifie-build)', { 'index.html': '<html><body><script>x()</script></body></html>' }],
     ['une trace de l’ancien front', { 'assets/a.js': 'var u="https://x.supabase.co"' }],
     ['axe-core dans dist (outil de test, MPL-2.0)', { 'assets/a.js': 'var a="axe-core"' }],
