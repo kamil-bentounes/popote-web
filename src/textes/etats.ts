@@ -8,6 +8,8 @@ export const etats = {
   moduleIndisponible: 'Popote n’a pas pu charger cette page. Vérifie ta connexion.',
   reessayer: 'Réessayer',
   retourAccueil: 'Retour à l’accueil',
+  introuvableTitre: 'Page introuvable',
+  introuvableAide: 'L’adresse demandée n’existe pas.',
   reference: 'Si ça continue, donne cette référence :',
 } as const
 

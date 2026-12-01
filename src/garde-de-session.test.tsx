@@ -2,11 +2,12 @@ import { QueryClient } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { creeQueryClient } from './api/query-client'
+import { etats } from './textes/etats'
 import { creeRouteur } from './router'
 import { Route as RouteConnectee } from './routes/_connecte'
 import { Route } from './routes/entrer'
@@ -88,6 +89,19 @@ describe('la garde de session', () => {
     expect(redirection).toMatchObject({ options: { to: '/entrer', search: { retour: undefined } } })
     const normale = await lance('?mois=11').catch((erreur: unknown) => erreur)
     expect(normale).toMatchObject({ options: { to: '/entrer', search: { retour: '/accueil?mois=11' } } })
+  })
+
+  it('pendant que la garde lit la session, montre « Un instant… » après 400 ms au lieu d’une page blanche (constat de F5b-1)', async () => {
+    serveur.use(
+      http.get(URL_MOI, async () => {
+        await delay(1200)
+        return avecSession()
+      }),
+    )
+    monte('/accueil')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(await screen.findByRole('status', {}, { timeout: 2000 })).toHaveTextContent(etats.chargement)
+    expect(await screen.findByRole('heading', { name: 'Accueil' }, { timeout: 4000 })).toBeInTheDocument()
   })
 
   it('avec une session, montre la page protégée et son titre', async () => {

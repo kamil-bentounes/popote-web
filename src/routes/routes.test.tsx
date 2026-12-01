@@ -5,6 +5,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  Outlet,
   RouterProvider,
   type AnyRoute,
 } from '@tanstack/react-router'
@@ -17,6 +18,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErreurRoute } from '../etats/ErreurRoute'
+import { etats } from '../textes/etats'
 import { creeRouteur, optionsDuRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { Route as racineReelle } from './__root'
@@ -309,5 +311,97 @@ describe('les frontières d’erreur attrapent, à chaque phase, sans rien montr
     } finally {
       panne.entrer = false
     }
+  })
+})
+
+describe('la frontière d’une route enfant, et le chargement', () => {
+  it('une erreur levée par une route enfant est attrapée par la frontière de CETTE route : la route parente reste affichée', async () => {
+    const parente = (racine: AnyRoute) =>
+      createRoute({
+        getParentRoute: () => racine,
+        id: 'parente',
+        head: () => ({ meta: [{ title: 'Parente · Popote' }] }),
+        errorComponent: () => <p>Frontière de la PARENTE</p>,
+        component: () => (
+          <>
+            <p>Contenu de la parente</p>
+            <Outlet />
+          </>
+        ),
+      })
+    const fabrique = (racine: AnyRoute) => {
+      const p = parente(racine)
+      const enfant = createRoute({
+        getParentRoute: () => p,
+        path: '/enfant',
+        head: () => ({ meta: [{ title: 'Enfant · Popote' }] }),
+        errorComponent: ErreurRoute,
+        component: () => {
+          throw new Error('secret-enfant')
+        },
+      })
+      return p.addChildren([enfant])
+    }
+    monteAvec([fabrique], '/enfant')
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(screen.getByText('Contenu de la parente')).toBeInTheDocument()
+    expect(screen.queryByText('Frontière de la PARENTE')).toBeNull()
+    expect(document.body).not.toHaveTextContent('secret-enfant')
+  })
+
+  describe('pendant qu’une route charge', () => {
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }))
+    afterEach(() => void vi.useRealTimers())
+
+    const lente = (fin: Promise<void>) => (racine: AnyRoute) =>
+      createRoute({
+        getParentRoute: () => racine,
+        path: '/lente',
+        head: () => ({ meta: [{ title: 'Lente · Popote' }] }),
+        errorComponent: ErreurRoute,
+        loader: () => fin,
+        component: () => <h1>Chargée</h1>,
+      })
+
+    it('ne montre rien sous 400 ms, puis « Un instant… » dans une région `status`, qui s’efface quand la route est prête', async () => {
+      let fin!: () => void
+      const attente = new Promise<void>((resout) => (fin = resout))
+      const { history } = monteAvec([lente(attente)], '/depart')
+      await screen.findByRole('heading', { name: 'Page introuvable' })
+      await act(async () => history.push('/lente'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(300)))
+      expect(screen.queryByRole('status')).toBeNull()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)))
+      expect(screen.getByRole('status')).toHaveTextContent(etats.chargement)
+      expect(screen.getByRole('main')).toContainElement(screen.getByRole('status'))
+      await act(async () => fin())
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)))
+      await screen.findByRole('heading', { name: 'Chargée' })
+      expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('est affiché 400 ms au moins une fois apparu (pas de clignotement)', async () => {
+      let fin!: () => void
+      const attente = new Promise<void>((resout) => (fin = resout))
+      const { history } = monteAvec([lente(attente)], '/depart')
+      await screen.findByRole('heading', { name: 'Page introuvable' })
+      await act(async () => history.push('/lente'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(450)))
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      await act(async () => fin())
+      await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(400)))
+      await screen.findByRole('heading', { name: 'Chargée' })
+    })
+
+    it('n’a aucune violation axe pendant le chargement', async () => {
+      const attente = new Promise<void>(() => undefined)
+      const { history, container } = monteAvec([lente(attente)], '/depart')
+      await screen.findByRole('heading', { name: 'Page introuvable' })
+      await act(async () => history.push('/lente'))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(500)))
+      expect(await verifieAxe(container)).toEqual([])
+    })
   })
 })

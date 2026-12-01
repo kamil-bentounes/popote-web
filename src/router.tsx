@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRouter, type RouterHistory } from '@tanstack/react-router'
+import { Chargement } from './etats/Chargement'
 import { ErreurRoute } from './etats/ErreurRoute'
 import { NonTrouvee } from './etats/NonTrouvee'
 import { routeTree } from './routeTree.gen'
@@ -11,6 +12,7 @@ export const optionsDuRouteur = {
   // Un chargement sous 400 ms ne montre rien ; au-delà, l'écran d'attente reste 400 ms au moins.
   defaultPendingMs: 400,
   defaultPendingMinMs: 400,
+  defaultPendingComponent: Chargement,
   defaultErrorComponent: ErreurRoute,
   defaultNotFoundComponent: NonTrouvee,
 } as const
