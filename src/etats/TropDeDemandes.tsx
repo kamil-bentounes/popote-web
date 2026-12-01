@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { limite } from '../textes/limite'
 import { Button } from '../ui/Button'
 import { CadreEtat } from './CadreEtat'
@@ -22,6 +22,7 @@ interface ContenuProps {
  */
 export function ContenuLimite({ restant, reessayer, retour, className }: ContenuProps) {
   const [depart] = useState(restant)
+  const attente = useId()
   const annonce = restant > 0 ? limite.annonceDebut(dureeLisible(depart)) : limite.prete
   const [dit, setDit] = useState('')
   // oxlint-disable-next-line react/set-state-in-effect -- synchroniser une région `status` (technologie d'assistance), pas dériver un état
@@ -29,10 +30,10 @@ export function ContenuLimite({ restant, reessayer, retour, className }: Contenu
   return (
     <CadreEtat marmite="sommeil" className={className}>
       <h1 className="titre text-titre-s">{limite.titre}</h1>
-      <p className="mt-2">{restant > 0 ? limite.reessaieDans(dureeLisible(restant)) : limite.prete}</p>
+      <p id={attente} className="mt-2">{restant > 0 ? limite.reessaieDans(dureeLisible(restant)) : limite.prete}</p>
       <output className="sr-seul">{dit}</output>
       <div className="mt-5 flex flex-col items-center gap-3">
-        <Button pause={restant > 0} onClick={reessayer}>
+        <Button pause={restant > 0} onClick={reessayer} aria-describedby={attente}>
           {limite.reessayer}
         </Button>
         {retour}
@@ -41,7 +42,7 @@ export function ContenuLimite({ restant, reessayer, retour, className }: Contenu
   )
 }
 
-/** L'écran, branché sur l'horloge : `secondes` est le `Retry-After` de l'erreur (borné, lu par le client). */
-export function TropDeDemandes({ secondes, ...reste }: Omit<ContenuProps, 'restant'> & { secondes: number }) {
-  return <ContenuLimite restant={useCompteARebours(secondes)} {...reste} />
+/** L'écran, branché sur l'horloge : `secondes` est le `Retry-After` de l'erreur (borné, lu par le client), `cle` l'erreur elle-même (voir `useCompteARebours`). */
+export function TropDeDemandes({ secondes, cle, ...reste }: Omit<ContenuProps, 'restant'> & { secondes: number; cle?: object }) {
+  return <ContenuLimite restant={useCompteARebours(secondes, cle)} {...reste} />
 }

@@ -15,6 +15,7 @@ describe('dureeLisible', () => {
     [3600, '1 heure'],
     [3601, '1 heure et 1 minute'],
     [5400, '1 heure et 30 minutes'],
+    [7199, '2 heures'],
     [7200, '2 heures'],
     [86_400, '24 heures'],
   ])('%i s se lit « %s »', (secondes, attendu) => {

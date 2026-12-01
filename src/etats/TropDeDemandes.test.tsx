@@ -122,14 +122,18 @@ describe('TropDeDemandes', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent('25')
   })
 
-  it('passe axe, au départ et à l’échéance', async () => {
+  it.each([['au départ', 0, 'true'], ['à l’échéance', 3000, null]])('passe axe %s', async (_moment, ecoule, retenu) => {
     const { container } = monte(3)
+    avance(ecoule)
+    // Le décompte est bien à l'état attendu avant qu'axe (qui veut les vrais minuteurs) ne regarde.
+    expect(bouton().getAttribute('aria-disabled')).toBe(retenu)
     vi.useRealTimers()
     expect(await verifieAxe(container)).toEqual([])
-    vi.useFakeTimers()
-    avance(3000)
-    vi.useRealTimers()
-    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('« Réessayer » est décrit par l’attente : le lecteur d’écran la lit au focus du bouton en pause', () => {
+    monte(30)
+    expect(bouton()).toHaveAccessibleDescription(limite.reessaieDans('30 secondes'))
   })
 })
 

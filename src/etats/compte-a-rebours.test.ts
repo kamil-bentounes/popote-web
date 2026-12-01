@@ -45,6 +45,18 @@ describe('useCompteARebours', () => {
     expect(result.current).toBe(1)
   })
 
+  it('remonté avec la même erreur, reprend son échéance au lieu de repartir de la durée pleine ; une erreur neuve repart', () => {
+    const erreur = {}
+    const premier = renderHook(() => useCompteARebours(30, erreur))
+    avance(10_000)
+    expect(premier.result.current).toBe(20)
+    premier.unmount()
+    avance(2000)
+    const remonte = renderHook(() => useCompteARebours(30, erreur))
+    expect(remonte.result.current).toBe(18)
+    expect(renderHook(() => useCompteARebours(30, {})).result.current).toBe(30)
+  })
+
   it('n’écoute plus rien une fois démonté', () => {
     const retire = vi.spyOn(document, 'removeEventListener')
     const { unmount } = renderHook(() => useCompteARebours(30))
