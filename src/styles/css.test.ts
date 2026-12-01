@@ -97,6 +97,20 @@ describe('composants.css', () => {
     expect(declarations('.jauge > i[data-anime]')).toMatch(/animation:\s*defile 1\.4s linear infinite/)
   })
 
+  it('le squelette de chargement pulse moins de 5 s en tout (WCAG 2.2.2) et jamais sous `prefers-reduced-motion`', () => {
+    const regle = /\.squelette \{[^}]*animation:\s*pulse-squelette ([\d.]+)s [\w-]+ (\d+|infinite) alternate/.exec(lis('composants.css'))
+    expect(regle, 'la règle du squelette').not.toBeNull()
+    expect(regle![2], 'un nombre de répétitions fini').not.toBe('infinite')
+    expect(Number(regle![1]) * Number(regle![2])).toBeLessThan(5)
+    // `alternate` : un nombre impair de pulsations finit sur `to`, à pleine opacité ; un nombre pair laisserait le squelette terne.
+    expect(Number(regle![2]) % 2, 'un nombre impair de pulsations').toBe(1)
+    const coupes: string[] = []
+    composants.walkAtRules('media', (media) => {
+      if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkRules((r) => void coupes.push(...r.selectors))
+    })
+    expect(coupes).toContain('.squelette')
+  })
+
   it('les sept états de la marmite existent', () => {
     const texte = lis('composants.css')
     for (const etat of ['sommeil', 'ecoute', 'reflexion', 'parole', 'joie', 'inquiet']) expect(texte).toContain(`[data-etat="${etat}"]`)
@@ -200,7 +214,12 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '.confetti--2 { background: var(--color-menthe) }',
     '.confetti--3 { background: var(--color-ciel) }',
     '.confetti--4 { background: var(--color-rose) }',
+    // Le squelette d'un chargement (F19) : un bloc aux couleurs du filet, qui pulse 5 fois seulement et jamais sous `prefers-reduced-motion`.
+    '.squelette { border-radius: var(--radius-petit); background: var(--color-filet); animation: pulse-squelette 0.9s ease-in-out 5 alternate both }',
+    '@media (prefers-reduced-motion: reduce) :: .squelette { animation: none }',
   ]
+  // Les @keyframes que le système n'a pas (hors couche, donc d'ordre libre).
+  const ANIMATIONS_AJOUTEES = ['@keyframes pulse-squelette { from { opacity: 0.55 } to { opacity: 1 } }']
   // [avant, après] : lignes du système modifiées. `pulse` se nomme `pulse-ondes` : Tailwind a son propre @keyframes `pulse`, qui
   // écrase le nôtre au build ; la transition de la marmite et des boutons est coupée `!important` pour qu'un utilitaire ne la rende pas.
   const MODIFICATIONS: Array<[string, string]> = [
@@ -233,7 +252,7 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
   })
 
   it('garde les @keyframes du système, au contenu près : ils sortent de la couche, donc d’ordre libre', () => {
-    const attendu = transforme(systeme).filter(estAnimation).sort()
+    const attendu = [...transforme(systeme).filter(estAnimation), ...ANIMATIONS_AJOUTEES].sort()
     expect(notre.filter(estAnimation).sort()).toEqual(attendu)
   })
 
@@ -243,7 +262,7 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
       expect(systeme).toContain(avant)
       expect(notre).toContain(apres)
     }
-    for (const ajout of AJOUTS) expect(notre).toContain(ajout)
+    for (const ajout of [...AJOUTS, ...ANIMATIONS_AJOUTEES]) expect(notre).toContain(ajout)
   })
 })
 

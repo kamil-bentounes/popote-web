@@ -14,5 +14,11 @@ const DEBUTS_DE_MESSAGE = [
  */
 export function estEchecDeChargementDeModule(erreur: unknown): boolean {
   if (!(erreur instanceof Error)) return false
-  return DEBUTS_DE_MESSAGE.some((debut) => erreur.message.startsWith(debut))
+  // Une frontière ne doit jamais lever : un `message` qui n'est pas une chaîne, ou un accesseur qui lève, n'est pas un échec de chargement.
+  try {
+    const { message } = erreur
+    return typeof message === 'string' && DEBUTS_DE_MESSAGE.some((debut) => message.startsWith(debut))
+  } catch {
+    return false
+  }
 }
