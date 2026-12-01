@@ -1,9 +1,10 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { limite } from '../textes/limite'
 import { Button } from '../ui/Button'
 import { CadreEtat } from './CadreEtat'
 import { useCompteARebours } from './compte-a-rebours'
 import { dureeLisible } from './duree-lisible'
+import { useAnnonce } from './useAnnonce'
 
 interface ContenuProps {
   /** Les secondes qu'il reste ; 0 : on peut réessayer. */
@@ -24,9 +25,7 @@ export function ContenuLimite({ restant, reessayer, retour, className }: Contenu
   const [depart] = useState(restant)
   const attente = useId()
   const annonce = restant > 0 ? limite.annonceDebut(dureeLisible(depart)) : limite.prete
-  const [dit, setDit] = useState('')
-  // oxlint-disable-next-line react/set-state-in-effect -- synchroniser une région `status` (technologie d'assistance), pas dériver un état
-  useEffect(() => setDit(annonce), [annonce])
+  const dit = useAnnonce(annonce)
   return (
     <CadreEtat marmite="sommeil" className={className}>
       <h1 className="titre text-titre-s">{limite.titre}</h1>

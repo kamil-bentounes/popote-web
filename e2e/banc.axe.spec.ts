@@ -30,13 +30,14 @@ const INCOMPLETS_PAR_SECTION: Record<string, number> = { 'La marmite': 1, 'Écra
 // F16 : la section « Décor, bulle, entrée d’écran, confettis » (deux scènes, leurs titres, notes, légendes et le bouton) compte 9 contrastes, sans incomplet (277 mesurés au PC, 276 au téléphone) ; même marge (10). Les confettis en vol ne sont pas mesurés ici : `e2e/confettis.spec.ts` y passe axe sans le contraste.
 // F19a : « Chargement » (3) et « Écran d’erreur » (26 : quatre blocs, leur titre, leur phrase, leur aide, la référence et les boutons) ajoutent 29 contrastes (306 mesurés au PC, 305 au téléphone), sans incomplet ; même marge (10).
 // F20 : « Trop de demandes » (22 : cinq blocs, leur titre, leur phrase, les boutons ; sans la marmite, dont le « z z » est incomplet) porte le total à 334 au PC ; même marge (11).
+// F21 : « Perte de réseau » et « Session expirée » ajoutent 3 contrastes chacune, sans incomplet (340 mesurés au PC) ; même marge (11).
 // F19b : « Page introuvable » (5 : le titre, la phrase, le retour) porte le total à 312 au PC, 311 au téléphone ; même marge (10).
-const REUSSITES_MIN = 323
+const REUSSITES_MIN = 329
 // Le plancher global ne voit pas la perte d'une section entière de F12 (la bulle seule : 7 sur 154 ; l'entrée d'écran, mesurée une fois ses éléments posés : 7 ; le décor : 10 sur 187). Un plancher par section, mesuré, le voit.
 // F13 : le bloc de la référence porte maintenant le suivi (étapes, lues par axe) et les lignes d'effet ; « Icônes » et « Jauge qui se remplit » n'ont que des légendes (les barres et les signes ne sont pas du texte pour axe : le plancher prouve qu'il les lit encore).
 // F11 : « Champ et cases de code » porte le champ et les trois états du code (libellé, message d'état, légendes) ; « Code qui juge » n'a que le libellé et sa légende.
 // Le décor : titre et note de chaque scène, sur le sol (jamais sur le dégradé du soleil, que `incompletsAdmis` ne laisse pas passer).
-const REUSSITES_PAR_SECTION: Record<string, number> = { Bouton: 27, 'Bloc, pastille, tampon, avatar': 36, Bulle: 7, 'Entrée d’écran': 7, Décor: 10, Tampon: 4, 'La marmite': 10, 'Écran de réveil': 12, Icônes: 2, 'Jauge qui se remplit': 4, 'Champ et cases de code': 36, 'Code qui juge': 4, Feuille: 3, 'Décor, bulle, entrée d’écran, confettis': 9, Chargement: 3, 'Écran d’erreur': 26, 'Page introuvable': 5, 'Trop de demandes': 22 }
+const REUSSITES_PAR_SECTION: Record<string, number> = { Bouton: 27, 'Bloc, pastille, tampon, avatar': 36, Bulle: 7, 'Entrée d’écran': 7, Décor: 10, Tampon: 4, 'La marmite': 10, 'Écran de réveil': 12, Icônes: 2, 'Jauge qui se remplit': 4, 'Champ et cases de code': 36, 'Code qui juge': 4, Feuille: 3, 'Décor, bulle, entrée d’écran, confettis': 9, Chargement: 3, 'Écran d’erreur': 26, 'Page introuvable': 5, 'Trop de demandes': 22, 'Perte de réseau': 3, 'Session expirée': 3 }
 
 async function mesure(page: Page, include: string) {
   const { violations, incomplete, passes } = await new AxeBuilder({ page }).include(include).withTags(BALISES).analyze()

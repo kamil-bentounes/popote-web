@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { cheminSur } from '../api/chemin-sur'
 import { ErreurRoute } from '../etats/ErreurRoute'
+import { SessionExpiree } from '../etats/SessionExpiree'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/entrer')({
@@ -11,7 +12,17 @@ export const Route = createFileRoute('/entrer')({
     raison: recherche.raison === 'expiree' ? 'expiree' : undefined,
   }),
   // L'écran d'attente du parcours 1 : le parcours « Entrer » le remplacera.
-  component: () => <h1>{navigation.entrerAttente}</h1>,
+  component: Entrer,
   head: () => ({ meta: [{ title: navigation.titreEntrer }] }),
   errorComponent: ErreurRoute,
 })
+
+function Entrer() {
+  const { raison } = Route.useSearch()
+  return (
+    <>
+      <h1>{navigation.entrerAttente}</h1>
+      {raison === 'expiree' && <SessionExpiree />}
+    </>
+  )
+}

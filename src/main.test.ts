@@ -18,4 +18,16 @@ describe('main.tsx', () => {
     expect(demarrage).toBeLessThan(rang('creeRouteur('))
     expect(demarrage).toBeLessThan(rang('createRoot('))
   })
+
+  it('donne au client le vrai état du réseau avant la première requête : une appli ouverte hors ligne ne se croit pas en ligne', () => {
+    const demarrage = rang('demarreReseau()')
+    expect(demarrage).toBeGreaterThan(-1)
+    expect(demarrage).toBeLessThan(rang('creeRouteur('))
+  })
+
+  it('écoute l’expiration de la session dès que le routeur existe, avant le premier rendu', () => {
+    const ecoute = rang('suitLaSession(')
+    expect(ecoute).toBeGreaterThan(rang('creeRouteur('))
+    expect(ecoute).toBeLessThan(rang('createRoot('))
+  })
 })

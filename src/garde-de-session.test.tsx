@@ -50,6 +50,15 @@ describe('la garde de session', () => {
     expect(routeur.state.location.search).toEqual({ retour: '/accueil?mois=11' })
   })
 
+  it('sans session, vide le cache : rien de ce que la page d’avant avait lu ne reste pour la personne qui se connectera ensuite', async () => {
+    serveur.use(http.get(URL_MOI, sansSession))
+    const queryClient = creeQueryClient()
+    queryClient.setQueryData(['ancienne-lecture'], { prive: 'oui' })
+    monte('/accueil', queryClient)
+    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    expect(queryClient.getQueryData(['ancienne-lecture'])).toBeUndefined()
+  })
+
   it('sans session, ne garde pas le fragment (il ne part jamais au serveur et n’a rien à faire dans un retour)', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const { history } = monte('/accueil#ancre')
@@ -99,8 +108,8 @@ describe('la garde de session', () => {
       }),
     )
     monte('/accueil')
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(await screen.findByRole('status', {}, { timeout: 2000 })).toHaveTextContent(etats.chargement)
+    expect(screen.queryByText(etats.chargement, { selector: 'output' })).toBeNull()
+    expect(await screen.findByText(etats.chargement, { selector: 'output' }, { timeout: 2000 })).toHaveTextContent(etats.chargement)
     expect(await screen.findByRole('heading', { name: 'Accueil' }, { timeout: 4000 })).toBeInTheDocument()
   })
 

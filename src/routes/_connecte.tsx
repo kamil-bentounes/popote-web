@@ -9,7 +9,7 @@ import { navigation } from '../textes/navigation'
  * La porte des écrans connectés : une route sans chemin dont toute route enfant a besoin d'une session. Elle lit `moi` ; seule
  * une `401` (pas de session) renvoie à « Entrer », avec la page demandée en `retour`. Toute autre panne (503, réseau, 403…)
  * remonte à la frontière de la route : une personne connectée dont l'API est en panne n'a pas à se reconnecter.
- * Elle fait confiance à `moi` déjà en cache (voir `moi.ts`) : vider `['moi']` à la déconnexion et sur `non-authentifie` est à F21.
+ * Elle fait confiance à `moi` déjà en cache (voir `moi.ts`) : l'expiration vide le cache (`suitLaSession`), la déconnexion le videra au parcours « Entrer ».
  */
 export const Route = createFileRoute('/_connecte')({
   beforeLoad: async ({ context, location }) => {
@@ -18,6 +18,8 @@ export const Route = createFileRoute('/_connecte')({
     } catch (erreur) {
       // Le chemin et la requête, jamais l'URL absolue ni le fragment : `cheminSur` refuse tout le reste.
       if (erreur instanceof ErreurApi && erreur.status === 401) {
+        // Plus de session : rien de ce que la page d'avant avait lu ne doit rester pour la personne qui se connectera ensuite.
+        context.queryClient.clear()
         throw redirect({ to: '/entrer', search: { retour: cheminSur(location.pathname + location.searchStr) } })
       }
       throw erreur

@@ -10,7 +10,7 @@ import {
   RouterProvider,
   type AnyRoute,
 } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -20,6 +20,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { etats } from '../textes/etats'
+import { session } from '../textes/session'
 import { creeRouteur, optionsDuRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { Route as racineReelle } from './__root'
@@ -81,6 +82,8 @@ function monteAvec(fabriques: Array<(racine: AnyRoute) => AnyRoute>, adresse: st
 }
 
 const contenu = () => document.getElementById('contenu')
+// La coque porte aussi la région du bandeau du réseau (vide) : l'état d'une route se lit dans son contenu.
+const dansLeContenu = () => within(screen.getByRole('main'))
 
 describe('le routeur', () => {
   it('mène « / » à « /entrer » quand personne n’est connecté', async () => {
@@ -98,6 +101,32 @@ describe('le routeur', () => {
   it('n’a aucune violation axe sur « /entrer »', async () => {
     const { container } = monte('/entrer')
     await screen.findByRole('heading', { level: 1 })
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('« Entrer » après une session expirée', () => {
+  it('dit « Ta session a expiré » dans la seule région de l’écran, et seulement avec `raison=expiree`', async () => {
+    monte('/entrer?raison=expiree')
+    await screen.findByRole('main')
+    expect(await dansLeContenu().findByRole('status')).toHaveTextContent(session.expiree)
+    expect(dansLeContenu().getAllByRole('status')).toHaveLength(1)
+  })
+
+  it('ne dit rien de tel sans la raison, ni avec une raison inconnue', async () => {
+    const { unmount } = monte('/entrer')
+    await screen.findByRole('heading', { level: 1 })
+    expect(dansLeContenu().queryByRole('status')).toBeNull()
+    unmount()
+    monte('/entrer?raison=autre')
+    await screen.findByRole('heading', { level: 1 })
+    expect(dansLeContenu().queryByRole('status')).toBeNull()
+  })
+
+  it('n’a aucune violation axe', async () => {
+    const { container } = monte('/entrer?raison=expiree')
+    await screen.findByRole('main')
+    await dansLeContenu().findByRole('status')
     expect(await verifieAxe(container)).toEqual([])
   })
 })
@@ -389,7 +418,7 @@ describe('la frontière d’une route enfant, et le chargement', () => {
     monteAvec([route], '/reprise')
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(contenu()).toHaveFocus()
-    expect(await screen.findByRole('status')).toHaveTextContent('Un instant…')
+    expect(await dansLeContenu().findByRole('status')).toHaveTextContent('Un instant…')
     await screen.findByRole('heading', { name: 'Contenu de /reprise' })
     expect(contenu()).toHaveFocus()
   })
@@ -415,14 +444,14 @@ describe('la frontière d’une route enfant, et le chargement', () => {
       await screen.findByRole('heading', { name: 'Page introuvable' })
       await act(async () => history.push('/lente'))
       await act(async () => void (await vi.advanceTimersByTimeAsync(150)))
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(dansLeContenu().queryByRole('status')).toBeNull()
       await act(async () => void (await vi.advanceTimersByTimeAsync(350)))
-      expect(screen.getByRole('status')).toHaveTextContent(etats.chargement)
-      expect(screen.getByRole('main')).toContainElement(screen.getByRole('status'))
+      expect(dansLeContenu().getByRole('status')).toHaveTextContent(etats.chargement)
+      expect(screen.getByRole('main')).toContainElement(dansLeContenu().getByRole('status'))
       await act(async () => fin())
       await act(async () => void (await vi.advanceTimersByTimeAsync(500)))
       await screen.findByRole('heading', { name: 'Chargée' })
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(dansLeContenu().queryByRole('status')).toBeNull()
     })
 
     it('est affiché 400 ms au moins une fois apparu (pas de clignotement)', async () => {
@@ -432,10 +461,10 @@ describe('la frontière d’une route enfant, et le chargement', () => {
       await screen.findByRole('heading', { name: 'Page introuvable' })
       await act(async () => history.push('/lente'))
       await act(async () => void (await vi.advanceTimersByTimeAsync(450)))
-      expect(screen.getByRole('status')).toBeInTheDocument()
+      expect(dansLeContenu().getByRole('status')).toBeInTheDocument()
       await act(async () => fin())
       await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
-      expect(screen.getByRole('status')).toBeInTheDocument()
+      expect(dansLeContenu().getByRole('status')).toBeInTheDocument()
       await act(async () => void (await vi.advanceTimersByTimeAsync(400)))
       await screen.findByRole('heading', { name: 'Chargée' })
     })
