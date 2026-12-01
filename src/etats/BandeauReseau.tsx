@@ -11,7 +11,7 @@ export function ContenuReseau({ enLigne }: { enLigne: boolean }) {
   const dite = useAnnonce(enLigne ? '' : reseau.horsLigne)
   return (
     <output className="block">
-      {dite !== '' && <p className="border-b-[length:var(--trait)] border-encre bg-jaune-pale px-4 py-2 text-center text-note">{dite}</p>}
+      {dite !== '' && <span className="block border-b-[length:var(--trait)] border-encre bg-jaune-pale px-4 py-2 text-center text-note">{dite}</span>}
     </output>
   )
 }

@@ -19,6 +19,8 @@ test('chaque contrôle visible du banc mesure 44 × 44 px au moins (règle 10 du
 })
 
 test('Tab parcourt les contrôles dans l’ordre du DOM, chacun a un indicateur de focus, Maj+Tab revient, aucun piège', async ({ page }) => {
+  // Une touche par contrôle du banc (une cinquantaine, plus à chaque lot d'états) : ≈ 15 s seul, plus sous la charge des autres specs.
+  test.setTimeout(90_000)
   await ouvreLeBanc(page)
   const attendus = await page.locator(CONTROLES).evaluateAll((controles) => controles.map((c, i) => (c.setAttribute('data-rang', String(i)), i)))
   const rangFocalise = () => page.evaluate(() => {
