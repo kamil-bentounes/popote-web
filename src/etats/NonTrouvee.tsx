@@ -2,8 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
 import { etats } from '../textes/etats'
 import { navigation } from '../textes/navigation'
-import { Block } from '../ui/Block'
-import { Pot } from '../ui/Pot'
+import { CadreEtat } from './CadreEtat'
 
 /**
  * Ce que l'on voit d'une page « introuvable », rendue dans la coque (la route `$` et le `notFoundComponent` de la racine). Une page, non une alerte : une
@@ -13,14 +12,11 @@ import { Pot } from '../ui/Pot'
  */
 export function ContenuIntrouvable({ retour }: { retour: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-6 px-4 py-8">
-      <Pot etat="inquiet" className="size-36" />
-      <Block className="w-full max-w-sm px-6 py-5 text-center">
-        <h1 className="titre text-titre-s">{etats.introuvableTitre}</h1>
-        <p className="mt-2">{etats.introuvableAide}</p>
-        <div className="mt-5 flex justify-center">{retour}</div>
-      </Block>
-    </div>
+    <CadreEtat marmite="inquiet">
+      <h1 className="titre text-titre-s">{etats.introuvableTitre}</h1>
+      <p className="mt-2">{etats.introuvableAide}</p>
+      <div className="mt-5 flex justify-center">{retour}</div>
+    </CadreEtat>
   )
 }
 

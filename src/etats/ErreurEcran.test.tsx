@@ -3,10 +3,11 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ErreurApi, ErreurReseau } from '../api/erreurs'
+import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
 import { verifieAxe } from '../test/axe'
 import { erreurs } from '../textes/erreurs'
 import { etats, problemes } from '../textes/etats'
+import { limite } from '../textes/limite'
 import { evenements } from '../api/evenements'
 import { AFFICHAGE_MIN_MS, reveil, SEUIL_MS } from './reveil'
 import { ErreurEcran } from './ErreurEcran'
@@ -96,6 +97,38 @@ describe('ErreurEcran', () => {
     monte(undefined)
     await screen.findByRole('alert')
     expect(trace.mock.calls.filter(([premier]) => premier === 'erreur de route :')).toEqual([['erreur de route :', 'sans référence']])
+  })
+
+  describe('une limite (429)', () => {
+    const limitee = (retryApresS: number) => new TropDeDemandes({ status: 429, title: 'Too Many Requests', instance: 'req_limite', retryApresS })
+
+    it('rend l’écran de la limite, non l’écran d’erreur : ni alerte, ni phrase générique, ni aide « Réessaie dans un instant »', async () => {
+      monte(limitee(30))
+      expect(await screen.findByRole('heading', { level: 1, name: limite.titre })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(document.body).not.toHaveTextContent(erreurs.inattendu)
+      expect(document.body).not.toHaveTextContent(etats.aide)
+      expect(document.body).not.toHaveTextContent(etats.erreurTitre)
+    })
+
+    it.each([[30, '30 secondes'], [45, '45 secondes'], [3600, '1 heure']])('lit le `Retry-After` de l’erreur (%i s)', async (retryApresS, mots) => {
+      monte(limitee(retryApresS))
+      expect(await screen.findByText(limite.reessaieDans(mots))).toBeInTheDocument()
+    })
+
+    it('« Réessayer » attend, le retour à l’accueil est là, et une seule région annoncée', async () => {
+      monte(limitee(30))
+      await screen.findByRole('heading', { level: 1, name: limite.titre })
+      expect(screen.getByRole('button', { name: etats.reessayer })).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByRole('link', { name: etats.retourAccueil })).toHaveAttribute('href', '/')
+      expect(screen.getAllByRole('status')).toHaveLength(1)
+    })
+
+    it('n’a aucune violation axe', async () => {
+      const { container } = monte(limitee(30))
+      await screen.findByRole('heading', { level: 1, name: limite.titre })
+      expect(await verifieAxe(container)).toEqual([])
+    })
   })
 
   describe('sous l’écran de réveil', () => {

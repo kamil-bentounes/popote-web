@@ -39,3 +39,29 @@ test('la région du chargement dit « Un instant… », et les squelettes sont c
   const caches = await page.locator(`${CHARGEMENT} .squelette`).evaluateAll((noeuds) => noeuds.every((n) => n.getAttribute('aria-hidden') === 'true'))
   expect(caches).toBe(true)
 })
+
+const LIMITE = '[data-section="Trop de demandes"]'
+
+test('chaque écran « trop de demandes » a la marmite qui dort et une seule région annoncée ; « Réessayer » ne patiente que tant qu’il y a une attente', async ({ page }) => {
+  const cas = page.locator(`${LIMITE} .cas`)
+  await expect(cas).toHaveCount(5)
+  for (let rang = 0; rang < 5; rang++) {
+    const un = cas.nth(rang)
+    await expect(un.locator('.marmite')).toHaveAttribute('data-etat', 'sommeil')
+    await expect(un.getByRole('status')).toHaveCount(1)
+    await expect(un.getByRole('alert')).toHaveCount(0)
+    const bouton = un.getByRole('button', { name: 'Réessayer' })
+    // Le dernier cas est à zéro : le bouton agit ; les autres patientent, sans quitter l'ordre du clavier.
+    if (rang < 4) await expect(bouton).toHaveAttribute('aria-disabled', 'true')
+    else await expect(bouton).not.toHaveAttribute('aria-disabled')
+  }
+  await expect(cas.nth(0).getByRole('status')).toHaveText('Trop de demandes. Réessaie dans 30 secondes.')
+  await expect(cas.nth(3)).toContainText('Réessaie dans 24 heures.')
+  await expect(cas.nth(4).getByRole('status')).toHaveText('Tu peux réessayer.')
+})
+
+test('« Réessayer » en attente reçoit le focus au clavier (aria-disabled ne le retire pas de l’ordre de tabulation)', async ({ page }) => {
+  const bouton = page.locator(`${LIMITE} .cas`).first().getByRole('button', { name: 'Réessayer' })
+  await bouton.focus()
+  await expect(bouton).toBeFocused()
+})
