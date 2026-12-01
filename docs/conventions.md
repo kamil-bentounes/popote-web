@@ -31,6 +31,10 @@ tient alors à la relecture.
   texte, commentaires compris, hors tests et schéma généré. **Une nouvelle règle** se pose dans `REGLES` avec son leurre dans `LEURRES`
   (un test refuse une règle sans leurre). `dangerouslySetInnerHTML` est aussi gardé par oxlint (`react/no-danger`).
   **Pas de `<div onClick>`**, d'`<img>` sans `alt`, de `<label>` orphelin : garde en place (oxlint `jsx-a11y`).
+- **Un formulaire modifié appelle `useSaisieEnCours(modifie)`** (`src/pwa/saisie-en-cours.ts`) : tant que l'un l'est, la mise à jour de l'appli
+  n'est pas proposée (recharger perdrait la saisie). Le compteur est **en mémoire seulement** : aucune donnée n'est écrite dans le navigateur,
+  et `src/architecture.test.ts` refuse `localStorage` et `sessionStorage` partout dans `src/` (sauf `ancien-front.ts`, qui efface les jetons de
+  l'ancien front). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.

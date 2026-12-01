@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # La garde de ce qui part en ligne : jouée dans le job `front` et AGAIN dans `deploie-essai`, car celui-ci reconstruit
 # `dist/` (un dist contrôlé n'est pas forcément celui qu'on déploie).
-#   - une page, et un `sw.js` qui remplace l'ancien service worker (scripts/verifie-sw-remplacant.mjs) ;
+#   - une page, et une PWA conforme : un `sw.js` qui attend le clic de « Recharger », rien de l'API en cache ou en précache, un
+#     manifeste et des icônes aux couleurs du système (scripts/verifie-pwa.mjs) ;
 #   - rien qui sorte de la CSP : ni script ni style en ligne, ni police en data:, ni chargement vers un autre hôte
 #     (scripts/verifie-build.mjs) ;
 #   - aucune trace de l'ancien front, ni d'axe-core (outil de test sous MPL-2.0, admise pour les outils non livrés).
@@ -13,7 +14,8 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 test -f "$dist/index.html" || { echo "$dist/index.html manque" >&2; exit 1; }
 test -f "$dist/sw.js" || { echo "$dist/sw.js manque" >&2; exit 1; }
 node "$ici/verifie-build.mjs" "$dist"
-node "$ici/verifie-sw-remplacant.mjs" "$dist/sw.js"
+# PWA_RETOUR_ARRIERE=1 : on redéploie un `sw.js` qui se désinscrit (docs/exploitation-front.md) ; il n'a ni précache ni écouteur de mise à jour.
+node "$ici/verifie-pwa.mjs" "$dist" --jetons "$ici/../src/styles/jetons.css" ${PWA_RETOUR_ARRIERE:+--retour-arriere}
 if grep -rqiE 'supabase|sb_publishable' "$dist"; then
   echo "$dist contient une trace de l'ancien front (supabase ou sb_publishable)" >&2
   exit 1

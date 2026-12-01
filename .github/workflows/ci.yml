@@ -32,7 +32,7 @@ jobs:
       - run: npm run build
       # L'arbre de routes commité est celui que le plugin du routeur génère (le build l'a régénéré).
       - run: git diff --exit-code -- src/routeTree.gen.ts
-      # L'essai sert `dist/` : il lui faut une page, un `sw.js` qui remplace l'ancien service worker, rien qui sorte de la
+      # L'essai sert `dist/` : il lui faut une page, une PWA conforme (`sw.js` en attente du clic, rien de l'API en cache), rien qui sorte de la
       # CSP (scripts/verifie-build.mjs) et aucune trace de l'ancien front. Le même contrôle rejoue avant le déploiement.
       - name: Garde du build
         run: bash scripts/garde-du-build.sh dist
