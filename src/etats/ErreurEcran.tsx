@@ -1,10 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { etats } from '../textes/etats'
-import { Block } from '../ui/Block'
 import { Button } from '../ui/Button'
-import { classes } from '../ui/classes'
-import { Pot } from '../ui/Pot'
+import { CadreEtat } from './CadreEtat'
 import { phraseDErreur } from './phrase-erreur'
 import { useEnVeille } from './useEnVeille'
 
@@ -25,25 +23,22 @@ interface ContenuProps {
 export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuProps) {
   const { phrase, aide, rejouable, reference } = phraseDErreur(erreur)
   return (
-    <div className={classes('flex flex-col items-center gap-6 px-4 py-8', className)}>
-      <Pot etat="inquiet" className="size-36" />
-      <Block className="w-full max-w-sm px-6 py-5 text-center">
-        <div role="alert">
-          <h1 className="titre text-titre-s">{etats.erreurTitre}</h1>
-          <p className="mt-2">{phrase}</p>
-          {aide !== null && <p className="mt-2 text-note texte-doux">{aide}</p>}
-          {reference !== undefined && (
-            <p className="mt-2 text-note texte-doux">
-              {etats.reference} <span className="block break-all">{reference}</span>
-            </p>
-          )}
-        </div>
-        <div className="mt-5 flex flex-col items-center gap-3">
-          {rejouable && <Button onClick={reessayer}>{etats.reessayer}</Button>}
-          {retour}
-        </div>
-      </Block>
-    </div>
+    <CadreEtat marmite="inquiet" className={className}>
+      <div role="alert">
+        <h1 className="titre text-titre-s">{etats.erreurTitre}</h1>
+        <p className="mt-2">{phrase}</p>
+        {aide !== null && <p className="mt-2 text-note texte-doux">{aide}</p>}
+        {reference !== undefined && (
+          <p className="mt-2 text-note texte-doux">
+            {etats.reference} <span className="block break-all">{reference}</span>
+          </p>
+        )}
+      </div>
+      <div className="mt-5 flex flex-col items-center gap-3">
+        {rejouable && <Button onClick={reessayer}>{etats.reessayer}</Button>}
+        {retour}
+      </div>
+    </CadreEtat>
   )
 }
 
