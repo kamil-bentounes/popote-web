@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { TropDeDemandes } from '../api/erreurs'
 import { etats } from '../textes/etats'
 import { Button } from '../ui/Button'
 import { CadreEtat } from './CadreEtat'
 import { phraseDErreur } from './phrase-erreur'
+import { TropDeDemandes as TropDeDemandesEcran } from './TropDeDemandes'
 import { useEnVeille } from './useEnVeille'
 
 interface ContenuProps {
@@ -60,11 +62,8 @@ export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer:
     console.error('erreur de route :', reference ?? 'sans référence')
   }, [erreur, reference])
   if (enVeille) return null
-  return (
-    <ContenuErreur
-      erreur={erreur}
-      reessayer={reessayer}
-      retour={<Link to="/" className="lien">{etats.retourAccueil}</Link>}
-    />
-  )
+  const retour = <Link to="/" className="lien">{etats.retourAccueil}</Link>
+  // Une limite n'est pas une panne : son écran a ses phrases et son décompte (`limite.ts`), et « Réessayer » attend la fin de l'attente.
+  if (erreur instanceof TropDeDemandes) return <TropDeDemandesEcran secondes={erreur.retryApresS} reessayer={reessayer} retour={retour} />
+  return <ContenuErreur erreur={erreur} reessayer={reessayer} retour={retour} />
 }
