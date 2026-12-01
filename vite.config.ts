@@ -26,8 +26,10 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
-        // L'API et les images des mails de rappel ne passent jamais par le repli de navigation.
-        navigateFallbackDenylist: [/^\/api\//, /^\/mail\//],
+        // Le repli de navigation (la page de l'appli) ne remplace jamais : l'API, les images des mails de rappel, ce que l'hébergeur ou un
+        // accès protégé sert (`/cdn-cgi/`, `/.well-known/`), ni un fichier qui a une extension (une licence, `robots.txt`) et qu'il faut
+        // recevoir tel quel.
+        navigateFallbackDenylist: [/^\/api\//, /^\/mail\//, /^\/cdn-cgi\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
         // Aucune route d'exécution : rien de ce que l'appli demande à l'API n'est jamais mis en cache.
         runtimeCaching: [],
         // Les polices sont précachées (hors ligne, la page s'ouvre avec ses polices) ; les images des mails ne le sont pas.

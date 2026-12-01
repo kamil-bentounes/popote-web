@@ -41,7 +41,8 @@ const REGLES: readonly Regle[] = [
   { nom: 'popLayout', motif: /popLayout/, horsDeLApi: false },
   // Rien de la personne ne s'écrit dans le navigateur (une saisie en cours, une donnée du foyer : `useSaisieEnCours` compte en mémoire).
   // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer.
-  { nom: 'stockage du navigateur', motif: /\b(?:localStorage|sessionStorage)\b/, horsDeLApi: false, sauf: ['ancien-front.ts'] },
+  // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
+  { nom: 'stockage du navigateur', motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/, horsDeLApi: false, sauf: ['ancien-front.ts'] },
 ]
 
 const EXTENSIONS = /\.[cm]?[jt]sx?$/i
@@ -181,6 +182,8 @@ const LEURRES: ReadonlyArray<readonly [regle: string, code: string]> = [
   ['popLayout', 'const a = <AnimatePresence mode="popLayout" />'],
   ['stockage du navigateur', "localStorage.setItem('saisie', texte)"],
   ['stockage du navigateur', "const s = window.sessionStorage"],
+  ['stockage du navigateur', "const base = indexedDB.open('saisies')"],
+  ['stockage du navigateur', "document.cookie = 'saisie=' + texte"],
 ]
 
 describe('les leurres de la garde', () => {

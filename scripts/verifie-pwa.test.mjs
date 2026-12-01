@@ -12,7 +12,7 @@ const JETONS = '@theme { --color-creme: #FFF3D9; --color-encre: #1B1B1B; }'
 const POLICES = ['fredoka-latin', 'fredoka-latin-ext', 'nunito-latin', 'nunito-latin-ext'].map((nom) => `assets/${nom}-abc.woff2`)
 const precache = (urls) => `[${urls.map((url) => `{url:${JSON.stringify(url)},revision:null}`).join(',')}]`
 const PRECACHE_PROPRE = ['index.html', 'icone-192.png', 'assets/index-abc.js', ...POLICES]
-const DENYLIST_PROPRE = '[/^\\/api\\//,/^\\/mail\\//]'
+const DENYLIST_PROPRE = '[/^\\/api\\//,/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//,/\\/[^/?]+\\.[^/]+$/]'
 
 // La forme que `vite-plugin-pwa` rend en `prompt` (rejouée à la construction) : l'écouteur du message, le précache, le repli de navigation.
 function sw({ demarrage = '', ecouteur = 'self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()}),', urls = PRECACHE_PROPRE, denylist = DENYLIST_PROPRE, apres = '', nettoie = 'e.cleanupOutdatedCaches(),' } = {}) {
@@ -28,14 +28,23 @@ describe('le service worker', () => {
   })
 
   it.each([
-    ['la règle `/api/` retirée du refus de repli', sw({ denylist: '[/^\\/mail\\//]' }), "ne refuse pas /api/v1/me"],
+    ['la règle `/api/` retirée du refus de repli', sw({ denylist: '[/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//]' }), "ne refuse pas /api/v1/me"],
     ['la règle `/mail/` retirée du refus de repli', sw({ denylist: '[/^\\/api\\//]' }), 'ne refuse pas /mail/lasagnes.png'],
     ['un refus de repli qui n’en est pas un (un texte)', sw({ denylist: '["/api/"]' }), 'ne refuse pas /api/v1/me'],
     ['une route d’exécution qui reconnaît /api/', sw({ apres: ',e.registerRoute(/\\/api\\//,new e.StaleWhileRevalidate)' }), 'reconnaît /api/v1/me'],
     ['une route d’exécution par fonction qui reconnaît /api/', sw({ apres: ',e.registerRoute(({url:t})=>t.pathname.startsWith("/api/"),new e.NetworkFirst)' }), 'reconnaît /api/v1/me'],
     ['une route d’exécution qui reconnaît tout', sw({ apres: ',e.registerRoute(()=>!0,new e.NetworkFirst)' }), 'reconnaît /api/v1/me'],
-    ['une URL de l’API dans le précache', sw({ urls: [...PRECACHE_PROPRE, 'api/v1/me'] }), 'API dans le précache'],
-    ['une URL de l’API absolue dans le précache', sw({ urls: [...PRECACHE_PROPRE, '/api/healthz'] }), 'API dans le précache'],
+    ['`/cdn-cgi/` retiré du refus de repli', sw({ denylist: '[/^\\/api\\//,/^\\/mail\\//,/^\\/\\.well-known\\//]' }), 'ne refuse pas /cdn-cgi/access/authorized'],
+    ['un refus de repli qui refuse aussi les pages de l’appli', sw({ denylist: '[/./]' }), 'refuse /accueil'],
+    ['une route d’exécution enregistrée, même sans rapport avec l’API', sw({ apres: ',e.registerRoute(/\\.png$/,new e.CacheFirst)' }), 'aucune par conception'],
+    ['un gestionnaire par défaut qui mettrait tout en cache', sw({ apres: ',e.setDefaultHandler(new e.CacheFirst)' }), 'setDefaultHandler'],
+    ['un écouteur `fetch` écrit à la main', sw({ apres: ',self.addEventListener("fetch",()=>{})' }), 'écoute fetch'],
+    ['une adresse de précache avec une contre-barre (lue comme //hôte)', sw({ urls: [...PRECACHE_PROPRE, '\\\\evil.test/a.js'] }), 'hors de notre origine'],
+    ['une adresse de précache relative qui mène à l’API', sw({ urls: [...PRECACHE_PROPRE, './api/v1/me'] }), 'API ou une image de mail'],
+    ['une adresse de précache qui remonte vers l’API', sw({ urls: [...PRECACHE_PROPRE, 'assets/../api/v1/me'] }), 'API ou une image de mail'],
+    ['une adresse de précache précédée d’un blanc', sw({ urls: [...PRECACHE_PROPRE, ' //evil.test/a.js'] }), 'hors de notre origine'],
+    ['une URL de l’API dans le précache', sw({ urls: [...PRECACHE_PROPRE, 'api/v1/me'] }), 'API ou une image de mail'],
+    ['une URL de l’API absolue dans le précache', sw({ urls: [...PRECACHE_PROPRE, '/api/healthz'] }), 'API ou une image de mail'],
     ['une URL d’un autre site dans le précache', sw({ urls: [...PRECACHE_PROPRE, 'https://evil.test/a.js'] }), 'hors de notre origine'],
     ['une URL sans schéma (//hôte) dans le précache', sw({ urls: [...PRECACHE_PROPRE, '//evil.test/a.js'] }), 'hors de notre origine'],
     ['une image de mail dans le précache', sw({ urls: [...PRECACHE_PROPRE, 'mail/ticket.png'] }), 'image de mail'],
@@ -53,6 +62,20 @@ describe('le service worker', () => {
   it('ne se laisse pas tromper par un commentaire ou une chaîne qui cite la règle', () => {
     const sans = sw({ denylist: '[/^\\/mail\\//]' }) + '/* denylist:[/^\\/api\\//] */var t="navigateFallbackDenylist /api/";'
     expect(problemesDuServiceWorker(sans).join('\n')).toContain('ne refuse pas /api/v1/me')
+  })
+
+  it('lit un refus de repli à drapeau `g` sans l’état de `lastIndex` (le premier essai ne doit pas masquer le second)', () => {
+    const refus = '[/^\\/api\\//g,/^\\/mail\\//g,/^\\/cdn-cgi\\//g,/^\\/\\.well-known\\//g]'
+    expect(problemesDuServiceWorker(sw({ denylist: refus }))).toEqual([])
+  })
+
+  it('accepte un sw.js de retour arrière (selfDestroying) seulement avec l’option, et le refuse sinon', () => {
+    const detruit =
+      "self.addEventListener('install',(e)=>{self.skipWaiting()});self.addEventListener('activate',(e)=>{self.registration.unregister()});"
+    expect(problemesDuServiceWorker(detruit, { retourArriere: true })).toEqual([])
+    expect(problemesDuServiceWorker(detruit).join('\n')).toContain('écoute install, activate')
+    expect(problemesDuServiceWorker(sw(), { retourArriere: true }).join('\n')).toContain('ne se désinscrit pas')
+    expect(problemesDuServiceWorker(detruit + 'define(["./w"],function(e){e.precacheAndRoute([{url:"index.html",revision:null}])});', { retourArriere: true }).join('\n')).toContain('garde un précache')
   })
 
   it('accepte une entrée de précache écrite comme une simple chaîne', () => {
@@ -158,6 +181,14 @@ describe('en ligne de commande', () => {
     const echec = lance(dossier, '--jetons', jetons)
     expect(echec.status).toBe(1)
     expect(echec.stderr).toContain('skipWaiting')
+  })
+
+  it('--retour-arriere accepte le sw.js qui se désinscrit', () => {
+    dist({ 'sw.js': "self.addEventListener('install',()=>{});self.addEventListener('activate',()=>{self.registration.unregister()});" })
+    const jetons = join(dossier, 'jetons.css')
+    writeFileSync(jetons, JETONS)
+    expect(lance(dossier, '--jetons', jetons).status).toBe(1)
+    expect(lance(dossier, '--jetons', jetons, '--retour-arriere').status).toBe(0)
   })
 
   it('refuse un dossier ou des jetons absents', () => {

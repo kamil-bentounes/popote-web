@@ -35,11 +35,23 @@ test('le service worker s’active, précache la coquille et les polices, et ne 
   await page.evaluate(() => fetch('/api/healthz').then((r) => r.status, () => 0))
   await page.evaluate(() => fetch('/api/v1/me').then((r) => r.status, () => 0))
   const adresses = await adressesEnCache(page)
+  expect(await page.evaluate(() => caches.keys())).toEqual(expect.arrayContaining([expect.stringContaining('workbox-precache')]))
   expect(adresses.length).toBeGreaterThan(10)
   expect(adresses.filter((adresse) => new URL(adresse).pathname.startsWith('/api/'))).toEqual([])
   expect(adresses.filter((adresse) => new URL(adresse).pathname.startsWith('/mail/'))).toEqual([])
   expect(adresses.some((adresse) => new URL(adresse).pathname === '/index.html' || adresse.includes('index.html'))).toBe(true)
   expect(adresses.filter((adresse) => adresse.endsWith('.woff2'))).toHaveLength(4)
+})
+
+test('sous le service worker, une navigation vers /api/ ou /mail/ reçoit la réponse du réseau, jamais la page de l’appli', async ({ page, context }) => {
+  await ouvreSousServiceWorker(page)
+  await context.route('**/mail/ticket.png', (route) => route.fulfill({ body: 'image-du-mail', contentType: 'text/plain' }))
+  const api = await page.goto('/api/v1/me')
+  expect(await api?.text()).toContain('lea@exemple.fr')
+  const mail = await page.goto('/mail/ticket.png')
+  expect(await mail?.text()).toBe('image-du-mail')
+  await page.goto('/')
+  expect(await page.locator('#coque').count()).toBe(1)
 })
 
 test('hors ligne, la coquille s’ouvre, le bandeau le dit, et un appel à l’API échoue au lieu d’être servi du cache', async ({ page, context, problemes }) => {

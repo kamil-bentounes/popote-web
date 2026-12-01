@@ -11,7 +11,7 @@ const ENTREES = ['index.html', ...POLICES].map((url) => `{url:"${url}",revision:
 const SW =
   'define(["./workbox-1"],function(e){"use strict";self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()}),' +
   `e.precacheAndRoute([${ENTREES}],{}),e.cleanupOutdatedCaches(),` +
-  'e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"),{denylist:[/^\\/api\\//,/^\\/mail\\//]}))});'
+  'e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"),{denylist:[/^\\/api\\//,/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//]}))});'
 const CREME = '#FFF3D9'
 const MANIFESTE = JSON.stringify({
   id: '/', name: 'Popote', short_name: 'Popote', lang: 'fr', start_url: '/', scope: '/', display: 'standalone', background_color: CREME, theme_color: CREME,

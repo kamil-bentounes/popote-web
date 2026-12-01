@@ -8,18 +8,22 @@ import { pwa } from '../textes/pwa'
 import { MiseAJour } from './MiseAJour'
 import { useSaisieEnCours } from './saisie-en-cours'
 
-const inscription = vi.hoisted(() => ({ needRefresh: false, update: vi.fn<(recharge?: boolean) => Promise<void>>() }))
+const inscription = vi.hoisted(() => ({ needRefresh: false, update: vi.fn<(recharge?: boolean) => Promise<void>>(), options: {} as { onNeedReload?: () => void } }))
 vi.mock('virtual:pwa-register/react', () => ({
-  useRegisterSW: () => ({
-    needRefresh: [inscription.needRefresh, () => undefined],
-    offlineReady: [false, () => undefined],
-    updateServiceWorker: inscription.update,
-  }),
+  useRegisterSW: (options: { onNeedReload?: () => void }) => {
+    inscription.options = options
+    return {
+      needRefresh: [inscription.needRefresh, () => undefined],
+      offlineReady: [false, () => undefined],
+      updateServiceWorker: inscription.update,
+    }
+  },
 }))
 
 beforeEach(() => {
   inscription.needRefresh = false
   inscription.update.mockReset().mockResolvedValue(undefined)
+  recharge.mockReset()
   onlineManager.setOnline(true)
 })
 afterEach(() => onlineManager.setOnline(true))
@@ -29,12 +33,14 @@ function Formulaire({ modifie }: { modifie: boolean }) {
   return null
 }
 
+const recharge = vi.fn<() => void>()
+
 function monte(client = new QueryClient(), modifie = false) {
   const arbre = (m: boolean) => (
     <StrictMode>
       <QueryClientProvider client={client}>
         <Formulaire modifie={m} />
-        <MiseAJour />
+        <MiseAJour recharge={recharge} />
       </QueryClientProvider>
     </StrictMode>
   )
@@ -68,7 +74,7 @@ describe('MiseAJour', () => {
     monte()
     expect(inscription.update).not.toHaveBeenCalled()
     await user.click(bouton())
-    expect(inscription.update).toHaveBeenCalledExactlyOnceWith(true)
+    expect(inscription.update).toHaveBeenCalledOnce()
   })
 
   it('un formulaire modifié retient le bouton (clic et clavier) et le dit ; terminé, il se libère tout seul', async () => {
@@ -103,6 +109,43 @@ describe('MiseAJour', () => {
     act(() => onlineManager.setOnline(true))
     await act(async () => void (await envoi))
     await vi.waitFor(() => expect(bouton()).not.toHaveAttribute('aria-disabled'))
+  })
+
+  it('le nouveau service worker qui prend la main recharge cet onglet tout de suite quand rien n’est en cours', () => {
+    inscription.needRefresh = true
+    monte()
+    act(() => inscription.options.onNeedReload?.())
+    expect(recharge).toHaveBeenCalledOnce()
+  })
+
+  it('un onglet qui a une saisie en cours NE se recharge PAS quand un autre onglet a cliqué : il attend la fin de la saisie', () => {
+    inscription.needRefresh = true
+    const { modifie } = monte(new QueryClient(), true)
+    act(() => inscription.options.onNeedReload?.())
+    expect(recharge).not.toHaveBeenCalled()
+    modifie(false)
+    expect(recharge).toHaveBeenCalledOnce()
+    modifie(true)
+    modifie(false)
+    expect(recharge).toHaveBeenCalledOnce()
+  })
+
+  it('une écriture qui n’est pas partie retient aussi le rechargement des autres onglets', async () => {
+    inscription.needRefresh = true
+    const client = new QueryClient()
+    monte(client)
+    onlineManager.setOnline(false)
+    const ecriture = new MutationObserver(client, { mutationFn: () => Promise.resolve('fait') })
+    let envoi: Promise<unknown> = Promise.resolve()
+    act(() => {
+      envoi = ecriture.mutate()
+    })
+    await vi.waitFor(() => expect(bouton()).toHaveAttribute('aria-disabled', 'true'))
+    act(() => inscription.options.onNeedReload?.())
+    expect(recharge).not.toHaveBeenCalled()
+    act(() => onlineManager.setOnline(true))
+    await act(async () => void (await envoi))
+    await vi.waitFor(() => expect(recharge).toHaveBeenCalledOnce())
   })
 
   it('passe axe, libre et retenu', async () => {

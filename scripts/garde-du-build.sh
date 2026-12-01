@@ -14,7 +14,8 @@ ici="$(cd "$(dirname "$0")" && pwd)"
 test -f "$dist/index.html" || { echo "$dist/index.html manque" >&2; exit 1; }
 test -f "$dist/sw.js" || { echo "$dist/sw.js manque" >&2; exit 1; }
 node "$ici/verifie-build.mjs" "$dist"
-node "$ici/verifie-pwa.mjs" "$dist" --jetons "$ici/../src/styles/jetons.css"
+# PWA_RETOUR_ARRIERE=1 : on redéploie un `sw.js` qui se désinscrit (docs/exploitation-front.md) ; il n'a ni précache ni écouteur de mise à jour.
+node "$ici/verifie-pwa.mjs" "$dist" --jetons "$ici/../src/styles/jetons.css" ${PWA_RETOUR_ARRIERE:+--retour-arriere}
 if grep -rqiE 'supabase|sb_publishable' "$dist"; then
   echo "$dist contient une trace de l'ancien front (supabase ou sb_publishable)" >&2
   exit 1
