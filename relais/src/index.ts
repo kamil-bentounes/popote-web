@@ -8,7 +8,7 @@ export interface Env {
   RELAY_SECRET: string
   /** `prod` seulement sur le domaine racine : `preload` n'a de sens que pour lui (voir `securite`). */
   ENVIRONNEMENT: 'essai' | 'prod'
-  /** `report-only` jusqu'à F23 (plan de la fondation du front), qui passe la CSP en `enforce`. */
+  /** `enforce` sur l'essai comme sur la prod : la garde du banc (F8) a prouvé l'absence de violation. `report-only` n'est qu'un repli. */
   CSP_MODE: 'enforce' | 'report-only'
   CSP: string
 }
@@ -27,6 +27,27 @@ function hsts(env: Env): string {
   return env.ENVIRONNEMENT === 'prod' ? `${HSTS}; preload` : HSTS
 }
 
+/** Ce que Workers Static Assets pose seul sur chaque fichier : le relais le remplace par sa politique. */
+const CACHE_PAR_DEFAUT_DES_ASSETS = 'public, max-age=0, must-revalidate'
+const IMMUABLE = 'public, max-age=31536000, immutable'
+/** Les fichiers qui doivent se revalider à chaque visite : un `sw.js` ou un manifeste immuable ne se mettrait plus jamais à jour. */
+const A_REVALIDER = new Set(['/sw.js', '/manifest.webmanifest', '/index.html'])
+
+/**
+ * Le `Cache-Control` d'un fichier du front, ou `undefined` pour laisser celui des fichiers. Un fichier haché de `/assets/` est immuable ;
+ * le service worker, le manifeste et TOUTE page HTML se revalident. Le repli SPA d'une adresse inconnue sous `/assets/` rend `index.html`
+ * avec un statut 200 : c'est du HTML, il ne doit jamais être immuable (le navigateur le garderait un an pour un fichier qui n'existe pas).
+ * Un `Cache-Control` posé exprès (autre que le défaut des fichiers) n'est pas écrasé.
+ */
+function cacheDuFichier(chemin: string, reponse: Response): string | undefined {
+  const pose = reponse.headers.get('Cache-Control')
+  if (pose !== null && pose !== CACHE_PAR_DEFAUT_DES_ASSETS) return undefined
+  const type = (reponse.headers.get('Content-Type') ?? '').toLowerCase()
+  if (type.startsWith('text/html') || A_REVALIDER.has(chemin)) return 'no-cache'
+  if (reponse.status === 200 && chemin.startsWith('/assets/') && type !== '') return IMMUABLE
+  return undefined
+}
+
 const SECURITE: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -42,6 +63,8 @@ export default {
     const reponse = new Response(fichier.body, fichier)
     reponse.headers.set('Strict-Transport-Security', hsts(env))
     for (const [k, v] of Object.entries(SECURITE)) reponse.headers.set(k, v)
+    const cache = cacheDuFichier(url.pathname, reponse)
+    if (cache !== undefined) reponse.headers.set('Cache-Control', cache)
     reponse.headers.set(env.CSP_MODE === 'enforce' ? 'Content-Security-Policy'
       : 'Content-Security-Policy-Report-Only', env.CSP)
     return reponse

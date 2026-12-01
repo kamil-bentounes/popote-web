@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import relais, { type Env } from './index'
 
@@ -82,6 +84,85 @@ describe('relais — les fichiers du front', () => {
 
     expect(r.status).toBe(404)
     expect(r.headers.get('Strict-Transport-Security')).toContain('max-age=')
+  })
+})
+
+const IMMUABLE = 'public, max-age=31536000, immutable'
+// Ce que Workers Static Assets pose seul sur chaque fichier : le relais le remplace par sa politique.
+const PAR_DEFAUT_DES_ASSETS = 'public, max-age=0, must-revalidate'
+
+function fichier(type: string, corps = 'x', entetes: Record<string, string> = {}, statut = 200) {
+  return new Response(corps, { status: statut, headers: { 'Content-Type': type, 'Cache-Control': PAR_DEFAUT_DES_ASSETS, ...entetes } })
+}
+
+describe('relais — le cache des fichiers', () => {
+  async function cacheDe(chemin: string, reponse: Response) {
+    const { env, assets } = environnement()
+    assets.mockResolvedValueOnce(reponse)
+    return (await appelle(env, chemin)).headers.get('Cache-Control')
+  }
+
+  it.each([
+    ['/assets/index-abc123.js', 'text/javascript'],
+    ['/assets/index-abc123.css', 'text/css'],
+    ['/assets/fredoka-latin-abc123.woff2', 'font/woff2'],
+  ])('un fichier haché de %s est immuable un an', async (chemin, type) => {
+    expect(await cacheDe(chemin, fichier(type))).toBe(IMMUABLE)
+  })
+
+  it('une adresse inconnue sous /assets/, qui retombe sur index.html (repli SPA), n’est JAMAIS immuable', async () => {
+    expect(await cacheDe('/assets/inconnu.js', fichier('text/html; charset=utf-8', '<html></html>'))).toBe('no-cache')
+  })
+
+  it.each([
+    ['/sw.js', 'text/javascript'],
+    ['/manifest.webmanifest', 'application/manifest+json'],
+    ['/index.html', 'text/html'],
+    ['/', 'text/html'],
+    ['/accueil', 'text/html'],
+  ])('%s se revalide à chaque visite (no-cache)', async (chemin, type) => {
+    expect(await cacheDe(chemin, fichier(type))).toBe('no-cache')
+  })
+
+  it('même sous /assets/, un fichier HTML n’est jamais immuable', async () => {
+    expect(await cacheDe('/assets/page.html', fichier('text/html'))).toBe('no-cache')
+  })
+
+  it('une erreur ou une redirection sous /assets/ n’est pas immuable : elle garde ce que les fichiers ont posé', async () => {
+    expect(await cacheDe('/assets/absent.js', fichier('text/plain', 'absent', {}, 404))).toBe(PAR_DEFAUT_DES_ASSETS)
+    expect(await cacheDe('/assets/x.js', fichier('text/javascript', '', { Location: '/' }, 307))).toBe(PAR_DEFAUT_DES_ASSETS)
+  })
+
+  it('/sw.js n’est jamais immuable (un service worker immuable ne se mettrait plus jamais à jour)', async () => {
+    expect(await cacheDe('/sw.js', fichier('text/javascript'))).not.toContain('immutable')
+  })
+
+  it('un Cache-Control que les fichiers ont posé exprès (autre que celui par défaut) n’est pas écrasé', async () => {
+    expect(await cacheDe('/assets/index-abc123.js', fichier('text/javascript', 'x', { 'Cache-Control': 'private, max-age=60' }))).toBe('private, max-age=60')
+  })
+
+  it('un fichier hors de /assets/ (une icône) garde ce que les fichiers ont posé', async () => {
+    expect(await cacheDe('/icone-192.png', fichier('image/png'))).toBe(PAR_DEFAUT_DES_ASSETS)
+  })
+})
+
+describe('wrangler.jsonc : la configuration qui part en ligne', () => {
+  // JSONC : seuls des commentaires de ligne entiers.
+  const config = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'wrangler.jsonc'), 'utf8')
+      .split('\n')
+      .filter((ligne) => !ligne.trim().startsWith('//'))
+      .join('\n'),
+  ) as { vars: { CSP_MODE: string; CSP: string } }
+
+  it('applique la CSP (enforce) : une violation est refusée, non plus seulement notée', () => {
+    expect(config.vars.CSP_MODE).toBe('enforce')
+  })
+
+  it('porte exactement la politique de la spec, `object-src \'none\'` compris', () => {
+    expect(config.vars.CSP).toBe(
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests",
+    )
   })
 })
 

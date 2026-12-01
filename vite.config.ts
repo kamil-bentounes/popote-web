@@ -6,6 +6,16 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/*
+ * Passerelle depuis l'ancien service worker (F23+1 : retirer, avec `--passerelle` de `scripts/garde-du-build.sh`).
+ * L'ancienne appli est une PWA déjà installée sur les téléphones, `autoUpdate` : son `sw.js` (même fichier, même portée) est remplacé par
+ * celui-ci, qui ATTENDRAIT (`registerType: 'prompt'`) tandis que la page ancienne, sans bandeau, resterait servie jusqu'à la fermeture
+ * complète de l'appli. `skipWaiting` et `clientsClaim` au démarrage le font prendre la main une fois ; le bandeau « Recharger » ne s'affiche
+ * pas tant qu'ils sont là (le nouveau service worker n'attend jamais). Risque assumé pendant cette fenêtre : une page ancienne sous le
+ * nouveau service worker peut perdre ses morceaux de code. `scripts/passerelle.test.mjs` garde la config et la garde d'accord.
+ */
+const PASSERELLE_ANCIEN_SW = true
+
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
 
 // Le fond de tous les écrans, lu du jeton du système : la PWA (manifeste, barre d'état) ne l'écrit pas une seconde fois.
@@ -24,6 +34,7 @@ export default defineConfig(({ mode }) => ({
       registerType: 'prompt',
       injectRegister: false,
       workbox: {
+        ...(PASSERELLE_ANCIEN_SW && { skipWaiting: true, clientsClaim: true }),
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
         // Le repli de navigation (la page de l'appli) ne remplace jamais : l'API, les images des mails de rappel, ce que l'hébergeur ou un

@@ -78,6 +78,28 @@ describe('le service worker', () => {
     expect(problemesDuServiceWorker(detruit + 'define(["./w"],function(e){e.precacheAndRoute([{url:"index.html",revision:null}])});', { retourArriere: true }).join('\n')).toContain('garde un précache')
   })
 
+  describe('la passerelle depuis l’ancien service worker (F23+1 : retirer)', () => {
+    const PASSERELLE = sw({ demarrage: 'self.skipWaiting(),e.clientsClaim(),', ecouteur: '' })
+
+    it('accepte un sw.js qui prend la main seul, et le refuse sans la passerelle', () => {
+      expect(problemesDuServiceWorker(PASSERELLE, { passerelle: true })).toEqual([])
+      expect(problemesDuServiceWorker(PASSERELLE).join('\n')).toContain('skipWaiting')
+      expect(problemesDuServiceWorker(PASSERELLE).join('\n')).toContain('clientsClaim')
+    })
+
+    it.each([
+      ['sans skipWaiting', sw({ demarrage: 'e.clientsClaim(),', ecouteur: '' })],
+      ['sans clientsClaim', sw({ demarrage: 'self.skipWaiting(),', ecouteur: '' })],
+      ['le sw.js en attente (forme prompt)', sw()],
+    ])('refuse %s : l’ancien service worker resterait aux commandes', (_nom, contenu) => {
+      expect(problemesDuServiceWorker(contenu, { passerelle: true }).join('\n')).toContain('ne prend pas la main seul')
+    })
+
+    it('garde les autres contrôles (le précache, le refus de /api/)', () => {
+      expect(problemesDuServiceWorker(sw({ demarrage: 'self.skipWaiting(),e.clientsClaim(),', denylist: '[/^\\/mail\\//]' }), { passerelle: true }).join('\n')).toContain('ne refuse pas /api/v1/me')
+    })
+  })
+
   it('accepte une entrée de précache écrite comme une simple chaîne', () => {
     const contenu = sw().replace(/\{url:"index\.html",revision:null\}/, '"index.html"')
     expect(problemesDuServiceWorker(contenu)).toEqual([])
