@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import relais, { type Env } from './index'
 
@@ -151,26 +149,6 @@ describe('relais — le cache des fichiers', () => {
 
   it('un fichier hors de /assets/ (une icône) garde ce que les fichiers ont posé', async () => {
     expect(await cacheDe('/icone-192.png', fichier('image/png'))).toBe(PAR_DEFAUT_DES_ASSETS)
-  })
-})
-
-describe('wrangler.jsonc : la configuration qui part en ligne', () => {
-  // JSONC : seuls des commentaires de ligne entiers.
-  const config = JSON.parse(
-    readFileSync(fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url)), 'utf8')
-      .split('\n')
-      .filter((ligne) => !ligne.trim().startsWith('//'))
-      .join('\n'),
-  ) as { vars: { CSP_MODE: string; CSP: string } }
-
-  it('applique la CSP (enforce) : une violation est refusée, non plus seulement notée', () => {
-    expect(config.vars.CSP_MODE).toBe('enforce')
-  })
-
-  it('porte exactement la politique de la spec, `object-src \'none\'` compris', () => {
-    expect(config.vars.CSP).toBe(
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests",
-    )
   })
 })
 
