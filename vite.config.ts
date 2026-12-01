@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
@@ -7,6 +8,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
 
+// Le fond de tous les écrans, lu du jeton du système : la PWA (manifeste, barre d'état) ne l'écrit pas une seconde fois.
+const creme = /--color-creme:\s*(#[0-9A-Fa-f]{6})/.exec(readFileSync(page('src/styles/jetons.css'), 'utf8'))?.[1]
+if (creme === undefined) throw new Error('--color-creme introuvable dans src/styles/jetons.css')
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     // La doc exige le plugin du routeur AVANT `react()`. Le test voisin des routes n'est pas une route (le motif vise son nom exact : une vraie route `x.test.tsx` resterait une route).
@@ -14,29 +19,33 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // `prompt` : le nouveau service worker ATTEND ; `MiseAJour` propose de recharger, jamais de rechargement forcé. L'inscription est
+      // faite par un module (`virtual:pwa-register/react`), jamais par un `<script>` en ligne que la CSP refuserait.
+      registerType: 'prompt',
+      injectRegister: false,
       workbox: {
         cleanupOutdatedCaches: true,
-        /*
-         * `skipWaiting` et `clientsClaim` font que ce service worker remplace tout seul l'ancien
-         * (même `sw.js`, même portée) chez un navigateur qui a déjà l'ancienne appli. Sans eux il
-         * attendrait, et l'ancienne appli resterait servie. `scripts/verifie-sw-remplacant.mjs`
-         * le garde en CI sur le `sw.js` construit.
-         */
-        clientsClaim: true,
-        skipWaiting: true,
+        navigateFallback: 'index.html',
         // L'API et les images des mails de rappel ne passent jamais par le repli de navigation.
         navigateFallbackDenylist: [/^\/api\//, /^\/mail\//],
+        // Aucune route d'exécution : rien de ce que l'appli demande à l'API n'est jamais mis en cache.
+        runtimeCaching: [],
+        // Les polices sont précachées (hors ligne, la page s'ouvre avec ses polices) ; les images des mails ne le sont pas.
+        globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+        globIgnores: ['mail/**', '**/*.map'],
       },
       manifest: {
+        id: '/',
         name: 'Popote',
         short_name: 'Popote',
         lang: 'fr',
         start_url: '/',
+        scope: '/',
         display: 'standalone',
         description: 'Ce qu’on mange et ce que ça coûte, à deux.',
-        background_color: '#F2F4EF',
-        theme_color: '#2F5D45',
+        // Le fond de tous les écrans : `scripts/verifie-pwa.mjs` compare ces deux couleurs au jeton du système.
+        background_color: creme,
+        theme_color: creme,
         icons: [
           { src: '/icone-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icone-512.png', sizes: '512x512', type: 'image/png' },
@@ -57,6 +66,8 @@ export default defineConfig(({ mode }) => ({
     // Trois projets qui héritent de la configuration racine (`extends` vaut `true` par défaut).
     projects: [
       {
+        // Le module virtuel de l'inscription du service worker n'existe que dans le build : un module inerte le remplace dans les tests.
+        resolve: { alias: { 'virtual:pwa-register/react': page('src/test/pwa-register-react.ts') } },
         test: {
           name: 'web',
           environment: 'happy-dom',

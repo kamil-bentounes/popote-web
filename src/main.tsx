@@ -3,12 +3,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { registerSW } from 'virtual:pwa-register'
 import { nettoieAncienFrontDe } from './ancien-front'
 import { creeQueryClient } from './api/query-client'
 import { demarreReseau } from './etats/reseau'
 import { reveil } from './etats/reveil'
 import { suitLaSession } from './etats/session-expiree'
+import { MiseAJour } from './pwa/MiseAJour'
 import { creeRouteur } from './router'
 import { MotionProvider } from './ui/MotionProvider'
 
@@ -16,8 +16,6 @@ import { MotionProvider } from './ui/MotionProvider'
 reveil.demarre()
 demarreReseau()
 nettoieAncienFrontDe(window)
-// Tant que F22 n'a pas refait la PWA, rien ne doit retirer le `sw.js` qui remplace celui de l'ancien front.
-registerSW({ immediate: true })
 
 const queryClient = creeQueryClient()
 const routeur = creeRouteur({ queryClient })
@@ -30,6 +28,8 @@ createRoot(racine).render(
     <QueryClientProvider client={queryClient}>
       <MotionProvider>
         <RouterProvider router={routeur} />
+        {/* Inscrit le service worker et propose la nouvelle version : hors du routeur, il survit à toute erreur de route. */}
+        <MiseAJour />
       </MotionProvider>
     </QueryClientProvider>
   </StrictMode>,

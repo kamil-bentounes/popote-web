@@ -14,6 +14,8 @@ type Regle = {
   motif: RegExp
   /** Vrai : la règle ne vaut pas dans `src/api/`, la seule couche qui parle au réseau. */
   horsDeLApi: boolean
+  /** Les fichiers (relatifs à `src`) que la règle laisse passer : par chemin exact, jamais par motif. */
+  sauf?: readonly string[]
 }
 
 // Les règles du réseau n'ont pas cours dans `src/api/` (`client.ts` est le seul fichier qui appelle `fetch` et importe
@@ -37,6 +39,9 @@ const REGLES: readonly Regle[] = [
   // `AnimatePresence mode="popLayout"` : `PopChild` de Motion crée un `<style>` à l'exécution, refusé par `style-src 'self'`
   // (lu dans `framer-motion/dist/es/components/AnimatePresence/PopChild.mjs`, 14.12.0).
   { nom: 'popLayout', motif: /popLayout/, horsDeLApi: false },
+  // Rien de la personne ne s'écrit dans le navigateur (une saisie en cours, une donnée du foyer : `useSaisieEnCours` compte en mémoire).
+  // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer.
+  { nom: 'stockage du navigateur', motif: /\b(?:localStorage|sessionStorage)\b/, horsDeLApi: false, sauf: ['ancien-front.ts'] },
 ]
 
 const EXTENSIONS = /\.[cm]?[jt]sx?$/i
@@ -70,6 +75,7 @@ function infractionsDe(src: string): string[] {
     const contenu = readFileSync(join(src, chemin), 'utf8')
     for (const regle of REGLES) {
       if (dansApi && regle.horsDeLApi) continue
+      if (regle.sauf?.includes(chemin)) continue
       if (regle.motif.test(contenu)) trouvees.push(`${chemin} : ${regle.nom}`)
     }
   }
@@ -173,6 +179,8 @@ const LEURRES: ReadonlyArray<readonly [regle: string, code: string]> = [
   ['new Function', "const f = Function('return 1')"],
   ['new Function', "const f = new window.Function('return 1')"],
   ['popLayout', 'const a = <AnimatePresence mode="popLayout" />'],
+  ['stockage du navigateur', "localStorage.setItem('saisie', texte)"],
+  ['stockage du navigateur', "const s = window.sessionStorage"],
 ]
 
 describe('les leurres de la garde', () => {
@@ -198,6 +206,11 @@ describe('les leurres de la garde', () => {
       expect(infractionsDe(faussesSources({ 'api/client.ts': code }))).toEqual([`api/client.ts : ${regle}`])
     },
   )
+
+  it('laisse le nettoyage de l’ancien front toucher au stockage, et lui seul', () => {
+    expect(infractionsDe(faussesSources({ 'ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'ecran/ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual(['ecran/ancien-front.ts : stockage du navigateur'])
+  })
 
   it('lit tous les sous-dossiers et les extensions .ts, .js et .mjs', () => {
     const src = faussesSources({ 'a/b/c/profond.ts': 'eval(x)', 'ancien.js': 'eval(x)', 'outil.mjs': 'eval(x)' })
