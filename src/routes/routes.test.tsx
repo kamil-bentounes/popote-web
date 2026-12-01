@@ -5,6 +5,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  notFound,
   Outlet,
   RouterProvider,
   type AnyRoute,
@@ -335,7 +336,7 @@ describe('la frontière d’une route enfant, et le chargement', () => {
         getParentRoute: () => p,
         path: '/enfant',
         head: () => ({ meta: [{ title: 'Enfant · Popote' }] }),
-        errorComponent: ErreurRoute,
+        errorComponent: () => <p>Frontière de l’ENFANT</p>,
         component: () => {
           throw new Error('secret-enfant')
         },
@@ -343,10 +344,54 @@ describe('la frontière d’une route enfant, et le chargement', () => {
       return p.addChildren([enfant])
     }
     monteAvec([fabrique], '/enfant')
-    await screen.findByRole('button', { name: 'Réessayer' })
+    await screen.findByText('Frontière de l’ENFANT')
     expect(screen.getByText('Contenu de la parente')).toBeInTheDocument()
     expect(screen.queryByText('Frontière de la PARENTE')).toBeNull()
     expect(document.body).not.toHaveTextContent('secret-enfant')
+  })
+
+  it('un `notFound()` levé par un chargeur montre la page « introuvable », avec SON titre de document (WCAG 2.4.2)', async () => {
+    const route = (racine: AnyRoute) =>
+      createRoute({
+        getParentRoute: () => racine,
+        path: '/recette',
+        head: () => ({ meta: [{ title: 'Recette · Popote' }] }),
+        errorComponent: ErreurRoute,
+        loader: () => {
+          throw notFound()
+        },
+        component: () => <h1>Une recette</h1>,
+      })
+    monteAvec([route], '/recette')
+    await screen.findByRole('heading', { name: 'Page introuvable' })
+    await waitFor(() => expect(document.title).toBe('Page introuvable · Popote'))
+    // Le titre ne doit pas être repris par celui de la racine quand le routeur finit de se poser.
+    await new Promise((fini) => setTimeout(fini, 300))
+    expect(document.title).toBe('Page introuvable · Popote')
+  })
+
+  it('« Réessayer » montre l’attente aussitôt (le routeur n’attend pas 400 ms pour une route en erreur), puis la page, le focus restant dans le contenu', async () => {
+    const user = userEvent.setup()
+    let appels = 0
+    const route = (racine: AnyRoute) =>
+      createRoute({
+        getParentRoute: () => racine,
+        path: '/reprise',
+        head: () => ({ meta: [{ title: 'Reprise · Popote' }] }),
+        errorComponent: ErreurRoute,
+        loader: async () => {
+          appels += 1
+          if (appels === 1) throw new Error('secret-reprise')
+          await new Promise((fini) => setTimeout(fini, 100))
+        },
+        component: () => <h1>Contenu de /reprise</h1>,
+      })
+    monteAvec([route], '/reprise')
+    await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
+    expect(contenu()).toHaveFocus()
+    expect(await screen.findByRole('status')).toHaveTextContent('Un instant…')
+    await screen.findByRole('heading', { name: 'Contenu de /reprise' })
+    expect(contenu()).toHaveFocus()
   })
 
   describe('pendant qu’une route charge', () => {
@@ -369,9 +414,9 @@ describe('la frontière d’une route enfant, et le chargement', () => {
       const { history } = monteAvec([lente(attente)], '/depart')
       await screen.findByRole('heading', { name: 'Page introuvable' })
       await act(async () => history.push('/lente'))
-      await act(async () => void (await vi.advanceTimersByTimeAsync(300)))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(150)))
       expect(screen.queryByRole('status')).toBeNull()
-      await act(async () => void (await vi.advanceTimersByTimeAsync(200)))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(350)))
       expect(screen.getByRole('status')).toHaveTextContent(etats.chargement)
       expect(screen.getByRole('main')).toContainElement(screen.getByRole('status'))
       await act(async () => fin())

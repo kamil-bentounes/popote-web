@@ -9,7 +9,8 @@ import { routeTree } from './routeTree.gen'
 export const optionsDuRouteur = {
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
-  // Un chargement sous 400 ms ne montre rien ; au-delà, l'écran d'attente reste 400 ms au moins.
+  // Un premier chargement ou une navigation sous 400 ms ne montre rien ; au-delà, l'écran d'attente reste 400 ms au moins.
+  // Exception : « Réessayer » invalide une route en erreur, et le routeur montre alors l'attente aussitôt (délai nul) : voir `routes.test.tsx`.
   defaultPendingMs: 400,
   defaultPendingMinMs: 400,
   defaultPendingComponent: Chargement,

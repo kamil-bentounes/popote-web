@@ -1,25 +1,33 @@
 import { Link } from '@tanstack/react-router'
+import { useEffect, type ReactNode } from 'react'
 import { etats } from '../textes/etats'
+import { navigation } from '../textes/navigation'
 import { Block } from '../ui/Block'
 import { Pot } from '../ui/Pot'
 
 /**
- * La page « introuvable », rendue dans la coque (la route `$` et le `notFoundComponent` de la racine). Une page, non une alerte : une
+ * Ce que l'on voit d'une page « introuvable », rendue dans la coque (la route `$` et le `notFoundComponent` de la racine). Une page, non une alerte : une
  * adresse inconnue n'interrompt personne, elle a son titre de niveau 1 et rien n'est annoncé. La marmite est décorative ; pas de
  * « Réessayer » (recommencer ne trouverait rien de plus), seulement le retour. Ni Motion ni `Enter` : elle s'affiche aussi hors d'un
  * fournisseur de mouvement, comme l'écran d'erreur.
  */
-export function NonTrouvee() {
+export function ContenuIntrouvable({ retour }: { retour: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-6 px-4 py-8">
       <Pot etat="inquiet" className="size-36" />
       <Block className="w-full max-w-sm px-6 py-5 text-center">
         <h1 className="titre text-titre-s">{etats.introuvableTitre}</h1>
         <p className="mt-2">{etats.introuvableAide}</p>
-        <div className="mt-5 flex justify-center">
-          <Link to="/" className="lien">{etats.retourAccueil}</Link>
-        </div>
+        <div className="mt-5 flex justify-center">{retour}</div>
       </Block>
     </div>
   )
+}
+
+/** La page, avec son lien du routeur. Le banc, qui n'a pas de routeur, rend `ContenuIntrouvable` avec un simple geste. */
+export function NonTrouvee() {
+  // Un `notFound()` levé par un chargeur n'exécute pas le `head` de la route fautive (ni celui de la route `$`, qui n'est pas appariée) :
+  // la page prend elle-même son titre (WCAG 2.4.2). Pour la route `$`, c'est le même texte que son `head`.
+  useEffect(() => void (document.title = navigation.titreIntrouvable), [])
+  return <ContenuIntrouvable retour={<Link to="/" className="lien">{etats.retourAccueil}</Link>} />
 }
