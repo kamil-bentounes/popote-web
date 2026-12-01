@@ -255,8 +255,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   const problemes = verifiePwa(dist, { jetons: readFileSync(fichierJetons, 'utf8'), retourArriere: options.includes('--retour-arriere'), passerelle: options.includes('--passerelle') })
   for (const probleme of problemes) console.error(process.env.GITHUB_ACTIONS ? `::error::${probleme}` : probleme)
-  if (problemes.length === 0 && options.includes('--passerelle')) console.log(`${dist} : service worker de passerelle (il prend la main seul : F23+1, à retirer), rien de l'API en cache, manifeste et icônes conformes.`)
-  else if (problemes.length === 0 && options.includes('--retour-arriere')) console.log(`${dist} : service worker de retour arrière (il se désinscrit), manifeste et icônes conformes.`)
+  if (problemes.length === 0 && options.includes('--retour-arriere')) console.log(`${dist} : service worker de retour arrière (il se désinscrit), manifeste et icônes conformes.`)
+  else if (problemes.length === 0 && options.includes('--passerelle')) console.log(`${dist} : service worker de passerelle (il prend la main seul : à retirer, voir docs/exploitation-front.md), rien de l'API en cache, manifeste et icônes conformes.`)
   else if (problemes.length === 0) console.log(`${dist} : service worker en attente du clic, rien de l'API en cache, manifeste et icônes conformes.`)
   process.exit(problemes.length === 0 ? 0 : 1)
 }

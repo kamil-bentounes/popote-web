@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import relais, { type Env } from './index'
 
@@ -133,6 +133,14 @@ describe('relais — le cache des fichiers', () => {
     expect(await cacheDe('/assets/x.js', fichier('text/javascript', '', { Location: '/' }, 307))).toBe(PAR_DEFAUT_DES_ASSETS)
   })
 
+  it('une 304 ne remplace pas ce que le navigateur a gardé : le Cache-Control des fichiers est retiré, aucun n’est posé', async () => {
+    const { env, assets } = environnement()
+    assets.mockResolvedValueOnce(new Response(null, { status: 304, headers: { 'Cache-Control': PAR_DEFAUT_DES_ASSETS } }))
+    const r = await appelle(env, '/assets/index-abc123.js')
+    expect(r.status).toBe(304)
+    expect(r.headers.has('Cache-Control')).toBe(false)
+  })
+
   it('/sw.js n’est jamais immuable (un service worker immuable ne se mettrait plus jamais à jour)', async () => {
     expect(await cacheDe('/sw.js', fichier('text/javascript'))).not.toContain('immutable')
   })
@@ -149,7 +157,7 @@ describe('relais — le cache des fichiers', () => {
 describe('wrangler.jsonc : la configuration qui part en ligne', () => {
   // JSONC : seuls des commentaires de ligne entiers.
   const config = JSON.parse(
-    readFileSync(resolve(process.cwd(), 'wrangler.jsonc'), 'utf8')
+    readFileSync(fileURLToPath(new URL('../../wrangler.jsonc', import.meta.url)), 'utf8')
       .split('\n')
       .filter((ligne) => !ligne.trim().startsWith('//'))
       .join('\n'),

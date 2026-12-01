@@ -40,6 +40,9 @@ const A_REVALIDER = new Set(['/sw.js', '/manifest.webmanifest', '/index.html'])
  * Un `Cache-Control` posé exprès (autre que le défaut des fichiers) n'est pas écrasé.
  */
 function cacheDuFichier(chemin: string, reponse: Response): string | undefined {
+  // Une 304 ne remplace pas ce que le navigateur a gardé au 200 (elle met ses en-têtes à jour) : on n'y pose rien, et `index.ts` retire celui
+  // des fichiers, sans quoi le défaut des fichiers effacerait `immutable` ou `no-cache`.
+  if (reponse.status === 304) return undefined
   const pose = reponse.headers.get('Cache-Control')
   if (pose !== null && pose !== CACHE_PAR_DEFAUT_DES_ASSETS) return undefined
   const type = (reponse.headers.get('Content-Type') ?? '').toLowerCase()
@@ -65,6 +68,7 @@ export default {
     for (const [k, v] of Object.entries(SECURITE)) reponse.headers.set(k, v)
     const cache = cacheDuFichier(url.pathname, reponse)
     if (cache !== undefined) reponse.headers.set('Cache-Control', cache)
+    else if (reponse.status === 304) reponse.headers.delete('Cache-Control')
     reponse.headers.set(env.CSP_MODE === 'enforce' ? 'Content-Security-Policy'
       : 'Content-Security-Policy-Report-Only', env.CSP)
     return reponse

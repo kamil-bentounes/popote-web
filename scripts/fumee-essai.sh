@@ -41,7 +41,14 @@ verifie_front() {
   [ -n "$(entete Permissions-Policy)" ] || { echo "  / : Permissions-Policy absent"; ecarts=1; }
   [ "$(entete Cross-Origin-Opener-Policy)" = same-origin ] || { echo "  / : Cross-Origin-Opener-Policy != same-origin"; ecarts=1; }
   # La CSP s'applique (`enforce`) : un rapport seul (`Content-Security-Policy-Report-Only`) ne protège de rien.
-  [ -n "$(entete Content-Security-Policy)" ] || { echo "  / : Content-Security-Policy absente (un rapport seul ne suffit pas)"; ecarts=1; }
+  local csp
+  csp="$(entete Content-Security-Policy)"
+  if [ -z "$csp" ]; then echo "  / : Content-Security-Policy absente (un rapport seul ne suffit pas)"; ecarts=1
+  else
+    # Une politique vidée serait verte sans ces deux lignes.
+    case "$csp" in *"script-src 'self'"*) ;; *) echo "  / : la Content-Security-Policy n'a pas script-src 'self'"; ecarts=1 ;; esac
+    case "$csp" in *"object-src 'none'"*) ;; *) echo "  / : la Content-Security-Policy n'a pas object-src 'none'"; ecarts=1 ;; esac
+  fi
   # La page se revalide à chaque visite : un HTML immuable ne se mettrait plus jamais à jour.
   case "$(entete Cache-Control)" in
     *no-cache*) ;;
@@ -81,6 +88,11 @@ verifie_fichiers() {
       esac
     fi
   fi
+  # Une adresse inconnue sous /assets/ retombe sur la page de l'appli (repli SPA) : elle ne doit JAMAIS être immuable.
+  recupere "$BASE/assets/inexistant-fumee-00000000.js" >/dev/null
+  case "$(entete Cache-Control)" in
+    *immutable*) echo "  /assets/inexistant-... : Cache-Control immuable sur une adresse qui n'existe pas (le repli SPA serait gardé un an)"; ecarts=1 ;;
+  esac
   return "$ecarts"
 }
 

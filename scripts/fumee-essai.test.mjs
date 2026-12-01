@@ -12,7 +12,7 @@ const SECURITE = {
   'Permissions-Policy': 'camera=(self)',
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
-const CSP = { 'Content-Security-Policy': "default-src 'self'" }
+const CSP = { 'Content-Security-Policy': "default-src 'self'; script-src 'self'; object-src 'none'" }
 
 /** Les réponses d'un site conforme ; chaque test en change une. `null` : 404. */
 function siteConforme() {
@@ -20,6 +20,7 @@ function siteConforme() {
     '/': { type: 'text/html', corps: `<html><head><link rel="preload" as="font" type="font/woff2" crossorigin href="${POLICE}"></head></html>`, entetes: { ...SECURITE, ...CSP, 'Cache-Control': 'no-cache' } },
     '/sw.js': { type: 'text/javascript', corps: 'x', entetes: { 'Cache-Control': 'no-cache' } },
     '/manifest.webmanifest': { type: 'application/manifest+json', corps: '{}', entetes: { 'Cache-Control': 'no-cache' } },
+    '/assets/inexistant-fumee-00000000.js': { type: 'text/html', corps: '<html></html>', entetes: { 'Cache-Control': 'no-cache' } },
     [POLICE]: { type: 'font/woff2', corps: 'wOF2', entetes: { 'Cache-Control': 'public, max-age=31536000, immutable' } },
     '/api/healthz': { type: 'application/json', corps: '{"status":"ok"}', entetes: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } },
   }
@@ -68,6 +69,9 @@ describe('fumee-essai.sh', () => {
     ['la police n’est pas immuable', () => (reponses[POLICE].entetes = { 'Cache-Control': 'no-cache' }), 'immutable'],
     ['la police n’a pas le type font/woff2', () => (reponses[POLICE].type = 'text/html'), 'font/woff2'],
     ['l’accueil n’a aucun préchargement de police', () => (reponses['/'].corps = '<html></html>'), 'préchargement'],
+    ['le repli SPA d’une adresse inconnue sous /assets/ est immuable', () => (reponses['/assets/inexistant-fumee-00000000.js'].entetes = { 'Cache-Control': 'public, max-age=31536000, immutable' }), 'immuable sur une adresse qui n'],
+    ['la CSP n’a plus object-src', () => (reponses['/'].entetes = { ...SECURITE, 'Content-Security-Policy': "default-src 'self'; script-src 'self'", 'Cache-Control': 'no-cache' }), "object-src 'none'"],
+    ['la CSP est vidée', () => (reponses['/'].entetes = { ...SECURITE, 'Content-Security-Policy': "default-src *", 'Cache-Control': 'no-cache' }), "script-src 'self'"],
     ['l’API ne répond pas', () => (reponses['/api/healthz'] = null), '/api/healthz'],
     ['l’accueil est immuable (un HTML immuable ne se mettrait plus jamais à jour)', () => (reponses['/'].entetes = { ...SECURITE, ...CSP, 'Cache-Control': 'public, max-age=31536000, immutable' }), 'no-cache'],
   ])('est rouge quand %s', async (_nom, change, extrait) => {

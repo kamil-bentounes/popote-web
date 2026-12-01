@@ -13,7 +13,8 @@ describe('la passerelle depuis l’ancien service worker', () => {
     expect({ dansLaConfig, dansLaGarde }).toEqual({ dansLaConfig: dansLaGarde, dansLaGarde })
   })
 
-  it('est annoncée comme transitoire dans la configuration (la ligne à retirer est repérable)', () => {
+  it("est annoncée comme transitoire tant qu'elle est posée (la ligne à retirer est repérable) ; ce test se supprime avec elle", () => {
+    if (!/const PASSERELLE_ANCIEN_SW = true/.test(config)) return
     expect(config).toContain('F23+1 : retirer')
     expect(garde).toContain('F23+1 : retirer')
   })
