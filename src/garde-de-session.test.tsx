@@ -99,8 +99,8 @@ describe('la garde de session', () => {
       }),
     )
     monte('/accueil')
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(await screen.findByRole('status', {}, { timeout: 2000 })).toHaveTextContent(etats.chargement)
+    expect(screen.queryByText(etats.chargement, { selector: 'output' })).toBeNull()
+    expect(await screen.findByText(etats.chargement, { selector: 'output' }, { timeout: 2000 })).toHaveTextContent(etats.chargement)
     expect(await screen.findByRole('heading', { name: 'Accueil' }, { timeout: 4000 })).toBeInTheDocument()
   })
 

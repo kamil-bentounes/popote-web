@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, HeadContent, Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
+import { BandeauReseau } from '../etats/BandeauReseau'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { NonTrouvee } from '../etats/NonTrouvee'
 import { useEnVeille } from '../etats/useEnVeille'
@@ -61,6 +62,7 @@ function Racine() {
         >
           {navigation.allerAuContenu}
         </a>
+        <BandeauReseau />
         <main id="contenu" tabIndex={-1}>
           <Outlet />
         </main>

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { etats } from '../textes/etats'
 import { classes } from '../ui/classes'
+import { useAnnonce } from './useAnnonce'
 
 /**
  * L'état de chargement d'une route (`defaultPendingComponent`, F19b) : un texte, et des blocs-squelettes aux couleurs du système
@@ -10,9 +10,7 @@ import { classes } from '../ui/classes'
  * région le dit déjà. Aucun Motion : la route en attente s'affiche aussi hors d'un fournisseur de mouvement.
  */
 export function Chargement({ className }: { className?: string }) {
-  const [dit, setDit] = useState('')
-  // oxlint-disable-next-line react/set-state-in-effect -- synchroniser une région `status` (technologie d'assistance), pas dériver un état
-  useEffect(() => setDit(etats.chargement), [])
+  const dit = useAnnonce(etats.chargement)
   return (
     <div className={classes('flex flex-col gap-4 p-4', className)}>
       <p aria-hidden="true" className="texte-doux">{etats.chargement}</p>
