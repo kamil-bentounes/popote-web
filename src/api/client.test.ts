@@ -8,6 +8,8 @@ import { creeEmetteur, type Evenements } from './evenements'
 import { nouvelleCle } from './idempotence'
 import { erreurs as textes } from '../textes/erreurs'
 
+const INVITEE = { first_name: 'Léa', email: 'lea@exemple.fr' }
+
 // L'adresse par défaut du client est l'origine de la page : sous happy-dom, `http://localhost:3000`.
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -93,11 +95,11 @@ describe('en-têtes et réglages de toute requête', () => {
     )
     const { client } = creeEssai()
     const cle = nouvelleCle()
-    await lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': cle } } }))
+    await lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': cle } }, body: INVITEE }))
     expect(recue).toBe(cle)
     expect(recue).toMatch(/^"[0-9a-f-]{36}"$/)
     // @ts-expect-error la route exige l'en-tête : l'oublier ne compile pas
-    const sansCle = client.POST('/api/v1/me/invitations', { params: { header: {} } })
+    const sansCle = client.POST('/api/v1/me/invitations', { params: { header: {} }, body: INVITEE })
     await expect(lit(sansCle)).rejects.toMatchObject({ status: 400, code: 'cle_idempotence_manquante' })
   })
 })

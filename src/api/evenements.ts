@@ -5,6 +5,8 @@ export type Evenements = {
   'requete:fin': { id: string; methode: string; chemin: string; issue: 'reponse' | 'coupure' | 'delai' | 'annulee'; statut?: number }
   limite: { methode: string; chemin: string; retryApresS: number }
   'non-authentifie': { methode: string; chemin: string }
+  /** Une route du foyer a répondu `403 aucun_foyer` : la personne est connectée mais n'a plus de foyer. */
+  'aucun-foyer': { methode: string; chemin: string }
   'reseau:erreur': { methode: string; chemin: string; nature: 'coupure' | 'delai' }
 }
 
@@ -21,6 +23,7 @@ export function creeEmetteur(signale: (erreur: unknown) => void = relance) {
     'requete:fin': new Set(),
     limite: new Set(),
     'non-authentifie': new Set(),
+    'aucun-foyer': new Set(),
     'reseau:erreur': new Set(),
   }
   // TypeScript ne relie pas la clé de `ecouteurs` à son type d'écouteur : une seule conversion, ici.

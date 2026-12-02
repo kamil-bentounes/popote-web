@@ -15,7 +15,7 @@ beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
-const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: null }
+const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
 const reussit = (emetteur: Emetteur, methode: string, chemin: string, statut = 200) =>
   emetteur.emet('requete:fin', { id: `${methode} ${chemin}`, methode, chemin, issue: 'reponse', statut })
@@ -72,12 +72,11 @@ describe('la session expirée', () => {
 
   it('traite chaque route protégée du contrat, sans liste écrite à la main', async () => {
     let menees = 0
-    // Toutes, sauf celle dont la 401 n'est pas une expiration (le test qui suit).
-    const attendues = routesProtegees.filter((operation) => operation !== 'PUT /api/v1/me/password')
+    const attendues = routesProtegees
     for (const operation of attendues) {
       const [methode, ...reste] = operation.split(' ')
       const { routeur, expire, arrete } = await monte('/accueil')
-      expire(methode!, reste.join(' ').replaceAll(/\{[^}]+\}/g, '{id}'))
+      expire(methode!, reste.join(' '))
       await attendLaNavigation(routeur)
       menees++
       arrete()
@@ -110,14 +109,6 @@ describe('la session expirée', () => {
     expire('GET', '/api/v1/me/sessions')
     await attendLaNavigation(routeur)
     expect(routeur.state.location.search).toMatchObject({ raison: 'expiree' })
-  })
-
-  it('le changement de mot de passe fait tourner le cookie : sa 401 (second envoi) n’est pas une expiration', async () => {
-    const { queryClient, routeur, expire } = await monte('/accueil')
-    expire('PUT', '/api/v1/me/password')
-    await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
-    expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(MOI)
   })
 
   it('déjà sur « Entrer » : ne navigue pas de nouveau', async () => {

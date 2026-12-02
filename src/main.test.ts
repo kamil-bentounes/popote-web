@@ -31,6 +31,12 @@ describe('main.tsx', () => {
     expect(ecoute).toBeLessThan(rang('createRoot('))
   })
 
+  it('écoute la fin du foyer dès que le routeur existe, avant le premier rendu', () => {
+    const ecoute = rang('suitLeFoyer(')
+    expect(ecoute).toBeGreaterThan(rang('creeRouteur('))
+    expect(ecoute).toBeLessThan(rang('createRoot('))
+  })
+
   it('enveloppe tout le reste du filet de dernier recours : les fournisseurs et le routeur sont DEDANS', () => {
     const filet = rang('<FiletDeDernierRecours>')
     expect(filet).toBeGreaterThan(-1)

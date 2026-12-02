@@ -8,6 +8,8 @@ import { nouvelleCle } from './idempotence'
 import { creeQueryClient } from './query-client'
 import { optionsEcriture } from './reprises'
 
+const INVITEE = { first_name: 'Léa', email: 'lea@exemple.fr' }
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
@@ -98,7 +100,7 @@ describe('les reprises d’une écriture', () => {
     new MutationObserver(
       queryClient,
       optionsEcriture((variables: { cle: string }) =>
-        lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': variables.cle } } })),
+        lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': variables.cle } }, body: INVITEE })),
       ),
     )
 
@@ -183,7 +185,7 @@ describe('les reprises d’une écriture', () => {
       }),
     )
     const sansReprise = new MutationObserver(creeQueryClient(), {
-      mutationFn: (cle: string) => lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': cle } } })),
+      mutationFn: (cle: string) => lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': cle } }, body: INVITEE })),
     })
     await expect(sansReprise.mutate(nouvelleCle())).rejects.toMatchObject({ status: 503 })
     expect(appels).toBe(1)

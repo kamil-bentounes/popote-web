@@ -14,6 +14,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as ConnecteRouteImport } from './routes/_connecte'
 import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
+import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,18 +40,25 @@ const ConnecteAccueilRoute = ConnecteAccueilRouteImport.update({
   path: '/accueil',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
+  id: '/sans-foyer',
+  path: '/sans-foyer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/entrer': typeof EntrerRoute
   '/accueil': typeof ConnecteAccueilRoute
+  '/sans-foyer': typeof ConnecteSansFoyerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/entrer': typeof EntrerRoute
   '/accueil': typeof ConnecteAccueilRoute
+  '/sans-foyer': typeof ConnecteSansFoyerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,13 +67,21 @@ export interface FileRoutesById {
   '/_connecte': typeof ConnecteRouteWithChildren
   '/entrer': typeof EntrerRoute
   '/_connecte/accueil': typeof ConnecteAccueilRoute
+  '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$' | '/entrer' | '/accueil'
+  fullPaths: '/' | '/$' | '/entrer' | '/accueil' | '/sans-foyer'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$' | '/entrer' | '/accueil'
-  id: '__root__' | '/' | '/$' | '/_connecte' | '/entrer' | '/_connecte/accueil'
+  to: '/' | '/$' | '/entrer' | '/accueil' | '/sans-foyer'
+  id:
+    | '__root__'
+    | '/'
+    | '/$'
+    | '/_connecte'
+    | '/entrer'
+    | '/_connecte/accueil'
+    | '/_connecte/sans-foyer'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -112,15 +128,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteAccueilRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/sans-foyer': {
+      id: '/_connecte/sans-foyer'
+      path: '/sans-foyer'
+      fullPath: '/sans-foyer'
+      preLoaderRoute: typeof ConnecteSansFoyerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
+  ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
+  ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
 }
 
 const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(

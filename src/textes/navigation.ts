@@ -1,4 +1,4 @@
-// Textes de la coque et des pages provisoires (« Entrer »). Les états communs (erreur, chargement, « introuvable ») sont dans `etats.ts`.
+// Textes de la coque et des pages provisoires (« Entrer », « Sans foyer »). Les états communs (erreur, chargement, « introuvable ») sont dans `etats.ts`.
 export const navigation = {
   allerAuContenu: 'Aller au contenu',
   titreEntrer: 'Entrer · Popote',
@@ -7,4 +7,6 @@ export const navigation = {
   accueil: 'Accueil',
   titreIntrouvable: 'Page introuvable · Popote',
   entrerAttente: 'Popote revient bientôt',
+  titreSansFoyer: 'Sans foyer · Popote',
+  sansFoyerAttente: 'Popote revient bientôt',
 } as const

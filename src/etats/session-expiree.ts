@@ -6,10 +6,6 @@ import type { creeRouteur } from '../router'
 
 const PROTEGEES: ReadonlySet<string> = new Set(routesProtegees)
 
-// Une 401 qui ne dit pas « session expirée » : le changement de mot de passe fait tourner le cookie de la session courante, et un second
-// changement simultané (un double envoi) reçoit 401 alors que la session est bonne (contrat, `PUT /api/v1/me/password`).
-const SANS_EXPIRATION: ReadonlySet<string> = new Set(['PUT /api/v1/me/password'])
-
 interface Options {
   queryClient: QueryClient
   routeur: ReturnType<typeof creeRouteur>
@@ -33,7 +29,7 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
   })
   const arreteLes401 = emetteur.sur('non-authentifie', ({ methode, chemin }) => {
     const route = `${methode} ${chemin}`
-    if (enCours || !PROTEGEES.has(route) || SANS_EXPIRATION.has(route) || !avaitUneSession) return
+    if (enCours || !PROTEGEES.has(route) || !avaitUneSession) return
     const { pathname, searchStr } = routeur.state.location
     if (pathname === '/entrer') return
     enCours = true
