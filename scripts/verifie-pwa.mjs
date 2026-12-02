@@ -19,7 +19,7 @@
 // LIMITES : le bac à sable voit ce que le fichier déclare au démarrage, pas ce qu'un événement ferait ensuite (un `fetch` écrit à la
 // main dans un écouteur n'y est pas joué). La frontière réelle est la CSP et la preuve en navigateur (`e2e/pwa.spec.ts`).
 //
-// Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere]   (rend 1 au moindre problème)
+// Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere] [--passerelle]   (rend 1 au moindre problème)
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -32,7 +32,7 @@ const estRegExp = (valeur) => Object.prototype.toString.call(valeur) === '[objec
 
 /** Exécute `contenu` comme un service worker qui démarre ; rend ce qu'il a déclaré. */
 export function lisLeServiceWorker(contenu) {
-  const vu = { skipWaiting: false, nettoie: false, ecouteurs: [], precache: [], navigations: [], routes: [], inconnus: [] }
+  const vu = { skipWaiting: false, clientsClaim: false, nettoie: false, ecouteurs: [], precache: [], navigations: [], routes: [], inconnus: [] }
   // Une route de navigation se construit avec `new` : elle garde ses options.
   class NavigationRoute {
     constructor(_gestionnaire, options) {
@@ -51,6 +51,8 @@ export function lisLeServiceWorker(contenu) {
             return (matcher) => void (matcher instanceof NavigationRoute || vu.routes.push(matcher))
           case 'NavigationRoute':
             return NavigationRoute
+          case 'clientsClaim':
+            return () => void (vu.clientsClaim = true)
           case 'cleanupOutdatedCaches':
             return () => void (vu.nettoie = true)
           case 'createHandlerBoundToURL':
@@ -102,8 +104,11 @@ function problemeDAdresse(url) {
   return undefined
 }
 
-/** Les problèmes d'un `sw.js` (vide : conforme). `retourArriere` : seul un `sw.js` qui se désinscrit est accepté. */
-export function problemesDuServiceWorker(contenu, { retourArriere = false } = {}) {
+/**
+ * Les problèmes d'un `sw.js` (vide : conforme). `retourArriere` : seul un `sw.js` qui se désinscrit est accepté. `passerelle` (F23+1 : retirer) :
+ * le `sw.js` doit au contraire prendre la main seul au démarrage (`skipWaiting` ET `clientsClaim`), pour remplacer le service worker de l'ancienne appli.
+ */
+export function problemesDuServiceWorker(contenu, { retourArriere = false, passerelle = false } = {}) {
   let vu
   try {
     vu = lisLeServiceWorker(contenu)
@@ -117,8 +122,13 @@ export function problemesDuServiceWorker(contenu, { retourArriere = false } = {}
     if (vu.precache.length > 0 || vu.routes.length > 0 || vu.navigations.length > 0) problemes.push("le sw.js de retour arrière garde un précache ou des routes : il ne vide pas ce qu'il a mis en cache")
     return problemes
   }
-  if (vu.skipWaiting) problemes.push("sw.js force l'activation au démarrage (skipWaiting) : la mise à jour doit attendre le clic de « Recharger » (registerType: 'prompt')")
-  if (!vu.ecouteurs.includes('message')) problemes.push("sw.js n'écoute pas le message SKIP_WAITING : « Recharger » ne ferait rien")
+  if (passerelle) {
+    if (!vu.skipWaiting || !vu.clientsClaim) problemes.push("sw.js ne prend pas la main seul au démarrage (skipWaiting et clientsClaim) : l'ancien service worker resterait aux commandes")
+  } else {
+    if (vu.skipWaiting) problemes.push("sw.js force l'activation au démarrage (skipWaiting) : la mise à jour doit attendre le clic de « Recharger » (registerType: 'prompt')")
+    if (vu.clientsClaim) problemes.push("sw.js prend la main sur les pages ouvertes au démarrage (clientsClaim) : la mise à jour doit attendre le clic de « Recharger »")
+    if (!vu.ecouteurs.includes('message')) problemes.push("sw.js n'écoute pas le message SKIP_WAITING : « Recharger » ne ferait rien")
+  }
   const autres = [...new Set(vu.ecouteurs.filter((type) => type !== 'message'))]
   if (autres.length > 0) problemes.push(`sw.js écoute ${autres.join(', ')} : seul le message SKIP_WAITING est attendu (un autre écouteur peut répondre à des requêtes ; un plan qui en ajoute élargit cette garde)`)
   if (vu.inconnus.length > 0) problemes.push(`sw.js appelle ${[...new Set(vu.inconnus)].join(', ')} de workbox, que la garde ne connaît pas (une stratégie de cache, un gestionnaire par défaut...)`)
@@ -210,7 +220,7 @@ export function problemesDeLaPage(html, couleur, existe) {
 }
 
 /** Tout contrôler dans `dist`. */
-export function verifiePwa(dist, { jetons, retourArriere = false }) {
+export function verifiePwa(dist, { jetons, retourArriere = false, passerelle = false }) {
   const couleur = creme(jetons)
   if (couleur === undefined) return ['--color-creme introuvable dans les jetons']
   const existe = (src) => existsSync(join(dist, src.replace(/[?#].*$/, '').replace(/^\//, '')))
@@ -218,7 +228,7 @@ export function verifiePwa(dist, { jetons, retourArriere = false }) {
   const lis = (nom) => (existsSync(join(dist, nom)) ? readFileSync(join(dist, nom), 'utf8') : undefined)
   const sw = lis('sw.js')
   if (sw === undefined) problemes.push('sw.js manque')
-  else problemes.push(...problemesDuServiceWorker(sw, { retourArriere }).map((p) => `sw.js : ${p}`))
+  else problemes.push(...problemesDuServiceWorker(sw, { retourArriere, passerelle }).map((p) => `sw.js : ${p}`))
   if (existsSync(join(dist, 'registerSW.js'))) problemes.push("registerSW.js existe : l'inscription se fait par un module (injectRegister: false), jamais par un script que la CSP refuserait")
   const texte = lis('manifest.webmanifest')
   if (texte === undefined) problemes.push('manifest.webmanifest manque')
@@ -240,12 +250,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const indice = options.indexOf('--jetons')
   const fichierJetons = indice >= 0 ? options[indice + 1] : 'src/styles/jetons.css'
   if (!dist || !existsSync(dist) || !fichierJetons || !existsSync(fichierJetons)) {
-    console.error('Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere] (dossier ou fichier absent)')
+    console.error('Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere] [--passerelle] (dossier ou fichier absent)')
     process.exit(1)
   }
-  const problemes = verifiePwa(dist, { jetons: readFileSync(fichierJetons, 'utf8'), retourArriere: options.includes('--retour-arriere') })
+  const problemes = verifiePwa(dist, { jetons: readFileSync(fichierJetons, 'utf8'), retourArriere: options.includes('--retour-arriere'), passerelle: options.includes('--passerelle') })
   for (const probleme of problemes) console.error(process.env.GITHUB_ACTIONS ? `::error::${probleme}` : probleme)
   if (problemes.length === 0 && options.includes('--retour-arriere')) console.log(`${dist} : service worker de retour arrière (il se désinscrit), manifeste et icônes conformes.`)
+  else if (problemes.length === 0 && options.includes('--passerelle')) console.log(`${dist} : service worker de passerelle (il prend la main seul : à retirer, voir docs/exploitation-front.md), rien de l'API en cache, manifeste et icônes conformes.`)
   else if (problemes.length === 0) console.log(`${dist} : service worker en attente du clic, rien de l'API en cache, manifeste et icônes conformes.`)
   process.exit(problemes.length === 0 ? 0 : 1)
 }

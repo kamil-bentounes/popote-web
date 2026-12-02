@@ -51,7 +51,7 @@ test('sous le service worker, une navigation vers /api/ ou /mail/ reçoit la ré
   const mail = await page.goto('/mail/ticket.png')
   expect(await mail?.text()).toBe('image-du-mail')
   await page.goto('/')
-  expect(await page.locator('#coque').count()).toBe(1)
+  await expect(page.locator('#coque')).toHaveCount(1)
 })
 
 test('hors ligne, la coquille s’ouvre, le bandeau le dit, et un appel à l’API échoue au lieu d’être servi du cache', async ({ page, context, problemes }) => {

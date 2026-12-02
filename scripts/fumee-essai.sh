@@ -40,10 +40,59 @@ verifie_front() {
   [ -n "$(entete Referrer-Policy)" ] || { echo "  / : Referrer-Policy absent"; ecarts=1; }
   [ -n "$(entete Permissions-Policy)" ] || { echo "  / : Permissions-Policy absent"; ecarts=1; }
   [ "$(entete Cross-Origin-Opener-Policy)" = same-origin ] || { echo "  / : Cross-Origin-Opener-Policy != same-origin"; ecarts=1; }
-  # Report-only jusqu'à F23 (plan de la fondation du front) ; l'une ou l'autre doit être là.
-  if [ -z "$(entete Content-Security-Policy)" ] && [ -z "$(entete Content-Security-Policy-Report-Only)" ]; then
-    echo "  / : aucune Content-Security-Policy"; ecarts=1
+  # La CSP s'applique (`enforce`) : un rapport seul (`Content-Security-Policy-Report-Only`) ne protège de rien.
+  local csp
+  csp="$(entete Content-Security-Policy)"
+  if [ -z "$csp" ]; then echo "  / : Content-Security-Policy absente (un rapport seul ne suffit pas)"; ecarts=1
+  else
+    # Une politique vidée serait verte sans ces deux lignes.
+    case "$csp" in *"script-src 'self'"*) ;; *) echo "  / : la Content-Security-Policy n'a pas script-src 'self'"; ecarts=1 ;; esac
+    case "$csp" in *"object-src 'none'"*) ;; *) echo "  / : la Content-Security-Policy n'a pas object-src 'none'"; ecarts=1 ;; esac
   fi
+  # La page se revalide à chaque visite : un HTML immuable ne se mettrait plus jamais à jour.
+  case "$(entete Cache-Control)" in
+    *no-cache*) ;;
+    *) echo "  / : Cache-Control '$(entete Cache-Control)' sans no-cache"; ecarts=1 ;;
+  esac
+  return "$ecarts"
+}
+
+# Le service worker et le manifeste se revalident ; un fichier haché est immuable et du bon type.
+verifie_fichiers() {
+  local statut ecarts=0 police
+  statut="$(recupere "$BASE/sw.js")"
+  if [ "$statut" != 200 ]; then echo "  /sw.js : statut $statut au lieu de 200"; ecarts=1
+  else
+    case "$(entete Cache-Control)" in
+      *no-cache*) ;;
+      *) echo "  /sw.js : Cache-Control '$(entete Cache-Control)' sans no-cache (un service worker immuable ne se met plus à jour)"; ecarts=1 ;;
+    esac
+  fi
+  statut="$(recupere "$BASE/manifest.webmanifest")"
+  [ "$statut" = 200 ] || { echo "  /manifest.webmanifest : statut $statut au lieu de 200"; ecarts=1; }
+  recupere "$BASE/" >/dev/null # l'accueil porte le préchargement d'une police : le témoin des fichiers hachés
+  police="$(grep -o 'href="/assets/[^"]*\.woff2"' "$dossier/corps" | head -n 1 | sed 's/^href="//; s/"$//')"
+  if [ -z "$police" ]; then
+    echo "  / : aucun préchargement de police (le témoin des fichiers hachés manque)"; ecarts=1
+  else
+    statut="$(recupere "$BASE$police")"
+    if [ "$statut" != 200 ]; then echo "  $police : statut $statut au lieu de 200"; ecarts=1
+    else
+      case "$(entete Content-Type)" in
+        font/woff2*) ;;
+        *) echo "  $police : Content-Type '$(entete Content-Type)' au lieu de font/woff2"; ecarts=1 ;;
+      esac
+      case "$(entete Cache-Control)" in
+        *immutable*) ;;
+        *) echo "  $police : Cache-Control '$(entete Cache-Control)' sans immutable"; ecarts=1 ;;
+      esac
+    fi
+  fi
+  # Une adresse inconnue sous /assets/ retombe sur la page de l'appli (repli SPA) : elle ne doit JAMAIS être immuable.
+  recupere "$BASE/assets/inexistant-fumee-00000000.js" >/dev/null
+  case "$(entete Cache-Control)" in
+    *immutable*) echo "  /assets/inexistant-... : Cache-Control immuable sur une adresse qui n'existe pas (le repli SPA serait gardé un an)"; ecarts=1 ;;
+  esac
   return "$ecarts"
 }
 
@@ -63,12 +112,14 @@ verifie_api() {
 for essai in $(seq 1 "$ESSAIS"); do
   echo "Essai $essai/$ESSAIS sur $BASE"
   sortie="$(verifie_front 2>&1)"; rc_front=$?
+  sortie_fichiers="$(verifie_fichiers 2>&1)"; rc_fichiers=$?
   sortie_api="$(verifie_api 2>&1)"; rc_api=$?
-  if [ "$rc_front" -eq 0 ] && [ "$rc_api" -eq 0 ]; then
+  if [ "$rc_front" -eq 0 ] && [ "$rc_fichiers" -eq 0 ] && [ "$rc_api" -eq 0 ]; then
     echo "Fumée verte."
     exit 0
   fi
   [ -z "$sortie" ] || echo "$sortie"
+  [ -z "$sortie_fichiers" ] || echo "$sortie_fichiers"
   [ -z "$sortie_api" ] || echo "$sortie_api"
   [ "$essai" -lt "$ESSAIS" ] && sleep "$PAUSE"
 done

@@ -14,7 +14,10 @@
     // Le conteneur d'essai chez Scaleway (Paris). Il refuse tout appel sans l'en-tête secret du relais.
     "API_ORIGIN": "https://popoteessaib8c709c6-api.functions.fnc.fr-par.scw.cloud",
     "ENVIRONNEMENT": "essai",
-    "CSP_MODE": "report-only",
-    "CSP": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests"
+    // La CSP part en `enforce` : une violation est refusée. Elle n'était en `report-only` que parce que l'ancien front parlait à un autre
+    // hôte ; sans `report-to`, `report-only` ne signalait rien à personne. La preuve qu'elle ne bloque rien, c'est la garde du banc (F8,
+    // `e2e/garde.ts`), qui échoue sur toute violation, et la fumée après déploiement (`scripts/fumee-essai.sh`).
+    "CSP_MODE": "enforce",
+    "CSP": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests"
   }
 }

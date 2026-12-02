@@ -168,7 +168,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # Ce job reconstruit `dist/` : le dist contrôlé par `front` n'est pas celui qu'on déploie.
+      # Ce job reconstruit `dist/` : le dist contrôlé par `front` n'est pas celui qu'on déploie. La garde rejoue `verifie-build.mjs` (CSP) et
+      # `verifie-pwa.mjs` (service worker) AVANT `wrangler deploy` : un `dist/` qui ne tient pas sous la CSP ne part jamais en ligne.
       - name: Garde du build
         run: bash scripts/garde-du-build.sh dist
       - name: Déployer le Worker

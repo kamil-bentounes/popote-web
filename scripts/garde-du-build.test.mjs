@@ -9,7 +9,8 @@ const SCRIPT = fileURLToPath(new URL('./garde-du-build.sh', import.meta.url))
 const POLICES = ['fredoka-latin', 'fredoka-latin-ext', 'nunito-latin', 'nunito-latin-ext'].map((nom) => `assets/${nom}.woff2`)
 const ENTREES = ['index.html', ...POLICES].map((url) => `{url:"${url}",revision:null}`).join(',')
 const SW =
-  'define(["./workbox-1"],function(e){"use strict";self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()}),' +
+  // La passerelle (F23+1 : retirer) : le service worker prend la main seul pour remplacer celui de l'ancienne appli.
+  'define(["./workbox-1"],function(e){"use strict";self.skipWaiting(),e.clientsClaim(),' +
   `e.precacheAndRoute([${ENTREES}],{}),e.cleanupOutdatedCaches(),` +
   'e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"),{denylist:[/^\\/api\\//,/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//]}))});'
 const CREME = '#FFF3D9'
@@ -53,7 +54,7 @@ describe('garde-du-build.sh', () => {
   it.each([
     ['index.html manque', { 'index.html': null }],
     ['sw.js manque', { 'sw.js': null }],
-    ['le sw.js force son activation (la mise à jour ne doit pas attendre le clic)', { 'sw.js': SW.replace('self.addEventListener', 'self.skipWaiting(),self.addEventListener') }],
+    ['le sw.js ne prend plus la main seul (la passerelle depuis l’ancien service worker l’exige)', { 'sw.js': SW.replace('self.skipWaiting(),e.clientsClaim(),', '') }],
     ['le manifeste manque', { 'manifest.webmanifest': null }],
     ['un script en ligne (verifie-build)', { 'index.html': '<html><body><script>x()</script></body></html>' }],
     ['une trace de l’ancien front', { 'assets/a.js': 'var u="https://x.supabase.co"' }],
