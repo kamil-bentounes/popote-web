@@ -23,6 +23,11 @@ export type CodeCellsProps = Omit<
   label: string
   /** Le jugement de l'écran sur le code. À repasser à `saisie` dans `onChange` : un code qu'on corrige n'est plus faux. */
   etat?: EtatDuCode
+  /**
+   * Ce que dit la région sous les cases, par état : un écran qui a sa propre voix (la note « Il marche 10 minutes. », « C'est le bon ! ») la pose ici, et le
+   * catalogue du composant ne parle plus. Un état sans phrase garde celle du catalogue (`saisie` : aucune).
+   */
+  messages?: Partial<Record<EtatDuCode, string>>
   /** Le nombre de chiffres attendus ; 6 par défaut (le code reçu par mail). */
   longueur?: number
   /** Un code de départ (nettoyé) : il ne déclenche ni `onChange` ni `onComplete`. Le composant n'est pas contrôlé : pour vider le code, le parent change sa `key`. */
@@ -47,7 +52,7 @@ export type CodeCellsProps = Omit<
  * message, `aria-invalid`, et les cases tremblent une fois (Motion, `variantesTremblement`, coupé en mouvement réduit). Le message
  * s'annonce : la région `status` existe dès le premier rendu, vide.
  */
-export function CodeCells({ label, etat = 'saisie', longueur = 6, defaultValue = '', onChange, onComplete, className, ...reste }: CodeCellsProps) {
+export function CodeCells({ label, etat = 'saisie', messages, longueur = 6, defaultValue = '', onChange, onComplete, className, ...reste }: CodeCellsProps) {
   const reduit = useMouvementReduit()
   const identifiant = useId()
   const [code, setCode] = useState(() => nettoieLeCode(defaultValue, longueur))
@@ -56,7 +61,7 @@ export function CodeCells({ label, etat = 'saisie', longueur = 6, defaultValue =
   if (typeof label !== 'string' || label.trim() === '') throw new RangeError('CodeCells : `label` est vide')
   const jugement: EtatDuCode = ETATS.includes(etat) ? etat : 'saisie'
   const faux = jugement === 'faux'
-  const message = jugement === 'saisie' ? '' : textes[jugement]
+  const message = messages?.[jugement] ?? (jugement === 'saisie' ? '' : textes[jugement])
   const idMessage = `${identifiant}-message`
 
   function pose(suivant: string) {

@@ -15,6 +15,8 @@ import { Route as ConnecteRouteImport } from './routes/_connecte'
 import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
+import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
+import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -45,35 +47,57 @@ const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
   path: '/sans-foyer',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const EntrerIndexRoute = EntrerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => EntrerRoute,
+} as any)
+const EntrerCodeRoute = EntrerCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
+  getParentRoute: () => EntrerRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
-  '/entrer': typeof EntrerRoute
+  '/entrer': typeof EntrerRouteWithChildren
   '/accueil': typeof ConnecteAccueilRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/code': typeof EntrerCodeRoute
+  '/entrer/': typeof EntrerIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
-  '/entrer': typeof EntrerRoute
   '/accueil': typeof ConnecteAccueilRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/code': typeof EntrerCodeRoute
+  '/entrer': typeof EntrerIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/_connecte': typeof ConnecteRouteWithChildren
-  '/entrer': typeof EntrerRoute
+  '/entrer': typeof EntrerRouteWithChildren
   '/_connecte/accueil': typeof ConnecteAccueilRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/code': typeof EntrerCodeRoute
+  '/entrer/': typeof EntrerIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$' | '/entrer' | '/accueil' | '/sans-foyer'
+  fullPaths:
+    | '/'
+    | '/$'
+    | '/entrer'
+    | '/accueil'
+    | '/sans-foyer'
+    | '/entrer/code'
+    | '/entrer/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$' | '/entrer' | '/accueil' | '/sans-foyer'
+  to: '/' | '/$' | '/accueil' | '/sans-foyer' | '/entrer/code' | '/entrer'
   id:
     | '__root__'
     | '/'
@@ -82,13 +106,15 @@ export interface FileRouteTypes {
     | '/entrer'
     | '/_connecte/accueil'
     | '/_connecte/sans-foyer'
+    | '/entrer/code'
+    | '/entrer/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   ConnecteRoute: typeof ConnecteRouteWithChildren
-  EntrerRoute: typeof EntrerRoute
+  EntrerRoute: typeof EntrerRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -135,6 +161,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteSansFoyerRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/entrer/': {
+      id: '/entrer/'
+      path: '/'
+      fullPath: '/entrer/'
+      preLoaderRoute: typeof EntrerIndexRouteImport
+      parentRoute: typeof EntrerRoute
+    }
+    '/entrer/code': {
+      id: '/entrer/code'
+      path: '/code'
+      fullPath: '/entrer/code'
+      preLoaderRoute: typeof EntrerCodeRouteImport
+      parentRoute: typeof EntrerRoute
+    }
   }
 }
 
@@ -152,11 +192,24 @@ const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(
   ConnecteRouteChildren,
 )
 
+interface EntrerRouteChildren {
+  EntrerCodeRoute: typeof EntrerCodeRoute
+  EntrerIndexRoute: typeof EntrerIndexRoute
+}
+
+const EntrerRouteChildren: EntrerRouteChildren = {
+  EntrerCodeRoute: EntrerCodeRoute,
+  EntrerIndexRoute: EntrerIndexRoute,
+}
+
+const EntrerRouteWithChildren =
+  EntrerRoute._addFileChildren(EntrerRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   ConnecteRoute: ConnecteRouteWithChildren,
-  EntrerRoute: EntrerRoute,
+  EntrerRoute: EntrerRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

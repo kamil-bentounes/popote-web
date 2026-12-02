@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,10 +8,12 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { creeQueryClient } from './api/query-client'
 import { etats } from './textes/etats'
+import { session } from './textes/session'
 import { creeRouteur } from './router'
 import { Route as RouteConnectee } from './routes/_connecte'
 import { Route } from './routes/entrer'
 import { verifieAxe } from './test/axe'
+import { MotionProvider } from './ui/MotionProvider'
 
 // La garde de session, jouée sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
 const serveur = setupServer()
@@ -31,7 +33,11 @@ function monte(adresse: string, queryClient: QueryClient = creeQueryClient()) {
   const routeur = creeRouteur({ queryClient, history })
   const rendu = render(
     <StrictMode>
-      <RouterProvider router={routeur} />
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
     </StrictMode>,
   )
   return { routeur, history, ...rendu }
@@ -44,7 +50,7 @@ describe('la garde de session', () => {
   it('sans session, renvoie à « /entrer » en gardant la page demandée, requête comprise', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const { routeur, history } = monte('/accueil?mois=11')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
     expect(history.location.search).toBe('?retour=%2Faccueil%3Fmois%3D11')
     expect(routeur.state.location.search).toEqual({ retour: '/accueil?mois=11' })
@@ -55,21 +61,21 @@ describe('la garde de session', () => {
     const queryClient = creeQueryClient()
     queryClient.setQueryData(['ancienne-lecture'], { prive: 'oui' })
     monte('/accueil', queryClient)
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(queryClient.getQueryData(['ancienne-lecture'])).toBeUndefined()
   })
 
   it('sans session, ne garde pas le fragment (il ne part jamais au serveur et n’a rien à faire dans un retour)', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const { history } = monte('/accueil#ancre')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(history.location.search).toBe('?retour=%2Faccueil')
   })
 
   it('sans session, jette un retour qui contient une contre-barre encodée : « /entrer » sans `retour`', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const { routeur } = monte('/accueil?x=%5C%5Cevil')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
     expect(rechercheValidee(routeur)).not.toHaveProperty('retour', expect.anything())
   })
@@ -245,7 +251,7 @@ describe('la porte d’entrée « / »', () => {
   it('mène une personne sans session à « /entrer »', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const { routeur } = monte('/')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
   })
 })
@@ -263,14 +269,16 @@ describe('« /entrer » : ce qu’elle accepte dans l’adresse', () => {
       }),
     )
     monte('/entrer')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(appels).toBe(0)
   })
 
-  it('garde un `retour` qui est un chemin de l’appli, et `raison=expiree`', async () => {
-    const { routeur } = monte('/entrer?retour=%2Fbudget%3Fmois%3D11&raison=expiree')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
-    expect(rechercheValidee(routeur)).toEqual({ retour: '/budget?mois=11', raison: 'expiree' })
+  it('garde un `retour` qui est un chemin de l’appli ; `raison=expiree` est dite puis retirée de l’adresse', async () => {
+    const { routeur, history } = monte('/entrer?retour=%2Fbudget%3Fmois%3D11&raison=expiree')
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
+    await waitFor(() => expect(history.location.search).toBe('?retour=%2Fbudget%3Fmois%3D11'))
+    expect(rechercheValidee(routeur)).toEqual({ retour: '/budget?mois=11' })
+    expect(screen.getByText(session.expiree, { selector: 'output' })).toBeInTheDocument()
   })
 
   it.each([
@@ -281,13 +289,13 @@ describe('« /entrer » : ce qu’elle accepte dans l’adresse', () => {
     ['/%2F%2Fevil.fr', '%2F%252F%252Fevil.fr'],
   ])('jette un `retour` hors de l’origine : %s', async (_valeur, encode) => {
     const { routeur } = monte(`/entrer?retour=${encode}`)
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(rechercheValidee(routeur)).toEqual({})
   })
 
   it('jette une `raison` inconnue', async () => {
     const { routeur } = monte('/entrer?raison=autre&retour=%2Fbudget')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(rechercheValidee(routeur)).toEqual({ retour: '/budget' })
   })
 
@@ -299,7 +307,7 @@ describe('« /entrer » : ce qu’elle accepte dans l’adresse', () => {
 
   it('jette un `retour` qui n’est pas une chaîne (nombre, tableau, objet)', async () => {
     const { routeur } = monte('/entrer?retour=42')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(rechercheValidee(routeur)).toEqual({})
   })
 })
