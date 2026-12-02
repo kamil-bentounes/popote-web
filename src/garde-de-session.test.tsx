@@ -20,7 +20,7 @@ afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
 const URL_MOI = 'http://localhost:3000/api/v1/me'
-const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: null }
+const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 
 const sansSession = () => HttpResponse.json({ title: 'x' }, { status: 401, headers: PROBLEME })
@@ -167,6 +167,70 @@ describe('la garde de session', () => {
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe('/accueil')
+  })
+})
+
+describe('la garde « sans foyer »', () => {
+  const SANS_FOYER = { ...MOI, household: null }
+  const sansFoyer = () => HttpResponse.json(SANS_FOYER)
+
+  it('conduit une personne sans foyer à « /sans-foyer » depuis une route protégée, sans garder la route demandée dans l’historique', async () => {
+    serveur.use(http.get(URL_MOI, sansFoyer))
+    const { routeur, history } = monte('/accueil?mois=11')
+    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    expect(routeur.state.location.pathname).toBe('/sans-foyer')
+    expect(history.location.pathname).toBe('/sans-foyer')
+    await waitFor(() => expect(document.title).toBe('Sans foyer · Popote'))
+  })
+
+  it('la conduit aussi depuis « / »', async () => {
+    serveur.use(http.get(URL_MOI, sansFoyer))
+    const { routeur } = monte('/')
+    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    expect(routeur.state.location.pathname).toBe('/sans-foyer')
+  })
+
+  it('la laisse sur « /sans-foyer » : pas de boucle, une seule lecture de `moi`', async () => {
+    let appels = 0
+    serveur.use(
+      http.get(URL_MOI, () => {
+        appels += 1
+        return sansFoyer()
+      }),
+    )
+    const { routeur } = monte('/sans-foyer')
+    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    expect(routeur.state.location.pathname).toBe('/sans-foyer')
+    expect(appels).toBe(1)
+  })
+
+  it('ne touche pas à une personne qui a un foyer', async () => {
+    serveur.use(http.get(URL_MOI, avecSession))
+    const { routeur } = monte('/accueil')
+    await screen.findByRole('heading', { name: 'Accueil' })
+    expect(routeur.state.location.pathname).toBe('/accueil')
+  })
+
+  it('« /sans-foyer » n’a aucune violation axe', async () => {
+    serveur.use(http.get(URL_MOI, sansFoyer))
+    const { container } = monte('/sans-foyer')
+    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each(['/compte', '/compte/appareils', '/invitation'])('laisse ouverte « %s » : la garde ne redirige pas', async (pathname) => {
+    const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<void>
+    const queryClient = creeQueryClient()
+    queryClient.setQueryData(['moi'], SANS_FOYER)
+    await expect(avantChargement({ context: { queryClient }, location: { pathname, searchStr: '' } })).resolves.toBeUndefined()
+  })
+
+  it('redirige une autre route vers « /sans-foyer » par la garde seule', async () => {
+    const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<void>
+    const queryClient = creeQueryClient()
+    queryClient.setQueryData(['moi'], SANS_FOYER)
+    const redirection = await avantChargement({ context: { queryClient }, location: { pathname: '/foyer', searchStr: '' } }).catch((erreur: unknown) => erreur)
+    expect(redirection).toMatchObject({ options: { to: '/sans-foyer', replace: true } })
   })
 })
 

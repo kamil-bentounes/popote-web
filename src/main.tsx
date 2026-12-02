@@ -9,6 +9,7 @@ import { demarreReseau } from './etats/reseau'
 import { FiletDeDernierRecours } from './etats/FiletDeDernierRecours'
 import { reveil } from './etats/reveil'
 import { suitLaSession } from './etats/session-expiree'
+import { suitLeFoyer } from './etats/sans-foyer'
 import { MiseAJour } from './pwa/MiseAJour'
 import { creeRouteur } from './router'
 import { MotionProvider } from './ui/MotionProvider'
@@ -21,6 +22,7 @@ nettoieAncienFrontDe(window)
 const queryClient = creeQueryClient()
 const routeur = creeRouteur({ queryClient })
 suitLaSession({ queryClient, routeur })
+suitLeFoyer({ queryClient, routeur })
 
 const racine = document.getElementById('root')
 if (!racine) throw new Error('#root introuvable dans index.html')

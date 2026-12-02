@@ -47,16 +47,28 @@ function avecDelai(base: Options['fetch'], delaiMs: number): (requete: Request) 
   }
 }
 
+/** Le corps d'un `403` dit `aucun_foyer` ? Lu sur une copie : l'appelant lit encore le corps d'origine. Tout autre corps : non. */
+async function ditAucunFoyer(response: Response): Promise<boolean> {
+  if ((response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/problem+json') return false
+  try {
+    const corps: unknown = await response.clone().json()
+    return typeof corps === 'object' && corps !== null && 'code' in corps && corps.code === 'aucun_foyer'
+  } catch {
+    return false
+  }
+}
+
 function creeIntergiciel(emetteur: Emetteur): Middleware {
   return {
     onRequest({ request, schemaPath, id }) {
       emetteur.emet('requete:debut', { id, methode: request.method, chemin: schemaPath })
     },
-    onResponse({ request, response, schemaPath, id }) {
+    async onResponse({ request, response, schemaPath, id }) {
       const route = { methode: request.method, chemin: schemaPath }
       emetteur.emet('requete:fin', { id, ...route, issue: 'reponse', statut: response.status })
       if (response.status === 429) emetteur.emet('limite', { ...route, retryApresS: retryApresDeLimite(response) })
       if (response.status === 401) emetteur.emet('non-authentifie', route)
+      if (response.status === 403 && (await ditAucunFoyer(response))) emetteur.emet('aucun-foyer', route)
     },
     onError({ request, error, schemaPath, id }) {
       const route = { methode: request.method, chemin: schemaPath }

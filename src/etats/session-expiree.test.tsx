@@ -15,7 +15,7 @@ beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
-const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: null }
+const MOI = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
 const reussit = (emetteur: Emetteur, methode: string, chemin: string, statut = 200) =>
   emetteur.emet('requete:fin', { id: `${methode} ${chemin}`, methode, chemin, issue: 'reponse', statut })
