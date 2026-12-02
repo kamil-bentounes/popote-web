@@ -36,6 +36,9 @@ async function pasDeDebordement(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
 }
 
+// Le service worker de l'appli ferait passer les appels de l'API hors de `context.route` (WebKit, en CI) : ces essais ne le jouent pas (`pwa.spec.ts` le fait).
+test.use({ serviceWorkers: 'block' })
+
 test.beforeEach(async ({ context }) => {
   await simuleLApi(context)
 })
