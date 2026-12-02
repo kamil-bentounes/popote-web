@@ -13,3 +13,6 @@ playwright-report/
 # L'état local de `wrangler dev`.
 .wrangler/
 captures/
+# Lighthouse CI : rapports et état local
+lhci-resultats/
+.lighthouseci/

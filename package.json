@@ -15,7 +15,8 @@
     "jetons:verifie": "node scripts/verifie-jetons.mjs",
     "build:verifie": "node scripts/verifie-build.mjs dist",
     "build:banc": "tsc -b && vite build --mode banc",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "lighthouse": "npm run build && lhci autorun"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.106.1",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@cloudflare/workers-types": "^5.20261104.1",
+    "@lhci/cli": "0.16.0",
     "@playwright/test": "1.65.0",
     "@tailwindcss/node": "4.3.4",
     "@tailwindcss/vite": "^4.3.4",
