@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
-import { ErreurApi, TropDeDemandes } from '../api/erreurs'
+import { useEffect, useRef, useState } from 'react'
+import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
+import { moiOptions } from '../api/ressources/moi'
 import { useDemandeDeCode, useOuvertureParCode } from '../api/ressources/connexion'
 import { useCompteARebours } from '../etats/compte-a-rebours'
 import { dureeLisible } from '../etats/duree-lisible'
@@ -46,21 +47,19 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
   const ouverture = useOuvertureParCode()
   const renvoi = useDemandeDeCode()
   const [demande, setDemande] = useState(demandeInitiale)
+  const fini = useRef(false)
+  const pauses = useRef(0)
   const [etat, setEtat] = useState<EtatDuCode>('saisie')
   // Changer d'essai remonte les cases : c'est ainsi que le code d'un refus se vide (voir `CodeCells`).
   const [essai, setEssai] = useState(0)
   const [pause, setPause] = useState<{ erreur: TropDeDemandes; depuis: number }>()
   const [autre, setAutre] = useState<string>()
   const [nouveau, setNouveau] = useState(false)
+  // Combien de codes ont été demandés : le renvoi repart de zéro à chaque nouveau (sa pause, `resend_after_s`, est celle de la dernière demande).
+  const [demandes, setDemandes] = useState(0)
 
   const refuse = etat === 'faux'
   const joie = etat === 'juste'
-
-  useEffect(() => {
-    if (!joie) return
-    const minuteur = setTimeout(() => void routeur.history.replace(retour ?? '/accueil'), SAUT_DES_CASES_MS)
-    return () => clearTimeout(minuteur)
-  }, [joie, retour, routeur])
 
   function recommence(suivant: EtatDuCode) {
     setEtat(suivant)
@@ -69,7 +68,8 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
 
   function traite(erreur: unknown) {
     if (erreur instanceof TropDeDemandes) {
-      setPause({ erreur, depuis: Date.now() })
+      pauses.current += 1
+      setPause({ erreur, depuis: pauses.current })
       setAutre(undefined)
       setEtat('saisie')
       return
@@ -79,11 +79,38 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
       recommence('faux')
       return
     }
+    if (erreur instanceof ErreurReseau) {
+      // Le code est peut-être passé sans que la réponse nous revienne : la session existe-t-elle ? Une `moi` lue maintenant (jamais celle du cache) le dit.
+      void cache
+        .fetchQuery({ ...moiOptions, staleTime: 0 })
+        .then(reussit, () => aPeineDit(erreur))
+      return
+    }
+    aPeineDit(erreur)
+  }
+
+  /** Une panne : la phrase commune, et des cases vides à retaper (un code plein ne repartirait pas tout seul). */
+  function aPeineDit(erreur: unknown) {
     setAutre(phraseDErreur(erreur).phrase)
+    recommence('saisie')
+  }
+
+  /**
+   * La session est ouverte : le cache est vidé (rien de ce que la personne d'avant avait lu ne reste pour celle qui entre, constat de F21),
+   * la demande oubliée, les cases sautent, puis l'écran suivant. La redirection ne dépend pas de l'écran : « Retour » appuyé pendant l'envoi
+   * ne laisse pas une personne connectée à la porte.
+   */
+  function reussit() {
+    if (fini.current) return
+    fini.current = true
+    cache.clear()
+    oublieLaDemande()
+    setEtat('juste')
+    setTimeout(() => void routeur.history.replace(retour ?? '/accueil'), SAUT_DES_CASES_MS)
   }
 
   async function ouvre(code: string) {
-    if (ouverture.isPending || pause || joie) return
+    if (ouverture.isPending || renvoi.isPending || pause || fini.current) return
     setAutre(undefined)
     setNouveau(false)
     try {
@@ -92,20 +119,19 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
       traite(erreur)
       return
     }
-    // Rien de ce que la personne d'avant avait lu ne reste pour celle qui entre : le cache est vidé à chaque connexion (constat de F21).
-    cache.clear()
-    oublieLaDemande()
-    setEtat('juste')
+    reussit()
   }
 
   async function demandeUnNouveauCode() {
-    if (renvoi.isPending) return
+    if (renvoi.isPending || ouverture.isPending || fini.current) return
     setAutre(undefined)
     try {
       const reponse = await renvoi.mutateAsync(demande.email)
+      if (fini.current) return
       const suivante: DemandeDeCode = { email: demande.email, codeRequestId: reponse.code_request_id, renvoiApresS: reponse.resend_after_s }
       retiensLaDemande(suivante)
       setDemande(suivante)
+      setDemandes((precedent) => precedent + 1)
       setNouveau(true)
       recommence('saisie')
     } catch (erreur) {
@@ -125,7 +151,7 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
       petit
       marmite={joie ? 'joie' : refuse ? 'inquiet' : pause ? 'sommeil' : 'repos'}
       retour={
-        <Link to="/entrer" search={{ retour }} aria-label={textes.codeRetour} className="lien absolute top-4 left-4 z-10 grid size-12 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+        <Link to="/entrer" search={{ retour }} aria-label={textes.codeRetour} onClick={oublieLaDemande} className="lien absolute top-4 left-4 z-10 grid size-12 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
           <Fleche className="size-5 rotate-180" />
         </Link>
       }
@@ -139,7 +165,7 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
         <Enter rang={2}>
           <p className="text-gris">
             {textes.codePartDebut}
-            <b className="text-encre">{demande.email}</b>
+            <b className="text-encre break-all">{demande.email}</b>
             {textes.codePartFin}
           </p>
         </Enter>
@@ -167,7 +193,7 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
         {pause ? (
           <Pause key={pause.depuis} erreur={pause.erreur} surFin={() => setPause(undefined)} />
         ) : (
-          <Renvoi demande={demande} jaune={refuse} occupe={renvoi.isPending} renvoie={() => void demandeUnNouveauCode()} />
+          <Renvoi key={demandes} demande={demande} jaune={refuse} occupe={renvoi.isPending || joie} renvoie={() => void demandeUnNouveauCode()} />
         )}
       </div>
     </DecorEntree>

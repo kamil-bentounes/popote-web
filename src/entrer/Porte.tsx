@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { useDemandeDeCode } from '../api/ressources/connexion'
 import { dureeLisible } from '../etats/duree-lisible'
@@ -12,7 +12,7 @@ import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { useSaisieEnCours } from '../pwa/saisie-en-cours'
 import { DecorEntree } from './DecorEntree'
-import { retiensLaDemande } from './demande-de-code'
+import { oublieLaDemande, retiensLaDemande } from './demande-de-code'
 
 // Une adresse qui a un « @ » et un point après, sans espace : le serveur juge le reste. Le contrôle du navigateur (`type="email"`) est éteint
 // (`noValidate`) : son message est en anglais ou tronqué, le nôtre est celui de la spec.
@@ -68,9 +68,14 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
   const champ = useRef<HTMLInputElement>(null)
   useSaisieEnCours(email !== '')
 
+  // Levé jusqu'à la fin de la navigation : `isPending` retombe dès la réponse, un second Entrée avant l'écran du code redemanderait un code.
+  const enCours = useRef(false)
+  // Une adresse laissée par un essai d'avant (« Retour » depuis le code) n'a plus rien à faire en mémoire.
+  useEffect(() => oublieLaDemande(), [])
+
   async function envoie(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
-    if (demande.isPending) return
+    if (enCours.current) return
     const adresse = email.trim()
     if (adresse.length > ADRESSE_MAX || !FORME_D_ADRESSE.test(adresse)) {
       setErreurDeChamp(textes.emailMalForme)
@@ -78,6 +83,7 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
       return
     }
     setErreurDeChamp(undefined)
+    enCours.current = true
     try {
       const reponse = await demande.mutateAsync(adresse)
       retiensLaDemande({ email: adresse, codeRequestId: reponse.code_request_id, renvoiApresS: reponse.resend_after_s })
@@ -85,6 +91,8 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
     } catch (erreur) {
       setErreurDeChamp(phraseDeLaPorte(erreur))
       champ.current?.focus()
+    } finally {
+      enCours.current = false
     }
   }
 

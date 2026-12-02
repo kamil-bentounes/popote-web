@@ -77,6 +77,8 @@ export function CodeCells({ label, etat = 'saisie', messages, longueur = 6, defa
   // d'un code faux passerait sans bruit. Un collage sans chiffre ne vide rien.
   function colle(evenement: ClipboardEvent<HTMLInputElement>) {
     evenement.preventDefault()
+    // Un champ en lecture seule (la pause d'un écran) ne reçoit rien, collé non plus.
+    if (reste.readOnly) return
     const colle = nettoieLeCode(evenement.clipboardData.getData('text'), longueur)
     if (colle !== '') pose(colle)
   }

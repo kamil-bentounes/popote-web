@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -313,6 +313,89 @@ describe('le code', () => {
     await user.type(champDuCode(), '482913')
     expect(await screen.findByRole('alert')).toHaveTextContent('Popote')
     expect(screen.queryByText(entrer.codeRefuse)).toBeNull()
+  })
+
+  it('un nouveau code remet le renvoi en pause (la limite de l’API est de 3 demandes par 15 minutes)', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(http.post(`${API}/login-codes`, () => ((demandes += 1), HttpResponse.json({ ...DEMANDE, resend_after_s: demandes === 1 ? 0 : 60 }, { status: 202 }))))
+    await versLeCode(user)
+    await user.click(await screen.findByRole('button', { name: entrer.nouveauCode }))
+    expect(await screen.findByText(entrer.nouveauCodeParti)).toBeInTheDocument()
+    const lien = screen.getByRole('button', { name: /Nouveau code dans \d+ s/ })
+    expect(lien).toHaveAttribute('aria-disabled', 'true')
+    await user.click(lien)
+    expect(demandes).toBe(2)
+  })
+
+  it('pendant « C’est le bon ! », le renvoi n’agit plus : la redirection n’est pas défaite', async () => {
+    const user = userEvent.setup()
+    let demandes = 0
+    serveur.use(
+      http.post(`${API}/login-codes`, () => ((demandes += 1), HttpResponse.json({ ...DEMANDE, resend_after_s: 0 }, { status: 202 }))),
+      http.post(`${API}/sessions`, () => HttpResponse.json({ id: 's1' }, { status: 201 })),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    await screen.findByText(entrer.codeJuste)
+    await user.click(screen.getByRole('button', { name: entrer.nouveauCode }))
+    expect(demandes).toBe(1)
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'), { timeout: 3000 })
+  })
+
+  it('« Retour » appuyé pendant l’envoi : la personne, une fois connectée, arrive tout de même à l’accueil', async () => {
+    const user = userEvent.setup()
+    serveur.use(
+      codeAccepte(),
+      http.post(`${API}/sessions`, async () => {
+        await new Promise((fin) => setTimeout(fin, 150))
+        return HttpResponse.json({ id: 's1' }, { status: 201 })
+      }),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    await user.click(screen.getByRole('link', { name: entrer.codeRetour }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'), { timeout: 3000 })
+  })
+
+  it('« Retour » oublie la demande : /entrer/code rouvert renvoie à la porte', async () => {
+    const user = userEvent.setup()
+    serveur.use(codeAccepte())
+    const { routeur, history } = await versLeCode(user)
+    await user.click(screen.getByRole('link', { name: entrer.codeRetour }))
+    await screen.findByRole('heading', { name: entrer.marque, level: 1 })
+    await act(async () => history.push('/entrer/code'))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+    expect(screen.queryByText('sam@exemple.fr')).toBeNull()
+  })
+
+  it('coupure du réseau pendant l’envoi : si la session s’est ouverte, la personne entre ; sinon une alerte et des cases vides', async () => {
+    const user = userEvent.setup()
+    serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => HttpResponse.error()), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur, unmount } = await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    expect(await screen.findByText(entrer.codeJuste)).toBeInTheDocument()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'), { timeout: 3000 })
+    unmount()
+    oublieLaDemande()
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'non_authentifie')))
+    await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(champDuCode()).toHaveValue('')
+  })
+
+  it('un collage pendant la pause ne change rien', async () => {
+    const user = userEvent.setup()
+    serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))
+    await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    await screen.findByText(entrer.pause('15 minutes'))
+    await user.click(champDuCode())
+    await user.paste('135790')
+    expect(champDuCode()).toHaveValue('482913')
   })
 
   it('le retour mène à la porte', async () => {
