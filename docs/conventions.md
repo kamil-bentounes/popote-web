@@ -38,12 +38,14 @@ tient alors à la relecture.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.
-- **Une frontière d'erreur par route**, et un `document.title` par route : garde à venir (test des routes, F3 puis F19).
-- **Pas de `style=` en ligne dans un fichier HTML, ni de `<script>` en ligne** : la CSP sera en `enforce` dès F23
-  (`script-src 'self'; style-src 'self'`) ; garde à venir dans le build (F6).
+- **Une frontière d'erreur par route** (`errorComponent: ErreurRoute`), et un `document.title` par route : garde en place (`src/routes/routes.test.tsx`
+  lit le source de chaque fichier de route). Au-dessus, **le dernier filet** (`FiletDeDernierRecours`, `main.tsx`) rend une page quand la racine, le
+  routeur ou un fournisseur plante : jamais d'écran blanc.
+- **Pas de `style=` en ligne dans un fichier HTML, ni de `<script>` en ligne** : la CSP est en `enforce` (`script-src 'self'; style-src 'self'`,
+  `wrangler.jsonc`) ; garde en place (`scripts/verifie-build.mjs`, joué par `garde-du-build.sh` avant tout déploiement).
 - **Tests par rôle et nom** (`getByRole` d'abord, puis `getByLabelText` ; `getByTestId` en dernier recours), interactions par
   `userEvent.setup()`, chemin clavier avec `user.tab()`, horloge et hasard injectés : relecture. **`verifieAxe`
-  (`src/test/axe.ts`) sur chaque composant** : relecture, puis le banc (F8) le parcourt. `verifieAxe` est une garde partielle :
+  (`src/test/axe.ts`) sur chaque composant** : relecture, puis le banc le parcourt (`e2e/banc.axe.spec.ts`). `verifieAxe` est une garde partielle :
   il ne mesure ni le contraste, ni la taille des cibles, ni les zones défilantes (happy-dom n'a pas de mise en page), qui se
   vérifient dans Chromium sur le banc.
 - **Aucune donnée personnelle** dans les fixtures, le banc, les captures : prénom d'exemple « Léa », adresses `@exemple.fr`.

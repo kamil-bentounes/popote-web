@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { nettoieAncienFrontDe } from './ancien-front'
 import { creeQueryClient } from './api/query-client'
 import { demarreReseau } from './etats/reseau'
+import { FiletDeDernierRecours } from './etats/FiletDeDernierRecours'
 import { reveil } from './etats/reveil'
 import { suitLaSession } from './etats/session-expiree'
 import { MiseAJour } from './pwa/MiseAJour'
@@ -25,12 +26,15 @@ const racine = document.getElementById('root')
 if (!racine) throw new Error('#root introuvable dans index.html')
 createRoot(racine).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <MotionProvider>
-        <RouterProvider router={routeur} />
-        {/* Inscrit le service worker et propose la nouvelle version : hors du routeur, il survit à toute erreur de route. */}
-        <MiseAJour />
-      </MotionProvider>
-    </QueryClientProvider>
+    {/* Le dernier filet, autour de tout : la racine des routes, le routeur ou un fournisseur qui plante donne une page, jamais un écran blanc. */}
+    <FiletDeDernierRecours>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+          {/* Inscrit le service worker et propose la nouvelle version : hors du routeur, il survit à toute erreur de route. */}
+          <MiseAJour />
+        </MotionProvider>
+      </QueryClientProvider>
+    </FiletDeDernierRecours>
   </StrictMode>,
 )

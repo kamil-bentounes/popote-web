@@ -21,7 +21,8 @@ bibliothèques système (`npx playwright install-deps`) : sans elles, `--project
   le test compte aussi les contrastes mesurés (axe laisse « incomplet » un fond en dégradé ou recouvert : le nombre admis est borné, sa raison écrite).
 - `banc.cibles.spec.ts` : cibles de 44 × 44 px (exceptions écrites une à une), ordre de `Tab`, indicateur de focus, `Maj+Tab`, aucun piège.
 - `comparaison.spec.ts` : chaque cas du banc est capturé à côté de la même section de `.design/systeme/reference.html` (`captures/comparaison/<projet>/`).
-  Le test échoue seulement si l'appariement est faux ou si une capture est vide, jamais sur un écart de pixels : la session de design juge.
+  Le test échoue si l'appariement est faux, si une capture est vide, **si une section de `reference.html` n'est pas portée ou si une légende est encore « reportée »** (la couverture est
+  stricte depuis F25), jamais sur un écart de pixels : la session de design juge.
   `node --experimental-strip-types e2e/comparaison/ecrit-index.ts captures/comparaison` (Node 22.18 ou plus) en tire `index.html` (une ligne par cas,
   la légende de la référence appariée, les deux images, les dimensions, « ÉCART » et un fond rouge au-delà de 2 px dans un sens) ; la CI le dépose en artefact `comparaison`.
 - `banc.entree.spec.ts` : l'entrée d'écran (`Enter`) en Chromium : départ invisible, rapetissé et plus bas, arrivée dans l'ordre des rangs (70 ms
@@ -39,8 +40,7 @@ Un fichier de `src/banc/sections/` exporte `section: Section` (`src/banc/section
 référence, ou `'pleine'` pour un bloc seul : sans elle, la comparaison mesure des cas plus larges ou plus étroits), et des `cas` : `legende`, `rendu`, et `reference`, le
 **début** de la légende de la référence (sans casse ni espaces multiples ; l'égalité exacte l'emporte ; il doit désigner une seule
 légende, sinon la comparaison échoue ; sans lui, le cas est signalé « sans pendant »). Une légende de la référence que le banc n'a pas
-encore, dans une section déjà portée, fait échouer la comparaison : on porte une section en entier. Quand un autre lot porte le reste,
-la section le dit par `reportees` (les débuts de légende à venir : « À maintenir » pour F10, les cases du code pour F11) ; le lot qui ajoute
-le cas **retire** la déclaration, et une déclaration que le banc contredit échoue. Aucune liste à éditer : le banc
+fait échouer la comparaison : on porte une section en entier. `reportees` (les débuts de légende qu'un lot suivant portera) a servi pendant la
+fondation ; **depuis F25 elle n'est plus admise** : le test échoue si une section la déclare, et si une section de la référence n'est pas portée. Aucune liste à éditer : le banc
 charge le dossier par `import.meta.glob`. Plusieurs fichiers de même titre sont fusionnés (le titre est `reference`, sauf `titre` explicite).
 Pas de `style=` dans le HTML ; le prop `style` de React est admis, avec des `var(--…)`. Aucune donnée réelle : « Léa », `@exemple.fr`.

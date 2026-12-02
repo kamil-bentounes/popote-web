@@ -1,0 +1,50 @@
+# Le front, où est quoi
+
+Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`](conventions.md), le banc dans [`banc.md`](banc.md), le contrat de l'API dans
+[`contrat.md`](contrat.md), l'exploitation dans [`exploitation-front.md`](exploitation-front.md), les budgets dans [`performance.md`](performance.md).
+
+## La structure de `src/`
+
+| Dossier | Ce qu'il contient |
+|---|---|
+| `main.tsx` | le point d'entrée : démarre le réveil et le réseau, crée le client de requêtes et le routeur, rend l'appli sous **le dernier filet** (`FiletDeDernierRecours`) |
+| `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
+| `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
+| `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
+| `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
+| `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
+| `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
+| `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) |
+| `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
+| `test/` | les aides de test (axe, mise en place) ; hors de la garde d'architecture |
+
+`relais/` est le relais Cloudflare (les fichiers et `/api/*`), `scripts/` les gardes du build et de la CI, `e2e/` les essais Playwright, `contrat/` la copie épinglée du contrat.
+
+## Ajouter une route
+1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
+   exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`.
+2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session.
+3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
+   (seul `routes.test.tsx` est ignoré par son nom exact) : mettre les tests hors de `src/routes/`.
+
+## Ajouter une ressource de l'API
+Un fichier `src/api/ressources/<nom>.ts` : la clé **précise** (`['moi']`, `['recettes', id]`), les `queryOptions`, le hook. On lit par `lit(client.GET(…))`, jamais par un `fetch`. Une
+écriture passe par `optionsEcriture` et porte une **clé d'idempotence** (`nouvelleCle()`), gardée par l'appelant, renouvelée après un succès. Après un changement de route côté
+`popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`).
+
+## Ajouter un composant du système
+1. `src/ui/<Nom>.tsx` et `<Nom>.test.tsx` (requêtes par rôle et nom, chemin clavier avec `user.tab()`, `verifieAxe`) ; les classes sont celles du système (`.bouton`, `.bloc`…), les
+   couleurs des jetons, jamais une valeur en dur. Les textes qu'il dit lui-même vont dans `src/textes/`.
+2. Sa section du banc : `src/banc/sections/<nom>.tsx` avec **chaque état** de la référence (`reference` : le début de la légende de `reference.html`). Le banc la charge seul.
+3. Rien d'autre à éditer : pas de barrel `index.ts`, pas de liste centrale. `npm run build:banc && npx playwright test` joue axe, les cibles de 44 px, le clavier et la comparaison.
+
+## Ajouter un état transverse
+Un fichier `src/etats/<Nom>.tsx` : **un contenu pur** (`Contenu<Nom>`, que le banc rend) et le composant branché (sur un événement de `api/evenements.ts`, une machine, ou l'erreur
+d'une route). Une **seule région annoncée** par écran (`role="status"` ou `alert`, montée vide puis remplie : `useAnnonce`) ; la marmite (`Pot`) n'a pas d'`annonce`. Ses phrases vont
+dans `src/textes/<domaine>.ts` et sont **la seule source** de cet état : un parcours qui le rencontre rend le composant et ne redit rien. Il se pose dans `Transverses.tsx` (hors de
+`#coque`, que le réveil rend inerte) ou dans la coque (`__root.tsx`) s'il doit rester dans le flux.
+
+## Les gardes qui font échouer la CI
+Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
+`jetons:verifie`, `contrat:verifie`, la garde du build (`garde-du-build.sh` : CSP, service worker, PWA), le banc (CSP en `enforce`, axe, cibles, clavier, comparaison stricte avec
+`reference.html`), Lighthouse (les budgets), gitleaks, `npm audit`.
