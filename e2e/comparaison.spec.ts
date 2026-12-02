@@ -76,6 +76,10 @@ test('chaque cas du banc est capturé à côté de la même section de reference
   // Un appariement faux se dit avant toute capture : deux cas de même légende rendraient d'ailleurs un sélecteur ambigu.
   if (erreurs.length > 0) await ecritDonnees()
   expect(erreurs, 'appariement des cas du banc et des légendes de reference.html').toEqual([])
+  // Couverture stricte (F25) : tous les lots sont portés. Une section de `reference.html` que le banc n'a pas, ou une légende encore « reportée »
+  // à un lot suivant (`Section.reportees`), n'a plus d'excuse : le banc montre tout ce que la référence montre.
+  expect(nonPortees, 'sections de reference.html que le banc ne porte pas').toEqual([])
+  expect(sectionsBanc.flatMap((section) => (section.reportees ?? []).map((debut) => `${section.titre} / ${debut}`)), 'légendes reportées à un lot suivant').toEqual([])
   const genreDe = new Map(sectionsReference.flatMap((s) => s.elements).map((e) => [e.rang, e.genre]))
   const vide: string[] = []
   const dejaVus = new Set<string>()

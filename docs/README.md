@@ -2,7 +2,10 @@
 
 | Doc | Contenu |
 |---|---|
+| [`front.md`](front.md) | Où est quoi, et comment ajouter une route, une ressource, un composant, un état |
 | [`conventions.md`](conventions.md) | Les règles de code du front |
+| [`exploitation-front.md`](exploitation-front.md) | Le déploiement de l'essai, son retour arrière, la PWA et ses mises à jour |
+| [`performance.md`](performance.md) | Les budgets Lighthouse, leurs mesures, comment les relever |
 | [`banc.md`](banc.md) | Le banc des composants et ses contrôles Playwright (`npm run e2e`) |
 | [`../README.md`](../README.md) | Lancer en local, vérifier |
 | [`contrat.md`](contrat.md) | La copie épinglée du contrat de `popote-api`, le client généré, la CI de dérive |

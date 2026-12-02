@@ -30,4 +30,14 @@ describe('main.tsx', () => {
     expect(ecoute).toBeGreaterThan(rang('creeRouteur('))
     expect(ecoute).toBeLessThan(rang('createRoot('))
   })
+
+  it('enveloppe tout le reste du filet de dernier recours : les fournisseurs et le routeur sont DEDANS', () => {
+    const filet = rang('<FiletDeDernierRecours>')
+    expect(filet).toBeGreaterThan(-1)
+    expect(filet).toBeGreaterThan(rang('<StrictMode>'))
+    for (const dedans of ['<QueryClientProvider', '<MotionProvider', '<RouterProvider', '<MiseAJour']) {
+      expect(rang(dedans), `${dedans} dans le filet`).toBeGreaterThan(filet)
+      expect(rang(dedans)).toBeLessThan(rang('</FiletDeDernierRecours>'))
+    }
+  })
 })
