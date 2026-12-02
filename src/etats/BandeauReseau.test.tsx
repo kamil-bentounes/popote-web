@@ -14,6 +14,8 @@ import { reseau } from '../textes/reseau'
 import { BandeauReseau, ContenuReseau } from './BandeauReseau'
 import { demarreReseau } from './reseau'
 
+const INVITEE = { first_name: 'Léa', email: 'lea@exemple.fr' }
+
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => serveur.resetHandlers())
@@ -97,7 +99,7 @@ describe('hors ligne, les écritures attendent', () => {
     const invite = new MutationObserver(
       queryClient,
       optionsEcriture((variables: { cle: string }) =>
-        lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': variables.cle } } })),
+        lit(client.POST('/api/v1/me/invitations', { params: { header: { 'Idempotency-Key': variables.cle } }, body: INVITEE })),
       ),
     )
     const envoi = invite.mutate({ cle })
