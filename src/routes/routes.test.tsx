@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRouteWithContext,
@@ -23,6 +23,7 @@ import { etats } from '../textes/etats'
 import { session } from '../textes/session'
 import { creeRouteur, optionsDuRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { MotionProvider } from '../ui/MotionProvider'
 import { Route as racineReelle } from './__root'
 
 // `/` mène à `/accueil`, qui lit la session : ici, personne n'est connecté (la garde a ses tests dans `garde-de-session.test.tsx`).
@@ -37,12 +38,12 @@ afterAll(() => serveur.close())
 // Un texte du catalogue qui, sur demande, lève : c'est ce qui fait échouer le VRAI composant de `/entrer`
 // (chargé à la demande), sans toucher à son code.
 const panne = vi.hoisted(() => ({ entrer: false }))
-vi.mock('../textes/navigation', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../textes/navigation')>()
+vi.mock('../textes/entrer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../textes/entrer')>()
   return {
-    navigation: new Proxy(original.navigation, {
+    entrer: new Proxy(original.entrer, {
       get(cible, cle) {
-        if (cle === 'entrerAttente' && panne.entrer) throw new Error('secret-entrer')
+        if (cle === 'marque' && panne.entrer) throw new Error('secret-entrer')
         return cible[cle as keyof typeof cible]
       },
     }),
@@ -53,7 +54,11 @@ vi.mock('../textes/navigation', async (importOriginal) => {
 function affiche(routeur: ReturnType<typeof creeRouteur>) {
   return render(
     <StrictMode>
-      <RouterProvider router={routeur} />
+      <QueryClientProvider client={routeur.options.context.queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
     </StrictMode>,
   )
 }
@@ -179,7 +184,7 @@ describe('le focus à la navigation', () => {
     const { routeur } = monte('/inexistant')
     await screen.findByRole('heading', { name: 'Page introuvable' })
     await user.click(screen.getByRole('link', { name: 'Retour à l’accueil' }))
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
     expect(contenu()).toHaveFocus()
   })
@@ -191,7 +196,7 @@ describe('le focus à la navigation', () => {
     await screen.findByRole('heading', { name: 'Page introuvable' })
     ;(document.activeElement as HTMLElement).blur()
     await act(async () => history.back())
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(contenu()).toHaveFocus()
   })
 
@@ -337,7 +342,7 @@ describe('les frontières d’erreur attrapent, à chaque phase, sans rien montr
       expect(document.body).not.toHaveTextContent('secret-entrer')
       panne.entrer = false
       await user.click(reessayer)
-      await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+      await screen.findByRole('heading', { name: 'Popote', level: 1 })
     } finally {
       panne.entrer = false
     }

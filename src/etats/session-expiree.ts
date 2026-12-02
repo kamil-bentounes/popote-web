@@ -31,7 +31,8 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
     const route = `${methode} ${chemin}`
     if (enCours || !PROTEGEES.has(route) || !avaitUneSession) return
     const { pathname, searchStr } = routeur.state.location
-    if (pathname === '/entrer') return
+    // Sur « Entrer » et ses écrans (le code, la clé) : il n'y a plus rien à reprendre.
+    if (pathname === '/entrer' || pathname.startsWith('/entrer/')) return
     enCours = true
     avaitUneSession = false
     // Le chemin et la requête de la page où l'on était, jamais l'adresse entière ni le fragment ; `cheminSur` refuse le reste.

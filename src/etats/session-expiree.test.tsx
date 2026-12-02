@@ -119,6 +119,16 @@ describe('la session expirée', () => {
     expect(navigue).not.toHaveBeenCalled()
   })
 
+  it('sur un écran d’« Entrer » (le code, la clé) : ne navigue pas non plus', () => {
+    const emetteur = creeEmetteur()
+    const navigate = vi.fn<() => void>()
+    const routeur = { state: { location: { pathname: '/entrer/code', searchStr: '' } }, navigate } as unknown as Parameters<typeof suitLaSession>[0]['routeur']
+    suitLaSession({ queryClient: new QueryClient(), routeur, emetteur })
+    reussit(emetteur, 'GET', '/api/v1/me')
+    emetteur.emet('non-authentifie', { methode: 'GET', chemin: '/api/v1/me/sessions' })
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   it('une seconde expiration, après une reconnexion, ramène de nouveau à « Entrer »', async () => {
     const { queryClient, routeur, expire, reussit } = await monte('/accueil')
     expire('GET', '/api/v1/me')
