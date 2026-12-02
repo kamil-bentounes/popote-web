@@ -39,6 +39,11 @@ describe('les routes ouvertes sans foyer', () => {
     ['/sans-foyers', false],
     ['/invitations', false],
     ['/accueil/compte', false],
+    ['/compte/../foyer', false],
+    ['/compte//x', false],
+    ['/compte/./x', false],
+    ['/compte/%2e%2e/foyer', false],
+    ['/compte\\x', false],
   ])('%s : %s', (chemin, ouverte) => {
     expect(ouvertSansFoyer(chemin)).toBe(ouverte)
   })
@@ -67,6 +72,26 @@ describe('le `403 aucun_foyer`', () => {
     await attendSansFoyer(routeur)
     await vi.waitFor(() => expect(routeur.state.status).toBe('idle'))
     expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(SANS_FOYER)
+  })
+
+  it('vide tout le cache (le foyer d’avant n’a plus rien à montrer) et fait relire `moi`', async () => {
+    serveur.use(http.get(URL_FOYER, refuse('aucun_foyer')), http.get(URL_MOI, () => HttpResponse.json(SANS_FOYER)))
+    const { queryClient, routeur, appelle } = await monte()
+    queryClient.setQueryData(['budget', '2026-12'], { prive: 'oui' })
+    await appelle()
+    await attendSansFoyer(routeur)
+    await vi.waitFor(() => expect(routeur.state.status).toBe('idle'))
+    expect(queryClient.getQueryData(['budget', '2026-12'])).toBeUndefined()
+    expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(SANS_FOYER)
+  })
+
+  it('un `403` en retard, sur « /entrer », ne change rien', async () => {
+    serveur.use(http.get(URL_FOYER, refuse('aucun_foyer')))
+    const { routeur, appelle } = await monte('/entrer')
+    const navigue = vi.spyOn(routeur, 'navigate')
+    await appelle()
+    await new Promise((fin) => setTimeout(fin, 20))
+    expect(navigue).not.toHaveBeenCalled()
   })
 
   it('trois `403` d’un coup ne font QU’UNE navigation', async () => {

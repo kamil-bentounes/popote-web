@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_connecte')({
       throw erreur
     }
     // Connectée mais sans foyer (partie, retirée) : seules `/sans-foyer`, `/compte` et `/invitation` s'ouvrent. Un `403 aucun_foyer` y mène aussi (`suitLeFoyer`).
-    if (moi.household === null && !ouvertSansFoyer(location.pathname)) throw redirect({ to: '/sans-foyer', replace: true })
+    if (!moi.household && !ouvertSansFoyer(location.pathname)) throw redirect({ to: '/sans-foyer', replace: true })
   },
   component: Outlet,
   head: () => ({ meta: [{ title: navigation.titreAccueil }] }),
