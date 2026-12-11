@@ -8,4 +8,5 @@ export const navigation = {
   entrerAttente: 'Popote revient bientôt',
   titreSansFoyer: 'Sans foyer · Popote',
   sansFoyerAttente: 'Popote revient bientôt',
+  titreNotifications: 'Notifications · Popote',
 } as const

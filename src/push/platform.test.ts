@@ -1,5 +1,6 @@
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { platform, readPlatform, type PlatformSignals } from './platform'
+import { platform, readPermission, readPlatform, usePermission, type PlatformSignals } from './platform'
 
 const IPHONE_SAFARI =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1'
@@ -56,5 +57,43 @@ describe('readPlatform', () => {
     vi.stubGlobal('Notification', class {})
 
     expect(readPlatform()).toEqual({ ios: false, installed: true, supported: true })
+  })
+})
+
+describe('readPermission', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('lit la permission du navigateur', () => {
+    vi.stubGlobal('Notification', { permission: 'denied' })
+
+    expect(readPermission()).toBe('denied')
+  })
+
+  it('sans API Notification (Safari d’iPhone dans un onglet), ne lève pas : rien n’a été demandé', () => {
+    expect('Notification' in globalThis).toBe(false)
+
+    expect(readPermission()).toBe('default')
+  })
+})
+
+describe('usePermission', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('relit la permission au retour sur la page : elle a pu changer dans les réglages, qui ne préviennent pas', () => {
+    const notification = { permission: 'denied' as NotificationPermission }
+    vi.stubGlobal('Notification', notification)
+    const { result } = renderHook(() => usePermission())
+    expect(result.current).toBe('denied')
+
+    notification.permission = 'granted'
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(result.current).toBe('granted')
   })
 })
