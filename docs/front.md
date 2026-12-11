@@ -15,7 +15,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
-| `sw/` | le service worker (`sw.ts`, workbox ; `vite-plugin-pwa` n'y injecte que la liste du précache), compilé à part (`tsconfig.sw.json`, types `WebWorker`) ; gardé en CI par `scripts/verifie-pwa.mjs`, qui l'exécute |
+| `sw/` | le service worker (`sw.ts`, workbox ; `vite-plugin-pwa` n'y injecte que la liste du précache), compilé à part (`tsconfig.sw.json`, types `WebWorker`) ; gardé en CI par `scripts/verifie-pwa.mjs`, qui l'exécute. `push.ts` : les notifications (le message déclaratif de l'API ou le repli entier, jamais un push muet ; le clic n'ouvre qu'une page de l'appli ; l'abonnement renouvelé par le navigateur) ; `push-api.ts` : son seul appel réseau, l'exception écrite à « aucun `fetch` hors de `api/` » |
 | `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
 | `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) |
 | `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
@@ -52,6 +52,6 @@ dans `src/textes/<domaine>.ts` et sont **la seule source** de cet état : un par
 `#coque`, que le réveil rend inerte) ou dans la coque (`__root.tsx`) s'il doit rester dans le flux.
 
 ## Les gardes qui font échouer la CI
-Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
+Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/` sauf `sw/push-api.ts`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
 `jetons:verifie`, `contrat:verifie`, la garde du build (`garde-du-build.sh` : CSP, service worker, PWA), le banc (CSP en `enforce`, axe, cibles, clavier, comparaison stricte avec
 `reference.html`), Lighthouse (les budgets), gitleaks, `npm audit`.
