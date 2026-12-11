@@ -61,6 +61,13 @@ export function BudgetScreen() {
         <Pot etat={bankTrouble ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
         <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} />
       </div>
+      {state?.bubble?.situation === 'month_review' && (
+        <div className="relative z-10 px-4 pt-2">
+          <Link to="/budget/point" className="bouton">
+            {texts.bubble.review}
+          </Link>
+        </div>
+      )}
       <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} writes={writes} focusOnArrival={sorted} /> : <EmptyBlocks />}</div>
     </Screen>
   )

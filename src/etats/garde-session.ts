@@ -10,7 +10,7 @@ import { ouvertSansFoyer } from './sans-foyer'
  * La garde des écrans connectés (`_connecte`, et le retour de la banque, qui s'ouvre d'abord sans session). Elle lit `moi` ; seule
  * une `401` (pas de session) renvoie à « Entrer », avec la page demandée en `retour`. Toute autre panne (503, réseau, 403…)
  * remonte à la frontière de la route : une personne connectée dont l'API est en panne n'a pas à se reconnecter.
- * Elle conduit une personne sans foyer à `/sans-foyer`, et rend `moi` à la route qui garde. Elle fait confiance à `moi` déjà en cache (voir `moi.ts`) : l'expiration vide le cache (`suitLaSession`), la déconnexion le videra au parcours « Entrer ».
+ * Elle conduit une personne sans foyer à `/sans-foyer`, et rend `moi` à la route qui garde. Elle fait confiance à `moi` déjà en cache (voir `moi.ts`) : l'expiration vide le cache (`suitLaSession`), la déconnexion le vide (`/compte`).
  */
 export async function exigeUneSession(queryClient: QueryClient, location: { pathname: string; searchStr: string }): Promise<components['schemas']['Moi']> {
   let moi
