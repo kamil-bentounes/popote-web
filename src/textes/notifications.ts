@@ -4,7 +4,6 @@ export const notifications = {
   fallbackTitle: 'Popote',
   fallbackBody: 'Popote a quelque chose à te montrer.',
 
-  pageTitle: 'Notifications · Popote',
   heading: 'Notifications',
   unsupported: 'Ce navigateur ne sait pas envoyer de notifications. Essaie avec Popote installée sur ton téléphone.',
   installFirst: 'Pour recevoir des notifications sur iPhone, ajoute d’abord Popote à ton écran d’accueil.',
