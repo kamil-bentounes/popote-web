@@ -6,17 +6,6 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/*
- * Passerelle depuis l'ancien service worker (F23+1 : retirer, avec `--passerelle` de `scripts/garde-du-build.sh`, une fois la bascule de la prod
- * faite et quelques semaines passées : un seul déploiement abandonnerait les téléphones qui n'ont pas ouvert l'appli entre-temps).
- * L'ancienne appli est une PWA déjà installée sur les téléphones, `autoUpdate` : son `sw.js` (même fichier, même portée) est remplacé par
- * celui-ci, qui ATTENDRAIT (`registerType: 'prompt'`) tandis que la page ancienne, sans bandeau, resterait servie jusqu'à la fermeture
- * complète de l'appli. `skipWaiting` et `clientsClaim` au démarrage le font prendre la main une fois ; le bandeau « Recharger » ne devrait pas
- * s'afficher tant qu'ils sont là (non vérifié) (le nouveau service worker n'attend jamais). Risque assumé pendant cette fenêtre : une page ancienne sous le
- * nouveau service worker peut perdre ses morceaux de code. `scripts/passerelle.test.mjs` garde la config et la garde d'accord.
- */
-const PASSERELLE_ANCIEN_SW = true
-
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
 
 const HORS_DU_DEMARRAGE = /\.html$|[\\/]src[\\/](?:main\.tsx$|banc[\\/])/
@@ -32,20 +21,17 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     VitePWA({
+      // Le service worker est le nôtre (`src/sw/sw.ts`) : il porte le précache, le repli de navigation, la mise à jour sur demande et la
+      // passerelle depuis l'ancienne appli ; le plugin n'y injecte que la liste du précache (`self.__WB_MANIFEST`).
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
       // `prompt` : le nouveau service worker ATTEND ; `MiseAJour` propose de recharger, jamais de rechargement forcé. L'inscription est
       // faite par un module (`virtual:pwa-register/react`), jamais par un `<script>` en ligne que la CSP refuserait.
       registerType: 'prompt',
       injectRegister: false,
-      workbox: {
-        ...(PASSERELLE_ANCIEN_SW && { skipWaiting: true, clientsClaim: true }),
-        cleanupOutdatedCaches: true,
-        navigateFallback: 'index.html',
-        // Le repli de navigation (la page de l'appli) ne remplace jamais : l'API, les images des mails de rappel, ce que l'hébergeur ou un
-        // accès protégé sert (`/cdn-cgi/`, `/.well-known/`), ni un fichier qui a une extension (une licence, `robots.txt`) et qu'il faut
-        // recevoir tel quel.
-        navigateFallbackDenylist: [/^\/api\//, /^\/mail\//, /^\/cdn-cgi\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
-        // Aucune route d'exécution : rien de ce que l'appli demande à l'API n'est jamais mis en cache.
-        runtimeCaching: [],
+      injectManifest: {
+        injectionPoint: 'self.__WB_MANIFEST',
         // Les polices sont précachées (hors ligne, la page s'ouvre avec ses polices) ; les images des mails ne le sont pas.
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
         globIgnores: ['mail/**', '**/*.map'],
