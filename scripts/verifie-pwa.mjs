@@ -1,23 +1,23 @@
 // Garde de la PWA : ce que le `dist/` livre pour l'installer et l'ouvrir hors ligne, et ce qu'il ne doit jamais mettre en cache.
 //
-// Le `sw.js` n'est pas lu comme du texte : on l'EXÉCUTE dans un bac à sable qui simule le service worker et sa bibliothèque (workbox),
-// sans déclencher aucun événement, et on regarde ce qu'il a déclaré (le précache, les routes, le refus de repli de navigation, ce qu'il
-// fait au démarrage). Un commentaire, une chaîne ou un motif qui ressemble ne trompent pas ce contrôle.
+// Le `sw.js` (workbox embarqué, `injectManifest`) n'est pas lu comme du texte : on l'EXÉCUTE dans un bac à sable qui joue le navigateur.
+// Il démarre, s'installe (le réseau répond : c'est là qu'il précache), s'active, reçoit un message quelconque puis SKIP_WAITING ; puis le
+// bac à sable passe hors ligne et lui soumet des requêtes (des navigations et des requêtes ordinaires). On juge ce qu'il FAIT : ce qu'il a
+// précaché, à quelles requêtes il répond et avec quoi, quand il force l'activation ou prend la main sur les pages. Un commentaire, une
+// chaîne, un nom de fonction ne trompent pas ce contrôle.
 //
-// ATTENTION : `node:vm` n'est PAS une frontière de sécurité (un fichier hostile en sortirait) ; c'est un moyen de lire ce que NOTRE fichier
-// déclare, sans le lancer pour de bon. La CI exécute déjà tout notre build.
+// ATTENTION : `node:vm` n'est PAS une frontière de sécurité (un fichier hostile en sortirait) ; c'est un moyen de faire tourner NOTRE
+// fichier sans navigateur. La CI exécute déjà tout notre build.
 //
-// Il refuse : une activation forcée au démarrage (la mise à jour doit attendre le clic, `registerType: 'prompt'`), un précache qui
-// contient autre chose que des fichiers de notre origine (une URL de l'API, d'un autre site, une image de mail), un repli de navigation
-// qui avalerait `/api/` ou `/mail/`, et toute route d'exécution qui reconnaît `/api/` (rien de ce que l'appli demande à l'API ne se met
-// en cache). Il compare aussi le manifeste (champs, icônes présentes, couleurs égales au jeton `--color-creme`) et `index.html`.
+// Il refuse : une activation forcée ou une prise en main des pages sans le clic de « Recharger » (`registerType: 'prompt'`), un précache
+// qui contient autre chose que des fichiers de notre origine (une URL de l'API, d'un autre site, une image de mail), une réponse à une
+// requête vers `/api/`, `/mail/` ou hors du précache (rien de ce que l'appli demande ne se met en cache, l'API jamais), un hors ligne qui
+// n'ouvre pas les pages de l'appli ni ne sert le précache, des précaches d'une version précédente laissés sur l'appareil, un écouteur
+// qu'elle ne connaît pas (un plan qui ajoute des notifications élargit `ECOUTEURS_ADMIS`). Il compare aussi le manifeste (champs, icônes
+// présentes, couleurs égales au jeton `--color-creme`) et `index.html`. `--retour-arriere` n'accepte que le `sw.js` qui se désinscrit.
 //
-// La garde ferme en cas de doute : un nom de workbox qu'elle ne connaît pas, une route d'exécution (il n'y en a aucune par conception : rien
-// de ce que l'appli demande n'est mis en cache), un écouteur autre que `message` font échouer. Un plan qui ajoute des notifications
-// (`push`, `notificationclick`) élargit ces listes à la main. `--retour-arriere` n'accepte que le `sw.js` qui se désinscrit.
-//
-// LIMITES : le bac à sable voit ce que le fichier déclare au démarrage, pas ce qu'un événement ferait ensuite (un `fetch` écrit à la
-// main dans un écouteur n'y est pas joué). La frontière réelle est la CSP et la preuve en navigateur (`e2e/pwa.spec.ts`).
+// LIMITES : le bac à sable joue un navigateur sommaire (un cache en mémoire, des requêtes simulées) ; la preuve en navigateur reste
+// `e2e/pwa.spec.ts`, et la frontière réelle la CSP.
 //
 // Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere] [--passerelle]   (rend 1 au moindre problème)
 import { existsSync, readFileSync } from 'node:fs'
@@ -26,145 +26,298 @@ import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import { parse as parseHtml } from 'parse5'
 
-// Une fonction ordinaire (non fléchée) : workbox s'appelle aussi avec `new` (`new StaleWhileRevalidate()`).
-function noop() {}
-const estRegExp = (valeur) => Object.prototype.toString.call(valeur) === '[object RegExp]'
+const ORIGINE = 'https://exemple.test'
+const PORTEE = `${ORIGINE}/`
+// Le nom qu'une version antérieure de workbox donnait à son précache : `cleanupOutdatedCaches` doit l'effacer à l'activation.
+const ANCIEN_PRECACHE = `workbox-precache-${PORTEE}`
+const ECOUTEURS_ADMIS = ['install', 'activate', 'fetch', 'message']
+// Ce à quoi le service worker ne doit jamais répondre : l'API, les images des mails, les fichiers que l'hébergeur ou un accès protégé servent.
+const A_REFUSER = ['/api/v1/me', '/api/healthz', '/mail/lasagnes.png', '/cdn-cgi/access/authorized', '/.well-known/security.txt']
+// Des requêtes hors du précache : une route d'exécution ou un gestionnaire par défaut y répondraient.
+const HORS_PRECACHE = ['/images/inconnue.png', 'https://ailleurs.test/script.js']
+// Les pages de l'appli, que le repli de navigation doit au contraire servir hors ligne (un refus trop large casserait le hors ligne).
+const A_SERVIR = ['/accueil', '/entrer']
 
-/** Exécute `contenu` comme un service worker qui démarre ; rend ce qu'il a déclaré. */
-export function lisLeServiceWorker(contenu) {
-  const vu = { skipWaiting: false, clientsClaim: false, nettoie: false, ecouteurs: [], precache: [], navigations: [], routes: [], inconnus: [] }
-  // Une route de navigation se construit avec `new` : elle garde ses options.
-  class NavigationRoute {
-    constructor(_gestionnaire, options) {
-      this.options = options ?? {}
-      vu.navigations.push(this.options)
-    }
+/** Ce que le faux réseau rend pour une adresse : le précache servi hors ligne doit rendre exactement ce texte. */
+const contenuDe = (url) => `contenu de ${new URL(url).pathname}`
+
+/** L'adresse d'une requête (ou d'une chaîne), résolue comme le fait un navigateur, sans fragment. */
+function adresse(requete) {
+  const url = new URL(typeof requete === 'string' ? requete : requete.url, `${ORIGINE}/sw.js`)
+  url.hash = ''
+  return url.href
+}
+
+/** L'adresse sans la révision que workbox ajoute à ce qu'il précache : ce que la page demandera. */
+function sansRevision(href) {
+  const url = new URL(href)
+  url.searchParams.delete('__WB_REVISION__')
+  return url.href
+}
+
+const correspond = (a, b, { ignoreSearch = false } = {}) => (ignoreSearch ? a.replace(/\?.*$/, '') === b.replace(/\?.*$/, '') : a === b)
+
+/** Un `Cache` en mémoire, de quoi faire tourner workbox. */
+class FauxCache {
+  entrees = new Map()
+  async put(requete, reponse) {
+    this.entrees.set(adresse(requete), reponse)
   }
-  const workbox = new Proxy(
-    {},
-    {
-      get: (_, nom) => {
-        switch (nom) {
-          case 'precacheAndRoute':
-            return (entrees) => void vu.precache.push(...entrees)
-          case 'registerRoute':
-            return (matcher) => void (matcher instanceof NavigationRoute || vu.routes.push(matcher))
-          case 'NavigationRoute':
-            return NavigationRoute
-          case 'clientsClaim':
-            return () => void (vu.clientsClaim = true)
-          case 'cleanupOutdatedCaches':
-            return () => void (vu.nettoie = true)
-          case 'createHandlerBoundToURL':
-            return noop
-          default:
-            // Rien d'autre n'est attendu de workbox : on le note, et la garde refuse (voir `problemesDuServiceWorker`).
-            if (typeof nom === 'string') vu.inconnus.push(nom)
-            return noop
-        }
-      },
+  async match(requete, options) {
+    for (const [cle, reponse] of this.entrees) if (correspond(cle, adresse(requete), options)) return reponse.clone()
+    return undefined
+  }
+  async keys(requete, options) {
+    return [...this.entrees.keys()].filter((cle) => requete === undefined || correspond(cle, adresse(requete), options)).map((cle) => new Request(cle))
+  }
+  async delete(requete, options) {
+    const cles = [...this.entrees.keys()].filter((cle) => correspond(cle, adresse(requete), options))
+    for (const cle of cles) this.entrees.delete(cle)
+    return cles.length > 0
+  }
+}
+
+function fauxCaches(caches) {
+  return {
+    open: async (nom) => {
+      if (!caches.has(nom)) caches.set(nom, new FauxCache())
+      return caches.get(nom)
     },
-  )
+    has: async (nom) => caches.has(nom),
+    delete: async (nom) => caches.delete(nom),
+    keys: async () => [...caches.keys()],
+    match: async (requete, options = {}) => {
+      const cibles = options.cacheName === undefined ? [...caches.values()] : [caches.get(options.cacheName)].filter(Boolean)
+      for (const cache of cibles) {
+        const reponse = await cache.match(requete, options)
+        if (reponse) return reponse
+      }
+      return undefined
+    },
+  }
+}
+
+class EvenementEtendu {
+  attentes = []
+  constructor(type, champs = {}) {
+    Object.assign(this, champs)
+    this.type = type
+  }
+  waitUntil(promesse) {
+    this.attentes.push(Promise.resolve(promesse))
+  }
+}
+
+class EvenementFetch extends EvenementEtendu {
+  reponse = undefined
+  respondWith(reponse) {
+    if (this.reponse !== undefined) throw new Error('InvalidStateError : respondWith appelé deux fois')
+    this.reponse = Promise.resolve(reponse)
+  }
+}
+
+class WindowClient {}
+
+// Dans un service worker, `new Request('index.html')` se résout contre l'adresse du script ; le `Request` de Node exige une adresse absolue.
+class RequeteDuServiceWorker extends Request {
+  constructor(entree, options) {
+    super(typeof entree === 'string' ? new URL(entree, `${ORIGINE}/sw.js`).href : entree, options)
+  }
+}
+
+/**
+ * Attend des promesses de `waitUntil`, y compris celles ajoutées en cours de route ; `true` si toutes aboutissent dans le délai. Une
+ * installation qui n'aboutit jamais ne doit pas bloquer la garde.
+ */
+async function aboutissent(attentes, delaiMs) {
+  let minuterie
+  const delai = new Promise((resolve) => (minuterie = setTimeout(resolve, delaiMs, false)))
+  const toutes = (async () => {
+    let reussi = true
+    for (let vues = 0; vues < attentes.length; ) {
+      const lot = attentes.slice(vues)
+      vues = attentes.length
+      if ((await Promise.allSettled(lot)).some(({ status }) => status === 'rejected')) reussi = false
+    }
+    return reussi
+  })()
+  try {
+    return await Promise.race([toutes, delai])
+  } finally {
+    clearTimeout(minuterie)
+  }
+}
+
+/** La valeur de `promesse` si elle aboutit dans le délai, sinon `undefined`. */
+async function dansLeDelai(promesse, delaiMs) {
+  let minuterie
+  const delai = new Promise((resolve) => (minuterie = setTimeout(resolve, delaiMs, undefined)))
+  try {
+    return await Promise.race([promesse.catch(() => undefined), delai])
+  } finally {
+    clearTimeout(minuterie)
+  }
+}
+
+/**
+ * Fait vivre `contenu` comme un service worker, de son démarrage aux requêtes hors ligne ; rend ce qu'il a fait, ou `undefined` s'il ne
+ * s'exécute pas. `gestes` : chaque `skipWaiting`, `clients.claim` ou désinscription, avec la phase où il a eu lieu ; `requetes` : chaque
+ * requête faite au réseau, avec sa phase ; `sondes` : pour chaque requête soumise (`<mode> <adresse>`), s'il y a répondu et le texte rendu.
+ */
+async function executeLeServiceWorker(contenu, { delaiMs = 2000 } = {}) {
+  const vu = { ecouteurs: new Map(), gestes: [], requetes: [], installe: false, ancienPrecacheRestant: false, sondes: new Map() }
+  let phase = 'démarrage'
+  const caches = new Map([[ANCIEN_PRECACHE, new FauxCache()]])
+  const note = (geste) => vu.gestes.push({ geste, phase })
+  const muet = () => {}
   const portee = {
-    skipWaiting: () => void (vu.skipWaiting = true),
-    // Un écouteur n'est jamais déclenché : ce n'est pas « au démarrage ». On note seulement qu'il existe.
-    addEventListener: (type) => void vu.ecouteurs.push(String(type)),
-    location: { href: 'https://exemple.test/sw.js' },
-    define: (_dependances, fabrique) => fabrique(workbox),
+    addEventListener: (type, ecouteur) => {
+      const nom = String(type)
+      vu.ecouteurs.set(nom, [...(vu.ecouteurs.get(nom) ?? []), ecouteur])
+    },
+    skipWaiting: async () => note('skipWaiting'),
+    // Le navigateur refuse `claim` hors de l'activation : la garde note la phase, et c'est elle qu'elle juge.
+    clients: { claim: async () => note('clients.claim'), matchAll: async () => [], get: async () => undefined, openWindow: async () => null },
+    registration: { scope: PORTEE, unregister: async () => (note('unregister'), true) },
+    location: new URL(`${ORIGINE}/sw.js`),
+    caches: fauxCaches(caches),
+    // Le réseau ne répond qu'à l'installation : ensuite, tout ce que le service worker sert vient de son précache.
+    fetch: async (requete) => {
+      const href = adresse(requete)
+      vu.requetes.push({ href, phase })
+      if (phase !== 'install') throw new TypeError('hors ligne')
+      return new Response(contenuDe(href), { status: 200, headers: { 'Content-Type': 'text/plain' } })
+    },
+    Request: RequeteDuServiceWorker,
+    Response,
+    Headers,
+    URL,
+    URLSearchParams,
+    DOMException,
+    setTimeout,
+    clearTimeout,
+    ExtendableEvent: EvenementEtendu,
+    FetchEvent: EvenementFetch,
+    WindowClient,
+    console: { log: muet, info: muet, debug: muet, warn: muet, error: muet, groupCollapsed: muet, groupEnd: muet },
   }
   portee.self = portee
-  vm.runInNewContext(contenu, { ...portee, define: portee.define, self: portee }, { timeout: 2000 })
+  try {
+    vm.runInContext(contenu, vm.createContext(portee), { timeout: delaiMs })
+  } catch {
+    return undefined
+  }
+  const declenche = (type, evenement) => {
+    let leve = false
+    for (const ecouteur of vu.ecouteurs.get(type) ?? []) {
+      try {
+        ecouteur.call(portee, evenement)
+      } catch {
+        leve = true
+      }
+    }
+    return leve ? Promise.resolve(false) : aboutissent(evenement.attentes, delaiMs)
+  }
+  phase = 'install'
+  vu.installe = await declenche('install', new EvenementEtendu('install'))
+  if (!vu.installe) return vu
+  phase = 'activate'
+  await declenche('activate', new EvenementEtendu('activate'))
+  vu.ancienPrecacheRestant = caches.has(ANCIEN_PRECACHE)
+  for (const type of ['AUTRE', 'SKIP_WAITING']) {
+    phase = `message ${type}`
+    await declenche('message', new EvenementEtendu('message', { data: { type }, ports: [], source: null }))
+  }
+  phase = 'fetch'
+  const precache = [...new Set(vu.requetes.filter((requete) => requete.phase === 'install').map(({ href }) => sansRevision(href)))]
+  const sondes = [
+    ...[...A_REFUSER, ...A_SERVIR].map((cible) => ['navigate', cible]),
+    ...[...A_REFUSER, ...HORS_PRECACHE, ...precache].map((cible) => ['no-cors', cible]),
+  ]
+  for (const [mode, cible] of sondes) {
+    const url = new URL(cible, PORTEE).href
+    const requete = { url, mode, method: 'GET', headers: new Headers(), destination: mode === 'navigate' ? 'document' : '', credentials: 'include' }
+    requete.clone = () => ({ ...requete })
+    const evenement = new EvenementFetch('fetch', { request: requete, clientId: '', resultingClientId: '', preloadResponse: undefined })
+    for (const ecouteur of vu.ecouteurs.get('fetch') ?? []) {
+      try {
+        ecouteur.call(portee, evenement)
+      } catch {
+        // Un écouteur qui lève laisse la requête au réseau, comme dans un navigateur.
+      }
+    }
+    const reponse = evenement.reponse === undefined ? undefined : await dansLeDelai(evenement.reponse, delaiMs)
+    const texte = reponse?.ok ? await dansLeDelai(reponse.text(), delaiMs) : undefined
+    vu.sondes.set(`${mode} ${cible}`, { repondu: evenement.reponse !== undefined, texte })
+  }
   return vu
 }
 
-const ORIGINE = 'https://exemple.test'
-const ADRESSES_DE_L_API = ['/api/v1/me', '/api/healthz']
-// Ce que le repli de navigation ne doit jamais avaler : l'API, les images des mails, les fichiers que l'hébergeur ou un accès protégé servent.
-const A_REFUSER = [...ADRESSES_DE_L_API, '/mail/lasagnes.png', '/cdn-cgi/access/authorized', '/.well-known/security.txt']
-// Les pages de l'appli, que le repli doit au contraire servir (un refus trop large casserait le hors ligne).
-const A_SERVIR = ['/accueil', '/entrer']
-
-/** Un motif d'expression régulière, testé sans l'état d'un drapeau `g` ou `y`. */
-const reconnait = (motif, adresse) => {
-  motif.lastIndex = 0
-  return motif.test(adresse)
-}
-
-/** Une adresse de précache, lue comme le fait un navigateur (`\` pris pour `/`, blancs retirés, segments `..` résolus) : de notre origine, hors de l'API et des mails ? */
-function problemeDAdresse(url) {
-  if (typeof url !== 'string') return `un précache sans adresse lisible : ${String(url)}`
-  let lue
-  try {
-    lue = new URL(url, `${ORIGINE}/sw.js`)
-  } catch {
-    return `un précache illisible : ${url.slice(0, 80)}`
-  }
-  if (lue.origin !== ORIGINE) return `un précache hors de notre origine : ${url.slice(0, 80)}`
-  if (/^\/(?:api|mail)(?:\/|$)/i.test(lue.pathname)) return `l'API ou une image de mail dans le précache : ${url.slice(0, 80)}`
+/** Une adresse demandée à l'installation (donc précachée) : de notre origine, hors de l'API et des mails ? */
+function problemeDAdresse(href) {
+  const url = new URL(href)
+  if (url.origin !== ORIGINE) return `un précache hors de notre origine : ${href.slice(0, 80)}`
+  if (/^\/(?:api|mail)(?:\/|$)/i.test(url.pathname)) return `l'API ou une image de mail dans le précache : ${href.slice(0, 80)}`
   return undefined
 }
 
 /**
  * Les problèmes d'un `sw.js` (vide : conforme). `retourArriere` : seul un `sw.js` qui se désinscrit est accepté. `passerelle` (F23+1 : retirer) :
- * le `sw.js` doit au contraire prendre la main seul au démarrage (`skipWaiting` ET `clientsClaim`), pour remplacer le service worker de l'ancienne appli.
+ * le `sw.js` doit au contraire prendre la main seul (`skipWaiting` dès l'installation ET `clients.claim` à l'activation), pour remplacer le
+ * service worker de l'ancienne appli.
  */
-export function problemesDuServiceWorker(contenu, { retourArriere = false, passerelle = false } = {}) {
-  let vu
-  try {
-    vu = lisLeServiceWorker(contenu)
-  } catch {
-    return ["sw.js ne s'exécute pas : un fichier qui ne s'exécute pas ne remplace ni ne sert rien"]
-  }
+export async function problemesDuServiceWorker(contenu, { retourArriere = false, passerelle = false, delaiMs = 2000 } = {}) {
+  const vu = await executeLeServiceWorker(contenu, { delaiMs })
+  if (vu === undefined) return ["sw.js ne s'exécute pas : un fichier qui ne s'exécute pas ne remplace ni ne sert rien"]
+  if (!vu.installe) return ["sw.js ne s'installe pas (une promesse de l'installation échoue ou n'aboutit pas) : le navigateur le jetterait"]
+  const phasesDe = (geste) => vu.gestes.filter((fait) => fait.geste === geste).map((fait) => fait.phase)
+  const sonde = (mode, cible) => vu.sondes.get(`${mode} ${cible}`)
+  const precache = [...new Set(vu.requetes.filter(({ phase }) => phase === 'install').map(({ href }) => href))]
   const problemes = []
   if (retourArriere) {
-    // `selfDestroying` : aucun précache ni route, et la désinscription faite aux événements `install` puis `activate`.
-    if (!vu.ecouteurs.includes('install') || !vu.ecouteurs.includes('activate')) problemes.push('le sw.js de retour arrière ne se désinscrit pas (il écoute install et activate)')
-    if (vu.precache.length > 0 || vu.routes.length > 0 || vu.navigations.length > 0) problemes.push("le sw.js de retour arrière garde un précache ou des routes : il ne vide pas ce qu'il a mis en cache")
+    if (!phasesDe('unregister').includes('activate')) problemes.push("le sw.js de retour arrière ne se désinscrit pas à l'activation")
+    if (precache.length > 0 || [...vu.sondes.values()].some(({ repondu }) => repondu)) {
+      problemes.push("le sw.js de retour arrière garde un précache ou répond à des requêtes : il ne vide pas ce qu'il a mis en cache")
+    }
     return problemes
   }
+  if (phasesDe('unregister').length > 0) problemes.push("sw.js se désinscrit : c'est le sw.js du retour arrière (--retour-arriere), pas celui de l'appli")
+  const activeSansAttendre = phasesDe('skipWaiting').some((phase) => phase === 'démarrage' || phase === 'install')
   if (passerelle) {
-    if (!vu.skipWaiting || !vu.clientsClaim) problemes.push("sw.js ne prend pas la main seul au démarrage (skipWaiting et clientsClaim) : l'ancien service worker resterait aux commandes")
+    if (!activeSansAttendre || !phasesDe('clients.claim').includes('activate')) {
+      problemes.push("sw.js ne prend pas la main seul (skipWaiting dès l'installation, clients.claim à l'activation) : l'ancien service worker resterait aux commandes")
+    }
   } else {
-    if (vu.skipWaiting) problemes.push("sw.js force l'activation au démarrage (skipWaiting) : la mise à jour doit attendre le clic de « Recharger » (registerType: 'prompt')")
-    if (vu.clientsClaim) problemes.push("sw.js prend la main sur les pages ouvertes au démarrage (clientsClaim) : la mise à jour doit attendre le clic de « Recharger »")
-    if (!vu.ecouteurs.includes('message')) problemes.push("sw.js n'écoute pas le message SKIP_WAITING : « Recharger » ne ferait rien")
+    if (phasesDe('skipWaiting').some((phase) => !phase.startsWith('message '))) {
+      problemes.push("sw.js force l'activation (skipWaiting) sans le message SKIP_WAITING : la mise à jour doit attendre le clic de « Recharger » (registerType: 'prompt')")
+    }
+    if (phasesDe('clients.claim').length > 0) problemes.push('sw.js prend la main sur les pages ouvertes (clients.claim) : la mise à jour doit attendre le clic de « Recharger »')
   }
-  const autres = [...new Set(vu.ecouteurs.filter((type) => type !== 'message'))]
-  if (autres.length > 0) problemes.push(`sw.js écoute ${autres.join(', ')} : seul le message SKIP_WAITING est attendu (un autre écouteur peut répondre à des requêtes ; un plan qui en ajoute élargit cette garde)`)
-  if (vu.inconnus.length > 0) problemes.push(`sw.js appelle ${[...new Set(vu.inconnus)].join(', ')} de workbox, que la garde ne connaît pas (une stratégie de cache, un gestionnaire par défaut...)`)
-  if (!vu.nettoie) problemes.push('sw.js ne nettoie pas les anciens caches (cleanupOutdatedCaches)')
-  if (vu.routes.length > 0) problemes.push("sw.js enregistre une route d'exécution : l'appli n'en a aucune par conception (rien de ce qu'elle demande ne se met en cache)")
-  const urls = vu.precache.map((entree) => (typeof entree === 'string' ? entree : entree?.url))
-  for (const url of urls) {
-    const probleme = problemeDAdresse(url)
+  if (!phasesDe('skipWaiting').includes('message SKIP_WAITING')) problemes.push("sw.js n'active pas la mise à jour au message SKIP_WAITING : « Recharger » ne ferait rien")
+  if (phasesDe('skipWaiting').includes('message AUTRE')) problemes.push("sw.js active la mise à jour à un autre message que SKIP_WAITING : n'importe quel message de la page la forcerait")
+  const autres = [...vu.ecouteurs.keys()].filter((type) => !ECOUTEURS_ADMIS.includes(type))
+  if (autres.length > 0) problemes.push(`sw.js écoute ${autres.join(', ')} : la garde n'attend que ${ECOUTEURS_ADMIS.join(', ')} (un plan qui en ajoute élargit cette garde)`)
+  if (vu.ancienPrecacheRestant) problemes.push("sw.js ne nettoie pas les anciens précaches à l'activation (cleanupOutdatedCaches) : ils resteraient sur l'appareil")
+  for (const href of precache) {
+    const probleme = problemeDAdresse(href)
     if (probleme) problemes.push(probleme)
   }
-  if (!urls.includes('index.html')) problemes.push("index.html n'est pas dans le précache : hors ligne, la page ne s'ouvrirait pas")
-  const polices = urls.filter((url) => typeof url === 'string' && url.endsWith('.woff2'))
+  const precacheLu = precache.map(sansRevision)
+  if (!precacheLu.includes(`${ORIGINE}/index.html`)) problemes.push("index.html n'est pas dans le précache : hors ligne, la page ne s'ouvrirait pas")
+  const polices = precacheLu.filter((href) => new URL(href).pathname.endsWith('.woff2'))
   if (polices.length < 4) problemes.push(`seulement ${polices.length} police(s) woff2 dans le précache (il en faut quatre : hors ligne la page s'ouvrirait sans ses polices)`)
-  if (vu.navigations.length === 0) problemes.push("aucun repli de navigation : hors ligne, une adresse de l'appli ne s'ouvrirait pas")
-  for (const options of vu.navigations) {
-    const refus = Array.isArray(options.denylist) ? options.denylist.filter(estRegExp) : []
-    for (const adresse of A_REFUSER) {
-      if (!refus.some((motif) => reconnait(motif, adresse))) problemes.push(`le repli de navigation ne refuse pas ${adresse} : il rendrait la page de l'appli à la place`)
-    }
-    for (const adresse of A_SERVIR) {
-      if (refus.some((motif) => reconnait(motif, adresse))) problemes.push(`le repli de navigation refuse ${adresse} : hors ligne, la page de l'appli ne s'ouvrirait pas`)
-    }
+  for (const cible of A_REFUSER) {
+    if (sonde('navigate', cible).repondu) problemes.push(`sw.js répond à la navigation vers ${cible} : elle doit aller au réseau (le repli rendrait la page de l'appli à la place)`)
+    if (sonde('no-cors', cible).repondu) problemes.push(`sw.js répond à ${cible} : l'API, les mails et l'hébergeur ne passent jamais par un cache`)
   }
-  for (const matcher of vu.routes) {
-    for (const adresse of ADRESSES_DE_L_API) {
-      let reconnue = false
-      try {
-        const url = new URL(adresse, ORIGINE)
-        if (estRegExp(matcher)) reconnue = reconnait(matcher, url.href) || reconnait(matcher, adresse)
-        else if (typeof matcher === 'function') reconnue = Boolean(matcher({ url, sameOrigin: true, request: { mode: 'cors', destination: 'image' } }))
-        else if (typeof matcher === 'string') reconnue = adresse.startsWith(matcher)
-      } catch {
-        reconnue = false
-      }
-      if (reconnue) problemes.push(`une route d'exécution reconnaît ${adresse} : l'API ne se met jamais en cache`)
-    }
+  for (const cible of HORS_PRECACHE) {
+    if (sonde('no-cors', cible).repondu) problemes.push(`sw.js répond à ${cible}, hors du précache : c'est une route d'exécution ou un gestionnaire par défaut, et il n'y en a aucun par conception`)
+  }
+  for (const cible of A_SERVIR) {
+    if (sonde('navigate', cible).texte !== contenuDe(`${ORIGINE}/index.html`)) problemes.push(`hors ligne, ${cible} ne s'ouvrirait pas : le repli de navigation ne rend pas index.html du précache`)
+  }
+  for (const href of precacheLu) {
+    if (problemeDAdresse(href) === undefined && sonde('no-cors', href).texte !== contenuDe(href)) problemes.push(`hors ligne, ${href} ne serait pas servi par le précache`)
   }
   return problemes
 }
@@ -220,7 +373,7 @@ export function problemesDeLaPage(html, couleur, existe) {
 }
 
 /** Tout contrôler dans `dist`. */
-export function verifiePwa(dist, { jetons, retourArriere = false, passerelle = false }) {
+export async function verifiePwa(dist, { jetons, retourArriere = false, passerelle = false }) {
   const couleur = creme(jetons)
   if (couleur === undefined) return ['--color-creme introuvable dans les jetons']
   const existe = (src) => existsSync(join(dist, src.replace(/[?#].*$/, '').replace(/^\//, '')))
@@ -228,7 +381,7 @@ export function verifiePwa(dist, { jetons, retourArriere = false, passerelle = f
   const lis = (nom) => (existsSync(join(dist, nom)) ? readFileSync(join(dist, nom), 'utf8') : undefined)
   const sw = lis('sw.js')
   if (sw === undefined) problemes.push('sw.js manque')
-  else problemes.push(...problemesDuServiceWorker(sw, { retourArriere, passerelle }).map((p) => `sw.js : ${p}`))
+  else problemes.push(...(await problemesDuServiceWorker(sw, { retourArriere, passerelle })).map((p) => `sw.js : ${p}`))
   if (existsSync(join(dist, 'registerSW.js'))) problemes.push("registerSW.js existe : l'inscription se fait par un module (injectRegister: false), jamais par un script que la CSP refuserait")
   const texte = lis('manifest.webmanifest')
   if (texte === undefined) problemes.push('manifest.webmanifest manque')
@@ -253,7 +406,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error('Usage : node scripts/verifie-pwa.mjs <dist> [--jetons src/styles/jetons.css] [--retour-arriere] [--passerelle] (dossier ou fichier absent)')
     process.exit(1)
   }
-  const problemes = verifiePwa(dist, { jetons: readFileSync(fichierJetons, 'utf8'), retourArriere: options.includes('--retour-arriere'), passerelle: options.includes('--passerelle') })
+  const problemes = await verifiePwa(dist, { jetons: readFileSync(fichierJetons, 'utf8'), retourArriere: options.includes('--retour-arriere'), passerelle: options.includes('--passerelle') })
   for (const probleme of problemes) console.error(process.env.GITHUB_ACTIONS ? `::error::${probleme}` : probleme)
   if (problemes.length === 0 && options.includes('--retour-arriere')) console.log(`${dist} : service worker de retour arrière (il se désinscrit), manifeste et icônes conformes.`)
   else if (problemes.length === 0 && options.includes('--passerelle')) console.log(`${dist} : service worker de passerelle (il prend la main seul : à retirer, voir docs/exploitation-front.md), rien de l'API en cache, manifeste et icônes conformes.`)
