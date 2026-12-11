@@ -1,5 +1,5 @@
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
-import type { Catalog, CatalogPill, Charge, Seat, Setup } from '../api/ressources/budget-setup'
+import type { Catalog, CatalogPill, Charge, Forgotten, Seat, Setup } from '../api/ressources/budget-setup'
 
 // L'état du budget de Sam, vendredi 13 novembre (capture de référence 35) : banque branchée, lue à 21 h, tout est rangé.
 // Les identifiants sont fixes : un test les retrouve sans hasard.
@@ -223,6 +223,25 @@ export function catalog(): Catalog {
     forgotten: [],
   }
 }
+
+// Les oublis fréquents que rend l'API (§ 5.3), ceux qui tombent une fois par an d'abord ; chacun dit dans quel thème il se range.
+const oubli = (code: string, label: string, theme: number, period: Forgotten['period'] = 'year'): Forgotten => ({
+  code,
+  label,
+  theme,
+  period,
+  nature: 'fixed',
+  annual_first: period === 'year',
+})
+
+export const forgottenList = (): Forgotten[] => [
+  oubli('property_tax', 'Taxe foncière', 1),
+  oubli('car_maintenance', 'Entretien de la voiture', 3),
+  oubli('income_tax', 'Impôts', 6),
+  oubli('holidays', 'Vacances', 6),
+  oubli('gifts', 'Cadeaux', 6),
+  oubli('water', 'Eau', 1, 'quarter'),
+]
 
 // Une charge du foyer de Sam et Léa : l'électricité à deux, 60 € par mois, sauf mention contraire.
 export function charge(overrides: Partial<Charge> = {}): Charge {
