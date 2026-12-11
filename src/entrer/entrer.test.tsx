@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { verifieAxe } from '../test/axe'
+import { budgetState } from '../test/budget'
 import { DUREES } from '../ui/mouvement'
 import { MotionProvider } from '../ui/MotionProvider'
 import { oublieLaDemande } from './demande-de-code'
@@ -720,6 +721,8 @@ describe('l’empreinte après le code', () => {
 })
 
 describe('la proposition d’empreinte (/entrer/cle)', () => {
+  // L’adresse demandée, `/budget`, est un vrai écran qui lit le budget en arrivant.
+  beforeEach(() => serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState()))))
   const moiConnu = () => http.get(`${API}/me`, () => HttpResponse.json(MOI))
   const defiDEnregistrement = (vu: { corps?: unknown } = {}) =>
     http.post(`${API}/me/passkey-challenges`, async ({ request }) => ((vu.corps = await request.json()), HttpResponse.json({ options: OPTIONS_DE_CREATION }, { status: 201 })))
