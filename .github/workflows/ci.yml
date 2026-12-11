@@ -41,7 +41,9 @@ jobs:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Les essais seuls passent 9 min (plus de 300, sur trois navigateurs, deux à la fois, au 11/12/2026) : 10 min coupaient le banc en
+    # plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève avec le banc, jamais en jouant moins d'essais.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
