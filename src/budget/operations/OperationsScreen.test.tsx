@@ -163,7 +163,7 @@ const plain = (text: string | null | undefined) =>
     .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-const bubbleText = () => plain(screen.queryAllByRole('status').find((candidate) => candidate.classList.contains('bulle'))?.textContent)
+const bubbleText = () => plain(screen.queryAllByRole('status').find((candidate) => candidate.closest('.bulle') !== null)?.textContent)
 const toSortList = () => screen.getByRole('list', { name: 'Les opérations à ranger' })
 const row = (bankLabel: string) => screen.getByText(bankLabel).closest('li') as HTMLElement
 const labelOf = (bankLabel: string) => within(row(bankLabel)).getByRole('button', { expanded: false })

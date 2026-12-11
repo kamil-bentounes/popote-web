@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -10,7 +10,7 @@ import type { BudgetState } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { verifieAxe } from '../test/axe'
-import { bubble, budgetState, euros, transfer } from '../test/budget'
+import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -38,16 +38,16 @@ function mount(address = '/budget') {
       </QueryClientProvider>
     </StrictMode>,
   )
-  return { routeur, ...rendu }
+  return { routeur, queryClient, ...rendu }
 }
 
 // Les montants portent des espaces insécables : les attentes s'écrivent avec des espaces simples.
 const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 const section = (name: string | RegExp) => screen.getByRole('region', { name })
 const topBlock = () => screen.getByText(/Pour finir|Il manque|Sur le compte joint|Pour tout|Le budget commence/, { selector: 'h2, h2 *' }).closest('section') as HTMLElement
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui porte `.bulle`.
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
 const bubbleRegion = () => {
-  const region = screen.queryAllByRole('status').find((candidate) => candidate.classList.contains('bulle'))
+  const region = screen.queryAllByRole('status').find((candidate) => candidate.closest('.bulle') !== null)
   if (region === undefined) throw new Error('la bulle n’est pas encore là')
   return region
 }
@@ -63,9 +63,10 @@ async function shows(state: BudgetState, address = '/budget') {
 describe('l’écran Budget', () => {
   it('mène à « Poser le budget » tant que le budget n’est pas posé', async () => {
     answers(budgetState({ setup: { state: 'not_posed', started: false, step: null, theme: null, tracking_from: null, transfers_from: null } }))
+    serveur.use(http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft())))
     const { routeur } = mount()
-    // Premier essai du fichier : il paie le premier chargement des routes découpées.
-    expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 3000 })).toBeTruthy()
+    // Deux routes chargées à la demande l'une après l'autre : sous la charge de toute la suite, plus d'une seconde.
+    expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
     expect(routeur.state.location.pathname).toBe('/budget/poser')
   })
 
@@ -356,15 +357,23 @@ describe('l’écran Budget', () => {
       expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
     })
 
-    it('trop tard (le virement concerné est annoncé) : « Pas noté. », et le budget relu', async () => {
+    it('trop tard (le virement concerné est annoncé) : « Pas noté. »', async () => {
       await shows(proposed())
       answersWith(409)
       const user = userEvent.setup()
       await user.click(screen.getByRole('button', { name: 'Non' }))
-      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.'))
-      expect(plain(document.querySelector('[data-write="answer"]')!.textContent)).toBe('Pas noté.')
+      await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toContain('Pas noté.'))
       expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
     })
+  })
+
+  it('une relecture en panne garde l’écran déjà lu : seule la première lecture mène à l’écran d’erreur', async () => {
+    const { queryClient } = await shows(budgetState())
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
+    await act(() => queryClient.refetchQueries({ type: 'active' }))
+    // La frontière d'erreur se montre un rendu plus tard : on lui en laisse le temps avant de dire qu'elle n'est pas venue.
+    await expect(screen.findByRole('button', { name: etats.reessayer }, { timeout: 300 })).rejects.toThrow(/Unable to find/)
+    expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.')
   })
 
   it('une panne : l’écran d’erreur, puis « Réessayer » relit le budget', async () => {

@@ -1,4 +1,5 @@
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
+import type { Catalog, CatalogPill, Charge, Seat, Setup } from '../api/ressources/budget-setup'
 
 // L'état du budget de Sam, vendredi 13 novembre (capture de référence 35) : banque branchée, lue à 21 h, tout est rangé.
 // Les identifiants sont fixes : un test les retrouve sans hasard.
@@ -106,3 +107,141 @@ export type Bubble = NonNullable<BudgetState['bubble']>
 export function bubble(overrides: Partial<Bubble>): Bubble {
   return { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, ...overrides }
 }
+
+export const SAM_SEAT = '00000000-0000-4000-8000-0000000000b1'
+export const LEA_SEAT = '00000000-0000-4000-8000-0000000000b2'
+
+export function seat(overrides: Partial<Seat> = {}): Seat {
+  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, share_accepted: false, ...overrides }
+}
+
+export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, ...overrides })
+
+// Le brouillon tout neuf du foyer de Sam et Léa : deux places, aucun revenu, aucune charge.
+export function setupDraft(overrides: Partial<Setup> = {}): Setup {
+  return {
+    state: 'drafting',
+    plan_version: 3,
+    step: 'incomes',
+    theme: null,
+    share_rule: null,
+    places: [seat(), partnerSeat()],
+    charges: [],
+    forgotten: [],
+    totals: { shared: euros(0), seats: [] },
+    ...overrides,
+  }
+}
+
+// Le catalogue que rend l'API (`popote_api/domain/budget/catalogue.py`) : sept thèmes, leurs pastilles, le crédit auto dans deux.
+const pill = (code: string, label: string, period: CatalogPill['period'] = 'month', nature: CatalogPill['nature'] = 'fixed', also_in: number[] = []): CatalogPill => ({
+  code,
+  label,
+  period,
+  nature,
+  credit_code: null,
+  also_in,
+})
+
+export function catalog(): Catalog {
+  return {
+    themes: [
+      {
+        number: 1,
+        label: 'Logement',
+        pastilles: [
+          { ...pill('rent', 'Loyer ou crédit'), credit_code: 'home_loan' },
+          pill('electricity', 'Électricité'),
+          pill('gas', 'Gaz'),
+          pill('water', 'Eau', 'quarter'),
+          pill('internet', 'Internet'),
+          pill('home_insurance', 'Assurance habitation'),
+          pill('condo', 'Copropriété', 'quarter'),
+          pill('property_tax', 'Taxe foncière', 'year'),
+        ],
+      },
+      {
+        number: 2,
+        label: 'Crédits',
+        pastilles: [
+          pill('home_loan', 'Crédit du logement'),
+          pill('car_loan', 'Crédit auto', 'month', 'fixed', [3]),
+          pill('student_loan', 'Prêt étudiant'),
+          pill('personal_loan', 'Prêt personnel'),
+          pill('consumer_credit', 'Crédit conso'),
+          pill('credit_insurance', 'Assurance des crédits'),
+        ],
+      },
+      {
+        number: 3,
+        label: 'Voiture et transports',
+        pastilles: [
+          pill('car_loan', 'Crédit auto', 'month', 'fixed', [2]),
+          pill('car_insurance', 'Assurance auto'),
+          pill('fuel', 'Essence', 'month', 'post'),
+          pill('car_maintenance', 'Entretien', 'year'),
+          pill('tolls_parking', 'Péages, parking', 'month', 'post'),
+          pill('public_transport', 'Transports en commun'),
+        ],
+      },
+      {
+        number: 4,
+        label: 'Manger',
+        pastilles: [
+          pill('groceries', 'Courses', 'month', 'post'),
+          pill('restaurants', 'Restaurants', 'month', 'post'),
+          pill('fast_food', 'Fast-food à emporter', 'month', 'post'),
+          pill('work_lunch', 'Déjeuners au travail', 'month', 'post'),
+          pill('canteen', 'Cantine', 'month', 'post'),
+          pill('bakery_coffee', 'Boulangerie, café', 'month', 'post'),
+        ],
+      },
+      {
+        number: 5,
+        label: 'Abonnements',
+        pastilles: [pill('mobile_plan', 'Forfait mobile'), pill('gym', 'Salle de sport'), pill('streaming', 'Vidéo à la demande'), pill('music', 'Musique'), pill('cloud_storage', 'Stockage en ligne'), pill('press', 'Presse')],
+      },
+      {
+        number: 6,
+        label: 'Santé et loisirs',
+        pastilles: [
+          pill('health_insurance', 'Mutuelle'),
+          pill('doctor', 'Médecin', 'month', 'post'),
+          pill('pharmacy', 'Pharmacie', 'month', 'post'),
+          pill('hairdresser_beauty', 'Coiffeur, beauté', 'month', 'post'),
+          pill('shopping', 'Shopping', 'month', 'post'),
+          pill('outings', 'Sorties et culture', 'month', 'post'),
+          pill('holidays', 'Vacances', 'year', 'post'),
+        ],
+      },
+      {
+        number: 7,
+        label: 'Enfants et animaux',
+        pastilles: [pill('childcare', 'Garde'), pill('school', 'École, cantine'), pill('activities', 'Activités'), pill('boarding', 'Pension'), pill('vet', 'Vétérinaire', 'month', 'post'), pill('pet_food', 'Croquettes', 'month', 'post')],
+      },
+    ],
+    forgotten: [],
+  }
+}
+
+// Une charge du foyer de Sam et Léa : l'électricité à deux, 60 € par mois, sauf mention contraire.
+export function charge(overrides: Partial<Charge> = {}): Charge {
+  return {
+    id: '00000000-0000-4000-8000-0000000000e1',
+    scope: 'shared',
+    owner_seat_id: null,
+    label: 'Électricité',
+    code: 'electricity',
+    theme: 1,
+    amount: euros(6_000),
+    period: 'month',
+    due_month: null,
+    nature: 'fixed',
+    version: 1,
+    ...overrides,
+  }
+}
+
+// Le brouillon aux deux revenus dits, sur les charges : le thème en cours est le premier, sauf mention contraire.
+export const chargesDraft = (overrides: Partial<Setup> = {}) =>
+  setupDraft({ plan_version: 5, step: 'charges', theme: 1, places: [seat({ income: euros(260_000) }), partnerSeat({ income: euros(140_000) })], ...overrides })
