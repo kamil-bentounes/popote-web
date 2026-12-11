@@ -266,6 +266,12 @@ describe('l’écran Budget', () => {
     expect(plain(screen.getByText('Mon compte').parentElement!.textContent)).toBe('Mon compte3 à ranger')
   })
 
+  it('des opérations à ranger : la bulle les dit, et « Voir » y mène', async () => {
+    await shows(budgetState({ bubble: bubble({ situation: 'to_sort', count: 4 }), to_sort: { count: 4, pending_at_bank: 0, household: 4, personal_mine: 0 } }))
+    expect(bubbleText()).toBe('4 opérations à ranger ce soir. Voir')
+    expect(within(bubbleRegion()).getByRole('link', { name: 'Voir' }).getAttribute('href')).toBe('/budget/operations')
+  })
+
   it('dit la proposition de l’autre pour le reste du mois quand l’API la met en tête (priorité 2), même avec des opérations à ranger', async () => {
     await shows(
       budgetState({

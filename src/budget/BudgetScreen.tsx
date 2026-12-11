@@ -1,4 +1,5 @@
-import { Link, Navigate } from '@tanstack/react-router'
+import { Link, Navigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useBudget, type BudgetState } from '../api/ressources/budget'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts } from '../textes/budget'
@@ -26,9 +27,18 @@ import { Transfers } from './Transfers'
 export function BudgetScreen() {
   const { data: me } = useMoi()
   const { data: state } = useBudget()
+  // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
+  // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
+  const router = useRouter()
+  const [sorted] = useState(() => router.state.location.state.sorted === true)
+  useEffect(() => {
+    if (router.state.location.state.sorted !== true) return
+    void router.navigate({ to: '/budget', replace: true, resetScroll: false, state: (previous) => ({ ...previous, sorted: undefined }) })
+  }, [router])
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const phrase = state ? bubblePhrase(state, myName) : null
+  const read = state ? bubblePhrase(state, myName) : null
+  const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
   const bankTrouble = state?.bank.state === 'unreachable' || state?.bubble?.situation === 'bank_access_stopped'
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -50,20 +60,28 @@ export function BudgetScreen() {
         <Pot etat={bankTrouble ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
         <Bubble announce className="min-w-0 flex-auto text-texte">
           {state === undefined ? texts.loading : phrase && <StrongPhrase phrase={phrase} />}
+          {state?.bubble?.situation === 'to_sort' && (
+            <>
+              {' '}
+              <Link to="/budget/operations" className="lien font-extrabold">
+                {texts.bubble.see}
+              </Link>
+            </>
+          )}
         </Bubble>
       </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} /> : <EmptyBlocks />}</div>
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} focusOnArrival={sorted} /> : <EmptyBlocks />}</div>
     </Screen>
   )
 }
 
-function Blocks({ state }: { state: BudgetState }) {
+function Blocks({ state, focusOnArrival }: { state: BudgetState; focusOnArrival: boolean }) {
   const notStarted = state.to_finish?.mode === 'not_started'
   return (
     <>
       {state.to_finish && (
         <Enter rang={0}>
-          <TopBlock state={state} block={state.to_finish} />
+          <TopBlock state={state} block={state.to_finish} focusOnArrival={focusOnArrival} />
         </Enter>
       )}
       {state.setup.state !== 'paused' && !notStarted && (

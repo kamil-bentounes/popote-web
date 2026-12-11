@@ -18,6 +18,7 @@ import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-f
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
 import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
+import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte.budget.operations'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 
 const IndexRoute = IndexRouteImport.update({
@@ -64,6 +65,12 @@ const ConnecteBudgetIndexRoute = ConnecteBudgetIndexRouteImport.update({
   path: '/budget/',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteBudgetOperationsRoute =
+  ConnecteBudgetOperationsRouteImport.update({
+    id: '/budget/operations',
+    path: '/budget/operations',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
   id: '/budget/poser',
   path: '/budget/poser',
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
 }
@@ -88,6 +96,7 @@ export interface FileRoutesByTo {
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
+  '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget': typeof ConnecteBudgetIndexRoute
 }
@@ -101,6 +110,7 @@ export interface FileRoutesById {
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/_connecte/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
 }
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/sans-foyer'
     | '/entrer/code'
     | '/entrer/'
+    | '/budget/operations'
     | '/budget/poser'
     | '/budget/'
   fileRoutesByTo: FileRoutesByTo
@@ -124,6 +135,7 @@ export interface FileRouteTypes {
     | '/sans-foyer'
     | '/entrer/code'
     | '/entrer'
+    | '/budget/operations'
     | '/budget/poser'
     | '/budget'
   id:
@@ -136,6 +148,7 @@ export interface FileRouteTypes {
     | '/_connecte/sans-foyer'
     | '/entrer/code'
     | '/entrer/'
+    | '/_connecte/budget/operations'
     | '/_connecte/budget/poser'
     | '/_connecte/budget/'
   fileRoutesById: FileRoutesById
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetIndexRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/budget/operations': {
+      id: '/_connecte/budget/operations'
+      path: '/budget/operations'
+      fullPath: '/budget/operations'
+      preLoaderRoute: typeof ConnecteBudgetOperationsRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/budget/poser': {
       id: '/_connecte/budget/poser'
       path: '/budget/poser'
@@ -225,6 +245,7 @@ declare module '@tanstack/react-router' {
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
+  ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
 }
@@ -232,6 +253,7 @@ interface ConnecteRouteChildren {
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
+  ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
 }
