@@ -5,11 +5,9 @@ import { setupServer } from 'msw/node'
 import { StrictMode, type ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeQueryClient } from '../api/query-client'
+import { OTHER_KEY, SERVER_KEY } from '../test/push'
 import { keyBytes } from './subscription'
 
-// La clé publique d'exemple de la RFC 8292 (§ 3.2, paramètre `k`)
-const SERVER_KEY = 'BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SDYic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs'
-const OLD_KEY = SERVER_KEY.replace(/^BA1H/, 'BB1H')
 const CONFIG = { enabled: true, public_key: SERVER_KEY }
 
 const calls: string[] = []
@@ -73,7 +71,7 @@ describe('reconcile', () => {
   })
 
   it('quand la clé du serveur a tourné, se désabonne, se réabonne puis enregistre le nouvel abonnement', async () => {
-    const { subscribe } = fakeBrowser({ permission: 'granted', existing: fakeSubscription(OLD_KEY, 'https://push.exemple.fr/ancien') })
+    const { subscribe } = fakeBrowser({ permission: 'granted', existing: fakeSubscription(OTHER_KEY, 'https://push.exemple.fr/ancien') })
     const { config, register } = dependencies()
     const reconcile = await loadReconcile()
 
@@ -110,7 +108,7 @@ describe('reconcile', () => {
     ['coupé', { enabled: false, public_key: SERVER_KEY }],
     ['sans clé', { enabled: true, public_key: null }],
   ])('push %s côté serveur : n’enregistre rien et ne touche pas à l’abonnement', async (_case, serverConfig) => {
-    const existing = fakeSubscription(OLD_KEY, 'https://push.exemple.fr/a')
+    const existing = fakeSubscription(OTHER_KEY, 'https://push.exemple.fr/a')
     const { subscribe } = fakeBrowser({ permission: 'granted', existing })
     const { register } = dependencies()
     const reconcile = await loadReconcile()
