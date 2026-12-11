@@ -64,7 +64,8 @@ describe('l’écran Budget', () => {
   it('mène à « Poser le budget » tant que le budget n’est pas posé', async () => {
     answers(budgetState({ setup: { state: 'not_posed', started: false, step: null, theme: null, tracking_from: null, transfers_from: null } }))
     const { routeur } = mount()
-    expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 })).toBeTruthy()
+    // Premier essai du fichier : il paie le premier chargement des routes découpées.
+    expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 3000 })).toBeTruthy()
     expect(routeur.state.location.pathname).toBe('/budget/poser')
   })
 
