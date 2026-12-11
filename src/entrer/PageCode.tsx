@@ -15,7 +15,6 @@ import { classes } from '../ui/classes'
 import { CodeCells, type EtatDuCode } from '../ui/CodeCells'
 import { Enter } from '../ui/Enter'
 import { Fleche } from '../ui/icones'
-import { LinkButton } from '../ui/LinkButton'
 import { DUREES } from '../ui/mouvement'
 import { BulleDeLEmpreinte } from './BulleDeLEmpreinte'
 import { DecorEntree } from './DecorEntree'
@@ -23,6 +22,7 @@ import { oublieLaDemande, retiensLaDemande, type DemandeDeCode } from './demande
 import { empreinteProposee, type CapaciteDeCle } from './empreinte'
 import { Enveloppe } from './Enveloppe'
 import { origineDesConfettis } from './origine-des-confettis'
+import { Renvoi } from './Renvoi'
 import { useEntreeParEmpreinte, type EntreeParEmpreinte } from './useEntreeParEmpreinte'
 
 /** Le temps de laisser sauter les six cases (160 ms chacune, 50 ms d'écart : spec § 10) avant de quitter l'écran. */
@@ -200,7 +200,7 @@ export function PageCode({ demande: demandeInitiale, retour, capacite }: Props) 
         {pause ? (
           <Pause key={pause.depuis} erreur={pause.erreur} surFin={() => setPause(undefined)} empreinte={proposee ? empreinte : undefined} />
         ) : (
-          <Renvoi key={demandes} demande={demande} jaune={refuse} occupe={renvoi.isPending || joie} renvoie={() => void demandeUnNouveauCode()} />
+          <Renvoi key={demandes} apresS={demande.renvoiApresS} depuis={demande} jaune={refuse} occupe={renvoi.isPending || joie} renvoie={() => void demandeUnNouveauCode()} />
         )}
       </div>
     </DecorEntree>
@@ -223,26 +223,6 @@ function Pause({ erreur, surFin, empreinte }: { erreur: TropDeDemandes; surFin: 
         <Button busy={empreinte.occupe} onClick={empreinte.entre} className="w-full">
           {textes.entrerAvecEmpreinte}
         </Button>
-      )}
-    </Enter>
-  )
-}
-
-/** « Recevoir un nouveau code », toujours visible : en pause (`aria-disabled`, il garde le focus) tant que `renvoiApresS` court. */
-function Renvoi({ demande, jaune, occupe, renvoie }: { demande: DemandeDeCode; jaune: boolean; occupe: boolean; renvoie: () => void }) {
-  const restant = useCompteARebours(demande.renvoiApresS, demande)
-  const attend = restant > 0
-  const libelle = attend ? textes.nouveauCodeDans(restant) : textes.nouveauCode
-  return (
-    <Enter rang={4} className="flex justify-center">
-      {jaune ? (
-        <Button variant="jaune" pause={attend} busy={occupe} onClick={renvoie} className="w-full">
-          {libelle}
-        </Button>
-      ) : (
-        <LinkButton aria-disabled={attend || occupe || undefined} onClick={() => !attend && !occupe && renvoie()}>
-          {libelle}
-        </LinkButton>
       )}
     </Enter>
   )
