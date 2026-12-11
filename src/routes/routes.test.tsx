@@ -283,15 +283,13 @@ describe('chaque route déclare sa frontière d’erreur et son titre', () => {
     }
   })
 
-  // Le `head` d'une route part dans le premier chargement : un catalogue d'écran importé pour son titre y emporterait toutes ses
-  // phrases, et le budget JavaScript de `/entrer` (docs/performance.md) les paierait.
-  it('dans le source : les routes du monde Budget ne lisent que les titres de ses pages', () => {
+  // La configuration des routes (titre compris) est dans le paquet d'entrée, que toutes les pages chargent : un objet de textes importé
+  // pour un titre y viendrait entier. Les titres sont dans `navigation.ts`.
+  it('dans le source : une route ne lit ses textes que dans `navigation.ts`', () => {
     const dossier = resolve(process.cwd(), 'src/routes')
-    const fichiers = readdirSync(dossier).filter((f) => f.includes('budget') && !f.includes('.test.'))
-    expect(fichiers.length).toBeGreaterThanOrEqual(3)
-    for (const fichier of fichiers) {
-      const textes = [...readFileSync(resolve(dossier, fichier), 'utf8').matchAll(/from '\.\.\/textes\/([^']+)'/g)].map(([, module]) => module)
-      expect(textes, `textes de ${fichier}`).toEqual(['budget-titles'])
+    for (const fichier of readdirSync(dossier).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))) {
+      const source = readFileSync(resolve(dossier, fichier), 'utf8')
+      expect(source, `textes de ${fichier}`).not.toMatch(/from '\.\.\/textes\/(?!navigation')/)
     }
   })
 })
