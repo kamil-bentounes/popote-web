@@ -6,18 +6,9 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/*
- * Passerelle depuis l'ancien service worker (F23+1 : retirer, avec `--passerelle` de `scripts/garde-du-build.sh`, une fois la bascule de la prod
- * faite et quelques semaines passées : un seul déploiement abandonnerait les téléphones qui n'ont pas ouvert l'appli entre-temps).
- * L'ancienne appli est une PWA déjà installée sur les téléphones, `autoUpdate` : son `sw.js` (même fichier, même portée) est remplacé par
- * celui-ci, qui ATTENDRAIT (`registerType: 'prompt'`) tandis que la page ancienne, sans bandeau, resterait servie jusqu'à la fermeture
- * complète de l'appli. `skipWaiting` et `clientsClaim` au démarrage le font prendre la main une fois ; le bandeau « Recharger » ne devrait pas
- * s'afficher tant qu'ils sont là (non vérifié) (le nouveau service worker n'attend jamais). Risque assumé pendant cette fenêtre : une page ancienne sous le
- * nouveau service worker peut perdre ses morceaux de code. `scripts/passerelle.test.mjs` garde la config et la garde d'accord.
- */
-const PASSERELLE_ANCIEN_SW = true
-
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
+
+const HORS_DU_DEMARRAGE = /\.html$|[\\/]src[\\/](?:main\.tsx$|banc[\\/])/
 
 // Le fond de tous les écrans, lu du jeton du système : la PWA (manifeste, barre d'état) ne l'écrit pas une seconde fois.
 const creme = /--color-creme:\s*(#[0-9A-Fa-f]{6})/.exec(readFileSync(page('src/styles/jetons.css'), 'utf8'))?.[1]
@@ -30,20 +21,17 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     VitePWA({
+      // Le service worker est le nôtre (`src/sw/sw.ts`) : il porte le précache, le repli de navigation, la mise à jour sur demande et la
+      // passerelle depuis l'ancienne appli ; le plugin n'y injecte que la liste du précache (`self.__WB_MANIFEST`).
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
       // `prompt` : le nouveau service worker ATTEND ; `MiseAJour` propose de recharger, jamais de rechargement forcé. L'inscription est
       // faite par un module (`virtual:pwa-register/react`), jamais par un `<script>` en ligne que la CSP refuserait.
       registerType: 'prompt',
       injectRegister: false,
-      workbox: {
-        ...(PASSERELLE_ANCIEN_SW && { skipWaiting: true, clientsClaim: true }),
-        cleanupOutdatedCaches: true,
-        navigateFallback: 'index.html',
-        // Le repli de navigation (la page de l'appli) ne remplace jamais : l'API, les images des mails de rappel, ce que l'hébergeur ou un
-        // accès protégé sert (`/cdn-cgi/`, `/.well-known/`), ni un fichier qui a une extension (une licence, `robots.txt`) et qu'il faut
-        // recevoir tel quel.
-        navigateFallbackDenylist: [/^\/api\//, /^\/mail\//, /^\/cdn-cgi\//, /^\/\.well-known\//, /\/[^/?]+\.[^/]+$/],
-        // Aucune route d'exécution : rien de ce que l'appli demande à l'API n'est jamais mis en cache.
-        runtimeCaching: [],
+      injectManifest: {
+        injectionPoint: 'self.__WB_MANIFEST',
         // Les polices sont précachées (hors ligne, la page s'ouvre avec ses polices) ; les images des mails ne le sont pas.
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
         globIgnores: ['mail/**', '**/*.map'],
@@ -72,9 +60,16 @@ export default defineConfig(({ mode }) => ({
     // Une police sous 4 096 octets serait incorporée en `data:font/woff2`, que la CSP (`font-src 'self'`) refuse
     // en silence : `fredoka-latin-ext.woff2` en fait 4 576, à 480 octets de la limite. Rien n'est incorporé.
     assetsInlineLimit: 0,
-    // Le banc est une seconde entrée, construite seulement en mode `banc` (`npm run build:banc`) : un build normal n'a que
-    // `index.html`, et `scripts/verifie-build.mjs` refuse un `banc.html` sans `--banc`.
-    ...(mode === 'banc' && { rollupOptions: { input: { main: page('index.html'), banc: page('banc.html') } } }),
+    rolldownOptions: {
+      // Le banc est une seconde entrée, construite seulement en mode `banc` (`npm run build:banc`) : un build normal n'a que
+      // `index.html`, et `scripts/verifie-build.mjs` refuse un `banc.html` sans `--banc`.
+      ...(mode === 'banc' && { input: { main: page('index.html'), banc: page('banc.html') } }),
+      // Ce que le démarrage charge d'office tient en un seul morceau. Sans ce groupe, chaque module que le démarrage partage avec
+      // un écran chargé à la demande devient son propre petit fichier, chaque écran de plus en ajoute, et chaque requête porte
+      // ses en-têtes : le budget JavaScript de `/entrer` les paie (docs/performance.md). Les entrées et le banc restent hors du
+      // groupe : réunis, chaque page exécuterait le démarrage de l'autre.
+      output: { codeSplitting: { groups: [{ name: 'demarrage', tags: ['$initial'], test: (id) => !HORS_DU_DEMARRAGE.test(id) }] } },
+    },
   },
   test: {
     // Trois projets qui héritent de la configuration racine (`extends` vaut `true` par défaut).

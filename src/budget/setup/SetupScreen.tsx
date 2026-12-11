@@ -1,0 +1,114 @@
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import { useCatalogIfAny, useSetup, type Catalog, type Charge, type Setup } from '../../api/ressources/budget-setup'
+import { budget, type Phrase } from '../../textes/budget'
+import { budgetSetup as texts } from '../../textes/budget-setup'
+import { Bubble } from '../../ui/Bubble'
+import { Fleche } from '../../ui/icones'
+import { Ground } from '../../ui/Ground'
+import { Pot } from '../../ui/Pot'
+import { Screen } from '../../ui/Screen'
+import { Sun } from '../../ui/Sun'
+import { formatAmount } from '../amount'
+import { StrongPhrase } from '../StrongPhrase'
+import { Charges, type Shown } from './Charges'
+import { Incomes } from './Incomes'
+import { saidElsewhere } from './pills'
+import { SetupSteps } from './SetupSteps'
+import { Validated } from './Summary'
+import { useDraftWrites } from './useDraftWrites'
+
+/**
+ * « Poser le budget » (spec du monde Budget, § 5) : les quatre étapes, Popote, puis l'étape en cours, d'après le brouillon du foyer
+ * que rend l'API. Rien n'est gardé dans l'appareil : quitter l'écran laisse le brouillon où il en est, et il se reprend ailleurs.
+ */
+export function SetupScreen() {
+  const { data: setup, dataUpdatedAt, isFetching } = useSetup()
+  const writes = useDraftWrites()
+  const step = setup?.step ?? 'incomes'
+  const catalog = useCatalogIfAny(step === 'charges')
+  // Un thème passé où l'on est revenu, ou, les sept passés, le récapitulatif ; `null` : la carte où en est le brouillon.
+  const [viewing, setViewing] = useState<Shown | null>(null)
+  const shown: Shown = setup && viewing !== null && (setup.theme === null || (typeof viewing === 'number' && viewing < setup.theme)) ? viewing : (setup?.theme ?? 'forgotten')
+  // Ce que l'écran a vu changer sous ses yeux : l'arrivée aux charges juste après les revenus (« Noté ! »), le dernier thème passé
+  // (« 7 thèmes passés »), le récapitulatif validé (la fête). Un brouillon repris là n'a rien vu se passer.
+  const [seen, setSeen] = useState(setup && { step: setup.step, theme: setup.theme })
+  const [justArrived, setJustArrived] = useState(false)
+  const [themesDoneHere, setThemesDoneHere] = useState(false)
+  const [justValidated, setJustValidated] = useState(false)
+  if (setup !== undefined && (setup.step !== seen?.step || setup.theme !== seen.theme)) {
+    setSeen({ step: setup.step, theme: setup.theme })
+    if (seen !== undefined) {
+      if (setup.step !== seen.step) setJustArrived(seen.step !== 'charges' && setup.step === 'charges')
+      if (seen.step === 'charges' && seen.theme !== null && setup.step === 'charges' && setup.theme === null) setThemesDoneHere(true)
+      if (seen.step === 'charges' && setup.step === 'share') setJustValidated(true)
+    }
+  }
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun variant="rose" />
+      <Ground className="top-57.5" />
+      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
+        <Link to="/" aria-label={budget.backToHome} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+          <Fleche className="size-5 rotate-180" />
+        </Link>
+        <h1 className="sr-seul">{texts.heading}</h1>
+        <SetupSteps current={step} />
+      </header>
+      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
+        <Pot etat="repos" className="size-24 shrink-0" />
+        <Bubble announce className="min-w-0 flex-auto text-texte">
+          {setup === undefined ? (
+            budget.loading
+          ) : (
+            <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, { justArrived, themesDoneHere })} />
+          )}
+        </Bubble>
+      </div>
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
+        {setup === undefined ? (
+          <div aria-hidden="true" className="squelette h-21" />
+        ) : step === 'charges' ? (
+          <Charges setup={setup} writes={writes} shown={shown} onShow={setViewing} countedAt={dataUpdatedAt} counting={isFetching} />
+        ) : step === 'share' ? (
+          <Validated setup={setup} celebrate={justValidated} />
+        ) : (
+          <Incomes setup={setup} writes={writes} />
+        )}
+      </div>
+    </Screen>
+  )
+}
+
+const LAST_THEME = 7
+
+/**
+ * Ce que Popote dit (§ 5.1, § 5.2, § 5.3) : l'étape, puis la carte montrée ; un thème qui montre une charge dite ailleurs dit qu'elle
+ * l'a déjà ; le dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par « 7 thèmes passés » quand on vient de
+ * finir les thèmes, et par ce qu'ils proposent quand on y revient.
+ */
+function bubbleOf(setup: Setup, catalog: Catalog | undefined, shown: Shown, { justArrived, themesDoneHere }: { justArrived: boolean; themesDoneHere: boolean }): Phrase {
+  if (setup.step === null || setup.step === 'incomes') return texts.bubble.incomes
+  if (setup.step === 'share') return texts.bubble.validated(formatAmount(setup.totals.shared.amount_cents))
+  if (setup.step !== 'charges') return texts.bubble.noted
+  if (shown === 'forgotten') return themesDoneHere ? texts.bubble.themesDone : texts.bubble.forgotten
+  if (shown === 'summary') return setup.charges.some((charge) => charge.scope === 'shared') ? texts.bubble.summary : texts.bubble.noSharedCharge
+  const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
+  if (justArrived && shown === setup.theme && setup.theme === 1 && !said(1)) return texts.bubble.noted
+  const theme = catalog?.themes.find((other) => other.number === shown)
+  const opening = texts.bubble.themes[shown as keyof typeof texts.bubble.themes]
+  const already = theme ? [...new Set(saidElsewhere(theme, setup.charges).map((charge) => alreadySaid(charge, shown)))] : []
+  if (opening !== undefined && already.length > 0) return { strong: opening.strong, after: ` ${already.join(' ')}` }
+  if (shown === LAST_THEME && !said(LAST_THEME)) return texts.bubble.nothingForKids
+  return opening ?? texts.bubble.noted
+}
+
+const CREDITS_THEME = 2
+
+function alreadySaid(charge: Charge, shown: number): string {
+  if (charge.code === 'home_loan') return shown === CREDITS_THEME ? texts.bubble.already.home_loan[2] : texts.bubble.already.home_loan.other
+  if (charge.code === 'car_loan') return texts.bubble.already.car_loan
+  return texts.bubble.already.other(charge.label)
+}
+
+const otherName = (setup: Setup) => setup.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName

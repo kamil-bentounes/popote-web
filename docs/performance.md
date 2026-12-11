@@ -16,7 +16,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
 | JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
-| CSS | ≤ 10 000 octets | 7 917 | mesure + 15 % (arrondi) |
+| CSS | ≤ 11 500 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
 | Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
@@ -24,6 +24,10 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
 seront plus petites). Les budgets du plan (200, 30, 80, 150 et 450 ko) étaient **provisoires** : ils sont resserrés à la mesure plus 15 %.
+
+Le démarrage tient en **un seul morceau** (`vite.config.ts`, groupe `demarrage` ; les entrées et le banc en restent dehors). Sans ce groupe, chaque module que le démarrage partage avec un écran
+chargé à la demande devient un petit fichier à part, chaque nouvel écran en ajoute, et chaque requête porte ses en-têtes (CSP comprise) : le
+11/12/2026, `main` mesurait 177 078 octets de JavaScript en 13 fichiers, l'écran Budget les poussait au-delà du budget ; regroupé, 174 291 en 10.
 
 ## Relever un budget
 
@@ -37,6 +41,10 @@ est la lecture suspendue (`useSuspenseQuery`, l'observateur de requêtes de TanS
 d'entrée, et son `useMoi` sert pour la première fois. Toute page connectée lira ainsi (chargeur puis `useSuspenseQuery`) : la bibliothèque est celle
 de l'appli, pas un détour à défaire. Ce qui était évitable l'a été : les titres des pages sont dans `navigation.ts` (un test du source le garde), pour
 qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
+
+**CSS, relevé le 11/12/2026 (E5, une fois `main` fusionnée)** : 10 000 → 11 500 octets. La feuille est une seule pour toutes les pages : les
+utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
+Rien n'y est à retirer : chaque classe sert un écran livré.
 
 ## Le lancer en local
 

@@ -24,7 +24,8 @@ const REGLES: readonly Regle[] = [
   // `fetch` : l'appel (`fetch(`, `fetch<T>(`, `fetch /* x */ (`, `fetch\`x\``), le nom passé ou rangé (`.then(fetch)`, `= fetch;`,
   // `{ fetch: f }`) et l'accès par l'objet global (`window.fetch`, `globalThis?.fetch`, `self["fetch"]`). Une phrase qui cite le mot
   // (« Failed to fetch dynamically ») n'en est pas un.
-  { nom: 'fetch', motif: /(?<![\w$-])fetch\s*(?:[(`;,)\]}:<]|\/\*)|\b(?:window|globalThis|self)\s*(?:\?\.|\.|\[)\s*['"]?fetch\b/, horsDeLApi: true },
+  // Le service worker n'a pas le client généré : son seul appel (l'enregistrement d'un abonnement renouvelé) passe par `fetch`.
+  { nom: 'fetch', motif: /(?<![\w$-])fetch\s*(?:[(`;,)\]}:<]|\/\*)|\b(?:window|globalThis|self)\s*(?:\?\.|\.|\[)\s*['"]?fetch\b/, horsDeLApi: true, sauf: ['sw/push-api.ts'] },
   { nom: 'XMLHttpRequest', motif: /XMLHttpRequest/, horsDeLApi: true },
   { nom: 'WebSocket', motif: /\bWebSocket\b/, horsDeLApi: true },
   { nom: 'EventSource', motif: /\bEventSource\b/, horsDeLApi: true },
@@ -213,6 +214,15 @@ describe('les leurres de la garde', () => {
   it('laisse le nettoyage de l’ancien front toucher au stockage, et lui seul', () => {
     expect(infractionsDe(faussesSources({ 'ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual([])
     expect(infractionsDe(faussesSources({ 'ecran/ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual(['ecran/ancien-front.ts : stockage du navigateur'])
+  })
+
+  it('laisse l’enregistrement d’un abonnement par le service worker appeler `fetch`, et lui seul', () => {
+    expect(infractionsDe(faussesSources({ 'sw/push-api.ts': "await fetch('/api/v1/me/push-subscriptions')" }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'sw/push.ts': "await fetch('/x')", 'ecran/push-api.ts': "await fetch('/x')" })).sort()).toEqual([
+      'ecran/push-api.ts : fetch',
+      'sw/push.ts : fetch',
+    ])
+    expect(infractionsDe(faussesSources({ 'sw/push-api.ts': 'const s = new WebSocket(url)' }))).toEqual(['sw/push-api.ts : WebSocket'])
   })
 
   it('lit tous les sous-dossiers et les extensions .ts, .js et .mjs', () => {

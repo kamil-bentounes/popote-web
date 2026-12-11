@@ -1,0 +1,142 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { render, screen } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import type { SetupServer } from 'msw/node'
+import { StrictMode } from 'react'
+import type { Charge, ChargeChange, ChargeSaid, Setup } from '../api/ressources/budget-setup'
+import { creeQueryClient } from '../api/query-client'
+import { creeRouteur } from '../router'
+import { MotionProvider } from '../ui/MotionProvider'
+import { catalog, euros, setupDraft } from './budget'
+
+// « Poser le budget » sur le VRAI arbre de routes, le vrai client et les vrais réglages des écritures : seul le réseau est simulé,
+// par un faux brouillon qui tient ses versions comme l'API (`If-Match`, `409 plan_perime` avec le brouillon à jour, `412` d'une charge).
+export const API = 'http://localhost:3000/api/v1'
+export const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+
+export type Sent = { method: string; path: string; ifMatch: string | null; key: string | null; body: unknown }
+
+const problem = (status: number, code: string, extra: object = {}) =>
+  HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: code, status, detail: code, instance: 'r1', code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+
+const PER_MONTH = { month: 1, quarter: 3, year: 12 } as const
+// Les compteurs, comme `budget_totaux()` : par mois, ceux à deux d'un côté, ceux de chaque place de l'autre. Le front ne les calcule pas.
+function totals(draft: Setup): Setup['totals'] {
+  const monthly = (charges: Charge[]) => euros(charges.reduce((sum, charge) => sum + Math.round(charge.amount.amount_cents / PER_MONTH[charge.period]), 0))
+  return {
+    shared: monthly(draft.charges.filter((charge) => charge.scope === 'shared')),
+    seats: draft.places.map((place) => ({ seat_id: place.id, own: monthly(draft.charges.filter((charge) => charge.owner_seat_id === place.id)) })),
+  }
+}
+
+// L'identité d'une charge (§ 5, « À deux en même temps ») : à qui, sa pastille, et son nom (comparé sans casse ni espaces autour).
+const sameIdentity = (charge: Charge, said: ChargeSaid) =>
+  charge.scope === said.scope && charge.owner_seat_id === (said.owner_seat_id ?? null) && charge.code === (said.code ?? null) && charge.label.trim().toLowerCase() === said.label.trim().toLowerCase()
+
+/** Le brouillon du foyer côté API : il garde ce qu'on lui écrit, refuse une version périmée et note chaque écriture reçue. */
+export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
+  // Les oublis du brouillon de départ sont la liste fréquente : l'API n'y rend jamais une charge posée.
+  const frequent = initial.forgotten
+  const unsaid = (charges: Charge[]) => frequent.filter((forgotten) => !charges.some((charge) => charge.code === forgotten.code))
+  const api = { draft: { ...structuredClone(initial), forgotten: unsaid(initial.charges), totals: totals(initial) }, sent: [] as Sent[] }
+  const note = async (request: Request) => {
+    const url = new URL(request.url)
+    const text = await request.clone().text()
+    api.sent.push({ method: request.method, path: url.pathname.replace('/api/v1', ''), ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body: text === '' ? null : JSON.parse(text) })
+  }
+  // Comme l'API : une charge qui change fait avancer la version du brouillon (le récapitulatif affiché n'est plus à jour).
+  const setCharges = (charges: Charge[]) => {
+    api.draft = { ...api.draft, charges, forgotten: unsaid(charges), plan_version: api.draft.plan_version + 1 }
+    api.draft.totals = totals(api.draft)
+  }
+  const stale = () => problem(409, 'plan_perime', { draft: api.draft })
+  serveur.use(
+    http.get(`${API}/budget/setup`, () => HttpResponse.json(api.draft)),
+    http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
+    http.put(`${API}/budget/seats/:seatId/income`, async ({ request, params }) => {
+      await note(request)
+      if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
+      const { amount } = (await request.json()) as { amount: { amount_cents: number } }
+      const plan_version = api.draft.plan_version + 1
+      api.draft = { ...api.draft, plan_version, places: api.draft.places.map((place) => (place.id === params.seatId ? { ...place, income: euros(amount.amount_cents) } : place)) }
+      return HttpResponse.json({ seat_id: params.seatId, income: euros(amount.amount_cents), plan_version, proposal_id: null, auto_accepted: false })
+    }),
+    http.patch(`${API}/budget/plan`, async ({ request }) => {
+      await note(request)
+      if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
+      const { step, theme } = (await request.json()) as Pick<Setup, 'step' | 'theme'>
+      api.draft = { ...api.draft, plan_version: api.draft.plan_version + 1, step, theme }
+      return HttpResponse.json({ plan_version: api.draft.plan_version, step, theme })
+    }),
+    http.post(`${API}/budget/seats`, async ({ request }) => {
+      await note(request)
+      const { id, display_name } = (await request.json()) as { id: string; display_name: string }
+      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, income: null, income_confirmed: false, share_accepted: false }] }
+      return HttpResponse.json({ id, slot: 2, display_name, linked: false }, { status: 201 })
+    }),
+    http.post(`${API}/budget/charges`, async ({ request }) => {
+      await note(request)
+      const said = (await request.json()) as ChargeSaid
+      const answer = (charge: Charge, outcome: 'created' | 'already_exists', status: number) =>
+        HttpResponse.json({ ...charge, outcome, auto_accepted: false, proposal_id: null }, { status })
+      const replayed = api.draft.charges.find((charge) => charge.id === said.id)
+      if (replayed) return answer(replayed, 'created', 201)
+      const existing = api.draft.charges.find((charge) => sameIdentity(charge, said))
+      if (existing) {
+        const same = existing.amount.amount_cents === said.amount.amount_cents && existing.period === said.period && existing.due_month === (said.due_month ?? null)
+        return same ? answer(existing, 'already_exists', 200) : problem(409, 'charge_existe', { outcome: 'exists_other_amount', existing })
+      }
+      const charge: Charge = { owner_seat_id: null, code: null, due_month: null, ...said, version: 1 }
+      setCharges([...api.draft.charges, charge])
+      return answer(charge, 'created', 201)
+    }),
+    http.patch(`${API}/budget/charges/:id`, async ({ request, params }) => {
+      await note(request)
+      const current = api.draft.charges.find((charge) => charge.id === params.id)
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      const change = (await request.json()) as ChargeChange
+      const changed: Charge = { ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 }
+      setCharges(api.draft.charges.map((charge) => (charge.id === changed.id ? changed : charge)))
+      return HttpResponse.json({ ...changed, auto_accepted: false, proposal_id: null })
+    }),
+    http.delete(`${API}/budget/charges/:id`, async ({ request, params }) => {
+      await note(request)
+      const current = api.draft.charges.find((charge) => charge.id === params.id)
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      setCharges(api.draft.charges.filter((charge) => charge.id !== params.id))
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  return {
+    get draft() {
+      return api.draft
+    },
+    set draft(draft: Setup) {
+      api.draft = { ...draft, totals: totals(draft) }
+    },
+    sent: api.sent,
+  }
+}
+
+export function mount({ reduced = false } = {}) {
+  // Les réglages de l'appli, sans les attentes entre deux reprises : un test n'attend pas trois secondes.
+  const queryClient = creeQueryClient()
+  const defaults = queryClient.getDefaultOptions()
+  queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false }, mutations: { ...defaults.mutations, retryDelay: 0 } })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/budget/poser'] }) })
+  return render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider reduit={reduced}>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+}
+
+export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
+export const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.classList.contains('bulle'))?.textContent ?? null)
