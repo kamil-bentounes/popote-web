@@ -18,7 +18,9 @@ export function notificationState({ platform, permission, config, browserSubscri
   if (!config.enabled || config.public_key === null) return 'unavailable'
   if (permission === 'default') return 'ask'
   if (permission === 'denied') return 'denied'
-  // Un écart d'adresse n'est pas montré : la réconciliation à l'ouverture le corrige en silence
   const knownHere = serverSubscriptions.some((subscription) => subscription.current)
+  // Accordé mais abonné nulle part : désactivé ici, pas cassé, et le geste qui l'active est le même
+  if (browserSubscription === null && !knownHere) return 'ask'
+  // Un écart d'adresse n'est pas montré : la réconciliation à l'ouverture le corrige en silence
   return browserSubscription !== null && knownHere && sameKey(browserSubscription, config.public_key) ? 'active-here' : 'repair'
 }

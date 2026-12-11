@@ -8,6 +8,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
+import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
 import { DUREES } from '../ui/mouvement'
@@ -736,7 +737,7 @@ describe('la proposition d’empreinte (/entrer/cle)', () => {
     expect(screen.getByText(entrer.cleTextePc)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: entrer.activer })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: entrer.plusTard })).toBeInTheDocument()
-    expect(document.title).toBe(entrer.titreCle)
+    expect(document.title).toBe(navigation.titreCle)
     expect(await verifieAxe(container)).toEqual([])
   })
 

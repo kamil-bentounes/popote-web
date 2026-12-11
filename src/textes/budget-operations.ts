@@ -9,7 +9,6 @@ const isOne = (count: number) => plurals.select(count) === 'one'
 const of = (word: string) => (/^[aeiouàâäéèêëîïôöùûü]/i.test(word) ? `d’${word}` : `de ${word}`)
 
 export const operations = {
-  pageTitle: 'À ranger · Popote',
   heading: 'À ranger',
   backToBudget: 'Retour au budget',
   /** Le nombre se voit seul dans sa pastille ; le mot se dit au lecteur d'écran. */

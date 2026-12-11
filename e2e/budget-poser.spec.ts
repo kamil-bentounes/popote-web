@@ -19,7 +19,7 @@ const place = (id: string, slot: number, display_name: string, is_me: boolean, c
   income_confirmed: false,
   share_accepted: false,
 })
-const pastille = (code: string, label: string, period = 'month') => ({ code, label, period, nature: 'fixed', also_in: [], credit_code: null })
+const pastille = (code: string, label: string, period = 'month', credit_code: string | null = null) => ({ code, label, period, nature: 'fixed', also_in: [], credit_code })
 
 // Le catalogue tel que le rend l'API (les libellés de `catalogue.py`) ; le premier thème au complet, les autres pour la rangée.
 const CATALOGUE = {
@@ -28,7 +28,7 @@ const CATALOGUE = {
       number: 1,
       label: 'Logement',
       pastilles: [
-        pastille('rent', 'Loyer ou crédit'),
+        pastille('rent', 'Loyer ou crédit', 'month', 'home_loan'),
         pastille('electricity', 'Électricité'),
         pastille('gas', 'Gaz'),
         pastille('water', 'Eau', 'quarter'),
@@ -38,7 +38,7 @@ const CATALOGUE = {
         pastille('property_tax', 'Taxe foncière', 'year'),
       ],
     },
-    { number: 2, label: 'Crédits', pastilles: [pastille('car_loan', 'Crédit auto')] },
+    { number: 2, label: 'Crédits', pastilles: [pastille('home_loan', 'Crédit du logement'), pastille('car_loan', 'Crédit auto')] },
     { number: 3, label: 'Voiture et transports', pastilles: [pastille('car_insurance', 'Assurance auto')] },
     { number: 4, label: 'Manger', pastilles: [pastille('groceries', 'Courses')] },
     { number: 5, label: 'Abonnements', pastilles: [pastille('mobile_plan', 'Forfait mobile')] },
@@ -47,13 +47,13 @@ const CATALOGUE = {
   ],
 }
 
-const charge = (id: string, code: string, label: string, scope: 'shared' | 'seat', owner: string | null, cents: number) => ({
+const charge = (id: string, code: string, label: string, scope: 'shared' | 'seat', owner: string | null, cents: number, theme = 1) => ({
   id,
   scope,
   owner_seat_id: owner,
   label,
   code,
-  theme: 1,
+  theme,
   amount: euros(cents),
   period: 'month',
   due_month: null,
@@ -76,11 +76,19 @@ const BROUILLON = {
   totals: { shared: euros(9_000), seats: [{ seat_id: SAM, own: euros(0) }, { seat_id: LEA, own: euros(1_240) }] },
 }
 
-async function simuleLApi(context: BrowserContext) {
+// Aux crédits : le crédit auto, dit dans la voiture, s'y montre en pointillés (§ 5.2, « charge déjà dite ailleurs »).
+const AUX_CREDITS = {
+  ...BROUILLON,
+  theme: 2,
+  charges: [...BROUILLON.charges, charge('00000000-0000-4000-8000-0000000000c1', 'car_loan', 'Crédit auto', 'shared', null, 25_000, 3)],
+  totals: { ...BROUILLON.totals, shared: euros(34_000) },
+}
+
+async function simuleLApi(context: BrowserContext, brouillon: object = BROUILLON) {
   await context.route('**/api/**', async (route) => {
     const chemin = new URL(route.request().url()).pathname
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
-    if (chemin === '/api/v1/budget/setup') return route.fulfill({ json: BROUILLON })
+    if (chemin === '/api/v1/budget/setup') return route.fulfill({ json: brouillon })
     if (chemin === '/api/v1/budget/catalog') return route.fulfill({ json: CATALOGUE })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
@@ -117,9 +125,31 @@ test('les charges d’un thème : pastilles et ligne ouverte tiennent dans l’�
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
+  // « Loyer ou crédit » demande lequel, avant tout.
+  await carte.getByRole('button', { name: 'Loyer ou crédit' }).click()
+  await expect(carte.getByRole('group', { name: 'Loyer, ou crédit ?' })).toBeVisible()
+  await pasDeDebordement(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+
   // La ligne la plus haute : par trimestre, avec ses douze mois.
   await carte.getByRole('button', { name: 'Copropriété' }).click()
   await expect(carte.getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' })).toBeVisible()
+  await pasDeDebordement(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('une charge déjà dite ailleurs : la pastille en pointillés fait 44 px, se nomme, et passe axe', async ({ page, context }) => {
+  await simuleLApi(context, AUX_CREDITS)
+  await page.goto('/budget/poser')
+  const carte = page.getByRole('region', { name: 'Crédits' })
+  const pointilles = carte.getByRole('button', { name: /^Crédit auto 250\s€\s?, à deux, déjà dite dans Voiture et transports$/ })
+  await expect(pointilles).toBeVisible()
+  await expect(pointilles).toHaveCSS('border-top-style', 'dashed')
+  await expect(carte.getByRole('button', { name: 'Rien d’autre' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
   await pasDeDebordement(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])

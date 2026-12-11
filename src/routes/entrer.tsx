@@ -2,7 +2,7 @@ import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { cheminSur } from '../api/chemin-sur'
 import { capaciteDuNavigateur } from '../entrer/empreinte'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { entrer } from '../textes/entrer'
+import { navigation } from '../textes/navigation'
 
 /**
  * « Entrer » : la porte (`entrer.index.tsx`), le code (`entrer.code.tsx`) et la proposition d'empreinte (`entrer.cle.tsx`). Cette route ne
@@ -18,6 +18,6 @@ export const Route = createFileRoute('/entrer')({
   }),
   beforeLoad: async () => ({ capacite: await capaciteDuNavigateur() }),
   component: Outlet,
-  head: () => ({ meta: [{ title: entrer.titrePorte }] }),
+  head: () => ({ meta: [{ title: navigation.titrePorte }] }),
   errorComponent: ErreurRoute,
 })

@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 export interface PlatformSignals {
   userAgent: string
   platform: string
@@ -38,4 +40,22 @@ export function readPlatform(): Platform {
     hasPushManager: 'PushManager' in globalThis,
     hasNotification: 'Notification' in globalThis,
   })
+}
+
+/** `default` là où l'API Notification manque : l'état le classe alors d'après la plateforme, avant de regarder la permission. */
+export function readPermission(): NotificationPermission {
+  return 'Notification' in globalThis ? Notification.permission : 'default'
+}
+
+function onReturn(change: () => void): () => void {
+  document.addEventListener('visibilitychange', change)
+  return () => document.removeEventListener('visibilitychange', change)
+}
+
+/**
+ * La permission, relue à chaque rendu et au retour sur la page : `Notification` n'a pas d'événement de changement, et
+ * `permissions.query` n'en émet pas partout ; c'est au retour des réglages que la personne a pu l'accorder.
+ */
+export function usePermission(): NotificationPermission {
+  return useSyncExternalStore(onReturn, readPermission)
 }
