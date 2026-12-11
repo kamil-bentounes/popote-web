@@ -18,6 +18,7 @@ export const DUREES = {
   jauge: 900, // la transition de `.jauge > i` du système (pas un jeton) : un test la relit dans `composants.css` du système
   remplissage: 600, // l'animation `remplit` du suivi du système (pas un jeton), relue de même
   tremblement: 420, // l'animation `tremble` des cases du code du système (pas un jeton), relue de même
+  anneau: 1100, // l'anneau de l'empreinte qui se ferme (spec « Entrer », § 10 ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -183,6 +184,23 @@ export function variantesMaintien(phase: PhaseMaintien, dureeMs: number, reduit:
 export function variantesMaintienFige(part: number): MouvementMaintien {
   const largeur = { width: `${part}%` }
   return { initial: largeur, animate: largeur, transition: { duration: DUREE_REDUITE } }
+}
+
+export interface MouvementAnneau {
+  initial: { pathLength: number }
+  animate: { pathLength: number }
+  transition: { duration: number; ease?: 'easeInOut' }
+}
+
+/**
+ * L'anneau de l'empreinte se ferme en 1,1 s pendant que la personne pose son doigt (spec « Entrer », § 4.3 et § 10). Il ne déplace rien,
+ * mais il bouge : en mouvement réduit il est fermé d'un coup, et le bouton « Pose ton doigt… » dit seul l'attente.
+ */
+export function variantesAnneau(reduit: boolean): MouvementAnneau {
+  const initial = { pathLength: 0 }
+  const animate = { pathLength: 1 }
+  if (reduit) return { initial, animate, transition: { duration: DUREE_REDUITE } }
+  return { initial, animate, transition: { duration: enSecondes(DUREES.anneau), ease: 'easeInOut' } }
 }
 
 /** La courbe des confettis, celle du script de démonstration de `reference.html` (`cubic-bezier(.2,.6,.4,1)`) : ce n'est pas un jeton. */
