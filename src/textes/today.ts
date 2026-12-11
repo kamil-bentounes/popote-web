@@ -7,6 +7,9 @@ type Meal = 'lunch' | 'dinner'
 const moment = { lunch: 'ce midi', dinner: 'ce soir' } as const satisfies Record<Meal, string>
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const plurals = new Intl.PluralRules('fr')
+const number = new Intl.NumberFormat('fr-FR')
+/** « 1 part », « 1 200 parts » */
+const counted = (count: number, one: string, many: string) => `${number.format(count)} ${plurals.select(count) === 'one' ? one : many}`
 
 export const today = {
   /** § 12 : le titre de l'écran, masqué à l'œil. */
@@ -41,6 +44,50 @@ export const today = {
     /** Les carrés qui remplacent la photo : un repas noté « autre chose », un repas sans rien de prévu. */
     estimateMark: '≈',
     unknownMark: '?',
+  },
+
+  /** § 4.4 et § 4.7 : la journée. Le chiffre visible est court (« 1 240 / 2 000 ») ; le nom de la jauge le dit en mots (§ 12). */
+  journey: {
+    energy: {
+      name: 'Énergie',
+      value: (value: number, goal: number) => `${number.format(value)} / ${number.format(goal)}`,
+      label: (value: number, goal: number) => `Énergie : ${number.format(value)} sur ${number.format(goal)} kcal`,
+    },
+    protein: {
+      name: 'Protéines',
+      value: (value: number, goal: number) => `${number.format(value)} / ${number.format(goal)} g`,
+      label: (value: number, goal: number) => `Protéines : ${number.format(value)} sur ${number.format(goal)} g`,
+    },
+    noGoals: { strong: 'Tes objectifs ?', after: ' Je doserai tes parts pour toi.' } satisfies Phrase,
+    setGoals: 'Régler',
+  },
+
+  /** § 4.5 : les quatre tuiles, leur nom et leur phrase d'état ; le nom du lien les reprend tous deux, séparés pour un lecteur d'écran (§ 12). */
+  worlds: {
+    separator: ' : ',
+    week: {
+      name: 'Semaine',
+      tomorrow: 'Demain',
+      weekday: capitalized,
+      upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),
+      nothingPlanned: 'Rien de prévu',
+    },
+    fridge: {
+      name: 'Frigo',
+      portions: (portions: number) => counted(portions, 'part', 'parts'),
+      ofDish: (portions: number, dish: string) => `${counted(portions, 'part', 'parts')} de ${dish}`,
+      dishes: (portions: number, dishes: number) => `${counted(portions, 'part', 'parts')}, ${counted(dishes, 'plat', 'plats')}`,
+      toTakeOut: (stock: string, count: number) => `${stock}, ${number.format(count)} à sortir`,
+      toDiscard: (stock: string, count: number) => `${stock}, ${number.format(count)} à jeter`,
+      empty: 'Vide',
+    },
+    budget: { name: 'Budget' },
+    kitchen: {
+      name: 'Cuisiner',
+      newSession: 'Nouvelle session',
+      suggest: (weekday: string) => `On cuisine ${weekday}\u202f?`,
+      inProgress: 'Session en cours',
+    },
   },
 
   talkBar: {

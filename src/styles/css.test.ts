@@ -170,6 +170,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
   const AJOUTS = [
     // La jauge (F13) : ses rayures ne défilent que le temps du remplissage (`data-anime`, posé par `Gauge`), et le remplissage est Motion.
     '.jauge > i[data-anime] { animation: defile 1.4s linear infinite }',
+    // Le dépassement de l'objectif (« Aujourd'hui », § 4.4) : la jauge pleine se hachure de rouge, comme `.rail i.trop` du prototype.
+    '.jauge--trop > i { background-image: repeating-linear-gradient(-55deg, var(--color-erreur) 0 10px, var(--color-tomate) 10px 20px) }',
     // Le suivi (F13) : le remplissage d'une étape est un élément, et une étape faite montre une coche (jamais la couleur seule).
     '.suivi .suivi-remplit { display: block; height: 100%; background: var(--color-menthe) }',
     '.suivi .icone { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px }',

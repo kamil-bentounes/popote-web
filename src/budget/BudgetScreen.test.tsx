@@ -395,27 +395,3 @@ describe('l’écran Budget', () => {
     await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
   })
 })
-
-describe('la tuile Budget de l’accueil', () => {
-  it('mène à l’écran Budget avec sa phrase', async () => {
-    answers(budgetState())
-    const { container } = mount('/')
-    const tile = await screen.findByRole('link', { name: /^Budget : 299\s€ pour finir novembre$/ })
-    expect(tile.getAttribute('href')).toBe('/budget')
-    await verifieAxe(container)
-  })
-
-  it('une lecture qui date : « Banque pas à jour », sans montant', async () => {
-    answers(budgetState({ tile: { state: 'bank_stale' } }))
-    mount('/')
-    const tile = await screen.findByRole('link', { name: 'Budget : Banque pas à jour' })
-    expect(tile.textContent).not.toMatch(/\d/)
-  })
-
-  it('une panne du budget ne casse pas l’accueil : la tuile garde son nom', async () => {
-    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
-    mount('/')
-    expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeTruthy()
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Budget' })).toBeTruthy())
-  })
-})

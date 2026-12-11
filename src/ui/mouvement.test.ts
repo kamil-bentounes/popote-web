@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -268,5 +268,35 @@ describe('variantesConfetti', () => {
     const systeme = readFileSync(resolve(process.cwd(), '.design/systeme/reference.html'), 'utf8')
     expect(systeme).toContain("easing: 'cubic-bezier(.2,.6,.4,1)'")
     expect([...COURBE_CONFETTI]).toEqual([0.2, 0.6, 0.4, 1])
+  })
+})
+
+describe('variantesAgitation', () => {
+  // La fin du dernier mouvement, en secondes : le retard, puis chaque passage et la pause qui le suit, sauf la dernière.
+  const fin = ({ transition }: ReturnType<typeof variantesAgitation>) =>
+    transition.delay + (transition.repeat + 1) * transition.duration + transition.repeat * transition.repeatDelay
+
+  it('l’icône penche de −9° puis 7° en grossissant de 12 %, puis revient à plat', () => {
+    const { animate } = variantesAgitation(false)
+    expect(animate.rotate).toEqual([0, -9, 7, 0])
+    expect(animate.scale).toEqual([1, 1.12, 1.12, 1])
+  })
+
+  it('une fois toutes les 1,8 s (spec « Aujourd’hui », § 11), avec la durée et la courbe d’une entrée', () => {
+    const { transition } = variantesAgitation(false)
+    expect(transition.duration).toBe(DUREES.entree / 1000)
+    expect(transition.ease).toEqual(COURBES.rebond)
+    expect(transition.duration + transition.repeatDelay).toBeCloseTo(DUREES.agitation / 1000)
+  })
+
+  it('s’arrête avant 5 s : un mouvement qui démarre seul et dure plus longtemps devrait pouvoir s’arrêter (WCAG 2.2.2)', () => {
+    const agitation = variantesAgitation(false)
+    expect(agitation.transition.repeat).toBeGreaterThan(0)
+    expect(fin(agitation)).toBeLessThan(5)
+  })
+
+  it('en mouvement réduit, l’icône ne s’agite pas', () => {
+    const { animate } = variantesAgitation(true)
+    expect(animate).toEqual({ rotate: 0, scale: 1 })
   })
 })

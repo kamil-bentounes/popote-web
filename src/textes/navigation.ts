@@ -21,4 +21,8 @@ export const navigation = {
   titreARanger: 'À ranger · Popote',
   titrePoint: 'Le point · Popote',
   titreNotifications: 'Notifications · Popote',
+  titreSemaine: 'Semaine · Popote',
+  titreFrigo: 'Frigo · Popote',
+  titreCuisiner: 'Cuisiner · Popote',
+  titreObjectifs: 'Mes objectifs · Popote',
 } as const

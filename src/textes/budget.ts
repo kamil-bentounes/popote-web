@@ -126,9 +126,6 @@ export const budget = {
   },
 
   tile: {
-    name: 'Budget',
-    /** Le nom du lien : « Budget : 299 € pour finir novembre » (spec « Aujourd’hui », § 12). */
-    label: (phrase: string) => `Budget : ${phrase}`,
     notSet: 'À régler ensemble',
     paused: 'En pause',
     bankAccess: 'Banque à renouveler',
