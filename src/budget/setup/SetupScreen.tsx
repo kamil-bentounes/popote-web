@@ -10,6 +10,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { formatAmount } from '../amount'
+import { BudgetColumn } from '../BudgetColumn'
 import { StrongPhrase } from '../StrongPhrase'
 import { Charges, type Shown } from './Charges'
 import { Incomes } from './Incomes'
@@ -59,36 +60,38 @@ export function SetupScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun variant="rose" />
       <Ground className="top-57.5" />
-      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
-        <Link to="/" aria-label={budget.backToHome} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
-          <Fleche className="size-5 rotate-180" />
-        </Link>
-        <h1 className="sr-seul">{texts.heading}</h1>
-        <SetupSteps current={step} />
-      </header>
-      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
-        <Pot etat="repos" className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
+      <BudgetColumn>
+        <header className="flex items-center gap-2 px-4 pt-4">
+          <Link to="/" aria-label={budget.backToHome} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+            <Fleche className="size-5 rotate-180" />
+          </Link>
+          <h1 className="sr-seul">{texts.heading}</h1>
+          <SetupSteps current={step} />
+        </header>
+        <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
+          <Pot etat="repos" className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            {setup === undefined ? (
+              budget.loading
+            ) : (
+              <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, choice, { justArrived, themesDoneHere, celebrating })} />
+            )}
+          </Bubble>
+        </div>
+        <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
           {setup === undefined ? (
-            budget.loading
+            <div aria-hidden="true" className="squelette h-21" />
+          ) : step === 'charges' ? (
+            <Charges setup={setup} writes={writes} shown={shown} onShow={setViewing} countedAt={dataUpdatedAt} counting={isFetching} />
+          ) : celebrating ? (
+            <Validated setup={setup} onDone={() => setCelebrated(true)} />
+          ) : step === 'share' ? (
+            <Share setup={setup} writes={writes} choice={choice} focus={justValidated} onPosed={() => setPosedHere(true)} />
           ) : (
-            <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, choice, { justArrived, themesDoneHere, celebrating })} />
+            <Incomes setup={setup} writes={writes} />
           )}
-        </Bubble>
-      </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
-        {setup === undefined ? (
-          <div aria-hidden="true" className="squelette h-21" />
-        ) : step === 'charges' ? (
-          <Charges setup={setup} writes={writes} shown={shown} onShow={setViewing} countedAt={dataUpdatedAt} counting={isFetching} />
-        ) : celebrating ? (
-          <Validated setup={setup} onDone={() => setCelebrated(true)} />
-        ) : step === 'share' ? (
-          <Share setup={setup} writes={writes} choice={choice} focus={justValidated} onPosed={() => setPosedHere(true)} />
-        ) : (
-          <Incomes setup={setup} writes={writes} />
-        )}
-      </div>
+        </div>
+      </BudgetColumn>
     </Screen>
   )
 }
