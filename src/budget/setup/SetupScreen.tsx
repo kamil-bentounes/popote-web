@@ -9,11 +9,13 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
+import { formatAmount } from '../amount'
 import { StrongPhrase } from '../StrongPhrase'
-import { Charges } from './Charges'
+import { Charges, type Shown } from './Charges'
 import { Incomes } from './Incomes'
 import { saidElsewhere } from './pills'
 import { SetupSteps } from './SetupSteps'
+import { Validated } from './Summary'
 import { useDraftWrites } from './useDraftWrites'
 
 /**
@@ -25,15 +27,22 @@ export function SetupScreen() {
   const writes = useDraftWrites()
   const step = setup?.step ?? 'incomes'
   const catalog = useCatalogIfAny(step === 'charges')
-  // Un thème passé où l'on est revenu ; `null` : celui où en est le brouillon (le dernier, une fois les sept passés).
-  const [viewing, setViewing] = useState<number | null>(null)
-  const shown = setup && viewing !== null && (setup.theme === null || viewing < setup.theme) ? viewing : (setup?.theme ?? LAST_THEME)
-  // « Noté ! » salue l'arrivée aux charges, sur cet écran, juste après les revenus ; un brouillon repris aux charges ouvre son thème.
-  const [seenStep, setSeenStep] = useState(setup?.step)
+  // Un thème passé où l'on est revenu, ou, les sept passés, le récapitulatif ; `null` : la carte où en est le brouillon.
+  const [viewing, setViewing] = useState<Shown | null>(null)
+  const shown: Shown = setup && viewing !== null && (setup.theme === null || (typeof viewing === 'number' && viewing < setup.theme)) ? viewing : (setup?.theme ?? 'forgotten')
+  // Ce que l'écran a vu changer sous ses yeux : l'arrivée aux charges juste après les revenus (« Noté ! »), le dernier thème passé
+  // (« 7 thèmes passés »), le récapitulatif validé (la fête). Un brouillon repris là n'a rien vu se passer.
+  const [seen, setSeen] = useState(setup && { step: setup.step, theme: setup.theme })
   const [justArrived, setJustArrived] = useState(false)
-  if (setup !== undefined && setup.step !== seenStep) {
-    setSeenStep(setup.step)
-    setJustArrived(seenStep !== undefined && seenStep !== 'charges' && setup.step === 'charges')
+  const [themesDoneHere, setThemesDoneHere] = useState(false)
+  const [justValidated, setJustValidated] = useState(false)
+  if (setup !== undefined && (setup.step !== seen?.step || setup.theme !== seen.theme)) {
+    setSeen({ step: setup.step, theme: setup.theme })
+    if (seen !== undefined) {
+      if (setup.step !== seen.step) setJustArrived(seen.step !== 'charges' && setup.step === 'charges')
+      if (seen.step === 'charges' && seen.theme !== null && setup.step === 'charges' && setup.theme === null) setThemesDoneHere(true)
+      if (seen.step === 'charges' && setup.step === 'share') setJustValidated(true)
+    }
   }
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -49,7 +58,11 @@ export function SetupScreen() {
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat="repos" className="size-24 shrink-0" />
         <Bubble announce className="min-w-0 flex-auto text-texte">
-          {setup === undefined ? budget.loading : <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, justArrived)} />}
+          {setup === undefined ? (
+            budget.loading
+          ) : (
+            <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, { justArrived, themesDoneHere })} />
+          )}
         </Bubble>
       </div>
       <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
@@ -57,6 +70,8 @@ export function SetupScreen() {
           <div aria-hidden="true" className="squelette h-21" />
         ) : step === 'charges' ? (
           <Charges setup={setup} writes={writes} shown={shown} onShow={setViewing} countedAt={dataUpdatedAt} counting={isFetching} />
+        ) : step === 'share' ? (
+          <Validated setup={setup} celebrate={justValidated} />
         ) : (
           <Incomes setup={setup} writes={writes} />
         )}
@@ -68,17 +83,18 @@ export function SetupScreen() {
 const LAST_THEME = 7
 
 /**
- * Ce que Popote dit (§ 5.1, § 5.2) : l'étape, puis le thème montré ; un thème qui montre une charge dite ailleurs dit qu'elle l'a
- * déjà ; le dernier sans charge dite dit qu'on peut passer.
+ * Ce que Popote dit (§ 5.1, § 5.2, § 5.3) : l'étape, puis la carte montrée ; un thème qui montre une charge dite ailleurs dit qu'elle
+ * l'a déjà ; le dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par « 7 thèmes passés » quand on vient de
+ * finir les thèmes, et par ce qu'ils proposent quand on y revient.
  */
-function bubbleOf(setup: Setup, catalog: Catalog | undefined, shown: number, justArrived: boolean): Phrase {
+function bubbleOf(setup: Setup, catalog: Catalog | undefined, shown: Shown, { justArrived, themesDoneHere }: { justArrived: boolean; themesDoneHere: boolean }): Phrase {
   if (setup.step === null || setup.step === 'incomes') return texts.bubble.incomes
+  if (setup.step === 'share') return texts.bubble.validated(formatAmount(setup.totals.shared.amount_cents))
   if (setup.step !== 'charges') return texts.bubble.noted
+  if (shown === 'forgotten') return themesDoneHere ? texts.bubble.themesDone : texts.bubble.forgotten
+  if (shown === 'summary') return setup.charges.some((charge) => charge.scope === 'shared') ? texts.bubble.summary : texts.bubble.noSharedCharge
   const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
-  if (shown === setup.theme || (setup.theme === null && shown === LAST_THEME)) {
-    if (setup.theme === null) return texts.bubble.themesDone
-    if (justArrived && setup.theme === 1 && !said(1)) return texts.bubble.noted
-  }
+  if (justArrived && shown === setup.theme && setup.theme === 1 && !said(1)) return texts.bubble.noted
   const theme = catalog?.themes.find((other) => other.number === shown)
   const opening = texts.bubble.themes[shown as keyof typeof texts.bubble.themes]
   const already = theme ? [...new Set(saidElsewhere(theme, setup.charges).map((charge) => alreadySaid(charge, shown)))] : []

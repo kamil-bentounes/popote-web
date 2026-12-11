@@ -26,7 +26,8 @@ export function ThemeRail({
   themes: readonly CatalogTheme[]
   /** Le thème où en est le brouillon ; `null` : les sept sont passés. */
   current: number | null
-  shown: number
+  /** Le thème montré ; `null` : aucun (les oublis, le récapitulatif). */
+  shown: number | null
   onShow: (theme: number) => void
 }) {
   return (
