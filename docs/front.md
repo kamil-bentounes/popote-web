@@ -15,6 +15,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
+| `sw/` | le service worker (`sw.ts`, workbox ; `vite-plugin-pwa` n'y injecte que la liste du précache), compilé à part (`tsconfig.sw.json`, types `WebWorker`) ; gardé en CI par `scripts/verifie-pwa.mjs`, qui l'exécute |
 | `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
 | `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) |
 | `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
