@@ -16,6 +16,7 @@ import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
+import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
 import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
 import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte.budget.operations'
@@ -55,6 +56,11 @@ const EntrerIndexRoute = EntrerIndexRouteImport.update({
   path: '/',
   getParentRoute: () => EntrerRoute,
 } as any)
+const EntrerCleRoute = EntrerCleRouteImport.update({
+  id: '/cle',
+  path: '/cle',
+  getParentRoute: () => EntrerRoute,
+} as any)
 const EntrerCodeRoute = EntrerCodeRouteImport.update({
   id: '/code',
   path: '/code',
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/entrer': typeof EntrerRouteWithChildren
   '/accueil': typeof ConnecteAccueilRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/accueil': typeof ConnecteAccueilRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/entrer': typeof EntrerRouteWithChildren
   '/_connecte/accueil': typeof ConnecteAccueilRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
+  '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/_connecte/budget/operations': typeof ConnecteBudgetOperationsRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
     | '/entrer'
     | '/accueil'
     | '/sans-foyer'
+    | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
     | '/budget/operations'
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/accueil'
     | '/sans-foyer'
+    | '/entrer/cle'
     | '/entrer/code'
     | '/entrer'
     | '/budget/operations'
@@ -146,6 +157,7 @@ export interface FileRouteTypes {
     | '/entrer'
     | '/_connecte/accueil'
     | '/_connecte/sans-foyer'
+    | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
     | '/_connecte/budget/operations'
@@ -211,6 +223,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerIndexRouteImport
       parentRoute: typeof EntrerRoute
     }
+    '/entrer/cle': {
+      id: '/entrer/cle'
+      path: '/cle'
+      fullPath: '/entrer/cle'
+      preLoaderRoute: typeof EntrerCleRouteImport
+      parentRoute: typeof EntrerRoute
+    }
     '/entrer/code': {
       id: '/entrer/code'
       path: '/code'
@@ -263,11 +282,13 @@ const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(
 )
 
 interface EntrerRouteChildren {
+  EntrerCleRoute: typeof EntrerCleRoute
   EntrerCodeRoute: typeof EntrerCodeRoute
   EntrerIndexRoute: typeof EntrerIndexRoute
 }
 
 const EntrerRouteChildren: EntrerRouteChildren = {
+  EntrerCleRoute: EntrerCleRoute,
   EntrerCodeRoute: EntrerCodeRoute,
   EntrerIndexRoute: EntrerIndexRoute,
 }

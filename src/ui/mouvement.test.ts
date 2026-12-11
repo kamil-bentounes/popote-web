@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -164,6 +164,19 @@ describe('variantesRemplissage', () => {
 
   it('en mouvement réduit : l’étape est pleine en 1 ms', () => {
     expect(variantesRemplissage(true).transition.duration).toBe(0.001)
+  })
+})
+
+describe('variantesAnneau', () => {
+  it('l’anneau se ferme, de rien au cercle entier, en 1,1 s (spec « Entrer », § 10)', () => {
+    const { initial, animate, transition } = variantesAnneau(false)
+    expect(initial).toEqual({ pathLength: 0 })
+    expect(animate).toEqual({ pathLength: 1 })
+    expect(transition).toEqual({ duration: 1.1, ease: 'easeInOut' })
+  })
+
+  it('en mouvement réduit : fermé en 1 ms', () => {
+    expect(variantesAnneau(true)).toEqual({ initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { duration: 0.001 } })
   })
 })
 
