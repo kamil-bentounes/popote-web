@@ -18,6 +18,7 @@ import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-f
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
+import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,6 +64,12 @@ const EntrerCodeRoute = EntrerCodeRouteImport.update({
   path: '/code',
   getParentRoute: () => EntrerRoute,
 } as any)
+const ConnecteReglagesNotificationsRoute =
+  ConnecteReglagesNotificationsRouteImport.update({
+    id: '/reglages/notifications',
+    path: '/reglages/notifications',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -82,6 +90,7 @@ export interface FileRoutesByTo {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
+  '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -94,6 +103,7 @@ export interface FileRoutesById {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -106,6 +116,7 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/reglages/notifications'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer'
+    | '/reglages/notifications'
   id:
     | '__root__'
     | '/'
@@ -126,6 +138,7 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/_connecte/reglages/notifications'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -200,17 +213,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerCodeRouteImport
       parentRoute: typeof EntrerRoute
     }
+    '/_connecte/reglages/notifications': {
+      id: '/_connecte/reglages/notifications'
+      path: '/reglages/notifications'
+      fullPath: '/reglages/notifications'
+      preLoaderRoute: typeof ConnecteReglagesNotificationsRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
+  ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
+  ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
 }
 
 const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(

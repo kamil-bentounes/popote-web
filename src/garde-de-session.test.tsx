@@ -127,6 +127,19 @@ describe('la garde de session', () => {
     await waitFor(() => expect(document.title).toBe('Accueil · Popote'))
   })
 
+  it('avec une session, montre l’écran des notifications sous son titre, une fois les lectures de son chargeur faites', async () => {
+    const API = 'http://localhost:3000/api/v1'
+    serveur.use(
+      http.get(URL_MOI, avecSession),
+      http.get(`${API}/push-config`, () => HttpResponse.json({ enabled: true, public_key: 'BA1H' })),
+      http.get(`${API}/me/push-subscriptions`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/me/push-settings`, () => HttpResponse.json({ items: [] })),
+    )
+    monte('/reglages/notifications')
+    expect(await screen.findByRole('heading', { name: 'Notifications', level: 1 })).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Notifications · Popote'))
+  })
+
   it('avec une session, réenregistre l’abonnement push de l’appareil quand les notifications sont accordées', async () => {
     const posted: unknown[] = []
     serveur.use(
