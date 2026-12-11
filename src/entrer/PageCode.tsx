@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
 import { moiOptions } from '../api/ressources/moi'
@@ -17,9 +17,13 @@ import { Enter } from '../ui/Enter'
 import { Fleche } from '../ui/icones'
 import { LinkButton } from '../ui/LinkButton'
 import { DUREES } from '../ui/mouvement'
+import { BulleDeLEmpreinte } from './BulleDeLEmpreinte'
 import { DecorEntree } from './DecorEntree'
 import { oublieLaDemande, retiensLaDemande, type DemandeDeCode } from './demande-de-code'
+import { empreinteProposee, type CapaciteDeCle } from './empreinte'
 import { Enveloppe } from './Enveloppe'
+import { origineDesConfettis } from './origine-des-confettis'
+import { useEntreeParEmpreinte, type EntreeParEmpreinte } from './useEntreeParEmpreinte'
 
 /** Le temps de laisser sauter les six cases (160 ms chacune, 50 ms d'écart : spec § 10) avant de quitter l'écran. */
 const SAUT_DES_CASES_MS = DUREES.decalageEntree * 6 + 160 + 100
@@ -27,22 +31,22 @@ const SAUT_DES_CASES_MS = DUREES.decalageEntree * 6 + 160 + 100
 /** « 14:59 » : les minutes et les secondes qu'il reste. */
 const decompte = (secondes: number) => `${String(Math.floor(secondes / 60)).padStart(2, '0')}:${String(secondes % 60).padStart(2, '0')}`
 
-/** Le jet part du milieu du décor : toute la largeur sur un téléphone, la moitié gauche sur un PC (900 px et plus). */
-const origineDesConfettis = () => ({ x: window.matchMedia('(min-width: 900px)').matches ? window.innerWidth / 4 : window.innerWidth / 2, y: 160 })
-
 interface Props {
   demande: DemandeDeCode
   /** Où aller après la connexion (déjà passé par `cheminSur`) ; sinon l'accueil. */
   retour?: string
+  /** Ce que le navigateur sait faire d'une clé d'accès (`capaciteDuNavigateur`). */
+  capacite: CapaciteDeCle
 }
 
 /**
  * Le code (spec « Entrer », § 4.2). Un seul champ réel porte la saisie (`CodeCells`) ; à six chiffres l'envoi part seul. Trois issues : juste
- * (les cases sautent, puis l'écran suivant), refusé (`401` : un seul état pour faux, expiré ou épuisé, jamais un compteur d'essais) et la
- * pause (`429`), dont le temps vient de l'API. Les adresses et le code ne quittent jamais la mémoire de la page.
+ * (les cases sautent, puis la proposition d'empreinte, qui se saute elle-même au besoin), refusé (`401` : un seul état pour faux, expiré ou
+ * épuisé, jamais un compteur d'essais) et la pause (`429`), dont le temps vient de l'API ; l'empreinte proposée y reste une porte. Les adresses
+ * et le code ne quittent jamais la mémoire de la page.
  */
-export function PageCode({ demande: demandeInitiale, retour }: Props) {
-  const routeur = useRouter()
+export function PageCode({ demande: demandeInitiale, retour, capacite }: Props) {
+  const naviguer = useNavigate()
   const cache = useQueryClient()
   const ouverture = useOuvertureParCode()
   const renvoi = useDemandeDeCode()
@@ -57,6 +61,8 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
   const [nouveau, setNouveau] = useState(false)
   // Combien de codes ont été demandés : le renvoi repart de zéro à chaque nouveau (sa pause, `resend_after_s`, est celle de la dernière demande).
   const [demandes, setDemandes] = useState(0)
+  const proposee = empreinteProposee(capacite)
+  const empreinte = useEntreeParEmpreinte({ retour, remplissage: false })
 
   const refuse = etat === 'faux'
   const joie = etat === 'juste'
@@ -97,8 +103,8 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
 
   /**
    * La session est ouverte : le cache est vidé (rien de ce que la personne d'avant avait lu ne reste pour celle qui entre, constat de F21),
-   * la demande oubliée, les cases sautent, puis l'écran suivant. La redirection ne dépend pas de l'écran : « Retour » appuyé pendant l'envoi
-   * ne laisse pas une personne connectée à la porte.
+   * la demande oubliée, les cases sautent, puis la proposition d'empreinte. La redirection ne dépend pas de l'écran : « Retour » appuyé
+   * pendant l'envoi ne laisse pas une personne connectée à la porte.
    */
   function reussit() {
     if (fini.current) return
@@ -106,7 +112,7 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
     cache.clear()
     oublieLaDemande()
     setEtat('juste')
-    setTimeout(() => void routeur.history.replace(retour ?? '/accueil'), SAUT_DES_CASES_MS)
+    setTimeout(() => void naviguer({ to: '/entrer/cle', search: { retour }, replace: true }), SAUT_DES_CASES_MS)
   }
 
   async function ouvre(code: string) {
@@ -148,7 +154,8 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
   return (
     <DecorEntree
       soleil="rose"
-      petit
+      disposition="code"
+      bulle={proposee ? <BulleDeLEmpreinte refusee={empreinte.refusee} /> : undefined}
       marmite={joie ? 'joie' : refuse ? 'inquiet' : pause ? 'sommeil' : 'repos'}
       retour={
         <Link to="/entrer" search={{ retour }} aria-label={textes.codeRetour} onClick={oublieLaDemande} className="lien absolute top-4 left-4 z-10 grid size-12 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
@@ -185,13 +192,13 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
             onComplete={(code) => void ouvre(code)}
           />
         </Enter>
-        {autre && (
+        {(autre ?? empreinte.erreur) && (
           <p role="alert" className="text-center text-erreur">
-            {autre}
+            {autre ?? empreinte.erreur}
           </p>
         )}
         {pause ? (
-          <Pause key={pause.depuis} erreur={pause.erreur} surFin={() => setPause(undefined)} />
+          <Pause key={pause.depuis} erreur={pause.erreur} surFin={() => setPause(undefined)} empreinte={proposee ? empreinte : undefined} />
         ) : (
           <Renvoi key={demandes} demande={demande} jaune={refuse} occupe={renvoi.isPending || joie} renvoie={() => void demandeUnNouveauCode()} />
         )}
@@ -200,15 +207,23 @@ export function PageCode({ demande: demandeInitiale, retour }: Props) {
   )
 }
 
-/** Le gîte du décompte de la pause : la pastille « Nouveau code possible dans MM:SS », qui rend la main à zéro. */
-function Pause({ erreur, surFin }: { erreur: TropDeDemandes; surFin: () => void }) {
+/**
+ * Le gîte du décompte de la pause : la pastille « Nouveau code possible dans MM:SS », qui rend la main à zéro. L'empreinte proposée y garde
+ * son bouton : la pause ne bloque que les codes.
+ */
+function Pause({ erreur, surFin, empreinte }: { erreur: TropDeDemandes; surFin: () => void; empreinte?: EntreeParEmpreinte }) {
   const restant = useCompteARebours(erreur.retryApresS, erreur)
   useEffect(() => {
     if (restant === 0) surFin()
   }, [restant, surFin])
   return (
-    <Enter rang={4} className="flex justify-center">
+    <Enter rang={4} className="flex flex-col items-center gap-3">
       <Badge tone="lilas">{textes.nouveauCodePossible(decompte(restant))}</Badge>
+      {empreinte && (
+        <Button busy={empreinte.occupe} onClick={empreinte.entre} className="w-full">
+          {textes.entrerAvecEmpreinte}
+        </Button>
+      )}
     </Enter>
   )
 }

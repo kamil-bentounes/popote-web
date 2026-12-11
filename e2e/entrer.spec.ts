@@ -7,6 +7,8 @@ const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
 const DEMANDE = { code_request_id: '8f0f3a52-5b0e-4a63-9a5c-0d4b9f0f6c11', expires_in_s: 600, resend_after_s: 60, message: 'x' }
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+// Chromium sait demander une clé : la porte prépare le remplissage du champ dès qu'elle s'ouvre. Un défi pour un autre site, que le navigateur refuse sans bruit.
+const DEFI = { options: { challenge: 'AQID', rpId: 'popote.invalid', userVerification: 'required', allowCredentials: [] } }
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici, comme une API éveillée. Le premier code est refusé, le second
@@ -20,6 +22,7 @@ async function simuleLApi(context: BrowserContext) {
     const chemin = new URL(requete.url()).pathname
     if (requete.method() === 'POST') envoyes.push({ chemin, corps: requete.postDataJSON() })
     if (chemin === '/api/v1/login-codes') return route.fulfill({ status: 202, json: DEMANDE })
+    if (chemin === '/api/v1/passkey-challenges') return route.fulfill({ json: DEFI })
     if (chemin === '/api/v1/sessions') {
       essais += 1
       return essais === 1
@@ -101,6 +104,11 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
 
   await code.pressSequentially('482913')
   await expect(page.getByText('C’est le bon !')).toBeVisible()
+  // Un navigateur qui sait créer une clé la propose après le code (`/entrer/cle`) : la personne passe.
+  if (await page.evaluate(() => typeof PublicKeyCredential === 'function')) {
+    await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2Faccueil$/)
+    await page.getByRole('button', { name: 'Plus tard' }).click()
+  }
   await expect(page).toHaveURL(/\/accueil$/)
   await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Budget : À régler ensemble' })).toBeVisible()
@@ -110,8 +118,10 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   expect(refus, 'le refus est journalisé par le navigateur').toBeGreaterThanOrEqual(0)
   problemes.splice(refus, 1)
 
-  expect(envoyes.map((envoi) => envoi.chemin)).toEqual(['/api/v1/login-codes', '/api/v1/sessions', '/api/v1/sessions'])
-  expect(envoyes[2]!.corps).toEqual({ method: 'email_code', email: 'sam@exemple.fr', code_request_id: DEMANDE.code_request_id, code: '482913' })
+  // Le défi du remplissage part dès l'ouverture de la porte, au rythme du navigateur : il est compté à part.
+  const parCode = envoyes.filter((envoi) => envoi.chemin !== '/api/v1/passkey-challenges')
+  expect(parCode.map((envoi) => envoi.chemin)).toEqual(['/api/v1/login-codes', '/api/v1/sessions', '/api/v1/sessions'])
+  expect(parCode[2]!.corps).toEqual({ method: 'email_code', email: 'sam@exemple.fr', code_request_id: DEMANDE.code_request_id, code: '482913' })
 })
 
 test('toute zone touchable de la porte et du code fait 44 px au moins', async ({ page }) => {
