@@ -1,0 +1,104 @@
+import type { BudgetState } from '../api/ressources/budget'
+import { budget as texts, type Phrase } from '../textes/budget'
+import { formatAmount } from './amount'
+import { formatFirstDay, formatMonth, formatMonths } from './calendar'
+
+// L'API choisit la situation de la bulle et l'état de la tuile (B1) ; ici, on ne fait que les écrire. Aucun tri, aucun calcul.
+
+export const nameOf = (person: { first_name: string | null } | null | undefined): string => person?.first_name ?? texts.partnerWithoutName
+
+/** « 299 € » ou, pour un manque, « 42 € » : le signe est dit par la phrase (« Il manque »), pas par un « - ». */
+const unsigned = (cents: number) => formatAmount(Math.abs(cents))
+
+export function bubblePhrase(state: BudgetState, myName: string | null): Phrase | null {
+  const bubble = state.bubble
+  if (bubble === null) return null
+  const partner = nameOf(state.partner)
+  const amount = bubble.amount === null ? '' : formatAmount(bubble.amount.amount_cents)
+  switch (bubble.situation) {
+    case 'paused':
+      return texts.bubble.paused
+    case 'bank_access_expiring':
+      return texts.bubble.bankAccessExpiring(bubble.days ?? 0)
+    case 'bank_access_stopped':
+      return texts.bubble.bankAccessStopped
+    case 'share_to_confirm': {
+      const share = state.my_share?.amount
+      return texts.bubble.shareToConfirm(partner, share ? formatAmount(share.amount_cents) : null)
+    }
+    case 'plan_change_to_answer':
+      return proposalPhrase(state)
+    case 'month_review':
+      return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
+    case 'transfer_due':
+      if (bubble.other_already_paid) return texts.bubble.transferOtherPaid(myName, amount)
+      if (bubble.since === 'prepared' && !bubble.late) return texts.bubble.transferPrepared(formatMonth(bubble.month ?? state.month), amount)
+      return texts.bubble.transferNewMonth(amount)
+    case 'transfer_announced':
+      return texts.bubble.transferAnnounced
+    case 'transfer_received_other_pending':
+      return texts.bubble.transferReceivedOtherPending(amount, partner)
+    case 'to_sort':
+      return texts.bubble.toSort(bubble.count ?? 0)
+    case 'bank_unreachable':
+      return texts.bubble.bankUnreachable
+    case 'all_sorted':
+      return allSortedPhrase(state)
+  }
+}
+
+function proposalPhrase(state: BudgetState): Phrase {
+  const proposal = state.pending_for_me.proposal
+  const author = nameOf(proposal?.author ?? state.partner)
+  const leftover = state.leftover
+  if (proposal?.kind === 'leftover' && leftover.choice !== null && leftover.amount !== null && leftover.months.length > 0) {
+    // Ma part d'abord : « Toi 21 €, Sam 39 € ».
+    const shares = [...leftover.shares].sort((a, b) => Number(b.person.is_me) - Number(a.person.is_me))
+    const written = shares.map((share) => `${share.person.is_me ? texts.you : nameOf(share.person)} ${formatAmount(share.amount.amount_cents)}`)
+    return texts.bubble.leftoverProposal(
+      author,
+      leftover.choice,
+      formatAmount(leftover.amount.amount_cents),
+      formatMonths(leftover.months),
+      written.length === 0 ? null : written.join(', '),
+    )
+  }
+  return texts.bubble.planChange(author)
+}
+
+function allSortedPhrase(state: BudgetState): Phrase {
+  const block = state.to_finish
+  const month = formatMonth(state.month)
+  if (block?.mode !== 'finish' || block.amount === null) return texts.bubble.allSorted
+  if (block.state === 'negative') return texts.bubble.allSortedShortfall(unsigned(block.amount.amount_cents), month)
+  return texts.bubble.allSortedRemaining(formatAmount(block.amount.amount_cents), month)
+}
+
+export function tilePhrase(tile: BudgetState['tile']): string {
+  switch (tile.state) {
+    case 'not_set':
+      return texts.tile.notSet
+    case 'paused':
+      return texts.tile.paused
+    case 'bank_access':
+      return texts.tile.bankAccess
+    case 'share_to_confirm':
+      return tile.reason === 'share' ? texts.tile.shareToConfirm : texts.tile.changeToSee
+    case 'monthly_review':
+      return texts.tile.monthlyReview(formatMonth(tile.month))
+    case 'transfer_due':
+      return texts.tile.transferDue(formatAmount(tile.amount_cents))
+    case 'to_sort':
+      return texts.tile.toSort(tile.count)
+    case 'bank_stale':
+      return texts.tile.bankStale
+    case 'not_started':
+      return tile.starts_on === null ? texts.tile.notStartedSoon : texts.tile.notStarted(formatFirstDay(tile.starts_on))
+    case 'remaining': {
+      const month = formatMonth(tile.month)
+      if (tile.remaining_cents === null) return texts.tile.monthUnderway(month)
+      if (tile.remaining_cents < 0) return texts.tile.shortfall(unsigned(tile.remaining_cents), month)
+      return texts.tile.remaining(formatAmount(tile.remaining_cents), month)
+    }
+  }
+}

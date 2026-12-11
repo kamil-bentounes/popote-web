@@ -17,6 +17,8 @@ import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
+import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
+import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,6 +59,16 @@ const EntrerCodeRoute = EntrerCodeRouteImport.update({
   path: '/code',
   getParentRoute: () => EntrerRoute,
 } as any)
+const ConnecteBudgetIndexRoute = ConnecteBudgetIndexRouteImport.update({
+  id: '/budget/',
+  path: '/budget/',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
+  id: '/budget/poser',
+  path: '/budget/poser',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -66,6 +78,8 @@ export interface FileRoutesByFullPath {
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -74,6 +88,8 @@ export interface FileRoutesByTo {
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
+  '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -85,6 +101,8 @@ export interface FileRoutesById {
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -96,8 +114,18 @@ export interface FileRouteTypes {
     | '/sans-foyer'
     | '/entrer/code'
     | '/entrer/'
+    | '/budget/poser'
+    | '/budget/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$' | '/accueil' | '/sans-foyer' | '/entrer/code' | '/entrer'
+  to:
+    | '/'
+    | '/$'
+    | '/accueil'
+    | '/sans-foyer'
+    | '/entrer/code'
+    | '/entrer'
+    | '/budget/poser'
+    | '/budget'
   id:
     | '__root__'
     | '/'
@@ -108,6 +136,8 @@ export interface FileRouteTypes {
     | '/_connecte/sans-foyer'
     | '/entrer/code'
     | '/entrer/'
+    | '/_connecte/budget/poser'
+    | '/_connecte/budget/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -175,17 +205,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerCodeRouteImport
       parentRoute: typeof EntrerRoute
     }
+    '/_connecte/budget/': {
+      id: '/_connecte/budget/'
+      path: '/budget'
+      fullPath: '/budget/'
+      preLoaderRoute: typeof ConnecteBudgetIndexRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/budget/poser': {
+      id: '/_connecte/budget/poser'
+      path: '/budget/poser'
+      fullPath: '/budget/poser'
+      preLoaderRoute: typeof ConnecteBudgetPoserRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
+  ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
+  ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
+  ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
+  ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
 }
 
 const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(
