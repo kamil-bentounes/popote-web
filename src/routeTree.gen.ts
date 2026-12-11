@@ -13,7 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as ConnecteRouteImport } from './routes/_connecte'
 import { Route as EntrerRouteImport } from './routes/entrer'
+import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
+import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -22,6 +24,7 @@ import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budg
 import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte.budget.operations'
 import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budget.point'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
+import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
 
@@ -44,9 +47,19 @@ const EntrerRoute = EntrerRouteImport.update({
   path: '/entrer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InvitationRoute = InvitationRouteImport.update({
+  id: '/invitation',
+  path: '/invitation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConnecteAccueilRoute = ConnecteAccueilRouteImport.update({
   id: '/accueil',
   path: '/accueil',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteBienvenueRoute = ConnecteBienvenueRouteImport.update({
+  id: '/bienvenue',
+  path: '/bienvenue',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -90,6 +103,12 @@ const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
   path: '/budget/poser',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesNotificationsRoute =
+  ConnecteReglagesNotificationsRouteImport.update({
+    id: '/reglages/notifications',
+    path: '/reglages/notifications',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
   id: '/budget/banque/retour',
   path: '/budget/banque/retour',
@@ -106,7 +125,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/entrer': typeof EntrerRouteWithChildren
+  '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
+  '/bienvenue': typeof ConnecteBienvenueRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -114,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -121,7 +143,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
+  '/bienvenue': typeof ConnecteBienvenueRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -129,6 +153,7 @@ export interface FileRoutesByTo {
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
@@ -139,7 +164,9 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/_connecte': typeof ConnecteRouteWithChildren
   '/entrer': typeof EntrerRouteWithChildren
+  '/invitation': typeof InvitationRoute
   '/_connecte/accueil': typeof ConnecteAccueilRoute
+  '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -147,6 +174,7 @@ export interface FileRoutesById {
   '/_connecte/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/_connecte/budget/point': typeof ConnecteBudgetPointRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -157,7 +185,9 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/entrer'
+    | '/invitation'
     | '/accueil'
+    | '/bienvenue'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -165,6 +195,7 @@ export interface FileRouteTypes {
     | '/budget/operations'
     | '/budget/point'
     | '/budget/poser'
+    | '/reglages/notifications'
     | '/budget/banque/retour'
     | '/budget/'
     | '/budget/banque/'
@@ -172,7 +203,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/$'
+    | '/invitation'
     | '/accueil'
+    | '/bienvenue'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -180,6 +213,7 @@ export interface FileRouteTypes {
     | '/budget/operations'
     | '/budget/point'
     | '/budget/poser'
+    | '/reglages/notifications'
     | '/budget/banque/retour'
     | '/budget'
     | '/budget/banque'
@@ -189,7 +223,9 @@ export interface FileRouteTypes {
     | '/$'
     | '/_connecte'
     | '/entrer'
+    | '/invitation'
     | '/_connecte/accueil'
+    | '/_connecte/bienvenue'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -197,6 +233,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/operations'
     | '/_connecte/budget/point'
     | '/_connecte/budget/poser'
+    | '/_connecte/reglages/notifications'
     | '/budget/banque/retour'
     | '/_connecte/budget/'
     | '/_connecte/budget/banque/'
@@ -207,6 +244,7 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   ConnecteRoute: typeof ConnecteRouteWithChildren
   EntrerRoute: typeof EntrerRouteWithChildren
+  InvitationRoute: typeof InvitationRoute
   BudgetBanqueRetourRoute: typeof BudgetBanqueRetourRoute
 }
 
@@ -240,11 +278,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/invitation': {
+      id: '/invitation'
+      path: '/invitation'
+      fullPath: '/invitation'
+      preLoaderRoute: typeof InvitationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_connecte/accueil': {
       id: '/_connecte/accueil'
       path: '/accueil'
       fullPath: '/accueil'
       preLoaderRoute: typeof ConnecteAccueilRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/bienvenue': {
+      id: '/_connecte/bienvenue'
+      path: '/bienvenue'
+      fullPath: '/bienvenue'
+      preLoaderRoute: typeof ConnecteBienvenueRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/sans-foyer': {
@@ -303,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetPoserRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/notifications': {
+      id: '/_connecte/reglages/notifications'
+      path: '/reglages/notifications'
+      fullPath: '/reglages/notifications'
+      preLoaderRoute: typeof ConnecteReglagesNotificationsRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/budget/banque/retour': {
       id: '/budget/banque/retour'
       path: '/budget/banque/retour'
@@ -322,20 +381,24 @@ declare module '@tanstack/react-router' {
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
+  ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
+  ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteBudgetBanqueIndexRoute: typeof ConnecteBudgetBanqueIndexRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
+  ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
+  ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteBudgetBanqueIndexRoute: ConnecteBudgetBanqueIndexRoute,
 }
@@ -364,6 +427,7 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   ConnecteRoute: ConnecteRouteWithChildren,
   EntrerRoute: EntrerRouteWithChildren,
+  InvitationRoute: InvitationRoute,
   BudgetBanqueRetourRoute: BudgetBanqueRetourRoute,
 }
 export const routeTree = rootRouteImport

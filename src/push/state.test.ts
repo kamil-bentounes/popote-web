@@ -32,6 +32,7 @@ describe('notificationState', () => {
     ['refusé ailleurs', { permission: 'denied' as const }, 'denied'],
     ['accordé, abonné ici et connu du serveur', {}, 'active-here'],
     ['iPhone installé, abonné et connu', { platform: IPHONE_HOME }, 'active-here'],
+    ['accordé, désactivé ici : ni le navigateur ni le serveur n’ont d’abonnement', { browserSubscription: null, serverSubscriptions: [{ current: false }] }, 'ask'],
     ['accordé sans abonnement du navigateur', { browserSubscription: null }, 'repair'],
     ['accordé, mais le serveur ne connaît pas cet appareil', { serverSubscriptions: [{ current: false }] }, 'repair'],
     ['accordé, aucun abonnement côté serveur', { serverSubscriptions: [] }, 'repair'],
