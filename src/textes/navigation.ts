@@ -15,4 +15,5 @@ export const navigation = {
   titreCle: 'Ton empreinte · Popote',
   titreRejoindre: 'Rejoindre · Popote',
   titreBienvenue: 'Bienvenue · Popote',
+  titreCompte: 'Mon compte · Popote',
 } as const
