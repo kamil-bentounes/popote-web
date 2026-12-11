@@ -19,3 +19,12 @@ export const formatAmount = (cents: number): string => write(cents, 'currency')
 
 /** « 262 », « 262,40 » : le dépensé d'un poste, que suit « / 500 € ». */
 export const formatNumber = (cents: number): string => write(cents, 'decimal')
+
+/**
+ * « −63,40 € », « +691,00 € » : une opération de la banque, toujours avec ses centimes (spec du monde Budget, § 8). L'API rend le
+ * montant positif et le sens à part : le signe est écrit, jamais calculé.
+ */
+export function formatSignedAmount(cents: number, direction: 'debit' | 'credit'): string {
+  if (!Number.isSafeInteger(cents)) throw new RangeError(`Montant en centimes invalide : ${cents}`)
+  return `${direction === 'debit' ? '\u2212' : '+'}${FORMATS.currency.withCents.format(cents / 100)}`
+}

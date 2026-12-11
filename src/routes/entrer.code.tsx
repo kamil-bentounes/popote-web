@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { demandeDeCode } from '../entrer/demande-de-code'
 import { PageCode } from '../entrer/PageCode'
-import { entrer } from '../textes/entrer'
+import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/entrer/code')({
   // Sans demande en mémoire (la page a été rechargée, ou ouverte telle quelle) il n'y a pas de code à saisir : retour à la porte.
@@ -10,7 +10,7 @@ export const Route = createFileRoute('/entrer/code')({
     if (demandeDeCode() === undefined) throw redirect({ to: '/entrer', search: { retour: search.retour }, replace: true })
   },
   component: PageDuCode,
-  head: () => ({ meta: [{ title: entrer.titreCode }] }),
+  head: () => ({ meta: [{ title: navigation.titreCode }] }),
   errorComponent: ErreurRoute,
 })
 
