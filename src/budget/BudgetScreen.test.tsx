@@ -45,9 +45,9 @@ function mount(address = '/budget') {
 const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 const section = (name: string | RegExp) => screen.getByRole('region', { name })
 const topBlock = () => screen.getByText(/Pour finir|Il manque|Sur le compte joint|Pour tout|Le budget commence/, { selector: 'h2, h2 *' }).closest('section') as HTMLElement
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui porte `.bulle`.
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
 const bubbleRegion = () => {
-  const region = screen.queryAllByRole('status').find((candidate) => candidate.classList.contains('bulle'))
+  const region = screen.queryAllByRole('status').find((candidate) => candidate.closest('.bulle') !== null)
   if (region === undefined) throw new Error('la bulle n’est pas encore là')
   return region
 }
