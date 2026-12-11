@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Platform } from './platform'
+import { OTHER_KEY, SERVER_KEY } from '../test/push'
 import { notificationState, type StateInputs } from './state'
 
-// La clé publique d'exemple de la RFC 8292 (§ 3.2, paramètre `k`)
-const SERVER_KEY = 'BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SDYic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs'
 const keyBytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer
-const OTHER_KEY = SERVER_KEY.replace(/^BA1H/, 'BB1H')
 
 const ANDROID: Platform = { ios: false, installed: false, supported: true }
 const IPHONE_TAB: Platform = { ios: true, installed: false, supported: false }
