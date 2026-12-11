@@ -330,6 +330,39 @@ describe('l’écran Budget', () => {
   })
 })
 
+describe('l’accès à la banque dans la bulle', () => {
+  const expiring = (bank: Partial<BudgetState['bank']> = {}) => {
+    const base = budgetState()
+    return budgetState({ bubble: bubble({ situation: 'bank_access_expiring', days: 5 }), bank: { ...base.bank, state: 'expiring', access_days_left: 5, ...bank } })
+  }
+
+  it('qui s’arrête bientôt : celui qui l’a donné le renouvelle', async () => {
+    const { container } = await shows(expiring())
+    expect(bubbleText()).toBe('Mon accès à ta banque s’arrête dans 5 jours.')
+    expect(within(bubbleRegion().closest('.bulle') as HTMLElement).getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+    await verifieAxe(container)
+  })
+
+  it('arrêté : celui qui l’a donné le renouvelle aussi', async () => {
+    const base = budgetState()
+    await shows(budgetState({ bubble: bubble({ situation: 'bank_access_stopped' }), bank: { ...base.bank, state: 'stopped', access_days_left: 0 } }))
+    expect(bubbleText()).toBe('Mon accès à ta banque s’est arrêté.')
+    expect(screen.getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+  })
+
+  it('l’autre membre ne le renouvelle pas : il le reprend, quand l’API le permet', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: true }))
+    expect(screen.getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+  })
+
+  it('sans le droit de le reprendre, aucun bouton', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: false }))
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Reprendre' })).toBeNull()
+  })
+})
+
 describe('la tuile Budget de l’accueil', () => {
   it('mène à l’écran Budget avec sa phrase', async () => {
     answers(budgetState())

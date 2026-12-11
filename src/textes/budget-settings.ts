@@ -1,6 +1,6 @@
 // Les phrases des réglages du budget (spec du monde Budget, § 12 et § 12.1), au mot près. Les montants et les mois arrivent déjà
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
-import type { Phrase } from './budget'
+import { budget, type Phrase } from './budget'
 
 export const budgetSettings = {
   pageTitle: 'Réglages du budget · Popote',
@@ -21,8 +21,8 @@ export const budgetSettings = {
     none: 'Le compte joint n’est pas branché.',
     failed: 'Je n’arrive pas à relire la banque.',
     connect: 'Brancher le compte joint',
-    renew: 'Renouveler',
-    takeOver: 'Reprendre',
+    renew: budget.renew,
+    takeOver: budget.takeOver,
     disconnect: 'Débrancher',
     confirm: {
       strong: 'Débrancher ta banque ?',

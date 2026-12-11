@@ -100,6 +100,7 @@ export const budgetBank = {
     connected: { strong: 'C’est branché !', after: ' Je range ce soir, et tu valides.' } satisfies Phrase,
     // Hors spec : la ligne sous la bulle quand l'écran ne connaît pas le nombre d'opérations lues.
     connectedLine: 'Ton compte joint est branché.',
+    renewed: (until: string): Phrase => ({ strong: 'C’est reparti !', after: ` Jusqu’au ${until}.` }),
     seeBudget: 'Voir mon budget',
   },
 
