@@ -15,4 +15,7 @@ export const navigation = {
   titreCle: 'Ton empreinte · Popote',
   titreRejoindre: 'Rejoindre · Popote',
   titreBienvenue: 'Bienvenue · Popote',
+  titreBudget: 'Budget · Popote',
+  titreBanque: 'Brancher le compte joint · Popote',
+  titrePoserBudget: 'Poser le budget · Popote',
 } as const
