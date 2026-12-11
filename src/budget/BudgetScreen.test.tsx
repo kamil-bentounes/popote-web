@@ -1,0 +1,345 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { StrictMode } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { BudgetState } from '../api/ressources/budget'
+import { creeRouteur } from '../router'
+import { etats } from '../textes/etats'
+import { verifieAxe } from '../test/axe'
+import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
+import { MotionProvider } from '../ui/MotionProvider'
+
+// L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
+const API = 'http://localhost:3000/api/v1'
+const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM))))
+afterEach(() => serveur.resetHandlers())
+afterAll(() => serveur.close())
+
+const answers = (state: BudgetState) => serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(state)))
+
+function mount(address = '/budget') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [address] }) })
+  const rendu = render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+  return { routeur, queryClient, ...rendu }
+}
+
+// Les montants portent des espaces insécables : les attentes s'écrivent avec des espaces simples.
+const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
+const section = (name: string | RegExp) => screen.getByRole('region', { name })
+const topBlock = () => screen.getByText(/Pour finir|Il manque|Sur le compte joint|Pour tout|Le budget commence/, { selector: 'h2, h2 *' }).closest('section') as HTMLElement
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
+const bubbleRegion = () => {
+  const region = screen.queryAllByRole('status').find((candidate) => candidate.closest('.bulle') !== null)
+  if (region === undefined) throw new Error('la bulle n’est pas encore là')
+  return region
+}
+const bubbleText = () => plain(bubbleRegion().textContent)
+
+async function shows(state: BudgetState, address = '/budget') {
+  answers(state)
+  const rendu = mount(address)
+  await waitFor(() => expect(bubbleRegion().textContent).not.toBe('Je lis le budget…'))
+  return rendu
+}
+
+describe('l’écran Budget', () => {
+  it('mène à « Poser le budget » tant que le budget n’est pas posé', async () => {
+    answers(budgetState({ setup: { state: 'not_posed', started: false, step: null, theme: null, tracking_from: null, transfers_from: null } }))
+    serveur.use(http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft())))
+    const { routeur } = mount()
+    // Deux routes chargées à la demande l'une après l'autre : sous la charge de toute la suite, plus d'une seconde.
+    expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
+    expect(routeur.state.location.pathname).toBe('/budget/poser')
+  })
+
+  it('pose son en-tête et des formes vides avant la réponse, sans un chiffre, puis les remplit', async () => {
+    let answer: () => void = () => undefined
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    serveur.use(
+      http.get(`${API}/me/budget`, async () => {
+        await answered
+        return HttpResponse.json(budgetState())
+      }),
+    )
+    const { container } = mount()
+    expect(await screen.findByRole('heading', { name: 'Budget', level: 1 })).toBeTruthy()
+    expect(bubbleRegion().textContent).toBe('Je lis le budget…')
+    expect(container.querySelectorAll('.squelette').length).toBeGreaterThan(0)
+    expect(container.textContent).not.toMatch(/\d/)
+    answer()
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+    expect(container.querySelectorAll('.squelette')).toHaveLength(0)
+  })
+
+  it('montre le soir rangé de Sam (capture 35)', async () => {
+    const { container } = await shows(budgetState())
+    expect(document.title).toBe('Budget · Popote')
+    expect(screen.getByRole('link', { name: 'Retour à l’accueil' }).getAttribute('href')).toBe('/')
+    expect(screen.getByText('Vendredi 13 nov.')).toBeTruthy()
+    expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.')
+    expect(plain(topBlock().textContent)).toBe(
+      'Pour finir novembre299 €Soit 16 € par jour. Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété ».Lu à 21 h',
+    )
+    const transfers = within(section('Les virements')).getAllByRole('listitem').map((item) => plain(item.textContent))
+    expect(transfers).toEqual(['STon virement691 €Reçu le 2', 'LLéa372 €Reçu le 2'])
+    const posts = section('Les postes')
+    expect(within(posts).getByRole('progressbar', { name: 'Courses' }).getAttribute('aria-valuenow')).toBe('65')
+    expect(plain(posts.textContent)).toContain('Courses325 / 500 €')
+    expect(plain(posts.textContent)).toContain('Électricité, internet, assurance3 passées sur 3')
+    expect(screen.queryByText('Mon compte')).toBeNull()
+    await verifieAxe(container)
+  })
+
+  it('montre à Léa son virement d’abord, les mêmes postes et le même solde', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(LEA)))
+    const sam = budgetState().transfers
+    await shows(
+      budgetState({
+        transfers: [
+          { ...sam[1]!, person: { first_name: 'Léa', is_me: true } },
+          { ...sam[0]!, person: { first_name: 'Sam', is_me: false } },
+        ],
+      }),
+    )
+    const transfers = within(section('Les virements')).getAllByRole('listitem').map((item) => plain(item.textContent))
+    expect(transfers).toEqual(['LTon virement372 €Reçu le 2', 'SSam691 €Reçu le 2'])
+    expect(plain(topBlock().textContent)).toContain('Sur le compte : 379,30 €')
+    expect(plain(section('Les postes').textContent)).toContain('Courses325 / 500 €')
+  })
+
+  it('dit un poste dépassé par un texte, pas seulement par la couleur', async () => {
+    const state = budgetState()
+    state.posts[0] = { ...state.posts[0]!, spent: euros(54_250), over_by: euros(4_250) }
+    await shows(state)
+    const posts = section('Les postes')
+    expect(plain(posts.textContent)).toContain('Courses542,50 / 500 €dépassé de 42,50 €')
+    expect(within(posts).getByRole('progressbar', { name: 'Courses' }).getAttribute('aria-valuenow')).toBe('100')
+  })
+
+  it('sans banque : ni « Lu à », ni « Actualiser », et le bloc dit « Pour finir novembre »', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        bank: { ...base.bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+        to_finish: { ...base.to_finish!, read_at: null, read_state: 'none', balance: null, balance_kind: null },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe('Pour finir novembre299 €Soit 16 € par jour.')
+    expect(screen.queryByText(/^Lu /)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
+  })
+
+  it('dit une lecture d’hier ou plus ancienne en rouge clair', async () => {
+    const base = budgetState()
+    await shows(budgetState({ to_finish: { ...base.to_finish!, read_at: '2026-11-12T20:00:00Z', read_state: 'stale' } }))
+    const read = screen.getByText('Lu hier, 21 h')
+    expect(read.className).toContain('bg-tomate-pale')
+  })
+
+  it('en pause : la bulle le dit, aucun virement, aucun bouton', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        setup: { ...base.setup, state: 'paused' },
+        bubble: bubble({ situation: 'paused' }),
+        to_finish: null,
+      }),
+    )
+    expect(bubbleText()).toBe('Le budget est en pause. Il reprend quand vous serez deux.')
+    expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+
+  it('avant le début : « Le budget commence le 1er décembre », sans virement', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        to_finish: { ...base.to_finish!, mode: 'not_started', state: 'ok', starts_on: '2026-12-01', amount: null, per_day: null, balance: null },
+        tile: { state: 'not_started', starts_on: '2026-12-01' },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe('Le budget commence le 1er décembreD’ici là, je range vos opérations.Lu à 21 h')
+    expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
+  })
+
+  it('le premier mois, sur le compte joint : le montant et ce qui manque, à « prévu »', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        to_finish: { ...base.to_finish!, mode: 'on_account', state: 'ok', note: 'missing_other_transfer', amount: euros(69_100), per_day: null, balance: null },
+        transfers: [base.transfers[0]!, transfer({ ...base.transfers[1]!, forecast: true, state: 'to_pay', received: euros(0), received_on: null })],
+      }),
+    )
+    expect(plain(topBlock().textContent)).toBe('Sur le compte joint691 €Il manque le virement de Léa.Lu à 21 h')
+    expect(plain(within(section('Les virements')).getAllByRole('listitem')[1]!.textContent)).toBe('LLéa, prévu372 €À verser')
+  })
+
+  it('pour tout le mois : les charges couvertes', async () => {
+    const base = budgetState()
+    await shows(budgetState({ to_finish: { ...base.to_finish!, mode: 'whole_month', state: 'ok', amount: euros(106_300), per_day: null, balance: null } }))
+    expect(plain(topBlock().textContent)).toBe('Pour tout novembre1 063 €Vos charges sont couvertes.Lu à 21 h')
+  })
+
+  it('dit le manque en gras, sur fond rouge clair, sans montant par jour', async () => {
+    const base = budgetState()
+    await shows(budgetState({ to_finish: { ...base.to_finish!, state: 'negative', amount: euros(-4_200), per_day: null } }))
+    const block = topBlock()
+    expect(plain(block.querySelector('h2')!.textContent)).toBe('Il manque 42 € pour finir novembre.')
+    expect(block.querySelector('h2 strong')!.textContent).toMatch(/^Il manque 42/)
+    expect(block.className).toContain('bg-tomate-pale')
+    expect(plain(block.textContent)).not.toContain('par jour')
+  })
+
+  it('écrit les sommes mises de côté, sans les additionner', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        set_aside: { total: euros(6_000), leftover_to_decide: euros(6_000), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
+        to_finish: { ...base.to_finish!, amount: euros(23_900) },
+      }),
+    )
+    expect(plain(topBlock().textContent)).toContain('Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété » et 60 € à décider.')
+    expect(plain(topBlock().textContent)).toContain('239 €')
+  })
+
+  it('dès le 29 : le virement de décembre, nommé par son mois, et « Décembre se prépare »', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        today: '2026-11-29',
+        transfers_focus: 'next',
+        bubble: bubble({ situation: 'transfer_due', amount: euros(69_100), month: '2026-12', since: 'prepared' }),
+        next_transfers: base.next_transfers.map((next) => ({ ...next, forecast: false, calendar: 'open' as const })),
+      }),
+    )
+    expect(bubbleText()).toBe('Décembre se prépare : ton virement est prêt, 691 € à verser sur le compte joint avant le 1er.')
+    const transfers = within(section('Les virements')).getAllByRole('listitem').map((item) => plain(item.textContent))
+    expect(transfers).toEqual(['STon virement de décembre691 €À verser', 'LLéa, décembre372 €À verser'])
+  })
+
+  it('le 1er : « Nouveau mois »', async () => {
+    await shows(
+      budgetState({
+        today: '2026-12-01',
+        month: '2026-12',
+        bubble: bubble({ situation: 'transfer_due', amount: euros(69_100), month: '2026-12', since: 'month_start' }),
+      }),
+    )
+    expect(bubbleText()).toBe('Nouveau mois : verse 691 € sur le compte joint.')
+  })
+
+  it('un virement de décembre reçu avant le 1er : le montant est celui de l’API, l’écran ne retranche rien', async () => {
+    const base = budgetState()
+    await shows(
+      budgetState({
+        today: '2026-11-30',
+        transfers_focus: 'next',
+        next_transfers: [transfer({ month: '2026-12', received_on: '2026-11-30' }), base.next_transfers[1]!],
+        set_aside: { ...base.set_aside, total: euros(69_100), prepaid_transfers: euros(69_100) },
+        to_finish: { ...base.to_finish!, amount: euros(29_900), balance: euros(107_030) },
+      }),
+    )
+    const text = plain(topBlock().textContent)
+    expect(text).toContain('299 €')
+    expect(text).toContain('Sur le compte : 1 070,30 €, dont 80 € gardés pour « Copropriété » et 691 € déjà versés pour décembre.')
+    expect(plain(within(section('Les virements')).getAllByRole('listitem')[0]!.textContent)).toBe('STon virement de décembre691 €Reçu le 30')
+  })
+
+  it('montre « Mon compte » avec ses opérations à ranger quand un compte perso est branché', async () => {
+    await shows(budgetState({ personal: { any_connected: true, mine: { connected: true, to_sort: 3, read_state: 'fresh' }, partner: { connected: false } } }))
+    expect(plain(screen.getByText('Mon compte').parentElement!.textContent)).toBe('Mon compte3 à ranger')
+  })
+
+  it('dit la proposition de l’autre pour le reste du mois quand l’API la met en tête (priorité 2), même avec des opérations à ranger', async () => {
+    await shows(
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        to_sort: { count: 3, pending_at_bank: 0, household: 3, personal_mine: 0 },
+        pending_for_me: {
+          proposal: { kind: 'leftover', id: '00000000-0000-4000-8000-0000000000e1', created_at: '2026-11-12T08:00:00Z', author: { first_name: 'Léa', is_me: false } },
+          advances_to_confirm: [],
+        },
+        leftover: {
+          state: 'proposed',
+          months: ['2026-10'],
+          amount: euros(6_000),
+          shares: [
+            { person: { first_name: 'Léa', is_me: false }, amount: euros(3_900) },
+            { person: { first_name: 'Sam', is_me: true }, amount: euros(2_100) },
+          ],
+          choice: 'take',
+          proposer: { first_name: 'Léa', is_me: false },
+          effective_month: '2026-12',
+          rule: 'ask',
+        },
+      }),
+    )
+    expect(bubbleText()).toBe('Léa propose : reprendre les 60 € d’octobre. Toi 21 €, Léa 39 €. D’accord ?')
+  })
+
+  it('une relecture en panne garde l’écran déjà lu : seule la première lecture mène à l’écran d’erreur', async () => {
+    const { queryClient } = await shows(budgetState())
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
+    await act(() => queryClient.refetchQueries({ type: 'active' }))
+    // La frontière d'erreur se montre un rendu plus tard : on lui en laisse le temps avant de dire qu'elle n'est pas venue.
+    await expect(screen.findByRole('button', { name: etats.reessayer }, { timeout: 300 })).rejects.toThrow(/Unable to find/)
+    expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.')
+  })
+
+  it('une panne : l’écran d’erreur, puis « Réessayer » relit le budget', async () => {
+    let calls = 0
+    serveur.use(
+      http.get(`${API}/me/budget`, () => {
+        calls += 1
+        return calls === 1
+          ? HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })
+          : HttpResponse.json(budgetState())
+      }),
+    )
+    mount()
+    await userEvent.click(await screen.findByRole('button', { name: etats.reessayer }))
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+  })
+})
+
+describe('la tuile Budget de l’accueil', () => {
+  it('mène à l’écran Budget avec sa phrase', async () => {
+    answers(budgetState())
+    const { container } = mount('/accueil')
+    const tile = await screen.findByRole('link', { name: /^Budget : 299\s€ pour finir novembre$/ })
+    expect(tile.getAttribute('href')).toBe('/budget')
+    await verifieAxe(container)
+  })
+
+  it('une lecture qui date : « Banque pas à jour », sans montant', async () => {
+    answers(budgetState({ tile: { state: 'bank_stale' } }))
+    mount('/accueil')
+    const tile = await screen.findByRole('link', { name: 'Budget : Banque pas à jour' })
+    expect(tile.textContent).not.toMatch(/\d/)
+  })
+
+  it('une panne du budget ne casse pas l’accueil : la tuile garde son nom', async () => {
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
+    mount('/accueil')
+    expect(await screen.findByRole('heading', { name: 'Accueil', level: 1 })).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Budget' })).toBeTruthy())
+  })
+})
