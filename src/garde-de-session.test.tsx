@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { creeQueryClient } from './api/query-client'
 import { etats } from './textes/etats'
 import { session } from './textes/session'
@@ -125,6 +125,35 @@ describe('la garde de session', () => {
     await screen.findByRole('heading', { name: 'Accueil' })
     expect(routeur.state.location.pathname).toBe('/accueil')
     await waitFor(() => expect(document.title).toBe('Accueil · Popote'))
+  })
+
+  it('avec une session, réenregistre l’abonnement push de l’appareil quand les notifications sont accordées', async () => {
+    const posted: unknown[] = []
+    serveur.use(
+      http.get(URL_MOI, avecSession),
+      http.get('http://localhost:3000/api/v1/push-config', () => HttpResponse.json({ enabled: true, public_key: 'BA1H' })),
+      http.post('http://localhost:3000/api/v1/me/push-subscriptions', async ({ request }) => {
+        posted.push(await request.json())
+        return HttpResponse.json({ id: '0b8f6a52-1c84-4a8e-9a43-3f7f8e0d2c11' }, { status: 201 })
+      }),
+    )
+    const subscription = {
+      options: { applicationServerKey: Uint8Array.from(atob('BA1H'), (c) => c.charCodeAt(0)).buffer },
+      toJSON: () => ({ endpoint: 'https://push.exemple.fr/a', keys: { p256dh: 'BNc', auth: 'tBH' } }),
+    }
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }) },
+    })
+    try {
+      monte('/accueil')
+      await screen.findByRole('heading', { name: 'Accueil' })
+      await waitFor(() => expect(posted).toEqual([{ endpoint: 'https://push.exemple.fr/a', keys: { p256dh: 'BNc', auth: 'tBH' } }]))
+    } finally {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
   })
 
   it('avec une session, la page protégée n’a aucune violation axe', async () => {
