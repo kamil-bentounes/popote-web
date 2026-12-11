@@ -50,6 +50,8 @@ async function simuleLApi(context: BrowserContext) {
     if (chemin === '/api/v1/me/passkeys') return route.fulfill({ status: 201, json: { id: '0b8a3c1e-6a4f-4d2b-9c7e-1f2a3b4c5d6e', name: 'Clé du 13/11/2026', created_at: '2026-11-13T10:00:00Z' } })
     if (chemin === '/api/v1/sessions') return route.fulfill({ status: 201, json: { id: 's1' } })
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
+    // La tuile Budget de l'accueil ne lit que `tile` de l'état du budget.
+    if (chemin === '/api/v1/me/budget') return route.fulfill({ json: { tile: { state: 'not_set' } } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes
