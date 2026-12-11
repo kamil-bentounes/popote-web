@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import type { Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
 import { catalog, charge, chargesDraft, euros, forgottenList, LEA_SEAT, SAM_SEAT } from '../../test/budget'
@@ -42,6 +42,16 @@ const allGood = () => screen.getByRole('button', { name: 'C’est tout bon' })
 const steps = () => within(screen.getByRole('list', { name: 'Les étapes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const rail = () => within(screen.getByRole('list', { name: 'Les thèmes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const planWrites = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path === '/budget/plan')
+// Motion saute à l'état final en test : le calque des confettis ne vit qu'un instant, on le guette dès qu'il paraît.
+function watchConfetti() {
+  let flew = false
+  const observer = new MutationObserver(() => {
+    flew ||= document.querySelector('[data-confettis="en-vol"]') !== null
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  onTestFinished(() => observer.disconnect())
+  return () => flew
+}
 
 // Le foyer de Sam et Léa au bout des sept thèmes : deux charges à deux (l'une par trimestre), deux à Sam, une à Léa.
 const said = [
@@ -154,11 +164,12 @@ describe('« Poser le budget » : le récapitulatif', () => {
 
   it('« C’est tout bon » n’enregistre qu’une fois, même touché deux fois : tampon « Validé », confettis, et Popote dit le total', async () => {
     const { api, user } = await summary()
+    const flew = watchConfetti()
     await user.dblClick(allGood())
     await waitFor(() => expect(steps()).toEqual(['Revenus, faite', 'Charges, faite', 'Partage, en cours', 'Banque']))
     expect(planWrites(api)).toEqual([{ method: 'PATCH', path: '/budget/plan', ifMatch: '"v5"', key: KEY, body: { step: 'share', theme: null } }])
     expect(within(ticket()).getByText('Validé').classList.contains('tampon')).toBe(true)
-    await waitFor(() => expect(document.querySelector('[data-confettis="en-vol"]')).not.toBeNull())
+    await waitFor(() => expect(flew()).toBe(true))
     expect(bubbleText()).toBe('140 € par mois. Reste à voir qui verse quoi.')
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'À deux' })))
     expect(screen.queryByRole('button', { name: 'C’est tout bon' })).toBeNull()
