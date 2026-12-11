@@ -165,7 +165,7 @@ describe('usePushReconciliation', () => {
   afterEach(() => serveur.resetHandlers())
   afterAll(() => serveur.close())
 
-  it('lit la configuration, poste l’abonnement une seule fois même sous StrictMode, puis périme la liste des appareils', async () => {
+  it('lit la configuration, poste l’abonnement une seule fois même sous StrictMode, puis périme les appareils et l’abonnement lu par l’écran', async () => {
     const posted: { body: unknown; key: string | null }[] = []
     serveur.use(
       http.get('http://localhost:3000/api/v1/push-config', () => HttpResponse.json(CONFIG)),
@@ -179,6 +179,7 @@ describe('usePushReconciliation', () => {
     const { usePushReconciliation } = await import('./reconcile')
     const queryClient = creeQueryClient()
     queryClient.setQueryData(['push', 'subscriptions'], { items: [], next_cursor: null })
+    queryClient.setQueryData(['push', 'browser-subscription'], null)
     const wrapper = ({ children }: { children: ReactNode }) => (
       <StrictMode>
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -190,5 +191,7 @@ describe('usePushReconciliation', () => {
     await waitFor(() => expect(posted).toHaveLength(1))
     expect(posted[0]).toEqual({ body: { endpoint: 'https://push.exemple.fr/a', keys: { p256dh: 'BNc', auth: 'tBH' } }, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) })
     await waitFor(() => expect(queryClient.getQueryState(['push', 'subscriptions'])?.isInvalidated).toBe(true))
+    // L'écran des notifications a pu lire l'abonnement d'avant un réabonnement : il dirait « à réparer » à tort
+    expect(queryClient.getQueryState(['push', 'browser-subscription'])?.isInvalidated).toBe(true)
   })
 })
