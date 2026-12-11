@@ -1,7 +1,9 @@
-import { Link, Navigate } from '@tanstack/react-router'
+import { Link, Navigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useBudget, type BudgetState } from '../api/ressources/budget'
+import { advanceCardsOf, advancesToConfirmOf } from '../api/ressources/budget-advances'
 import { useMoi } from '../api/ressources/moi'
-import { budget as texts } from '../textes/budget'
+import { budget as texts, type Phrase } from '../textes/budget'
 import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
 import { Enter } from '../ui/Enter'
@@ -10,10 +12,13 @@ import { Ground } from '../ui/Ground'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { AdvanceCards } from './advances/AdvanceCards'
+import { AdvanceToConfirm } from './advances/AdvanceToConfirm'
 import { BudgetBubble, TieQuestion } from './BudgetBubble'
 import { formatDayHeader } from './calendar'
 import { bubblePhrase } from './phrases'
 import { Posts } from './Posts'
+import { StrongPhrase } from './StrongPhrase'
 import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
 import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
@@ -26,10 +31,33 @@ import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
 export function BudgetScreen() {
   const { data: me } = useMoi()
   const { data: state } = useBudget()
+  // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
+  // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
+  const router = useRouter()
+  const [sorted] = useState(() => router.state.location.state.sorted === true)
+  // Une avance que l'autre a dite pour moi passe avant la bulle du jour (§ 9) ; ma réponse s'y dit aussitôt, sans attendre la relecture
+  // qui retire la question.
+  const [answered, setAnswered] = useState<{ id: string; said: Phrase } | null>(null)
+  useEffect(() => {
+    // Les boutons de la question partent avec elle : le focus va à la réponse, plutôt que se perdre.
+    if (answered) document.querySelector<HTMLElement>('[data-budget-bubble]')?.focus()
+  }, [answered])
+  useEffect(() => {
+    if (router.state.location.state.sorted !== true) return
+    void router.navigate({ to: '/budget', replace: true, resetScroll: false, state: (previous) => ({ ...previous, sorted: undefined }) })
+  }, [router])
   const writes = useBudgetWrites()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const phrase = state ? bubblePhrase(state, myName) : null
+  const read = state ? bubblePhrase(state, myName) : null
+  const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
+  const first = state ? advancesToConfirmOf(state)[0] : undefined
+  const toConfirm = first?.id === answered?.id ? undefined : first
+  const question = toConfirm ? (
+    <AdvanceToConfirm key={toConfirm.id} advance={toConfirm} onAnswered={(said) => setAnswered({ id: toConfirm.id, said })} />
+  ) : answered ? (
+    <StrongPhrase phrase={answered.said} />
+  ) : undefined
   const bankTrouble = state?.bank.state === 'unreachable' || state?.bubble?.situation === 'bank_access_stopped'
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -52,26 +80,38 @@ export function BudgetScreen() {
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat={bankTrouble ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-        <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} />
+        <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} question={question} />
       </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} writes={writes} /> : <EmptyBlocks />}</div>
+      {state?.bubble?.situation === 'month_review' && (
+        <div className="relative z-10 px-4 pt-2">
+          <Link to="/budget/point" className="bouton">
+            {texts.bubble.review}
+          </Link>
+        </div>
+      )}
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} writes={writes} focusOnArrival={sorted} /> : <EmptyBlocks />}</div>
     </Screen>
   )
 }
 
-function Blocks({ state, writes }: { state: BudgetState; writes: BudgetWrites }) {
+function Blocks({ state, writes, focusOnArrival }: { state: BudgetState; writes: BudgetWrites; focusOnArrival: boolean }) {
   const notStarted = state.to_finish?.mode === 'not_started'
   return (
     <>
       {state.to_finish && (
         <Enter rang={0}>
-          <TopBlock state={state} block={state.to_finish} />
+          <TopBlock state={state} block={state.to_finish} focusOnArrival={focusOnArrival} />
         </Enter>
       )}
       {state.setup.state !== 'paused' && !notStarted && (
         <Enter rang={1} className="flex flex-col gap-2.25">
           <TieQuestion state={state} writes={writes} />
           <Transfers state={state} />
+        </Enter>
+      )}
+      {advanceCardsOf(state).length > 0 && (
+        <Enter rang={2}>
+          <AdvanceCards state={state} />
         </Enter>
       )}
       <Enter rang={2}>
