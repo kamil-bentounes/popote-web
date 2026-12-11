@@ -33,7 +33,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 320, height: 568 },
 ]) {
-  test(`à ${viewport.width} px, la barre ne couvre jamais le dernier élément de l’écran, ses deux cibles font 44 px, aucune violation axe`, async ({ page }, testInfo) => {
+  test(`à ${viewport.width} px, la barre ne couvre jamais le dernier élément de l’écran, ses deux cibles font 44 px, aucune violation axe`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await page.goto('/budget/poser')
     await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
@@ -48,11 +48,10 @@ for (const viewport of [
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44)
     }
     expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-    await page.screenshot({ path: testInfo.outputPath(`barre-${viewport.width}.png`) })
   })
 }
 
-test('au clavier, la barre et le micro viennent après le contenu ; « Bientôt » s’ouvre, Échap la ferme et rend le focus au micro', async ({ page }, testInfo) => {
+test('au clavier, la barre et le micro viennent après le contenu ; « Bientôt » s’ouvre, Échap la ferme et rend le focus au micro', async ({ page }) => {
   await page.goto('/budget/poser')
   await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
   const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
@@ -71,7 +70,6 @@ test('au clavier, la barre et le micro viennent après le contenu ; « Bientôt 
   const sheet = page.getByRole('dialog', { name: 'Bientôt' })
   await expect(sheet).toBeVisible()
   await attendLeRepos(page)
-  await page.screenshot({ path: testInfo.outputPath('bientot.png') })
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
