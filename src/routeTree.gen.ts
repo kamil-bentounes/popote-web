@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as ConnecteRouteImport } from './routes/_connecte'
+import { Route as AdieuRouteImport } from './routes/adieu'
 import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
@@ -21,6 +22,7 @@ import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-f
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
+import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,6 +36,11 @@ const SplatRoute = SplatRouteImport.update({
 } as any)
 const ConnecteRoute = ConnecteRouteImport.update({
   id: '/_connecte',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdieuRoute = AdieuRouteImport.update({
+  id: '/adieu',
+  path: '/adieu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntrerRoute = EntrerRouteImport.update({
@@ -81,10 +88,16 @@ const EntrerCodeRoute = EntrerCodeRouteImport.update({
   path: '/code',
   getParentRoute: () => EntrerRoute,
 } as any)
+const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
+  id: '/compte_/supprimer',
+  path: '/compte/supprimer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/adieu': typeof AdieuRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
@@ -94,10 +107,12 @@ export interface FileRoutesByFullPath {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
+  '/adieu': typeof AdieuRoute
   '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
@@ -106,12 +121,14 @@ export interface FileRoutesByTo {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
+  '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/_connecte': typeof ConnecteRouteWithChildren
+  '/adieu': typeof AdieuRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/_connecte/accueil': typeof ConnecteAccueilRoute
@@ -121,12 +138,14 @@ export interface FileRoutesById {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/$'
+    | '/adieu'
     | '/entrer'
     | '/invitation'
     | '/accueil'
@@ -136,10 +155,12 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/compte/supprimer'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$'
+    | '/adieu'
     | '/invitation'
     | '/accueil'
     | '/bienvenue'
@@ -148,11 +169,13 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer'
+    | '/compte/supprimer'
   id:
     | '__root__'
     | '/'
     | '/$'
     | '/_connecte'
+    | '/adieu'
     | '/entrer'
     | '/invitation'
     | '/_connecte/accueil'
@@ -162,12 +185,14 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/_connecte/compte_/supprimer'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SplatRoute: typeof SplatRoute
   ConnecteRoute: typeof ConnecteRouteWithChildren
+  AdieuRoute: typeof AdieuRoute
   EntrerRoute: typeof EntrerRouteWithChildren
   InvitationRoute: typeof InvitationRoute
 }
@@ -193,6 +218,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ConnecteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/adieu': {
+      id: '/adieu'
+      path: '/adieu'
+      fullPath: '/adieu'
+      preLoaderRoute: typeof AdieuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entrer': {
@@ -258,6 +290,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerCodeRouteImport
       parentRoute: typeof EntrerRoute
     }
+    '/_connecte/compte_/supprimer': {
+      id: '/_connecte/compte_/supprimer'
+      path: '/compte/supprimer'
+      fullPath: '/compte/supprimer'
+      preLoaderRoute: typeof ConnecteCompteSupprimerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
@@ -266,6 +305,7 @@ interface ConnecteRouteChildren {
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
+  ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
@@ -273,6 +313,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
+  ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
 }
 
 const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(
@@ -298,6 +339,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SplatRoute: SplatRoute,
   ConnecteRoute: ConnecteRouteWithChildren,
+  AdieuRoute: AdieuRoute,
   EntrerRoute: EntrerRouteWithChildren,
   InvitationRoute: InvitationRoute,
 }

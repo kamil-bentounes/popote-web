@@ -28,7 +28,7 @@ function simuleLApi() {
       const requete = route.request()
       const { pathname, searchParams } = new URL(requete.url())
       if (!ouvertes.has(session)) return route.fulfill({ status: 401, contentType: PROBLEME, json: { title: 'x', code: 'non_authentifie' } })
-      if (pathname === '/api/v1/me') return route.fulfill({ json: SAM })
+      if (pathname === '/api/v1/me' && requete.method() === 'GET') return route.fulfill({ json: SAM })
       if (pathname === '/api/v1/me/sessions' && requete.method() === 'GET') {
         const items = SESSIONS.filter(({ id }) => ouvertes.has(id)).map((appareil) => ({ ...appareil, current: appareil.id === session }))
         return route.fulfill({ json: { items, next_cursor: null } })
@@ -42,6 +42,14 @@ function simuleLApi() {
       if (cle && requete.method() === 'PATCH') {
         cle.name = (requete.postDataJSON() as { name: string }).name
         return route.fulfill({ json: cle })
+      }
+      // Pas de clé sur ces navigateurs : la preuve passe par le code, que l'API accepte.
+      if (pathname === '/api/v1/me/passkey-challenges') return route.fulfill({ status: 409, contentType: PROBLEME, json: { title: 'x', code: 'aucune_cle' } })
+      if (pathname === '/api/v1/me/reauthentication-codes') return route.fulfill({ status: 202, json: { code_request_id: 'd1', resend_after_s: 60 } })
+      if (pathname === '/api/v1/me/reauthentication') return route.fulfill({ status: 204 })
+      if (pathname === '/api/v1/me' && requete.method() === 'DELETE') {
+        ouvertes.clear()
+        return route.fulfill({ status: 204 })
       }
       if (pathname.startsWith('/api/v1/me/sessions/') && requete.method() === 'DELETE') {
         const id = pathname.slice('/api/v1/me/sessions/'.length)
@@ -103,10 +111,32 @@ test('une empreinte se renomme dans sa feuille : le nouveau nom s’affiche et l
   await expect(page.getByRole('button', { name: 'Renommer Clé USB' })).toBeFocused()
 })
 
-test('aucune violation axe, aucun défilement horizontal, et toute zone touchable fait 44 px au moins', async ({ page }) => {
+test('la preuve par code, puis 2 s de maintien : le compte est supprimé ; l’adieu, vérifié comme les autres pages, se ferme sur la porte', async ({ page, problemes }) => {
   await simuleLApi()(page, 's-tel')
   await page.goto('/compte')
-  await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor()
+  await page.getByRole('link', { name: 'Supprimer mon compte' }).click()
+  await expect(page.getByRole('heading', { name: 'Supprimer ton compte', level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: "Confirme ton identité d'abord" })).toHaveAttribute('aria-disabled', 'true')
+  await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
+  await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
+  await expect(page.getByRole('button', { name: 'C’est bien toi' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  await pose(page)
+  await page.getByRole('button', { name: 'Maintiens pour supprimer' }).hover()
+  await page.mouse.down()
+  await expect(page.getByRole('heading', { name: 'C’est supprimé', level: 1 })).toBeVisible({ timeout: 5000 })
+  await page.mouse.up()
+  await expect(page).toHaveURL(/\/adieu$/)
+  await verifieLaPage(page)
+  await page.getByRole('link', { name: 'Fermer' }).click()
+  await expect(page).toHaveURL(/\/entrer$/)
+  // Le navigateur journalise lui-même le `409 aucune_cle` qui mène au code : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+})
+
+/** Une page posée : aucune violation axe, aucun défilement horizontal, et toute zone touchable fait 44 px au moins. */
+async function verifieLaPage(page: Page) {
   await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
@@ -118,4 +148,14 @@ test('aucune violation axe, aucun défilement horizontal, et toute zone touchabl
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
   )
   expect(tropPetits).toEqual([])
+}
+
+test('« Mon compte » et « Supprimer ton compte » : aucune violation axe, aucun défilement horizontal, des zones de 44 px', async ({ page }) => {
+  await simuleLApi()(page, 's-tel')
+  await page.goto('/compte')
+  await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor()
+  await verifieLaPage(page)
+  await page.getByRole('link', { name: 'Supprimer mon compte' }).click()
+  await page.getByRole('heading', { name: 'Supprimer ton compte', level: 1 }).waitFor()
+  await verifieLaPage(page)
 })

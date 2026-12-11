@@ -16,4 +16,6 @@ export const navigation = {
   titreRejoindre: 'Rejoindre · Popote',
   titreBienvenue: 'Bienvenue · Popote',
   titreCompte: 'Mon compte · Popote',
+  titreSupprimer: 'Supprimer ton compte · Popote',
+  titreAdieu: 'C’est supprimé · Popote',
 } as const

@@ -11,7 +11,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
 | `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
 | `entrer/` | les écrans du parcours « Entrer » : la porte, le code, l'empreinte (`/entrer/cle`, `useEntreeParEmpreinte`), l'invitation (`/invitation`, le jeton du lien en mémoire seulement : `jeton-d-invitation.ts`) et la bienvenue (`/bienvenue`), leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
-| `compte/` | « Mon compte » (`/compte`) : qui est connecté, ses appareils (le nom et la date lisibles d'une session : `appareil.ts`), ses empreintes (`MesEmpreintes.tsx`), la déconnexion ; la preuve récente que d'autres gestes demanderont (`PreuveRecente.tsx`) |
+| `compte/` | « Mon compte » (`/compte`) : qui est connecté, ses appareils (le nom et la date lisibles d'une session : `appareil.ts`), ses empreintes (`MesEmpreintes.tsx`), la déconnexion ; la preuve récente que d'autres gestes demandent (`PreuveRecente.tsx`) ; supprimer son compte (`/compte/supprimer`), puis l'adieu (`/adieu`, ouvert seulement après une suppression : `adieu.ts`) |
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
@@ -26,7 +26,8 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
    exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/navigation.ts`, seuls textes qu'une route importe : sa
    configuration est dans le paquet d'entrée, chargé par toutes les pages.
-2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session.
+2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session. Une page dont l'adresse
+   prolonge celle d'une autre sans s'y poser (la parente n'a pas d'`Outlet`) prend un `_` après le segment parent : `_connecte.compte_.supprimer.tsx`.
 3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
    (seul `routes.test.tsx` est ignoré par son nom exact) : mettre les tests hors de `src/routes/`.
 
