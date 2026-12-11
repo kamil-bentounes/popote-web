@@ -25,6 +25,10 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
 seront plus petites). Les budgets du plan (200, 30, 80, 150 et 450 ko) étaient **provisoires** : ils sont resserrés à la mesure plus 15 %.
 
+Le démarrage tient en **un seul morceau** (`vite.config.ts`, groupe `demarrage` ; les entrées et le banc en restent dehors). Sans ce groupe, chaque module que le démarrage partage avec un écran
+chargé à la demande devient un petit fichier à part, chaque nouvel écran en ajoute, et chaque requête porte ses en-têtes (CSP comprise) : le
+11/12/2026, `main` mesurait 177 078 octets de JavaScript en 13 fichiers, l'écran Budget les poussait au-delà du budget ; regroupé, 174 291 en 10.
+
 ## Relever un budget
 
 Jamais en silence : **le plus petit budget qui échoue sans raison valable se relève dans la PR qui l'explique** (un écran qui apporte une image, une

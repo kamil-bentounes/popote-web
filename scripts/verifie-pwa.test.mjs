@@ -15,13 +15,19 @@ const PRECACHE_PROPRE = ['index.html', 'icone-192.png', 'assets/index-abc.js', .
 const REFUS_PROPRE = '[/^\\/api\\//,/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//,/\\/[^/?]+\\.[^/]+$/]'
 const MESSAGE_PROPRE = 'self.addEventListener("message",e=>{e.data?.type==="SKIP_WAITING"&&self.skipWaiting()});'
 const PASSERELLE = 'self.skipWaiting();self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));'
+const PUSH_PROPRE = 'self.addEventListener("push",e=>e.waitUntil(self.registration.showNotification("Popote",{data:{navigate:"/"}})));'
+const CLIC_PROPRE = 'self.addEventListener("notificationclick",e=>{e.notification.close();const u=new URL(e.notification.data?.navigate??"/",location.origin);e.waitUntil(self.clients.openWindow(u.origin===location.origin?u.href:location.origin+"/"))});'
+const RENOUVELLEMENT_PROPRE = 'self.addEventListener("pushsubscriptionchange",()=>{});'
 
 /**
  * Un service worker écrit à la main qui se conduit comme celui du build (`src/sw/sw.ts`, workbox embarqué) : il précache à `install`, efface
  * les précaches périmés à `activate`, sert les fichiers précachés et rend la page de l'appli aux navigations hors du refus. La garde
  * l'exécute : elle juge ce qu'il FAIT, quel que soit le code qui le fait. Chaque option en casse un morceau.
  */
-function sw({ urls = PRECACHE_PROPRE, refus = REFUS_PROPRE, message = MESSAGE_PROPRE, demarrage = PASSERELLE, nettoie = true, navigation = true, route = '', install = '' } = {}) {
+function sw({
+  urls = PRECACHE_PROPRE, refus = REFUS_PROPRE, message = MESSAGE_PROPRE, demarrage = PASSERELLE, nettoie = true, navigation = true, route = '', install = '',
+  push = PUSH_PROPRE, clic = CLIC_PROPRE, renouvellement = RENOUVELLEMENT_PROPRE,
+} = {}) {
   return `
 const precache=${JSON.stringify(urls)},refus=${refus},nom="workbox-precache-v2-"+self.registration.scope;
 self.addEventListener("install",e=>e.waitUntil((async()=>{${install}const c=await caches.open(nom);for(const u of precache)await c.put(new URL(u,location.href).href,await fetch(new URL(u,location.href).href))})()));
@@ -29,7 +35,7 @@ self.addEventListener("activate",e=>e.waitUntil((async()=>{${nettoie ? 'for(cons
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);${route}if(u.origin!==location.origin)return;
 ${navigation ? '' : 'return;'}if(e.request.mode==="navigate"&&!refus.some(r=>r.test(u.pathname)))return e.respondWith(caches.match(new URL("index.html",location.href).href));
 if(precache.some(p=>new URL(p,location.href).href===u.href))e.respondWith(caches.match(u.href))});
-${message}${demarrage}`
+${message}${push}${clic}${renouvellement}${demarrage}`
 }
 const PROMPT = sw({ demarrage: '' })
 // Le `sw.js` que `vite-plugin-pwa` écrit avec `selfDestroying: true` (le retour arrière de la PWA), recopié de sa version 1.3.0.
@@ -93,6 +99,12 @@ describe('le service worker', () => {
     ['un gestionnaire par défaut qui répond à tout', sw({ route: 'return e.respondWith(fetch(e.request));' }), 'répond à https://ailleurs.test/script.js'],
     ['une navigation vers l’API servie par le réseau, mais par le service worker', sw({ route: 'if(e.request.mode==="navigate"&&u.pathname.startsWith("/api/"))return e.respondWith(fetch(e.request));' }), 'la navigation vers /api/v1/me'],
     ['un écouteur inconnu', sw({ message: MESSAGE_PROPRE + 'self.addEventListener("sync",()=>{});' }), 'écoute sync'],
+    ['pas d’écouteur push', sw({ push: '' }), "n'écoute pas push"],
+    ['pas d’écouteur notificationclick', sw({ clic: '' }), "n'écoute pas notificationclick"],
+    ['pas d’écouteur pushsubscriptionchange', sw({ renouvellement: '' }), "n'écoute pas pushsubscriptionchange"],
+    ['un push illisible qui ne montre rien (WebKit révoque l’abonnement)', sw({ push: 'self.addEventListener("push",e=>{const d=e.data?.json();d&&e.waitUntil(self.registration.showNotification(d.title))});' }), 'ne montre rien'],
+    ['un clic qui ouvre la page reçue sans en vérifier l’origine', sw({ clic: 'self.addEventListener("notificationclick",e=>e.waitUntil(self.clients.openWindow(e.notification.data.navigate)));' }), 'https://evil.test/'],
+    ['un clic qui n’ouvre rien', sw({ clic: 'self.addEventListener("notificationclick",e=>e.notification.close());' }), "n'ouvre aucune page"],
     ['une adresse de précache avec une contre-barre (lue comme //hôte)', sw({ urls: [...PRECACHE_PROPRE, '\\\\evil.test/a.js'] }), 'hors de notre origine'],
     ['une adresse de précache relative qui mène à l’API', sw({ urls: [...PRECACHE_PROPRE, './api/v1/me'] }), 'API ou une image de mail'],
     ['une adresse de précache qui remonte vers l’API', sw({ urls: [...PRECACHE_PROPRE, 'assets/../api/v1/me'] }), 'API ou une image de mail'],
