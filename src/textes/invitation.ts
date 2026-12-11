@@ -1,9 +1,6 @@
 // Les phrases de « Rejoindre » et de la bienvenue (spec « Entrer », § 4.7 et § 4.8 ; prototype pour le découpage titre et texte), au mot près.
 // Le code reçu par mail garde celles de l'écran du code (`entrer.ts`) ; les états communs restent ceux de la fondation.
 export const invitation = {
-  titreRejoindre: 'Rejoindre · Popote',
-  titreBienvenue: 'Bienvenue · Popote',
-
   /** Sans prénom d'invitée (l'API rend `null` pour un prénom qui ne passe plus son filtre) : le salut seul. */
   salut: (prenom: string | null) => (prenom ? `Salut ${prenom} !` : 'Salut !'),
   tAttend: (hote: string) => `${hote} t’attend en cuisine.`,

@@ -3,7 +3,7 @@ import { CLE_DU_VERDICT, verdictDuLienOptions } from '../api/ressources/lien-d-i
 import { jetonDInvitation, retiensLeJeton } from '../entrer/jeton-d-invitation'
 import { PageInvitation } from '../entrer/PageInvitation'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { invitation } from '../textes/invitation'
+import { navigation } from '../textes/navigation'
 
 /**
  * `/invitation#<jeton>` (spec « Entrer », § 4.7), une route publique : la personne invitée n'a pas encore de compte. Le jeton est lu dans le
@@ -24,7 +24,7 @@ export const Route = createFileRoute('/invitation')({
     return context.queryClient.ensureQueryData(verdictDuLienOptions(jeton))
   },
   component: PageDeLInvitation,
-  head: () => ({ meta: [{ title: invitation.titreRejoindre }] }),
+  head: () => ({ meta: [{ title: navigation.titreRejoindre }] }),
   errorComponent: ErreurRoute,
 })
 

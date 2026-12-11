@@ -10,6 +10,7 @@ import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { erreurs } from '../textes/erreurs'
 import { invitation as textes } from '../textes/invitation'
+import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
 import { oublieLeJeton } from './jeton-d-invitation'
@@ -123,7 +124,7 @@ describe('le lien du mail', () => {
     expect(screen.getByText(textes.rienDAutre)).toBeInTheDocument()
     expect(rejoindre()).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByLabelText(entrer.codeLibelle)).toBeNull()
-    expect(document.title).toBe(textes.titreRejoindre)
+    expect(document.title).toBe(navigation.titreRejoindre)
     expect(await verifieAxe(container)).toEqual([])
   })
 
@@ -511,7 +512,7 @@ describe('la bienvenue', () => {
     const { history, container } = monte('/bienvenue')
     expect(await screen.findByRole('heading', { name: textes.bienvenue('Léa'), level: 1 })).toBeInTheDocument()
     expect(screen.getByText(textes.objectifsDebut)).toBeInTheDocument()
-    expect(document.title).toBe(textes.titreBienvenue)
+    expect(document.title).toBe(navigation.titreBienvenue)
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.entrerDansLaCuisine }))
     await waitFor(() => expect(history.location.pathname).toBe('/accueil'))

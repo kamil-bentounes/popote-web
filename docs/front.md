@@ -23,7 +23,8 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 
 ## Ajouter une route
 1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
-   exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`.
+   exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/navigation.ts`, seuls textes qu'une route importe : sa
+   configuration est dans le paquet d'entrée, chargé par toutes les pages.
 2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session.
 3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
    (seul `routes.test.tsx` est ignoré par son nom exact) : mettre les tests hors de `src/routes/`.

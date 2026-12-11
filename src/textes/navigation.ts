@@ -1,4 +1,6 @@
 // Textes de la coque et des pages provisoires (« Entrer », « Sans foyer »). Les états communs (erreur, chargement, « introuvable ») sont dans `etats.ts`.
+// Les titres des pages sont ici : le `head` d'une route reste dans le paquet d'entrée, chargé par toutes les pages, et un objet de textes
+// entier y viendrait avec lui.
 export const navigation = {
   allerAuContenu: 'Aller au contenu',
   titreAccueil: 'Popote',
@@ -8,4 +10,9 @@ export const navigation = {
   entrerAttente: 'Popote revient bientôt',
   titreSansFoyer: 'Sans foyer · Popote',
   sansFoyerAttente: 'Popote revient bientôt',
+  titrePorte: 'Entrer · Popote',
+  titreCode: 'Ton code · Popote',
+  titreCle: 'Ton empreinte · Popote',
+  titreRejoindre: 'Rejoindre · Popote',
+  titreBienvenue: 'Bienvenue · Popote',
 } as const
