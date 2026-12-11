@@ -16,4 +16,10 @@ export const navigation = {
   titreRejoindre: 'Rejoindre · Popote',
   titreBienvenue: 'Bienvenue · Popote',
   titreCompte: 'Mon compte · Popote',
+  titreBudget: 'Budget · Popote',
+  titreBanque: 'Brancher le compte joint · Popote',
+  titrePoserBudget: 'Poser le budget · Popote',
+  titreARanger: 'À ranger · Popote',
+  titrePoint: 'Le point · Popote',
+  titreNotifications: 'Notifications · Popote',
 } as const

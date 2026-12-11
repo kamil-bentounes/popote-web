@@ -1,0 +1,182 @@
+import { useQuery } from '@tanstack/react-query'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { choicesOptions, type Label, type Operation } from '../../api/ressources/budget-operations'
+import { operations as texts } from '../../textes/budget-operations'
+import { Badge } from '../../ui/Badge'
+import { Button } from '../../ui/Button'
+import { classes } from '../../ui/classes'
+import { Coche } from '../../ui/icones'
+import { formatSignedAmount } from '../amount'
+import { formatWeekday, formatWeekdayMonth } from '../calendar'
+import { fitsDirection, labelText, sameLabel } from './labels'
+import type { LabelWrites, ListName } from './useLabelWrites'
+import { WriteLine } from './WriteLine'
+
+interface RowProps {
+  operation: Operation
+  list: ListName
+  writes: LabelWrites
+  /** « Tout valider » a rangé la liste : la ligne prend sa coche avant le retour à l'écran Budget. */
+  celebrated?: boolean
+  onOpen?: (operation: Operation) => void
+}
+
+/**
+ * Une opération (spec du monde Budget, § 8) : le libellé de la banque tel quel (du texte, jamais du HTML), le montant signé, le jour,
+ * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé, elle ne se touche plus.
+ */
+export function OperationRow({ operation, list, writes, celebrated = false, onOpen }: RowProps) {
+  const [open, setOpen] = useState(false)
+  const labelRef = useRef<HTMLButtonElement>(null)
+  const bankId = useId()
+  const choicesId = useId()
+  const validated = celebrated || operation.status === 'validated'
+  const failure = writes.failureOf(operation.id)
+
+  const close = () => {
+    setOpen(false)
+    labelRef.current?.focus()
+  }
+  const choose = (label: Label) => {
+    if (operation.label === null || !sameLabel(operation.label, label)) writes.choose(operation, list, label)
+    close()
+  }
+  const toggle = () => {
+    if (!open) onOpen?.(operation)
+    setOpen(!open)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !open) return
+    event.stopPropagation()
+    close()
+  }
+
+  const pill = classes(
+    'pastille relative shrink-0 px-2.75 py-1.25 text-note font-extrabold shadow-dur-petit',
+    // La zone d'appui dépasse le dessin : 44 px de haut au moins.
+    "after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
+    validated
+      ? 'bg-menthe-pale shadow-none'
+      : operation.label === null
+        ? 'bg-tomate-pale'
+        : operation.proposed_as === null
+          ? 'bg-jaune'
+          : 'bg-papier',
+  )
+  const content = (
+    <>
+      {operation.label === null ? texts.label.unknown : labelText(operation.label)}
+      {validated && (
+        <>
+          <Coche className="ml-1 size-4" />
+          <span className="sr-seul"> {texts.validated}</span>
+        </>
+      )}
+    </>
+  )
+
+  return (
+    <li className="border-t-[2.5px] border-filet py-2.25 first:border-t-0">
+      <div className="flex items-baseline justify-between gap-2">
+        <span id={bankId} className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">
+          {operation.bank_label}
+        </span>{' '}
+        <Amount operation={operation} />
+      </div>{' '}
+      <div className="mt-1.25 flex items-center gap-1.5">
+        <span className="mr-auto text-pastille texte-doux">{operation.counted_month !== undefined && operation.counted_month !== operation.date.slice(0, 7) ? formatWeekdayMonth(operation.date) : formatWeekday(operation.date)}</span>{' '}
+        {operation.proposed_as !== null && (
+          <Badge tone={operation.proposed_as === 'estimated' ? 'lilas' : 'menthe'} className="px-2 py-0.5">
+            {operation.proposed_as === 'estimated' ? texts.label.estimated : texts.label.fixedCharge}
+          </Badge>
+        )}{' '}
+        {operation.month_locked || celebrated ? (
+          <span className={pill}>{content}</span>
+        ) : (
+          <button
+            ref={labelRef}
+            type="button"
+            className={pill}
+            aria-expanded={open}
+            aria-controls={open ? choicesId : undefined}
+            aria-describedby={bankId}
+            onClick={toggle}
+            onKeyDown={onKeyDown}
+          >
+            {content}
+          </button>
+        )}
+      </div>
+      {open && <Choices id={choicesId} operation={operation} onChoose={choose} onKeyDown={onKeyDown} />}
+      <WriteLine
+        name={operation.id}
+        pending={writes.pendingFor(operation.id)}
+        failure={failure?.status}
+        onRetry={() => failure && writes.retry(failure)}
+        onVerify={() => failure && writes.verify(failure)}
+      />
+    </li>
+  )
+}
+
+/** « −63,40 € » ; un crédit, « +691,00 € » à l'œil, « reçu : 691,00 € » au lecteur d'écran (§ 8). */
+function Amount({ operation }: { operation: Operation }) {
+  const written = formatSignedAmount(operation.amount.amount_cents, operation.direction)
+  if (operation.direction === 'debit') return <span className="titre shrink-0 text-champ font-semibold">{written}</span>
+  return (
+    <span className="titre shrink-0 text-champ font-semibold">
+      <span aria-hidden="true">{written}</span> <span className="sr-seul">{texts.received(written.slice(1))}</span>
+    </span>
+  )
+}
+
+/** Les étiquettes possibles, lues avec la liste ; celles d'un autre sens ne sont jamais montrées (§ 8). */
+function Choices({
+  id,
+  operation,
+  onChoose,
+  onKeyDown,
+}: {
+  id: string
+  operation: Operation
+  onChoose: (label: Label) => void
+  onKeyDown: (event: KeyboardEvent) => void
+}) {
+  const { data, isError, refetch } = useQuery(choicesOptions)
+  if (isError && data === undefined) {
+    return (
+      <div id={id} className="mt-2.25 flex flex-wrap items-center gap-2">
+        <p className="text-note">{texts.choicesFailed}</p>
+        <Button variant="jaune" size="petit" onClick={() => void refetch()} onKeyDown={onKeyDown}>
+          {texts.write.retry}
+        </Button>
+      </div>
+    )
+  }
+  if (data === undefined) {
+    return (
+      <p id={id} className="mt-2.25 text-note texte-doux">
+        {texts.choicesLoading}
+      </p>
+    )
+  }
+  return (
+    <ul id={id} aria-label={texts.choices} className="mt-2.25 flex flex-wrap gap-1.75">
+      {data.choices
+        .filter((choice) => fitsDirection(choice.kind, operation.direction))
+        .map((choice) => (
+          <li key={`${choice.kind}-${choice.charge_id ?? ''}-${choice.seat_id ?? ''}`}>
+            <Button
+              variant="blanc"
+              size="petit"
+              aria-pressed={operation.label !== null && sameLabel(operation.label, choice)}
+              onClick={() => onChoose(choice)}
+              onKeyDown={onKeyDown}
+            >
+              {labelText(choice)}
+            </Button>
+          </li>
+        ))}
+    </ul>
+  )
+}
