@@ -33,6 +33,12 @@ export const budgetSetup = {
     themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour : les oublis.' },
     /** Une écriture refusée parce que le brouillon a changé ailleurs (§ 5, « À deux en même temps »). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de changer le budget.`, after: ' Je te montre.' }),
+    /** Un thème qui montre une charge déjà dite ailleurs (§ 5.2) : Popote dit qu'elle l'a, sous le nom du thème. */
+    already: {
+      home_loan: { 2: 'Celui du logement, je l’ai déjà.', other: 'Le crédit du logement, je l’ai déjà.' },
+      car_loan: 'Le crédit auto, je l’ai déjà.',
+      other: (label: string) => `${label}, je l’ai déjà.`,
+    },
   },
 
   incomes: {
@@ -58,6 +64,8 @@ export const budgetSetup = {
   card: {
     nothingHere: 'Rien ici',
     thatsAll: 'C’est tout',
+    /** Rien de coché ici, mais une charge déjà dite ailleurs s'y montre. */
+    nothingElse: 'Rien d’autre',
     loading: 'Je lis les thèmes…',
   },
 
@@ -68,6 +76,8 @@ export const budgetSetup = {
     mine: 'à toi',
     theirs: (name: string) => `à ${name}`,
     checked: (whose: string) => `, ${whose}, cochée`,
+    /** En pointillés : la même charge, dite dans un autre thème (ou parmi les oublis), comptée une fois. */
+    elsewhere: (whose: string, theme: string | null) => (theme === null ? `, ${whose}, déjà dite` : `, ${whose}, déjà dite dans ${theme}`),
   },
 
   /** La ligne ouverte sous les pastilles : le montant, la périodicité, l'échéance, puis à qui. */
@@ -77,6 +87,8 @@ export const budgetSetup = {
     period: 'Tous les combien ?',
     periods: { month: 'Par mois', quarter: 'Par trimestre', year: 'Par an' },
     due: 'Elle tombe quand, la prochaine fois ?',
+    /** « Loyer ou crédit » : un loyer reste au logement, un crédit se retrouve aussi dans Crédits. */
+    loan: { question: 'Loyer, ou crédit ?', rent: 'Loyer', credit: 'Crédit', missing: 'Loyer, ou crédit, d’abord.' },
     dueMissing: 'Le mois, d’abord.',
     months: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
     whose: 'À qui ?',
