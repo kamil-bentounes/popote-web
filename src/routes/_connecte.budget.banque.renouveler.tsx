@@ -1,11 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { BankRenewal } from '../budget/bank/BankRenewal'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { budget } from '../textes/budget'
+import { budgetTitles } from '../textes/budget-titles'
 
 export const Route = createFileRoute('/_connecte/budget/banque/renouveler')({
   component: Renew,
-  head: () => ({ meta: [{ title: budget.renewTitle }] }),
+  head: () => ({ meta: [{ title: budgetTitles.renew }] }),
   errorComponent: ErreurRoute,
 })
 

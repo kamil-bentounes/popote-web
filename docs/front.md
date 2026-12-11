@@ -25,7 +25,8 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 
 ## Ajouter une route
 1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
-   exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`.
+   exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`, d'un module de titres seuls (`budget-titles.ts`) quand l'écran
+   a son catalogue : le `head` part dans le premier chargement, le catalogue y emporterait toutes ses phrases (docs/performance.md).
 2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session. Une page qui doit d'abord s'ouvrir sans session (le retour de la banque, qui échange son jeton avant tout) reste hors de `_connecte` et appelle
    la même garde (`etats/garde-session.ts`) dans son `beforeLoad`.
 3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
