@@ -16,6 +16,7 @@ import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
+import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -60,6 +61,11 @@ const ConnecteAccueilRoute = ConnecteAccueilRouteImport.update({
 const ConnecteBienvenueRoute = ConnecteBienvenueRouteImport.update({
   id: '/bienvenue',
   path: '/bienvenue',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
+  id: '/compte',
+  path: '/compte',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
+  '/compte': typeof ConnecteCompteRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/invitation': typeof InvitationRoute
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
+  '/compte': typeof ConnecteCompteRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -167,6 +175,7 @@ export interface FileRoutesById {
   '/invitation': typeof InvitationRoute
   '/_connecte/accueil': typeof ConnecteAccueilRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
+  '/_connecte/compte': typeof ConnecteCompteRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/accueil'
     | '/bienvenue'
+    | '/compte'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -206,6 +216,7 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/accueil'
     | '/bienvenue'
+    | '/compte'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -226,6 +237,7 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/_connecte/accueil'
     | '/_connecte/bienvenue'
+    | '/_connecte/compte'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -297,6 +309,13 @@ declare module '@tanstack/react-router' {
       path: '/bienvenue'
       fullPath: '/bienvenue'
       preLoaderRoute: typeof ConnecteBienvenueRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/compte': {
+      id: '/_connecte/compte'
+      path: '/compte'
+      fullPath: '/compte'
+      preLoaderRoute: typeof ConnecteCompteRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/sans-foyer': {
@@ -382,6 +401,7 @@ declare module '@tanstack/react-router' {
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
+  ConnecteCompteRoute: typeof ConnecteCompteRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
@@ -394,6 +414,7 @@ interface ConnecteRouteChildren {
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
+  ConnecteCompteRoute: ConnecteCompteRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
