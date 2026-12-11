@@ -4,10 +4,10 @@ import type { BudgetState } from '../api/ressources/budget'
 import type { BankConnection } from '../api/ressources/budget-bank'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
-import type { Setup, ShareRule } from '../api/ressources/budget-setup'
-import { budgetState, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from './budget'
+import type { Charge, ChargeChange, ChargeSaid, Setup, ShareRule } from '../api/ressources/budget-setup'
+import { budgetState, catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from './budget'
 import { connection } from './budget-bank'
-import { API, problem, shareOptions, type Sent } from './budget-setup'
+import { API, problem, shareOptions, totals, type Sent } from './budget-setup'
 
 // Le foyer de Sam (2 600 €) et Léa (1 400 €), budget posé à la version 7 : trois charges à deux, 1 070 € par mois, et une à Sam.
 export function posedSetup(overrides: Partial<Setup> = {}): Setup {
@@ -32,6 +32,8 @@ export function posedSetup(overrides: Partial<Setup> = {}): Setup {
 }
 
 export const PROPOSAL = '00000000-0000-4000-8000-0000000000d1'
+
+type Plan = Pick<Setup, 'places' | 'share_rule' | 'charges'>
 
 // Les virements que rend l'API selon les revenus, à l'euro supérieur : 696 € et 375 € aujourd'hui ; 714 € et 357 € si Sam gagne 2 800 €.
 const transfers = (sam: number, lea: number) => [
@@ -71,8 +73,9 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
 
 /**
  * Les réglages d'un budget posé, côté API : le plan garde ce qu'on lui écrit et tient sa version (`If-Match`, `409 plan_perime`) ;
- * un revenu ou une règle de partage changés ouvrent une proposition pour l'autre si elle a déjà dit « D'accord » (sinon, accord
- * d'office), une seule à la fois (`409 proposition_en_cours`) ; la retirer rend le dernier budget accepté. `effectiveMonth` : le
+ * un revenu, une règle de partage ou une charge à deux changés s'appliquent au plan et ouvrent une proposition pour l'autre si elle
+ * a déjà dit « D'accord » (sinon, accord d'office), une seule à la fois (`409 proposition_en_cours`) ; la retirer rend le dernier
+ * budget accepté. Une charge à soi change seule, sans proposition ; chaque charge tient sa version (`If-Match`, `412`). `effectiveMonth` : le
  * premier virement pas encore préparé, que l'API choisit. `labelRules` : ce que le classement a retenu, la plus récente d'abord.
  * `bank` : la banque du foyer et l'état du budget (`fakeBank`).
  */
@@ -87,20 +90,25 @@ export function fakeSettings(
   } = {},
 ) {
   const api = { setup: structuredClone(setup), current: structuredClone(current), labelRules: structuredClone(labelRules), sent: [] as Sent[] }
-  // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte.
+  // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte (un revenu ou la règle).
   const changes = current.proposal?.changes ?? []
   const ruleChange = changes.find((change) => change.type === 'share_rule')
-  let accepted: Pick<Setup, 'places' | 'share_rule'> = {
+  let accepted: Plan = {
     places: setup.places.map((place) => {
       const change = changes.find((other) => other.type === 'income' && other.seat_id === place.id)
       return typeof change?.before_cents === 'number' ? { ...place, income: euros(change.before_cents) } : place
     }),
     share_rule: ruleChange ? (ruleChange.before?.rule as ShareRule) : setup.share_rule,
+    charges: setup.charges,
+  }
+  const replan = (plan: Plan) => {
+    api.setup = { ...api.setup, ...plan, plan_version: api.setup.plan_version + 1 }
+    api.setup.totals = totals(api.setup)
   }
   // Un changement du plan, à la version suivante : une proposition si l'autre a déjà dit « D'accord », sinon le budget accepté.
-  const propose = (changed: Pick<Setup, 'places' | 'share_rule'>, change: Proposal['changes'][number], customBps: number | null) => {
+  const propose = (changed: Plan, change: Proposal['changes'][number], customBps: number | null) => {
     const before = api.setup
-    api.setup = { ...api.setup, ...changed, plan_version: api.setup.plan_version + 1 }
+    replan(changed)
     const asked = api.setup.places.some((place) => !place.is_me && place.linked && place.share_accepted)
     if (!asked) {
       accepted = changed
@@ -122,8 +130,22 @@ export function fakeSettings(
       body: text === '' ? null : JSON.parse(text),
     })
   }
+  // Une charge à deux passe par une proposition, une seule à la fois ; une charge à soi s'écrit dans le plan et dans le budget accepté.
+  // Rend ce que l'API répond d'une charge écrite (l'issue, la proposition), ou son refus.
+  const writeCharge = (shared: boolean, edit: (charges: Charge[]) => Charge[], change: Proposal['changes'][number]) => {
+    if (shared && api.current.proposal) return { refused: problem(409, 'proposition_en_cours') }
+    const plan = { places: api.setup.places, share_rule: api.setup.share_rule, charges: edit(api.setup.charges) }
+    if (shared) {
+      const asked = propose(plan, change, null)
+      return { outcome: { outcome: 'created', auto_accepted: !asked, proposal_id: asked ? PROPOSAL : null } }
+    }
+    accepted = { ...accepted, charges: edit(accepted.charges) }
+    replan(plan)
+    return { outcome: { outcome: 'created', auto_accepted: false, proposal_id: null } }
+  }
   serveur.use(
     http.get(`${API}/budget/setup`, () => HttpResponse.json(api.setup)),
+    http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
     http.get(`${API}/budget/proposals/current`, () => HttpResponse.json(api.current)),
     http.put(`${API}/budget/seats/:seatId/income`, async ({ request, params }) => {
       await note(request)
@@ -133,7 +155,7 @@ export function fakeSettings(
       const before = api.setup.places.find((place) => place.id === params.seatId)?.income?.amount_cents ?? 0
       const places = api.setup.places.map((place) => (place.id === params.seatId ? { ...place, income: euros(amount.amount_cents) } : place))
       const change = { type: 'income' as const, seat_id: String(params.seatId), before_cents: before, after_cents: amount.amount_cents }
-      const asked = propose({ places, share_rule: api.setup.share_rule }, change, null)
+      const asked = propose({ places, share_rule: api.setup.share_rule, charges: api.setup.charges }, change, null)
       return HttpResponse.json({ seat_id: params.seatId, income: euros(amount.amount_cents), plan_version: api.setup.plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
     }),
     http.get(`${API}/budget/share-options`, ({ request }) => {
@@ -146,8 +168,35 @@ export function fakeSettings(
       if (api.current.proposal) return problem(409, 'proposition_en_cours')
       const { rule, custom_bps = null } = (await request.json()) as { rule: ShareRule; custom_bps?: number }
       const change = { type: 'share_rule' as const, before: { rule: api.setup.share_rule, custom_bps: null }, after: { rule, custom_bps } }
-      const asked = propose({ places: api.setup.places, share_rule: rule }, change, custom_bps)
+      const asked = propose({ places: api.setup.places, share_rule: rule, charges: api.setup.charges }, change, custom_bps)
       return HttpResponse.json({ share_rule: rule, plan_version: api.setup.plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
+    }),
+    http.post(`${API}/budget/charges`, async ({ request }) => {
+      await note(request)
+      const said = (await request.json()) as ChargeSaid
+      const charge: Charge = { owner_seat_id: null, code: null, due_month: null, ...said, version: 1 }
+      const { refused, outcome } = writeCharge(said.scope === 'shared', (charges) => [...charges, charge], { type: 'charge_added', charge_id: charge.id, charge })
+      return refused ?? HttpResponse.json({ ...charge, ...outcome }, { status: 201 })
+    }),
+    http.patch(`${API}/budget/charges/:id`, async ({ request, params }) => {
+      await note(request)
+      const current = api.setup.charges.find((charge) => charge.id === params.id)
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      const change = (await request.json()) as ChargeChange
+      const changed: Charge = { ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 }
+      const replace = (charges: Charge[]) => charges.map((charge) => (charge.id === changed.id ? changed : charge))
+      const { refused, outcome } = writeCharge(current.scope === 'shared', replace, { type: 'charge_changed', charge_id: current.id, before: current, after: changed })
+      return refused ?? HttpResponse.json({ ...changed, ...outcome })
+    }),
+    http.delete(`${API}/budget/charges/:id`, async ({ request, params }) => {
+      await note(request)
+      const current = api.setup.charges.find((charge) => charge.id === params.id)
+      if (!current) return problem(404, 'charge_introuvable')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
+      const remove = (charges: Charge[]) => charges.filter((charge) => charge.id !== current.id)
+      const { refused } = writeCharge(current.scope === 'shared', remove, { type: 'charge_removed', charge_id: current.id, charge: current })
+      return refused ?? new HttpResponse(null, { status: 204 })
     }),
     // Comme l'API : des pages de `limit`, la suivante désignée par un curseur opaque (ici, la position de sa première règle).
     http.get(`${API}/budget/label-rules`, ({ request }) => {
@@ -169,7 +218,7 @@ export function fakeSettings(
         return last_answered !== null && last_answered.id === params.id && last_answered.state === 'withdrawn' ? HttpResponse.json({ state: 'withdrawn' }) : problem(404, 'proposition_introuvable')
       }
       if (!open.i_am_author) return problem(403, 'seul_l_auteur_retire')
-      api.setup = { ...api.setup, ...accepted, plan_version: api.setup.plan_version + 1 }
+      replan(accepted)
       api.current = { proposal: null, last_answered: { ...open, state: 'withdrawn', answered_at: '2026-11-13T10:00:00Z', new_transfers: [] } }
       return HttpResponse.json({ state: 'withdrawn' }, { status: 201 })
     }),
@@ -179,6 +228,9 @@ export function fakeSettings(
     bank: bankApi,
     get setup() {
       return api.setup
+    },
+    set setup(setup: Setup) {
+      api.setup = setup
     },
     get current() {
       return api.current
