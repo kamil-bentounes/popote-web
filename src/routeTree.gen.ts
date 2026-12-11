@@ -18,6 +18,10 @@ import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-f
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
+import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
+import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
+import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
+import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,6 +67,27 @@ const EntrerCodeRoute = EntrerCodeRouteImport.update({
   path: '/code',
   getParentRoute: () => EntrerRoute,
 } as any)
+const ConnecteBudgetIndexRoute = ConnecteBudgetIndexRouteImport.update({
+  id: '/budget/',
+  path: '/budget/',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
+  id: '/budget/poser',
+  path: '/budget/poser',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
+  id: '/budget/banque/retour',
+  path: '/budget/banque/retour',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnecteBudgetBanqueIndexRoute =
+  ConnecteBudgetBanqueIndexRouteImport.update({
+    id: '/budget/banque/',
+    path: '/budget/banque/',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -73,6 +98,10 @@ export interface FileRoutesByFullPath {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/banque/retour': typeof BudgetBanqueRetourRoute
+  '/budget/': typeof ConnecteBudgetIndexRoute
+  '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -82,6 +111,10 @@ export interface FileRoutesByTo {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
+  '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/banque/retour': typeof BudgetBanqueRetourRoute
+  '/budget': typeof ConnecteBudgetIndexRoute
+  '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -94,6 +127,10 @@ export interface FileRoutesById {
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
+  '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/banque/retour': typeof BudgetBanqueRetourRoute
+  '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
+  '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -106,6 +143,10 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/budget/poser'
+    | '/budget/banque/retour'
+    | '/budget/'
+    | '/budget/banque/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -115,6 +156,10 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer'
+    | '/budget/poser'
+    | '/budget/banque/retour'
+    | '/budget'
+    | '/budget/banque'
   id:
     | '__root__'
     | '/'
@@ -126,6 +171,10 @@ export interface FileRouteTypes {
     | '/entrer/cle'
     | '/entrer/code'
     | '/entrer/'
+    | '/_connecte/budget/poser'
+    | '/budget/banque/retour'
+    | '/_connecte/budget/'
+    | '/_connecte/budget/banque/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -133,6 +182,7 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   ConnecteRoute: typeof ConnecteRouteWithChildren
   EntrerRoute: typeof EntrerRouteWithChildren
+  BudgetBanqueRetourRoute: typeof BudgetBanqueRetourRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -200,17 +250,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntrerCodeRouteImport
       parentRoute: typeof EntrerRoute
     }
+    '/_connecte/budget/': {
+      id: '/_connecte/budget/'
+      path: '/budget'
+      fullPath: '/budget/'
+      preLoaderRoute: typeof ConnecteBudgetIndexRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/budget/poser': {
+      id: '/_connecte/budget/poser'
+      path: '/budget/poser'
+      fullPath: '/budget/poser'
+      preLoaderRoute: typeof ConnecteBudgetPoserRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/budget/banque/retour': {
+      id: '/budget/banque/retour'
+      path: '/budget/banque/retour'
+      fullPath: '/budget/banque/retour'
+      preLoaderRoute: typeof BudgetBanqueRetourRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_connecte/budget/banque/': {
+      id: '/_connecte/budget/banque/'
+      path: '/budget/banque'
+      fullPath: '/budget/banque/'
+      preLoaderRoute: typeof ConnecteBudgetBanqueIndexRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
+  ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
+  ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
+  ConnecteBudgetBanqueIndexRoute: typeof ConnecteBudgetBanqueIndexRoute
 }
 
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
+  ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
+  ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
+  ConnecteBudgetBanqueIndexRoute: ConnecteBudgetBanqueIndexRoute,
 }
 
 const ConnecteRouteWithChildren = ConnecteRoute._addFileChildren(
@@ -237,6 +321,7 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   ConnecteRoute: ConnecteRouteWithChildren,
   EntrerRoute: EntrerRouteWithChildren,
+  BudgetBanqueRetourRoute: BudgetBanqueRetourRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

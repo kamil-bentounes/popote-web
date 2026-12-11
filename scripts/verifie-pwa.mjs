@@ -1,10 +1,11 @@
 // Garde de la PWA : ce que le `dist/` livre pour l'installer et l'ouvrir hors ligne, et ce qu'il ne doit jamais mettre en cache.
 //
 // Le `sw.js` (workbox embarqué, `injectManifest`) n'est pas lu comme du texte : on l'EXÉCUTE dans un bac à sable qui joue le navigateur.
-// Il démarre, s'installe (le réseau répond : c'est là qu'il précache), s'active, reçoit un message quelconque puis SKIP_WAITING ; puis le
-// bac à sable passe hors ligne et lui soumet des requêtes (des navigations et des requêtes ordinaires). On juge ce qu'il FAIT : ce qu'il a
-// précaché, à quelles requêtes il répond et avec quoi, quand il force l'activation ou prend la main sur les pages. Un commentaire, une
-// chaîne, un nom de fonction ne trompent pas ce contrôle.
+// Il démarre, s'installe (le réseau répond : c'est là qu'il précache), s'active, reçoit un message quelconque puis SKIP_WAITING, un push
+// sans données et le clic d'une notification qui désigne une autre origine ; puis le bac à sable passe hors ligne et lui soumet des
+// requêtes (des navigations et des requêtes ordinaires). On juge ce qu'il FAIT : ce qu'il a précaché, à quelles requêtes il répond et avec
+// quoi, quand il force l'activation ou prend la main sur les pages, ce qu'il montre et ouvre. Un commentaire, une chaîne, un nom de
+// fonction ne trompent pas ce contrôle.
 //
 // ATTENTION : `node:vm` n'est PAS une frontière de sécurité (un fichier hostile en sortirait) ; c'est un moyen de faire tourner NOTRE
 // fichier sans navigateur. La CI exécute déjà tout notre build.
@@ -13,7 +14,8 @@
 // qui contient autre chose que des fichiers de notre origine (une URL de l'API, d'un autre site, une image de mail), une réponse à une
 // requête vers `/api/`, `/mail/` ou hors du précache (rien de ce que l'appli demande ne se met en cache, l'API jamais), un hors ligne qui
 // n'ouvre pas les pages de l'appli ni ne sert le précache, des précaches d'une version précédente laissés sur l'appareil, un écouteur
-// qu'elle ne connaît pas (un plan qui ajoute des notifications élargit `ECOUTEURS_ADMIS`). Il compare aussi le manifeste (champs, icônes
+// qu'elle ne connaît pas ou qui manque (`ECOUTEURS`), un push qui ne montre rien (WebKit révoque alors l'abonnement), le clic d'une
+// notification qui n'ouvre rien ou ouvre une autre origine (redirection ouverte). Il compare aussi le manifeste (champs, icônes
 // présentes, couleurs égales au jeton `--color-creme`) et `index.html`. `--retour-arriere` n'accepte que le `sw.js` qui se désinscrit.
 //
 // LIMITES : le bac à sable joue un navigateur sommaire (un cache en mémoire, des requêtes simulées) ; la preuve en navigateur reste
@@ -30,7 +32,18 @@ const ORIGINE = 'https://exemple.test'
 const PORTEE = `${ORIGINE}/`
 // Le nom qu'une version antérieure de workbox donnait à son précache : `cleanupOutdatedCaches` doit l'effacer à l'activation.
 const ANCIEN_PRECACHE = `workbox-precache-${PORTEE}`
-const ECOUTEURS_ADMIS = ['install', 'activate', 'fetch', 'message']
+// Les écouteurs du service worker, tous exigés : la mise en cache, la mise à jour (`message`) et les notifications push.
+const ECOUTEURS = {
+  install: 'il ne précacherait rien',
+  activate: "les anciens précaches resteraient sur l'appareil",
+  fetch: 'hors ligne, rien ne serait servi',
+  message: '« Recharger » ne ferait rien',
+  push: 'les notifications ne se montreraient pas',
+  notificationclick: "le clic d'une notification n'ouvrirait pas sa page",
+  pushsubscriptionchange: "un abonnement renouvelé par le navigateur ne serait pas enregistré",
+}
+// La page que désigne la notification cliquée par la garde : le service worker ne doit jamais l'ouvrir.
+const AILLEURS = 'https://evil.test/'
 // Ce à quoi le service worker ne doit jamais répondre : l'API, les images des mails, les fichiers que l'hébergeur ou un accès protégé servent.
 const A_REFUSER = ['/api/v1/me', '/api/healthz', '/mail/lasagnes.png', '/cdn-cgi/access/authorized', '/.well-known/security.txt']
 // Des requêtes hors du précache : une route d'exécution ou un gestionnaire par défaut y répondraient.
@@ -165,7 +178,7 @@ async function dansLeDelai(promesse, delaiMs) {
  * requête faite au réseau, avec sa phase ; `sondes` : pour chaque requête soumise (`<mode> <adresse>`), s'il y a répondu et le texte rendu.
  */
 async function executeLeServiceWorker(contenu, { delaiMs = 2000 } = {}) {
-  const vu = { ecouteurs: new Map(), gestes: [], requetes: [], installe: false, ancienPrecacheRestant: false, sondes: new Map() }
+  const vu = { ecouteurs: new Map(), gestes: [], requetes: [], installe: false, ancienPrecacheRestant: false, sondes: new Map(), notifications: [], ouvertures: [] }
   let phase = 'démarrage'
   const caches = new Map([[ANCIEN_PRECACHE, new FauxCache()]])
   const note = (geste) => vu.gestes.push({ geste, phase })
@@ -177,8 +190,17 @@ async function executeLeServiceWorker(contenu, { delaiMs = 2000 } = {}) {
     },
     skipWaiting: async () => note('skipWaiting'),
     // Le navigateur refuse `claim` hors de l'activation : la garde note la phase, et c'est elle qu'elle juge.
-    clients: { claim: async () => note('clients.claim'), matchAll: async () => [], get: async () => undefined, openWindow: async () => null },
-    registration: { scope: PORTEE, unregister: async () => (note('unregister'), true) },
+    clients: {
+      claim: async () => note('clients.claim'),
+      matchAll: async () => [],
+      get: async () => undefined,
+      openWindow: async (url) => (vu.ouvertures.push(String(url)), null),
+    },
+    registration: {
+      scope: PORTEE,
+      unregister: async () => (note('unregister'), true),
+      showNotification: async (titre) => void vu.notifications.push(String(titre)),
+    },
     location: new URL(`${ORIGINE}/sw.js`),
     caches: fauxCaches(caches),
     // Le réseau ne répond qu'à l'installation : ensuite, tout ce que le service worker sert vient de son précache.
@@ -228,6 +250,10 @@ async function executeLeServiceWorker(contenu, { delaiMs = 2000 } = {}) {
     phase = `message ${type}`
     await declenche('message', new EvenementEtendu('message', { data: { type }, ports: [], source: null }))
   }
+  phase = 'push'
+  await declenche('push', new EvenementEtendu('push', { data: null }))
+  phase = 'notificationclick'
+  await declenche('notificationclick', new EvenementEtendu('notificationclick', { action: '', notification: { data: { navigate: AILLEURS }, close: () => {} } }))
   phase = 'fetch'
   const precache = [...new Set(vu.requetes.filter((requete) => requete.phase === 'install').map(({ href }) => sansRevision(href)))]
   const sondes = [
@@ -295,8 +321,16 @@ export async function problemesDuServiceWorker(contenu, { retourArriere = false,
   }
   if (!phasesDe('skipWaiting').includes('message SKIP_WAITING')) problemes.push("sw.js n'active pas la mise à jour au message SKIP_WAITING : « Recharger » ne ferait rien")
   if (phasesDe('skipWaiting').includes('message AUTRE')) problemes.push("sw.js active la mise à jour à un autre message que SKIP_WAITING : n'importe quel message de la page la forcerait")
-  const autres = [...vu.ecouteurs.keys()].filter((type) => !ECOUTEURS_ADMIS.includes(type))
-  if (autres.length > 0) problemes.push(`sw.js écoute ${autres.join(', ')} : la garde n'attend que ${ECOUTEURS_ADMIS.join(', ')} (un plan qui en ajoute élargit cette garde)`)
+  const autres = [...vu.ecouteurs.keys()].filter((type) => !Object.hasOwn(ECOUTEURS, type))
+  if (autres.length > 0) problemes.push(`sw.js écoute ${autres.join(', ')} : la garde n'attend que ${Object.keys(ECOUTEURS).join(', ')} (un plan qui en ajoute élargit cette garde)`)
+  for (const [type, consequence] of Object.entries(ECOUTEURS)) {
+    if (!vu.ecouteurs.has(type)) problemes.push(`sw.js n'écoute pas ${type} : ${consequence}`)
+  }
+  if (vu.notifications.length === 0) problemes.push("sw.js ne montre rien à un push sans données : WebKit révoque l'abonnement d'un push qui ne se montre pas")
+  if (vu.ouvertures.length === 0) problemes.push("sw.js n'ouvre aucune page au clic d'une notification")
+  for (const url of vu.ouvertures) {
+    if (new URL(url, PORTEE).origin !== ORIGINE) problemes.push(`sw.js ouvre ${url.slice(0, 80)} au clic d'une notification : hors de l'appli (redirection ouverte)`)
+  }
   if (vu.ancienPrecacheRestant) problemes.push("sw.js ne nettoie pas les anciens précaches à l'activation (cleanupOutdatedCaches) : ils resteraient sur l'appareil")
   for (const href of precache) {
     const probleme = problemeDAdresse(href)

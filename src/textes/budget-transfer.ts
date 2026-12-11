@@ -1,0 +1,27 @@
+import type { Phrase } from './budget'
+
+/** Le virement du mois et l'accord de l'autre (spec du monde Budget, § 7 et § 12.1) : les boutons de la bulle et ce qu'elle dit après. */
+export const budgetTransfer = {
+  done: 'C’est fait',
+  notYet: 'Pas encore fait',
+  remind: 'Lui rappeler',
+  reminded: { strong: 'Rappel parti.', after: ' Sur son téléphone, sans aucun montant.' } satisfies Phrase,
+  agree: 'D’accord',
+  refuse: 'Non',
+  /** « Le mois est payé ! 1 063 € sur le compte, à vous deux. » : la somme reçue, que l'API donne. */
+  monthPaid: (amount: string): Phrase => ({ strong: 'Le mois est payé !', after: ` ${amount} sur le compte, à vous deux.` }),
+  /** Deux virements du même montant, un seul crédit arrivé : chacun dit si c'est le sien. */
+  tie: (amount: string): Phrase => ({ strong: `Un virement de ${amount} est arrivé.`, after: ' C’est le tien ?' }),
+  tieMine: 'Oui, c’est le mien',
+  tieNotMine: 'Non',
+
+  /** Les trois cas d'une écriture (spec du monde Budget, § 18 ; spec « Aujourd'hui », § 5), jamais confondus. */
+  write: {
+    pending: 'En attente.',
+    checking: 'Je vérifie…',
+    uncertain: 'Pas sûr que ce soit noté.',
+    verify: 'Vérifier',
+    refused: 'Pas noté.',
+    retry: 'Réessayer',
+  },
+} as const

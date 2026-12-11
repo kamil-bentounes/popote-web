@@ -19,6 +19,9 @@ self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(u.origin!==l
 if(e.request.mode==="navigate"&&!/^\\/(api|mail|cdn-cgi|\\.well-known)\\//.test(u.pathname))return e.respondWith(caches.match(new URL("index.html",location.href).href));
 if(precache.some(p=>new URL(p,location.href).href===u.href))e.respondWith(caches.match(u.href))});
 self.addEventListener("message",e=>{e.data?.type==="SKIP_WAITING"&&self.skipWaiting()});
+self.addEventListener("push",e=>e.waitUntil(self.registration.showNotification("Popote")));
+self.addEventListener("notificationclick",e=>e.waitUntil(self.clients.openWindow(location.origin+"/")));
+self.addEventListener("pushsubscriptionchange",()=>{});
 ${PASSERELLE}`
 const CREME = '#FFF3D9'
 const MANIFESTE = JSON.stringify({
