@@ -32,7 +32,7 @@ describe('relais — les fichiers du front', () => {
     expect(r.headers.get('Strict-Transport-Security')).toBe('max-age=63072000; includeSubDomains')
     expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff')
     expect(r.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin')
-    expect(r.headers.get('Permissions-Policy')).toContain('microphone=()')
+    expect(r.headers.get('Permissions-Policy')).toBe('camera=(self), microphone=(self), geolocation=(), payment=()')
     expect(r.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin')
   })
 

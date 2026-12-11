@@ -9,7 +9,7 @@ const SECURITE = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(self)',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
 const CSP = { 'Content-Security-Policy': "default-src 'self'; script-src 'self'; object-src 'none'" }
@@ -72,6 +72,9 @@ describe('fumee-essai.sh', () => {
     ['le repli SPA d’une adresse inconnue sous /assets/ est immuable', () => (reponses['/assets/inexistant-fumee-00000000.js'].entetes = { 'Cache-Control': 'public, max-age=31536000, immutable' }), 'immuable sur une adresse qui n'],
     ['la CSP n’a plus object-src', () => (reponses['/'].entetes = { ...SECURITE, 'Content-Security-Policy': "default-src 'self'; script-src 'self'", 'Cache-Control': 'no-cache' }), "object-src 'none'"],
     ['la CSP est vidée', () => (reponses['/'].entetes = { ...SECURITE, 'Content-Security-Policy': "default-src *", 'Cache-Control': 'no-cache' }), "script-src 'self'"],
+    ['le micro n’est pas ouvert à l’appli', () => (reponses['/'].entetes = { ...SECURITE, ...CSP, 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=()', 'Cache-Control': 'no-cache' }), 'Permissions-Policy'],
+    ['la localisation est ouverte en plus du micro', () => (reponses['/'].entetes = { ...SECURITE, ...CSP, 'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self), payment=()', 'Cache-Control': 'no-cache' }), 'Permissions-Policy'],
+    ['Permissions-Policy manque', () => (reponses['/'].entetes = { ...CSP, ...Object.fromEntries(Object.entries(SECURITE).filter(([nom]) => nom !== 'Permissions-Policy')), 'Cache-Control': 'no-cache' }), 'Permissions-Policy'],
     ['l’API ne répond pas', () => (reponses['/api/healthz'] = null), '/api/healthz'],
     ['l’accueil est immuable (un HTML immuable ne se mettrait plus jamais à jour)', () => (reponses['/'].entetes = { ...SECURITE, ...CSP, 'Cache-Control': 'public, max-age=31536000, immutable' }), 'no-cache'],
   ])('est rouge quand %s', async (_nom, change, extrait) => {
