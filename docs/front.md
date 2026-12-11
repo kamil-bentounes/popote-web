@@ -11,10 +11,11 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
 | `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
 | `entrer/` | les écrans du parcours « Entrer » : la porte, le code, l'empreinte (`/entrer/cle`, `useEntreeParEmpreinte`), leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
-| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre. `setup/` : « Poser le budget » (les étapes, les revenus, puis les sept thèmes de charges : `Charges`, `ChargeLine`, `ThemeRail` ; `pills.ts` range les pastilles d'un thème, dont celles d'une charge déjà dite ailleurs, en pointillés, comptée une fois) ; ses écritures passent l'une après l'autre par `useDraftWrites`, chacune sur la version lue au moment de partir (`If-Match` : celle du brouillon, ou celle de la charge corrigée ou retirée) ; les compteurs viennent de `Setup.totals`, relu après chaque charge |
+| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre. `setup/` : « Poser le budget » (les étapes, les revenus, puis les sept thèmes de charges : `Charges`, `ChargeLine`, `ThemeRail` ; `pills.ts` range les pastilles d'un thème, dont celles d'une charge déjà dite ailleurs, en pointillés, comptée une fois) ; ses écritures passent l'une après l'autre par `useDraftWrites`, chacune sur la version lue au moment de partir (`If-Match` : celle du brouillon, ou celle de la charge corrigée ou retirée) ; les compteurs viennent de `Setup.totals`, relu après chaque charge. `bank/` branche le compte joint (`/budget/banque`, puis le retour de la banque `/budget/banque/retour`) |
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
+| `sw/` | le service worker (`sw.ts`, workbox ; `vite-plugin-pwa` n'y injecte que la liste du précache), compilé à part (`tsconfig.sw.json`, types `WebWorker`) ; gardé en CI par `scripts/verifie-pwa.mjs`, qui l'exécute. `push.ts` : les notifications (le message déclaratif de l'API ou le repli entier, jamais un push muet ; le clic n'ouvre qu'une page de l'appli ; l'abonnement renouvelé par le navigateur) ; `push-api.ts` : son seul appel réseau, l'exception écrite à « aucun `fetch` hors de `api/` » |
 | `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
 | `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) |
 | `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
@@ -25,14 +26,16 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 ## Ajouter une route
 1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
    exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`.
-2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session.
+2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session. Une page qui doit d'abord s'ouvrir sans session (le retour de la banque, qui échange son jeton avant tout) reste hors de `_connecte` et appelle
+   la même garde (`etats/garde-session.ts`) dans son `beforeLoad`.
 3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
    (seul `routes.test.tsx` est ignoré par son nom exact) : mettre les tests hors de `src/routes/`.
 
 ## Ajouter une ressource de l'API
 Un fichier `src/api/ressources/<nom>.ts` : la clé **précise** (`['moi']`, `['recettes', id]`), les `queryOptions`, le hook. On lit par `lit(client.GET(…))`, jamais par un `fetch`. Une
 écriture passe par `optionsEcriture` et porte une **clé d'idempotence** (`nouvelleCle()`), gardée par l'appelant, renouvelée après un succès. Après un changement de route côté
-`popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`). Un écran qui pose ses formes vides avant la réponse lit sans suspendre
+`popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`). Une route attendue mais absente du contrat se simule **dans la ressource**, derrière le
+client, avec un commentaire « Route absente du contrat » (exemple : `budget-transfer.ts`) ; l'écran n'en sait rien, et la PR le note en question ouverte. Un écran qui pose ses formes vides avant la réponse lit sans suspendre
 (`useQuery` avec `throwOnError`, pour la seule première lecture : une relecture ratée garde l'écran déjà lu) et sa route amorce la lecture dans son `loader` (`prefetchQuery`, sans l'attendre) : « Réessayer » relance ainsi la lecture (exemple :
 `routes/_connecte.budget.index.tsx`).
 
@@ -49,6 +52,6 @@ dans `src/textes/<domaine>.ts` et sont **la seule source** de cet état : un par
 `#coque`, que le réveil rend inerte) ou dans la coque (`__root.tsx`) s'il doit rester dans le flux.
 
 ## Les gardes qui font échouer la CI
-Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
+Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/` sauf `sw/push-api.ts`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
 `jetons:verifie`, `contrat:verifie`, la garde du build (`garde-du-build.sh` : CSP, service worker, PWA), le banc (CSP en `enforce`, axe, cibles, clavier, comparaison stricte avec
 `reference.html`), Lighthouse (les budgets), gitleaks, `npm audit`.
