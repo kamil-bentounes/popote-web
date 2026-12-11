@@ -11,7 +11,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
 | `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
 | `entrer/` | les écrans du parcours « Entrer » : la porte, le code, l'empreinte (`/entrer/cle`, `useEntreeParEmpreinte`), leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
-| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre |
+| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre. `setup/` : « Poser le budget » (les étapes, les revenus) ; ses écritures passent l'une après l'autre par `useDraftWrites`, chacune sur la version du brouillon lue au moment de partir (`If-Match`) |
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
@@ -34,7 +34,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 Un fichier `src/api/ressources/<nom>.ts` : la clé **précise** (`['moi']`, `['recettes', id]`), les `queryOptions`, le hook. On lit par `lit(client.GET(…))`, jamais par un `fetch`. Une
 écriture passe par `optionsEcriture` et porte une **clé d'idempotence** (`nouvelleCle()`), gardée par l'appelant, renouvelée après un succès. Après un changement de route côté
 `popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`). Un écran qui pose ses formes vides avant la réponse lit sans suspendre
-(`useQuery` avec `throwOnError`) et sa route amorce la lecture dans son `loader` (`prefetchQuery`, sans l'attendre) : « Réessayer » relance ainsi la lecture (exemple :
+(`useQuery` avec `throwOnError`, pour la seule première lecture : une relecture ratée garde l'écran déjà lu) et sa route amorce la lecture dans son `loader` (`prefetchQuery`, sans l'attendre) : « Réessayer » relance ainsi la lecture (exemple :
 `routes/_connecte.budget.index.tsx`).
 
 ## Ajouter un composant du système

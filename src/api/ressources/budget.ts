@@ -16,9 +16,10 @@ export const budgetOptions = queryOptions({
 })
 
 /**
- * Sans suspendre : l'écran pose son en-tête et ses formes vides avant la réponse (spec du monde Budget, § 18). Une panne remonte
- * à la frontière d'erreur de la route, dont « Réessayer » relance la lecture (`loader` de la route).
+ * Sans suspendre : l'écran pose son en-tête et ses formes vides avant la réponse (spec du monde Budget, § 18). Une première
+ * lecture en panne remonte à la frontière d'erreur de la route, dont « Réessayer » relance la lecture (`loader` de la route) ;
+ * une relecture en panne (retour sur la fenêtre) garde l'écran déjà lu.
  */
 export function useBudget() {
-  return useQuery({ ...budgetOptions, throwOnError: true })
+  return useQuery({ ...budgetOptions, throwOnError: (_error, query) => query.state.data === undefined })
 }
