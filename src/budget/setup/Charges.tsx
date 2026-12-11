@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
-import { useCatalog, type CatalogPill, type CatalogTheme, type Charge, type Setup } from '../../api/ressources/budget-setup'
+import { useCatalog, type Catalog, type CatalogTheme, type Charge, type Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
 import { budgetSetup as texts } from '../../textes/budget-setup'
 import { Avatar } from '../../ui/Avatar'
@@ -10,6 +10,7 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { formatAmount } from '../amount'
 import { ChargeLine, type Opened } from './ChargeLine'
+import { pillsOf } from './pills'
 import { ThemeRail } from './ThemeRail'
 import { STEP } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
@@ -62,30 +63,29 @@ export function Charges({
   return (
     <>
       <ThemeRail themes={catalog.themes} current={setup.theme} shown={shown} onShow={(number) => onShow(number === current ? null : number)} />
-      {theme && <ThemeCard key={theme.number} theme={theme} setup={setup} writes={writes} onNext={next} focusHeading={moved} />}
+      {theme && <ThemeCard key={theme.number} theme={theme} catalog={catalog} setup={setup} writes={writes} onNext={next} focusHeading={moved} />}
       <Totals setup={setup} stale={!counting && writes.chargesChangedAt > countedAt} />
     </>
   )
 }
 
-/** Les charges du thème, dans l'ordre de ses pastilles : une pastille cochée par charge dite, puis celles dites hors du catalogue. */
-type Pill = { charge: Charge } | { pastille: CatalogPill }
-
-function pillsOf(theme: CatalogTheme, charges: readonly Charge[]): Pill[] {
-  const here = charges.filter((charge) => charge.theme === theme.number)
-  const known = new Set(theme.pastilles.map((pastille) => pastille.code))
-  return [
-    ...theme.pastilles.flatMap((pastille): Pill[] => {
-      const said = here.filter((charge) => charge.code === pastille.code)
-      return said.length > 0 ? said.map((charge) => ({ charge })) : [{ pastille }]
-    }),
-    ...here.filter((charge) => charge.code === null || !known.has(charge.code)).map((charge) => ({ charge })),
-  ]
-}
-
 type OpenKey = { kind: 'new'; code: string } | { kind: 'edit'; id: string }
 
-function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: CatalogTheme; setup: Setup; writes: DraftWrites; onNext: () => void; focusHeading: boolean }) {
+function ThemeCard({
+  theme,
+  catalog,
+  setup,
+  writes,
+  onNext,
+  focusHeading,
+}: {
+  theme: CatalogTheme
+  catalog: Catalog
+  setup: Setup
+  writes: DraftWrites
+  onNext: () => void
+  focusHeading: boolean
+}) {
   const headingId = useId()
   const lineId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -116,7 +116,9 @@ function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: Cata
   const opened: Opened | undefined = (() => {
     if (open?.kind === 'new') {
       const pastille = theme.pastilles.find((other) => other.code === open.code)
-      return pastille && { kind: 'new', pastille }
+      if (pastille === undefined) return undefined
+      const credit = pastille.credit_code && { code: pastille.credit_code, label: labelOf(catalog, pastille.credit_code) ?? texts.line.loan.credit }
+      return { kind: 'new', pastille, credit: credit || null }
     }
     const charge = open && setup.charges.find((other) => other.id === open.id)
     return charge ? { kind: 'edit', charge } : undefined
@@ -131,7 +133,10 @@ function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: Cata
     focusTo.current = charge ?? fallback
     setOpen(null)
   }
-  const said = setup.charges.some((charge) => charge.theme === theme.number)
+  const checked = pills.filter((pill) => 'charge' in pill)
+  const buttonText = checked.some((pill) => !pill.elsewhere) ? texts.card.thatsAll : checked.length > 0 ? texts.card.nothingElse : texts.card.nothingHere
+  // Retirée, une charge rend le focus à sa pastille redevenue vide (celle du catalogue où elle était montrée).
+  const emptyPill = (charge: Charge) => `pill:${checked.find((pill) => pill.charge.id === charge.id)?.pastille?.code ?? charge.code}`
 
   return (
     <section ref={cardRef} aria-labelledby={headingId} className="bloc px-3 pt-2.5 pb-3">
@@ -140,7 +145,7 @@ function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: Cata
           {theme.label}
         </h2>
         <Button variant="blanc" size="petit" onClick={onNext}>
-          {said ? texts.card.thatsAll : texts.card.nothingHere}
+          {buttonText}
         </Button>
       </div>
       <ul className="flex flex-wrap gap-1.75">
@@ -151,7 +156,15 @@ function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: Cata
           return (
             <li key={key} className="max-w-full">
               {'charge' in pill ? (
-                <CheckedPill charge={pill.charge} setup={setup} pill={key} expanded={isOpen} controls={lineId} onClick={toggle} />
+                <CheckedPill
+                  charge={pill.charge}
+                  setup={setup}
+                  elsewhere={pill.elsewhere ? { theme: catalog.themes.find((other) => other.number === pill.charge.theme)?.label ?? null } : null}
+                  pill={key}
+                  expanded={isOpen}
+                  controls={lineId}
+                  onClick={toggle}
+                />
               ) : (
                 <button type="button" data-pill={key} aria-expanded={isOpen} aria-controls={isOpen ? lineId : undefined} onClick={toggle} className={classes(PILL, 'bg-papier')}>
                   {pill.pastille.label}
@@ -169,7 +182,7 @@ function ThemeCard({ theme, setup, writes, onNext, focusHeading }: { theme: Cata
             theme={theme.number}
             setup={setup}
             writes={writes}
-            onDone={done(open as OpenKey, opened.kind === 'new' ? `pill:${opened.pastille.code}` : `pill:${opened.charge.code}`)}
+            onDone={done(open as OpenKey, opened.kind === 'new' ? `pill:${opened.pastille.code}` : emptyPill(opened.charge))}
           />
         </div>
       )}
@@ -188,8 +201,25 @@ function whoseOf(charge: Charge, setup: Setup) {
   return { whose: texts.pill.theirs(seat?.display_name ?? budget.partnerWithoutName), seats: seat ? [seat] : [] }
 }
 
-/** Une charge dite : son nom, son montant par période, à qui. Un lecteur d'écran l'entend d'une traite, « cochée » à la fin. */
-function CheckedPill({ charge, setup, pill, expanded, controls, onClick }: { charge: Charge; setup: Setup; pill: string; expanded: boolean; controls: string; onClick: () => void }) {
+/** Une charge dite : son nom, son montant par période, à qui. Un lecteur d'écran l'entend d'une traite, « cochée » (ou « déjà dite dans … », en pointillés) à la fin. */
+function CheckedPill({
+  charge,
+  setup,
+  elsewhere,
+  pill,
+  expanded,
+  controls,
+  onClick,
+}: {
+  charge: Charge
+  setup: Setup
+  /** Dite dans un autre thème : en pointillés, le nom dit lequel. */
+  elsewhere: { theme: string | null } | null
+  pill: string
+  expanded: boolean
+  controls: string
+  onClick: () => void
+}) {
   const amount = `${formatAmount(charge.amount.amount_cents)}${texts.pill.per[charge.period]}`
   const { whose, seats } = whoseOf(charge, setup)
   return (
@@ -199,12 +229,12 @@ function CheckedPill({ charge, setup, pill, expanded, controls, onClick }: { cha
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
       onClick={onClick}
-      className={classes(PILL, 'flex-wrap bg-menthe-pale py-1 pr-1.5 pl-2.25')}
+      className={classes(PILL, 'flex-wrap bg-menthe-pale py-1 pr-1.5 pl-2.25', elsewhere !== null && 'border-dashed')}
     >
       <Coche className="size-4 shrink-0" />
       <span className="min-w-0 break-words">{charge.label}</span>{' '}
       <span className="titre font-semibold whitespace-nowrap">{amount}</span>
-      <span className="sr-seul">{texts.pill.checked(whose)}</span>
+      <span className="sr-seul">{elsewhere ? texts.pill.elsewhere(whose, elsewhere.theme) : texts.pill.checked(whose)}</span>
       {/* Le nom vient du contenu (WCAG 2.5.3) et dit déjà à qui elle est : les initiales ne sont que le dessin. */}
       <span aria-hidden="true" className="flex">
         {seats.map((seat) => {
@@ -243,3 +273,5 @@ function Totals({ setup, stale }: { setup: Setup; stale: boolean }) {
     </section>
   )
 }
+
+const labelOf = (catalog: Catalog, code: string) => catalog.themes.flatMap((theme) => theme.pastilles).find((pastille) => pastille.code === code)?.label
