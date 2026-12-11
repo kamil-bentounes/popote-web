@@ -11,7 +11,6 @@ const of = (word: string) => (/^[aeiouàâäéèêëîïôöùûü]/i.test(word)
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export const point = {
-  pageTitle: 'Le point · Popote',
   heading: (month: string) => `Le point ${of(month)}`,
   /** Le titre avant la réponse, quand le mois n'est pas encore connu. */
   headingLoading: 'Le point',
