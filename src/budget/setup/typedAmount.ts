@@ -1,0 +1,21 @@
+const AMOUNT_MAX_CENTS = 9_999_900
+// Des euros, groupés ou non par des espaces (ordinaires ou insécables, comme les écrit `Intl`), une virgule et un ou deux chiffres
+// de centimes peut-être, puis « € » peut-être. Le point n'est pas lu : « 2.600 » se lirait 2,60 € ou 2 600 € selon l'habitude.
+const AMOUNT = /^(\d+(?:[ \u00a0\u202f]\d{3})*)(?:,(\d{1,2}))?\s*€?$/
+
+function parseAmount(text: string, minCents: number): number | null {
+  const match = AMOUNT.exec(text.trim())
+  if (match === null) return null
+  const [, euros = '', cents = ''] = match
+  const total = Number(euros.replace(/\D/g, '')) * 100 + Number(cents.padEnd(2, '0'))
+  return total >= minCents && total <= AMOUNT_MAX_CENTS ? total : null
+}
+
+/**
+ * Un revenu net par mois tapé (« 2 600 », « 2 134,56 € »), en centimes, ou `null` hors de 0 à 99 999 € (spec du monde Budget,
+ * § 5.1 ; la borne de l'API). Seule la saisie se lit ici : le revenu affiché vient de l'API.
+ */
+export const parseIncome = (text: string): number | null => parseAmount(text, 0)
+
+/** Le montant d'une charge, par période (« 60 », « 62,50 € »), en centimes, ou `null` hors de 0,01 à 99 999 € (§ 5.2 ; l'API). */
+export const parseCharge = (text: string): number | null => parseAmount(text, 1)

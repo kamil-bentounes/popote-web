@@ -1,0 +1,61 @@
+import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, type ReactNode } from 'react'
+import type { Phrase } from '../../textes/budget'
+import { budgetBank as texts } from '../../textes/budget-bank'
+import { Bubble } from '../../ui/Bubble'
+import { Fleche } from '../../ui/icones'
+import { Ground } from '../../ui/Ground'
+import { Pot } from '../../ui/Pot'
+import { Screen } from '../../ui/Screen'
+import { Sun } from '../../ui/Sun'
+import { StrongPhrase } from '../StrongPhrase'
+
+const BACK = 'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
+
+/**
+ * Le décor de « Brancher le compte joint » : le retour, Popote et sa bulle, puis l'étape. La bulle reste montée d'une étape à
+ * l'autre : son texte qui change est annoncé.
+ */
+export function BankLayout({ bubble, onBack, worried = false, children }: { bubble: Phrase | null; onBack?: () => void; worried?: boolean; children: ReactNode }) {
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun />
+      <Ground className="top-57.5" />
+      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
+        {onBack ? (
+          <button type="button" aria-label={texts.previousStep} onClick={onBack} className={BACK}>
+            <Fleche className="size-5 rotate-180" />
+          </button>
+        ) : (
+          <Link to="/budget" aria-label={texts.backToBudget} className={BACK}>
+            <Fleche className="size-5 rotate-180" />
+          </Link>
+        )}
+        <h1 className="sr-seul">{texts.heading}</h1>
+      </header>
+      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
+        <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
+        <Bubble announce className="min-w-0 flex-auto text-texte">
+          {bubble && <StrongPhrase phrase={bubble} />}
+        </Bubble>
+      </div>
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{children}</div>
+    </Screen>
+  )
+}
+
+/**
+ * Le titre d'une étape, pour les lecteurs d'écran. `focus` : le focus y va quand l'étape paraît (elle remplace la précédente dans
+ * la même page, et le focus resterait sinon sur un bouton qui n'est plus là).
+ */
+export function StepTitle({ children, focus = false }: { children: ReactNode; focus?: boolean }) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (focus) title.current?.focus()
+  }, [focus])
+  return (
+    <h2 ref={title} tabIndex={-1} className="sr-seul">
+      {children}
+    </h2>
+  )
+}
