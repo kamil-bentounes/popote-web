@@ -299,6 +299,73 @@ describe('l’écran Budget', () => {
     expect(bubbleText()).toBe('Léa propose : reprendre les 60 € d’octobre. Toi 21 €, Léa 39 €. D’accord ?')
   })
 
+  it('le point du mois à faire, avec ou sans banque : la bulle le dit, et « Faire le point » y mène', async () => {
+    await shows(budgetState({ today: '2026-12-01', month: '2026-12', bubble: bubble({ situation: 'month_review', month: '2026-11' }), bank: { ...budgetState().bank, state: 'none' } }))
+    expect(bubbleText()).toBe('Novembre est bouclé ! On fait le point ?')
+    expect(screen.getByRole('link', { name: 'Faire le point' }).getAttribute('href')).toBe('/budget/point')
+  })
+
+  describe('répondre à la proposition de l’autre pour le reste', () => {
+    const PROPOSAL = '00000000-0000-4000-8000-0000000000e1'
+    const proposed = () =>
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: {
+          proposal: { kind: 'leftover', id: PROPOSAL, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Léa', is_me: false } },
+          advances_to_confirm: [],
+        },
+        leftover: {
+          state: 'proposed',
+          months: ['2026-11'],
+          amount: euros(6_000),
+          shares: [],
+          choice: 'cushion',
+          proposer: { first_name: 'Léa', is_me: false },
+          effective_month: null,
+          rule: 'ask',
+        },
+      })
+    const sent: { key: string | null; body: unknown }[] = []
+    beforeEach(() => (sent.length = 0))
+    const answersWith = (status: number) =>
+      serveur.use(
+        http.post(`${API}/budget/proposals/:id/answers`, async ({ request, params }) => {
+          expect(params.id).toBe(PROPOSAL)
+          sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+          answers(budgetState({ today: '2026-12-01', month: '2026-12' }))
+          if (status === 409) {
+            return HttpResponse.json(
+              { type: 'https://notre-popote.fr/problemes/proposition_close', title: 'x', status, code: 'proposition_close' },
+              { status, headers: { 'Content-Type': 'application/problem+json' } },
+            )
+          }
+          return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+        }),
+      )
+
+    it('« D’accord » : une seule réponse, avec sa clé ; le budget relu, le focus va à la bulle', async () => {
+      await shows(proposed())
+      answersWith(201)
+      const user = userEvent.setup()
+      expect(bubbleText()).toBe('Léa propose : garder en coussin les 60 € de novembre. D’accord ?')
+      await user.dblClick(screen.getByRole('button', { name: 'D’accord' }))
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.'))
+      expect(document.activeElement).toBe(bubbleRegion())
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'accept' } }])
+      expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
+    })
+
+    it('trop tard (le virement concerné est annoncé) : « Pas noté. », et le budget relu', async () => {
+      await shows(proposed())
+      answersWith(409)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Non' }))
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.'))
+      expect(plain(document.querySelector('[data-write="answer"]')!.textContent)).toBe('Pas noté.')
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
+    })
+  })
+
   it('une panne : l’écran d’erreur, puis « Réessayer » relit le budget', async () => {
     let calls = 0
     serveur.use(

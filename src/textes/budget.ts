@@ -65,6 +65,11 @@ export const budget = {
     justSorted: 'Tout est rangé !',
     /** Le lien de la bulle vers l'écran « À ranger ». */
     see: 'Voir',
+    /** Le bouton sous la bulle du point à faire (§ 10) : il mène à l'écran du point. */
+    review: 'Faire le point',
+    /** Les réponses à la proposition de l'autre, sous la bulle (§ 10 et § 12.1). */
+    accept: 'D’accord',
+    refuse: 'Non',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
   },
