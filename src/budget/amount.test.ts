@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAmount, formatNumber } from './amount'
+import { formatAmount, formatNumber, formatSignedAmount } from './amount'
 
 // Intl sépare les milliers par une espace fine insécable et pose une espace insécable avant « € ».
 const NNBSP = '\u202f'
@@ -35,5 +35,17 @@ describe('formatNumber', () => {
   it('écrit le nombre sans symbole, avec la même règle des centimes', () => {
     expect(formatNumber(26_200)).toBe('262')
     expect(formatNumber(26_240)).toBe('262,40')
+  })
+})
+
+describe('formatSignedAmount', () => {
+  it('écrit une opération avec son signe et toujours ses centimes : le moins typographique pour un débit, le plus pour un crédit', () => {
+    expect(formatSignedAmount(6_340, 'debit')).toBe(`\u221263,40${NBSP}€`)
+    expect(formatSignedAmount(69_100, 'credit')).toBe(`+691,00${NBSP}€`)
+    expect(formatSignedAmount(123_456_78, 'debit')).toBe(`\u2212123${NNBSP}456,78${NBSP}€`)
+  })
+
+  it('refuse un montant qui n’est pas un nombre entier de centimes', () => {
+    expect(() => formatSignedAmount(1.5, 'debit')).toThrow(RangeError)
   })
 })

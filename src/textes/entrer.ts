@@ -1,9 +1,6 @@
 // Les phrases de la porte, du code et de l'empreinte (spec « Entrer », § 4.1 à § 4.3), au mot près. Les états communs (réseau, `5xx`, session
 // expirée, `429` hors de ces deux écrans) ne sont PAS redits ici : leur source est la fondation (`etats.ts`, `limite.ts`, `session.ts`).
 export const entrer = {
-  titrePorte: 'Entrer · Popote',
-  titreCode: 'Ton code · Popote',
-  titreCle: 'Ton empreinte · Popote',
   marque: 'Popote',
   accroche: ['On cuisine une fois.', 'On se régale toute la semaine.'],
   entrer: 'Entrer',
