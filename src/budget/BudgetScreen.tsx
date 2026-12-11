@@ -4,19 +4,19 @@ import { useMoi } from '../api/ressources/moi'
 import { budget as texts } from '../textes/budget'
 import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
-import { Bubble } from '../ui/Bubble'
 import { Enter } from '../ui/Enter'
 import { Fleche, Roue } from '../ui/icones'
 import { Ground } from '../ui/Ground'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { BudgetBubble, TieQuestion } from './BudgetBubble'
 import { formatDayHeader } from './calendar'
 import { bubblePhrase } from './phrases'
 import { Posts } from './Posts'
-import { StrongPhrase } from './StrongPhrase'
 import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
+import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
 
 /**
  * L'écran Budget, en lecture (spec du monde Budget, § 4 et § 6) : la marmite et sa bulle, le bloc du haut, les virements, les
@@ -26,6 +26,7 @@ import { Transfers } from './Transfers'
 export function BudgetScreen() {
   const { data: me } = useMoi()
   const { data: state } = useBudget()
+  const writes = useBudgetWrites()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
   const phrase = state ? bubblePhrase(state, myName) : null
@@ -51,16 +52,14 @@ export function BudgetScreen() {
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat={bankTrouble ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
-          {state === undefined ? texts.loading : phrase && <StrongPhrase phrase={phrase} />}
-        </Bubble>
+        <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} />
       </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} /> : <EmptyBlocks />}</div>
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{state ? <Blocks state={state} writes={writes} /> : <EmptyBlocks />}</div>
     </Screen>
   )
 }
 
-function Blocks({ state }: { state: BudgetState }) {
+function Blocks({ state, writes }: { state: BudgetState; writes: BudgetWrites }) {
   const notStarted = state.to_finish?.mode === 'not_started'
   return (
     <>
@@ -70,7 +69,8 @@ function Blocks({ state }: { state: BudgetState }) {
         </Enter>
       )}
       {state.setup.state !== 'paused' && !notStarted && (
-        <Enter rang={1}>
+        <Enter rang={1} className="flex flex-col gap-2.25">
+          <TieQuestion state={state} writes={writes} />
           <Transfers state={state} />
         </Enter>
       )}
