@@ -21,6 +21,7 @@ export const navigation = {
   titrePoserBudget: 'Poser le budget · Popote',
   titreARanger: 'À ranger · Popote',
   titrePoint: 'Le point · Popote',
+  titreReglagesBudget: 'Réglages du budget · Popote',
   titreNotifications: 'Notifications · Popote',
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',

@@ -17,7 +17,7 @@ export const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', hou
 
 export type Sent = { method: string; path: string; ifMatch: string | null; key: string | null; body: unknown }
 
-const problem = (status: number, code: string, extra: object = {}) =>
+export const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: code, status, detail: code, instance: 'r1', code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
 const PER_MONTH = { month: 1, quarter: 3, year: 12 } as const
@@ -165,12 +165,12 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
   }
 }
 
-export function mount({ reduced = false } = {}) {
+export function mount({ reduced = false, at = '/budget/poser' } = {}) {
   // Les réglages de l'appli, sans les attentes entre deux reprises : un test n'attend pas trois secondes.
   const queryClient = creeQueryClient()
   const defaults = queryClient.getDefaultOptions()
   queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false }, mutations: { ...defaults.mutations, retryDelay: 0 } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/budget/poser'] }) })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   return render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
