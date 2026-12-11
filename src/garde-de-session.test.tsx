@@ -266,11 +266,11 @@ describe('la garde « sans foyer »', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it.each(['/compte', '/compte/appareils', '/invitation'])('laisse ouverte « %s » : la garde ne redirige pas', async (pathname) => {
-    const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<void>
+  it.each(['/compte', '/compte/appareils', '/invitation'])('laisse ouverte « %s » : la garde ne redirige pas, et dit aux écrans qu’il n’y a pas de foyer', async (pathname) => {
+    const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<unknown>
     const queryClient = creeQueryClient()
     queryClient.setQueryData(['moi'], SANS_FOYER)
-    await expect(avantChargement({ context: { queryClient }, location: { pathname, searchStr: '' } })).resolves.toBeUndefined()
+    await expect(avantChargement({ context: { queryClient }, location: { pathname, searchStr: '' } })).resolves.toEqual({ inHousehold: false })
   })
 
   it('redirige une autre route vers « /sans-foyer » par la garde seule', async () => {
