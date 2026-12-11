@@ -126,6 +126,46 @@ export interface paths {
         patch: operations["update_budget_charge"];
         trace?: never;
     };
+    "/api/v1/budget/label-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ce que le classement a retenu
+         * @description Les règles du foyer, la plus récente d'abord : un libellé normalisé et ce qu'il range (un poste, une charge fixe, un virement, une étiquette). Tout le foyer lit tout.
+         */
+        get: operations["list_budget_label_rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budget/label-rules/{regle_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Oublier une règle retenue
+         * @description Le classement ne reconnaîtra plus ce libellé tout seul. `404 regle_introuvable` si elle n'existe pas ou est d'un autre foyer.
+         */
+        delete: operations["delete_budget_label_rule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budget/plan": {
         parameters: {
             query?: never;
@@ -337,9 +377,29 @@ export interface paths {
         put?: never;
         /**
          * Accepter une invitation
-         * @description Crée le compte et la session de la personne invitée (cookie `__Host-popote_session`). Refus si l'adresse a déjà un compte (`409`, lien non consommé). Une erreur après la consommation brûle le lien, sauf la course d'adresse. Sans `Idempotency-Key` (route publique).
+         * @description Crée ou reprend le compte de l'adresse DU LIEN (jamais celle du client, aucun mot de passe), l'ajoute au foyer et ouvre la session (cookie `__Host-popote_session`). `first_name` : le prénom corrigé par l'invité (`422` s'il est refusé), sinon celui de l'invitation. Quand l'hôte a vu le lien (`needs_mail_code`), `code_request_id` et `code` (reçu à l'adresse de l'invitation) sont exigés : `401 code_incorrect` pour tout code absent, faux, échu ou épuisé, avant tout `409`. `409` : `compte_existant` (l'adresse a déjà un compte avec foyer : entrer par code, lien non consommé) ou `foyer_complet`. Une erreur après la preuve ne brûle ni le lien ni le code. Sans `Idempotency-Key` (route publique).
          */
         post: operations["accept_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Demander le code d'un lien d'invitation
+         * @description Quand l'hôte a vu le lien (`needs_mail_code`), l'invité prouve sa boîte par un code à six chiffres (10 minutes, 5 essais) envoyé APRÈS la réponse à l'adresse DE L'INVITATION, jamais à une adresse du client. Un code de moins de 60 secondes n'est pas remplacé (le même `code_request_id` revient, aucun mail ne part). Un jeton inconnu ou mal formé rend `404`, un lien échu, utilisé ou révoqué `410`, comme l'inspection. Mêmes limites que l'acceptation (par IP et par lien) : `429`. Sans `Idempotency-Key` (route publique).
+         */
+        post: operations["request_invitation_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -399,9 +459,29 @@ export interface paths {
         post?: never;
         /**
          * Supprimer son compte
-         * @description Exige une réauthentification de moins de 5 minutes. Deux transactions, dans cet ordre : (1) `efface_mes_donnees()` (données, sessions, clés de l'événement ; le dernier membre emporte le foyer ; l'événement `compte_supprime` est écrit), validée AVANT (2) la suppression du compte dans Auth (un compte déjà absent vaut succès). Si Auth ne répond pas : `503 suppression_incomplete`, les données et les sessions sont parties et le compte Auth reste ; la personne se reconnecte et recommence (l'effacement se rejoue sans erreur). Le cookie est vidé dans les deux cas. Sans `Idempotency-Key` : la table d'idempotence référence le profil, qui n'existe plus ; un second `DELETE` avec le même cookie rend `401`.
+         * @description Exige une réauthentification de moins de 5 minutes. Deux transactions, dans cet ordre : (1) `efface_mes_donnees()` (verrous du foyer, de l'invitation et de la personne ; données, liens, sessions, codes, clés d'accès ; le dernier membre emporte le foyer ; l'événement `compte_supprime` est écrit ; la personne est inscrite dans `compte_a_supprimer`), validée AVANT (2) la suppression du compte dans Auth (un compte déjà absent vaut succès). Si Auth ne répond pas : `503 suppression_incomplete`, les données et les sessions sont parties, le compte Auth reste sans aucun accès et sa suppression se termine seule (`POST /internal/accounts/deletions`). Le cookie est vidé dans les deux cas. Sans `Idempotency-Key` : la table d'idempotence référence le profil, qui n'existe plus ; un second `DELETE` avec le même cookie rend `401`.
          */
         delete: operations["delete_me"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * L'état du Budget : l'écran, la bulle, la tuile
+         * @description Tout ce que l'écran Budget lit : le bloc « Pour finir le mois », les deux virements (la personne d'abord), les postes, les charges fixes, la banque, la chose à faire (`bubble`) et la tuile de l'accueil. Aucun texte rédigé. Tout le foyer lit tout ; rien d'un autre foyer. La première lecture d'un mois l'ouvre. `403 aucun_foyer` sans foyer.
+         */
+        get: operations["get_my_budget"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -684,19 +764,103 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AcceptationDemandee */
+        /** AFaireParMoi */
+        AFaireParMoi: {
+            /**
+             * Advances To Confirm
+             * @description Les avances dites pour moi, à confirmer (forme de C8).
+             */
+            advances_to_confirm: {
+                [key: string]: unknown;
+            }[];
+            /** @description La proposition de l'autre que je dois accepter ou refuser. */
+            proposal: components["schemas"]["PropositionAFaire"] | null;
+        };
+        /** AFinir */
+        AFinir: {
+            /** @description Pour finir le mois, ou la somme reçue au début du mois ; nul avant et sans solde. */
+            amount: components["schemas"]["Montant"] | null;
+            /** @description Le solde comptable, ou le solde estimé sans banque. */
+            balance: components["schemas"]["Montant"] | null;
+            /**
+             * Balance Kind
+             * @description Le type de solde rendu par la banque, ou `estimated`.
+             */
+            balance_kind: string | null;
+            cushion: components["schemas"]["Montant"];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "finish" | "on_account" | "whole_month" | "not_started";
+            /** Note */
+            note: ("awaiting_both_transfers" | "missing_other_transfer" | "other_paid_missing_mine" | "both_received_covered") | null;
+            /**
+             * Partial
+             * @description Vrai si la dernière lecture n'a pas lu tous les comptes.
+             */
+            partial: boolean;
+            pending_debit: components["schemas"]["Montant"] | null;
+            per_day: components["schemas"]["Montant"] | null;
+            /** Read At */
+            read_at: string | null;
+            /**
+             * Read State
+             * @enum {string}
+             */
+            read_state: "fresh" | "stale" | "none";
+            reserved: components["schemas"]["Reserves"];
+            /**
+             * Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux virements de ce mois.
+             */
+            shortfalls: components["schemas"]["ManqueDEcheance"][];
+            /**
+             * Starts On
+             * @description Pour `not_started` : le jour où le budget commence.
+             */
+            starts_on: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "negative" | "no_balance_yet";
+        };
+        /** ARanger */
+        ARanger: {
+            /**
+             * Count
+             * @description Le compteur : les opérations du foyer et les miennes (jamais celles de l'autre).
+             */
+            count: number;
+            /** Household */
+            household: number;
+            /** Pending At Bank */
+            pending_at_bank: number;
+            /** Personal Mine */
+            personal_mine: number;
+        };
+        /**
+         * AcceptationDemandee
+         * @description Accepter un lien : ni adresse ni mot de passe, l'adresse est celle du lien.
+         */
         AcceptationDemandee: {
             /**
-             * Email
-             * @description L'adresse du compte à créer.
-             */
-            email: string;
-            /**
-             * Password
+             * Code
              * Format: password
-             * @description Le mot de passe du compte à créer.
+             * @description Le code à six chiffres reçu à l'adresse de l'invitation, exigé si `needs_mail_code`.
              */
-            password: string;
+            code?: string | null;
+            /**
+             * Code Request Id
+             * @description L'identifiant rendu par `POST /invitations/codes`, avec `code`.
+             */
+            code_request_id?: string | null;
+            /**
+             * First Name
+             * @description Le prénom corrigé par l'invité (30 caractères au plus : lettres, espaces, tirets, apostrophes) ; absent, c'est celui de l'invitation.
+             */
+            first_name?: string | null;
             /**
              * Token
              * @description Le jeton du lien.
@@ -770,6 +934,27 @@ export interface components {
              */
             os: "windows" | "macos" | "linux" | "android" | "ios" | "autre";
         };
+        /** Banque */
+        Banque: {
+            /** Access Days Left */
+            access_days_left: number | null;
+            /** Bank Name */
+            bank_name: string | null;
+            /** Can Take Over */
+            can_take_over: boolean;
+            /** Consents */
+            consents: components["schemas"]["ConsentementBancaire"][];
+            granted_by: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "choosing_account" | "reading" | "connected" | "unreachable" | "expiring" | "stopped";
+            /** Unreachable Since */
+            unreachable_since: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+        };
         /** BrouillonAvance */
         BrouillonAvance: {
             /** Plan Version */
@@ -800,6 +985,51 @@ export interface components {
              * @description Le 1er du mois du premier virement ; revu à l'accord de l'autre.
              */
             transfers_from: string;
+        };
+        /** Bulle */
+        Bulle: {
+            amount: components["schemas"]["Montant"] | null;
+            /** Count */
+            count: number | null;
+            /** Days */
+            days: number | null;
+            /** Late */
+            late: boolean;
+            /** Month */
+            month: string | null;
+            /**
+             * Months
+             * @description Combien de mois restent à boucler, pour `month_review`.
+             */
+            months: number | null;
+            /** Other Already Paid */
+            other_already_paid: boolean;
+            /**
+             * Since
+             * @description Pour `transfer_due` : le virement est préparé (dès le 29) ou attendu (dès le 1er).
+             */
+            since: ("prepared" | "month_start") | null;
+            /**
+             * Situation
+             * @enum {string}
+             */
+            situation: "bank_access_expiring" | "bank_access_stopped" | "share_to_confirm" | "plan_change_to_answer" | "paused" | "month_review" | "transfer_due" | "transfer_announced" | "transfer_received_other_pending" | "to_sort" | "bank_unreachable" | "all_sorted";
+        };
+        /** Calendrier */
+        Calendrier: {
+            /**
+             * Next Prepare On
+             * Format: date
+             */
+            next_prepare_on: string;
+            /** Prepared On */
+            prepared_on: string | null;
+            /**
+             * State
+             * @description Où en est le mois que les lignes montrent.
+             * @enum {string}
+             */
+            state: "forecast" | "prepared" | "open";
         };
         /** Catalogue */
         Catalogue: {
@@ -928,6 +1158,55 @@ export interface components {
              */
             version: number;
         };
+        /** ChargeCorrigee */
+        ChargeCorrigee: {
+            amount: components["schemas"]["Montant"];
+            /**
+             * Auto Accepted
+             * @description Vrai si le changement vaut accord d'office (seul le virement de son auteur change) ; faux quand une proposition attend, ou que le budget n'est pas encore posé.
+             */
+            auto_accepted: boolean;
+            /** Code */
+            code: string | null;
+            /** Due Month */
+            due_month: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Nature
+             * @enum {string}
+             */
+            nature: "fixed" | "post";
+            /** Owner Seat Id */
+            owner_seat_id: string | null;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "month" | "quarter" | "year";
+            /**
+             * Proposal Id
+             * @description La proposition ouverte pour l'autre ; nulle quand le changement n'en demande pas.
+             */
+            proposal_id: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "shared" | "seat";
+            /** Theme */
+            theme: number;
+            /**
+             * Version
+             * @description La version de la charge : `If-Match: "v<version>"` pour la changer.
+             */
+            version: number;
+        };
         /** ChargeDite */
         ChargeDite: {
             amount: components["schemas"]["Montant"];
@@ -976,9 +1255,26 @@ export interface components {
             /** Theme */
             theme: number;
         };
+        /** ChargeFixe */
+        ChargeFixe: {
+            /**
+             * Charge Id
+             * Format: uuid
+             */
+            charge_id: string;
+            /** Label */
+            label: string;
+            /** Passed */
+            passed: boolean;
+        };
         /** ChargePosee */
         ChargePosee: {
             amount: components["schemas"]["Montant"];
+            /**
+             * Auto Accepted
+             * @description Vrai si le changement vaut accord d'office (seul le virement de son auteur change) ; faux quand une proposition attend, ou que le budget n'est pas encore posé.
+             */
+            auto_accepted: boolean;
             /** Code */
             code: string | null;
             /** Due Month */
@@ -1009,6 +1305,11 @@ export interface components {
              */
             period: "month" | "quarter" | "year";
             /**
+             * Proposal Id
+             * @description La proposition ouverte pour l'autre ; nulle quand le changement n'en demande pas.
+             */
+            proposal_id: string | null;
+            /**
              * Scope
              * @enum {string}
              */
@@ -1020,6 +1321,37 @@ export interface components {
              * @description La version de la charge : `If-Match: "v<version>"` pour la changer.
              */
             version: number;
+        };
+        /** ChargesFixes */
+        ChargesFixes: {
+            /** Items */
+            items: components["schemas"]["ChargeFixe"][];
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+        };
+        /** CibleDeRegle */
+        CibleDeRegle: {
+            /**
+             * Charge Id
+             * @description Le poste ou la charge fixe.
+             */
+            charge_id: string | null;
+            /** Charge Label */
+            charge_label: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "fixed" | "transfer" | "advance_refund" | "not_shared" | "other";
+            /**
+             * Seat Id
+             * @description Pour un virement : la place dont c'est le virement.
+             */
+            seat_id: string | null;
+            /** Seat Name */
+            seat_name: string | null;
         };
         /** CleAjoutee */
         CleAjoutee: {
@@ -1072,6 +1404,31 @@ export interface components {
             /** Transports */
             transports: string[];
         };
+        /** CodeDInvitationAccepte */
+        CodeDInvitationAccepte: {
+            /**
+             * Code Request Id
+             * Format: uuid
+             * @description L'identifiant de la demande : l'acceptation le redemande.
+             */
+            code_request_id: string;
+            /**
+             * Expires In S
+             * @description Les secondes de validité du code.
+             */
+            expires_in_s: number;
+        };
+        /**
+         * CodeDInvitationDemande
+         * @description Le lien dont l'invité veut le code : il part à l'adresse DU LIEN, jamais à une adresse du corps.
+         */
+        CodeDInvitationDemande: {
+            /**
+             * Token
+             * @description Le jeton du lien.
+             */
+            token: string;
+        };
         /** CodeDemande */
         CodeDemande: {
             /**
@@ -1103,6 +1460,30 @@ export interface components {
              * @description Les secondes avant qu'une nouvelle demande remplace le code.
              */
             resend_after_s: number;
+        };
+        /** ComptePersoDeLAutre */
+        ComptePersoDeLAutre: {
+            /** Connected */
+            connected: boolean;
+        };
+        /** ComptePersoDeMoi */
+        ComptePersoDeMoi: {
+            /** Connected */
+            connected: boolean;
+            /**
+             * Read State
+             * @enum {string}
+             */
+            read_state: "fresh" | "stale" | "none";
+            /** To Sort */
+            to_sort: number;
+        };
+        /** ComptesPerso */
+        ComptesPerso: {
+            /** Any Connected */
+            any_connected: boolean;
+            mine: components["schemas"]["ComptePersoDeMoi"];
+            partner: components["schemas"]["ComptePersoDeLAutre"];
         };
         /**
          * ConnexionParCle
@@ -1149,6 +1530,27 @@ export interface components {
              * @enum {string}
              */
             method: "email_code";
+        };
+        /** ConsentementBancaire */
+        ConsentementBancaire: {
+            /**
+             * Account Use
+             * @enum {string}
+             */
+            account_use: "joint" | "personal";
+            owner: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * Read State
+             * @enum {string}
+             */
+            read_state: "fresh" | "stale" | "none";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "choosing_account" | "reading" | "connected" | "unreachable" | "expiring" | "stopped";
+            /** Valid Until */
+            valid_until: string | null;
         };
         /** DefiDeCle */
         DefiDeCle: {
@@ -1206,6 +1608,79 @@ export interface components {
              * @enum {string}
              */
             state: "queued" | "accepted_by_provider" | "failed";
+        };
+        /** EtatDuBudget */
+        EtatDuBudget: {
+            /**
+             * Advances
+             * @description Une carte par personne qui a avancé ce mois-ci (forme de C8).
+             */
+            advances: {
+                [key: string]: unknown;
+            }[];
+            bank: components["schemas"]["Banque"];
+            /** @description La chose à faire ; nulle tant que le budget n'est pas posé. */
+            bubble: components["schemas"]["Bulle"] | null;
+            calendar: components["schemas"]["Calendrier"];
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "EUR";
+            /** Days Left */
+            days_left: number;
+            /**
+             * Double Payments
+             * @description Les doubles paiements à trancher (forme de C8).
+             */
+            double_payments: {
+                [key: string]: unknown;
+            }[];
+            fixed: components["schemas"]["ChargesFixes"];
+            leftover: components["schemas"]["Reste"];
+            /**
+             * Month
+             * @description Un mois civil, `YYYY-MM`.
+             */
+            month: string;
+            /** Month Paid */
+            month_paid: boolean;
+            /** @description Nul tant que le budget n'est pas posé. */
+            my_share: components["schemas"]["MaPart"] | null;
+            /**
+             * Next Transfers
+             * @description Ceux du mois suivant : une prévision jusqu'au 29.
+             */
+            next_transfers: components["schemas"]["Virement"][];
+            partner: components["schemas"]["Partenaire"];
+            pending_for_me: components["schemas"]["AFaireParMoi"];
+            personal: components["schemas"]["ComptesPerso"];
+            /** Posts */
+            posts: components["schemas"]["Poste"][];
+            review: components["schemas"]["Point"];
+            set_aside: components["schemas"]["MisDeCote"];
+            setup: components["schemas"]["MiseEnPlace"];
+            /** Tile */
+            tile: components["schemas"]["TuilePasPosee"] | components["schemas"]["TuileEnPause"] | components["schemas"]["TuileBanque"] | components["schemas"]["TuilePart"] | components["schemas"]["TuilePoint"] | components["schemas"]["TuileVirement"] | components["schemas"]["TuileARanger"] | components["schemas"]["TuileBanquePerimee"] | components["schemas"]["TuilePasCommencee"] | components["schemas"]["TuileRestant"];
+            /** @description Le bloc du haut ; nul tant que le budget n'est pas posé. */
+            to_finish: components["schemas"]["AFinir"] | null;
+            to_sort: components["schemas"]["ARanger"];
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Transfers
+             * @description Les virements du mois, le mien d'abord ; vide avant leur début.
+             */
+            transfers: components["schemas"]["Virement"][];
+            /**
+             * Transfers Focus
+             * @description Dès le 29 : `next`.
+             * @enum {string}
+             */
+            transfers_focus: "current" | "next";
         };
         /** FoyerResume */
         FoyerResume: {
@@ -1375,6 +1850,56 @@ export interface components {
              */
             link: string | null;
         };
+        /** MaPart */
+        MaPart: {
+            /** @description Ma part par mois, à l'euro supérieur ; nulle sans règle ni revenu. */
+            amount: components["schemas"]["Montant"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "accepted" | "to_confirm";
+        };
+        /** ManqueDEcheance */
+        ManqueDEcheance: {
+            amount: components["schemas"]["Montant"];
+            /**
+             * Charge Id
+             * Format: uuid
+             */
+            charge_id: string;
+            /** Label */
+            label: string;
+        };
+        /** MisDeCote */
+        MisDeCote: {
+            leftover_to_decide: components["schemas"]["Montant"];
+            prepaid_transfers: components["schemas"]["Montant"];
+            to_deduct: components["schemas"]["Montant"];
+            to_take: components["schemas"]["Montant"];
+            total: components["schemas"]["Montant"];
+        };
+        /** MiseEnPlace */
+        MiseEnPlace: {
+            /**
+             * Started
+             * @description Faux tant que le budget posé n'a pas commencé : le 1er virement est à venir.
+             */
+            started: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_posed" | "drafting" | "posed" | "paused";
+            /** Step */
+            step: ("incomes" | "charges" | "share" | "bank") | null;
+            /** Theme */
+            theme: number | null;
+            /** Tracking From */
+            tracking_from: string | null;
+            /** Transfers From */
+            transfers_from: string | null;
+        };
         /**
          * Moi
          * @description La personne connectée, telle qu'elle se voit : de quoi afficher son nom, son foyer et son adresse.
@@ -1492,6 +2017,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[RegleRetenue] */
+        Page_RegleRetenue_: {
+            /** Items */
+            items: components["schemas"]["RegleRetenue"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * ParametreEnCause
          * @description Le paramètre de requête, d'en-tête ou de chemin que la validation a refusé.
@@ -1522,10 +2054,25 @@ export interface components {
             /** Slot */
             slot: number;
         };
+        /** PartDuReste */
+        PartDuReste: {
+            amount: components["schemas"]["Montant"];
+            person: components["schemas"]["PersonneNommee"];
+        };
         /** PartageChoisi */
         PartageChoisi: {
+            /**
+             * Auto Accepted
+             * @description Vrai si le changement vaut accord d'office (seul le virement de son auteur change) ; faux quand une proposition attend, ou que le budget n'est pas encore posé.
+             */
+            auto_accepted: boolean;
             /** Plan Version */
             plan_version: number;
+            /**
+             * Proposal Id
+             * @description La proposition ouverte pour l'autre ; nulle quand le changement n'en demande pas.
+             */
+            proposal_id: string | null;
             /**
              * Share Rule
              * @enum {string}
@@ -1544,6 +2091,16 @@ export interface components {
              * @enum {string}
              */
             rule: "income" | "half" | "custom";
+        };
+        /** Partenaire */
+        Partenaire: {
+            /** First Name */
+            first_name: string | null;
+            /**
+             * Joined
+             * @description Faux tant que l'autre n'a pas rejoint le foyer.
+             */
+            joined: boolean;
         };
         /** PastilleDuCatalogue */
         PastilleDuCatalogue: {
@@ -1568,6 +2125,16 @@ export interface components {
              * @enum {string}
              */
             period: "month" | "quarter" | "year";
+        };
+        /** PersonneNommee */
+        PersonneNommee: {
+            /**
+             * First Name
+             * @description Le prénom ; nul si la place n'a jamais été nommée.
+             */
+            first_name: string | null;
+            /** Is Me */
+            is_me: boolean;
         };
         /** Place */
         Place: {
@@ -1626,6 +2193,41 @@ export interface components {
              * @description Identifiant tiré par le client : rejouer la demande ne crée pas de seconde place.
              */
             id: string;
+        };
+        /** Point */
+        Point: {
+            /** Defaulted */
+            defaulted: boolean;
+            /** Figures Read At */
+            figures_read_at: string | null;
+            /**
+             * Month
+             * @description Un mois civil, `YYYY-MM`.
+             */
+            month: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "review" | "leftover";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_due" | "due" | "done" | "defaulted";
+        };
+        /** Poste */
+        Poste: {
+            /**
+             * Charge Id
+             * Format: uuid
+             */
+            charge_id: string;
+            /** Label */
+            label: string;
+            over_by: components["schemas"]["Montant"] | null;
+            planned: components["schemas"]["Montant"];
+            spent: components["schemas"]["Montant"];
         };
         /**
          * ProblemDetails
@@ -1886,6 +2488,25 @@ export interface components {
              */
             state: "open" | "accepted" | "refused" | "withdrawn";
         };
+        /** PropositionAFaire */
+        PropositionAFaire: {
+            author: components["schemas"]["PersonneNommee"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plan" | "review" | "leftover" | "leftover_rule";
+        };
         /** PropositionCourante */
         PropositionCourante: {
             /** @description La dernière réponse (« Léa a dit non ») ou le dernier retrait. */
@@ -1959,6 +2580,32 @@ export interface components {
             /** @description La somme des parts : le total versé sur le compte joint. */
             sum: components["schemas"]["Montant"] | null;
         };
+        /** RegleRetenue */
+        RegleRetenue: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Pattern
+             * @description Le libellé normalisé : minuscules, sans accent, sans date ni référence.
+             */
+            pattern: string;
+            /**
+             * Source
+             * @description D'où vient la règle : l'historique, une correction, un modèle.
+             * @enum {string}
+             */
+            source: "history" | "correction" | "model";
+            target: components["schemas"]["CibleDeRegle"];
+        };
         /**
          * RenvoiDemande
          * @description Un renvoi pris en compte : le mail suit la réponse.
@@ -1985,6 +2632,51 @@ export interface components {
              */
             answer: "accept" | "refuse";
         };
+        /** ReserveDuMois */
+        ReserveDuMois: {
+            amount: components["schemas"]["Montant"];
+            /**
+             * Charge Id
+             * Format: uuid
+             */
+            charge_id: string;
+            /**
+             * Due Month
+             * @description Le mois de la prochaine échéance (le mois courant pour une charge mensuelle).
+             */
+            due_month: string;
+            /** Label */
+            label: string;
+        };
+        /** Reserves */
+        Reserves: {
+            /** Items */
+            items: components["schemas"]["ReserveDuMois"][];
+            total: components["schemas"]["Montant"];
+        };
+        /** Reste */
+        Reste: {
+            amount: components["schemas"]["Montant"] | null;
+            /** Choice */
+            choice: ("take" | "cushion" | "deduct") | null;
+            /** Effective Month */
+            effective_month: string | null;
+            /** Months */
+            months: string[];
+            proposer: components["schemas"]["PersonneNommee"] | null;
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "ask" | "take" | "cushion" | "deduct";
+            /** Shares */
+            shares: components["schemas"]["PartDuReste"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "to_decide" | "proposed" | "decided";
+        };
         /** RevenuDit */
         RevenuDit: {
             /** @description Le revenu mensuel net, de 0 à 99 999 €. */
@@ -1992,9 +2684,19 @@ export interface components {
         };
         /** RevenuPose */
         RevenuPose: {
+            /**
+             * Auto Accepted
+             * @description Vrai si le changement vaut accord d'office (seul le virement de son auteur change) ; faux quand une proposition attend, ou que le budget n'est pas encore posé.
+             */
+            auto_accepted: boolean;
             income: components["schemas"]["Montant"];
             /** Plan Version */
             plan_version: number;
+            /**
+             * Proposal Id
+             * @description La proposition ouverte pour l'autre ; nulle quand le changement n'en demande pas.
+             */
+            proposal_id: string | null;
             /**
              * Seat Id
              * Format: uuid
@@ -2078,6 +2780,119 @@ export interface components {
             /** @description Les charges à deux, par mois. */
             shared: components["schemas"]["Montant"];
         };
+        /** TuileARanger */
+        TuileARanger: {
+            /** Count */
+            count: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "to_sort";
+        };
+        /** TuileBanque */
+        TuileBanque: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "renew" | "stopped";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "bank_access";
+        };
+        /** TuileBanquePerimee */
+        TuileBanquePerimee: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "bank_stale";
+        };
+        /** TuileEnPause */
+        TuileEnPause: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "paused";
+        };
+        /** TuilePart */
+        TuilePart: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "share" | "change";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "share_to_confirm";
+        };
+        /** TuilePasCommencee */
+        TuilePasCommencee: {
+            /** Starts On */
+            starts_on: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "not_started";
+        };
+        /** TuilePasPosee */
+        TuilePasPosee: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "not_set";
+        };
+        /** TuilePoint */
+        TuilePoint: {
+            /**
+             * Month
+             * @description Un mois civil, `YYYY-MM`.
+             */
+            month: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "monthly_review";
+        };
+        /** TuileRestant */
+        TuileRestant: {
+            /**
+             * Month
+             * @description Un mois civil, `YYYY-MM`.
+             */
+            month: string;
+            /**
+             * Remaining Cents
+             * @description Négatif quand il manque ; nul au début du mois et sans solde.
+             */
+            remaining_cents: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "remaining";
+        };
+        /** TuileVirement */
+        TuileVirement: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Late */
+            late: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "transfer_due";
+        };
         /** ValidationDemandee */
         ValidationDemandee: {
             /**
@@ -2085,6 +2900,45 @@ export interface components {
              * @description La version du récapitulatif que la personne a sous les yeux.
              */
             plan_version: number;
+        };
+        /** Virement */
+        Virement: {
+            amount: components["schemas"]["Montant"];
+            /** Announced At */
+            announced_at: string | null;
+            /** Announced Source */
+            announced_source: ("declared" | "personal_auto" | "personal_validation") | null;
+            /**
+             * Calendar
+             * @enum {string}
+             */
+            calendar: "forecast" | "prepared" | "open";
+            /**
+             * Forecast
+             * @description Vrai avant le 29 : le montant est recalculé si le budget change.
+             */
+            forecast: boolean;
+            /**
+             * Id
+             * @description Nul tant que le virement n'est qu'une prévision.
+             */
+            id: string | null;
+            /**
+             * Month
+             * @description Un mois civil, `YYYY-MM`.
+             */
+            month: string;
+            person: components["schemas"]["PersonneNommee"];
+            received: components["schemas"]["Montant"];
+            /** Received On */
+            received_on: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "to_pay" | "announced" | "received" | "partly_received" | "late" | "tied" | "to_confirm" | "waiting_for_partner";
+            /** Version */
+            version: number | null;
         };
         /** VirementPrevu */
         VirementPrevu: {
@@ -3007,7 +3861,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Charge"];
+                    "application/json": components["schemas"]["ChargeCorrigee"];
                 };
             };
             /** @description Requête mal formée */
@@ -3113,6 +3967,240 @@ export interface operations {
             };
             /** @description Précondition requise */
             428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_budget_label_rules: {
+        parameters: {
+            query?: {
+                /** @description Nombre de lignes par page (20 par défaut, 100 au plus). */
+                limit?: number;
+                /** @description Curseur opaque rendu par la page précédente. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RegleRetenue_"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_budget_label_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                regle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La règle est oubliée. */
+            204: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -4790,6 +5878,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Interdit */
             403: {
                 headers: {
@@ -4814,6 +5913,150 @@ export interface operations {
             };
             /** @description Conflit */
             409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Disparu */
+            410: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    request_invitation_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeDInvitationDemande"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeDInvitationAccepte"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -5417,6 +6660,157 @@ export interface operations {
                     "Retry-After"?: string;
                     /** @description Le cookie vidé : la session n'existe plus. */
                     "Set-Cookie"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_my_budget: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Empreinte du contenu (fort). */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtatDuBudget"];
+                };
+            };
+            /** @description Non modifiée : `If-None-Match` correspond à l'`ETag` actuel. */
+            304: {
+                headers: {
+                    /** @description Celui du `200`. */
+                    "Cache-Control"?: string;
+                    /** @description Empreinte du contenu, celle du `200`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
                     [name: string]: unknown;
