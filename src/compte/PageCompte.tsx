@@ -21,10 +21,11 @@ import { variantesFermeture } from '../ui/mouvement'
 import { Screen } from '../ui/Screen'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
+import { MesEmpreintes } from './MesEmpreintes'
 
 const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
 
-/** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, et sur quels appareils. */
+/** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes. */
 export function PageCompte() {
   return (
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
@@ -41,7 +42,8 @@ export function PageCompte() {
           <Identite />
         </Enter>
         <MesAppareils />
-        <Enter rang={5}>
+        <MesEmpreintes />
+        <Enter rang={7}>
           <MeDeconnecter />
         </Enter>
       </div>

@@ -11,6 +11,10 @@ const SESSIONS = [
   { id: 's-tel', browser: 'chrome', os: 'android', created_at: HIER, last_seen_at: HIER, opened_with: 'cle' },
   { id: 's-pc', browser: 'firefox', os: 'windows', created_at: HIER, last_seen_at: HIER, opened_with: 'code' },
 ]
+const CLES = [
+  { id: 'k-tel', name: 'Téléphone de Sam', created_at: HIER, last_used_at: HIER, device_type: 'multi_device', backed_up: true, transports: ['internal'] },
+  { id: 'k-pc', name: 'Clé du 13/11/2026', created_at: HIER, last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['usb'] },
+]
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici, à chaque page avec SA session, sur un état partagé.
@@ -18,6 +22,7 @@ const SESSIONS = [
  */
 function simuleLApi() {
   const ouvertes = new Set(SESSIONS.map((session) => session.id))
+  const cles = CLES.map((cle) => ({ ...cle }))
   return async (page: Page, session: string) =>
     page.route('**/api/**', async (route) => {
       const requete = route.request()
@@ -31,6 +36,12 @@ function simuleLApi() {
       if (pathname === '/api/v1/me/sessions' && searchParams.get('scope') === 'others') {
         for (const id of ouvertes) if (id !== session) ouvertes.delete(id)
         return route.fulfill({ status: 204 })
+      }
+      if (pathname === '/api/v1/me/passkeys' && requete.method() === 'GET') return route.fulfill({ json: { items: cles, next_cursor: null } })
+      const cle = cles.find(({ id }) => pathname === `/api/v1/me/passkeys/${id}`)
+      if (cle && requete.method() === 'PATCH') {
+        cle.name = (requete.postDataJSON() as { name: string }).name
+        return route.fulfill({ json: cle })
       }
       if (pathname.startsWith('/api/v1/me/sessions/') && requete.method() === 'DELETE') {
         const id = pathname.slice('/api/v1/me/sessions/'.length)
@@ -75,6 +86,21 @@ test('le téléphone déconnecte l’ordinateur : l’ordinateur, rechargé, ret
 
   await page.getByRole('button', { name: 'Me déconnecter' }).click()
   await expect(page).toHaveURL(/\/entrer$/)
+})
+
+test('une empreinte se renomme dans sa feuille : le nouveau nom s’affiche et le focus revient à « Renommer »', async ({ page }) => {
+  await simuleLApi()(page, 's-tel')
+  await page.goto('/compte')
+  const empreintes = page.getByRole('list', { name: 'Mes empreintes' }).getByRole('listitem')
+  await expect(empreintes).toHaveText([/^Téléphone de Sam/, /^Clé du 13\/11\/2026/])
+  await page.getByRole('button', { name: 'Renommer Clé du 13/11/2026' }).click()
+  const feuille = page.getByRole('dialog', { name: 'Renommer Clé du 13/11/2026' })
+  await feuille.getByRole('textbox', { name: 'Son nom' }).fill('  Clé USB  ')
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(feuille).toBeHidden()
+  await expect(empreintes.nth(1)).toHaveText(/^Clé USB/)
+  await expect(page.getByText('Elle s’appelle maintenant Clé USB.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Renommer Clé USB' })).toBeFocused()
 })
 
 test('aucune violation axe, aucun défilement horizontal, et toute zone touchable fait 44 px au moins', async ({ page }) => {
