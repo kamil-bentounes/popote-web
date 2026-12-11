@@ -70,6 +70,16 @@ describe('l’écran Budget', () => {
     expect(routeur.state.location.pathname).toBe('/budget/poser')
   })
 
+  it('mène aux réglages par la roue de l’en-tête', async () => {
+    await shows(budgetState())
+    serveur.use(
+      http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft({ state: 'posed', step: null }))),
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+    )
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Réglages du budget' }))
+    expect(await screen.findByRole('heading', { name: 'Réglages du budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
+  })
+
   it('pose son en-tête et des formes vides avant la réponse, sans un chiffre, puis les remplit', async () => {
     let answer: () => void = () => undefined
     const answered = new Promise<void>((resolve) => (answer = resolve))

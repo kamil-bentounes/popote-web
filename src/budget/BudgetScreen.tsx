@@ -6,7 +6,7 @@ import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
 import { Bubble } from '../ui/Bubble'
 import { Enter } from '../ui/Enter'
-import { Fleche } from '../ui/icones'
+import { Fleche, Roue } from '../ui/icones'
 import { Ground } from '../ui/Ground'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
@@ -40,10 +40,13 @@ export function BudgetScreen() {
         </Link>
         <h1 className="sr-seul">{texts.heading}</h1>
         {state && <p className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{formatDayHeader(state.today)}</p>}
+        <Link to="/budget/reglages" aria-label={texts.settings} className="lien ml-auto grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+          <Roue className="size-5" />
+        </Link>
         <Avatar
           name={myName ?? texts.you}
           letter={(myName ?? me.email ?? texts.you).charAt(0).toUpperCase()}
-          className="ml-auto size-11.5 shrink-0 rounded-petit text-bouton"
+          className="size-11.5 shrink-0 rounded-petit text-bouton"
         />
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">

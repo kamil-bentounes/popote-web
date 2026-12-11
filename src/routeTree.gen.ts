@@ -20,6 +20,7 @@ import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
 import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
+import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.budget.reglages'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -75,6 +76,11 @@ const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
   path: '/budget/poser',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteBudgetReglagesRoute = ConnecteBudgetReglagesRouteImport.update({
+  id: '/budget/reglages',
+  path: '/budget/reglages',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRoutesByTo {
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/budget': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRoutesById {
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/_connecte/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
 }
 export interface FileRouteTypes {
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer/'
     | '/budget/poser'
+    | '/budget/reglages'
     | '/budget/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer'
     | '/budget/poser'
+    | '/budget/reglages'
     | '/budget'
   id:
     | '__root__'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer/'
     | '/_connecte/budget/poser'
+    | '/_connecte/budget/reglages'
     | '/_connecte/budget/'
   fileRoutesById: FileRoutesById
 }
@@ -238,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetPoserRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/budget/reglages': {
+      id: '/_connecte/budget/reglages'
+      path: '/budget/reglages'
+      fullPath: '/budget/reglages'
+      preLoaderRoute: typeof ConnecteBudgetReglagesRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
@@ -245,6 +264,7 @@ interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
+  ConnecteBudgetReglagesRoute: typeof ConnecteBudgetReglagesRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
 }
 
@@ -252,6 +272,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
+  ConnecteBudgetReglagesRoute: ConnecteBudgetReglagesRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
 }
 

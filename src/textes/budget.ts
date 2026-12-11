@@ -14,6 +14,7 @@ export const budget = {
   pageTitle: 'Budget · Popote',
   heading: 'Budget',
   backToHome: 'Retour à l’accueil',
+  settings: 'Réglages du budget',
   loading: 'Je lis le budget…',
   you: 'Toi',
   /** Le prénom manque quand la place de l'autre n'a pas encore de nom (B1 rend `null`). */
