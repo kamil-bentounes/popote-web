@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -9,9 +9,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { verifieAxe } from '../test/axe'
+import { DUREES } from '../ui/mouvement'
 import { MotionProvider } from '../ui/MotionProvider'
 import { oublieLaDemande } from './demande-de-code'
-import { Porte } from './Porte'
+import { cleConnueIci, oublieLaCle, retiensLaCle } from './empreinte'
+import { DEFI_RENOUVELE_MS } from './useEntreeParEmpreinte'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
 const serveur = setupServer()
@@ -178,31 +180,294 @@ describe('la session expirée à la porte', () => {
   })
 })
 
-describe('la porte « Content de te revoir » (l’empreinte proposée)', () => {
-  function monteLaPorte(entrerAvecEmpreinte: () => void) {
-    const racine = createRootRoute({ component: () => <Porte empreinte={{ entrer: entrerAvecEmpreinte }} /> })
-    const routeur = createRouter({ routeTree: racine.addChildren([createRoute({ getParentRoute: () => racine, path: '/entrer/code' })]), history: createMemoryHistory({ initialEntries: ['/'] }) })
-    return render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MotionProvider>
-          <RouterProvider router={routeur} />
-        </MotionProvider>
-      </QueryClientProvider>,
-    )
-  }
+/*
+ * L'empreinte (E3). Le navigateur simulé n'a que ce que lit la bibliothèque : `PublicKeyCredential` (une fonction, avec ou sans
+ * `isConditionalMediationAvailable`) et `navigator.credentials`. Ses réponses ont la forme de celles d'un vrai navigateur.
+ */
+const octets = (...valeurs: number[]) => new Uint8Array(valeurs).buffer
+const OPTIONS_DE_CONNEXION = { challenge: 'AQID', rpId: 'localhost', timeout: 60000, userVerification: 'required', allowCredentials: [] }
+const OPTIONS_DE_CREATION = {
+  challenge: 'BAUG',
+  rp: { id: 'localhost', name: 'Popote' },
+  user: { id: 'cDE', name: 'sam@exemple.fr', displayName: 'Sam' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  excludeCredentials: [],
+}
+const reponseCommune = { id: 'Y2xl', rawId: octets(1), type: 'public-key', authenticatorAttachment: 'platform', getClientExtensionResults: () => ({}) }
+const PREUVE = { ...reponseCommune, response: { authenticatorData: octets(2), clientDataJSON: octets(3), signature: octets(4), userHandle: octets(5) } }
+const NOUVELLE_CLE = { ...reponseCommune, response: { attestationObject: octets(6), clientDataJSON: octets(3), getTransports: () => ['internal'] } }
+const PREUVE_ENVOYEE = {
+  id: 'Y2xl',
+  rawId: 'AQ',
+  type: 'public-key',
+  authenticatorAttachment: 'platform',
+  clientExtensionResults: {},
+  response: { authenticatorData: 'Ag', clientDataJSON: 'Aw', signature: 'BA', userHandle: 'BQ' },
+}
 
-  it('propose l’empreinte, sans affirmer qui entre, et garde le chemin du code', async () => {
+type Demande = CredentialRequestOptions & { mediation?: string }
+const navigateurRefuse = (nom: string) => Promise.reject(new DOMException('', nom))
+
+/** Un navigateur qui sait les clés d'accès ; `remplissage` : il sait aussi les proposer dans un champ. */
+function navigateurAvecCles({ remplissage = false } = {}) {
+  const get = vi.fn<(demande: Demande) => Promise<unknown>>(() => Promise.resolve(PREUVE))
+  const create = vi.fn<(demande: CredentialCreationOptions) => Promise<unknown>>(() => Promise.resolve(NOUVELLE_CLE))
+  const PublicKeyCredential = Object.assign(function PublicKeyCredential() {}, remplissage ? { isConditionalMediationAvailable: () => Promise.resolve(true) } : {})
+  vi.stubGlobal('PublicKeyCredential', PublicKeyCredential)
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get, create } })
+  return { get, create }
+}
+
+/** Le remplissage reste en attente comme dans un navigateur : `choisit()` y prend la clé, l'abandon de la page le rejette. */
+function remplissageEnAttente(get: ReturnType<typeof navigateurAvecCles>['get']) {
+  const attente = { choisit: (_preuve: unknown) => {}, signal: undefined as AbortSignal | undefined }
+  get.mockImplementation((demande) => {
+    if (demande.mediation !== 'conditional') return Promise.resolve(PREUVE)
+    attente.signal = demande.signal ?? undefined
+    return new Promise((choisit, rejette) => {
+      attente.choisit = choisit
+      demande.signal?.addEventListener('abort', () => rejette(new DOMException('', 'AbortError')))
+    })
+  })
+  return attente
+}
+
+const defiDeConnexion = (corps: object = { options: OPTIONS_DE_CONNEXION }) => http.post(`${API}/passkey-challenges`, () => HttpResponse.json(corps, { status: 201 }))
+const sessionParCle = (vu: { corps?: unknown } = {}) =>
+  http.post(`${API}/sessions`, async ({ request }) => ((vu.corps = await request.json()), HttpResponse.json({ id: 's1' }, { status: 201 })))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+  oublieLaCle()
+})
+
+describe('l’empreinte à la porte', () => {
+  it('sans remplissage : un lien « Entrer avec mon empreinte » demande la clé, ouvre la session, vide le cache et va à l’adresse demandée', async () => {
     const user = userEvent.setup()
-    const empreinte = vi.fn<() => void>()
-    const { container } = monteLaPorte(empreinte)
+    const { get } = navigateurAvecCles()
+    const vu: { corps?: unknown } = {}
+    serveur.use(defiDeConnexion(), sessionParCle(vu), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { queryClient, routeur } = monte('/entrer?retour=%2Faccueil%3Fmois%3D11')
+    expect(await screen.findByLabelText(entrer.email)).toHaveAttribute('autocomplete', 'email')
+    queryClient.setQueryData(['lecture-de-la-personne-d-avant'], { prive: 'oui' })
+    await user.click(screen.getByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await waitFor(() => expect(routeur.state.location.href).toBe('/accueil?mois=11'))
+    expect(get).toHaveBeenCalledOnce()
+    expect(get.mock.calls[0]?.[0].mediation).toBeUndefined()
+    expect(vu.corps).toEqual({ method: 'passkey', credential: PREUVE_ENVOYEE })
+    expect(queryClient.getQueryData(['lecture-de-la-personne-d-avant'])).toBeUndefined()
+    expect(cleConnueIci()).toBe(true)
+  })
+
+  it('annulée ou refusée par le navigateur : la marmite dit « Pas grave », sans alerte, et un nouvel essai le redit', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles()
+    let sessions = 0
+    serveur.use(defiDeConnexion(), http.post(`${API}/sessions`, () => ((sessions += 1), HttpResponse.json({ id: 's1' }, { status: 201 }))))
+    get.mockImplementation(() => navigateurRefuse('NotAllowedError'))
+    monte('/entrer')
+    const lien = await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte })
+    await user.click(lien)
+    const voix = await screen.findByText(entrer.empreintePasGrave, { selector: 'output' })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(sessions).toBe(0)
+    let annule = () => {}
+    get.mockImplementation(() => new Promise((_choisit, rejette) => (annule = () => rejette(new DOMException('', 'NotAllowedError')))))
+    await user.click(lien)
+    // Vidée pendant l'essai : le même refus redevient un changement, donc une annonce.
+    await waitFor(() => expect(voix).toBeEmptyDOMElement())
+    act(() => annule())
+    await waitFor(() => expect(voix).toHaveTextContent(entrer.empreintePasGrave))
+  })
+
+  it('une clé que l’API ne connaît plus (401) : « Pas grave », et l’appareil n’est plus tenu pour connu', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    retiensLaCle()
+    serveur.use(defiDeConnexion(), http.post(`${API}/sessions`, () => refuse(401, 'cle_refusee')))
+    monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    expect(await screen.findByText(entrer.empreintePasGrave, { selector: 'output' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(cleConnueIci()).toBe(false)
+  })
+
+  it.each([
+    ['une adresse qui n’admet pas les clés (403)', () => refuse(403, 'cle_origine_non_admise'), 'Popote ne joint pas le réseau'],
+    ['trop de demandes (429)', () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' }), entrer.tropDeDemandes('15 minutes')],
+    ['une panne (503)', () => new HttpResponse(null, { status: 503 }), 'Popote'],
+  ])('%s : une alerte, jamais la bulle', async (_cas, reponse, phrase) => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles()
+    serveur.use(http.post(`${API}/passkey-challenges`, reponse))
+    monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(phrase)
+    expect(screen.queryByText(entrer.empreintePasGrave)).toBeNull()
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('un double appui ne lance qu’une demande', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    let defis = 0
+    serveur.use(
+      http.post(`${API}/passkey-challenges`, async () => {
+        defis += 1
+        await new Promise((fin) => setTimeout(fin, 50))
+        return HttpResponse.json({ options: OPTIONS_DE_CONNEXION }, { status: 201 })
+      }),
+      sessionParCle(),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = monte('/entrer')
+    await user.dblClick(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'))
+    expect(defis).toBe(1)
+  })
+
+  it('avec le remplissage : le champ propose les clés de l’appareil, sans lien ; en choisir une fait entrer', async () => {
+    const { get } = navigateurAvecCles({ remplissage: true })
+    const attente = remplissageEnAttente(get)
+    const vu: { corps?: unknown } = {}
+    serveur.use(defiDeConnexion(), sessionParCle(vu), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/entrer')
+    expect(await screen.findByLabelText(entrer.email)).toHaveAttribute('autocomplete', 'email webauthn')
+    expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    expect(get.mock.calls[0]?.[0].mediation).toBe('conditional')
+    act(() => attente.choisit(PREUVE))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'))
+    expect(vu.corps).toEqual({ method: 'passkey', credential: PREUVE_ENVOYEE })
+  })
+
+  it('avec le remplissage : quitter la porte pour le code l’abandonne', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles({ remplissage: true })
+    const attente = remplissageEnAttente(get)
+    serveur.use(defiDeConnexion(), codeAccepte())
+    monte('/entrer')
+    await waitFor(() => expect(attente.signal).toBeDefined())
+    await user.type(screen.getByLabelText(entrer.email), 'sam@exemple.fr')
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    await screen.findByRole('heading', { name: entrer.codeTitre })
+    expect(attente.signal?.aborted).toBe(true)
+  })
+
+  it('avec le remplissage : un défi refusé ne dit rien (la personne n’a rien demandé)', async () => {
+    const { get } = navigateurAvecCles({ remplissage: true })
+    let defis = 0
+    serveur.use(http.post(`${API}/passkey-challenges`, () => ((defis += 1), new HttpResponse(null, { status: 503 }))))
+    monte('/entrer')
+    await screen.findByLabelText(entrer.email)
+    await waitFor(() => expect(defis).toBeGreaterThan(0))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(entrer.empreintePasGrave)).toBeNull()
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('avec le remplissage : le défi (10 minutes) est renouvelé avant de périmer, la demande en attente repart avec le neuf', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { get } = navigateurAvecCles({ remplissage: true })
+    const attente = remplissageEnAttente(get)
+    let defis = 0
+    serveur.use(http.post(`${API}/passkey-challenges`, () => ((defis += 1), HttpResponse.json({ options: OPTIONS_DE_CONNEXION }, { status: 201 }))))
+    monte('/entrer')
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    const premiere = attente.signal
+    act(() => vi.advanceTimersByTime(DEFI_RENOUVELE_MS))
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    expect(premiere?.aborted).toBe(true)
+    expect(defis).toBe(2)
+  })
+
+  it('avec le remplissage : la porte retrouvée après une longue absence (appareil en veille, minuteurs arrêtés) renouvelle le défi, pas avant', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] })
+    const { get } = navigateurAvecCles({ remplissage: true })
+    remplissageEnAttente(get)
+    serveur.use(defiDeConnexion())
+    monte('/entrer')
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await new Promise((fin) => setTimeout(fin, 100))
+    expect(get).toHaveBeenCalledOnce()
+    vi.setSystemTime(Date.now() + DEFI_RENOUVELE_MS)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+  })
+
+  it('quitter la porte pendant que le navigateur demande la clé (bouton) : la demande est arrêtée', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles()
+    let signal: AbortSignal | undefined
+    get.mockImplementation((demande) => ((signal = demande.signal ?? undefined), new Promise(() => {})))
+    serveur.use(defiDeConnexion(), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    await act(() => routeur.navigate({ to: '/accueil' }))
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('quitter la porte pendant que le défi du bouton arrive : le navigateur ne demande rien sur l’écran suivant', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles()
+    let rendLeDefi = () => {}
+    serveur.use(
+      http.post(`${API}/passkey-challenges`, () => new Promise<Response>((rend) => (rendLeDefi = () => rend(HttpResponse.json({ options: OPTIONS_DE_CONNEXION }, { status: 201 }))))),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await act(() => routeur.navigate({ to: '/accueil' }))
+    rendLeDefi()
+    await new Promise((fin) => setTimeout(fin, 100))
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('une clé connue ici : « Content de te revoir », l’empreinte d’abord, sans affirmer qui entre, et le code en second', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles({ remplissage: true })
+    const attente = remplissageEnAttente(get)
+    retiensLaCle()
+    serveur.use(defiDeConnexion())
+    const { container } = monte('/entrer')
     expect(await screen.findByRole('heading', { name: entrer.retourTitre, level: 1 })).toBeInTheDocument()
     expect(screen.getByText(entrer.retourBulle)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeInTheDocument()
     expect(screen.queryByLabelText(entrer.email)).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
-    await user.click(screen.getByRole('button', { name: entrer.entrerAvecEmpreinte }))
-    expect(empreinte).toHaveBeenCalledOnce()
+    // Le bouton y est déjà : le remplissage attend que le champ revienne.
+    expect(get).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: entrer.recevoirUnCodeParMail }))
-    expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
+    expect(await screen.findByLabelText(entrer.email)).toHaveAttribute('autocomplete', 'email webauthn')
+    await waitFor(() => expect(attente.signal).toBeDefined())
+  })
+
+  it('« Recevoir un code par mail » pendant que le navigateur demande la clé : la demande est arrêtée, l’adresse propose les clés au remplissage', async () => {
+    const user = userEvent.setup()
+    const { get } = navigateurAvecCles({ remplissage: true })
+    const attente = remplissageEnAttente(get)
+    let signalDuBouton: AbortSignal | undefined
+    get.mockImplementationOnce((demande) => ((signalDuBouton = demande.signal ?? undefined), new Promise(() => {})))
+    retiensLaCle()
+    serveur.use(defiDeConnexion())
+    monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    await user.click(screen.getByRole('button', { name: entrer.recevoirUnCodeParMail }))
+    expect(signalDuBouton?.aborted).toBe(true)
+    await waitFor(() => expect(attente.signal).toBeDefined())
+  })
+
+  it('une clé connue ici mais un navigateur qui ne sait plus les clés : l’adresse seule', async () => {
+    retiensLaCle()
+    monte('/entrer')
+    expect(await screen.findByLabelText(entrer.email)).toHaveAttribute('autocomplete', 'email')
+    expect(screen.queryByRole('heading', { name: entrer.retourTitre })).toBeNull()
+    expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
   })
 })
 
@@ -405,5 +670,277 @@ describe('le code', () => {
     await user.click(screen.getByRole('link', { name: entrer.codeRetour }))
     await screen.findByRole('heading', { name: entrer.marque, level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
+  })
+})
+
+describe('l’empreinte après le code', () => {
+  it('un code juste, sur un navigateur qui sait les clés : la proposition d’empreinte, puis l’adresse demandée', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => HttpResponse.json({ id: 's1' }, { status: 201 })), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
+    const { routeur } = await versLeCode(user, '/entrer?retour=%2Fbudget')
+    await user.type(champDuCode(), '482913')
+    expect(await screen.findByRole('heading', { name: entrer.cleTitre.join(' '), level: 1 }, { timeout: 3000 })).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/entrer/cle')
+    expect(routeur.state.location.search).toEqual({ retour: '/budget' })
+  })
+
+  it('en pause (429), une empreinte proposée reste une porte : « Entrer avec mon empreinte » fait entrer', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    retiensLaCle()
+    serveur.use(
+      codeAccepte(),
+      defiDeConnexion(),
+      http.post(`${API}/sessions`, async ({ request }) => {
+        const corps = (await request.json()) as { method: string }
+        return corps.method === 'passkey' ? HttpResponse.json({ id: 's1' }, { status: 201 }) : refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })
+      }),
+      http.get(`${API}/me`, () => HttpResponse.json(MOI)),
+    )
+    const { routeur } = monte('/entrer')
+    await user.click(await screen.findByRole('button', { name: entrer.recevoirUnCodeParMail }))
+    await user.type(await screen.findByLabelText(entrer.email), 'sam@exemple.fr')
+    await user.click(screen.getByRole('button', { name: entrer.continuer }))
+    await user.type(await screen.findByLabelText(entrer.codeLibelle), '482913')
+    await screen.findByText(entrer.pause('15 minutes'))
+    await user.click(screen.getByRole('button', { name: entrer.entrerAvecEmpreinte }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'))
+  })
+
+  it('en pause, sans empreinte proposée : pas de bouton d’empreinte', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))
+    await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    await screen.findByText(entrer.pause('15 minutes'))
+    expect(screen.queryByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeNull()
+  })
+})
+
+describe('la proposition d’empreinte (/entrer/cle)', () => {
+  const moiConnu = () => http.get(`${API}/me`, () => HttpResponse.json(MOI))
+  const defiDEnregistrement = (vu: { corps?: unknown } = {}) =>
+    http.post(`${API}/me/passkey-challenges`, async ({ request }) => ((vu.corps = await request.json()), HttpResponse.json({ options: OPTIONS_DE_CREATION }, { status: 201 })))
+
+  it('dit la promesse, propose « Activer » et « Plus tard », sans violation axe', async () => {
+    navigateurAvecCles()
+    serveur.use(moiConnu())
+    const { container } = monte('/entrer/cle')
+    expect(await screen.findByRole('heading', { name: entrer.cleTitre.join(' '), level: 1 })).toBeInTheDocument()
+    expect(screen.getByText(entrer.cleTexteTelephone)).toBeInTheDocument()
+    expect(screen.getByText(entrer.cleTextePc)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: entrer.activer })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: entrer.plusTard })).toBeInTheDocument()
+    expect(document.title).toBe(entrer.titreCle)
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('« Activer » : le défi, l’empreinte, la clé enregistrée une seule fois ; « C’est activé ! », puis l’adresse demandée', async () => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    const defi: { corps?: unknown } = {}
+    const enregistrements: Array<{ corps: unknown; cle: string | null }> = []
+    serveur.use(
+      moiConnu(),
+      defiDEnregistrement(defi),
+      http.post(`${API}/me/passkeys`, async ({ request }) => {
+        enregistrements.push({ corps: await request.json(), cle: request.headers.get('Idempotency-Key') })
+        return HttpResponse.json({ id: 'k1', name: 'Clé du 12/11/2026', created_at: '2026-11-12T08:00:00Z', last_used_at: null }, { status: 201 })
+      }),
+    )
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    expect(await screen.findByText(entrer.cleActivee, { selector: 'output' })).toBeInTheDocument()
+    expect(defi.corps).toEqual({ purpose: 'registration' })
+    expect(create).toHaveBeenCalledOnce()
+    expect(enregistrements).toHaveLength(1)
+    expect(enregistrements[0]?.cle).toMatch(/^"[0-9a-f-]{36}"$/)
+    expect(enregistrements[0]?.corps).toEqual({
+      credential: {
+        id: 'Y2xl',
+        rawId: 'AQ',
+        type: 'public-key',
+        authenticatorAttachment: 'platform',
+        clientExtensionResults: {},
+        response: { attestationObject: 'Bg', clientDataJSON: 'Aw', transports: ['internal'] },
+      },
+    })
+    expect(cleConnueIci()).toBe(true)
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'), { timeout: 3000 })
+  })
+
+  it('une panne pendant l’enregistrement (503) : il repart seul, avec la même clé d’idempotence, et la clé n’est créée qu’une fois', async () => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    const cles: Array<string | null> = []
+    serveur.use(
+      moiConnu(),
+      defiDEnregistrement(),
+      http.post(`${API}/me/passkeys`, ({ request }) => {
+        cles.push(request.headers.get('Idempotency-Key'))
+        if (cles.length === 1) return new HttpResponse(null, { status: 503 })
+        return HttpResponse.json({ id: 'k1', name: 'Clé du 12/11/2026', created_at: '2026-11-12T08:00:00Z', last_used_at: null }, { status: 201 })
+      }),
+    )
+    monte('/entrer/cle')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    expect(await screen.findByText(entrer.cleActivee, { selector: 'output' }, { timeout: 3000 })).toBeInTheDocument()
+    expect(cles).toHaveLength(2)
+    expect(cles[1]).toBe(cles[0])
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('pendant l’empreinte, le bouton dit « Pose ton doigt… » et n’agit plus', async () => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    create.mockImplementation(() => new Promise(() => {}))
+    serveur.use(moiConnu(), defiDEnregistrement())
+    monte('/entrer/cle')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    const bouton = await screen.findByRole('button', { name: entrer.poseTonDoigt })
+    expect(bouton).toHaveAttribute('aria-busy', 'true')
+    await user.click(bouton)
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>, routeur: ReturnType<typeof creeRouteur>) => Promise<unknown>]>([
+    ['« Plus tard »', (user) => user.click(screen.getByRole('button', { name: entrer.plusTard }))],
+    ['quitter l’écran', (_user, routeur) => act(() => routeur.navigate({ to: '/accueil' }))],
+  ])('%s pendant que le défi arrive : le navigateur ne demande pas l’empreinte sur l’écran suivant', async (_cas, part) => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    let rendLeDefi = () => {}
+    serveur.use(
+      moiConnu(),
+      http.post(`${API}/me/passkey-challenges`, () => new Promise<Response>((rend) => (rendLeDefi = () => rend(HttpResponse.json({ options: OPTIONS_DE_CREATION }, { status: 201 }))))),
+    )
+    const { routeur } = monte('/entrer/cle')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    await part(user, routeur)
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'))
+    rendLeDefi()
+    await new Promise((fin) => setTimeout(fin, 100))
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('quitter l’écran pendant « C’est activé ! » : on n’y est pas ramené de force vers l’adresse demandée', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    serveur.use(moiConnu(), defiDEnregistrement(), http.post(`${API}/me/passkeys`, () => HttpResponse.json({}, { status: 201 })))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    await screen.findByText(entrer.cleActivee, { selector: 'output' })
+    await act(() => routeur.navigate({ to: '/accueil' }))
+    await new Promise((fin) => setTimeout(fin, DUREES.anneau + 200))
+    expect(routeur.state.location.pathname).toBe('/accueil')
+  })
+
+  it('« Plus tard » : l’adresse demandée tout de suite, sans rien demander à l’API', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    let defis = 0
+    serveur.use(moiConnu(), http.post(`${API}/me/passkey-challenges`, () => ((defis += 1), HttpResponse.json({}, { status: 201 }))))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.plusTard }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(defis).toBe(0)
+    expect(cleConnueIci()).toBe(false)
+  })
+
+  it.each([
+    ['annulée par la personne', 'NotAllowedError', false],
+    ['déjà enregistrée sur cet appareil', 'InvalidStateError', true],
+  ])('empreinte %s : on continue sans rien dire', async (_cas, nom, connue) => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    create.mockImplementation(() => navigateurRefuse(nom))
+    let enregistrements = 0
+    serveur.use(moiConnu(), defiDEnregistrement(), http.post(`${API}/me/passkeys`, () => ((enregistrements += 1), HttpResponse.json({}, { status: 201 }))))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(enregistrements).toBe(0)
+    expect(cleConnueIci()).toBe(connue)
+  })
+
+  it.each([
+    ['une preuve trop ancienne (403)', () => refuse(403, 'reauthentification_requise')],
+    ['trop de clés (409)', () => refuse(409, 'trop_de_cles')],
+  ])('%s : on continue sans rien dire', async (_cas, reponse) => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    serveur.use(moiConnu(), http.post(`${API}/me/passkey-challenges`, reponse))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('une panne (503) : la phrase commune dans une alerte, et « Activer » se réessaie', async () => {
+    const user = userEvent.setup()
+    const { create } = navigateurAvecCles()
+    let defis = 0
+    serveur.use(
+      moiConnu(),
+      http.post(`${API}/me/passkey-challenges`, () =>
+        (defis += 1) === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ options: OPTIONS_DE_CREATION }, { status: 201 }),
+      ),
+      http.post(`${API}/me/passkeys`, () => HttpResponse.json({}, { status: 201 })),
+    )
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Popote')
+    expect(create).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: entrer.activer }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'), { timeout: 3000 })
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('la session perdue en chemin (401) : retour à la porte, l’adresse demandée gardée', async () => {
+    const user = userEvent.setup()
+    navigateurAvecCles()
+    serveur.use(moiConnu(), http.post(`${API}/me/passkey-challenges`, () => refuse(401, 'non_authentifie')))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await user.click(await screen.findByRole('button', { name: entrer.activer }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+    expect(routeur.state.location.search).toEqual({ retour: '/budget' })
+  })
+
+  it('sautée quand le navigateur ne sait pas les clés, ou qu’une clé est déjà connue ici', async () => {
+    serveur.use(moiConnu())
+    const { routeur, unmount } = monte('/entrer/cle?retour=%2Fbudget%3Fmois%3D11')
+    await waitFor(() => expect(routeur.state.location.href).toBe('/budget?mois=11'))
+    unmount()
+    navigateurAvecCles()
+    retiensLaCle()
+    const deuxieme = monte('/entrer/cle')
+    await waitFor(() => expect(deuxieme.routeur.state.location.pathname).toBe('/accueil'))
+  })
+
+  it.each(['%2F%2Fevil.example', 'https%3A%2F%2Fevil.example', '%2F%252F%252Fevil.example'])(
+    'une adresse de retour hors de Popote (%s) n’est jamais suivie : écran sauté ou « Plus tard », l’accueil',
+    async (retour) => {
+      serveur.use(moiConnu())
+      const sautee = monte(`/entrer/cle?retour=${retour}`)
+      await waitFor(() => expect(sautee.routeur.state.location.href).toBe('/accueil'))
+      sautee.unmount()
+      const user = userEvent.setup()
+      navigateurAvecCles()
+      const { routeur } = monte(`/entrer/cle?retour=${retour}`)
+      await user.click(await screen.findByRole('button', { name: entrer.plusTard }))
+      await waitFor(() => expect(routeur.state.location.href).toBe('/accueil'))
+    },
+  )
+
+  it('sans session : la porte, l’adresse demandée gardée', async () => {
+    navigateurAvecCles()
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'non_authentifie')))
+    const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
+    await screen.findByRole('heading', { name: entrer.marque, level: 1 })
+    expect(routeur.state.location.pathname).toBe('/entrer')
+    expect(routeur.state.location.search).toEqual({ retour: '/budget' })
   })
 })
