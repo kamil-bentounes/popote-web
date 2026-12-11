@@ -8,7 +8,7 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
-import { formatWeekday } from '../calendar'
+import { formatWeekday, formatWeekdayMonth } from '../calendar'
 import { fitsDirection, labelText, sameLabel } from './labels'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
@@ -85,7 +85,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         <Amount operation={operation} />
       </div>{' '}
       <div className="mt-1.25 flex items-center gap-1.5">
-        <span className="mr-auto text-pastille texte-doux">{formatWeekday(operation.date)}</span>{' '}
+        <span className="mr-auto text-pastille texte-doux">{operation.counted_month !== undefined && operation.counted_month !== operation.date.slice(0, 7) ? formatWeekdayMonth(operation.date) : formatWeekday(operation.date)}</span>{' '}
         {operation.proposed_as !== null && (
           <Badge tone={operation.proposed_as === 'estimated' ? 'lilas' : 'menthe'} className="px-2 py-0.5">
             {operation.proposed_as === 'estimated' ? texts.label.estimated : texts.label.fixedCharge}

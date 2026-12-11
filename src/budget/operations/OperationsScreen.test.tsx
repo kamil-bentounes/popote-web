@@ -230,6 +230,13 @@ describe('l’écran « À ranger »', () => {
     await verifieAxe(container)
   })
 
+  it('une opération de novembre arrivée après le point compte dans le mois ouvert : sa ligne garde sa date, avec son mois', async () => {
+    await opens({
+      toSort: operationList({ household: [operation({ date: '2026-11-30', counted_month: '2026-12' })], pending_at_bank: 0 }),
+    })
+    expect(plain(row('CB SUPERMARCHE DU PORT').textContent)).toBe('CB SUPERMARCHE DU PORT −63,40 € lundi 30 novembre estimé Courses')
+  })
+
   it('dit un crédit « reçu » au lecteur d’écran, son « + » à l’œil', async () => {
     await opens({
       toSort: operationList({ household: [leaTransfer], pending_at_bank: 0 }),

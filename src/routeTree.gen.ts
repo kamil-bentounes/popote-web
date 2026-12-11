@@ -22,6 +22,7 @@ import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
 import { Route as EntrerCodeRouteImport } from './routes/entrer.code'
 import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budget.index'
 import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte.budget.operations'
+import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budget.point'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
@@ -92,6 +93,11 @@ const ConnecteBudgetOperationsRoute =
     path: '/budget/operations',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteBudgetPointRoute = ConnecteBudgetPointRouteImport.update({
+  id: '/budget/point',
+  path: '/budget/point',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
   id: '/budget/poser',
   path: '/budget/poser',
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
+  '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer': typeof EntrerIndexRoute
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
+  '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/entrer/code': typeof EntrerCodeRoute
   '/entrer/': typeof EntrerIndexRoute
   '/_connecte/budget/operations': typeof ConnecteBudgetOperationsRoute
+  '/_connecte/budget/point': typeof ConnecteBudgetPointRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -184,6 +193,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer/'
     | '/budget/operations'
+    | '/budget/point'
     | '/budget/poser'
     | '/reglages/notifications'
     | '/budget/banque/retour'
@@ -201,6 +211,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer'
     | '/budget/operations'
+    | '/budget/point'
     | '/budget/poser'
     | '/reglages/notifications'
     | '/budget/banque/retour'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '/entrer/code'
     | '/entrer/'
     | '/_connecte/budget/operations'
+    | '/_connecte/budget/point'
     | '/_connecte/budget/poser'
     | '/_connecte/reglages/notifications'
     | '/budget/banque/retour'
@@ -329,6 +341,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetOperationsRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/budget/point': {
+      id: '/_connecte/budget/point'
+      path: '/budget/point'
+      fullPath: '/budget/point'
+      preLoaderRoute: typeof ConnecteBudgetPointRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/budget/poser': {
       id: '/_connecte/budget/poser'
       path: '/budget/poser'
@@ -365,6 +384,7 @@ interface ConnecteRouteChildren {
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
+  ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
   ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
@@ -376,6 +396,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
+  ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
   ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
