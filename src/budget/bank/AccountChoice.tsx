@@ -39,7 +39,7 @@ export function AccountChoice({ connection, onChosen }: { connection: BankConnec
   const choose = useMutation({
     mutationFn: (accountId: string) => chooseJointAccount(connection, accountId),
     onSuccess: (updated, accountId) => {
-      queryClient.setQueryData(bankConnectionsOptions.queryKey, (old) => old && { items: old.items.map((item) => (item.id === updated.id ? updated : item)) })
+      queryClient.setQueryData(bankConnectionsOptions.queryKey, (old) => old && { ...old, items: old.items.map((item) => (item.id === updated.id ? updated : item)) })
       onChosen({ connectionId: updated.id, accountId })
     },
     onError: (error) => {

@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
-import { startAuthorization, type BankProposal } from '../../api/ressources/budget-bank'
+import { startAuthorization, type BankChosen, type BankProposal } from '../../api/ressources/budget-bank'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
@@ -13,7 +13,8 @@ import { BankLayout, StepTitle } from './BankLayout'
 import { BankList } from './BankList'
 import { goToBank } from './leave'
 
-type Aspsp = { name: string; country: string }
+// L'API ne branche qu'une banque française : c'est le seul pays de sa liste (`BanqueChoisie`).
+type Aspsp = BankChosen
 type Step = { kind: 'bank' } | { kind: 'branch'; bank: BankProposal } | { kind: 'promises'; aspsp: Aspsp; from: Step }
 
 /**
@@ -28,7 +29,7 @@ export function BankStart() {
     setMoved(true)
     setStep(next)
   }
-  const pick = (bank: BankProposal) => (bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: bank.country }, from: step }))
+  const pick = (bank: BankProposal) => (bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: 'FR' }, from: step }))
   switch (step.kind) {
     case 'bank':
       return (
