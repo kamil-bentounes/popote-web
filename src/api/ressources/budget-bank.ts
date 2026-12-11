@@ -1,5 +1,5 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
-import { lit } from '../appel'
+import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query'
+import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
@@ -40,11 +40,17 @@ export const banksOptions = ({ query, group, all }: { query: string; group: stri
   })
 }
 
-export const startAuthorization = (body: { id: string; aspsp: BankChosen }, key: CleIdempotence) =>
+/**
+ * Pourquoi aller chez la banque : brancher une banque choisie (`new`), ou remplacer un consentement du compte joint (`supersedes`),
+ * le sien (`renew`) ou celui de l'autre membre (`take_over`) ; la banque est alors celle du consentement remplacé.
+ */
+export type AuthorizationPurpose = { purpose: 'new'; aspsp: BankChosen } | { purpose: 'renew' | 'take_over'; supersedes: string }
+
+export const startAuthorization = (id: string, purpose: AuthorizationPurpose, key: CleIdempotence) =>
   lit(
     client.POST('/api/v1/budget/bank-authorizations', {
       params: { header: { 'Idempotency-Key': key } },
-      body: { id: body.id, purpose: 'new', account_use: 'joint', aspsp: body.aspsp },
+      body: { id, account_use: 'joint', ...purpose },
     }),
   )
 
@@ -59,10 +65,26 @@ export const isReturnToken = (value: unknown): value is string => typeof value =
 export const returnFromBank = (body: { state: string; code?: string; error?: string }) =>
   lit(client.POST('/api/v1/budget/bank-authorizations/returns', { body, referrerPolicy: 'no-referrer' }))
 
+// Lu, en lecture, en panne ou arrêté ; pas une candidate dont le compte reste à choisir.
+const IN_PLACE: ReadonlySet<BankConnection['state']> = new Set(['reading', 'connected', 'unreachable', 'expired'])
+
+/** Un accès en place : il se renouvelle, se reprend ou se débranche. */
+export const isInPlace = (connection: BankConnection) => IN_PLACE.has(connection.state)
+
 export const bankConnectionsOptions = queryOptions({
   queryKey: ['budget', 'bank-connections'],
   queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/bank-connections', { signal })),
 })
+
+export const fetchFreshBankConnections = (queryClient: QueryClient) => queryClient.fetchQuery({ ...bankConnectionsOptions, staleTime: 0 })
+
+/** Débranche un consentement, à la version lue : l'API refuse (`412`) celui qui a changé depuis. Rejouer un débranchement fait rend `204`. */
+export const disconnect = (connection: Pick<BankConnection, 'id' | 'version'>) =>
+  litVide(
+    client.DELETE('/api/v1/budget/bank-connections/{id}', {
+      params: { path: { id: connection.id }, header: { 'If-Match': `"v${connection.version}"` } },
+    }),
+  )
 
 /** Le compte joint choisi, confirmé par la personne (« C'est bien votre compte joint ? ») : `confirmation` le dit à l'API. */
 export const chooseJointAccount = (connection: Pick<BankConnection, 'id' | 'version'>, accountId: string) =>

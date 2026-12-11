@@ -13,8 +13,10 @@ import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { formatAmount } from '../amount'
 import { StrongPhrase } from '../StrongPhrase'
+import { BankSetting } from './BankSetting'
 import { IncomeSetting } from './IncomeSetting'
 import { LearnedSetting } from './LearnedSetting'
+import { PersonalAccountsSetting } from './PersonalAccountsSetting'
 import { ProposalNote } from './ProposalNote'
 import { ShareSetting } from './ShareSetting'
 
@@ -65,6 +67,12 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
   return (
     <Block className="p-0">
       <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
+        <Setting name={texts.bank.name}>
+          <BankSetting />
+        </Setting>
+        <Setting name={texts.personalAccounts.name}>
+          <PersonalAccountsSetting />
+        </Setting>
         <Setting name={texts.share.name}>
           <ShareSetting setup={setup} waiting={waiting} />
         </Setting>

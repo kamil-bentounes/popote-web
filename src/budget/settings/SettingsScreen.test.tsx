@@ -55,6 +55,8 @@ describe('Les réglages du budget', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Réglages du budget' })).toBeInTheDocument()
     expect(bubbleText()).toBe('Réglages du budget. Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.')
     expect(within(list()).getAllByRole('listitem').map((item) => within(item).getByRole('heading').textContent)).toEqual([
+      'Banque',
+      'Comptes perso',
       'Partage',
       'Revenus',
       'Charges à deux',

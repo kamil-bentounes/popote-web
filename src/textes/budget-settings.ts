@@ -8,7 +8,47 @@ export const budgetSettings = {
   backToBudget: 'Retour au budget',
   bubble: { strong: 'Réglages du budget.', after: ' Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.' } satisfies Phrase,
   list: 'Les réglages',
+  retry: 'Réessayer',
 
+  bank: {
+    name: 'Banque',
+    /** « Compte joint, branché par Sam. », ou « par toi ». */
+    joint: (grantedBy: string) => `Compte joint, branché par ${grantedBy}.`,
+    you: 'toi',
+    partnerCanTakeOver: (name: string) => `${name} peut le reprendre.`,
+    iCanTakeOver: 'Tu peux le reprendre.',
+    // Hors spec, comme `stopped` : pas de banque branchée.
+    none: 'Le compte joint n’est pas branché.',
+    failed: 'Je n’arrive pas à relire la banque.',
+    connect: 'Brancher le compte joint',
+    renew: 'Renouveler',
+    takeOver: 'Reprendre',
+    disconnect: 'Débrancher',
+    confirm: {
+      strong: 'Débrancher ta banque ?',
+      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+    } satisfies Phrase,
+    cancel: 'Annuler',
+  },
+  /** La date de fin d'un accès : « Accès donné jusqu'au 12 mai 2027. » */
+  grantedUntil: (day: string) => `Accès donné jusqu’au ${day}.`,
+  // Hors spec : un accès arrêté.
+  stopped: 'L’accès s’est arrêté.',
+  personalAccounts: {
+    name: 'Comptes perso',
+    none: 'Aucun compte perso branché.',
+    failed: 'Je n’arrive pas à relire les comptes perso.',
+    /** « Ton compte perso : •••• 4821. », ou « Tes comptes perso : •••• 4821, •••• 0937. » pour un même passage chez la banque. */
+    mine: (accounts: readonly string[]) => `${accounts.length === 1 ? 'Ton compte perso' : 'Tes comptes perso'} : ${accounts.join(', ')}.`,
+    masked: (last4: string) => `•••• ${last4}`,
+    partner: (name: string) => `Compte perso de ${name}`,
+    /** « Débrancher •••• 4821 » : chaque bouton dit son compte. */
+    disconnect: (accounts: readonly string[]) => `Débrancher ${accounts.join(', ')}`,
+    confirm: {
+      strong: 'Débrancher ce compte ?',
+      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
+    } satisfies Phrase,
+  },
   share: {
     name: 'Partage',
     /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
@@ -55,7 +95,6 @@ export const budgetSettings = {
     removeText: 'Retirer',
     more: 'Voir plus',
     failed: 'Je n’arrive pas à les relire.',
-    retry: 'Réessayer',
   },
   memory: { name: 'Mémoire', text: 'Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.' },
 
