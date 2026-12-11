@@ -19,6 +19,8 @@ const PASSERELLE_ANCIEN_SW = true
 
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
 
+const HORS_DU_DEMARRAGE = /\.html$|[\\/]src[\\/](?:main\.tsx$|banc[\\/])/
+
 // Le fond de tous les écrans, lu du jeton du système : la PWA (manifeste, barre d'état) ne l'écrit pas une seconde fois.
 const creme = /--color-creme:\s*(#[0-9A-Fa-f]{6})/.exec(readFileSync(page('src/styles/jetons.css'), 'utf8'))?.[1]
 if (creme === undefined) throw new Error('--color-creme introuvable dans src/styles/jetons.css')
@@ -72,9 +74,16 @@ export default defineConfig(({ mode }) => ({
     // Une police sous 4 096 octets serait incorporée en `data:font/woff2`, que la CSP (`font-src 'self'`) refuse
     // en silence : `fredoka-latin-ext.woff2` en fait 4 576, à 480 octets de la limite. Rien n'est incorporé.
     assetsInlineLimit: 0,
-    // Le banc est une seconde entrée, construite seulement en mode `banc` (`npm run build:banc`) : un build normal n'a que
-    // `index.html`, et `scripts/verifie-build.mjs` refuse un `banc.html` sans `--banc`.
-    ...(mode === 'banc' && { rollupOptions: { input: { main: page('index.html'), banc: page('banc.html') } } }),
+    rolldownOptions: {
+      // Le banc est une seconde entrée, construite seulement en mode `banc` (`npm run build:banc`) : un build normal n'a que
+      // `index.html`, et `scripts/verifie-build.mjs` refuse un `banc.html` sans `--banc`.
+      ...(mode === 'banc' && { input: { main: page('index.html'), banc: page('banc.html') } }),
+      // Ce que le démarrage charge d'office tient en un seul morceau. Sans ce groupe, chaque module que le démarrage partage avec
+      // un écran chargé à la demande devient son propre petit fichier, chaque écran de plus en ajoute, et chaque requête porte
+      // ses en-têtes : le budget JavaScript de `/entrer` les paie (docs/performance.md). Les entrées et le banc restent hors du
+      // groupe : réunis, chaque page exécuterait le démarrage de l'autre.
+      output: { codeSplitting: { groups: [{ name: 'demarrage', tags: ['$initial'], test: (id) => !HORS_DU_DEMARRAGE.test(id) }] } },
+    },
   },
   test: {
     // Trois projets qui héritent de la configuration racine (`extends` vaut `true` par défaut).
