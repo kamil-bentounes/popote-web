@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
@@ -23,12 +24,24 @@ const CLES = [
 function simuleLApi() {
   const ouvertes = new Set(SESSIONS.map((session) => session.id))
   const cles = CLES.map((cle) => ({ ...cle }))
+  const moi = { ...SAM }
+  // L'export demande une preuve récente : il la refuse jusqu'à ce que le code soit donné.
+  let prouve = false
   return async (page: Page, session: string) =>
     page.route('**/api/**', async (route) => {
       const requete = route.request()
       const { pathname, searchParams } = new URL(requete.url())
       if (!ouvertes.has(session)) return route.fulfill({ status: 401, contentType: PROBLEME, json: { title: 'x', code: 'non_authentifie' } })
-      if (pathname === '/api/v1/me' && requete.method() === 'GET') return route.fulfill({ json: SAM })
+      if (pathname === '/api/v1/me' && requete.method() === 'GET') return route.fulfill({ json: moi })
+      if (pathname === '/api/v1/me' && requete.method() === 'PATCH') {
+        moi.display_name = (requete.postDataJSON() as { display_name: string }).display_name
+        return route.fulfill({ json: moi })
+      }
+      if (pathname.startsWith('/api/v1/me/export') && !prouve)
+        return route.fulfill({ status: 403, contentType: PROBLEME, json: { title: 'x', code: 'reauthentification_requise' } })
+      if (pathname === '/api/v1/me/export')
+        return route.fulfill({ json: { exported_at: HIER, format_version: 1, sections: [{ name: 'compte', count: 1, href: '/api/v1/me/export/compte' }] } })
+      if (pathname === '/api/v1/me/export/compte') return route.fulfill({ json: { section: 'compte', items: [{ email: SAM.email }], next_cursor: null } })
       if (pathname === '/api/v1/me/sessions' && requete.method() === 'GET') {
         const items = SESSIONS.filter(({ id }) => ouvertes.has(id)).map((appareil) => ({ ...appareil, current: appareil.id === session }))
         return route.fulfill({ json: { items, next_cursor: null } })
@@ -46,7 +59,10 @@ function simuleLApi() {
       // Pas de clé sur ces navigateurs : la preuve passe par le code, que l'API accepte.
       if (pathname === '/api/v1/me/passkey-challenges') return route.fulfill({ status: 409, contentType: PROBLEME, json: { title: 'x', code: 'aucune_cle' } })
       if (pathname === '/api/v1/me/reauthentication-codes') return route.fulfill({ status: 202, json: { code_request_id: 'd1', resend_after_s: 60 } })
-      if (pathname === '/api/v1/me/reauthentication') return route.fulfill({ status: 204 })
+      if (pathname === '/api/v1/me/reauthentication') {
+        prouve = true
+        return route.fulfill({ status: 204 })
+      }
       if (pathname === '/api/v1/me' && requete.method() === 'DELETE') {
         ouvertes.clear()
         return route.fulfill({ status: 204 })
@@ -133,6 +149,33 @@ test('la preuve par code, puis 2 s de maintien : le compte est supprimé ; l’a
   await expect(page).toHaveURL(/\/entrer$/)
   // Le navigateur journalise lui-même le `409 aucune_cle` qui mène au code : c'est le seul message admis.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+})
+
+test('le prénom se change dans sa feuille ; « Télécharger mes données » demande la preuve, puis donne le fichier', async ({ page, problemes }) => {
+  await simuleLApi()(page, 's-tel')
+  await page.goto('/compte')
+  await page.getByRole('button', { name: 'Modifier ton prénom' }).click()
+  const feuille = page.getByRole('dialog', { name: 'Modifier ton prénom' })
+  await expect(feuille.getByRole('textbox', { name: 'Ton prénom' })).toHaveValue('Sam')
+  await verifieLaPage(page)
+  await feuille.getByRole('textbox', { name: 'Ton prénom' }).fill('Samuel')
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(feuille).toBeHidden()
+  await expect(page.getByText('Ton prénom est maintenant Samuel.')).toBeVisible()
+  await expect(page.getByRole('main').getByText('Samuel', { exact: true })).toBeVisible()
+
+  const telecharger = page.getByRole('button', { name: 'Télécharger mes données' })
+  await telecharger.click()
+  await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
+  await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  const [telechargement] = await Promise.all([page.waitForEvent('download'), telecharger.click()])
+  expect(telechargement.suggestedFilename()).toMatch(/^popote-mes-donnees-\d{4}-\d{2}-\d{2}\.json$/)
+  const fichier = JSON.parse(await readFile(await telechargement.path(), 'utf8')) as unknown
+  expect(fichier).toEqual({ format_version: 1, exported_at: HIER, sections: { compte: [{ email: SAM.email }] } })
+  await expect(page.getByText('Tes données sont téléchargées.')).toBeVisible()
+  // Le navigateur journalise lui-même le `403` qui demande la preuve et le `409 aucune_cle` qui mène au code : les seuls messages admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 403/), expect.stringMatching(/status of 409/)])
 })
 
 /** Une page posée : aucune violation axe, aucun défilement horizontal, et toute zone touchable fait 44 px au moins. */

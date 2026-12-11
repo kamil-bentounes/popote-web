@@ -4,6 +4,13 @@ export const compte = {
   titre: 'Mon compte',
   retour: 'Retour à l’accueil',
 
+  // « Modifier » est de la spec (§ 4.9) ; la feuille et l'annonce n'y sont pas, la règle du prénom est celle de l'invitation. À confirmer.
+  modifier: 'Modifier',
+  modifierTonPrenom: 'Modifier ton prénom',
+  tonPrenom: 'Ton prénom',
+  prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes : 30 au plus.',
+  prenomChange: (prenom: string) => `Ton prénom est maintenant ${prenom}.`,
+
   mesAppareils: 'Mes appareils',
   ici: 'ici',
   ceTelephone: 'Ce téléphone',
@@ -27,6 +34,9 @@ export const compte = {
   // La spec ne dit rien après « Déconnecter tous les autres » : cette phrase reprend la forme de la ligne seule. À confirmer.
   autresDeconnectes: 'Tes autres appareils sont déconnectés.',
   meDeconnecter: 'Me déconnecter',
+  telechargerMesDonnees: 'Télécharger mes données',
+  // Pas dans la spec : la fin du téléchargement. À confirmer.
+  donneesTelechargees: 'Tes données sont téléchargées.',
 
   // « Mes empreintes » (spec § 4.9) : le titre, « Renommer », « Retirer », la phrase sans clé et « En ajouter une » sont de la spec. Les
   // autres phrases (le détail d'une ligne, les annonces, la feuille du nom, les refus) n'y sont pas : elles suivent la forme des appareils.

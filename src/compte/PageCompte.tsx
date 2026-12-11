@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useId, useRef, useState, type Ref } from 'react'
+import { useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { appareilsOptions, useAppareils, useDeconnexion, useDeconnexionDesAutres, useDeconnexionDUnAppareil, type Appareil } from '../api/ressources/appareils'
-import { useMoi } from '../api/ressources/moi'
+import { nouvelleCle } from '../api/idempotence'
+import { moiOptions, useChangementDePrenom, useMoi } from '../api/ressources/moi'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
@@ -15,15 +16,21 @@ import { Block } from '../ui/Block'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Enter } from '../ui/Enter'
+import { Field } from '../ui/Field'
 import { Ordinateur, Retour, Telephone } from '../ui/icones'
 import { LinkButton } from '../ui/LinkButton'
 import { variantesFermeture } from '../ui/mouvement'
 import { Screen } from '../ui/Screen'
+import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
 import { MesEmpreintes } from './MesEmpreintes'
+import { TelechargerMesDonnees } from './TelechargerMesDonnees'
 
 const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
+
+/** La limite du prénom dans l'API (lettres, espaces, tirets, apostrophes : elle seule juge le reste). */
+const PRENOM_MAX = 30
 
 /** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes ; et la sortie (§ 4.10). */
 export function PageCompte() {
@@ -44,9 +51,12 @@ export function PageCompte() {
         <MesAppareils />
         <MesEmpreintes />
         <Enter rang={7}>
+          <TelechargerMesDonnees />
+        </Enter>
+        <Enter rang={8}>
           <MeDeconnecter />
         </Enter>
-        <Enter rang={8} className="mt-2 flex flex-col items-center">
+        <Enter rang={9} className="mt-2 flex flex-col items-center">
           <Link to="/compte/supprimer" className="lien lien--danger">
             {textes.supprimerMonCompte}
           </Link>
@@ -56,18 +66,94 @@ export function PageCompte() {
   )
 }
 
-/** Le prénom et l'adresse ; sans prénom (pas encore donné), l'adresse nomme la personne. */
+/**
+ * Le prénom et l'adresse ; sans prénom (pas encore donné), l'adresse nomme la personne. « Modifier » change le prénom, seulement dans un
+ * foyer : l'API le refuse à qui n'en a plus (`403 aucun_foyer`).
+ */
 function Identite() {
   const { data: moi } = useMoi()
+  const [feuilleOuverte, setFeuilleOuverte] = useState(false)
+  const [note, setNote] = useState('')
+  const annonce = useAnnonce(note)
   const nom = moi.display_name ?? moi.email ?? ''
+
+  function change(prenom: string) {
+    setFeuilleOuverte(false)
+    setNote(textes.prenomChange(prenom))
+  }
+
   return (
-    <Block className="flex items-center gap-3 px-3.5 py-3">
-      <Avatar name={nom} letter={initiale(nom)} className="size-14 text-[27px]" />
-      <div className="min-w-0 flex-auto">
-        {moi.display_name !== null && <p className="titre text-bouton">{moi.display_name}</p>}
-        <p className="break-words text-libelle text-gris">{moi.email}</p>
-      </div>
-    </Block>
+    <div className="flex flex-col gap-2">
+      <Block className="flex items-center gap-3 px-3.5 py-3">
+        <Avatar name={nom} letter={initiale(nom)} className="size-14 text-[27px]" />
+        <div className="min-w-0 flex-auto">
+          {moi.display_name !== null && <p className="titre text-bouton">{moi.display_name}</p>}
+          <p className="break-words text-libelle text-gris">{moi.email}</p>
+        </div>
+        {moi.household !== null && (
+          <Button variant="blanc" size="petit" className="px-3 text-effet" aria-label={textes.modifierTonPrenom} onClick={() => setFeuilleOuverte(true)}>
+            {textes.modifier}
+          </Button>
+        )}
+      </Block>
+      <output className="mx-1 text-note">{annonce}</output>
+      <Sheet open={feuilleOuverte} onClose={() => setFeuilleOuverte(false)} title={textes.modifierTonPrenom}>
+        {feuilleOuverte && <FormulaireDuPrenom prenom={moi.display_name ?? ''} surChange={change} />}
+      </Sheet>
+    </div>
+  )
+}
+
+/**
+ * Le nouveau prénom, dans la feuille. Vide, il ne part pas (le prénom ne se retire pas) ; l'API juge le reste (`422`). Une clé
+ * d'idempotence par envoi : les reprises automatiques d'un même envoi la gardent, un prénom corrigé en prend une neuve.
+ */
+function FormulaireDuPrenom({ prenom, surChange }: { prenom: string; surChange: (prenom: string) => void }) {
+  const queryClient = useQueryClient()
+  const changement = useChangementDePrenom()
+  const [erreur, setErreur] = useState<string>()
+  const [alerte, setAlerte] = useState<string>()
+  const enCours = useRef(false)
+  const champ = useRef<HTMLInputElement>(null)
+
+  async function envoie(evenement: FormEvent<HTMLFormElement>) {
+    evenement.preventDefault()
+    if (enCours.current) return
+    const nouveau = String(new FormData(evenement.currentTarget).get('prenom') ?? '').trim()
+    setAlerte(undefined)
+    if (nouveau === '') {
+      setErreur(textes.prenomRefuse)
+      champ.current?.focus()
+      return
+    }
+    enCours.current = true
+    setErreur(undefined)
+    try {
+      const moi = await changement.mutateAsync({ cle: nouvelleCle(), prenom: nouveau })
+      queryClient.setQueryData(moiOptions.queryKey, moi)
+      surChange(moi.display_name ?? nouveau)
+    } catch (cause) {
+      if (cause instanceof ErreurApi && cause.status === 422) {
+        setErreur(textes.prenomRefuse)
+        champ.current?.focus()
+      } else setAlerte(phraseDErreur(cause).phrase)
+    } finally {
+      enCours.current = false
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={(evenement) => void envoie(evenement)} className="mt-4 flex flex-col gap-3">
+      <Field ref={champ} name="prenom" label={textes.tonPrenom} autoComplete="given-name" maxLength={PRENOM_MAX} defaultValue={prenom} erreur={erreur} />
+      {alerte && (
+        <p role="alert" className="text-erreur">
+          {alerte}
+        </p>
+      )}
+      <Button type="submit" busy={changement.isPending}>
+        {textes.enregistrer}
+      </Button>
+    </form>
   )
 }
 
