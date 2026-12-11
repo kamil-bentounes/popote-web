@@ -88,17 +88,20 @@ describe('Sheet', () => {
       expect(echap().defaultPrevented).toBe(true)
     })
 
-    it('le dialogue reste OUVERT pendant la sortie, puis se ferme à la fin du glissement ; `onClose` part une seule fois', () => {
+    it('le dialogue reste OUVERT pendant la sortie, puis se ferme à la fin du glissement ; `onClose` et `afterClose` partent une seule fois', () => {
       const onClose = vi.fn<() => void>()
-      render(feuille({ onClose }))
+      const afterClose = vi.fn<() => void>()
+      render(feuille({ onClose, afterClose }))
       echap()
       expect(dialogue().open).toBe(true)
       avance(499)
       expect(dialogue().open).toBe(true)
       expect(onClose).not.toHaveBeenCalled()
+      expect(afterClose).not.toHaveBeenCalled()
       avance(1)
       expect(dialogue().open).toBe(false)
       expect(onClose).toHaveBeenCalledTimes(1)
+      expect(afterClose).toHaveBeenCalledTimes(1)
     })
 
     it('un second Échap pendant la sortie ne la rejoue pas et n’appelle pas `onClose` deux fois', () => {
@@ -174,6 +177,18 @@ describe('Sheet', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
+    it('`afterClose` part une fois, le dialogue fermé : le parent peut alors poser le focus hors de la feuille', () => {
+      const afterClose = vi.fn<() => void>(() => expect(dialogue().open).toBe(false))
+      const { rerender } = render(feuille({ afterClose }))
+      rerender(feuille({ afterClose, open: false }))
+      avance(499)
+      expect(afterClose).not.toHaveBeenCalled()
+      avance(1)
+      expect(afterClose).toHaveBeenCalledTimes(1)
+      avance(1000)
+      expect(afterClose).toHaveBeenCalledTimes(1)
+    })
+
     it('un `open` qui revient en pleine sortie la garde ouverte', () => {
       const { rerender } = render(feuille())
       rerender(feuille({ open: false }))
@@ -185,11 +200,13 @@ describe('Sheet', () => {
   })
 
   describe('le navigateur la ferme lui-même (Échap sans geste récent : le `cancel` n’est alors pas annulable)', () => {
-    it('`onClose` part une fois, sans sortie à jouer', () => {
+    it('`onClose` part une fois, sans sortie à jouer, et `afterClose` aussi', () => {
       const onClose = vi.fn<() => void>()
-      render(feuille({ onClose }))
+      const afterClose = vi.fn<() => void>()
+      render(feuille({ onClose, afterClose }))
       act(() => void dialogue().close())
       expect(onClose).toHaveBeenCalledTimes(1)
+      expect(afterClose).toHaveBeenCalledTimes(1)
       avance(1000)
       expect(onClose).toHaveBeenCalledTimes(1)
     })
