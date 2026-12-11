@@ -27,6 +27,8 @@ async function simuleLApi(context: BrowserContext) {
         : route.fulfill({ status: 201, json: { id: 's1' } })
     }
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
+    // La tuile Budget de l'accueil ne lit que `tile` de l'état du budget.
+    if (chemin === '/api/v1/me/budget') return route.fulfill({ json: { tile: { state: 'not_set' } } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes
@@ -101,6 +103,7 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   await expect(page.getByText('C’est le bon !')).toBeVisible()
   await expect(page).toHaveURL(/\/accueil$/)
   await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Budget : À régler ensemble' })).toBeVisible()
 
   // Le navigateur journalise lui-même la `401` d'un code refusé : c'est le comportement voulu, le seul message admis ici.
   const refus = problemes.findIndex((probleme) => /status of 401/.test(probleme))
