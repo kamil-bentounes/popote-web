@@ -4,13 +4,12 @@ import type { Seat, Setup } from '../../api/ressources/budget-setup'
 import { budgetSetup as texts } from '../../textes/budget-setup'
 import { Avatar } from '../../ui/Avatar'
 import { Block } from '../../ui/Block'
-import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
-import { parseIncome } from './income'
-import { sameWrite, STEP, type DraftWrite, type Failure, type useDraftWrites } from './useDraftWrites'
-
-type DraftWrites = ReturnType<typeof useDraftWrites>
+import { parseIncome } from './typedAmount'
+import { STEP } from './useDraftWrites'
+import { send, type DraftWrites } from './send'
+import { WriteLine } from './WriteLine'
 
 const NAME_MAX = 30
 
@@ -113,17 +112,6 @@ function OtherName({ writes }: { writes: DraftWrites }) {
   )
 }
 
-/**
- * Une saisie restée incertaine ou refusée ne repart pas en quittant le champ (un appui sur « Vérifier » le fait quitter) : la petite
- * ligne propose d'y revenir. « Entrée » la rejoue, elle, telle qu'elle était partie.
- */
-function send(writes: DraftWrites, write: DraftWrite, confirm: boolean) {
-  const failure = writes.failureOf(write)
-  const failed = failure !== undefined && sameWrite(failure.write, write)
-  if (failed && confirm) writes.retry(failure)
-  else if (!failed) writes.write(write)
-}
-
 // Aligné sur le champ, sous son libellé.
 const AVATAR = 'mt-7 size-9.5 shrink-0 rounded-[13px] text-champ shadow-none'
 
@@ -143,35 +131,5 @@ function Column({ avatar, onSubmit, line, children }: { avatar: ReactNode; onSub
       </div>
       {line}
     </li>
-  )
-}
-
-const LINE_TEXTS = {
-  checking: texts.write.checking,
-  uncertain: texts.write.uncertain,
-  unverified: texts.write.uncertain,
-  refused: texts.write.refused,
-  invalid: '',
-} satisfies Record<Failure['status'], string>
-
-/** La petite ligne d'une écriture (§ 18) : toujours posée, pour que chaque changement s'annonce. */
-function WriteLine({ writes, failure, pending = false }: { writes: DraftWrites; failure: Failure | undefined; pending?: boolean }) {
-  // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
-  const shown = pending ? undefined : failure
-  const status = shown?.status
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pt-1">
-      <output className="text-note">{pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
-      {shown && (status === 'uncertain' || status === 'refused') && (
-        <Button variant="jaune" size="petit" onClick={() => writes.retry(shown)}>
-          {texts.write.retry}
-        </Button>
-      )}
-      {shown && status === 'unverified' && (
-        <Button variant="jaune" size="petit" onClick={() => writes.verify(shown)}>
-          {texts.write.verify}
-        </Button>
-      )}
-    </div>
   )
 }
