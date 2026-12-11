@@ -38,3 +38,10 @@ declare module '@tanstack/react-router' {
     router: ReturnType<typeof creeRouteur>
   }
 }
+
+declare module '@tanstack/history' {
+  interface HistoryState {
+    /** « Tout valider » vient de ranger les opérations du soir : l'écran Budget le fête (spec du monde Budget, § 8). */
+    sorted?: boolean
+  }
+}
