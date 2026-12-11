@@ -6,13 +6,16 @@ import { dureeLisible } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { SessionExpiree } from '../etats/SessionExpiree'
 import { entrer as textes } from '../textes/entrer'
-import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
+import { LinkButton } from '../ui/LinkButton'
 import { useSaisieEnCours } from '../pwa/saisie-en-cours'
+import { BulleDeLEmpreinte } from './BulleDeLEmpreinte'
 import { DecorEntree } from './DecorEntree'
 import { oublieLaDemande, retiensLaDemande } from './demande-de-code'
+import { empreinteProposee, type CapaciteDeCle } from './empreinte'
+import { useEntreeParEmpreinte } from './useEntreeParEmpreinte'
 
 // Une adresse qui a un « @ » et un point après, sans espace : le serveur juge le reste. Le contrôle du navigateur (`type="email"`) est éteint
 // (`noValidate`) : son message est en anglais ou tronqué, le nôtre est celui de la spec.
@@ -24,23 +27,28 @@ interface Props {
   retour?: string
   /** La session a expiré : la marmite s'inquiète et dit pourquoi. */
   expiree?: boolean
-  /** Proposer l'empreinte (E3) : la porte « Content de te revoir ». Absent, seul le chemin du code existe. */
-  empreinte?: { entrer: () => void }
+  /** Ce que le navigateur sait faire d'une clé d'accès (`capaciteDuNavigateur`). */
+  capacite: CapaciteDeCle
 }
 
-/** La porte (spec « Entrer », § 4.1). Deux versions : l'adresse seule, ou l'empreinte proposée avec le code en second. */
-export function Porte({ retour, expiree = false, empreinte }: Props) {
+/**
+ * La porte (spec « Entrer », § 4.1). Deux versions : l'adresse seule, ou « Content de te revoir » quand une clé a été créée ou a servi ici
+ * (`empreinteProposee`), avec le code en second. L'adresse propose aussi l'empreinte, sans rien affirmer de la personne (hypothèse du plan) :
+ * dans le champ quand le navigateur sait la proposer au remplissage, sinon par un lien.
+ */
+export function Porte({ retour, expiree = false, capacite }: Props) {
+  // Lue au montage : la clé retenue par une entrée réussie ne doit pas changer la porte pendant qu'on la quitte.
+  const [empreinteConnue] = useState(() => empreinteProposee(capacite))
   const [versLeCode, setVersLeCode] = useState(false)
-  if (empreinte && !versLeCode) return <PorteEmpreinte empreinte={empreinte} recevoirUnCode={() => setVersLeCode(true)} expiree={expiree} />
-  return <PorteAdresse retour={retour} expiree={expiree} />
+  if (empreinteConnue && !versLeCode) return <PorteEmpreinte retour={retour} recevoirUnCode={() => setVersLeCode(true)} expiree={expiree} />
+  return <PorteAdresse retour={retour} expiree={expiree} capacite={capacite} />
 }
 
-function PorteEmpreinte({ empreinte, recevoirUnCode, expiree }: { empreinte: { entrer: () => void }; recevoirUnCode: () => void; expiree: boolean }) {
+// Une entrée par empreinte à chaque porte : passer de l'une à l'autre arrête la demande en cours avec l'écran qui s'en va.
+function PorteEmpreinte({ retour, recevoirUnCode, expiree }: { retour?: string; recevoirUnCode: () => void; expiree: boolean }) {
+  const empreinte = useEntreeParEmpreinte({ retour, remplissage: false })
   return (
-    <DecorEntree
-      marmite={expiree ? 'inquiet' : 'repos'}
-      bulle={<Bubble className="absolute -top-11 left-2">{textes.retourBulle}</Bubble>}
-    >
+    <DecorEntree marmite={expiree ? 'inquiet' : 'repos'} bulle={<BulleDeLEmpreinte refusee={empreinte.refusee} sinon={textes.retourBulle} />}>
       <div className="flex flex-col gap-3.5 pt-10 text-center">
         <Enter rang={1}>
           <h1 className="titre text-titre-l">{textes.retourTitre}</h1>
@@ -50,17 +58,37 @@ function PorteEmpreinte({ empreinte, recevoirUnCode, expiree }: { empreinte: { e
         </Enter>
         {expiree && <SessionExpiree marmite={false} />}
         <Enter rang={3} className="mt-6 flex flex-col gap-3.5">
-          <Button onClick={empreinte.entrer}>{textes.entrerAvecEmpreinte}</Button>
+          <Button busy={empreinte.occupe} onClick={empreinte.entre}>
+            {textes.entrerAvecEmpreinte}
+          </Button>
           <Button variant="blanc" onClick={recevoirUnCode}>
             {textes.recevoirUnCodeParMail}
           </Button>
         </Enter>
+        <AlerteDeLEmpreinte erreur={empreinte.erreur} />
       </div>
     </DecorEntree>
   )
 }
 
-function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }) {
+/** Une panne de l'API pendant l'entrée par empreinte : la phrase commune (le message réseau pour une adresse sans clés d'accès). */
+function AlerteDeLEmpreinte({ erreur }: { erreur?: string }) {
+  if (erreur === undefined) return null
+  return (
+    <p role="alert" className="text-center text-erreur">
+      {erreur}
+    </p>
+  )
+}
+
+interface PropsAdresse {
+  retour?: string
+  expiree: boolean
+  capacite: CapaciteDeCle
+}
+
+function PorteAdresse({ retour, expiree, capacite }: PropsAdresse) {
+  const empreinte = useEntreeParEmpreinte({ retour, remplissage: capacite === 'remplissage' })
   const naviguer = useNavigate()
   const demande = useDemandeDeCode()
   const [email, setEmail] = useState('')
@@ -99,6 +127,7 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
   return (
     <DecorEntree
       marmite={expiree ? 'inquiet' : 'repos'}
+      bulle={capacite === 'aucune' ? undefined : <BulleDeLEmpreinte refusee={empreinte.refusee} />}
       marque={
         <div className="relative mt-4 flex flex-col items-center gap-1 px-4 text-center min-[900px]:mt-6">
           <Enter rang={1}>
@@ -121,7 +150,8 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
             label={textes.email}
             type="email"
             name="email"
-            autoComplete="email"
+            // `webauthn` : le navigateur propose les clés de l'appareil dans le champ (le remplissage de `useEntreeParEmpreinte`).
+            autoComplete={capacite === 'remplissage' ? 'email webauthn' : 'email'}
             inputMode="email"
             autoCapitalize="none"
             spellCheck={false}
@@ -143,6 +173,14 @@ function PorteAdresse({ retour, expiree }: { retour?: string; expiree: boolean }
         <Enter rang={5}>
           <p className="text-center text-note text-gris">{textes.sansMotDePasse}</p>
         </Enter>
+        {capacite === 'bouton' && (
+          <Enter rang={6} className="flex justify-center">
+            <LinkButton aria-disabled={empreinte.occupe || undefined} onClick={empreinte.entre}>
+              {textes.entrerAvecEmpreinte}
+            </LinkButton>
+          </Enter>
+        )}
+        <AlerteDeLEmpreinte erreur={empreinte.erreur} />
       </form>
     </DecorEntree>
   )

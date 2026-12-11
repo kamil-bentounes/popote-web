@@ -16,8 +16,9 @@ export const Route = createFileRoute('/entrer/code')({
 
 function PageDuCode() {
   const { retour } = Route.useSearch()
+  const { capacite } = Route.useRouteContext()
   const demande = demandeDeCode()
   // Le garde de `beforeLoad` a déjà renvoyé à la porte : ceci n'arrive qu'à une page qui perdrait sa demande entre deux rendus.
   if (demande === undefined) return null
-  return <PageCode demande={demande} retour={retour} />
+  return <PageCode demande={demande} retour={retour} capacite={capacite} />
 }

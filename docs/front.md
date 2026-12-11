@@ -10,7 +10,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `main.tsx` | le point d'entrée : démarre le réveil et le réseau, crée le client de requêtes et le routeur, rend l'appli sous **le dernier filet** (`FiletDeDernierRecours`) |
 | `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
 | `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
-| `entrer/` | les écrans du parcours « Entrer » : la porte, le code, leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
+| `entrer/` | les écrans du parcours « Entrer » : la porte, le code, l'empreinte (`/entrer/cle`, `useEntreeParEmpreinte`), leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
