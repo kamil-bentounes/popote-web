@@ -28,5 +28,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Le service worker n'a pas de DOM : il se compile à part (`tsconfig.sw.json`).
+  "exclude": ["src/sw"]
 }
