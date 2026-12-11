@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { budgetOptions } from '../../api/ressources/budget'
+import { useAdvances } from '../../api/ressources/budget-advances'
 import { toSortOptions, useToSort, useValidated, type Operation } from '../../api/ressources/budget-operations'
+import { advances as advanceTexts } from '../../textes/budget-advances'
 import { operations as texts } from '../../textes/budget-operations'
 import { Block } from '../../ui/Block'
 import { Bubble } from '../../ui/Bubble'
@@ -14,6 +16,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { useMouvementReduit } from '../../ui/useMouvementReduit'
+import { AdvanceLine } from '../advances/AdvanceLine'
 import { StrongPhrase } from '../StrongPhrase'
 import { bubblePhrase, toSay, type Said } from './labels'
 import { OperationRow } from './OperationRow'
@@ -161,16 +164,38 @@ function ToSort({
   )
 }
 
-/** Les dernières opérations validées du mois (B14) : une lecture ratée ne cache que cette partie. */
+/**
+ * Les dernières opérations validées du mois (B14), et les dépenses à la main et avances du mois, qui s'y annulent (§ 9) : une lecture
+ * ratée ne cache que sa partie.
+ */
 function Latest({ writes }: { writes: ReturnType<typeof useLabelWrites> }) {
   const { data } = useValidated()
-  if (!data || data.household.length === 0) return null
+  const { data: advanceList } = useAdvances()
+  // Compter les annulations, et non s'en souvenir : chacune rend le focus au message, la ligne et son bouton étant partis.
+  const [cancellations, setCancellations] = useState(0)
+  const said = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (cancellations > 0) said.current?.focus()
+  }, [cancellations])
+  const operations = data?.household ?? []
+  const entries = advanceList?.advances ?? []
+  if (operations.length === 0 && entries.length === 0 && cancellations === 0) return null
   return (
     <section aria-label={texts.latestHeading} className="mt-3 flex flex-col gap-2">
       <h2 className="text-libelle">{texts.latestHeading}</h2>
-      <Block className="px-3.5 py-px">
+      <output className="block text-note">
+        {cancellations > 0 && (
+          <span ref={said} tabIndex={-1} className="block">
+            <StrongPhrase phrase={advanceTexts.cancel.done} />
+          </span>
+        )}
+      </output>
+      <Block className={operations.length === 0 && entries.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
         <ul>
-          {data.household.map((operation) => (
+          {entries.map((entry) => (
+            <AdvanceLine key={entry.id} entry={entry} onCancelled={() => setCancellations((count) => count + 1)} />
+          ))}
+          {operations.map((operation) => (
             <OperationRow key={operation.id} operation={operation} list="validated" writes={writes} />
           ))}
         </ul>
