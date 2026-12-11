@@ -9,7 +9,6 @@ const COUNT_WORDS = ['Zéro', 'Un', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'S
 const inWords = (count: number) => COUNT_WORDS[count] ?? String(count)
 
 export const budgetBank = {
-  pageTitle: 'Brancher le compte joint · Popote',
   heading: 'Brancher le compte joint',
   backToBudget: 'Retour au budget',
   previousStep: 'Étape d’avant',

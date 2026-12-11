@@ -1,31 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { ErreurApi } from '../api/erreurs'
-import { isReturnToken, returnFromBank } from '../api/ressources/budget-bank'
 import { BankReturn, type ReturnIssue } from '../budget/bank/BankReturn'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { exigeUneSession } from '../etats/garde-session'
-import { budgetBank } from '../textes/budget-bank'
+import { budget } from '../textes/budget'
 
 const ISSUES: ReadonlySet<string> = new Set<ReturnIssue>(['received', 'refused', 'no_accounts', 'lost'])
-
-/**
- * Échange le jeton rendu par la banque. C'est l'API qui le vérifie (inconnu, rejoué, périmé, d'une autre personne : `404`) et qui
- * dit l'issue ; le front ne conclut rien seul. Sans jeton bien formé, rien ne part : rien n'est branché.
- */
-async function exchange(params: URLSearchParams): Promise<ReturnIssue> {
-  const state = params.get('state')
-  if (!isReturnToken(state)) return 'lost'
-  const code = params.get('code')
-  const error = params.get('error')
-  try {
-    const { outcome } = await returnFromBank({ state, ...(code !== null && { code }), ...(error !== null && { error }) })
-    return outcome
-  } catch (erreur) {
-    if (erreur instanceof ErreurApi && (erreur.status === 404 || erreur.status === 410)) return 'lost'
-    // Réseau, 5xx, 429 : la frontière de la route propose « Réessayer », qui rejoue l'échange (le jeton n'a pas servi).
-    throw erreur
-  }
-}
 
 /**
  * Le retour de la banque (spec du monde Budget, § 11.1, étape 4). Route publique : la session a pu expirer chez la banque, ou la
@@ -39,6 +18,8 @@ export const Route = createFileRoute('/budget/banque/retour')({
     // Les paramètres bruts : le routeur lit les valeurs en JSON (un `code` tout en chiffres y perdrait des chiffres).
     const params = new URLSearchParams(location.searchStr)
     if (params.has('state') || params.has('code') || params.has('error') || search.issue === undefined) {
+      // Chargé à la demande : l'échange et la ressource de la banque ne pèsent pas sur le premier chargement de l'appli.
+      const { exchange } = await import('../budget/bank/exchange')
       throw redirect({ to: '/budget/banque/retour', search: { issue: await exchange(params) }, replace: true })
     }
     if (search.issue === 'received') await exigeUneSession(context.queryClient, location)
@@ -47,6 +28,6 @@ export const Route = createFileRoute('/budget/banque/retour')({
     const { issue } = Route.useSearch()
     return <BankReturn issue={issue ?? 'lost'} />
   },
-  head: () => ({ meta: [{ title: budgetBank.pageTitle }] }),
+  head: () => ({ meta: [{ title: budget.bankTitle }] }),
   errorComponent: ErreurRoute,
 })

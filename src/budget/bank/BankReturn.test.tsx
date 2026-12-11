@@ -23,7 +23,11 @@ const FROM_BANK = `${RETURN}?state=${RETURN_TOKEN}&code=c0de-de-la-banque`
 const problem = (status: number, code: string) => HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
 const serveur = setupServer()
-beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeAll(async () => {
+  serveur.listen({ onUnhandledFrame: 'error' })
+  // La route charge l'échange à la demande : le transformer d'avance évite que le premier test paie ce temps sous charge.
+  await import('./exchange')
+})
 
 let session: boolean
 let requests: string[]

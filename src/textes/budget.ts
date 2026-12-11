@@ -12,6 +12,8 @@ export interface Phrase {
 
 export const budget = {
   pageTitle: 'Budget · Popote',
+  // Le titre de « Brancher le compte joint » est ici, pas dans `budget-bank.ts` : le `head` d'une route part dans le premier chargement.
+  bankTitle: 'Brancher le compte joint · Popote',
   heading: 'Budget',
   backToHome: 'Retour à l’accueil',
   loading: 'Je lis le budget…',
