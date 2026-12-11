@@ -204,7 +204,7 @@ function CheckedPill({ charge, setup, pill, expanded, controls, onClick }: { cha
       <Coche className="size-4 shrink-0" />
       <span className="min-w-0 break-words">{charge.label}</span>{' '}
       <span className="titre font-semibold whitespace-nowrap">{amount}</span>
-      <span className="sr-only">{texts.pill.checked(whose)}</span>
+      <span className="sr-seul">{texts.pill.checked(whose)}</span>
       {/* Le nom vient du contenu (WCAG 2.5.3) et dit déjà à qui elle est : les initiales ne sont que le dessin. */}
       <span aria-hidden="true" className="flex">
         {seats.map((seat) => {
