@@ -4,7 +4,7 @@ import { moiOptions } from '../api/ressources/moi'
 import { cleConnueIci } from '../entrer/empreinte'
 import { PageCle } from '../entrer/PageCle'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { entrer } from '../textes/entrer'
+import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/entrer/cle')({
   // Écran sauté (spec « Entrer », § 4.3) quand le navigateur ne sait pas les clés d'accès, ou qu'une clé a déjà été créée ou a servi ici.
@@ -19,7 +19,7 @@ export const Route = createFileRoute('/entrer/cle')({
     }
   },
   component: PageDeLaCle,
-  head: () => ({ meta: [{ title: entrer.titreCle }] }),
+  head: () => ({ meta: [{ title: navigation.titreCle }] }),
   errorComponent: ErreurRoute,
 })
 
