@@ -282,6 +282,18 @@ describe('chaque route déclare sa frontière d’erreur et son titre', () => {
       expect(source, `head de ${fichier}`).toMatch(/head: \(\) =>/)
     }
   })
+
+  // Le `head` d'une route part dans le premier chargement : un catalogue d'écran importé pour son titre y emporterait toutes ses
+  // phrases, et le budget JavaScript de `/entrer` (docs/performance.md) les paierait.
+  it('dans le source : les routes du monde Budget ne lisent que les titres de ses pages', () => {
+    const dossier = resolve(process.cwd(), 'src/routes')
+    const fichiers = readdirSync(dossier).filter((f) => f.includes('budget') && !f.includes('.test.'))
+    expect(fichiers.length).toBeGreaterThanOrEqual(3)
+    for (const fichier of fichiers) {
+      const textes = [...readFileSync(resolve(dossier, fichier), 'utf8').matchAll(/from '\.\.\/textes\/([^']+)'/g)].map(([, module]) => module)
+      expect(textes, `textes de ${fichier}`).toEqual(['budget-titles'])
+    }
+  })
 })
 
 describe('les frontières d’erreur attrapent, à chaque phase, sans rien montrer du texte reçu', () => {
