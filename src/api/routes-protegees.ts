@@ -2,6 +2,7 @@
 // Les opérations du contrat qui exigent une session (`security`).
 export const routesProtegees = [
   'DELETE /api/v1/budget/charges/{id}',
+  'DELETE /api/v1/budget/label-rules/{regle_id}',
   'DELETE /api/v1/me',
   'DELETE /api/v1/me/invitations/{id}',
   'DELETE /api/v1/me/passkeys/{id}',
@@ -9,10 +10,12 @@ export const routesProtegees = [
   'DELETE /api/v1/me/sessions/{id}',
   'GET /api/v1/budget/catalog',
   'GET /api/v1/budget/charges',
+  'GET /api/v1/budget/label-rules',
   'GET /api/v1/budget/proposals/current',
   'GET /api/v1/budget/setup',
   'GET /api/v1/budget/share-options',
   'GET /api/v1/me',
+  'GET /api/v1/me/budget',
   'GET /api/v1/me/invitations',
   'GET /api/v1/me/passkeys',
   'GET /api/v1/me/sessions',
