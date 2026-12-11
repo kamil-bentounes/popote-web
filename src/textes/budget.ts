@@ -57,6 +57,10 @@ export const budget = {
       after: ' Tes chiffres datent d’hier soir. Je réessaie cette nuit.',
     },
     allSorted: { strong: 'Tout est rangé.' },
+    /** Au retour de « Tout valider » (§ 8) : le gras de « Tout est rangé. » devient une fête. */
+    justSorted: 'Tout est rangé !',
+    /** Le lien de la bulle vers l'écran « À ranger ». */
+    see: 'Voir',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
   },

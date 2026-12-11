@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { dayOfMonth, formatDayHeader, formatFirstDay, formatMonth, formatMonths, formatReadAt, nextMonth } from './calendar'
+import { dayOfMonth, formatDayHeader, formatWeekday, formatFirstDay, formatMonth, formatMonths, formatReadAt, nextMonth } from './calendar'
 
 describe('les jours et les mois de l’API', () => {
+  it('écrit le jour d’une opération, sans le mois et sans majuscule', () => {
+    expect(formatWeekday('2026-11-12')).toBe('jeudi 12')
+    expect(formatWeekday('2026-12-01')).toBe('mardi 1')
+  })
+
   it('écrit le jour de l’en-tête avec une majuscule', () => {
     expect(formatDayHeader('2026-11-13')).toBe('Vendredi 13 nov.')
     expect(formatDayHeader('2026-11-02')).toBe('Lundi 2 nov.')

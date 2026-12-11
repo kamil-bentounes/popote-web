@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { BudgetState } from '../api/ressources/budget'
 import { budget as texts } from '../textes/budget'
 import { Block } from '../ui/Block'
@@ -13,19 +13,24 @@ type ToFinish = NonNullable<BudgetState['to_finish']>
 const partsList = new Intl.ListFormat('fr', { type: 'conjunction' })
 
 /** Le bloc du haut (spec du monde Budget, § 6) : « Pour finir novembre » et ses variantes, tels que l'API les rend. */
-export function TopBlock({ state, block }: { state: BudgetState; block: ToFinish }) {
+export function TopBlock({ state, block, focusOnArrival = false }: { state: BudgetState; block: ToFinish; focusOnArrival?: boolean }) {
   const headingId = useId()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  // Le titre dit ce que le rangement a changé : la racine lui donne le focus à l'arrivée ; s'il arrive après elle, il le prend.
+  useEffect(() => {
+    if (focusOnArrival) headingRef.current?.focus()
+  }, [focusOnArrival])
   const month = formatMonth(state.month)
   const negative = block.mode === 'finish' && block.state === 'negative'
   return (
     <Block as="section" aria-labelledby={headingId} className={classes('relative px-4 pt-2.75 pb-3', negative ? 'bg-tomate-pale' : 'bg-jaune-pale')}>
       {negative && block.amount ? (
-        <h2 id={headingId} className="pr-28 text-texte">
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} data-focus-arrivee={focusOnArrival || undefined} className="pr-28 text-texte">
           <StrongPhrase phrase={texts.top.shortfall(formatAmount(Math.abs(block.amount.amount_cents)), month)} />
         </h2>
       ) : (
         <>
-          <h2 id={headingId} className="pr-28 text-libelle">
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} data-focus-arrivee={focusOnArrival || undefined} className="pr-28 text-libelle">
             {heading(block, month)}
           </h2>
           {block.amount && <p className="titre text-titre-l leading-none">{formatAmount(block.amount.amount_cents)}</p>}

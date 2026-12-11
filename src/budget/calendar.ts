@@ -5,6 +5,7 @@ const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
 const headerFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
 const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' })
 const shortDayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' })
 const parisFormat = new Intl.DateTimeFormat('en-CA', {
@@ -33,6 +34,9 @@ export function formatDayHeader(day: string): string {
   const text = headerFormat.format(civilDay(day))
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/** « jeudi 12 » : le jour d'une opération. */
+export const formatWeekday = (day: string): string => weekdayFormat.format(civilDay(day))
 
 /** « novembre » */
 export const formatMonth = (month: string): string => monthFormat.format(civilMonth(month))

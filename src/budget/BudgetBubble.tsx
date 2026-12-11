@@ -1,7 +1,8 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
 import { budgetTransfer as texts } from '../textes/budget-transfer'
-import type { Phrase } from '../textes/budget'
+import { budget as budgetTexts, type Phrase } from '../textes/budget'
 import { Button } from '../ui/Button'
 import { formatAmount } from './amount'
 import { StrongPhrase } from './StrongPhrase'
@@ -40,6 +41,14 @@ export function BudgetBubble({ state, phrase, loading, writes }: { state: Budget
     <div className="bulle min-w-0 flex-auto text-texte">
       <output tabIndex={-1} data-budget-bubble className="block">
         {state === undefined ? loading : said && <StrongPhrase phrase={said} />}
+        {state?.bubble?.situation === 'to_sort' && (
+          <>
+            {' '}
+            <Link to="/budget/operations" className="lien font-extrabold">
+              {budgetTexts.bubble.see}
+            </Link>
+          </>
+        )}
       </output>
       {state && <BubbleActions state={state} writes={writes} />}
       <WriteLine writes={writes} failure={writes.failure?.write.kind === 'claim' ? null : writes.failure} />
