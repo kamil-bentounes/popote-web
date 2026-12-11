@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeQueryClient } from './api/query-client'
 import { etats } from './textes/etats'
 import { session } from './textes/session'
@@ -13,11 +13,13 @@ import { creeRouteur } from './router'
 import { Route as RouteConnectee } from './routes/_connecte'
 import { Route } from './routes/entrer'
 import { verifieAxe } from './test/axe'
+import { todayState } from './test/today'
 import { MotionProvider } from './ui/MotionProvider'
 
 // La garde de session, jouée sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get('http://localhost:3000/api/v1/me/today', () => HttpResponse.json(todayState()))))
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
@@ -49,32 +51,32 @@ const sansAttente = () => new QueryClient({ defaultOptions: { queries: { retry: 
 describe('la garde de session', () => {
   it('sans session, renvoie à « /entrer » en gardant la page demandée, requête comprise', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
-    const { routeur, history } = monte('/accueil?mois=11')
+    const { routeur, history } = monte('/?mois=11')
     await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
-    expect(history.location.search).toBe('?retour=%2Faccueil%3Fmois%3D11')
-    expect(routeur.state.location.search).toEqual({ retour: '/accueil?mois=11' })
+    expect(history.location.search).toBe('?retour=%2F%3Fmois%3D11')
+    expect(routeur.state.location.search).toEqual({ retour: '/?mois=11' })
   })
 
   it('sans session, vide le cache : rien de ce que la page d’avant avait lu ne reste pour la personne qui se connectera ensuite', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const queryClient = creeQueryClient()
     queryClient.setQueryData(['ancienne-lecture'], { prive: 'oui' })
-    monte('/accueil', queryClient)
+    monte('/', queryClient)
     await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(queryClient.getQueryData(['ancienne-lecture'])).toBeUndefined()
   })
 
   it('sans session, ne garde pas le fragment (il ne part jamais au serveur et n’a rien à faire dans un retour)', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
-    const { history } = monte('/accueil#ancre')
+    const { history } = monte('/#ancre')
     await screen.findByRole('heading', { name: 'Popote', level: 1 })
-    expect(history.location.search).toBe('?retour=%2Faccueil')
+    expect(history.location.search).toBe('?retour=%2F')
   })
 
   it('sans session, jette un retour qui contient une contre-barre encodée : « /entrer » sans `retour`', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
-    const { routeur } = monte('/accueil?x=%5C%5Cevil')
+    const { routeur } = monte('/?x=%5C%5Cevil')
     await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(routeur.state.location.pathname).toBe('/entrer')
     expect(rechercheValidee(routeur)).not.toHaveProperty('retour', expect.anything())
@@ -91,19 +93,19 @@ describe('la garde de session', () => {
     const queryClient = creeQueryClient()
     // Vieille d'une heure : périmée, et pourtant rendue sans appel (`ensureQueryData` ; `fetchQuery` la relirait).
     queryClient.setQueryData(['moi'], MOI, { updatedAt: Date.now() - 3_600_000 })
-    monte('/accueil', queryClient)
-    expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeInTheDocument()
+    monte('/', queryClient)
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui' })).toBeInTheDocument()
     expect(appels).toBe(0)
   })
 
   it('ne met dans le `retour` que ce que `cheminSur` accepte, avant même la validation de « /entrer »', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<void>
-    const lance = (searchStr: string) => avantChargement({ context: { queryClient: creeQueryClient() }, location: { pathname: '/accueil', searchStr } })
+    const lance = (searchStr: string) => avantChargement({ context: { queryClient: creeQueryClient() }, location: { pathname: '/', searchStr } })
     const redirection = await lance('?x=%5C%5Cevil').catch((erreur: unknown) => erreur)
     expect(redirection).toMatchObject({ options: { to: '/entrer', search: { retour: undefined } } })
     const normale = await lance('?mois=11').catch((erreur: unknown) => erreur)
-    expect(normale).toMatchObject({ options: { to: '/entrer', search: { retour: '/accueil?mois=11' } } })
+    expect(normale).toMatchObject({ options: { to: '/entrer', search: { retour: '/?mois=11' } } })
   })
 
   it('pendant que la garde lit la session, montre « Un instant… » après 400 ms au lieu d’une page blanche (constat de F5b-1)', async () => {
@@ -113,18 +115,18 @@ describe('la garde de session', () => {
         return avecSession()
       }),
     )
-    monte('/accueil')
+    monte('/')
     expect(screen.queryByText(etats.chargement, { selector: 'output' })).toBeNull()
     expect(await screen.findByText(etats.chargement, { selector: 'output' }, { timeout: 2000 })).toHaveTextContent(etats.chargement)
-    expect(await screen.findByRole('heading', { name: 'Accueil' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui' }, { timeout: 4000 })).toBeInTheDocument()
   })
 
   it('avec une session, montre la page protégée et son titre', async () => {
     serveur.use(http.get(URL_MOI, avecSession))
-    const { routeur } = monte('/accueil')
-    await screen.findByRole('heading', { name: 'Accueil' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
-    await waitFor(() => expect(document.title).toBe('Accueil · Popote'))
+    const { routeur } = monte('/')
+    await screen.findByRole('heading', { name: 'Aujourd’hui' })
+    expect(routeur.state.location.pathname).toBe('/')
+    await waitFor(() => expect(document.title).toBe('Aujourd’hui · Popote'))
   })
 
   it('avec une session, montre l’écran des notifications sous son titre, une fois les lectures de son chargeur faites', async () => {
@@ -160,8 +162,8 @@ describe('la garde de session', () => {
       value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }) },
     })
     try {
-      monte('/accueil')
-      await screen.findByRole('heading', { name: 'Accueil' })
+      monte('/')
+      await screen.findByRole('heading', { name: 'Aujourd’hui' })
       await waitFor(() => expect(posted).toEqual([{ endpoint: 'https://push.exemple.fr/a', keys: { p256dh: 'BNc', auth: 'tBH' } }]))
     } finally {
       vi.unstubAllGlobals()
@@ -171,8 +173,8 @@ describe('la garde de session', () => {
 
   it('avec une session, la page protégée n’a aucune violation axe', async () => {
     serveur.use(http.get(URL_MOI, avecSession))
-    const { container } = monte('/accueil')
-    await screen.findByRole('heading', { name: 'Accueil' })
+    const { container } = monte('/')
+    await screen.findByRole('heading', { name: 'Aujourd’hui' })
     expect(await verifieAxe(container)).toEqual([])
   })
 
@@ -180,9 +182,9 @@ describe('la garde de session', () => {
     serveur.use(
       http.get(URL_MOI, () => HttpResponse.json({ title: 'secret-serveur', detail: 'secret-detail' }, { status: 503, headers: PROBLEME })),
     )
-    const { routeur, container } = monte('/accueil', sansAttente())
+    const { routeur, container } = monte('/', sansAttente())
     await screen.findByRole('button', { name: 'Réessayer' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
     expect(screen.getByRole('link', { name: 'Aller au contenu' })).toBeInTheDocument()
     expect(document.body).not.toHaveTextContent('secret')
     expect(await verifieAxe(container)).toEqual([])
@@ -190,16 +192,16 @@ describe('la garde de session', () => {
 
   it('sur une coupure du réseau, montre la frontière de la route sans rediriger', async () => {
     serveur.use(http.get(URL_MOI, () => HttpResponse.error()))
-    const { routeur } = monte('/accueil', sansAttente())
+    const { routeur } = monte('/', sansAttente())
     await screen.findByRole('button', { name: 'Réessayer' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
   })
 
   it('sur un 403, montre la frontière sans rediriger : seule une 401 dit « pas de session »', async () => {
     serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'x' }, { status: 403, headers: PROBLEME })))
-    const { routeur } = monte('/accueil', sansAttente())
+    const { routeur } = monte('/', sansAttente())
     await screen.findByRole('button', { name: 'Réessayer' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
   })
 
   it('après un 503, « Réessayer » relit la session et mène à la page', async () => {
@@ -211,10 +213,10 @@ describe('la garde de session', () => {
         return appels === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(MOI)
       }),
     )
-    const { routeur } = monte('/accueil', sansAttente())
+    const { routeur } = monte('/', sansAttente())
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
-    expect(await screen.findByRole('heading', { name: 'Accueil' })).toBeInTheDocument()
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(await screen.findByRole('heading', { name: 'Aujourd’hui' })).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/')
   })
 })
 
@@ -224,7 +226,7 @@ describe('la garde « sans foyer »', () => {
 
   it('conduit une personne sans foyer à « /sans-foyer » depuis une route protégée, sans garder la route demandée dans l’historique', async () => {
     serveur.use(http.get(URL_MOI, sansFoyer))
-    const { routeur, history } = monte('/accueil?mois=11')
+    const { routeur, history } = monte('/?mois=11')
     await screen.findByRole('heading', { name: 'Popote revient bientôt' })
     expect(routeur.state.location.pathname).toBe('/sans-foyer')
     expect(history.location.pathname).toBe('/sans-foyer')
@@ -254,9 +256,9 @@ describe('la garde « sans foyer »', () => {
 
   it('ne touche pas à une personne qui a un foyer', async () => {
     serveur.use(http.get(URL_MOI, avecSession))
-    const { routeur } = monte('/accueil')
-    await screen.findByRole('heading', { name: 'Accueil' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    const { routeur } = monte('/')
+    await screen.findByRole('heading', { name: 'Aujourd’hui' })
+    expect(routeur.state.location.pathname).toBe('/')
   })
 
   it('« /sans-foyer » n’a aucune violation axe', async () => {
@@ -283,11 +285,11 @@ describe('la garde « sans foyer »', () => {
 })
 
 describe('la porte d’entrée « / »', () => {
-  it('mène une personne connectée à « /accueil »', async () => {
+  it('est l’accueil d’une personne connectée', async () => {
     serveur.use(http.get(URL_MOI, avecSession))
     const { routeur } = monte('/')
-    await screen.findByRole('heading', { name: 'Accueil' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    await screen.findByRole('heading', { name: 'Aujourd’hui' })
+    expect(routeur.state.location.pathname).toBe('/')
   })
 
   it('mène une personne sans session à « /entrer »', async () => {
