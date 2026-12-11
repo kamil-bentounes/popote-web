@@ -11,7 +11,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `routes/` | les routes (TanStack Router, par fichiers, chargement à la demande) ; `__root.tsx` est la coque (lien d'évitement, bandeau du réseau, `#contenu`) ; `_connecte.tsx` est la porte des écrans qui exigent une session ; `routeTree.gen.ts` est **généré** |
 | `api/` | **le seul endroit qui parle au réseau** : `client.ts` (le client généré du contrat), `erreurs.ts` (les erreurs typées), `evenements.ts` (le point de contact avec les états transverses), `reprises.ts` et `query-client.ts` (les reprises), `ressources/` (une ressource = un fichier : clés, options, hooks), `schema.d.ts` et `routes-protegees.ts` (**générés**) |
 | `entrer/` | les écrans du parcours « Entrer » : la porte, le code, l'empreinte (`/entrer/cle`, `useEntreeParEmpreinte`), leur mise en page (`DecorEntree`) ; les constats de chaque tâche sont dans `docs/superpowers/plans/entrer-constats/` |
-| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre. `setup/` : « Poser le budget » (les étapes, les revenus) ; ses écritures passent l'une après l'autre par `useDraftWrites`, chacune sur la version du brouillon lue au moment de partir (`If-Match`) |
+| `budget/` | l'écran Budget et la tuile Budget de l'accueil ; les montants et les jours s'y écrivent (`amount.ts`, `calendar.ts`), jamais ne s'y calculent : l'API rend chaque chiffre. `setup/` : « Poser le budget » (les étapes, les revenus) ; ses écritures passent l'une après l'autre par `useDraftWrites`, chacune sur la version du brouillon lue au moment de partir (`If-Match`). `bank/` branche le compte joint (`/budget/banque`, puis le retour de la banque `/budget/banque/retour`) |
 | `etats/` | les états transverses : réveil de l'API, chargement, erreur, page introuvable, « trop de demandes », perte de réseau, session expirée, et le dernier filet |
 | `ui/` | les composants du système « Jeu » (`Button`, `Block`, `Pot`, `Sheet`, `HoldButton`, `Confetti`…) ; chacun a son test et sa section du banc |
 | `pwa/` | la mise à jour de l'appli (`MiseAJour`) et `useSaisieEnCours` |
@@ -26,7 +26,8 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 ## Ajouter une route
 1. Un fichier `src/routes/<chemin>.tsx` : `createFileRoute('/…')({ component, head, errorComponent: ErreurRoute })`. **`errorComponent` et un `head` avec le titre** sont
    exigés (`routes.test.tsx` lit le source) ; le titre d'une page vient de `src/textes/`.
-2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session.
+2. Une page qui exige une session va **sous `_connecte`** (`_connecte.<nom>.tsx`) : la garde lit `moi` et renvoie à « Entrer » sans session. Une page qui doit d'abord s'ouvrir sans session (le retour de la banque, qui échange son jeton avant tout) reste hors de `_connecte` et appelle
+   la même garde (`etats/garde-session.ts`) dans son `beforeLoad`.
 3. `npm run dev` régénère `routeTree.gen.ts` (la CI refuse un fichier généré périmé : `git diff --exit-code`). Un fichier `*.test.tsx` voisin d'une route n'en est pas une
    (seul `routes.test.tsx` est ignoré par son nom exact) : mettre les tests hors de `src/routes/`.
 
