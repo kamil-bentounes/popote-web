@@ -55,4 +55,23 @@ export const compte = {
   unCodePartVers: (email: string) => `Un code part vers ${email}`,
   // Le contrat permet un compte sans adresse ; la spec n'en dit rien. À confirmer.
   tonAdresse: 'ton adresse',
+
+  // Supprimer son compte, puis l'adieu (spec § 4.10). Une ligne d'effet : le début, le mot en gras, la fin.
+  supprimerMonCompte: 'Supprimer mon compte',
+  supprimerTonCompte: 'Supprimer ton compte',
+  tesDonnees: ['Ton prénom, ton e-mail, tes objectifs et tes repas notés ', 'disparaissent', '.'],
+  tesCharges: ['Tes charges perso ', 'disparaissent', '. Ce qui est déjà réglé reste partagé.'],
+  // La spec a deux variantes, selon que la personne est seule dans le foyer ou non, et nomme l'autre. L'API ne dit encore ni l'un ni
+  // l'autre (R2, R5) : ces deux lignes disent les deux cas sans choisir, et ne promettent ni transfert ni mail (R6). À confirmer.
+  siTuEsSeule: ['Si tu es seule dans le foyer, il ', 'disparaît', ' avec toi : frigo, recettes, budget.'],
+  sinonLAutre: ['Sinon, l’autre personne ', 'garde', ' le frigo, les recettes et les mois déjà clôturés.'],
+  maintiensPourSupprimer: 'Maintiens pour supprimer',
+  supprime: 'Supprimé',
+  gardeLeDoigt: 'Garde le doigt dessus 2 secondes.',
+  finalementJeReste: 'Finalement, je reste',
+  // Pas dans la spec : la preuve a expiré entre son geste et le maintien. À confirmer.
+  preuveExpiree: 'Ta preuve a plus de 5 minutes : prouve encore que c’est toi.',
+  cEstSupprime: 'C’est supprimé',
+  merci: 'Merci d’avoir cuisiné avec moi. Si tu reviens un jour, il te faudra une nouvelle invitation.',
+  fermer: 'Fermer',
 } as const

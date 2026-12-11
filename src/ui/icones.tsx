@@ -3,7 +3,7 @@ import { classes } from './classes'
 import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
- * Les signes du système en SVG : une coche, une croix, une flèche, un retour, un téléphone, un ordinateur. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * Les signes du système en SVG : une coche, une croix, une flèche, un retour, un téléphone, un ordinateur, un cadenas. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -32,3 +32,5 @@ export const Retour = (props: IconeProps) => <Icone {...props} trace="M15 5l-7 7
 export const Telephone = (props: IconeProps) => <Icone {...props} trace="M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2" />
 /** Un ordinateur (la liste des appareils). */
 export const Ordinateur = (props: IconeProps) => <Icone {...props} trace="M5 5h14v10H5zM3 19h18" />
+/** Un geste qui demande une preuve d'identité. */
+export const Cadenas = (props: IconeProps) => <Icone {...props} trace="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z" />

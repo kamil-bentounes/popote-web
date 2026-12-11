@@ -1,9 +1,9 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
-import { Coche, Croix, Fleche, Ordinateur, Retour, Telephone } from './icones'
+import { Cadenas, Coche, Croix, Fleche, Ordinateur, Retour, Telephone } from './icones'
 
-const ICONES = { Coche, Croix, Fleche, Retour, Telephone, Ordinateur }
+const ICONES = { Coche, Croix, Fleche, Retour, Telephone, Ordinateur, Cadenas }
 
 describe('icônes', () => {
   it.each(Object.entries(ICONES))('%s est un SVG de 24 sur 24, caché des lecteurs d’écran et hors de l’ordre du clavier', (_nom, Icone) => {
