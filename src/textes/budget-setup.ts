@@ -3,7 +3,6 @@
 import type { Phrase } from './budget'
 
 export const budgetSetup = {
-  pageTitle: 'Poser le budget · Popote',
   heading: 'Poser le budget',
   steps: {
     name: 'Les étapes',
