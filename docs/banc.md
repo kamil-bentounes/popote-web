@@ -31,6 +31,12 @@ bibliothèques système (`npx playwright install-deps`) : sans elles, `--project
 - `banc.base.spec.ts` : le lien d'évitement reste au-dessus d'un `.soleil` (`elementFromPoint`) ; l'anneau de focus de chaque
   composant (encre de 4 px, halo jaune de 11 px) est mesuré tel que Chromium le dessine.
 
+Un contrôle de mouvement (`feuille.spec.ts`, `cases-du-code.spec.ts`) ne mesure jamais le temps du navigateur : sous charge, WebKit saute des images et
+un `waitForTimeout` n'attend pas ce qu'on croit. La page tourne sur l'horloge simulée de Playwright (`e2e/horloge.ts` : `installeLHorloge` avant
+`ouvreLeBanc`, `figeLHorloge` après) et n'avance que de ce que le test lui donne (`avance`). Motion joue ces mouvements avec l'API d'animations du
+navigateur, qui suit l'horloge réelle : `figeLHorloge` les rejoue à l'heure simulée. Le test attend d'abord l'**état** (`open`, `inert`,
+`data-tremble`) qui prouve que React a rendu la main, puis fait avancer le temps. Pas de `waitForTimeout`, pas de relance (`retries: 0`).
+
 Le banc se construit dans `dist/`, comme la prod : après `npm run e2e`, refaire `npm run build` avant tout `wrangler deploy` à la
 main (la CI et `garde-du-build.sh` refusent un `banc.html` dans un build normal). `captures/` (F8b) est ignoré par Git.
 
