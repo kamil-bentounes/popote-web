@@ -11,7 +11,7 @@ import { entrer } from '../textes/entrer'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { CodeCells, type EtatDuCode } from '../ui/CodeCells'
-import { Coche } from '../ui/icones'
+import { Cadenas, Coche } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 
 interface DemandeDeCode {
@@ -114,7 +114,7 @@ export function PreuveRecente({ email, surPreuve, ref, 'aria-describedby': decri
         aria-describedby={decritPar}
         onClick={() => void prouve()}
       >
-        {prouvee && <Coche className="size-5" />}
+        {prouvee ? <Coche className="size-5" /> : <Cadenas className="size-5" />}
         {prouvee ? textes.cEstBienToi : textes.prouveQueCEstToi}
       </Button>
       {alerte !== undefined && (

@@ -1,5 +1,5 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
-import { lit } from '../appel'
+import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { lit, litVide } from '../appel'
 import { client } from '../client'
 
 /**
@@ -19,3 +19,9 @@ export const moiOptions = queryOptions({
 export function useMoi() {
   return useSuspenseQuery(moiOptions)
 }
+
+/**
+ * Supprimer son compte (`DELETE /api/v1/me`) : exige une preuve de moins de 5 minutes. Sans clé d'idempotence (le contrat n'en prend pas :
+ * un second appel rend `401`, le cookie étant vidé par le premier).
+ */
+export const useSuppressionDuCompte = () => useMutation({ mutationFn: () => litVide(client.DELETE('/api/v1/me')) })
