@@ -1,4 +1,5 @@
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
+import type { Seat, Setup } from '../api/ressources/budget-setup'
 
 // L'état du budget de Sam, vendredi 13 novembre (capture de référence 35) : banque branchée, lue à 21 h, tout est rangé.
 // Les identifiants sont fixes : un test les retrouve sans hasard.
@@ -105,4 +106,29 @@ export type Bubble = NonNullable<BudgetState['bubble']>
 
 export function bubble(overrides: Partial<Bubble>): Bubble {
   return { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, ...overrides }
+}
+
+export const SAM_SEAT = '00000000-0000-4000-8000-0000000000b1'
+export const LEA_SEAT = '00000000-0000-4000-8000-0000000000b2'
+
+export function seat(overrides: Partial<Seat> = {}): Seat {
+  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, share_accepted: false, ...overrides }
+}
+
+export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, ...overrides })
+
+// Le brouillon tout neuf du foyer de Sam et Léa : deux places, aucun revenu, aucune charge.
+export function setupDraft(overrides: Partial<Setup> = {}): Setup {
+  return {
+    state: 'drafting',
+    plan_version: 3,
+    step: 'incomes',
+    theme: null,
+    share_rule: null,
+    places: [seat(), partnerSeat()],
+    charges: [],
+    forgotten: [],
+    totals: { shared: euros(0), seats: [] },
+    ...overrides,
+  }
 }
