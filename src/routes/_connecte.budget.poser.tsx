@@ -1,15 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { setupOptions } from '../api/ressources/budget-setup'
+import { SetupScreen } from '../budget/setup/SetupScreen'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { budget } from '../textes/budget'
+import { budgetSetup } from '../textes/budget-setup'
 
-// Provisoire : la mise en place du budget (G2) remplacera cette page.
 export const Route = createFileRoute('/_connecte/budget/poser')({
-  component: () => (
-    <>
-      <h1>{budget.setupHeading}</h1>
-      <p>{budget.setupPending}</p>
-    </>
-  ),
-  head: () => ({ meta: [{ title: budget.setupTitle }] }),
+  // Sans attendre, comme l'écran Budget : les étapes et Popote se posent avant la réponse.
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(setupOptions)
+  },
+  component: SetupScreen,
+  head: () => ({ meta: [{ title: budgetSetup.pageTitle }] }),
   errorComponent: ErreurRoute,
 })
