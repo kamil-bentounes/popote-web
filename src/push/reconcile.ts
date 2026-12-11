@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
 import { pushConfigOptions, pushSubscriptionsOptions, registerSubscription } from '../api/ressources/push'
-import { keyBytes, sameKey } from './subscription'
+import { browserSubscriptionOptions, keyBytes, sameKey } from './subscription'
 
 interface Dependencies {
   config: () => Promise<{ enabled: boolean; public_key: string | null }>
@@ -44,10 +44,13 @@ export function usePushReconciliation(): void {
   useEffect(() => {
     void reconcile({
       config: () => queryClient.fetchQuery(pushConfigOptions),
-      // L'écran des notifications a pu lire la liste des appareils pendant l'enregistrement : elle dirait « à réparer » à tort
+      // L'écran des notifications a pu lire les appareils, ou l'abonnement d'avant un réabonnement : il dirait « à réparer » à tort
       register: async (subscription) => {
         await registerSubscription({ cle: nouvelleCle(), subscription })
-        await queryClient.invalidateQueries({ queryKey: pushSubscriptionsOptions.queryKey })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: pushSubscriptionsOptions.queryKey }),
+          queryClient.invalidateQueries({ queryKey: browserSubscriptionOptions.queryKey }),
+        ])
       },
     })
   }, [queryClient])
