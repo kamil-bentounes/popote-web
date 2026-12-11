@@ -19,6 +19,7 @@ export const DUREES = {
   remplissage: 600, // l'animation `remplit` du suivi du système (pas un jeton), relue de même
   tremblement: 420, // l'animation `tremble` des cases du code du système (pas un jeton), relue de même
   anneau: 1100, // l'anneau de l'empreinte qui se ferme (spec « Entrer », § 10 ; pas un jeton)
+  fermeture: 450, // une ligne qui se referme, un appareil déconnecté (prototype « Entrer » ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -139,6 +140,17 @@ export function variantesTremblement(faux: boolean, reduit: boolean): MouvementT
     animate: { x: [0, -10, 10, -10, 10, 0] },
     transition: { duration: enSecondes(DUREES.tremblement), times: [0, 0.2, 0.4, 0.6, 0.8, 1], ease: 'easeInOut' },
   }
+}
+
+export interface MouvementFermeture {
+  exit: { opacity: number; height?: number; paddingTop?: number; paddingBottom?: number }
+  transition: { duration: number; ease?: Courbe }
+}
+
+/** Une ligne qui se referme (un appareil déconnecté) : elle se replie et s'efface, puis la liste se resserre. Réduite, elle s'efface seulement. */
+export function variantesFermeture(reduit: boolean): MouvementFermeture {
+  if (reduit) return { exit: { opacity: 0 }, transition: { duration: DUREE_REDUITE } }
+  return { exit: { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }, transition: { duration: enSecondes(DUREES.fermeture), ease: COURBES.sortie } }
 }
 
 export interface MouvementFeuille {

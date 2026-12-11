@@ -1,9 +1,9 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
-import { Coche, Croix, Fleche, Roue } from './icones'
+import { Cadenas, Coche, Croix, Fleche, Ordinateur, Retour, Roue, Telephone } from './icones'
 
-const ICONES = { Coche, Croix, Fleche, Roue }
+const ICONES = { Coche, Croix, Fleche, Roue, Retour, Telephone, Ordinateur, Cadenas }
 
 describe('icônes', () => {
   it.each(Object.entries(ICONES))('%s est un SVG de 24 sur 24, caché des lecteurs d’écran et hors de l’ordre du clavier', (_nom, Icone) => {
@@ -15,9 +15,9 @@ describe('icônes', () => {
     expect(svg).toHaveClass('icone')
   })
 
-  it('les quatre ont une forme différente : la coche, la croix, la flèche et la roue ne se confondent pas sans leur couleur', () => {
+  it('chacune a sa forme : la coche, la croix, la flèche et la roue ne se confondent pas sans leur couleur, ni le téléphone et l’ordinateur', () => {
     const traces = Object.values(ICONES).map((Icone) => render(<Icone />).container.querySelector('path')!.getAttribute('d'))
-    expect(new Set(traces).size).toBe(4)
+    expect(new Set(traces).size).toBe(traces.length)
     expect(traces.every((d) => d && d.length > 5)).toBe(true)
   })
 
