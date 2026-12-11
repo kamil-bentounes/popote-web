@@ -1,0 +1,101 @@
+// Les phrases de « Brancher le compte joint » (spec du monde Budget, § 11.1), au mot près. Les noms de banque, le nombre de
+// caisses, les quatre derniers chiffres et le nombre d'opérations viennent de l'API.
+import type { Phrase } from './budget'
+
+const plurals = new Intl.PluralRules('fr')
+const isOne = (count: number) => plurals.select(count) === 'one'
+
+const COUNT_WORDS = ['Zéro', 'Un', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'Sept', 'Huit', 'Neuf', 'Dix']
+const inWords = (count: number) => COUNT_WORDS[count] ?? String(count)
+
+export const budgetBank = {
+  pageTitle: 'Brancher le compte joint · Popote',
+  heading: 'Brancher le compte joint',
+  backToBudget: 'Retour au budget',
+  previousStep: 'Étape d’avant',
+  later: 'Plus tard',
+  retry: 'Réessayer',
+
+  bank: {
+    bubble: { strong: 'Le compte joint.', after: ' Il est dans quelle banque ?' },
+    stepTitle: 'Ta banque',
+    search: 'Cherche ta banque',
+    listName: 'Les banques',
+    all: 'Toutes les banques',
+    more: 'Plus de banques',
+    searching: 'Je cherche…',
+    // Hors spec : la recherche sans résultat n'y a pas de phrase.
+    none: (query: string) => `Je ne trouve aucune banque pour « ${query} ». Essaie un autre nom.`,
+  },
+
+  branch: {
+    bubble: { strong: 'Et ta caisse ?', after: ' Celle de ta région.' },
+    stepTitle: 'Ta caisse',
+    note: (bank: string, count: number) => `${bank} a ${count} ${isOne(count) ? 'caisse' : 'caisses'}. Je retiens la tienne : tu ne la choisis qu’une fois.`,
+    search: 'Ta région, ta ville',
+    listName: 'Les caisses',
+    none: (query: string) => `Je ne trouve aucune caisse pour « ${query} ». Essaie une autre ville.`,
+  },
+
+  // La liste des banques ne répond pas (`503 banque_indisponible`) : hors spec, comme la phrase.
+  unavailable: 'La liste des banques ne répond pas. Réessaie dans un moment.',
+
+  promises: {
+    bubble: { before: 'Je t’envoie chez ta banque : ', strong: 'c’est elle qui te demande ton accord.' } satisfies Phrase,
+    stepTitle: 'Avant de partir',
+    items: [
+      { strong: 'Je lis, c’est tout.', after: ' Je ne peux rien payer, rien virer.' },
+      { strong: 'Matin et soir.', after: ' Et quand tu touches « Actualiser ». Jamais plus de 4 fois par jour sans toi.' },
+      { strong: 'Date, montant, libellé,', after: ' et le solde du compte. Rien d’autre.' },
+      { strong: 'Tous les 180 jours', after: ', ta banque te redemande ton accord.' },
+    ] satisfies Phrase[],
+    go: 'Aller chez ma banque',
+    // Hors spec : l'API a rendu une adresse qui n'est pas en `https` (ou rien d'exploitable). L'écran n'y va pas.
+    unsafe: 'L’adresse de ta banque n’est pas sûre : je ne t’y envoie pas. Réessaie plus tard.',
+  },
+
+  accounts: {
+    bubble: (count: number): Phrase =>
+      count === 1 ? { strong: 'Un compte !', after: ' C’est lui que je regarde ?' } : { strong: `${inWords(count)} comptes !`, after: ' Lequel je regarde ?' },
+    stepTitle: 'Le compte joint',
+    endsWith: (last4: string) => `Finit par ${last4}`,
+    connect: 'Brancher le compte joint',
+    confirm: (partner: string): Phrase => ({ strong: `${partner} verra toutes les opérations de ce compte.`, after: ' C’est bien votre compte joint ?' }),
+    yes: 'Oui, c’est lui',
+    no: 'Non',
+  },
+
+  // Les trois issues de l'écriture du choix (états communs, § 18).
+  write: {
+    waiting: 'En attente.',
+    checking: 'Je vérifie…',
+    unsure: 'Pas sûr que ce soit noté.',
+    check: 'Vérifier',
+    notSaved: 'Pas noté.',
+    // Le compte a changé entre-temps (`409`) : l'écran relit la liste.
+    stale: 'La liste a changé : je l’ai relue.',
+  },
+
+  reading: {
+    stepTitle: 'La première lecture',
+    progress: 'Je lis vos 90 derniers jours…',
+    bubble: { strong: 'C’est branché !', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
+    read: (count: number) => `${count} ${isOne(count) ? 'opération lue' : 'opérations lues'}`,
+    done: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération.' : 'opérations.'}`, after: ` Je ${isOne(count) ? 'la range' : 'les range'} ce soir, et tu valides.` }),
+    // Hors spec : la première lecture n'a pas abouti (banque injoignable, limite, accès perdu).
+    failed: { strong: 'C’est branché.', after: ' Ta banque ne m’a encore rien donné : je relis ce soir.' } satisfies Phrase,
+    // Hors spec : la lecture a été lancée ailleurs, ou avant un rechargement ; l'écran n'en connaît pas le nombre.
+    connected: { strong: 'C’est branché !', after: ' Je range ce soir, et tu valides.' } satisfies Phrase,
+    // Hors spec : la ligne sous la bulle quand l'écran ne connaît pas le nombre d'opérations lues.
+    connectedLine: 'Ton compte joint est branché.',
+    seeBudget: 'Voir mon budget',
+  },
+
+  failures: {
+    refused: { strong: 'Tu as dit non à ta banque.', after: ' Rien n’est branché.' } satisfies Phrase,
+    // Hors spec : demande périmée, rejouée, d'une autre personne ou d'un ancien foyer (`404`, `410`) : l'API ne dit pas lequel.
+    lost: { strong: 'Le délai est dépassé.', after: ' Rien n’est branché.' } satisfies Phrase,
+    // Hors spec : la banque n'a rendu aucun compte à brancher.
+    noAccounts: { strong: 'Ta banque ne m’a donné aucun compte.', after: ' Rien n’est branché.' } satisfies Phrase,
+  },
+} as const

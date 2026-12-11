@@ -1,0 +1,349 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { StrictMode } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BankConnection } from '../../api/ressources/budget-bank'
+import { creeRouteur } from '../../router'
+import { verifieAxe } from '../../test/axe'
+import { budgetState } from '../../test/budget'
+import { COMMON_BANKS, connection, CONNECTION, JOINT_ACCOUNT, reading, RETURN_TOKEN } from '../../test/budget-bank'
+import { MotionProvider } from '../../ui/MotionProvider'
+
+// Le retour de la banque (étapes 4 à 6 du § 11.1) sur le VRAI arbre de routes et le vrai client. Le serveur simulé tient une
+// session : sans elle, seule la route publique du retour répond ; toutes les autres rendent `401`.
+const API = 'http://localhost:3000/api/v1'
+const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const RETURN = '/budget/banque/retour'
+const FROM_BANK = `${RETURN}?state=${RETURN_TOKEN}&code=c0de-de-la-banque`
+
+const problem = (status: number, code: string) => HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+
+let session: boolean
+let requests: string[]
+let returns: unknown[]
+let connections: BankConnection[]
+const withSession = (answer: () => Response | Promise<Response>) => () => (session ? answer() : problem(401, 'non_authentifie'))
+
+beforeEach(() => {
+  session = true
+  requests = []
+  returns = []
+  connections = [connection()]
+  serveur.events.on('request:start', ({ request }) => {
+    requests.push(`${request.method} ${new URL(request.url).pathname.replace('/api/v1', '')}`)
+  })
+  serveur.use(
+    http.get(`${API}/me`, withSession(() => HttpResponse.json(SAM))),
+    http.get(`${API}/me/budget`, withSession(() => HttpResponse.json(budgetState()))),
+    http.post(`${API}/budget/bank-authorizations/returns`, async ({ request }) => {
+      returns.push(await request.json())
+      return HttpResponse.json({ outcome: 'received' })
+    }),
+    http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections }))),
+    http.get(`${API}/budget/banks`, withSession(() => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))),
+  )
+})
+afterEach(() => {
+  serveur.resetHandlers()
+  serveur.events.removeAllListeners()
+  vi.restoreAllMocks()
+})
+afterAll(() => serveur.close())
+
+function mount(entries: string[] = [FROM_BANK], initialIndex = entries.length - 1) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: entries, initialIndex }) })
+  render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+  return { routeur, entries }
+}
+
+const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
+const bubbleText = () => plain(screen.queryAllByRole('status').find((region) => region.classList.contains('bulle'))?.textContent ?? '')
+// Une seule région annoncée dans la page : la bulle de Popote (le bandeau du réseau est hors de `#contenu`).
+const liveRegions = () => [...document.querySelectorAll('#contenu [role="status"], #contenu [role="alert"], #contenu output')]
+const connectButton = () => screen.getByRole('button', { name: 'Brancher le compte joint' })
+const accountChoice = () => screen.findByRole('radio', { name: 'Finit par 4821' }, { timeout: 4000 })
+const noTokenAnywhere = (entries: string[], routeur: ReturnType<typeof mount>['routeur']) => {
+  for (const entry of entries) expect(entry).not.toMatch(/state=|code=|c0de|abcdefgh/)
+  expect(routeur.state.location.href).not.toMatch(/state=|code=/)
+}
+
+function answersReading(outcomes: ('running' | 'ok')[] = ['ok']) {
+  const posts: { key: string | null; body: unknown }[] = []
+  serveur.use(
+    http.put(`${API}/budget/bank-connections/:id/accounts`, async ({ request }) => {
+      const body = await request.json()
+      posts.push({ key: request.headers.get('If-Match'), body })
+      connections = [connection({ state: 'reading', version: 4, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] })]
+      return HttpResponse.json(connections[0])
+    }),
+    http.post(`${API}/budget/bank-readings`, async ({ request }) => {
+      const body = (await request.json()) as { id: string }
+      posts.push({ key: request.headers.get('Idempotency-Key'), body })
+      return HttpResponse.json(reading({ id: body.id, outcome: outcomes[0] ?? 'ok', new_operations: outcomes[0] === 'running' ? 0 : 212 }), { status: 201 })
+    }),
+    http.get(`${API}/budget/bank-readings/:id`, ({ params }) => {
+      const outcome = outcomes.length > 1 ? outcomes.shift()! : outcomes[0]!
+      return HttpResponse.json(reading({ id: String(params.id), outcome }))
+    }),
+  )
+  return posts
+}
+
+describe('brancher le compte joint : le retour de la banque', () => {
+  it('échange le jeton avant toute autre requête, nettoie l’adresse et propose les comptes, aucun coché d’avance', async () => {
+    const { routeur, entries } = mount()
+    await accountChoice()
+    expect(requests[0]).toBe('POST /budget/bank-authorizations/returns')
+    expect(returns).toEqual([{ state: RETURN_TOKEN, code: 'c0de-de-la-banque' }])
+    expect(routeur.state.location.pathname).toBe(RETURN)
+    noTokenAnywhere(entries, routeur)
+    expect(document.title).toBe('Brancher le compte joint · Popote')
+    expect(bubbleText()).toBe('Deux comptes ! Lequel je regarde ?')
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((radio) => radio.labels?.[0]?.textContent)).toEqual(['Finit par 4821', 'Finit par 0937'])
+    expect(radios.every((radio) => !radio.checked)).toBe(true)
+    // Le bouton attend un choix ; aucun compte perso n'est proposé dans ce parcours.
+    expect(connectButton().getAttribute('aria-disabled')).toBe('true')
+    expect(screen.queryByText(/perso/i)).toBeNull()
+    expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it('demande confirmation, branche le compte choisi, puis montre la première lecture', async () => {
+    const user = userEvent.setup()
+    const posts = answersReading()
+    mount()
+    await user.click(await accountChoice())
+    expect(connectButton().getAttribute('aria-disabled')).toBeNull()
+    await user.click(connectButton())
+    const confirmation = await screen.findByRole('group', { name: 'Léa verra toutes les opérations de ce compte. C’est bien votre compte joint ?' })
+    expect(document.activeElement).toBe(confirmation)
+    // « Non » ferme la confirmation sans rien écrire, et rend le focus au bouton.
+    await user.click(screen.getByRole('button', { name: 'Non' }))
+    expect(screen.queryByRole('group', { name: /Léa verra/ })).toBeNull()
+    expect(document.activeElement).toBe(connectButton())
+    expect(posts).toEqual([])
+
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('212 opérations lues')).toBeTruthy()
+    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirm_joint: true } })
+    expect(posts[1]?.body).toMatchObject({ connection_id: CONNECTION, account_id: JOINT_ACCOUNT })
+    expect(posts[1]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
+    expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
+    expect(screen.getByRole('progressbar', { name: '212 opérations lues' }).getAttribute('aria-valuenow')).toBe('100')
+    expect(screen.getByRole('link', { name: 'Voir mon budget' }).getAttribute('href')).toBe('/budget')
+  })
+
+  it('montre l’avancement de la première lecture tant qu’elle tourne', async () => {
+    const user = userEvent.setup()
+    answersReading(['running', 'running', 'ok'])
+    mount()
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    const progress = await screen.findByRole('progressbar', { name: 'Je lis vos 90 derniers jours…' })
+    expect(progress.hasAttribute('aria-valuenow')).toBe(false)
+    expect(bubbleText()).toBe('C’est branché ! Je lis ce que ta banque me donne.')
+    expect(await screen.findByText('212 opérations lues', undefined, { timeout: 8000 })).toBeTruthy()
+  }, 15_000)
+
+  it('un compte déjà branché entre-temps (409) : relit la liste, rien n’est écrit deux fois', async () => {
+    const user = userEvent.setup()
+    let puts = 0
+    serveur.use(
+      http.put(`${API}/budget/bank-connections/:id/accounts`, () => {
+        puts += 1
+        connections = [connection({ version: 5 })]
+        return problem(409, 'compte_deja_branche')
+      }),
+    )
+    mount()
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    await waitFor(() => expect(bubbleText()).toBe('La liste a changé : je l’ai relue. Lequel je regarde ?'))
+    expect(liveRegions()).toHaveLength(1)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Le compte joint' }))
+    expect(puts).toBe(1)
+    expect((screen.getAllByRole('radio') as HTMLInputElement[]).every((radio) => !radio.checked)).toBe(true)
+  })
+
+  it('sans réponse au choix : « Pas sûr que ce soit noté », puis « Vérifier » relit et reprend', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    serveur.use(
+      http.put(`${API}/budget/bank-connections/:id/accounts`, () => {
+        connections = [connection({ state: 'reading', version: 4, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] })]
+        return HttpResponse.error()
+      }),
+    )
+    mount()
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('Pas sûr que ce soit noté.')).toBeTruthy()
+    expect(liveRegions()).toHaveLength(1)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Vérifier', description: 'Pas sûr que ce soit noté.' })))
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }))
+    expect(await screen.findByText('212 opérations lues')).toBeTruthy()
+  })
+
+  it('une écriture refusée : « Pas noté. » et « Réessayer »', async () => {
+    const user = userEvent.setup()
+    let puts = 0
+    serveur.use(
+      http.put(`${API}/budget/bank-connections/:id/accounts`, () => {
+        puts += 1
+        return problem(422, 'validation')
+      }),
+    )
+    mount()
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('Pas noté.')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Réessayer', description: 'Pas noté.' })))
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(puts).toBe(2))
+  })
+
+  it.each([
+    ['rejoué, périmé, d’une autre personne ou d’un ancien foyer', 404, 'autorisation_introuvable'],
+    ['expiré', 410, 'autorisation_expiree'],
+  ])('un jeton %s : rien n’est branché', async (_case, status, code) => {
+    serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => problem(status, code)))
+    const { routeur, entries } = mount()
+    expect(await screen.findByText('Le délai est dépassé.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(bubbleText()).toBe('Le délai est dépassé. Rien n’est branché.')
+    expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe('/budget/banque')
+    expect(screen.getByRole('link', { name: 'Plus tard' }).getAttribute('href')).toBe('/budget')
+    expect(requests).toEqual(['POST /budget/bank-authorizations/returns'])
+    noTokenAnywhere(entries, routeur)
+    expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it.each([RETURN, `${RETURN}?code=c0de-de-la-banque`, `${RETURN}?state=pas-un-jeton&code=c0de-de-la-banque`])('sans jeton valable (%s) : ne fait rien, rien n’est branché', async (address) => {
+    const { routeur, entries } = mount([address])
+    expect(await screen.findByText('Le délai est dépassé.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(returns).toEqual([])
+    expect(requests).toEqual([])
+    noTokenAnywhere(entries, routeur)
+  })
+
+  it('l’accord refusé chez la banque : rien n’est branché, « Réessayer » et « Plus tard »', async () => {
+    serveur.use(
+      http.post(`${API}/budget/bank-authorizations/returns`, async ({ request }) => {
+        returns.push(await request.json())
+        return HttpResponse.json({ outcome: 'refused' })
+      }),
+    )
+    mount([`${RETURN}?state=${RETURN_TOKEN}&error=access_denied`])
+    expect(await screen.findByText('Tu as dit non à ta banque.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(bubbleText()).toBe('Tu as dit non à ta banque. Rien n’est branché.')
+    expect(returns).toEqual([{ state: RETURN_TOKEN, error: 'access_denied' }])
+    expect(screen.getByRole('link', { name: 'Réessayer' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
+  })
+
+  it('aucun compte rendu par la banque : rien n’est branché', async () => {
+    serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => HttpResponse.json({ outcome: 'no_accounts' })))
+    mount()
+    expect(await screen.findByText('Ta banque ne m’a donné aucun compte.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
+  })
+
+  it('sans session (expirée, autre navigateur) : l’échange passe, la connexion est demandée sur l’adresse nettoyée, puis le compte se choisit', async () => {
+    const user = userEvent.setup()
+    session = false
+    const statuses: number[] = []
+    serveur.events.on('response:mocked', ({ request, response }) => {
+      if (!request.url.endsWith('/returns')) statuses.push(response.status)
+    })
+    const { routeur, entries } = mount()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'), { timeout: 4000 })
+    expect(routeur.state.location.search).toMatchObject({ retour: `${RETURN}?issue=received` })
+    expect(requests[0]).toBe('POST /budget/bank-authorizations/returns')
+    expect(statuses.length).toBeGreaterThan(0)
+    expect(statuses.every((status) => status === 401)).toBe(true)
+    noTokenAnywhere(entries, routeur)
+
+    // La personne se connecte ; « Entrer » la ramène à l'adresse de retour : la demande reprend depuis le serveur.
+    session = true
+    await routeur.navigate({ to: RETURN, search: { issue: 'received' } })
+    await user.click(await accountChoice())
+    expect(returns).toHaveLength(1)
+    noTokenAnywhere(entries, routeur)
+  })
+
+  it('recharger la page du retour reprend au même endroit, sans second échange', async () => {
+    const first = mount()
+    await accountChoice()
+    const cleaned = first.routeur.state.location.href
+    expect(cleaned).toBe(`${RETURN}?issue=received`)
+    document.body.innerHTML = ''
+    mount([cleaned])
+    await accountChoice()
+    expect(returns).toHaveLength(1)
+  })
+
+  it('recharger pendant la première lecture reprend la lecture en cours', async () => {
+    connections = [connection({ state: 'reading', accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] })]
+    let polls = 0
+    serveur.use(
+      http.post(`${API}/budget/bank-readings`, () => problem(409, 'lecture_en_cours')),
+      http.get(`${API}/budget/bank-connections`, () => {
+        polls += 1
+        return HttpResponse.json({ items: polls > 2 ? [connection({ state: 'connected' })] : connections })
+      }),
+    )
+    mount([`${RETURN}?issue=received`])
+    expect(await screen.findByRole('progressbar', { name: 'Je lis vos 90 derniers jours…' }, { timeout: 4000 })).toBeTruthy()
+    await waitFor(() => expect(bubbleText()).toBe('C’est branché ! Je range ce soir, et tu valides.'), { timeout: 8000 })
+    expect(screen.getByRole('link', { name: 'Voir mon budget' })).toBeTruthy()
+  }, 15_000)
+
+  it('la personne a quitté le foyer entre-temps : rien n’est branché', async () => {
+    serveur.use(
+      http.post(`${API}/budget/bank-authorizations/returns`, () => problem(404, 'autorisation_introuvable')),
+      http.get(`${API}/me`, () => HttpResponse.json({ ...SAM, household: null })),
+    )
+    mount()
+    expect(await screen.findByText('Le délai est dépassé.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(requests.some((request) => request.includes('bank-connections'))).toBe(false)
+  })
+
+  it('le retour du navigateur après le retour de la banque ne rejoue rien et ne retrouve pas le jeton', async () => {
+    const { routeur, entries } = mount(['/budget/banque', FROM_BANK])
+    await accountChoice()
+    routeur.history.back()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget/banque'))
+    routeur.history.forward()
+    await waitFor(() => expect(routeur.state.location.href).toBe(`${RETURN}?issue=received`))
+    await accountChoice()
+    expect(returns).toHaveLength(1)
+    noTokenAnywhere(entries, routeur)
+  })
+
+  it('ne garde rien dans le stockage du navigateur', async () => {
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    mount()
+    await accountChoice()
+    expect(writes).not.toHaveBeenCalled()
+  })
+})
