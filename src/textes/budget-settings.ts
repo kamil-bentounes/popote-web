@@ -9,6 +9,16 @@ export const budgetSettings = {
   bubble: { strong: 'Réglages du budget.', after: ' Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.' } satisfies Phrase,
   list: 'Les réglages',
 
+  share: {
+    name: 'Partage',
+    /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
+    summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule} : ${parts.join(', ')}`),
+    part: (name: string, percent: number) => `${name} ${percent} %`,
+    you: 'toi',
+    change: 'Changer',
+    confirm: 'C’est bon',
+    cancel: 'Annuler',
+  },
   incomes: {
     name: 'Revenus',
     /** « 2 600 € et 1 400 € nets par mois », le sien d'abord. */
@@ -23,6 +33,29 @@ export const budgetSettings = {
     name: 'Charges à deux',
     perMonth: (count: number, amount: string) => `${count} ${count === 1 ? 'charge' : 'charges'}, ${amount} par mois`,
     none: 'Aucune charge à deux.',
+  },
+  personalCharges: { name: 'Charges perso', text: 'Les charges de chacun' },
+  learned: {
+    name: 'Ce que j’ai retenu',
+    /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
+    count: (count: number, more: boolean) =>
+      more ? `Plus de ${count} libellés appris` : count === 0 ? 'Aucun libellé appris.' : `${count} ${count === 1 ? 'libellé appris' : 'libellés appris'}`,
+    show: 'Voir',
+    hide: 'Masquer',
+    list: 'Les libellés appris',
+    /** « « edf » : Électricité » : le libellé, puis ce qu'il range. */
+    rule: (pattern: string, target: string) => `« ${pattern} » : ${target}`,
+    targets: {
+      transfer: (name: string | null) => (name === null ? 'Virement' : `Virement de ${name}`),
+      advance_refund: 'Remboursement d’avance',
+      not_shared: 'Pas à deux',
+      other: 'Autre',
+    },
+    remove: (pattern: string) => `Retirer « ${pattern} »`,
+    removeText: 'Retirer',
+    more: 'Voir plus',
+    failed: 'Je n’arrive pas à les relire.',
+    retry: 'Réessayer',
   },
   memory: { name: 'Mémoire', text: 'Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.' },
 
@@ -45,5 +78,6 @@ export const budgetSettings = {
     /** « Léa a dit non pour ton revenu à 2 800 €. », ou seulement « Léa a dit non. » */
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
+    shareRule: (rule: string) => `le partage « ${rule} »`,
   },
 } as const

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -7,7 +7,7 @@ import type { CurrentProposal } from '../../api/ressources/budget-proposals'
 import { verifieAxe } from '../../test/axe'
 import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, problem, SAM } from '../../test/budget-setup'
-import { fakeSettings, posedSetup, proposal, PROPOSAL } from '../../test/budget-settings'
+import { fakeSettings, labelRule, posedSetup, proposal, PROPOSAL } from '../../test/budget-settings'
 
 // Les réglages du budget (spec du monde Budget, § 12 et § 12.1) sur le vrai arbre de routes : seul le réseau est simulé, par un faux
 // plan qui tient ses versions et ses propositions comme l'API.
@@ -30,6 +30,7 @@ const incomeField = () => within(setting('Revenus')).getByLabelText('Ton revenu 
 const note = () => screen.getByRole('region', { name: 'La proposition' })
 const noNote = () => expect(screen.queryByRole('region', { name: 'La proposition' })).not.toBeInTheDocument()
 const incomeWrites = (api: { sent: { path: string }[] }) => api.sent.filter((sent) => sent.path.endsWith('/income'))
+const shareWrites = (api: { sent: { path: string }[] }) => api.sent.filter((sent) => sent.path === '/budget/share')
 const theirs = (overrides: Parameters<typeof proposal>[0] = {}) => proposal({ author_seat_id: LEA_SEAT, author_name: 'Léa', i_am_author: false, ...overrides })
 
 async function opens(options: Parameters<typeof fakeSettings>[1] = {}) {
@@ -53,8 +54,18 @@ describe('Les réglages du budget', () => {
     expect(document.title).toBe('Réglages du budget · Popote')
     expect(screen.getByRole('heading', { level: 1, name: 'Réglages du budget' })).toBeInTheDocument()
     expect(bubbleText()).toBe('Réglages du budget. Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.')
+    expect(within(list()).getAllByRole('listitem').map((item) => within(item).getByRole('heading').textContent)).toEqual([
+      'Partage',
+      'Revenus',
+      'Charges à deux',
+      'Charges perso',
+      'Ce que j’ai retenu',
+      'Mémoire',
+    ])
+    await waitFor(() => expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %'))
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
     expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
+    expect(settingText('Charges perso')).toContain('Les charges de chacun')
     expect(settingText('Mémoire')).toContain('Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.')
     noNote()
     expect(screen.getByRole('link', { name: 'Retour au budget' })).toHaveAttribute('href', '/budget')
@@ -241,8 +252,15 @@ describe('La dernière réponse', () => {
     expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toBeInTheDocument()
   })
 
+  it('un refus de la règle de partage : « Léa a dit non pour le partage « Moitié-moitié ». »', async () => {
+    const changes = [{ type: 'share_rule' as const, before: { rule: 'income', custom_bps: null }, after: { rule: 'half', custom_bps: null } }]
+    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes, new_transfers: [] }) } })
+    expect(plain(note().textContent)).toBe('Léa a dit non pour le partage « Moitié-moitié ».')
+  })
+
   it('un refus d’un autre changement : seulement « Léa a dit non. »', async () => {
-    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes: [{ type: 'share_rule' }], new_transfers: [] }) } })
+    const changes = [{ type: 'charge_changed' as const, charge_id: '00000000-0000-4000-8000-0000000000e2', before_cents: 6_000, after_cents: 6_500 }]
+    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes, new_transfers: [] }) } })
     expect(plain(note().textContent)).toBe('Léa a dit non.')
   })
 
@@ -252,5 +270,242 @@ describe('La dernière réponse', () => {
       expect(screen.queryByRole('region', { name: 'La proposition' })).not.toBeInTheDocument()
       unmount()
     }
+  })
+})
+
+describe('Le partage', () => {
+  const change = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Changer' }))
+    return within(setting('Partage')).getByRole('group', { name: 'Comment partager ?' })
+  }
+  const confirm = (user: ReturnType<typeof userEvent.setup>) => user.click(within(setting('Partage')).getByRole('button', { name: 'C’est bon' }))
+  const parts = () => plain(within(setting('Partage')).getByRole('list', { name: 'Les parts' }).textContent)
+
+  it('dit la règle, chaque part en pour cent du compte joint, la sienne d’abord ; « Autre » sans parts lues, son seul nom', async () => {
+    const { unmount } = await opens({ setup: posedSetup({ share_rule: 'half' }) })
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    unmount()
+    await opens({ setup: posedSetup({ share_rule: 'custom' }) })
+    expect(await within(setting('Partage')).findByText('Autre')).toBeInTheDocument()
+  })
+
+  it('se change en proposition : la règle part à la version lue, puis l’écran dit les nouveaux virements et attend Léa', async () => {
+    const { api, user, container } = await opens()
+    const rules = await change(user)
+    expect(within(rules).getByRole('radio', { name: 'Selon les revenus' })).toBeChecked()
+    await user.click(within(rules).getByRole('radio', { name: 'Moitié-moitié' }))
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    await verifieAxe(container)
+    await confirm(user)
+    await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa. Si c’est d’accord, à partir de décembre : toi 535 €, Léa 535 €.'))
+    expect(shareWrites(api)).toEqual([{ method: 'PUT', path: '/budget/share', ifMatch: '"v7"', key: null, body: { rule: 'half' } }])
+    expect(settingText('Partage')).toContain('En attente de Léa')
+    expect(within(setting('Partage')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+  })
+
+  it('« Autre » part avec la part de la première place, en points de base', async () => {
+    const { api, user } = await opens()
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Autre' }))
+    fireEvent.change(within(setting('Partage')).getByLabelText('Ta part'), { target: { value: '60' } })
+    await waitFor(() => expect(parts()).toContain('Sam verse 642 €'))
+    await confirm(user)
+    await waitFor(() => expect(shareWrites(api)).toEqual([expect.objectContaining({ body: { rule: 'custom', custom_bps: 6000 } })]))
+  })
+
+  it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur « Changer »', async () => {
+    const { api, user } = await opens()
+    await change(user)
+    await waitFor(() => expect(parts()).toContain('Sam verse 696 €'))
+    await confirm(user)
+    await waitFor(() => expect(within(setting('Partage')).getByRole('button', { name: 'Changer' })).toHaveFocus())
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Annuler' }))
+    expect(within(setting('Partage')).getByRole('button', { name: 'Changer' })).toHaveFocus()
+    expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %')
+    expect(shareWrites(api)).toEqual([])
+  })
+
+  it('vaut accord d’office quand l’autre n’a encore rien accepté : la nouvelle règle se lit tout de suite', async () => {
+    const setup = posedSetup()
+    const { user } = await opens({ setup: { ...setup, places: [setup.places[0]!, partnerSeat({ income: euros(140_000), linked: false })] } })
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    await confirm(user)
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    noNote()
+  })
+
+  it('attend tant qu’une proposition est ouverte', async () => {
+    await opens({ current: { proposal: proposal(), last_answered: null } })
+    expect(settingText('Partage')).toContain('En attente de Léa')
+    expect(within(setting('Partage')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+  })
+
+  it('sans réponse, relit le plan : la règle y est, à une version plus récente, c’est donc proposé, sans second envoi', async () => {
+    const { api, user } = await opens()
+    let lost = true
+    serveur.use(
+      http.put(`${API}/budget/share`, async ({ request }) => {
+        if (!lost) return
+        lost = false
+        // L'API a noté la règle, puis la réponse s'est perdue en route.
+        await fetch(request.url, { method: 'PUT', headers: request.headers, body: await request.text() })
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    await confirm(user)
+    await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa.'))
+    expect(shareWrites(api)).toHaveLength(1)
+    expect(plain(setting('Partage').textContent)).not.toContain('Pas sûr')
+  })
+
+  it('« Autre » déjà posé, sans réponse : la même règle à la même version n’est pas la sienne, « Pas sûr que ce soit noté. »', async () => {
+    const { api, user } = await opens({ setup: posedSetup({ share_rule: 'custom' }) })
+    serveur.use(http.put(`${API}/budget/share`, () => HttpResponse.error(), { once: true }))
+    await change(user)
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    await confirm(user)
+    expect(await within(setting('Partage')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
+    expect(shareWrites(api)).toEqual([])
+  })
+
+  it('sans réponse et absente du plan relu : « Pas sûr que ce soit noté. », puis « Réessayer » repart à la version relue', async () => {
+    const { api, user } = await opens()
+    serveur.use(http.put(`${API}/budget/share`, () => HttpResponse.error(), { once: true }))
+    await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
+    await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
+    await confirm(user)
+    expect(await within(setting('Partage')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa.'))
+    expect(shareWrites(api)).toEqual([expect.objectContaining({ ifMatch: '"v7"', body: { rule: 'half' } })])
+  })
+})
+
+describe('Ce que j’ai retenu', () => {
+  const RULES = [
+    labelRule(),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f2', pattern: 'vir sam', target: { kind: 'transfer', charge_id: null, charge_label: null, seat_id: SAM_SEAT, seat_name: 'Sam' } }),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f3', pattern: 'carrefour', target: { kind: 'post', charge_id: null, charge_label: 'Courses', seat_id: null, seat_name: null } }),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f4', pattern: 'rembt lea', target: { kind: 'advance_refund', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f5', pattern: 'fnac', target: { kind: 'not_shared', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f6', pattern: 'divers', target: { kind: 'other', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
+  ]
+  const learned = () => within(setting('Ce que j’ai retenu')).getByRole('list', { name: 'Les libellés appris' })
+  const show = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await within(setting('Ce que j’ai retenu')).findByRole('button', { name: 'Voir' }))
+    return learned()
+  }
+
+  it('compte les libellés appris : aucun, un, plusieurs', async () => {
+    const { unmount } = await opens()
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('Aucun libellé appris.'))
+    expect(within(setting('Ce que j’ai retenu')).queryByRole('button', { name: 'Voir' })).not.toBeInTheDocument()
+    unmount()
+    const once = await opens({ labelRules: RULES.slice(0, 1) })
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    once.unmount()
+    await opens({ labelRules: RULES })
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('6 libellés appris'))
+  })
+
+  it('les montre, chacun avec ce qu’il range', async () => {
+    const { user, container } = await opens({ labelRules: RULES })
+    const list = await show(user)
+    expect(within(list).getAllByRole('listitem').map((item) => plain(item.firstElementChild?.textContent ?? null))).toEqual([
+      '« edf » : Électricité',
+      '« vir sam » : Virement de Sam',
+      '« carrefour » : Courses',
+      '« rembt lea » : Remboursement d’avance',
+      '« fnac » : Pas à deux',
+      '« divers » : Autre',
+    ])
+    expect(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Masquer' })).toHaveAttribute('aria-expanded', 'true')
+    await verifieAxe(container)
+  })
+
+  it('en retire un : il part de la liste et du compte, et le focus va au compte', async () => {
+    const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    expect(within(learned()).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(setting('Ce que j’ai retenu')).getByText('1 libellé appris')).toHaveFocus()
+    expect(api.sent).toEqual([{ method: 'DELETE', path: `/budget/label-rules/${RULES[0]!.id}`, ifMatch: null, key: null, body: null }])
+  })
+
+  it('une règle déjà retirée ailleurs l’est pour de bon : rien ne s’affiche en erreur, la liste est relue', async () => {
+    const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
+    const list = await show(user)
+    api.labelRules = RULES.slice(1, 2)
+    await user.click(within(list).getByRole('button', { name: 'Retirer « edf »' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    expect(plain(setting('Ce que j’ai retenu').textContent)).not.toContain('Pas noté.')
+  })
+
+  it('sans réponse, même reprise, relit la liste : la règle n’y est plus, c’est donc retiré', async () => {
+    const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
+    // Le premier envoi retire la règle, puis lui et ses deux reprises automatiques perdent leur réponse en route.
+    let lost = 0
+    serveur.use(
+      http.delete(`${API}/budget/label-rules/:id`, () => {
+        if (lost === 3) return
+        lost += 1
+        if (lost === 1) api.labelRules = api.labelRules.filter((rule) => rule.pattern !== 'edf')
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    expect(plain(setting('Ce que j’ai retenu').textContent)).not.toContain('Pas sûr')
+    expect(api.labelRules.map((rule) => rule.pattern)).toEqual(['vir sam'])
+    expect(lost).toBe(3)
+  })
+
+  it('le dernier retiré, la liste se referme et le focus reste au compte', async () => {
+    const { user } = await opens({ labelRules: RULES.slice(0, 1) })
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await waitFor(() => expect(within(setting('Ce que j’ai retenu')).getByText('Aucun libellé appris.')).toHaveFocus())
+    expect(within(setting('Ce que j’ai retenu')).queryByRole('list')).not.toBeInTheDocument()
+  })
+
+  it('sans réponse et toujours là : « Pas sûr que ce soit noté. », puis « Réessayer » la retire', async () => {
+    const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
+    // Le premier envoi et ses deux reprises automatiques se perdent en route.
+    let lost = 0
+    serveur.use(
+      http.delete(`${API}/budget/label-rules/:id`, () => {
+        if (lost === 3) return
+        lost += 1
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    expect(await within(setting('Ce que j’ai retenu')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
+    await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    expect(api.sent.map((sent) => sent.path)).toEqual([`/budget/label-rules/${RULES[0]!.id}`])
+  })
+
+  it('au-delà d’une page, dit « Plus de 100 » et lit la suite sur demande', async () => {
+    const many = Array.from({ length: 101 }, (_, index) => labelRule({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, pattern: `libelle ${index}` }))
+    const { user } = await opens({ labelRules: many })
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('Plus de 100 libellés appris'))
+    expect(within(await show(user)).getAllByRole('listitem')).toHaveLength(100)
+    await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Voir plus' }))
+    await waitFor(() => expect(within(learned()).getAllByRole('listitem')).toHaveLength(101))
+    expect(settingText('Ce que j’ai retenu')).toContain('101 libellés appris')
+    expect(within(setting('Ce que j’ai retenu')).queryByRole('button', { name: 'Voir plus' })).not.toBeInTheDocument()
+  })
+
+  it('la lecture en panne le dit, et « Réessayer » relit', async () => {
+    fakeSettings(serveur, { labelRules: RULES.slice(0, 1) })
+    serveur.use(http.get(`${API}/budget/label-rules`, () => problem(503, 'indisponible'), { once: true }))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    expect(await within(await screen.findByRole('listitem', { name: 'Ce que j’ai retenu' }, { timeout: 4000 })).findByText('Je n’arrive pas à les relire.')).toBeInTheDocument()
+    await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
   })
 })
