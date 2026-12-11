@@ -15,13 +15,17 @@ import { Sun, type SunVariant } from '../ui/Sun'
  */
 
 /**
- * Sur un téléphone, écran par écran (maquette) : la hauteur du sol (porte : 300 px, code : 268 px, empreinte : 332 px) et la place de ce
- * qui est posé au-dessus.
+ * Sur un téléphone, écran par écran (maquette) : la hauteur du sol (porte : 300 px, code : 268 px, empreinte : 332 px, invitation : 292 px,
+ * bienvenue : 286 px, issue d'un lien : 300 px), la place de ce qui est posé au-dessus et la taille de la marmite. La place descend sous
+ * le sol d'assez pour que sa courbe, plus basse aux bords, ne soit pas rognée.
  */
 const DISPOSITIONS = {
-  porte: { sol: 'top-75', place: 'pt-26' },
-  code: { sol: 'top-67', place: 'pt-24 pb-12' },
-  cle: { sol: 'top-83', place: 'pt-29 pb-16' },
+  porte: { sol: 'top-75', place: 'pt-26', marmite: 'size-48' },
+  code: { sol: 'top-67', place: 'pt-24 pb-12', marmite: 'size-40' },
+  cle: { sol: 'top-83', place: 'pt-29 pb-16', marmite: 'size-48' },
+  invitation: { sol: 'top-73', place: 'pt-30 pb-19', marmite: 'size-48' },
+  bienvenue: { sol: 'top-71.5', place: 'pt-23 pb-7', marmite: 'size-44' },
+  issue: { sol: 'top-75', place: 'pt-26 pb-4.5', marmite: 'size-48' },
 } as const
 
 /** Au centre du décor : la marmite, ou une autre figure (la pastille de l'empreinte), déjà à sa taille. */
@@ -58,7 +62,7 @@ export function DecorEntree({ soleil, marmite, figure, decor, marque, retour, bu
         <div className={classes('relative flex flex-col items-center', DISPOSITIONS[disposition].place, 'min-[900px]:pt-0 min-[900px]:pb-0')}>
           <Enter rang={0} className="relative">
             {bulle}
-            {marmite === undefined ? figure : <Pot etat={marmite} className={classes(disposition === 'code' ? 'size-40' : 'size-48', 'min-[900px]:size-80')} />}
+            {marmite === undefined ? figure : <Pot etat={marmite} className={classes(DISPOSITIONS[disposition].marmite, 'min-[900px]:size-80')} />}
             {decor}
           </Enter>
           {marque}

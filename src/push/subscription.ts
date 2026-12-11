@@ -1,3 +1,5 @@
+import { queryOptions } from '@tanstack/react-query'
+
 export class PermissionDenied extends Error {
   constructor() {
     super('notifications refusées par le navigateur')
@@ -36,10 +38,16 @@ export async function activate(publicKey: string): Promise<PushSubscriptionJSON>
   return subscription.toJSON()
 }
 
+/** L'abonnement de ce navigateur. `getRegistration` et non `ready`, qui attendrait sans fin un service worker absent (en `npm run dev`). */
+export async function currentSubscription(): Promise<PushSubscription | null> {
+  if (!('serviceWorker' in navigator)) return null
+  const registration = await navigator.serviceWorker.getRegistration()
+  return (await registration?.pushManager.getSubscription()) ?? null
+}
+
+export const browserSubscriptionOptions = queryOptions({ queryKey: ['push', 'browser-subscription'], queryFn: currentSubscription })
+
 /** Libère l'abonnement de ce navigateur, à la déconnexion ; sans effet là où il n'y en a pas. */
 export async function unsubscribeThisDevice(): Promise<void> {
-  if (!('serviceWorker' in navigator)) return
-  const registration = await navigator.serviceWorker.getRegistration()
-  const subscription = await registration?.pushManager.getSubscription()
-  await subscription?.unsubscribe()
+  await (await currentSubscription())?.unsubscribe()
 }

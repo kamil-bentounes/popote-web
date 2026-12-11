@@ -40,7 +40,7 @@ const pills = () =>
       said.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove())
       return flat(said.textContent)
     })
-const cardButton = () => within(card()).getByRole('button', { name: /^(Rien ici|C’est tout)$/ })
+const cardButton = () => within(card()).getByRole('button', { name: /^(Rien ici|C’est tout|Rien d’autre)$/ })
 const line = (name: string) => within(card()).getByRole('group', { name })
 const amount = (name: string) => within(line(name)).getByRole('textbox', { name: 'Combien ?' })
 const totals = () => plain(screen.getByRole('region', { name: 'Les compteurs' }).textContent)
@@ -410,5 +410,129 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
     await within(line('Copropriété')).findAllByRole('alert')
     expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+// Une charge à cheval sur deux thèmes se dit une fois (§ 5.2) : elle revient dans l'autre, cochée en pointillés, comptée une fois.
+describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
+  const CAR_LOAN = '00000000-0000-4000-8000-0000000000c1'
+  const carLoan = (theme: number) => charge({ id: CAR_LOAN, label: 'Crédit auto', code: 'car_loan', theme, amount: euros(25_000) })
+  const dotted = (name: string) => pill(name).classList.contains('border-dashed')
+
+  it('le crédit auto dit dans Voiture revient dans Crédits en pointillés, compté une fois, et Popote le dit', async () => {
+    const { api, user } = await opens(chargesDraft({ theme: 3, charges: [carLoan(3)] }))
+    expect(pills()).toContain('Crédit auto 250 €, à deux, cochée')
+    expect(dotted('Crédit auto 250 €, à deux, cochée')).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Crédits, fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    expect(pills()).toEqual(['Crédit du logement', 'Crédit auto 250 €, à deux, déjà dite dans Voiture et transports', 'Prêt étudiant', 'Prêt personnel', 'Crédit conso', 'Assurance des crédits'])
+    expect(dotted('Crédit auto 250 €, à deux, déjà dite dans Voiture et transports')).toBe(true)
+    expect(bubbleText()).toBe('Les crédits. Le crédit auto, je l’ai déjà.')
+    expect(plain(cardButton().textContent)).toBe('Rien d’autre')
+    expect(totals()).toBe('À deux, par mois 250 € À toi, par mois 0 €')
+    expect(api.sent).toEqual([])
+  })
+
+  it('dans l’autre sens : dit dans Crédits, il revient dans Voiture ; « Rien d’autre » passe au thème suivant', async () => {
+    const { api, user } = await opens(chargesDraft({ theme: 3, charges: [carLoan(2)] }))
+    expect(pills()).toContain('Crédit auto 250 €, à deux, déjà dite dans Crédits')
+    expect(bubbleText()).toBe('La voiture. Le crédit auto, je l’ai déjà.')
+    expect(plain(cardButton().textContent)).toBe('Rien d’autre')
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Manger' })
+    expect(api.sent.map(({ method, path, body }) => [method, path, body])).toEqual([['PATCH', '/budget/plan', { step: 'charges', theme: 4 }]])
+  })
+
+  it('une charge cochée ici l’emporte : « C’est tout », même avec une charge en pointillés', async () => {
+    await opens(chargesDraft({ theme: 3, charges: [carLoan(2), charge({ id: '00000000-0000-4000-8000-0000000000c2', label: 'Essence', code: 'fuel', theme: 3, nature: 'post' })] }))
+    expect(plain(cardButton().textContent)).toBe('C’est tout')
+  })
+
+  it('une pastille en pointillés se rouvre pour corriger la même charge, sans en poser une autre', async () => {
+    const { api, user } = await opens(chargesDraft({ theme: 3, charges: [carLoan(2)] }))
+    await user.click(pill('Crédit auto 250 €, à deux, déjà dite dans Crédits'))
+    await user.clear(amount('Crédit auto'))
+    await user.type(amount('Crédit auto'), '260{Enter}')
+    await within(card()).findByRole('button', { name: named('Crédit auto 260 €, à deux, déjà dite dans Crédits') })
+    expect(charges(api).map(({ method, path, body }) => [method, path, body])).toEqual([['PATCH', `/budget/charges/${CAR_LOAN}`, { amount: euros(26_000) }]])
+    expect(api.draft.charges.map((said) => said.theme)).toEqual([2])
+  })
+
+  it('« Loyer ou crédit » demande « loyer, ou crédit ? » avant tout ; un crédit se retrouve dans Crédits : « Celui du logement, je l’ai déjà. »', async () => {
+    const { api, user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    const kind = within(line('Loyer ou crédit')).getByRole('group', { name: 'Loyer, ou crédit ?' })
+    expect(within(kind).getAllByRole('radio').map((radio) => [radio.getAttribute('value'), (radio as HTMLInputElement).checked])).toEqual([
+      ['rent', false],
+      ['credit', false],
+    ])
+    await user.type(amount('Loyer ou crédit'), '450')
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À moi' }))
+    expect(within(line('Loyer ou crédit')).getByRole('alert').textContent).toBe('Loyer, ou crédit, d’abord.')
+    expect(charges(api)).toEqual([])
+    await user.click(within(kind).getByRole('radio', { name: 'Crédit' }))
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À moi' }))
+    await within(card()).findByRole('button', { name: named('Crédit du logement 450 €, à toi, cochée') })
+    expect(pills()[0]).toBe('Crédit du logement 450 €, à toi, cochée')
+    expect(pills()).not.toContain('Loyer ou crédit')
+    expect(charges(api).map(({ body }) => body)).toEqual([
+      expect.objectContaining({ code: 'home_loan', label: 'Crédit du logement', theme: 1, scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(45_000) }),
+    ])
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    expect(pills()[0]).toBe('Crédit du logement 450 €, à toi, déjà dite dans Logement')
+    expect(dotted('Crédit du logement 450 €, à toi, déjà dite dans Logement')).toBe(true)
+    expect(bubbleText()).toBe('Les crédits. Celui du logement, je l’ai déjà.')
+    expect(plain(cardButton().textContent)).toBe('Rien d’autre')
+  })
+
+  it('un loyer reste au logement : Crédits ne le montre pas', async () => {
+    const { api, user } = await opens()
+    await user.click(pill('Loyer ou crédit'))
+    await user.click(within(line('Loyer ou crédit')).getByRole('radio', { name: 'Loyer' }))
+    await user.type(amount('Loyer ou crédit'), '900')
+    await user.click(within(line('Loyer ou crédit')).getByRole('button', { name: 'À deux' }))
+    await within(card()).findByRole('button', { name: named('Loyer 900 €, à deux, cochée') })
+    expect(charges(api).map(({ body }) => body)).toEqual([expect.objectContaining({ code: 'rent', label: 'Loyer', theme: 1, scope: 'shared' })])
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    expect(pills()[0]).toBe('Crédit du logement')
+    expect(bubbleText()).toBe('Les crédits.')
+    expect(plain(cardButton().textContent)).toBe('Rien ici')
+  })
+
+  it('un crédit du logement dit dans Crédits revient dans Logement, à la place de « Loyer ou crédit »', async () => {
+    const { user } = await opens(chargesDraft({ theme: 2, charges: [charge({ id: CAR_LOAN, label: 'Crédit du logement', code: 'home_loan', theme: 2, amount: euros(45_000) })] }))
+    await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'Logement' })
+    expect(pills()[0]).toBe('Crédit du logement 450 €, à deux, déjà dite dans Crédits')
+    expect(pills()).not.toContain('Loyer ou crédit')
+    expect(bubbleText()).toBe('Le logement. Le crédit du logement, je l’ai déjà.')
+  })
+})
+
+// Le brouillon est celui du foyer, côté API (§ 5.1) : on le quitte et on le reprend où il en est, ici ou sur un autre appareil.
+describe('« Poser le budget » : la reprise du brouillon', () => {
+  it('quitter et revenir, ici ou ailleurs : l’écran reprend au thème et à l’étape enregistrés', async () => {
+    const draft = chargesDraft({ theme: 4, charges: [charge()] })
+    const { unmount } = await opens(draft)
+    expect(screen.getByRole('heading', { level: 2, name: 'Manger' })).toBeTruthy()
+    expect(rail().slice(0, 5)).toEqual(['Logement, fait', 'Crédits, fait', 'Voiture et transports, fait', 'Manger, en cours', 'Abonnements'])
+    expect(bubbleText()).toBe('Manger. Courses, restos, à emporter…')
+    unmount()
+    // Un autre appareil : un autre client, rien de l'écran d'avant.
+    await opens(draft)
+    expect(screen.getByRole('heading', { level: 2, name: 'Manger' })).toBeTruthy()
+    expect(totals()).toBe('À deux, par mois 60 € À toi, par mois 0 €')
+  })
+
+  it('Léa a avancé le brouillon pendant qu’on passait le thème : l’écran recharge au thème de Léa et Popote le dit', async () => {
+    const { api, user } = await opens()
+    api.draft = { ...api.draft, plan_version: 8, theme: 3 }
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Voiture et transports' })
+    await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
+    expect(rail()[2]).toBe('Voiture et transports, en cours')
+    expect(api.sent.map(({ method, path, ifMatch }) => [method, path, ifMatch])).toEqual([['PATCH', '/budget/plan', '"v5"']])
   })
 })
