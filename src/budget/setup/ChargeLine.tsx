@@ -12,8 +12,14 @@ import type { DraftWrite } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
 import { WriteLine } from './WriteLine'
 
-/** Ce que la ligne ouverte dit : une pastille encore vide, ou une charge déjà cochée, à corriger. */
-export type Opened = { kind: 'new'; pastille: CatalogPill } | { kind: 'edit'; charge: Charge }
+/**
+ * Ce que la ligne ouverte dit : une pastille encore vide, ou une charge déjà cochée, à corriger. Une pastille qui demande « loyer, ou
+ * crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
+ */
+export type Opened = { kind: 'new'; pastille: CatalogPill; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
+
+type Loan = 'rent' | 'credit'
+const LOANS = ['rent', 'credit'] as const satisfies readonly Loan[]
 
 /** À qui est une charge : `shared`, ou l'identifiant de la place qui la paie seule. */
 type Owner = 'shared' | string
@@ -44,13 +50,17 @@ export function ChargeLine({
 }) {
   const id = useId()
   const charge = opened.kind === 'edit' ? opened.charge : undefined
-  const label = charge?.label ?? (opened.kind === 'new' ? opened.pastille.label : '')
+  const credit = opened.kind === 'new' ? opened.credit : null
+  // « Loyer, ou crédit ? » : rien de choisi d'avance, comme « à qui ».
+  const [loan, setLoan] = useState<Loan | null>(null)
+  const title = charge?.label ?? (opened.kind === 'new' ? opened.pastille.label : '')
+  const label = credit === null || loan === null ? title : loan === 'credit' ? credit.label : texts.line.loan.rent
   // Une charge neuve, ou celle qui en remplace une passée à quelqu'un d'autre, garde son identifiant d'un essai à l'autre.
   const [newId] = useState(() => crypto.randomUUID())
   const [typed, setTyped] = useState(charge ? formatAmount(charge.amount.amount_cents) : '')
   const [period, setPeriod] = useState<Period>(charge?.period ?? (opened.kind === 'new' ? opened.pastille.period : 'month'))
   const [due, setDue] = useState<number | null>(charge?.due_month ?? null)
-  const [errors, setErrors] = useState({ amount: false, due: false, owner: false })
+  const [errors, setErrors] = useState({ amount: false, due: false, owner: false, loan: false })
   const amountRef = useRef<HTMLInputElement>(null)
   useEffect(() => amountRef.current?.focus(), [])
 
@@ -68,15 +78,15 @@ export function ChargeLine({
   const save = (owner: Owner | null) => {
     const cents = parseCharge(typed)
     const dueMonth = period === 'month' ? null : due
-    const next = { amount: cents === null, due: period !== 'month' && due === null, owner: owner === null }
+    const next = { amount: cents === null, due: period !== 'month' && due === null, owner: owner === null, loan: credit !== null && loan === null }
     setErrors(next)
-    if (cents === null || next.due || owner === null) return
+    if (cents === null || next.due || owner === null || next.loan) return
     const said = (): ChargeSaid => ({
       id: newId,
       scope: owner === 'shared' ? 'shared' : 'seat',
       owner_seat_id: owner === 'shared' ? null : owner,
       label,
-      code: charge ? charge.code : opened.kind === 'new' ? opened.pastille.code : null,
+      code: charge ? charge.code : credit !== null && loan === 'credit' ? credit.code : opened.kind === 'new' ? opened.pastille.code : null,
       theme: charge?.theme ?? theme,
       amount: euros(cents),
       period,
@@ -105,10 +115,20 @@ export function ChargeLine({
 
   return (
     <fieldset className="mt-2.5 flex min-w-0 flex-col gap-2 border-t-[2.5px] border-filet pt-2.5">
-      <legend className="sr-seul">{label}</legend>
+      <legend className="sr-seul">{title}</legend>
       <p aria-hidden="true" className="font-extrabold break-words">
-        {label}
+        {title}
       </p>
+      {credit !== null && (
+        <Choices
+          legend={texts.line.loan.question}
+          name={`${id}-loan`}
+          options={LOANS.map((value) => ({ value, text: texts.line.loan[value] }))}
+          value={loan}
+          onChange={setLoan}
+          error={errors.loan ? texts.line.loan.missing : undefined}
+        />
+      )}
       {/* Seul le montant est dans le formulaire : « Entrée » l'envoie, avec la périodicité et à qui choisis à côté. */}
       <form noValidate onSubmit={submit}>
         <Field
