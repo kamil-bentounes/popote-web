@@ -7,12 +7,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const SCRIPT = fileURLToPath(new URL('./garde-du-build.sh', import.meta.url))
 const POLICES = ['fredoka-latin', 'fredoka-latin-ext', 'nunito-latin', 'nunito-latin-ext'].map((nom) => `assets/${nom}.woff2`)
-const ENTREES = ['index.html', ...POLICES].map((url) => `{url:"${url}",revision:null}`).join(',')
-const SW =
-  // La passerelle (F23+1 : retirer) : le service worker prend la main seul pour remplacer celui de l'ancienne appli.
-  'define(["./workbox-1"],function(e){"use strict";self.skipWaiting(),e.clientsClaim(),' +
-  `e.precacheAndRoute([${ENTREES}],{}),e.cleanupOutdatedCaches(),` +
-  'e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"),{denylist:[/^\\/api\\//,/^\\/mail\\//,/^\\/cdn-cgi\\//,/^\\/\\.well-known\\//]}))});'
+const PRECACHE = ['index.html', ...POLICES]
+const PASSERELLE = 'self.skipWaiting();self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));'
+// Un service worker qui se conduit comme celui du build (la garde l'exécute : voir `verifie-pwa.mjs`), avec la passerelle (F23+1 : retirer) :
+// il prend la main seul pour remplacer celui de l'ancienne appli.
+const SW = `
+const precache=${JSON.stringify(PRECACHE)},nom="workbox-precache-v2-"+self.registration.scope;
+self.addEventListener("install",e=>e.waitUntil((async()=>{const c=await caches.open(nom);for(const u of precache)await c.put(new URL(u,location.href).href,await fetch(new URL(u,location.href).href))})()));
+self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const n of await caches.keys())n.includes("-precache-")&&n!==nom&&await caches.delete(n)})()));
+self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(u.origin!==location.origin)return;
+if(e.request.mode==="navigate"&&!/^\\/(api|mail|cdn-cgi|\\.well-known)\\//.test(u.pathname))return e.respondWith(caches.match(new URL("index.html",location.href).href));
+if(precache.some(p=>new URL(p,location.href).href===u.href))e.respondWith(caches.match(u.href))});
+self.addEventListener("message",e=>{e.data?.type==="SKIP_WAITING"&&self.skipWaiting()});
+${PASSERELLE}`
 const CREME = '#FFF3D9'
 const MANIFESTE = JSON.stringify({
   id: '/', name: 'Popote', short_name: 'Popote', lang: 'fr', start_url: '/', scope: '/', display: 'standalone', background_color: CREME, theme_color: CREME,
@@ -54,7 +61,7 @@ describe('garde-du-build.sh', () => {
   it.each([
     ['index.html manque', { 'index.html': null }],
     ['sw.js manque', { 'sw.js': null }],
-    ['le sw.js ne prend plus la main seul (la passerelle depuis l’ancien service worker l’exige)', { 'sw.js': SW.replace('self.skipWaiting(),e.clientsClaim(),', '') }],
+    ['le sw.js ne prend plus la main seul (la passerelle depuis l’ancien service worker l’exige)', { 'sw.js': SW.replace(PASSERELLE, '') }],
     ['le manifeste manque', { 'manifest.webmanifest': null }],
     ['un script en ligne (verifie-build)', { 'index.html': '<html><body><script>x()</script></body></html>' }],
     ['une trace de l’ancien front', { 'assets/a.js': 'var u="https://x.supabase.co"' }],
