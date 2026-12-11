@@ -41,6 +41,9 @@ export const catalogOptions = queryOptions({
 
 export const useCatalog = () => useQuery({ ...catalogOptions, throwOnError: (_error, query) => query.state.data === undefined })
 
+/** Le catalogue pour ce que Popote dit, s'il est là : sans lui, elle se tait sur les charges dites ailleurs, et l'écran ne tombe pas. */
+export const useCatalogIfAny = (enabled: boolean) => useQuery({ ...catalogOptions, enabled }).data
+
 /** Une écriture refusée parce que le brouillon a changé depuis sa lecture (`409 plan_perime`) : l'API rend le brouillon à jour. */
 export class StaleDraft extends Error {
   override readonly name = 'StaleDraft'
