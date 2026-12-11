@@ -5,6 +5,7 @@ export const budgetTitles = {
   setup: 'Poser le budget · Popote',
   settings: 'Réglages du budget · Popote',
   bank: 'Brancher le compte joint · Popote',
+  personalBank: 'Brancher un compte perso · Popote',
   renew: 'Renouveler l’accès à la banque · Popote',
   takeOver: 'Reprendre le compte joint · Popote',
 }

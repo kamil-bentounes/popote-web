@@ -210,3 +210,48 @@ describe('brancher le compte joint : le départ', () => {
     expect(writes).not.toHaveBeenCalled()
   })
 })
+
+// Un compte perso (§ 11.6) suit le même parcours, avec ses différences : sa banque, la promesse sans solde, `account_use`.
+describe('brancher un compte perso : le départ', () => {
+  it('demande la banque du compte perso, promet sans solde, et part avec une demande pour un compte perso', async () => {
+    const user = userEvent.setup()
+    const assign = vi.spyOn(browser, 'assign').mockImplementation(() => undefined)
+    const bodies: unknown[] = []
+    serveur.use(
+      http.post(`${API}/budget/bank-authorizations`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ id: 'x', url: BANK_URL, expires_at: '2026-11-13T09:15:00Z', disclosure: {} }, { status: 201 })
+      }),
+    )
+    mount('/budget/banque/perso')
+    await screen.findByRole('button', { name: 'Crédit Mutuel' }, { timeout: 4000 })
+    expect(document.title).toBe('Brancher un compte perso · Popote')
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher un compte perso' })).toBeInTheDocument()
+    expect(bubbleText()).toBe('Ton compte perso. Il est dans quelle banque ?')
+    // Lancé depuis les réglages (§ 11.6) : « Plus tard » y ramène.
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toHaveAttribute('href', '/budget/reglages')
+
+    await goesToPromises(user)
+    const promises = within(screen.getByRole('list', { name: 'Avant de partir' }))
+      .getAllByRole('listitem')
+      .map((item) => plain(item.textContent))
+    expect(promises).toEqual([
+      'Je lis, c’est tout. Je ne peux rien payer, rien virer.',
+      'Matin et soir. Et quand tu touches « Actualiser ». Jamais plus de 4 fois par jour sans toi.',
+      'Date, montant, libellé. Rien d’autre.',
+      'Tous les 180 jours, ta banque te redemande ton accord.',
+    ])
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toHaveAttribute('href', '/budget/reglages')
+    await user.click(screen.getByRole('button', { name: 'Aller chez ma banque' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(BANK_URL))
+    expect(bodies).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), purpose: 'new', account_use: 'personal', aspsp: { name: 'La Banque Postale', country: 'FR' } }])
+    expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it('le compte joint garde sa promesse du solde', async () => {
+    const user = userEvent.setup()
+    await opens()
+    await goesToPromises(user)
+    expect(plain(screen.getByRole('list', { name: 'Avant de partir' }).textContent)).toContain('Date, montant, libellé, et le solde du compte. Rien d’autre.')
+  })
+})
