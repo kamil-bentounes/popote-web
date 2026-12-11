@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useSetup, type Setup } from '../../api/ressources/budget-setup'
+import { useCatalogIfAny, useSetup, type Catalog, type Charge, type Setup } from '../../api/ressources/budget-setup'
 import { budget, type Phrase } from '../../textes/budget'
 import { budgetSetup as texts } from '../../textes/budget-setup'
 import { Bubble } from '../../ui/Bubble'
@@ -12,6 +12,7 @@ import { Sun } from '../../ui/Sun'
 import { StrongPhrase } from '../StrongPhrase'
 import { Charges } from './Charges'
 import { Incomes } from './Incomes'
+import { saidElsewhere } from './pills'
 import { SetupSteps } from './SetupSteps'
 import { useDraftWrites } from './useDraftWrites'
 
@@ -23,6 +24,7 @@ export function SetupScreen() {
   const { data: setup, dataUpdatedAt, isFetching } = useSetup()
   const writes = useDraftWrites()
   const step = setup?.step ?? 'incomes'
+  const catalog = useCatalogIfAny(step === 'charges')
   // Un thème passé où l'on est revenu ; `null` : celui où en est le brouillon (le dernier, une fois les sept passés).
   const [viewing, setViewing] = useState<number | null>(null)
   const shown = setup && viewing !== null && (setup.theme === null || viewing < setup.theme) ? viewing : (setup?.theme ?? LAST_THEME)
@@ -47,7 +49,7 @@ export function SetupScreen() {
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat="repos" className="size-24 shrink-0" />
         <Bubble announce className="min-w-0 flex-auto text-texte">
-          {setup === undefined ? budget.loading : <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, shown, justArrived)} />}
+          {setup === undefined ? budget.loading : <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, justArrived)} />}
         </Bubble>
       </div>
       <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
@@ -65,8 +67,11 @@ export function SetupScreen() {
 
 const LAST_THEME = 7
 
-/** Ce que Popote dit (§ 5.1, § 5.2) : l'étape, puis le thème montré ; le dernier sans charge dite dit qu'on peut passer. */
-function bubbleOf(setup: Setup, shown: number, justArrived: boolean): Phrase {
+/**
+ * Ce que Popote dit (§ 5.1, § 5.2) : l'étape, puis le thème montré ; un thème qui montre une charge dite ailleurs dit qu'elle l'a
+ * déjà ; le dernier sans charge dite dit qu'on peut passer.
+ */
+function bubbleOf(setup: Setup, catalog: Catalog | undefined, shown: number, justArrived: boolean): Phrase {
   if (setup.step === null || setup.step === 'incomes') return texts.bubble.incomes
   if (setup.step !== 'charges') return texts.bubble.noted
   const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
@@ -74,8 +79,20 @@ function bubbleOf(setup: Setup, shown: number, justArrived: boolean): Phrase {
     if (setup.theme === null) return texts.bubble.themesDone
     if (justArrived && setup.theme === 1 && !said(1)) return texts.bubble.noted
   }
+  const theme = catalog?.themes.find((other) => other.number === shown)
+  const opening = texts.bubble.themes[shown as keyof typeof texts.bubble.themes]
+  const already = theme ? [...new Set(saidElsewhere(theme, setup.charges).map((charge) => alreadySaid(charge, shown)))] : []
+  if (opening !== undefined && already.length > 0) return { strong: opening.strong, after: ` ${already.join(' ')}` }
   if (shown === LAST_THEME && !said(LAST_THEME)) return texts.bubble.nothingForKids
-  return texts.bubble.themes[shown as keyof typeof texts.bubble.themes] ?? texts.bubble.noted
+  return opening ?? texts.bubble.noted
+}
+
+const CREDITS_THEME = 2
+
+function alreadySaid(charge: Charge, shown: number): string {
+  if (charge.code === 'home_loan') return shown === CREDITS_THEME ? texts.bubble.already.home_loan[2] : texts.bubble.already.home_loan.other
+  if (charge.code === 'car_loan') return texts.bubble.already.car_loan
+  return texts.bubble.already.other(charge.label)
 }
 
 const otherName = (setup: Setup) => setup.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
