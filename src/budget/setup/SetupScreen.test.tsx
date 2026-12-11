@@ -1,24 +1,13 @@
-import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Setup } from '../../api/ressources/budget-setup'
-import { creeQueryClient } from '../../api/query-client'
-import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
 import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
-import { MotionProvider } from '../../ui/MotionProvider'
-
-// « Poser le budget » sur le VRAI arbre de routes, le vrai client et les vrais réglages des écritures : seul le réseau est simulé,
-// par un faux brouillon qui tient sa version comme l'API (`If-Match`, `409 plan_perime` avec le brouillon à jour).
-const API = 'http://localhost:3000/api/v1'
-const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
-
-type Sent = { method: string; path: string; ifMatch: string | null; key: string | null; body: unknown }
+import { API, bubbleText, fakeDraft as fakeApi, mount, plain, SAM, type Sent } from '../../test/budget-setup'
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -31,60 +20,6 @@ afterEach(() => {
 })
 afterAll(() => serveur.close())
 
-/** Le brouillon du foyer côté API : il garde ce qu'on lui écrit, refuse une version périmée et note chaque écriture reçue. */
-function fakeDraft(initial: Setup = setupDraft()) {
-  const api = { draft: structuredClone(initial), sent: [] as Sent[] }
-  const note = async (request: Request) => {
-    const url = new URL(request.url)
-    api.sent.push({ method: request.method, path: url.pathname.replace('/api/v1', ''), ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body: await request.clone().json() })
-  }
-  const stale = () => HttpResponse.json({ type: 'https://notre-popote.fr/problemes/plan_perime', title: 'Plan périmé', status: 409, detail: 'Le brouillon a changé.', instance: 'r1', code: 'plan_perime', draft: api.draft }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } })
-  serveur.use(
-    http.get(`${API}/budget/setup`, () => HttpResponse.json(api.draft)),
-    http.put(`${API}/budget/seats/:seatId/income`, async ({ request, params }) => {
-      await note(request)
-      if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
-      const { amount } = (await request.json()) as { amount: { amount_cents: number } }
-      const plan_version = api.draft.plan_version + 1
-      api.draft = { ...api.draft, plan_version, places: api.draft.places.map((place) => (place.id === params.seatId ? { ...place, income: euros(amount.amount_cents) } : place)) }
-      return HttpResponse.json({ seat_id: params.seatId, income: euros(amount.amount_cents), plan_version, proposal_id: null, auto_accepted: false })
-    }),
-    http.patch(`${API}/budget/plan`, async ({ request }) => {
-      await note(request)
-      if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
-      const { step, theme } = (await request.json()) as Pick<Setup, 'step' | 'theme'>
-      api.draft = { ...api.draft, plan_version: api.draft.plan_version + 1, step, theme }
-      return HttpResponse.json({ plan_version: api.draft.plan_version, step, theme })
-    }),
-    http.post(`${API}/budget/seats`, async ({ request }) => {
-      await note(request)
-      const { id, display_name } = (await request.json()) as { id: string; display_name: string }
-      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, income: null, income_confirmed: false, share_accepted: false }] }
-      return HttpResponse.json({ id, slot: 2, display_name, linked: false }, { status: 201 })
-    }),
-  )
-  return api
-}
-
-function mount() {
-  // Les réglages de l'appli, sans les attentes entre deux reprises : un test n'attend pas trois secondes.
-  const queryClient = creeQueryClient()
-  const defaults = queryClient.getDefaultOptions()
-  queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false }, mutations: { ...defaults.mutations, retryDelay: 0 } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/budget/poser'] }) })
-  return render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <MotionProvider>
-          <RouterProvider router={routeur} />
-        </MotionProvider>
-      </QueryClientProvider>
-    </StrictMode>,
-  )
-}
-
-const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
-const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.classList.contains('bulle'))?.textContent ?? null)
 const income = (name: string) => screen.getByRole('textbox', { name: `${name} gagne` })
 const lines = (owner: HTMLElement) => within(owner).getAllByRole('status').map((line) => plain(line.textContent))
 // La petite ligne sous le champ d'une personne ; sans nom, la dernière de la section, sous le bloc (l'avancée, l'attente du réseau).
@@ -92,6 +27,8 @@ const writeLine = (name?: string) =>
   (name === undefined ? lines(screen.getByRole('region', { name: 'Les revenus' })).at(-1) : lines(income(name).closest('li') as HTMLElement)[0]) ?? null
 const quiet = () => lines(screen.getByRole('region', { name: 'Les revenus' })).join('')
 const stepNamed = (name: string) => within(screen.getByRole('list', { name: 'Les étapes' })).getByText(name).closest('li') as HTMLElement
+
+const fakeDraft = (draft?: Setup) => fakeApi(serveur, draft)
 
 async function opens(draft?: Setup) {
   const api = fakeDraft(draft)
@@ -129,8 +66,9 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     ])
     expect(bubbleText()).toBe('Noté ! Les charges, maintenant : un thème à la fois.')
     expect(plain(stepNamed('Revenus').textContent)).toBe('Revenus, faite')
-    expect(plain((income('Léa') as HTMLInputElement).value)).toBe('1 400,50 €')
-    expect(quiet()).toBe('')
+    // Les revenus notés laissent la place au premier thème des charges.
+    expect(await screen.findByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Les revenus' })).toBeNull()
   })
 
   it('montre les revenus déjà dits et n’écrit pas un revenu inchangé', async () => {
@@ -332,7 +270,7 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(stepNamed('Revenus').getAttribute('aria-current')).toBe('step')
     await user.click(within(income('Sam').closest('li') as HTMLElement).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(stepNamed('Charges').getAttribute('aria-current')).toBe('step'))
-    expect(quiet()).toBe('')
+    expect(await screen.findByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
     expect(api.sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`PUT /budget/seats/${LEA_SEAT}/income`, `PUT /budget/seats/${SAM_SEAT}/income`, 'PATCH /budget/plan'])
   })
 
