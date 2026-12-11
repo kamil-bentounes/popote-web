@@ -4,6 +4,7 @@ import { budget as texts } from '../textes/budget'
 import { Block } from '../ui/Block'
 import { Gauge } from '../ui/Gauge'
 import { formatAmount, formatNumber } from './amount'
+import { inSentence } from './words'
 
 type Post = BudgetState['posts'][number]
 
@@ -56,14 +57,5 @@ function share(post: Post): number {
 
 /** « Électricité, internet, assurance » : une liste en phrase ; un sigle (« EDF ») garde ses capitales. */
 function fixedLabels(items: BudgetState['fixed']['items']): string {
-  return items.map((item, index) => (index === 0 || isAcronym(item.label) ? item.label : lowerFirst(item.label))).join(', ')
-}
-
-function isAcronym(label: string): boolean {
-  const [word = ''] = label.split(' ')
-  return word.length > 1 && word === word.toUpperCase()
-}
-
-function lowerFirst(label: string): string {
-  return label.charAt(0).toLowerCase() + label.slice(1)
+  return items.map((item, index) => (index === 0 ? item.label : inSentence(item.label))).join(', ')
 }

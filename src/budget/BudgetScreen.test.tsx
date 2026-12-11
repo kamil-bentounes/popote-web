@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -280,6 +280,12 @@ describe('l’écran Budget', () => {
     expect(plain(screen.getByText('Mon compte').parentElement!.textContent)).toBe('Mon compte3 à ranger')
   })
 
+  it('des opérations à ranger : la bulle les dit, et « Voir » y mène', async () => {
+    await shows(budgetState({ bubble: bubble({ situation: 'to_sort', count: 4 }), to_sort: { count: 4, pending_at_bank: 0, household: 4, personal_mine: 0 } }))
+    expect(bubbleText()).toBe('4 opérations à ranger ce soir. Voir')
+    expect(within(bubbleRegion()).getByRole('link', { name: 'Voir' }).getAttribute('href')).toBe('/budget/operations')
+  })
+
   it('dit la proposition de l’autre pour le reste du mois quand l’API la met en tête (priorité 2), même avec des opérations à ranger', async () => {
     await shows(
       budgetState({
@@ -305,6 +311,72 @@ describe('l’écran Budget', () => {
       }),
     )
     expect(bubbleText()).toBe('Léa propose : reprendre les 60 € d’octobre. Toi 21 €, Léa 39 €. D’accord ?')
+  })
+
+  it('le point du mois à faire, avec ou sans banque : la bulle le dit, et « Faire le point » y mène', async () => {
+    await shows(budgetState({ today: '2026-12-01', month: '2026-12', bubble: bubble({ situation: 'month_review', month: '2026-11' }), bank: { ...budgetState().bank, state: 'none' } }))
+    expect(bubbleText()).toBe('Novembre est bouclé ! On fait le point ?')
+    expect(screen.getByRole('link', { name: 'Faire le point' }).getAttribute('href')).toBe('/budget/point')
+  })
+
+  describe('répondre à la proposition de l’autre pour le reste', () => {
+    const PROPOSAL = '00000000-0000-4000-8000-0000000000e1'
+    const proposed = () =>
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: {
+          proposal: { kind: 'leftover', id: PROPOSAL, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Léa', is_me: false } },
+          advances_to_confirm: [],
+        },
+        leftover: {
+          state: 'proposed',
+          months: ['2026-11'],
+          amount: euros(6_000),
+          shares: [],
+          choice: 'cushion',
+          proposer: { first_name: 'Léa', is_me: false },
+          effective_month: null,
+          rule: 'ask',
+        },
+      })
+    const sent: { key: string | null; body: unknown }[] = []
+    beforeEach(() => (sent.length = 0))
+    const answersWith = (status: number) =>
+      serveur.use(
+        http.post(`${API}/budget/proposals/:id/answers`, async ({ request, params }) => {
+          expect(params.id).toBe(PROPOSAL)
+          sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+          answers(budgetState({ today: '2026-12-01', month: '2026-12' }))
+          if (status === 409) {
+            return HttpResponse.json(
+              { type: 'https://notre-popote.fr/problemes/proposition_close', title: 'x', status, code: 'proposition_close' },
+              { status, headers: { 'Content-Type': 'application/problem+json' } },
+            )
+          }
+          return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+        }),
+      )
+
+    it('« D’accord » : une seule réponse, avec sa clé ; le budget relu, le focus va à la bulle', async () => {
+      await shows(proposed())
+      answersWith(201)
+      const user = userEvent.setup()
+      expect(bubbleText()).toBe('Léa propose : garder en coussin les 60 € de novembre. D’accord ?')
+      await user.dblClick(screen.getByRole('button', { name: 'D’accord' }))
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.'))
+      expect(document.activeElement).toBe(bubbleRegion())
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'accept' } }])
+      expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
+    })
+
+    it('trop tard (le virement concerné est annoncé) : « Pas noté. »', async () => {
+      await shows(proposed())
+      answersWith(409)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Non' }))
+      await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toContain('Pas noté.'))
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
+    })
   })
 
   it('une relecture en panne garde l’écran déjà lu : seule la première lecture mène à l’écran d’erreur', async () => {
@@ -494,6 +566,114 @@ describe('Actualiser (§ 11.3)', () => {
     mount()
     expect(await screen.findByText('Lu à 21 h')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
+  })
+})
+
+describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
+  const RESTAURANT = '00000000-0000-4000-8000-0000000000a1'
+  const toConfirm = (label: string) => ({
+    id: RESTAURANT,
+    version: 1,
+    said_by: { first_name: 'Sam', is_me: false },
+    label,
+    amount: euros(4_500),
+  })
+
+  /** Léa est connectée ; Sam a dit qu'elle avait payé le restaurant. La fausse API note chaque réponse et compte les lectures du budget. */
+  async function opensAsLea(label = 'le restaurant') {
+    const api = { asked: true, reads: 0, sent: [] as { path: string; key: string | null }[] }
+    serveur.use(
+      http.get(`${API}/me`, () => HttpResponse.json(LEA)),
+      http.get(`${API}/me/budget`, () => {
+        api.reads += 1
+        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: api.asked ? [toConfirm(label)] : [] } }))
+      }),
+      http.post(`${API}/budget/advances/:id/:answer`, ({ request }) => {
+        api.sent.push({ path: new URL(request.url).pathname.replace('/api/v1', ''), key: request.headers.get('Idempotency-Key') })
+        api.asked = false
+        return HttpResponse.json({ id: RESTAURANT, version: 2 })
+      }),
+    )
+    const rendu = mount()
+    await waitFor(() => expect(bubbleText()).toMatch(/^Sam dit que tu as payé/))
+    return { api, user: userEvent.setup(), ...rendu }
+  }
+
+  it('une carte par personne qui a avancé : le virement d’après et le report sont ceux de l’API', async () => {
+    await shows(
+      budgetState({
+        advances: [
+          { person: { first_name: 'Sam', is_me: true }, advanced: euros(10_240), next_month: '2026-12', next_transfer: euros(58_860), carried: null },
+          {
+            person: { first_name: 'Léa', is_me: false },
+            advanced: euros(80_000),
+            next_month: '2026-12',
+            next_transfer: euros(0),
+            carried: { amount: euros(10_900), month: '2027-01' },
+          },
+        ],
+      }),
+    )
+    expect(plain(screen.getByText('Tu as avancé 102,40 €.').parentElement!.textContent)).toBe('Tu as avancé 102,40 €. Décembre : 588,60 € à verser.')
+    expect(plain(screen.getByText('Léa a avancé 800 €.').parentElement!.textContent)).toBe(
+      'Léa a avancé 800 €. Décembre : 0 € à verser. Le reste, 109 €, passe sur janvier.',
+    )
+  })
+
+  it('sans avance, aucune carte', async () => {
+    await shows(budgetState())
+    expect(screen.queryByText(/a avancé|as avancé/)).toBeNull()
+  })
+
+  it('l’avance dite pour Léa passe avant la bulle du jour ; « Oui, c’est ça » la confirme, la bulle le dit et prend le focus', async () => {
+    const { api, user, container } = await opensAsLea()
+    expect(bubbleText()).toBe('Sam dit que tu as payé le restaurant, 45 €. C’est ça ? Oui, c’est ça Non')
+    await verifieAxe(container)
+    const readsBefore = api.reads
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
+    await waitFor(() => expect(bubbleText()).toBe('C’est compté. Merci.'))
+    expect(document.activeElement).toBe(bubbleRegion())
+    expect(api.sent).toEqual([{ path: `/budget/advances/${RESTAURANT}/confirmations`, key: expect.stringMatching(/^"[^"]+"$/) as string }])
+    await waitFor(() => expect(api.reads).toBeGreaterThan(readsBefore))
+  })
+
+  it('« Non » l’annule : rien n’est compté pour Léa', async () => {
+    const { api, user } = await opensAsLea()
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Non' }))
+    await waitFor(() => expect(bubbleText()).toBe('D’accord. Je ne la compte pas.'))
+    expect(api.sent.map(({ path }) => path)).toEqual([`/budget/advances/${RESTAURANT}/cancellations`])
+  })
+
+  it('deux touches sur « Oui, c’est ça » ne confirment qu’une fois', async () => {
+    const { api } = await opensAsLea()
+    const yes = within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' })
+    fireEvent.click(yes)
+    fireEvent.click(yes)
+    await waitFor(() => expect(bubbleText()).toBe('C’est compté. Merci.'))
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('déjà répondu ailleurs (409) : « Pas noté. », sans « Réessayer », et le budget se relit', async () => {
+    const { api, user } = await opensAsLea()
+    serveur.use(
+      http.post(`${API}/budget/advances/:id/:answer`, () =>
+        HttpResponse.json(
+          { type: 'https://notre-popote.fr/problemes/deja_traitee', title: 'x', status: 409, code: 'deja_traitee' },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    const readsBefore = api.reads
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
+    await waitFor(() => expect(api.reads).toBeGreaterThan(readsBefore))
+    expect(bubbleText()).toContain('Pas noté.')
+    expect(within(bubbleRegion()).queryByRole('button', { name: 'Réessayer' })).toBeNull()
+  })
+
+  it('affiche tel quel ce que Sam a dit, même avec du HTML', async () => {
+    await opensAsLea('<img src=x onerror=alert(1)> le resto')
+    expect(bubbleText()).toBe('Sam dit que tu as payé <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
+    expect(bubbleRegion().querySelector('img')).toBeNull()
   })
 })
 

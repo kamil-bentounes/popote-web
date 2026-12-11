@@ -33,16 +33,37 @@ function reminderTarget(state: BudgetState) {
 }
 
 /** La bulle de l'écran Budget : la phrase de l'API (ou ce qu'une écriture vient de faire), ses boutons, la ligne d'une écriture. */
-export function BudgetBubble({ state, phrase, loading, writes }: { state: BudgetState | undefined; phrase: Phrase | null; loading: string; writes: BudgetWrites }) {
+/** `question` (une avance à confirmer, puis la réponse) prend la place de la phrase, de son lien et de ses boutons. */
+export function BudgetBubble({
+  state,
+  phrase,
+  loading,
+  writes,
+  question,
+}: {
+  state: BudgetState | undefined
+  phrase: Phrase | null
+  loading: string
+  writes: BudgetWrites
+  question?: ReactNode
+}) {
   const reminder = state && reminderTarget(state)
   const said = state === undefined ? null : reminder && writes.reminded(reminder.id) ? texts.reminded : (monthPaid(state) ?? phrase)
   useFocusAfterWrite(writes, state)
   return (
     <div className="bulle min-w-0 flex-auto text-texte">
       <output tabIndex={-1} data-budget-bubble className="block">
-        {state === undefined ? loading : said && <StrongPhrase phrase={said} />}
+        {state === undefined ? loading : (question ?? (said && <StrongPhrase phrase={said} />))}
+        {question === undefined && state?.bubble?.situation === 'to_sort' && (
+          <>
+            {' '}
+            <Link to="/budget/operations" className="lien font-extrabold">
+              {budget.bubble.see}
+            </Link>
+          </>
+        )}
       </output>
-      {state && <BubbleActions state={state} writes={writes} />}
+      {state && question === undefined && <BubbleActions state={state} writes={writes} />}
       <WriteLine writes={writes} failure={writes.failure?.write.kind === 'claim' ? null : writes.failure} />
     </div>
   )

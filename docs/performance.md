@@ -15,8 +15,8 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Plus grand affichage (LCP) | ≤ 2 500 ms | 818 ; 798 ; 808 ms | |
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
-| JavaScript | ≤ 181 000 octets | 157 209 ; 157 187 ; 157 195 | mesure + 15 % |
-| CSS | ≤ 11 600 octets | 7 917 ; 10 051 le 11/12/2026 | mesure + 15 % (arrondi), relevé le 11/12/2026 (voir plus bas) |
+| JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
+| CSS | ≤ 11 600 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026, « Entrer ») ; 10 051 (le 11/12/2026, monde Budget) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), puis au monde Budget, voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
 | Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
@@ -30,7 +30,7 @@ chargé à la demande devient un petit fichier à part, chaque nouvel écran en 
 11/12/2026, `main` mesurait 177 078 octets de JavaScript en 13 fichiers, l'écran Budget les poussait au-delà du budget ; regroupé, 174 291 en 10.
 Ce qu'une route garde hors de son composant (`head`, `beforeLoad`, `validateSearch`) y entre aussi : le titre d'une page importé du catalogue de
 son écran y emportait toutes les phrases du monde Budget (181 214 octets à la mesure locale, sous le relais) ; les titres à part
-(`src/textes/budget-titles.ts`), 176 541.
+(`src/textes/navigation.ts`), 176 541.
 
 La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
 en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
@@ -41,6 +41,17 @@ budget CSS est relevé à cette mesure plus 15 % (11 600).
 Jamais en silence : **le plus petit budget qui échoue sans raison valable se relève dans la PR qui l'explique** (un écran qui apporte une image, une
 bibliothèque que l'écran justifie), avec la nouvelle mesure ici. Un budget qui échoue au hasard (le TBT, bruité sur un petit runner) se constate
 d'abord sur plusieurs relances, puis se discute : ne pas le désactiver.
+
+**JavaScript, relevé le 11/12/2026 (E5, « Rejoindre » et la bienvenue)** : 181 000 → 210 000 octets. La fondation mesurait 157 200 ; les écrans
+d'« Entrer » ont porté `/entrer` à 177 555 (la marge presque mangée), puis la bienvenue à 183 357 (182 736 une fois les titres déplacés). Ce dernier pas
+est la lecture suspendue (`useSuspenseQuery`, l'observateur de requêtes de TanStack Query) : `moi.ts`, que la garde des routes lit, est dans le paquet
+d'entrée, et son `useMoi` sert pour la première fois. Toute page connectée lira ainsi (chargeur puis `useSuspenseQuery`) : la bibliothèque est celle
+de l'appli, pas un détour à défaire. Ce qui était évitable l'a été : les titres des pages sont dans `navigation.ts` (un test du source le garde), pour
+qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
+
+**CSS, relevé le 11/12/2026 (E5, une fois `main` fusionnée)** : 10 000 → 11 500 octets. La feuille est une seule pour toutes les pages : les
+utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
+Rien n'y est à retirer : chaque classe sert un écran livré.
 
 ## Le lancer en local
 
