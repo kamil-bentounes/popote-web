@@ -3,7 +3,6 @@
 import type { Phrase } from './budget'
 
 export const budgetSettings = {
-  pageTitle: 'Réglages du budget · Popote',
   heading: 'Réglages du budget',
   backToBudget: 'Retour au budget',
   bubble: { strong: 'Réglages du budget.', after: ' Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.' } satisfies Phrase,

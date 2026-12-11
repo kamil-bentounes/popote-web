@@ -34,7 +34,8 @@ export function Transfers({ state }: { state: BudgetState }) {
 function TransferRow({ transfer, currentMonth }: { transfer: BudgetTransfer; currentMonth: string }) {
   const name = nameOf(transfer.person)
   return (
-    <li className="flex min-w-0 items-center gap-2 px-2.5 py-2">
+    // Le focus y revient après « C'est fait », « Pas encore fait », « Lui rappeler » (spec du monde Budget, § 18).
+    <li tabIndex={-1} data-transfer-id={transfer.id ?? undefined} className="flex min-w-0 items-center gap-2 px-2.5 py-2">
       <Avatar name={name} letter={name.charAt(0)} tone={transfer.person.is_me ? 'jaune' : 'menthe'} className="size-9.5 shrink-0 rounded-[13px] text-champ shadow-none" />
       <div className="min-w-0 flex-auto">
         <p className="text-pastille texte-doux">{label(transfer, name, currentMonth)}</p>

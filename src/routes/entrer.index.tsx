@@ -2,11 +2,11 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { Porte } from '../entrer/Porte'
-import { entrer } from '../textes/entrer'
+import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/entrer/')({
   component: PorteDeLaRoute,
-  head: () => ({ meta: [{ title: entrer.titrePorte }] }),
+  head: () => ({ meta: [{ title: navigation.titrePorte }] }),
   errorComponent: ErreurRoute,
 })
 

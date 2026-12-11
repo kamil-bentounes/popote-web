@@ -1,0 +1,573 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { delay, http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { StrictMode } from 'react'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { Appareil } from '../api/ressources/appareils'
+import type { Empreinte } from '../api/ressources/cles'
+import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
+import { creeRouteur } from '../router'
+import { compte as textes } from '../textes/compte'
+import { erreurs } from '../textes/erreurs'
+import { navigation } from '../textes/navigation'
+import { verifieAxe } from '../test/axe'
+import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION } from '../test/navigateur-cles'
+import { MotionProvider } from '../ui/MotionProvider'
+
+// Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+afterEach(() => {
+  serveur.resetHandlers()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'credentials')
+  oublieLaCle()
+})
+afterAll(() => serveur.close())
+
+const API = 'http://localhost:3000/api/v1'
+const PROBLEME = { 'Content-Type': 'application/problem+json' }
+const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' } }
+const IL_Y_A = (jours: number) => new Date(Date.now() - jours * 86_400_000).toISOString()
+const ICI: Appareil = { id: 's-ici', browser: 'chrome', os: 'android', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(0), opened_with: 'cle', current: true }
+const PC: Appareil = { id: 's-pc', browser: 'chrome', os: 'windows', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(1), opened_with: 'code', current: false }
+const IPHONE: Appareil = { id: 's-iphone', browser: 'safari', os: 'ios', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(12), opened_with: 'code', current: false }
+const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'] }
+const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'] }
+
+const refuse = (statut: number, code: string) => HttpResponse.json({ title: 'x', code }, { status: statut, headers: PROBLEME })
+const ferme = () => new HttpResponse(null, { status: 204 })
+
+/** L'API d'un compte ; chaque essai remplace la route qu'il fait échouer. Le relevé garde l'adresse de chaque fermeture demandée. */
+function apiDuCompte({ moi = SAM as object, appareils = [PC, ICI, IPHONE], empreintes = [CLE_TEL, CLE_PC] } = {}) {
+  const fermetures: string[] = []
+  const releve = (request: Request) => {
+    const { pathname, search } = new URL(request.url)
+    fermetures.push(pathname + search)
+  }
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: appareils, next_cursor: null })),
+    http.delete(`${API}/me/sessions/:id`, ({ request }) => (releve(request), ferme())),
+    http.delete(`${API}/me/sessions`, ({ request }) => (releve(request), ferme())),
+    http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: empreintes, next_cursor: null })),
+  )
+  return fermetures
+}
+
+function monte(adresse = '/compte') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const history = createMemoryHistory({ initialEntries: [adresse] })
+  const routeur = creeRouteur({ queryClient, history })
+  const rendu = render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+  return { queryClient, routeur, ...rendu }
+}
+
+const titre = () => screen.findByRole('heading', { name: textes.titre, level: 1 })
+const lignes = () => within(screen.getByRole('list', { name: textes.mesAppareils })).getAllByRole('listitem')
+const deconnecter = (nom: string) => screen.getByRole('button', { name: textes.deconnecterLAppareil(nom) })
+
+describe('/compte : la personne et ses appareils', () => {
+  it('montre le prénom et l’adresse, puis les appareils : celui-ci d’abord, marqué « ici » et sans bouton', async () => {
+    apiDuCompte()
+    const { container } = monte()
+    await titre()
+    await waitFor(() => expect(document.title).toBe(navigation.titreCompte))
+    expect(screen.getByText('Sam')).toBeInTheDocument()
+    expect(screen.getByText('sam@exemple.fr')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Sam' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: textes.mesAppareils, level: 2 })).toBeInTheDocument()
+
+    const [ici, pc, iphone] = lignes()
+    expect(ici).toHaveTextContent(textes.ceTelephone)
+    expect(ici).toHaveTextContent('Android, empreinte activée')
+    expect(within(ici!).getByText(textes.ici)).toBeInTheDocument()
+    expect(within(ici!).queryByRole('button')).toBeNull()
+    expect(pc).toHaveTextContent('Chrome sur Windows')
+    expect(iphone).toHaveTextContent('Safari sur iPhone')
+    // Deux appareils du même nom se distinguent par leur ligne d'activité, que le bouton cite.
+    expect(deconnecter('Chrome sur Windows')).toHaveAccessibleDescription(/hier/)
+    await verifieAxe(container)
+  })
+
+  it('lit toutes les pages des appareils, cent par cent', async () => {
+    apiDuCompte()
+    const demandes: string[] = []
+    serveur.use(
+      http.get(`${API}/me/sessions`, ({ request }) => {
+        const { searchParams } = new URL(request.url)
+        demandes.push(searchParams.toString())
+        return searchParams.get('cursor') === 'c2' ? HttpResponse.json({ items: [PC], next_cursor: null }) : HttpResponse.json({ items: [ICI], next_cursor: 'c2' })
+      }),
+    )
+    monte()
+    await titre()
+    expect(lignes()).toHaveLength(2)
+    expect(demandes).toEqual(['limit=100', 'limit=100&cursor=c2'])
+  })
+
+  it('sans prénom : l’adresse nomme la personne', async () => {
+    apiDuCompte({ moi: { ...SAM, display_name: null } })
+    monte()
+    await titre()
+    expect(screen.getByRole('img', { name: 'sam@exemple.fr' })).toBeInTheDocument()
+    expect(screen.queryByText('Sam')).toBeNull()
+  })
+
+  it('s’ouvre à une personne sans foyer (elle y télécharge ses données, ou supprime son compte)', async () => {
+    apiDuCompte({ moi: { ...SAM, household: null } })
+    const { routeur } = monte()
+    await titre()
+    expect(routeur.state.location.pathname).toBe('/compte')
+  })
+
+  it('sans session : la porte, qui ramènera au compte', async () => {
+    serveur.use(http.get(`${API}/me`, () => refuse(401, 'non_authentifie')))
+    const { routeur } = monte()
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+    expect(routeur.state.location.search).toEqual({ retour: '/compte' })
+  })
+})
+
+describe('déconnecter un appareil', () => {
+  it('ferme sa session : la ligne se referme, l’annonce est faite, le focus va à la ligne suivante', async () => {
+    const fermetures = apiDuCompte()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(deconnecter('Chrome sur Windows'))
+
+    expect(await screen.findByText(textes.estDeconnecte('Chrome sur Windows'))).toHaveRole('status')
+    expect(fermetures).toEqual(['/api/v1/me/sessions/s-pc'])
+    await waitFor(() => expect(lignes()).toHaveLength(2))
+    expect(screen.queryByText('Chrome sur Windows')).toBeNull()
+    expect(deconnecter('Safari sur iPhone')).toHaveFocus()
+  })
+
+  it('la dernière ligne : le focus va au titre du bloc', async () => {
+    apiDuCompte()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(deconnecter('Safari sur iPhone'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: textes.mesAppareils })).toHaveFocus())
+    expect(screen.getByText(textes.estDeconnecte('Safari sur iPhone'))).toHaveRole('status')
+  })
+
+  it('deux appuis du même instant (avant tout rendu) ne ferment la session qu’une fois', async () => {
+    const fermetures = apiDuCompte()
+    serveur.use(http.delete(`${API}/me/sessions/:id`, async ({ request }) => (fermetures.push(new URL(request.url).pathname), await delay(50), ferme())))
+    monte()
+    await titre()
+    const bouton = deconnecter('Chrome sur Windows')
+    act(() => {
+      bouton.click()
+      bouton.click()
+    })
+    await screen.findByText(textes.estDeconnecte('Chrome sur Windows'))
+    expect(fermetures).toEqual(['/api/v1/me/sessions/s-pc'])
+  })
+
+  it('une session que l’API ne connaît plus (`404`) n’est plus là : la ligne se referme aussi', async () => {
+    apiDuCompte()
+    serveur.use(http.delete(`${API}/me/sessions/:id`, () => refuse(404, 'introuvable')))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(deconnecter('Chrome sur Windows'))
+    await waitFor(() => expect(lignes()).toHaveLength(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('le réseau coupé : la ligne reste, l’alerte le dit, et on peut réessayer', async () => {
+    const fermetures = apiDuCompte()
+    serveur.use(http.delete(`${API}/me/sessions/:id`, () => HttpResponse.error(), { once: true }))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(deconnecter('Chrome sur Windows'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
+    expect(lignes()).toHaveLength(3)
+
+    await user.click(deconnecter('Chrome sur Windows'))
+    await waitFor(() => expect(lignes()).toHaveLength(2))
+    expect(fermetures).toEqual(['/api/v1/me/sessions/s-pc'])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('« Déconnecter tous les autres » : une seule demande, il ne reste que celui-ci, l’annonce, le focus au titre du bloc', async () => {
+    const fermetures = apiDuCompte()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.deconnecterLesAutres }))
+
+    expect(await screen.findByText(textes.autresDeconnectes)).toHaveRole('status')
+    expect(fermetures).toEqual(['/api/v1/me/sessions?scope=others'])
+    await waitFor(() => expect(lignes()).toHaveLength(1))
+    expect(screen.getByRole('heading', { name: textes.mesAppareils })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: textes.deconnecterLesAutres })).toBeNull()
+  })
+
+  it('seul appareil : rien à déconnecter', async () => {
+    apiDuCompte({ appareils: [ICI] })
+    monte()
+    await titre()
+    expect(screen.queryByRole('button', { name: /^Déconnecter/ })).toBeNull()
+  })
+})
+
+describe('me déconnecter', () => {
+  it('ferme la session de cet appareil, oublie tout ce qui a été lu, puis la porte', async () => {
+    const fermetures = apiDuCompte()
+    const user = userEvent.setup()
+    const { routeur, queryClient } = monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.meDeconnecter }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+    expect(fermetures).toEqual(['/api/v1/me/sessions/current'])
+    // Le cache se vide une fois la page partie : vidé sous elle, il la ferait relire ses données sans session.
+    await waitFor(() => expect(queryClient.getQueryData(['moi'])).toBeUndefined())
+    expect(queryClient.getQueryData(['appareils'])).toBeUndefined()
+  })
+
+  it('deux appuis du même instant ne ferment la session qu’une fois', async () => {
+    const fermetures = apiDuCompte()
+    const { routeur } = monte()
+    await titre()
+    const bouton = screen.getByRole('button', { name: textes.meDeconnecter })
+    act(() => {
+      bouton.click()
+      bouton.click()
+    })
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+    expect(fermetures).toEqual(['/api/v1/me/sessions/current'])
+  })
+
+  it('une session déjà finie (`401`) mène aussi à la porte', async () => {
+    apiDuCompte()
+    serveur.use(http.delete(`${API}/me/sessions/:id`, () => refuse(401, 'non_authentifie')))
+    const user = userEvent.setup()
+    const { routeur } = monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.meDeconnecter }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'))
+  })
+
+  it('le réseau coupé : on reste, l’alerte le dit', async () => {
+    apiDuCompte()
+    serveur.use(http.delete(`${API}/me/sessions/:id`, () => HttpResponse.error()))
+    const user = userEvent.setup()
+    const { routeur } = monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.meDeconnecter }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
+    expect(routeur.state.location.pathname).toBe('/compte')
+  })
+})
+
+const lignesDEmpreinte = () => within(screen.getByRole('list', { name: textes.mesEmpreintes })).getAllByRole('listitem')
+const retirer = (nom: string) => screen.getByRole('button', { name: textes.retirerLEmpreinte(nom) })
+const renommer = (nom: string) => screen.getByRole('button', { name: textes.renommerLEmpreinte(nom) })
+const prouve = () => screen.getByRole('button', { name: textes.prouveQueCEstToi })
+const reauthentificationRequise = () => refuse(403, 'reauthentification_requise')
+
+/** La preuve par empreinte, qui passe : le défi, puis la preuve acceptée. */
+const preuveAcceptee = () => [
+  http.post(`${API}/me/passkey-challenges`, () => HttpResponse.json({ options: OPTIONS_DE_CONNEXION })),
+  http.post(`${API}/me/reauthentication`, () => new HttpResponse(null, { status: 204 })),
+]
+
+describe('Mes empreintes', () => {
+  it('une ligne par clé, avec sa dernière utilisation, « Renommer » et « Retirer »', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    const { container } = monte()
+    await titre()
+    expect(screen.getByRole('heading', { name: textes.mesEmpreintes, level: 2 })).toBeInTheDocument()
+    const [tel, pc] = lignesDEmpreinte()
+    expect(tel).toHaveTextContent('Téléphone de Sam')
+    expect(tel).toHaveTextContent(textes.utilisee(textes.hier('')).trim())
+    expect(pc).toHaveTextContent(textes.pasEncoreUtilisee)
+    expect(retirer('Clé du 12/11/2026')).toHaveAccessibleDescription(textes.pasEncoreUtilisee)
+    expect(renommer('Téléphone de Sam')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: textes.enAjouterUne })).toBeInTheDocument()
+    await verifieAxe(container)
+  })
+
+  it('aucune clé : « Aucune empreinte sur tes appareils. » et « En ajouter une »', async () => {
+    apiDuCompte({ empreintes: [] })
+    navigateurAvecCles()
+    monte()
+    await titre()
+    expect(screen.getByText(textes.aucuneEmpreinte)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: textes.mesEmpreintes })).toBeNull()
+    expect(screen.getByRole('button', { name: textes.enAjouterUne })).toBeInTheDocument()
+  })
+
+  it('un navigateur qui ne sait pas les clés d’accès n’offre pas d’en ajouter', async () => {
+    apiDuCompte({ empreintes: [] })
+    monte()
+    await titre()
+    expect(screen.getByText(textes.aucuneEmpreinte)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: textes.enAjouterUne })).toBeNull()
+  })
+
+  it('dix clés, le maximum : plus de « En ajouter une »', async () => {
+    apiDuCompte({ empreintes: Array.from({ length: 10 }, (_, rang) => ({ ...CLE_PC, id: `k-${rang}`, name: `Clé ${rang}` })) })
+    navigateurAvecCles()
+    monte()
+    await titre()
+    expect(lignesDEmpreinte()).toHaveLength(10)
+    expect(screen.queryByRole('button', { name: textes.enAjouterUne })).toBeNull()
+  })
+})
+
+describe('retirer une empreinte', () => {
+  it('la ligne se referme, l’annonce est faite, le focus va à la ligne suivante ; les appareils sont relus (ses sessions sont fermées)', async () => {
+    apiDuCompte()
+    const retraits: string[] = []
+    let lecturesDesAppareils = 0
+    serveur.use(
+      http.delete(`${API}/me/passkeys/:id`, ({ params }) => (retraits.push(String(params.id)), ferme())),
+      http.get(`${API}/me/sessions`, () => ((lecturesDesAppareils += 1), HttpResponse.json({ items: [ICI], next_cursor: null }))),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Téléphone de Sam'))
+
+    expect(await screen.findByText(textes.estRetiree('Téléphone de Sam'))).toHaveRole('status')
+    expect(retraits).toEqual(['k-tel'])
+    await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
+    expect(retirer('Clé du 12/11/2026')).toHaveFocus()
+    await waitFor(() => expect(lecturesDesAppareils).toBe(2))
+  })
+
+  it('la dernière : « Aucune empreinte sur tes appareils. », le focus au titre du bloc', async () => {
+    apiDuCompte({ empreintes: [CLE_PC] })
+    serveur.use(http.delete(`${API}/me/passkeys/:id`, () => ferme()))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Clé du 12/11/2026'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: textes.mesEmpreintes })).toHaveFocus())
+    expect(await screen.findByText(textes.aucuneEmpreinte)).toBeInTheDocument()
+  })
+
+  it('sans preuve récente (`403 reauthentification_requise`) : la ligne reste, « Prouve que c’est toi » prend le focus ; prouvée, retirer passe', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    let essais = 0
+    serveur.use(
+      http.delete(`${API}/me/passkeys/:id`, () => ((essais += 1) === 1 ? reauthentificationRequise() : ferme())),
+      ...preuveAcceptee(),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Téléphone de Sam'))
+
+    await waitFor(() => expect(prouve()).toHaveFocus())
+    expect(prouve()).toHaveAccessibleDescription(textes.preuveDemandee)
+    expect(lignesDEmpreinte()).toHaveLength(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await user.click(prouve())
+    await screen.findByRole('button', { name: textes.cEstBienToi })
+    await user.click(retirer('Téléphone de Sam'))
+    await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
+    expect(essais).toBe(2)
+  })
+
+  it('une clé que l’API ne connaît plus (`404`) n’est plus là : la ligne se referme aussi', async () => {
+    apiDuCompte()
+    serveur.use(http.delete(`${API}/me/passkeys/:id`, () => refuse(404, 'introuvable')))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Téléphone de Sam'))
+    await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('le réseau coupé : la ligne reste, l’alerte le dit', async () => {
+    apiDuCompte()
+    serveur.use(http.delete(`${API}/me/passkeys/:id`, () => HttpResponse.error()))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(retirer('Téléphone de Sam'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
+    expect(lignesDEmpreinte()).toHaveLength(2)
+  })
+
+  it('deux appuis du même instant ne la retirent qu’une fois', async () => {
+    apiDuCompte()
+    const retraits: string[] = []
+    serveur.use(http.delete(`${API}/me/passkeys/:id`, async ({ params }) => (retraits.push(String(params.id)), await delay(50), ferme())))
+    monte()
+    await titre()
+    const bouton = retirer('Téléphone de Sam')
+    act(() => {
+      bouton.click()
+      bouton.click()
+    })
+    await screen.findByText(textes.estRetiree('Téléphone de Sam'))
+    expect(retraits).toEqual(['k-tel'])
+  })
+})
+
+describe('renommer une empreinte', () => {
+  it('la feuille porte son nom ; le nouveau part (sans espaces autour) avec une clé d’idempotence ; la ligne et l’annonce suivent', async () => {
+    apiDuCompte()
+    const vu = { corps: undefined as unknown, cle: null as string | null }
+    serveur.use(
+      http.patch(`${API}/me/passkeys/:id`, async ({ request }) => {
+        vu.corps = await request.json()
+        vu.cle = request.headers.get('Idempotency-Key')
+        return HttpResponse.json({ ...CLE_TEL, name: 'Mon téléphone' })
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(renommer('Téléphone de Sam'))
+    const feuille = await screen.findByRole('dialog', { name: textes.renommerLEmpreinte('Téléphone de Sam') })
+    const champ = within(feuille).getByRole('textbox', { name: textes.nomDeLEmpreinte })
+    expect(champ).toHaveValue('Téléphone de Sam')
+    await user.clear(champ)
+    await user.type(champ, '  Mon téléphone ')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+
+    expect(await screen.findByText(textes.estRenommee('Mon téléphone'))).toHaveRole('status')
+    expect(vu.corps).toEqual({ name: 'Mon téléphone' })
+    expect(vu.cle).toMatch(/^"[0-9a-f-]{36}"$/)
+    expect(lignesDEmpreinte()[0]).toHaveTextContent('Mon téléphone')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it.each([
+    ['vide', '   '],
+    ['de plus de 40 caractères', 'x'.repeat(41)],
+  ])('un nom %s ne part pas : le champ dit pourquoi', async (_cas, nom) => {
+    apiDuCompte()
+    let renommages = 0
+    serveur.use(http.patch(`${API}/me/passkeys/:id`, () => ((renommages += 1), HttpResponse.json(CLE_TEL))))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(renommer('Téléphone de Sam'))
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.nomDeLEmpreinte })
+    await user.clear(champ)
+    await user.type(champ, nom)
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.nomInvalide)
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(renommages).toBe(0)
+  })
+
+  it('un nom que l’API refuse (`422`) : le champ le dit, la feuille reste', async () => {
+    apiDuCompte()
+    serveur.use(http.patch(`${API}/me/passkeys/:id`, () => refuse(422, 'validation')))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(renommer('Téléphone de Sam'))
+    const feuille = await screen.findByRole('dialog')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.nomInvalide)
+  })
+})
+
+describe('ajouter une empreinte', () => {
+  it('le défi, l’empreinte, la clé enregistrée : la liste est relue, l’annonce est faite, l’appareil la retient', async () => {
+    apiDuCompte({ empreintes: [] })
+    const { create } = navigateurAvecCles()
+    const vu = { defi: undefined as unknown, cle: null as string | null }
+    let empreintes: Empreinte[] = []
+    serveur.use(
+      http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: empreintes, next_cursor: null })),
+      http.post(`${API}/me/passkey-challenges`, async ({ request }) => ((vu.defi = await request.json()), HttpResponse.json({ options: OPTIONS_DE_CREATION }))),
+      http.post(`${API}/me/passkeys`, ({ request }) => {
+        vu.cle = request.headers.get('Idempotency-Key')
+        empreintes = [CLE_TEL]
+        return HttpResponse.json({ id: 'k-tel', name: CLE_TEL.name }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+
+    expect(await screen.findByText(textes.empreinteAjoutee)).toHaveRole('status')
+    expect(vu.defi).toEqual({ purpose: 'registration' })
+    expect(create).toHaveBeenCalledOnce()
+    expect(vu.cle).toMatch(/^"[0-9a-f-]{36}"$/)
+    await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
+    expect(cleConnueIci()).toBe(true)
+  })
+
+  it('sans preuve récente (`403 reauthentification_requise` au défi) : « Prouve que c’est toi », et rien n’est créé', async () => {
+    apiDuCompte()
+    const { create } = navigateurAvecCles()
+    serveur.use(http.post(`${API}/me/passkey-challenges`, () => reauthentificationRequise()))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+    await waitFor(() => expect(prouve()).toHaveFocus())
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('l’empreinte annulée : rien ne part, rien ne s’affiche', async () => {
+    apiDuCompte()
+    const { create } = navigateurAvecCles()
+    create.mockImplementation(() => navigateurRefuse('NotAllowedError'))
+    let enregistrements = 0
+    serveur.use(
+      http.post(`${API}/me/passkey-challenges`, () => HttpResponse.json({ options: OPTIONS_DE_CREATION })),
+      http.post(`${API}/me/passkeys`, () => ((enregistrements += 1), HttpResponse.json({}, { status: 201 }))),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+    await waitFor(() => expect(create).toHaveBeenCalledOnce())
+    expect(screen.getByRole('button', { name: textes.enAjouterUne })).not.toHaveAttribute('aria-busy')
+    expect(enregistrements).toBe(0)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['le navigateur l’a déjà (InvalidStateError)', 'navigateur', textes.dejaEnregistree],
+    ['l’API l’a déjà (409 cle_deja_enregistree)', 'cle_deja_enregistree', textes.dejaEnregistree],
+    ['dix clés déjà (409 trop_de_cles)', 'trop_de_cles', textes.tropDEmpreintes],
+  ])('%s : la phrase le dit', async (_cas, refus, phrase) => {
+    apiDuCompte()
+    const { create } = navigateurAvecCles()
+    if (refus === 'navigateur') create.mockImplementation(() => navigateurRefuse('InvalidStateError'))
+    serveur.use(
+      http.post(`${API}/me/passkey-challenges`, () => HttpResponse.json({ options: OPTIONS_DE_CREATION })),
+      http.post(`${API}/me/passkeys`, () => refuse(409, refus)),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(phrase)
+  })
+})

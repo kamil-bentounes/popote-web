@@ -282,6 +282,16 @@ describe('chaque route déclare sa frontière d’erreur et son titre', () => {
       expect(source, `head de ${fichier}`).toMatch(/head: \(\) =>/)
     }
   })
+
+  // La configuration des routes (titre compris) est dans le paquet d'entrée, que toutes les pages chargent : un objet de textes importé
+  // pour un titre y viendrait entier. Les titres sont dans `navigation.ts`.
+  it('dans le source : une route ne lit ses textes que dans `navigation.ts`', () => {
+    const dossier = resolve(process.cwd(), 'src/routes')
+    for (const fichier of readdirSync(dossier).filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))) {
+      const source = readFileSync(resolve(dossier, fichier), 'utf8')
+      expect(source, `textes de ${fichier}`).not.toMatch(/from '\.\.\/textes\/(?!navigation')/)
+    }
+  })
 })
 
 describe('les frontières d’erreur attrapent, à chaque phase, sans rien montrer du texte reçu', () => {
