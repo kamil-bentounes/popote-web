@@ -13,7 +13,8 @@ export function nomDeLAppareil({ current, browser, os }: Pick<Appareil, 'current
 /** Le début du jour de `date`, à l'heure de l'appareil : on compte en jours du calendrier, pas en tranches de 24 h. */
 const minuit = (date: Date): number => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 
-function derniereActivite(vu: Date, maintenant: Date): string {
+/** « aujourd'hui à 9 h 05 », « hier à 19 h 40 », « il y a 12 jours » : ce que la personne lit d'un instant passé. */
+export function derniereActivite(vu: Date, maintenant: Date): string {
   // Arrondi : un jour du calendrier dure 23 ou 25 h aux changements d'heure.
   const jours = Math.round((minuit(maintenant) - minuit(vu)) / 86_400_000)
   const heure = textes.heure(vu.getHours(), vu.getMinutes())

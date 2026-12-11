@@ -30,6 +30,12 @@ export const budgetSetup = {
     /** Le dernier thème, quand le foyer n'y a rien dit. */
     nothingForKids: { strong: 'Enfants, animaux ?', after: ' Rien chez vous : passe.' },
     themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour : les oublis.' },
+    /** La carte des oublis, rouverte ou reprise (§ 5.3). */
+    forgotten: { strong: 'Les oublis fréquents.', after: ' Surtout ce qui tombe une fois par an.' },
+    summary: { strong: 'Voilà votre budget.', after: ' Tout est juste ?' },
+    noSharedCharge: { strong: 'Aucune charge à deux.', after: ' Sans elle, pas de virement à calculer.' },
+    /** « C'est tout bon » : le total à deux, par mois, écrit par `formatAmount`. */
+    validated: (perMonth: string): Phrase => ({ strong: `${perMonth} par mois.`, after: ' Reste à voir qui verse quoi.' }),
     /** Une écriture refusée parce que le brouillon a changé ailleurs (§ 5, « À deux en même temps »). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de changer le budget.`, after: ' Je te montre.' }),
     /** Un thème qui montre une charge déjà dite ailleurs (§ 5.2) : Popote dit qu'elle l'a, sous le nom du thème. */
@@ -77,6 +83,26 @@ export const budgetSetup = {
     checked: (whose: string) => `, ${whose}, cochée`,
     /** En pointillés : la même charge, dite dans un autre thème (ou parmi les oublis), comptée une fois. */
     elsewhere: (whose: string, theme: string | null) => (theme === null ? `, ${whose}, déjà dite` : `, ${whose}, déjà dite dans ${theme}`),
+  },
+
+  /** La carte des oublis (§ 5.3) : son bouton dit « Rien de tout ça », puis « C'est tout » (`card.thatsAll`). */
+  forgotten: {
+    heading: 'On oublie souvent',
+    nothing: 'Rien de tout ça',
+  },
+
+  /** Le récapitulatif en ticket (§ 5.3) : les charges à deux, puis une ligne par personne qui a des charges à elle. */
+  summary: {
+    shared: 'À deux',
+    per: { month: 'par mois', quarter: 'par trimestre', year: 'par an' },
+    people: 'Les charges de chacun',
+    mine: 'À toi',
+    theirs: (name: string) => `À ${name}`,
+    // Proposée : la spec dit « le nombre de charges » sans l'écrire.
+    count: (count: number) => (count === 1 ? '1 charge' : `${count} charges`),
+    allGood: 'C’est tout bon',
+    change: 'Modifier',
+    stamp: 'Validé',
   },
 
   /** La ligne ouverte sous les pastilles : le montant, la périodicité, l'échéance, puis à qui. */

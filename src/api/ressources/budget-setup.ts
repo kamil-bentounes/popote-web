@@ -14,6 +14,7 @@ export type Period = Charge['period']
 export type Catalog = components['schemas']['Catalogue']
 export type CatalogTheme = components['schemas']['ThemeDuCatalogue']
 export type CatalogPill = components['schemas']['PastilleDuCatalogue']
+export type Forgotten = components['schemas']['Oubli']
 
 /**
  * Le brouillon du budget (B2) : les places et leurs revenus, les charges, l'étape et le thème où le foyer en est. Il se reprend sur

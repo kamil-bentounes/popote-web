@@ -11,6 +11,7 @@ import { entrer } from '../textes/entrer'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
+import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION, PREUVE, PREUVE_ENVOYEE } from '../test/navigateur-cles'
 import { todayState } from '../test/today'
 import { DUREES } from '../ui/mouvement'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -186,43 +187,7 @@ describe('la session expirée à la porte', () => {
   })
 })
 
-/*
- * L'empreinte (E3). Le navigateur simulé n'a que ce que lit la bibliothèque : `PublicKeyCredential` (une fonction, avec ou sans
- * `isConditionalMediationAvailable`) et `navigator.credentials`. Ses réponses ont la forme de celles d'un vrai navigateur.
- */
-const octets = (...valeurs: number[]) => new Uint8Array(valeurs).buffer
-const OPTIONS_DE_CONNEXION = { challenge: 'AQID', rpId: 'localhost', timeout: 60000, userVerification: 'required', allowCredentials: [] }
-const OPTIONS_DE_CREATION = {
-  challenge: 'BAUG',
-  rp: { id: 'localhost', name: 'Popote' },
-  user: { id: 'cDE', name: 'sam@exemple.fr', displayName: 'Sam' },
-  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-  excludeCredentials: [],
-}
-const reponseCommune = { id: 'Y2xl', rawId: octets(1), type: 'public-key', authenticatorAttachment: 'platform', getClientExtensionResults: () => ({}) }
-const PREUVE = { ...reponseCommune, response: { authenticatorData: octets(2), clientDataJSON: octets(3), signature: octets(4), userHandle: octets(5) } }
-const NOUVELLE_CLE = { ...reponseCommune, response: { attestationObject: octets(6), clientDataJSON: octets(3), getTransports: () => ['internal'] } }
-const PREUVE_ENVOYEE = {
-  id: 'Y2xl',
-  rawId: 'AQ',
-  type: 'public-key',
-  authenticatorAttachment: 'platform',
-  clientExtensionResults: {},
-  response: { authenticatorData: 'Ag', clientDataJSON: 'Aw', signature: 'BA', userHandle: 'BQ' },
-}
-
-type Demande = CredentialRequestOptions & { mediation?: string }
-const navigateurRefuse = (nom: string) => Promise.reject(new DOMException('', nom))
-
-/** Un navigateur qui sait les clés d'accès ; `remplissage` : il sait aussi les proposer dans un champ. */
-function navigateurAvecCles({ remplissage = false } = {}) {
-  const get = vi.fn<(demande: Demande) => Promise<unknown>>(() => Promise.resolve(PREUVE))
-  const create = vi.fn<(demande: CredentialCreationOptions) => Promise<unknown>>(() => Promise.resolve(NOUVELLE_CLE))
-  const PublicKeyCredential = Object.assign(function PublicKeyCredential() {}, remplissage ? { isConditionalMediationAvailable: () => Promise.resolve(true) } : {})
-  vi.stubGlobal('PublicKeyCredential', PublicKeyCredential)
-  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get, create } })
-  return { get, create }
-}
+// L'empreinte (E3), avec le navigateur simulé de `src/test/navigateur-cles.ts`.
 
 /** Le remplissage reste en attente comme dans un navigateur : `choisit()` y prend la clé, l'abandon de la page le rejette. */
 function remplissageEnAttente(get: ReturnType<typeof navigateurAvecCles>['get']) {

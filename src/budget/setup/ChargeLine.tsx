@@ -13,10 +13,10 @@ import { send, type DraftWrites } from './send'
 import { WriteLine } from './WriteLine'
 
 /**
- * Ce que la ligne ouverte dit : une pastille encore vide, ou une charge déjà cochée, à corriger. Une pastille qui demande « loyer, ou
- * crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
+ * Ce que la ligne ouverte dit : une pastille encore vide, et le thème où sa charge se range, ou une charge déjà cochée, à corriger.
+ * Une pastille qui demande « loyer, ou crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
  */
-export type Opened = { kind: 'new'; pastille: CatalogPill; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
+export type Opened = { kind: 'new'; pastille: CatalogPill; theme: number; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
 
 type Loan = 'rent' | 'credit'
 const LOANS = ['rent', 'credit'] as const satisfies readonly Loan[]
@@ -36,13 +36,11 @@ const ownerOf = (charge: Charge): Owner => (charge.scope === 'shared' ? 'shared'
  */
 export function ChargeLine({
   opened,
-  theme,
   setup,
   writes,
   onDone,
 }: {
   opened: Opened
-  theme: number
   setup: Setup
   writes: DraftWrites
   /** Notée (ou rien à noter) : la charge posée ou corrigée, pour y rendre le focus ; rien après un retrait. */
@@ -87,7 +85,7 @@ export function ChargeLine({
       owner_seat_id: owner === 'shared' ? null : owner,
       label,
       code: charge ? charge.code : credit !== null && loan === 'credit' ? credit.code : opened.kind === 'new' ? opened.pastille.code : null,
-      theme: charge?.theme ?? theme,
+      theme: opened.kind === 'new' ? opened.theme : opened.charge.theme,
       amount: euros(cents),
       period,
       ...(dueMonth === null ? {} : { due_month: dueMonth }),

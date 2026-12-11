@@ -36,14 +36,18 @@ const sameIdentity = (charge: Charge, said: ChargeSaid) =>
 
 /** Le brouillon du foyer côté API : il garde ce qu'on lui écrit, refuse une version périmée et note chaque écriture reçue. */
 export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
-  const api = { draft: { ...structuredClone(initial), totals: totals(initial) }, sent: [] as Sent[] }
+  // Les oublis du brouillon de départ sont la liste fréquente : l'API n'y rend jamais une charge posée.
+  const frequent = initial.forgotten
+  const unsaid = (charges: Charge[]) => frequent.filter((forgotten) => !charges.some((charge) => charge.code === forgotten.code))
+  const api = { draft: { ...structuredClone(initial), forgotten: unsaid(initial.charges), totals: totals(initial) }, sent: [] as Sent[] }
   const note = async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.clone().text()
     api.sent.push({ method: request.method, path: url.pathname.replace('/api/v1', ''), ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body: text === '' ? null : JSON.parse(text) })
   }
+  // Comme l'API : une charge qui change fait avancer la version du brouillon (le récapitulatif affiché n'est plus à jour).
   const setCharges = (charges: Charge[]) => {
-    api.draft = { ...api.draft, charges }
+    api.draft = { ...api.draft, charges, forgotten: unsaid(charges), plan_version: api.draft.plan_version + 1 }
     api.draft.totals = totals(api.draft)
   }
   const stale = () => problem(409, 'plan_perime', { draft: api.draft })
@@ -117,7 +121,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
   }
 }
 
-export function mount() {
+export function mount({ reduced = false } = {}) {
   // Les réglages de l'appli, sans les attentes entre deux reprises : un test n'attend pas trois secondes.
   const queryClient = creeQueryClient()
   const defaults = queryClient.getDefaultOptions()
@@ -126,7 +130,7 @@ export function mount() {
   return render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <MotionProvider>
+        <MotionProvider reduit={reduced}>
           <RouterProvider router={routeur} />
         </MotionProvider>
       </QueryClientProvider>
