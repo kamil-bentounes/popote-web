@@ -32,7 +32,8 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 ## Ajouter une ressource de l'API
 Un fichier `src/api/ressources/<nom>.ts` : la clé **précise** (`['moi']`, `['recettes', id]`), les `queryOptions`, le hook. On lit par `lit(client.GET(…))`, jamais par un `fetch`. Une
 écriture passe par `optionsEcriture` et porte une **clé d'idempotence** (`nouvelleCle()`), gardée par l'appelant, renouvelée après un succès. Après un changement de route côté
-`popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`). Un écran qui pose ses formes vides avant la réponse lit sans suspendre
+`popote-api` : `npm run contrat:sync` puis `npm run contrat:genere` (voir `contrat.md`). Une route attendue mais absente du contrat se simule **dans la ressource**, derrière le
+client, avec un commentaire « Route absente du contrat » (exemple : `budget-transfer.ts`) ; l'écran n'en sait rien, et la PR le note en question ouverte. Un écran qui pose ses formes vides avant la réponse lit sans suspendre
 (`useQuery` avec `throwOnError`) et sa route amorce la lecture dans son `loader` (`prefetchQuery`, sans l'attendre) : « Réessayer » relance ainsi la lecture (exemple :
 `routes/_connecte.budget.index.tsx`).
 
