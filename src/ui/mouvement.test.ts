@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -177,6 +177,16 @@ describe('variantesAnneau', () => {
 
   it('en mouvement réduit : fermé en 1 ms', () => {
     expect(variantesAnneau(true)).toEqual({ initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { duration: 0.001 } })
+  })
+})
+
+describe('variantesFermeture', () => {
+  it('la ligne se replie jusqu’à rien et s’efface, en 0,45 s à la courbe de sortie (prototype « Entrer »)', () => {
+    expect(variantesFermeture(false)).toEqual({ exit: { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }, transition: { duration: 0.45, ease: COURBES.sortie } })
+  })
+
+  it('en mouvement réduit : elle s’efface en 1 ms, sans se replier', () => {
+    expect(variantesFermeture(true)).toEqual({ exit: { opacity: 0 }, transition: { duration: 0.001 } })
   })
 })
 

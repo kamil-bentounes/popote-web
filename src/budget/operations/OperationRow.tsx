@@ -6,6 +6,7 @@ import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
+import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
 import { formatWeekday, formatWeekdayMonth } from '../calendar'
 import { fitsDirection, labelText, sameLabel } from './labels'
@@ -108,6 +109,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         )}
       </div>
       {open && <Choices id={choicesId} operation={operation} onChoose={choose} onKeyDown={onKeyDown} />}
+      {list === 'to_sort' && !celebrated && <DoublePayment operation={operation} />}
       <WriteLine
         name={operation.id}
         pending={writes.pendingFor(operation.id)}

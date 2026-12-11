@@ -30,6 +30,34 @@ export const budgetSetup = {
     /** Le dernier thème, quand le foyer n'y a rien dit. */
     nothingForKids: { strong: 'Enfants, animaux ?', after: ' Rien chez vous : passe.' },
     themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour : les oublis.' },
+    /** La carte des oublis, rouverte ou reprise (§ 5.3). */
+    forgotten: { strong: 'Les oublis fréquents.', after: ' Surtout ce qui tombe une fois par an.' },
+    summary: { strong: 'Voilà votre budget.', after: ' Tout est juste ?' },
+    noSharedCharge: { strong: 'Aucune charge à deux.', after: ' Sans elle, pas de virement à calculer.' },
+    /** « C'est tout bon » : le total à deux, par mois, écrit par `formatAmount`. */
+    validated: (perMonth: string): Phrase => ({ strong: `${perMonth} par mois.`, after: ' Reste à voir qui verse quoi.' }),
+    /** Le partage (§ 5.4), avant tout choix : « Selon les revenus » est proposé. */
+    share: { strong: 'Qui verse combien ?', after: ' Je propose selon vos revenus.' },
+    // Proposée : deux revenus à 0, aucune règle n'est choisie d'avance.
+    shareUnproposed: { strong: 'Qui verse combien ?', after: ' Choisis comment partager.' },
+    /** « Selon les revenus » : l'effort de chacun, en pour cent de ce qu'il gagne. */
+    sameEffort: (percent: number): Phrase => ({ strong: 'Le même effort.', after: ` Chacun verse ${percent} % de ce qu’il gagne.` }),
+    /**
+     * « Moitié-moitié » : la part de chacun, puis ce qu'elle pèse, le plus lourd d'abord ; une personne sans revenu n'a pas d'effort
+     * à dire.
+     */
+    halfEach: (amount: string, effort: string): Phrase => ({ strong: `${amount} chacun.`, after: effort }),
+    halfEffort: {
+      mine: (percent: number, other: string, theirs: number | null) => ` Tu y laisserais ${percent} % de ton salaire${theirs === null ? '' : `, ${other} ${theirs} %`}.`,
+      theirs: (other: string, percent: number, mine: number | null) => ` ${other} y laisserait ${percent} % de son salaire${mine === null ? '' : `, toi ${mine} %`}.`,
+    },
+    custom: { strong: 'À vous de voir.', after: ' Dis-moi les deux parts.' },
+    // Proposées : « Selon les revenus » quand un revenu vaut 0 (§ 5.4, « Popote le dit avant de valider »).
+    allOnMe: (other: string): Phrase => ({ strong: 'Tout sur toi.', after: ` Sans revenu, ${other} ne verse rien.` }),
+    allOnOther: (other: string): Phrase => ({ strong: `Tout sur ${other}.`, after: ' Sans revenu, tu ne verses rien.' }),
+    /** « C'est bon » : le budget est posé, et chacun sait ce qu'il verse (les parts, une fois lues). */
+    settled: (parts: { mine: string; other: string; theirs: string } | null): Phrase =>
+      parts === null ? { strong: 'C’est réglé !' } : { strong: 'C’est réglé !', after: ` Chaque mois : toi ${parts.mine}, ${parts.other} ${parts.theirs}.` },
     /** Une écriture refusée parce que le brouillon a changé ailleurs (§ 5, « À deux en même temps »). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de changer le budget.`, after: ' Je te montre.' }),
     /** Un thème qui montre une charge déjà dite ailleurs (§ 5.2) : Popote dit qu'elle l'a, sous le nom du thème. */
@@ -77,6 +105,53 @@ export const budgetSetup = {
     checked: (whose: string) => `, ${whose}, cochée`,
     /** En pointillés : la même charge, dite dans un autre thème (ou parmi les oublis), comptée une fois. */
     elsewhere: (whose: string, theme: string | null) => (theme === null ? `, ${whose}, déjà dite` : `, ${whose}, déjà dite dans ${theme}`),
+  },
+
+  /** La carte des oublis (§ 5.3) : son bouton dit « Rien de tout ça », puis « C'est tout » (`card.thatsAll`). */
+  forgotten: {
+    heading: 'On oublie souvent',
+    nothing: 'Rien de tout ça',
+  },
+
+  /** Le récapitulatif en ticket (§ 5.3) : les charges à deux, puis une ligne par personne qui a des charges à elle. */
+  summary: {
+    shared: 'À deux',
+    per: { month: 'par mois', quarter: 'par trimestre', year: 'par an' },
+    people: 'Les charges de chacun',
+    mine: 'À toi',
+    theirs: (name: string) => `À ${name}`,
+    // Proposée : la spec dit « le nombre de charges » sans l'écrire.
+    count: (count: number) => (count === 1 ? '1 charge' : `${count} charges`),
+    allGood: 'C’est tout bon',
+    change: 'Modifier',
+    stamp: 'Validé',
+  },
+
+  /** Le partage (§ 5.4) : la règle, la barre, ce que chacun verse et la somme, que l'API calcule. */
+  share: {
+    // Proposés : le nom de la carte et de la question, que l'écran ne montre pas (Popote les dit).
+    heading: 'Le partage',
+    rules: { name: 'Comment partager ?', income: 'Selon les revenus', half: 'Moitié-moitié', custom: 'Autre' },
+    parts: 'Les parts',
+    pays: (name: string) => `${name} verse`,
+    // Proposée : sa propre place sans prénom.
+    youPay: 'Tu verses',
+    effort: (percent: number) => `${percent} % de son salaire`,
+    // Proposées : une part sans revenu, une part que l'autre n'a pas encore acceptée (§ 12.1).
+    noIncome: 'sans revenu',
+    toConfirm: 'à confirmer',
+    /** La somme des deux parts, sur le compte joint, et le nombre de charges à deux. */
+    sum: (amount: string, count: number) => `= ${amount} par mois sur le compte joint, pour ${count === 1 ? 'votre charge' : `vos ${count} charges`}.`,
+    calculating: 'Je calcule…',
+    // Proposées : les deux curseurs d'« Autre », le calcul en panne, la pose refusée faute d'un budget complet, la suite.
+    mine: 'Ta part',
+    theirs: (name: string) => `La part de ${name}`,
+    percent: (percent: number) => `${percent} %`,
+    failed: 'Je n’arrive pas à calculer les parts.',
+    retry: 'Réessayer',
+    confirm: 'C’est bon',
+    incomplete: 'Il manque quelque chose au budget : reviens sur les revenus ou les charges.',
+    seeBudget: 'Voir le budget',
   },
 
   /** La ligne ouverte sous les pastilles : le montant, la périodicité, l'échéance, puis à qui. */
