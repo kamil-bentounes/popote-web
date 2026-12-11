@@ -1,12 +1,15 @@
 import { useId } from 'react'
 import type { BudgetState } from '../api/ressources/budget'
+import { dureeLisible } from '../etats/duree-lisible'
 import { budget as texts } from '../textes/budget'
 import { Block } from '../ui/Block'
 import { classes } from '../ui/classes'
+import { FlecheRonde } from '../ui/icones'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatReadAt, nextMonth } from './calendar'
 import { nameOf } from './phrases'
 import { StrongPhrase } from './StrongPhrase'
+import { useRefresh, type RefreshOutcome } from './useRefresh'
 
 type ToFinish = NonNullable<BudgetState['to_finish']>
 
@@ -18,21 +21,22 @@ export function TopBlock({ state, block }: { state: BudgetState; block: ToFinish
   const month = formatMonth(state.month)
   const negative = block.mode === 'finish' && block.state === 'negative'
   return (
-    <Block as="section" aria-labelledby={headingId} className={classes('relative px-4 pt-2.75 pb-3', negative ? 'bg-tomate-pale' : 'bg-jaune-pale')}>
+    <Block as="section" aria-labelledby={headingId} className={classes('grid grid-cols-[1fr_auto] gap-x-2 px-4 pt-2.75 pb-3', negative ? 'bg-tomate-pale' : 'bg-jaune-pale')}>
       {negative && block.amount ? (
-        <h2 id={headingId} className="pr-28 text-texte">
+        <h2 id={headingId} className="col-start-1 row-start-1 text-texte">
           <StrongPhrase phrase={texts.top.shortfall(formatAmount(Math.abs(block.amount.amount_cents)), month)} />
         </h2>
       ) : (
         <>
-          <h2 id={headingId} className="pr-28 text-libelle">
+          <h2 id={headingId} className="col-start-1 row-start-1 text-libelle">
             {heading(block, month)}
           </h2>
-          {block.amount && <p className="titre text-titre-l leading-none">{formatAmount(block.amount.amount_cents)}</p>}
+          {block.amount && <p className="titre col-span-2 text-titre-l leading-none">{formatAmount(block.amount.amount_cents)}</p>}
         </>
       )}
       <Details state={state} block={block} />
-      {/* Après les chiffres dans l'ordre de lecture ; posée en haut à droite à l'œil. */}
+      {/* Après les chiffres dans l'ordre de lecture ; posée en haut à droite à l'œil, à côté du titre qui passe à la ligne plutôt que
+          de passer dessous, quelle que soit la longueur de « Lu le 30 sept., 21 h 45 ». */}
       <ReadAt state={state} block={block} />
     </Block>
   )
@@ -54,7 +58,7 @@ function heading(block: ToFinish, month: string): string {
 function Details({ state, block }: { state: BudgetState; block: ToFinish }) {
   const lines = detailLines(state, block)
   if (lines.length === 0) return null
-  return <p className="mt-1 text-pastille texte-doux">{lines.join(' ')}</p>
+  return <p className="col-span-2 mt-1 text-pastille texte-doux">{lines.join(' ')}</p>
 }
 
 function detailLines(state: BudgetState, block: ToFinish): string[] {
@@ -106,12 +110,59 @@ function setAsideParts(state: BudgetState, block: ToFinish): string | null {
   return parts.length === 0 ? null : partsList.format(parts)
 }
 
-/** « Lu à 21 h » : seulement quand une banque a été lue. En rouge clair quand la lecture date ou que la banque ne répond pas. */
+/** Les états de l'accès où la banque se relit : arrêté, débranché ou en cours de branchement, « Actualiser » n'a rien à lire. */
+const READABLE: ReadonlySet<BudgetState['bank']['state']> = new Set(['connected', 'expiring', 'unreachable'])
+
+/**
+ * « Lu à 21 h » : seulement quand une banque a été lue. En rouge clair quand la lecture date ou que la banque ne répond pas. Quand
+ * l'accès permet de relire, c'est le bouton « Actualiser » (§ 11.3), comme dans le prototype.
+ */
 function ReadAt({ state, block }: { state: BudgetState; block: ToFinish }) {
   if (block.read_state === 'none' || block.read_at === null) return null
   const read = formatReadAt(block.read_at, state.today)
   const text =
     read.day === 'today' ? texts.top.readToday(read.time) : read.day === 'yesterday' ? texts.top.readYesterday(read.time) : texts.top.readOn(read.day, read.time)
   const old = block.read_state === 'stale' || state.bank.state === 'unreachable'
-  return <p className={classes('pastille absolute top-2.5 right-2.5', old ? 'bg-tomate-pale' : 'bg-papier')}>{text}</p>
+  const background = old ? 'bg-tomate-pale' : 'bg-papier'
+  // Les marges négatives posent la pastille à 10 px du haut et du bord, comme le prototype, sans pousser le montant vers le bas.
+  if (!READABLE.has(state.bank.state)) return <p className={classes('pastille col-start-2 row-start-1 -mt-px -mr-1.5 -mb-4 self-start', background)}>{text}</p>
+  return <Refresh read={text} background={background} />
+}
+
+/** Le bouton, et sous les chiffres la ligne qui dit ce que la demande a donné : toujours posée, pour que chaque changement s'annonce. */
+function Refresh({ read, background }: { read: string; background: string }) {
+  const { refresh, busy, paused, outcome } = useRefresh()
+  return (
+    <>
+      {/* La cible fait 44 px (`.lien`, `--cible`) autour du « Lu » du prototype, qui en fait 32 : ses marges posent la pastille
+          où est celle sans bouton. Pas `.pastille` (jamais cliquable) ni `.bouton`. */}
+      <button
+        type="button"
+        aria-label={texts.top.refresh.name(read)}
+        aria-busy={busy || undefined}
+        aria-disabled={busy || paused || undefined}
+        onClick={refresh}
+        className="lien col-start-2 row-start-1 -mt-1.75 -mr-3 -mb-5 inline-flex items-center self-start no-underline aria-disabled:cursor-not-allowed"
+      >
+        <span className={classes('inline-flex h-8 items-center gap-1.25 rounded-full border-[length:var(--trait-fin)] border-encre px-2.5 text-pastille', background)}>
+          {read}
+          <FlecheRonde className={classes('size-3.5', busy && 'motion-safe:animate-[tourne_0.7s_linear_infinite]')} />
+        </span>
+      </button>
+      <output className="col-span-2 block text-note">{busy ? texts.top.refresh.reading : outcome && lineOf(outcome)}</output>
+    </>
+  )
+}
+
+function lineOf(outcome: RefreshOutcome): string {
+  switch (outcome.kind) {
+    case 'read':
+      return texts.top.refresh.read
+    case 'already':
+      return texts.top.refresh.already
+    case 'waiting':
+      return texts.top.refresh.waiting(dureeLisible(outcome.seconds))
+    case 'failed':
+      return texts.top.refresh.failed
+  }
 }

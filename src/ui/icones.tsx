@@ -3,7 +3,7 @@ import { classes } from './classes'
 import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
- * Les signes du système en SVG : une coche, une croix, une flèche, une roue. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -26,6 +26,8 @@ export const Coche = (props: IconeProps) => <Icone {...props} trace="M5 12.5l4.5
 export const Croix = (props: IconeProps) => <Icone {...props} trace="M6 6l12 12M18 6L6 18" />
 /** Change, suite. */
 export const Fleche = (props: IconeProps) => <Icone {...props} trace="M5 12h14M13 6l6 6-6 6" />
+/** Relire, actualiser : la flèche qui revient sur elle-même (celle du prototype du Budget). */
+export const FlecheRonde = (props: IconeProps) => <Icone {...props} trace="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5" />
 /** Les réglages : une roue dentée, son moyeu et huit dents. */
 export const Roue = (props: IconeProps) => (
   <Icone {...props} trace="M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9zM12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3zM12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2" />
