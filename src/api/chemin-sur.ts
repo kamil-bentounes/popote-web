@@ -22,7 +22,7 @@ function resteUnChemin(texte: string): boolean {
 const estCheminSur = (texte: string) => estChemin(texte) && resteUnChemin(texte)
 
 /**
- * Ne rend que ce qui est un chemin de cette origine (`/budget`, `/accueil?mois=11`), sinon `undefined`. C'est ce qui garde
+ * Ne rend que ce qui est un chemin de cette origine (`/budget`, `/?mois=11`), sinon `undefined`. C'est ce qui garde
  * `?retour=` de devenir une redirection vers un autre site (`//x`, `/\x`, `https://x`, `javascript:`). On vérifie la forme
  * brute ET la forme décodée : `/%2F%2Fx` redevient `//x` au premier décodage venu.
  */

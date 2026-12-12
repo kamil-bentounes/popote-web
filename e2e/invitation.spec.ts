@@ -16,9 +16,10 @@ interface Envoi {
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. Le lien sert une fois : la seconde acceptation reçoit le
- * `410 invitation_utilisee` de l'API. Le relevé garde ce que les pages ont envoyé, l'adresse de chaque requête comprise.
+ * `410 invitation_utilisee` de l'API. Échu (`echu`), il rend `410 invitation_expiree` avec le prénom de l'hôte. Le relevé garde ce que les
+ * pages ont envoyé, l'adresse de chaque requête comprise.
  */
-async function simuleLApi(context: BrowserContext) {
+async function simuleLApi(context: BrowserContext, { echu = false } = {}) {
   const envoyes: Envoi[] = []
   const adresses: string[] = []
   let accepte = false
@@ -27,7 +28,11 @@ async function simuleLApi(context: BrowserContext) {
     adresses.push(requete.url())
     const chemin = new URL(requete.url()).pathname
     if (requete.method() === 'POST') envoyes.push({ chemin, corps: requete.postDataJSON() })
+    if (chemin === '/api/v1/invitations/inspections' && echu) {
+      return route.fulfill({ status: 410, contentType: PROBLEME, json: { title: 'x', code: 'invitation_expiree', host_first_name: 'Sam' } })
+    }
     if (chemin === '/api/v1/invitations/inspections') return route.fulfill({ json: LIEN })
+    if (chemin === '/api/v1/invitations/renewal-requests') return route.fulfill({ status: 202, json: { message: 'x' } })
     if (chemin === '/api/v1/invitations/acceptances') {
       if (accepte) return route.fulfill({ status: 410, contentType: PROBLEME, json: { title: 'x', code: 'invitation_utilisee' } })
       accepte = true
@@ -43,6 +48,20 @@ async function pose(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   // Les éléments arrivent en grandissant : on mesure une fois posés.
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+}
+
+/** Aucune violation axe, et toute zone touchable fait 44 px au moins. */
+async function verifieLaPage(page: Page, titre: string) {
+  await pose(page)
+  const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
+  expect(violations, titre).toEqual([])
+  const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
+    elements
+      .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
+      .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
+      .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
+  )
+  expect(tropPetits, titre).toEqual([])
 }
 
 // Le service worker de l'appli ferait passer les appels de l'API hors de `context.route` (WebKit, en CI) : ces essais ne le jouent pas (`pwa.spec.ts` le fait).
@@ -116,15 +135,22 @@ test('aucune violation axe, et toute zone touchable fait 44 px au moins, sur « 
   ] as const) {
     await page.goto(adresse)
     await page.getByRole('heading', { name: titre, level: 1 }).waitFor()
-    await pose(page)
-    const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
-    expect(violations, titre).toEqual([])
-    const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
-      elements
-        .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
-        .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
-        .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
-    )
-    expect(tropPetits, titre).toEqual([])
+    await verifieLaPage(page, titre)
   }
+})
+
+test('le lien échu : « Demander un nouveau lien » envoie le jeton, puis « Demande envoyée à Sam » prend le focus ; sans violation, 44 px', async ({ page, context, problemes }) => {
+  const { envoyes, adresses } = await simuleLApi(context, { echu: true })
+  await page.goto(`/invitation#${JETON}`)
+  await expect(page.getByRole('heading', { name: 'Ce lien a expiré', level: 1 })).toBeVisible()
+  await verifieLaPage(page, 'Ce lien a expiré')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+
+  await page.getByRole('button', { name: 'Demander un nouveau lien' }).click()
+  await expect(page.getByText('Demande envoyée à Sam')).toBeFocused()
+  await verifieLaPage(page, 'Demande envoyée')
+  expect(envoyes.filter((envoi) => envoi.chemin === '/api/v1/invitations/renewal-requests').map((envoi) => envoi.corps)).toEqual([{ token: JETON }])
+  expect(adresses.filter((adresse) => adresse.includes(JETON))).toEqual([])
+  // Le navigateur journalise lui-même le `410` du lien échu : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 410/)])
 })
