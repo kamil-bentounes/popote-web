@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { PlacementProposal, PlacementWritten } from '../../api/ressources/placement'
+import type { FillMeals, PlacementProposal, PlacementWritten } from '../../api/ressources/placement'
 import type { Week } from '../../api/ressources/week'
+import { etats } from '../../textes/etats'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { assignment, DISHES, proposal, together } from '../../test/placement'
@@ -53,12 +54,16 @@ function placementApi(
     weeks?: Week[]
     placed?: (body: Record<string, unknown>) => Response
     answered?: () => Response
+    /** Ce que rend la lecture du choix des repas, dans l'ordre (le dernier ensuite). */
+    settings?: (() => Response)[]
   } = {},
 ) {
   const { proposals = [proposal()], weeks = [FRESH] } = options
+  const { settings = [() => HttpResponse.json({ fill_meals: null })] } = options
   const sent: Sent[] = []
   const reads: URL[] = []
   let weekReads = 0
+  let settingsReads = 0
   const placedWeek = () => previewWeek(FRESH, proposals.at(-1)!).week
   const record = async (request: Request) => {
     const body = (await request.json()) as Record<string, unknown>
@@ -82,12 +87,16 @@ function placementApi(
       await record(request)
       return options.answered?.() ?? HttpResponse.json(writtenFrom(FRESH))
     }),
+    http.get(`${API}/me/placement-settings`, () => {
+      settingsReads += 1
+      return settings[Math.min(settingsReads, settings.length) - 1]!()
+    }),
     http.put(`${API}/me/placement-settings`, async ({ request }) => {
-      sent.push({ path: '/me/placement-settings', key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
-      return HttpResponse.json({ fill_meals: { lunch: true, dinner: true } })
+      const body = await record(request)
+      return HttpResponse.json(body)
     }),
   )
-  return { sent, reads }
+  return { sent, reads, weekReads: () => weekReads }
 }
 
 async function opens(options?: { reducedMotion?: boolean }) {
@@ -279,6 +288,8 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
     expect(api.sent).toEqual([{ path: '/me/placement-settings', key: null, body: { fill_meals: { lunch: true, dinner: true } } }])
     expect(api.reads).toHaveLength(2)
+    // La bulle de la semaine ne regarde que les repas à remplir (§ 5) : elle se relit avec le nouveau choix.
+    await waitFor(() => expect(api.weekReads()).toBe(2))
   })
 
   it('sans aucun repas coché, « C’est ça » ne se touche pas', async () => {
@@ -302,6 +313,123 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     await waitFor(() => expect(bubbleText()).toBe(texts.placement.unread))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.reads).toHaveLength(2)
+  })
+})
+
+describe('Popote place les parts : « … » (§ 5.1)', () => {
+  const fillMeals = (fill_meals: FillMeals | null) => () => HttpResponse.json({ fill_meals })
+  async function openMore(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(button(texts.more)!)
+    return screen.findByRole('dialog', { name: texts.more })
+  }
+  async function openSetting(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(await openMore(user)).getByRole('button', { name: texts.placement.fillMealsSetting }))
+    return screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
+  }
+  const box = (sheet: HTMLElement, name: string) => within(sheet).findByRole('checkbox', { name })
+
+  it('« Les repas à remplir » montre le choix noté ; « C’est ça » le change, sans rien proposer, et la bulle le suit', async () => {
+    const api = placementApi({
+      settings: [fillMeals({ lunch: true, dinner: false })],
+      weeks: [FRESH, week({ bubble: { kind: 'all_set', next: null, covered_until: null } })],
+    })
+    const { user, container } = await opens()
+
+    const sheet = await openSetting(user)
+    expect(await box(sheet, texts.placement.fillMeals.lunches)).toBeChecked()
+    expect(await box(sheet, texts.placement.fillMeals.dinners)).not.toBeChecked()
+    await verifieAxe(container)
+    await user.click(await box(sheet, texts.placement.fillMeals.dinners))
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: null, body: { fill_meals: { lunch: true, dinner: true } } }])
+    await waitFor(() => expect(bubbleText()).toBe(texts.bubble.nothingToDo))
+    expect(api.reads).toEqual([])
+  })
+
+  it('un choix jamais fait se lit « les soirs » : ce que le placement remplit d’office', async () => {
+    placementApi({ settings: [fillMeals(null)] })
+    const { user } = await opens()
+
+    const sheet = await openSetting(user)
+
+    expect(await box(sheet, texts.placement.fillMeals.dinners)).toBeChecked()
+    expect(await box(sheet, texts.placement.fillMeals.lunches)).not.toBeChecked()
+  })
+
+  it('le choix se relit à chaque ouverture : celui fait depuis un autre appareil ne s’y montre pas sous l’ancien', async () => {
+    placementApi({ settings: [fillMeals({ lunch: false, dinner: true }), fillMeals({ lunch: true, dinner: false })] })
+    const { user } = await opens()
+    const first = await openSetting(user)
+    expect(await box(first, texts.placement.fillMeals.dinners)).toBeChecked()
+    // Échap : jsdom n'en fait pas le `cancel` du navigateur.
+    fireEvent(first, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const second = await openSetting(user)
+
+    expect(await box(second, texts.placement.fillMeals.lunches)).toBeChecked()
+    expect(await box(second, texts.placement.fillMeals.dinners)).not.toBeChecked()
+  })
+
+  it('le choix ne se lit pas : la feuille le dit, sans cases inventées ; « Réessayer » le relit', async () => {
+    placementApi({ settings: [() => HttpResponse.json({ code: 'erreur_interne' }, { status: 500 }), fillMeals({ lunch: true, dinner: true })] })
+    const { user } = await opens()
+
+    const sheet = await openSetting(user)
+
+    expect(await within(sheet).findByText(texts.placement.fillMeals.unread)).toBeVisible()
+    expect(within(sheet).queryByRole('checkbox')).toBeNull()
+    await user.click(within(sheet).getByRole('button', { name: etats.reessayer }))
+    expect(await box(sheet, texts.placement.fillMeals.lunches)).toBeChecked()
+  })
+
+  it('le choix refusé : « Pas noté. », la feuille reste ouverte', async () => {
+    placementApi({ settings: [fillMeals({ lunch: false, dinner: true })] })
+    serveur.use(http.put(`${API}/me/placement-settings`, () => HttpResponse.json({ code: 'requete_invalide' }, { status: 422 })))
+    const { user } = await opens()
+    const sheet = await openSetting(user)
+    await user.click(await box(sheet, texts.placement.fillMeals.lunches))
+
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+
+    expect(await within(sheet).findByText(texts.write.refused)).toBeVisible()
+    expect(screen.getByRole('dialog', { name: texts.placement.fillMeals.title })).toBe(sheet)
+  })
+
+  it('« Replace le reste » relance la proposition sur tous les repas encore vides', async () => {
+    const api = placementApi()
+    const { user } = await opens()
+
+    await user.click(within(await openMore(user)).getByRole('button', { name: texts.placement.replaceRest }))
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(api.reads).toHaveLength(1)
+    expect(api.reads[0]!.searchParams.has('dish_id')).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // La feuille du choix ne s'ouvre pas derrière celle de « … » une fois redescendue.
+    await expect(screen.findByRole('dialog', {}, { timeout: 500 })).rejects.toThrow('Unable to find role="dialog"')
+  })
+
+  it('tant qu’une écriture du placement part, « Replace le reste » ne se touche pas', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    placementApi()
+    serveur.use(
+      http.post(`${API}/me/placement-answers`, async () => {
+        await held
+        return HttpResponse.json(writtenFrom(FRESH))
+      }),
+    )
+    const { user } = await opens()
+    await user.click(button(texts.placement.myself)!)
+
+    const more = await openMore(user)
+
+    expect(within(more).getByRole('button', { name: texts.placement.replaceRest })).toBeDisabled()
+    release()
+    await waitFor(() => expect(within(more).getByRole('button', { name: texts.placement.replaceRest })).toBeEnabled())
   })
 })
 

@@ -102,12 +102,12 @@ const PROPOSITION = {
 export type Envoi = { chemin: string; cle: string | null; corps: unknown }
 
 /**
- * L'API du placement : la première proposition demande les repas à remplir, la suivante est prête ; le placement écrit rend la
- * semaine de référence. Rend les écritures reçues.
+ * L'API du placement : tant qu'aucun choix des repas n'est noté, la proposition le demande, ensuite elle est prête ; le placement
+ * écrit rend la semaine de référence. Rend les écritures reçues.
  */
 export async function simuleLePlacement(context: BrowserContext) {
   const envois: Envoi[] = []
-  let repasChoisis = false
+  let repasChoisis: unknown = null
   let place = false
   await context.route('**/api/**', async (route) => {
     const requete = route.request()
@@ -115,10 +115,12 @@ export async function simuleLePlacement(context: BrowserContext) {
     if (requete.method() !== 'GET') envois.push({ chemin, cle: await requete.headerValue('Idempotency-Key'), corps: requete.postDataJSON() })
     if (chemin === '/me') return route.fulfill({ json: MOI })
     if (chemin === '/me/week') return route.fulfill({ json: place ? SEMAINE : VIDE })
-    if (chemin === '/me/placement-proposal') return route.fulfill({ json: repasChoisis ? PROPOSITION : { ...PROPOSITION, state: 'needs_meals', assignments: [] } })
+    if (chemin === '/me/placement-proposal') {
+      return route.fulfill({ json: repasChoisis === null ? { ...PROPOSITION, state: 'needs_meals', assignments: [] } : PROPOSITION })
+    }
     if (chemin === '/me/placement-settings') {
-      repasChoisis = true
-      return route.fulfill({ json: requete.postDataJSON() })
+      if (requete.method() === 'PUT') repasChoisis = (requete.postDataJSON() as { fill_meals: unknown }).fill_meals
+      return route.fulfill({ json: { fill_meals: repasChoisis } })
     }
     if (chemin === '/me/placements') {
       place = true

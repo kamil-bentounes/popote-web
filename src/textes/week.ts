@@ -34,6 +34,8 @@ export const week = {
   loading: 'Je lis la semaine…',
   onlyMe: 'Moi seulement',
   seeFridge: 'Voir le frigo',
+  /** Le bouton « … » et sa feuille : ce qui ne se demande pas tous les jours (proposé). */
+  more: 'Plus de choix',
   /** Proposé : la spec dit « Glisser vers la droite montre les sept jours d'avant ». */
   daysBefore: 'Les sept jours d’avant',
   /** Le nom du bandeau et de la liste, pour un lecteur d'écran (proposé). */
@@ -122,7 +124,13 @@ export const week = {
       lunches: 'Les midis',
       remember: 'Je m’en souviendrai.',
       confirm: 'C’est ça',
+      /** Proposé : le choix noté n'a pas pu être lu. */
+      unread: 'Je n’ai pas pu lire ton choix.',
     },
+    /** Dans « … » : changer les repas que Popote remplit pour moi. */
+    fillMealsSetting: 'Les repas à remplir',
+    /** Dans « … » : relancer le placement sur les repas encore vides. */
+    replaceRest: 'Replace le reste',
     /** Un membre qui n'a pas encore choisi ses repas : Popote remplit ses soirs, et le dit. */
     defaultsFor: (firstName: string) => `Pour ${firstName}, je remplis ses soirs.`,
     /**
