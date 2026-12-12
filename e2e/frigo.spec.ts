@@ -23,7 +23,7 @@ test.beforeEach(async ({ context }) => {
   await simuleLApi(context)
 })
 
-test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page }, testInfo) => {
+test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page, browserName }, testInfo) => {
   await page.goto('/frigo')
   await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeAttached()
   await expect(page.locator('.bulle')).toHaveText('2 parts de lasagnes périmées depuis le 14 novembre : à jeter.')
@@ -42,7 +42,8 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
     expect(await pasDeDebordement(page), `aucun défilement horizontal (${coin})`).toBe(true)
     expect(await tropPetits(page)).toEqual([])
     expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-    await page.screenshot({ path: testInfo.outputPath(`frigo-${coin}.png`), fullPage: true })
+    // Sous WebKit, toute capture glisse un `<style>` dans la page : la CSP du banc le refuse (voir semaine.spec.ts).
+    if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath(`frigo-${coin}.png`), fullPage: true })
   }
 
   // Au clavier : les flèches passent d'un coin à l'autre.
