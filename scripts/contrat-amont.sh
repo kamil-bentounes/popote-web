@@ -15,7 +15,7 @@ set -euo pipefail
 
 DEPOT="kamil-bentounes/popote-api"
 ici="$(cd "$(dirname "$0")" && pwd)"
-TAILLE_MAX=1048576 # 1 Mio : un contrat plus gros n'est pas le nôtre
+TAILLE_MAX=4194304 # 4 Mio : un contrat plus gros n'est pas le nôtre
 OASDIFF="${OASDIFF:-oasdiff}"
 CONTRAT="contrat/openapi.json"
 dossier="$(mktemp -d)"
@@ -45,7 +45,7 @@ else
   avec_essais sha_main || { echoerr "amont injoignable : git ls-remote n'a pas rendu de SHA en trois essais"; exit 2; }
   sha="$(cat "$dossier/sha")"
   amont="$dossier/openapi-amont.json"
-  # Ni redirection (l'hôte reste celui de la liste), ni plus d'1 Mio.
+  # Ni redirection (l'hôte reste celui de la liste), ni plus de 4 Mio.
   telecharge() { curl --silent --show-error --fail --max-time 30 --max-filesize "$TAILLE_MAX" --output "$amont" "https://raw.githubusercontent.com/$DEPOT/$sha/openapi.json"; }
   avec_essais telecharge || { echoerr "amont injoignable : le contrat de $DEPOT@$sha n'a pas pu être téléchargé"; exit 2; }
 fi
