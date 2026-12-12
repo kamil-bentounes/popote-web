@@ -76,7 +76,7 @@ describe('les paires de composants.css et d’ajouts.css, dérivées de leurs r�
 
   it('en trouve (le test ne lit pas dans le vide)', () => {
     expect(paires.length).toBeGreaterThan(15)
-    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille', '.curseur-valeur input', '.curseur > small']))
+    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille', '.curseur-valeur input', '.curseur > small', '.carte-reglage--ciel', '.carte-reglage--lilas', '.liens-reglages a']))
   })
 
   it('aucune paire sous 4,5:1', () => {

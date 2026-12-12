@@ -1,0 +1,28 @@
+import { Link, Outlet, useMatch } from '@tanstack/react-router'
+import { settings as textes } from '../textes/settings'
+import { Retour } from '../ui/icones'
+import { SettingsTopics } from './SettingsTopics'
+
+/**
+ * Le cadre d'un sujet des réglages : le retour aux réglages au-dessus du sujet et, sur un grand écran, les sujets en colonne à sa gauche
+ * (spec § 15). La page des réglages, elle, est déjà la liste des sujets : elle s'affiche seule.
+ */
+export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
+  const atHub = useMatch({ from: '/_connecte/reglages/', shouldThrow: false }) !== undefined
+  if (atHub) return <Outlet />
+  return (
+    <div className="mx-auto min-[900px]:grid min-[900px]:max-w-300 min-[900px]:grid-cols-[300px_minmax(0,1fr)] min-[900px]:gap-7 min-[900px]:px-7 min-[900px]:pt-6">
+      <div className="hidden min-[900px]:block">
+        <SettingsTopics inHousehold={inHousehold} compact />
+      </div>
+      <div className="min-w-0">
+        <div className="px-4.5 pt-4 min-[900px]:px-0 min-[900px]:pt-0">
+          <Link to="/reglages" aria-label={textes.back} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+            <Retour />
+          </Link>
+        </div>
+        <Outlet />
+      </div>
+    </div>
+  )
+}
