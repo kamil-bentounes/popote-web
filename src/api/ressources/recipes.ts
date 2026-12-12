@@ -89,6 +89,9 @@ export const recipeImageUrl = (imageId: string) => `/api/v1/images/${encodeURICo
 export const SERVINGS_MIN = 1
 export const SERVINGS_MAX = 20
 
+/** Plus de 3 fois la recette : les quantités et les durées d'une simple règle de trois ne tiennent plus (spec § 4.4). */
+export const isTooMany = (servings: number, recipeServings: number) => servings > 3 * recipeServings
+
 /** Toutes les lectures d'une fiche, quelles que soient les parts : une écriture les met à jour ou les oublie ensemble. */
 const sheetKey = (id: string) => ['recettes', 'fiche', id] as const
 
