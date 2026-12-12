@@ -48,7 +48,7 @@ export function PageCle({ retour }: { retour?: string }) {
     if (fini.current) return
     fini.current = true
     essaiEnCours.current?.abort()
-    void routeur.history.replace(retour ?? '/accueil')
+    void routeur.history.replace(retour ?? '/')
   }
 
   async function active() {

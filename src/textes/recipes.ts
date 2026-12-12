@@ -1,0 +1,106 @@
+import type { LineState, RecipeFilter, RecipeSheet, StepNature, ValuesUnknownReason } from '../api/ressources/recipes'
+
+// Les textes de la liste des recettes et de leur fiche (spec du monde Cuisiner, § 7.1 et § 7.2), au mot près.
+const plurals = new Intl.PluralRules('fr')
+const ingredients = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'ingrédient' : 'ingrédients'}`
+const partWord = (count: number) => (plurals.select(count) === 'one' ? 'part' : 'parts')
+
+export const recipes = {
+  heading: 'Les recettes',
+  // Jusqu'à l'entrée du monde (`/cuisiner`, M1 du plan), la liste s'ouvre depuis l'accueil et y revient.
+  backHome: 'Retour à l’accueil',
+  search: 'Cherche une recette, un ingrédient',
+  filtersLabel: 'Filtres',
+  filters: {
+    quick: 'Rapide',
+    protein: 'Protéiné',
+    freezable: 'Se congèle',
+    with_fridge: 'Avec mon frigo',
+    never_cooked: 'Jamais essayée',
+    liked: 'On aime',
+    mine: 'Mes recettes',
+  } satisfies Record<RecipeFilter, string>,
+  clearFilters: 'Tout effacer',
+  untitled: 'Sans titre',
+  forYou: (duration: string) => `${duration} pour toi`,
+  missing: (count: number) => (count === 0 ? 'tout est là' : `il manque ${ingredients(count)}`),
+  more: 'Les 10 suivantes',
+  nothing: { strong: 'Rien ne correspond.', after: ' Enlève un filtre, ou demande-moi d’inventer.' },
+} as const
+
+export const recipeSheet = {
+  back: 'Retour',
+  provenance: {
+    catalogue: 'Du catalogue de Popote',
+    added: 'Ajoutée par vous',
+    invented: 'Inventée par Popote',
+  } satisfies Record<RecipeSheet['provenance'], string>,
+  forYou: 'pour toi',
+  inAll: 'en tout',
+  summary: 'En bref',
+  // La tuile des parts : « pour 4 » en grand, « parts » dessous.
+  servings: { value: (count: number) => `pour ${count}`, label: partWord },
+  assumed: 'supposé',
+  values: 'Les valeurs',
+  perServing: 'par part',
+  protein: (amount: string) => `${amount} de protéines`,
+  valuesDetail: 'Le détail des valeurs',
+  detail: { fiber: 'Fibres', carb: 'Glucides', fat: 'Lipides' },
+  unknown: 'Valeurs inconnues :',
+  // La raison la plus fréquente parmi les lignes qui empêchent le calcul (spec § 4.4) : « 2 ingrédients sans quantité ».
+  unknownReason: (reason: ValuesUnknownReason, count: number): string => {
+    if (reason === 'no_servings') return 'la recette n’écrit pas ses parts'
+    const said: Record<LineState, string> = {
+      to_confirm: 'à confirmer',
+      how_much: 'sans poids connu',
+      no_quantity: 'sans quantité',
+      not_recognized: plurals.select(count) === 'one' ? 'pas reconnu' : 'pas reconnus',
+      // L'API ne les donne pas pour raison : un ingrédient reconnu ou un assaisonnement n'empêchent pas le calcul.
+      recognized: 'à revoir',
+      seasoning: 'à revoir',
+    }
+    return `${ingredients(count)} ${said[reason]}`
+  },
+  appliances: 'Appareils',
+  appliance: { four: 'Four', plaques: 'Plaques' },
+  temperatures: (degrees: readonly number[]) => degrees.map((celsius) => `${celsius}\u00a0°C`).join(' puis '),
+  ingredients: 'Ingrédients',
+  // L'étiquette d'une ligne dont l'aliment ou la quantité manque (spec § 8.2).
+  lineState: {
+    to_confirm: 'laquelle ?',
+    how_much: 'combien ?',
+    seasoning: 'pas compté',
+    no_quantity: 'quelle quantité ?',
+    not_recognized: 'pas reconnu',
+  } satisfies Record<Exclude<LineState, 'recognized'>, string>,
+  steps: 'Étapes',
+  nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' } satisfies Record<StepNature, string>,
+  estimated: 'estimé',
+  toCheck: 'à vérifier',
+  servingsLabel: 'Parts',
+  fewer: 'Une part de moins',
+  more: 'Une part de plus',
+  tooMany: 'C’est plus de 3 fois la recette.',
+  add: (count: number) => `Ajouter : ${count} ${partWord(count)}`,
+  soon: 'Bientôt',
+  like: 'On aime',
+  never: 'Plus jamais',
+  fix: 'Corriger',
+  remove: 'Supprimer',
+  said: {
+    like: 'Popote la reproposera.',
+    never: 'Elle n’est plus proposée ni listée, sauf par « Mes recettes ».',
+    undone: 'C’est défait.',
+    stale: 'Quelqu’un l’a changé entre-temps : voici ce qui est posé.',
+  },
+  removal: {
+    title: 'Supprimer cette recette ?',
+    warning: 'Elle disparaît de vos recettes. Ça ne se défait pas.',
+    confirm: 'Supprimer',
+    keep: 'Garder',
+    close: 'Fermer',
+    cooked: 'Elle a déjà été cuisinée : elle ne se supprime plus. « Plus jamais » la retire de la liste.',
+    catalogue: 'Une recette du catalogue ne se supprime pas. « Plus jamais » la retire de la liste.',
+    stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
+  },
+} as const

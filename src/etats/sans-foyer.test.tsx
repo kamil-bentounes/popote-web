@@ -19,7 +19,17 @@ afterAll(() => serveur.close())
 const URL_MOI = 'http://localhost:3000/api/v1/me'
 const URL_FOYER = 'http://localhost:3000/api/v1/me/invitations'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
-const AVEC_FOYER = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' }, role: 'member' as const }
+const AVEC_FOYER = {
+  id: 'p1',
+  email: 'lea@exemple.fr',
+  display_name: 'Léa',
+  household: { id: 'f1', name: 'Foyer de Sam et Léa' },
+  role: 'member' as const,
+  left_household_at: null,
+  left_reason: null,
+  other_member_first_name: null,
+  scheduled_deletion_at: null,
+}
 const SANS_FOYER = { ...AVEC_FOYER, household: null, role: null }
 
 const refuse = (code: string) => () => HttpResponse.json({ title: 'Interdit', code }, { status: 403, headers: PROBLEME })
@@ -32,7 +42,7 @@ describe('les routes ouvertes sans foyer', () => {
     ['/invitation', true],
     ['/invitation/', true],
     ['/Compte', true],
-    ['/accueil', false],
+    ['/', false],
     ['/foyer', false],
     ['/foyer/retirer/1', false],
     ['/comptes', false],
@@ -44,13 +54,31 @@ describe('les routes ouvertes sans foyer', () => {
     ['/compte/./x', false],
     ['/compte/%2e%2e/foyer', false],
     ['/compte\\x', false],
+    // Les réglages sans foyer (spec « Foyer et réglages », § 3) : la page des réglages elle-même, puis quatre sujets seulement.
+    ['/reglages', true],
+    ['/reglages/', true],
+    ['/Reglages', true],
+    ['/reglages/notifications', true],
+    ['/reglages/donnees', true],
+    ['/reglages/aide', true],
+    ['/reglages/aide/signaler', true],
+    ['/reglages/a-propos', true],
+    ['/reglages/objectifs', false],
+    ['/reglages/cuisine', false],
+    ['/reglages/cuisine/retenu', false],
+    ['/reglages/foyer', false],
+    ['/reglages/popote', false],
+    ['/reglagesx', false],
+    ['/reglages/notificationsx', false],
+    ['/reglages/../foyer', false],
+    ['/reglages//aide', false],
   ])('%s : %s', (chemin, ouverte) => {
     expect(ouvertSansFoyer(chemin)).toBe(ouverte)
   })
 })
 
 describe('le `403 aucun_foyer`', () => {
-  async function monte(adresse = '/accueil') {
+  async function monte(adresse = '/') {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(moiOptions.queryKey, AVEC_FOYER)
     const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [adresse] }) })
@@ -125,7 +153,7 @@ describe('le `403 aucun_foyer`', () => {
     const { queryClient, routeur, appelle } = await monte()
     await appelle()
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
     expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(AVEC_FOYER)
   })
 
@@ -135,6 +163,6 @@ describe('le `403 aucun_foyer`', () => {
     arrete()
     await appelle()
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
   })
 })
