@@ -41,6 +41,6 @@ describe('les pages d’attente des mondes (plan, « Bientôt »)', () => {
     await waitFor(() => expect(document.title).toBe(title))
     expect(router.state.location.pathname).toBe(path)
     expect(screen.getByRole('link', { name: 'Retour à l’accueil' }).getAttribute('href')).toBe('/')
-    await verifieAxe(container)
+    expect(await verifieAxe(container)).toEqual([])
   })
 })

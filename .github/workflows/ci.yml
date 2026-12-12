@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Un brouillon n'a que la CI légère (`front`, `secrets`) ; le passage en prêt (`ready_for_review`) joue la complète sur le même commit.
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions: {}
 concurrency:
   group: ci-${{ github.ref }}
@@ -10,8 +12,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   front:
+    # Les contrôles courts dans un seul job, à chaque envoi (brouillon compris) : chaque job paie son installation et attend sa place
+    # parmi les 20 du compte, partagées avec `popote-api` (docs/ci.md). Les contrôles du contrat y sont ; Lighthouse s'y ajoute sur la CI complète.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 2 min 20 s en médiane, Lighthouse compris 4 min au plus (docs/ci.md).
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -26,9 +31,16 @@ jobs:
       - run: npm run lint
       - run: npx tsc -b
       - run: npx tsc -p relais
-      - run: npm test
+      # Le client généré est celui du contrat, et le contrat est la copie exacte d'un commit de `main` de `popote-api`.
+      - name: Le client et la liste des routes protégées sont ceux du contrat
+        run: npm run contrat:verifie
+      - name: La copie est celle du commit de AMONT, et AMONT est sur main
+        run: node scripts/sync-contrat.mjs --verifie
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # lecture seule ; ne part qu'à l'API de comparaison
       - name: Les jetons sont ceux du système
         run: node scripts/verifie-jetons.mjs
+      - run: npm test
       - run: npm run build
       # L'arbre de routes commité est celui que le plugin du routeur génère (le build l'a régénéré).
       - run: git diff --exit-code -- src/routeTree.gen.ts
@@ -37,9 +49,26 @@ jobs:
       - name: Garde du build
         run: bash scripts/garde-du-build.sh dist
       - run: npm audit --omit=dev --audit-level=high
+      # Les budgets de performance (plan de la fondation, F24) : le build de prod contrôlé ci-dessus sous le vrai relais (`scripts/serveur-lighthouse.mjs`),
+      # `/entrer` en mobile, trois mesures, médiane. Chrome est celui du runner : s'il manque, `lhci` échoue (jamais vert par défaut). Les seuils sont dans
+      # `lighthouserc.json` ; le plus petit qui échoue sans raison valable se relève dans la PR qui l'explique (`docs/performance.md`).
+      - name: Les budgets de performance (Lighthouse)
+        id: lighthouse
+        if: ${{ !github.event.pull_request.draft }}
+        run: npx lhci autorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && (steps.lighthouse.outcome == 'success' || steps.lighthouse.outcome == 'failure') }}
+        with:
+          name: lighthouse
+          path: lhci-resultats/
+          retention-days: 7
   banc:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
+    # CI complète seulement. Sur un brouillon, le job sauté porte un autre nom (GitHub y affiche le texte de l'expression, il ne l'évalue pas) :
+    # un `banc` sauté compterait comme réussi pour la règle de branche.
+    name: ${{ github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc' }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     # Les essais seuls passent 9 min (plus de 300, sur trois navigateurs, deux à la fois, au 11/12/2026) : 10 min coupaient le banc en
     # plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève avec le banc, jamais en jouant moins d'essais.
@@ -82,7 +111,7 @@ jobs:
           retention-days: 7
   secrets:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read # l'action liste les commits de la demande de fusion
@@ -98,68 +127,25 @@ jobs:
           # La version par défaut de l'action (8.24.3) ignore les [[allowlists]] de .gitleaks.toml ;
           # même version qu'en local.
           GITLEAKS_VERSION: "8.30.1"
-  contrat:
-    # Le client généré est celui du contrat, et le contrat est la copie exacte d'un commit de `main` de `popote-api`.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Le client et la liste des routes protégées sont ceux du contrat
-        run: npm run contrat:verifie
-      - name: La copie est celle du commit de AMONT, et AMONT est sur main
-        run: node scripts/sync-contrat.mjs --verifie
-        env:
-          GITHUB_TOKEN: ${{ github.token }} # lecture seule ; ne part qu'à l'API de comparaison
-  lighthouse:
-    # Les budgets de performance (plan de la fondation, F24) : le build de prod sous le vrai relais (`scripts/serveur-lighthouse.mjs`), `/entrer` en
-    # mobile, trois mesures, médiane. Chrome est celui du runner : s'il manque, `lhci` échoue (jamais vert par défaut). Les seuils sont dans
-    # `lighthouserc.json` ; le plus petit qui échoue sans raison valable se relève dans la PR qui l'explique (`docs/performance.md`).
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npx lhci autorun
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: lighthouse
-          path: lhci-resultats/
-          retention-days: 7
   contrat-amont:
     # `popote-api` a-t-elle rompu son contrat depuis la copie du front ? Strict sur `main` et au quotidien ;
     # sur une demande de fusion, un avertissement : une rupture d'amont ne bloque pas une PR sans rapport.
     # Volontairement HORS de `resultat` : c'est l'API qui a bougé, le front reste cohérent avec SA copie
-    # (que `contrat` garantit), et bloquer le déploiement du front n'y changerait rien.
+    # (que `front` garantit), et bloquer le déploiement du front n'y changerait rien. CI complète seulement.
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/contrat-amont.yml
     permissions:
       contents: read
     with:
       strict: ${{ github.event_name != 'pull_request' }}
   resultat:
-    # Le seul contrôle à exiger par la règle de branche. Tout job qui s'ajoute à `needs` y est compté.
-    if: always()
-    needs: [front, banc, secrets, contrat, lighthouse]
+    # Le contrôle à exiger par la règle de branche. Tout job qui s'ajoute à `needs` y est compté. Il ne porte ce nom que sur la
+    # CI complète : un commit n'a de `resultat` qu'une fois le banc joué, et un brouillon ne peut pas passer pour vérifié.
+    name: ${{ github.event.pull_request.draft && 'resultat (au passage en prêt)' || 'resultat' }}
+    if: ${{ always() && !github.event.pull_request.draft }}
+    needs: [front, banc, secrets]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     permissions: {}
     steps:
       - name: Tous les contrôles ont réussi

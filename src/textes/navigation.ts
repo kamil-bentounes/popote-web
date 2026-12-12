@@ -39,4 +39,5 @@ export const navigation = {
   titreAide: 'Aide et bugs · Popote',
   titreDonnees: 'Mes données · Popote',
   titreAPropos: 'À propos · Popote',
+  titreRetirer: 'Retirer du foyer · Popote',
 } as const
