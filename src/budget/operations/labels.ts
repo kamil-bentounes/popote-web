@@ -27,6 +27,8 @@ export function labelText(label: Label): string {
       return texts.label.leftoverTake
     case 'not_shared':
       return texts.label.notShared
+    case 'unplanned':
+      return texts.label.unplanned
     case 'other':
       return texts.label.other
   }
