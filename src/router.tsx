@@ -43,5 +43,7 @@ declare module '@tanstack/history' {
   interface HistoryState {
     /** « Tout valider » vient de ranger les opérations du soir : l'écran Budget le fête (spec du monde Budget, § 8). */
     sorted?: boolean
+    /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
+    fromFridge?: boolean
   }
 }

@@ -1,10 +1,24 @@
+import type { DishDetail, DishPortion } from '../api/ressources/dish'
 import type { ColdPlace, Door, FridgeDish, FridgeView, Product } from '../api/ressources/fridge'
+import type { Foyer } from '../api/ressources/foyer'
 
 // Le frigo du foyer, dimanche 15 novembre à 20 h à Paris (captures de référence 33 à 36) : rien n'est posé qu'un test ne pose.
 
 export const NOW = '2026-11-15T19:00:00Z'
 export const TODAY = '2026-11-15'
 export const SAM = '00000000-0000-4000-8000-0000000000a1'
+export const LEA = '00000000-0000-4000-8000-0000000000a2'
+
+/** Le foyer de Sam (qui lit) et Léa. */
+export const HOUSEHOLD: Foyer = {
+  id: 'f1',
+  name: 'Foyer de Sam et Léa',
+  seats: 2,
+  members: [
+    { id: SAM, first_name: 'Sam', role: 'owner', is_me: true },
+    { id: LEA, first_name: 'Léa', role: 'member', is_me: false },
+  ],
+}
 
 let next = 0
 /** Un identifiant neuf à chaque appel, sans hasard : deux plats n'ont jamais la même clé. */
@@ -52,5 +66,32 @@ export function fridgeView(
     bubble: { kind: 'all_fresh' },
     places: { fridge: place(fridge), freezer: place(freezer), pantry: { products: [...pantry] } },
     ...overrides,
+  }
+}
+
+/** Une part de Sam au frigo, cuite dimanche 15 : bonne jusqu'à mercredi soir, prévue nulle part. */
+export function dishPortion(overrides: Partial<DishPortion> = {}): DishPortion {
+  return {
+    portion_id: id('f'),
+    version: 1,
+    for_person_id: SAM,
+    grams: 324,
+    kcal: 480,
+    protein_g: 28,
+    place: 'fridge',
+    state: 'fridge',
+    due_on: '2026-11-19',
+    urgency: { code: 'days_left', days: 4 },
+    planned_on: null,
+    allowed: { eat: true, freeze: 'yes', take_out: false, discard: true, correct: true, remove: true, ate_expired: false },
+    ...overrides,
+  }
+}
+
+/** La fiche d'un plat cuisiné dimanche 15, et ses parts (une de Sam, par défaut). */
+export function dishDetail(short_name: string, options: { dish?: Partial<DishDetail['dish']>; portions?: readonly DishPortion[] } = {}): DishDetail {
+  return {
+    dish: { dish_id: id('d'), label: short_name, short_name, image_id: null, recipe_id: null, bought: false, cooked_on: '2026-11-15', ...options.dish },
+    portions: [...(options.portions ?? [dishPortion()])],
   }
 }
