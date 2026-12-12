@@ -67,6 +67,71 @@ export const SEMAINE = {
   fresh: { count: 0, cursor: null },
 }
 
+/** La même semaine, dîners à venir encore vides, et dix parts toutes fraîches que Popote propose de placer (§ 5.1). */
+const VIDE = {
+  ...SEMAINE,
+  days: SEMAINE.days.map((weekDay, index) => ({ ...weekDay, meals: [weekDay.meals[0], meal('dinner', index - 7 < 0)] })),
+  bubble: { kind: 'fresh_portions', count: 10 },
+  fresh: { count: 10, cursor: 'curseur-1' },
+}
+
+/** Le tableau de la spec (§ 5.1) : les mêmes plats que la semaine de référence, posés pour les deux. */
+const PROPOSITION = {
+  state: 'ready',
+  defaults_for: [],
+  assignments: Object.entries(DINNERS).flatMap(([offset, [plan]]) =>
+    [SAM, LEA].map((person_id) => ({
+      day: day(Number(offset)),
+      meal: 'dinner',
+      person_id,
+      slot_version: 0,
+      portion_id: `00000000-0000-4000-8000-00000000${offset}0${person_id.slice(-2)}`,
+      portion_version: 1,
+      dish: { dish_id: plan.dish.dish_id, short_name: plan.dish.short_name },
+      portion_state: plan === CURRY ? 'freezer' : 'fridge',
+      kind: 'none',
+      for_person_id: null,
+    })),
+  ),
+  left_free: [],
+  wont_last: [],
+  horizon: day(6),
+  fresh_cursor: 'curseur-1',
+}
+
+export type Envoi = { chemin: string; cle: string | null; corps: unknown }
+
+/**
+ * L'API du placement : la première proposition demande les repas à remplir, la suivante est prête ; le placement écrit rend la
+ * semaine de référence. Rend les écritures reçues.
+ */
+export async function simuleLePlacement(context: BrowserContext) {
+  const envois: Envoi[] = []
+  let repasChoisis = false
+  let place = false
+  await context.route('**/api/**', async (route) => {
+    const requete = route.request()
+    const chemin = new URL(requete.url()).pathname.replace('/api/v1', '')
+    if (requete.method() !== 'GET') envois.push({ chemin, cle: await requete.headerValue('Idempotency-Key'), corps: requete.postDataJSON() })
+    if (chemin === '/me') return route.fulfill({ json: MOI })
+    if (chemin === '/me/week') return route.fulfill({ json: place ? SEMAINE : VIDE })
+    if (chemin === '/me/placement-proposal') return route.fulfill({ json: repasChoisis ? PROPOSITION : { ...PROPOSITION, state: 'needs_meals', assignments: [] } })
+    if (chemin === '/me/placement-settings') {
+      repasChoisis = true
+      return route.fulfill({ json: requete.postDataJSON() })
+    }
+    if (chemin === '/me/placements') {
+      place = true
+      const { today, server_now, valid_until, people } = SEMAINE
+      const days = SEMAINE.days.filter((weekDay) => weekDay.day >= TODAY && weekDay.day <= day(6))
+      const week_patch = { today, server_now, valid_until, people, days, bubble: { kind: 'all_set', next: null, covered_until: null } }
+      return route.fulfill({ status: 201, json: { outcome: 'done', week_patch, fresh: { count: 0, cursor: 'curseur-2' } } })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
+  })
+  return envois
+}
+
 export async function simuleLApi(context: BrowserContext) {
   await context.route('**/api/**', async (route) => {
     const chemin = new URL(route.request().url()).pathname

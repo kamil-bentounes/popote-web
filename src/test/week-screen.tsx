@@ -1,0 +1,31 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { creeRouteur } from '../router'
+import { MotionProvider } from '../ui/MotionProvider'
+import { SAM } from './week'
+
+// L'écran Semaine sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par le serveur de chaque fichier de tests.
+
+export const API = 'http://localhost:3000/api/v1'
+export const ME = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+
+export function mountWeek({ reducedMotion }: { reducedMotion?: boolean } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/semaine'] }) })
+  return render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider reduit={reducedMotion}>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+}
+
+export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
+
+// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
+export const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)?.textContent ?? null)

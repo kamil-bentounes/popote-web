@@ -106,4 +106,62 @@ export const week = {
     /** Rien à faire et rien de prévu : qui ne remplit aucun repas (proposé). */
     nothingToDo: 'Rien à faire pour l’instant.',
   },
+
+  /** Popote place les parts (§ 5.1). */
+  placement: {
+    placeThem: 'Oui, place-les',
+    placeThese: 'Place-les',
+    myself: 'Je le fais',
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    reading: 'Je prépare ma proposition…',
+    /** Proposé : la proposition n'a pas pu être lue. */
+    unread: 'Je n’ai pas pu préparer ma proposition.',
+    fillMeals: {
+      title: 'Je remplis quels repas ?',
+      dinners: 'Les soirs',
+      lunches: 'Les midis',
+      remember: 'Je m’en souviendrai.',
+      confirm: 'C’est ça',
+    },
+    /** Un membre qui n'a pas encore choisi ses repas : Popote remplit ses soirs, et le dit. */
+    defaultsFor: (firstName: string) => `Pour ${firstName}, je remplis ses soirs.`,
+    /**
+     * « Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ? » La spec ne donne que les dîners de deux
+     * personnes : les midis, les deux, « Tes » seul, et l'ordre des lieux dit seulement quand frigo et congélateur y sont, sont proposés.
+     */
+    recap: (meals: 'lunch' | 'dinner' | 'both', alone: boolean, until: string, fridgeThenFreezer: boolean): Phrase => ({
+      strong: `${alone ? 'Tes' : 'Vos'} ${{ lunch: 'midis', dinner: 'dîners', both: 'repas' }[meals]} jusqu’à ${until}.`,
+      after: `${fridgeThenFreezer ? ' Le frigo d’abord, le congélateur ensuite.' : ''} Ça te va ?`,
+    }),
+    fits: 'Ça me va',
+    change: 'Je change',
+    /** Ce qu'un lecteur d'écran lit d'une carte de l'aperçu, pas encore écrite (proposé). */
+    proposed: 'proposé',
+    weekChanged: { strong: 'La semaine a changé.', after: ' Je refais ma proposition.' },
+    /** Proposé : rien à placer, ou rien qui rentre. */
+    nothing: 'Je n’ai rien à placer.',
+    /** Proposé : refermer ce qui ne place rien. */
+    understood: 'D’accord',
+    stamp: 'Semaine prête',
+    /** « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry » (proposé). */
+    done: (toTakeOut: string | null): Phrase => ({ strong: 'C’est posé !', after: toTakeOut === null ? '' : ` Je te dirai quand sortir les parts ${of(toTakeOut)}.` }),
+    /** « Il reste 12 parts de chili au congélateur. » Au frigo et sorties : proposé. */
+    leftFree: (count: number, dish: string, place: 'taken_out' | 'fridge' | 'freezer') => {
+      const where = { taken_out: isOne(count) ? 'sortie' : 'sorties', fridge: 'au frigo', freezer: 'au congélateur' }[place]
+      return isOne(count) ? `Il reste une part ${of(dish)} ${where}.` : `Il reste ${count} parts ${of(dish)} ${where}.`
+    },
+    wontLast: (count: number, dish: string) => (isOne(count) ? `Une part ${of(dish)} ne tiendra pas.` : `${count} parts ${of(dish)} ne tiendront pas.`),
+    /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
+    notFreezable: 'Ce plat ne se congèle pas.',
+  },
+
+  /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */
+  write: {
+    pending: 'En attente.',
+    checking: 'Je vérifie…',
+    uncertain: 'Pas sûr que ce soit noté.',
+    verify: 'Vérifier',
+    refused: 'Pas noté.',
+    retry: 'Réessayer',
+  },
 } as const

@@ -1,4 +1,4 @@
-import type { MealSlot, Week, WeekMeal } from '../api/ressources/week'
+import type { MealCard, MealSlot, Week, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { formatWeekdayNumber } from './days'
 import { labelText, planName } from './phrases'
@@ -31,6 +31,9 @@ export interface MealView {
   /** Les membres montrés : tous, ou moi seul (« Moi seulement »). */
   shown: ReadonlySet<string>
 }
+
+/** Ce qui distingue une carte des autres cartes de son repas : l'API n'en pose qu'une par plat et par étiquette. */
+export const cardKey = (card: MealCard) => `${card.kind}-${card.kind === 'portion' ? card.dish_id : card.text}-${card.label?.code ?? ''}`
 
 const NOTED: readonly MealSlot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
 
@@ -69,7 +72,7 @@ export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
     const label = card.label && !eaten ? labelText(card.label, view.today) : null
     return [
       {
-        key: `${card.kind}-${card.kind === 'portion' ? card.dish_id : card.text}-${card.label?.code ?? ''}`,
+        key: cardKey(card),
         kind: 'dish',
         name,
         text,

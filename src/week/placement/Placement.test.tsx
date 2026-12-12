@@ -1,0 +1,472 @@
+import { onlineManager } from '@tanstack/react-query'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { PlacementProposal, PlacementWritten } from '../../api/ressources/placement'
+import type { Week } from '../../api/ressources/week'
+import { week as texts } from '../../textes/week'
+import { verifieAxe } from '../../test/axe'
+import { assignment, DISHES, proposal, together } from '../../test/placement'
+import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
+import { day, LEA, week } from '../../test/week'
+import { dayHeadingId } from '../days'
+import { previewWeek } from './plan'
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(ME))))
+afterEach(() => {
+  serveur.resetHandlers()
+  onlineManager.setOnline(true)
+})
+afterAll(() => serveur.close())
+
+const FRESH = week({ bubble: { kind: 'fresh_portions', count: 10 }, fresh: { count: 10, cursor: 'curseur-1' } })
+
+/** Ce que le serveur rend après une écriture : la semaine d'aujourd'hui à dans six jours, telle que `after`, et les parts neuves lues. */
+function writtenFrom(after: Week): PlacementWritten {
+  return {
+    outcome: 'done',
+    week_patch: {
+      today: after.today,
+      server_now: after.server_now,
+      valid_until: after.valid_until,
+      people: after.people,
+      days: after.days.filter((candidate) => candidate.day >= after.today && candidate.day <= day(6)),
+      bubble: { kind: 'all_set', next: null, covered_until: null },
+    },
+    fresh: { count: 0, cursor: 'curseur-2' },
+  }
+}
+
+type Sent = { path: string; key: string | null; body: Record<string, unknown> }
+
+/**
+ * Le placement côté serveur : `proposals` rendues dans l'ordre (la dernière ensuite), les écritures notées dans `sent`. `placed` répond à
+ * « Ça me va », `answered` à « Je change » et « Je le fais » ; par défaut, l'écriture réussit.
+ */
+function placementApi(
+  options: {
+    proposals?: PlacementProposal[]
+    weeks?: Week[]
+    placed?: (body: Record<string, unknown>) => Response
+    answered?: () => Response
+  } = {},
+) {
+  const { proposals = [proposal()], weeks = [FRESH] } = options
+  const sent: Sent[] = []
+  const reads: URL[] = []
+  let weekReads = 0
+  const placedWeek = () => previewWeek(FRESH, proposals.at(-1)!).week
+  const record = async (request: Request) => {
+    const body = (await request.json()) as Record<string, unknown>
+    sent.push({ path: new URL(request.url).pathname.replace('/api/v1', ''), key: request.headers.get('Idempotency-Key'), body })
+    return body
+  }
+  serveur.use(
+    http.get(`${API}/me/week`, () => {
+      weekReads += 1
+      return HttpResponse.json(weeks[Math.min(weekReads, weeks.length) - 1])
+    }),
+    http.get(`${API}/me/placement-proposal`, ({ request }) => {
+      reads.push(new URL(request.url))
+      return HttpResponse.json(proposals[Math.min(reads.length, proposals.length) - 1])
+    }),
+    http.post(`${API}/me/placements`, async ({ request }) => {
+      const body = await record(request)
+      return options.placed?.(body) ?? HttpResponse.json(writtenFrom(placedWeek()), { status: 201 })
+    }),
+    http.post(`${API}/me/placement-answers`, async ({ request }) => {
+      await record(request)
+      return options.answered?.() ?? HttpResponse.json(writtenFrom(FRESH))
+    }),
+    http.put(`${API}/me/placement-settings`, async ({ request }) => {
+      sent.push({ path: '/me/placement-settings', key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
+      return HttpResponse.json({ fill_meals: { lunch: true, dinner: true } })
+    }),
+  )
+  return { sent, reads }
+}
+
+async function opens(options?: { reducedMotion?: boolean }) {
+  const user = userEvent.setup()
+  const rendu = mountWeek(options)
+  await waitFor(() => expect(bubbleText()).toBe('10 parts toutes fraîches ! Je les place dans votre semaine ?'))
+  return { user, ...rendu }
+}
+
+const button = (name: string) => screen.queryByRole('button', { name })
+const dayRegion = (name: string) => screen.getByRole('region', { name })
+const spoken = (region: HTMLElement) => within(region).getAllByRole('listitem').map((item) => plain(item.querySelector('.sr-seul')?.textContent ?? null))
+const notes = () => screen.queryAllByRole('listitem').filter((item) => item.closest('[data-notes]') !== null).map((item) => plain(item.textContent))
+const writeLine = () => plain(document.querySelector('[data-ecriture]')?.textContent ?? null)
+/** Le calque des confettis est-il apparu ? Motion finit ses mouvements aussitôt en test : seul son ajout au DOM se constate. */
+function watchConfetti(container: HTMLElement) {
+  let thrown = false
+  const observer = new MutationObserver((records) => {
+    thrown ||= records.some((record) => [...record.addedNodes].some((node) => node instanceof Element && node.matches('[data-confettis]')))
+  })
+  observer.observe(container, { childList: true, subtree: true })
+  return () => thrown
+}
+
+const RECAP = 'Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ?'
+
+describe('Popote place les parts (§ 5.1)', () => {
+  it('« Oui, place-les » montre les parts posées et le récapitulatif ; rien n’est écrit avant « Ça me va »', async () => {
+    const api = placementApi()
+    const { user, container } = await opens()
+
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa, proposé'])
+    expect(button(texts.placement.fits)).not.toBeNull()
+    expect(button(texts.placement.change)).not.toBeNull()
+    expect(api.sent).toEqual([])
+    await verifieAxe(container)
+  })
+
+  it('« Ça me va » écrit la proposition telle quelle, fête la semaine prête et mène au premier jour rempli', async () => {
+    const api = placementApi()
+    const { user, container } = await opens({ reducedMotion: false })
+    await user.click(button(texts.placement.placeThem)!)
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    const confetti = watchConfetti(container)
+
+    await user.click(button(texts.placement.fits)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'))
+    expect(screen.getByText(texts.placement.stamp)).toBeVisible()
+    await waitFor(() => expect(confetti()).toBe(true))
+    await waitFor(() => expect(document.activeElement?.id).toBe(dayHeadingId(day(0))))
+    const [write] = api.sent
+    const placed = proposal().assignments
+    expect(api.sent).toHaveLength(1)
+    expect(write).toEqual({
+      path: '/me/placements',
+      key: expect.stringMatching(/^"[0-9a-f-]{36}"$/),
+      body: {
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        fresh_cursor: 'curseur-1',
+        assignments: placed.map(({ day: placedDay, meal, person_id, portion_id, portion_version, slot_version }) => ({
+          day: placedDay,
+          meal,
+          person_id,
+          portion_id,
+          portion_version,
+          slot_version,
+        })),
+      },
+    })
+    // La semaine est celle que l'API a rendue : les parts ne sont plus « proposées ».
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa'])
+  })
+
+  it('le tampon « Semaine prête » s’en va après s’être posé : il ne cache pas le bas de la semaine', async () => {
+    placementApi()
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+
+    await screen.findByText(texts.placement.stamp)
+    await waitFor(() => expect(screen.queryByText(texts.placement.stamp)).toBeNull(), { timeout: 3000 })
+    expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.')
+  })
+
+  it('avec le mouvement réduit, la semaine prête ne lance pas de confettis', async () => {
+    placementApi()
+    const { user, container } = await opens({ reducedMotion: true })
+    await user.click(button(texts.placement.placeThem)!)
+    const fits = await screen.findByRole('button', { name: texts.placement.fits })
+    const confetti = watchConfetti(container)
+    await user.click(fits)
+
+    await waitFor(() => expect(container.querySelector('[data-tampon="arrive"]')).not.toBeNull())
+    expect(confetti()).toBe(false)
+  })
+
+  it('un double appui sur « Ça me va » n’écrit qu’une fois', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const api = placementApi()
+    serveur.use(
+      http.post(`${API}/me/placements`, async ({ request }) => {
+        api.sent.push({ path: '/me/placements', key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
+        await held
+        return HttpResponse.json(writtenFrom(previewWeek(FRESH, proposal()).week), { status: 201 })
+      }),
+    )
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    const fits = await screen.findByRole('button', { name: texts.placement.fits })
+
+    // Deux appuis dans la même tâche, comme un double clic au navigateur : l'état de la mutation n'a pas encore été rendu.
+    fireEvent.click(fits)
+    fireEvent.click(fits)
+    await user.click(fits)
+    release()
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'))
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('« La semaine a changé. » : rien n’est écrit, la nouvelle proposition remplace l’aperçu', async () => {
+    const changed = proposal({ assignments: together(1, 'gratin'), fresh_cursor: 'curseur-1' })
+    const api = placementApi({
+      placed: () =>
+        HttpResponse.json(
+          {
+            type: 'https://popote.app/problemes/semaine-changee',
+            title: 'La semaine a changé',
+            status: 409,
+            code: 'semaine_changee',
+            detail: 'Une part n’est plus libre.',
+            instance: 'req-1',
+            // Entre-temps, Léa a posé du chili ce soir : la semaine rendue le porte.
+            ...writtenFrom(previewWeek(FRESH, proposal({ assignments: together(0, 'chili') })).week),
+            proposal: changed,
+          },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+
+    await waitFor(() => expect(bubbleText()).toBe('La semaine a changé. Je refais ma proposition. Vos dîners jusqu’à demain. Ça te va ?'))
+    expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : rien de prévu', 'lundi 16, soir : gratin, pour Sam et Léa, proposé'])
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
+    expect(spoken(dayRegion('Aujourd’hui'))).toEqual(['dimanche 15, midi : pas noté', 'dimanche 15, soir : chili, pour Sam et Léa'])
+    expect(writeLine()).toBe('')
+
+    await user.click(button(texts.placement.fits)!)
+    await waitFor(() => expect(api.sent).toHaveLength(2))
+    const [first, second] = api.sent
+    expect(second?.key).not.toBe(first?.key)
+    expect(second?.body.id).not.toBe(first?.body.id)
+    expect(second?.body.assignments).toHaveLength(2)
+  })
+
+  it('« Place-les » ne propose que les parts du plat de la bulle', async () => {
+    const unplaced = week({ bubble: { kind: 'unplaced_portions', count: 2, dish_id: DISHES.gratin.dish_id, dish_short_name: 'gratin', due_on: day(3), freezable: 'no' } })
+    const api = placementApi({ weeks: [unplaced], proposals: [proposal({ assignments: together(2, 'gratin') })] })
+    const user = userEvent.setup()
+    mountWeek()
+    await user.click(await screen.findByRole('button', { name: texts.placement.placeThese }))
+
+    await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à mardi. Ça te va ?'))
+    expect(api.reads.map((url) => url.searchParams.get('dish_id'))).toEqual([DISHES.gratin.dish_id])
+  })
+})
+
+describe('Popote place les parts : la première fois (§ 5.1)', () => {
+  it('« Je remplis quels repas ? » : les soirs cochés ; « C’est ça » note le choix, puis propose', async () => {
+    const api = placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] }), proposal()] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
+    expect(bubbleText()).toBe(texts.placement.fillMeals.title)
+    expect(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.dinners })).toBeChecked()
+    expect(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.lunches })).not.toBeChecked()
+    expect(within(sheet).getByText(texts.placement.fillMeals.remember)).toBeVisible()
+    await user.click(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.lunches }))
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: null, body: { fill_meals: { lunch: true, dinner: true } } }])
+    expect(api.reads).toHaveLength(2)
+  })
+
+  it('sans aucun repas coché, « C’est ça » ne se touche pas', async () => {
+    placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
+
+    await user.click(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.dinners }))
+
+    expect(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm })).toBeDisabled()
+  })
+
+  it('la question n’est posée qu’une fois : si la proposition la redemande, la feuille ne rouvre pas', async () => {
+    const api = placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+
+    await waitFor(() => expect(bubbleText()).toBe(texts.placement.unread))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.reads).toHaveLength(2)
+  })
+})
+
+describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', () => {
+  it('les soirs remplis par défaut, ce qui reste libre, ce qui ne tiendra pas ; jamais « Congèle-les »', async () => {
+    placementApi({
+      proposals: [
+        proposal({
+          defaults_for: [{ person_id: LEA, first_name: 'Léa' }],
+          left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }],
+          wont_last: [
+            { dish: DISHES.lasagnes, count: 2, due_on: day(2), freezable: 'yes' },
+            { dish: DISHES.gratin, count: 1, due_on: day(2), freezable: 'no' },
+          ],
+        }),
+      ],
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    expect(notes()).toEqual([
+      'Pour Léa, je remplis ses soirs.',
+      'Il reste 12 parts de chili au congélateur.',
+      '2 parts de lasagnes ne tiendront pas.',
+      'Une part de gratin ne tiendra pas. Ce plat ne se congèle pas.',
+    ])
+    expect(button('Congèle-les')).toBeNull()
+  })
+
+  it('rien à placer : Popote le dit, avec ce qui reste ; « D’accord » ne revient plus sur ces parts', async () => {
+    const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], left_free: [{ dish: DISHES.chili, state: 'freezer', count: 12 }] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(bubbleText()).toBe(texts.placement.nothing))
+    expect(notes()).toEqual(['Il reste 12 parts de chili au congélateur.'])
+    expect(button(texts.placement.fits)).toBeNull()
+    await user.click(button(texts.placement.understood)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
+    expect(api.sent).toEqual([{ path: '/me/placement-answers', key: expect.any(String), body: { id: expect.any(String), choice: 'manual', fresh_cursor: 'curseur-1' } }])
+  })
+})
+
+describe('Popote place les parts : la personne place à la main (§ 5.1, § 5.2)', () => {
+  it('« Je le fais » le dit à l’API avec les parts neuves vues ; la bulle ne les repropose plus', async () => {
+    const api = placementApi()
+    const { user } = await opens()
+
+    await user.click(button(texts.placement.myself)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
+    expect(api.sent).toEqual([{ path: '/me/placement-answers', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { id: expect.any(String), choice: 'manual', fresh_cursor: 'curseur-1' } }])
+    expect(button(texts.placement.placeThem)).toBeNull()
+  })
+
+  it('tant que « Je le fais » part, « Oui, place-les » ne lit rien', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const api = placementApi()
+    serveur.use(
+      http.post(`${API}/me/placement-answers`, async () => {
+        await held
+        return HttpResponse.json(writtenFrom(FRESH))
+      }),
+    )
+    const { user } = await opens()
+
+    fireEvent.click(button(texts.placement.myself)!)
+    fireEvent.click(button(texts.placement.placeThem)!)
+    await waitFor(() => expect(button(texts.placement.placeThem)).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(button(texts.placement.placeThem)!)
+    release()
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
+    expect(api.reads).toEqual([])
+  })
+
+  it('« Je change » retire l’aperçu sans rien placer', async () => {
+    const api = placementApi()
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.change }))
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
+    expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : rien de prévu'])
+    expect(api.sent.map((sent) => [sent.path, sent.body.choice])).toEqual([['/me/placement-answers', 'adjust']])
+  })
+})
+
+describe('Popote place les parts : une écriture pas encore notée (spec « Aujourd’hui », § 5)', () => {
+  const placedWeek = () => ({ ...previewWeek(FRESH, proposal()).week, bubble: { kind: 'all_set' as const, next: null, covered_until: null } })
+
+  it('hors ligne : « En attente. », puis l’écriture part au retour du réseau', async () => {
+    const api = placementApi()
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    const fits = await screen.findByRole('button', { name: texts.placement.fits })
+
+    onlineManager.setOnline(false)
+    await user.click(fits)
+    await waitFor(() => expect(writeLine()).toBe('En attente.'))
+    expect(api.sent).toEqual([])
+    onlineManager.setOnline(true)
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'))
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('sans réponse : la semaine relue porte les parts, c’est posé', async () => {
+    const api = placementApi({ weeks: [FRESH, placedWeek()], placed: () => HttpResponse.error() })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'), { timeout: 8000 })
+    expect(api.sent).toHaveLength(3)
+    expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
+    expect(new Set(api.sent.map((sent) => sent.body.id)).size).toBe(1)
+  }, 15_000)
+
+  it('sans réponse, pas posé : « Pas sûr que ce soit noté. » ; « Réessayer » rejoue le même placement', async () => {
+    let down = true
+    const api = placementApi({ placed: () => (down ? HttpResponse.error() : HttpResponse.json(writtenFrom(placedWeek()), { status: 201 })) })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+    await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Réessayer'), { timeout: 8000 })
+
+    down = false
+    await user.click(button(texts.write.retry)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'))
+    expect(api.sent).toHaveLength(4)
+    expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
+    expect(new Set(api.sent.map((sent) => sent.body.id)).size).toBe(1)
+  }, 15_000)
+
+  it('refusé : « Pas noté. » ; l’aperçu reste, et « Ça me va » rejoue la même demande', async () => {
+    let refused = true
+    const api = placementApi({
+      placed: () =>
+        refused
+          ? HttpResponse.json({ type: 'about:blank', title: 'Erreur', status: 422, detail: '', instance: 'req-2' }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } })
+          : HttpResponse.json(writtenFrom(placedWeek()), { status: 201 }),
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+    await waitFor(() => expect(writeLine()).toBe('Pas noté.Réessayer'))
+    expect(bubbleText()).toBe(RECAP)
+
+    refused = false
+    await user.click(button(texts.placement.fits)!)
+
+    await waitFor(() => expect(bubbleText()).toBe('C’est posé ! Je te dirai quand sortir les parts de curry.'))
+    expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
+  })
+
+  it('une part de l’autre se dit sur sa carte', async () => {
+    placementApi({ proposals: [proposal({ assignments: [assignment(1, 'curry', { kind: 'other', for_person_id: LEA })] })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+
+    await waitFor(() => expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : rien de prévu', 'lundi 16, soir : curry, pour Sam, part de Léa, proposé', 'lundi 16, soir : rien de prévu, pour Léa']))
+  })
+})
