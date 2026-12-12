@@ -19,6 +19,7 @@ import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { Ordinateur, Retour, Telephone } from '../ui/icones'
 import { LinkButton } from '../ui/LinkButton'
+import { initiale } from '../ui/initiale'
 import { variantesFermeture } from '../ui/mouvement'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
@@ -26,8 +27,6 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
 import { MesEmpreintes } from './MesEmpreintes'
 import { TelechargerMesDonnees } from './TelechargerMesDonnees'
-
-const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
 
 /** La limite du prénom dans l'API (lettres, espaces, tirets, apostrophes : elle seule juge le reste). */
 const PRENOM_MAX = 30

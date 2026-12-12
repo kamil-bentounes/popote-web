@@ -26,6 +26,7 @@ import { Confetti } from '../ui/Confetti'
 import { Enter } from '../ui/Enter'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Field } from '../ui/Field'
+import { initiale } from '../ui/initiale'
 import { COURBES, DUREES } from '../ui/mouvement'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { DecorEntree } from './DecorEntree'
@@ -55,9 +56,6 @@ type Issue = 'morte' | Refus
 const estUnRefus = (code: string | undefined): code is Refus => REFUS.some((refus) => refus === code)
 
 const estUtilise = (erreur: unknown) => erreur instanceof ErreurApi && erreur.status === 410 && erreur.code === 'invitation_utilisee'
-
-/** La première lettre (un caractère entier, accent compris), en capitale. */
-const initiale = (prenom: string) => (Array.from(prenom)[0] ?? '').toLocaleUpperCase('fr')
 
 type LienValable = Extract<VerdictDuLien, { issue: 'valable' }>
 
