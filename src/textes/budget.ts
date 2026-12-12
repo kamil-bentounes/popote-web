@@ -11,8 +11,12 @@ export interface Phrase {
 }
 
 export const budget = {
+  // Les boutons de l'accès qui s'arrête : la bulle (§ 11.4) et les réglages (§ 12) disent les mêmes mots.
+  renew: 'Renouveler',
+  takeOver: 'Reprendre',
   heading: 'Budget',
   backToHome: 'Retour à l’accueil',
+  settings: 'Réglages du budget',
   loading: 'Je lis le budget…',
   you: 'Toi',
   /** Le prénom manque quand la place de l'autre n'a pas encore de nom (B1 rend `null`). */
@@ -61,6 +65,11 @@ export const budget = {
     justSorted: 'Tout est rangé !',
     /** Le lien de la bulle vers l'écran « À ranger ». */
     see: 'Voir',
+    /** Le bouton sous la bulle du point à faire (§ 10) : il mène à l'écran du point. */
+    review: 'Faire le point',
+    /** Les réponses à la proposition de l'autre, sous la bulle (§ 10 et § 12.1). */
+    accept: 'D’accord',
+    refuse: 'Non',
     allSortedRemaining: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` ${amount} pour finir ${month}.` }),
     allSortedShortfall: (amount: string, month: string): Phrase => ({ strong: 'Tout est rangé.', after: ` Il manque ${amount} pour finir ${month}.` }),
   },
@@ -90,6 +99,15 @@ export const budget = {
     readToday: (time: string) => `Lu à ${time}`,
     readYesterday: (time: string) => `Lu hier, ${time}`,
     readOn: (day: string, time: string) => `Lu le ${day}, ${time}`,
+    // « Actualiser » (§ 11.3) : son nom garde l'heure qu'il montre. Les phrases de la ligne sont hors spec.
+    refresh: {
+      name: (read: string) => `${read}. Actualiser`,
+      reading: 'Je lis ta banque…',
+      read: 'C’est relu.',
+      already: 'Je lis déjà ta banque.',
+      waiting: (duration: string) => `Je pourrai relire dans ${duration}.`,
+      failed: 'Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.',
+    },
   },
 
   transfers: {

@@ -7,16 +7,17 @@ import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
+import { Choices } from './Choices'
 import { parseCharge } from './typedAmount'
 import type { DraftWrite } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
 import { WriteLine } from './WriteLine'
 
 /**
- * Ce que la ligne ouverte dit : une pastille encore vide, ou une charge déjà cochée, à corriger. Une pastille qui demande « loyer, ou
- * crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
+ * Ce que la ligne ouverte dit : une pastille encore vide, et le thème où sa charge se range, ou une charge déjà cochée, à corriger.
+ * Une pastille qui demande « loyer, ou crédit ? » porte le code et le nom de la charge si c'est un crédit (`credit`).
  */
-export type Opened = { kind: 'new'; pastille: CatalogPill; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
+export type Opened = { kind: 'new'; pastille: CatalogPill; theme: number; credit: { code: string; label: string } | null } | { kind: 'edit'; charge: Charge }
 
 type Loan = 'rent' | 'credit'
 const LOANS = ['rent', 'credit'] as const satisfies readonly Loan[]
@@ -36,13 +37,11 @@ const ownerOf = (charge: Charge): Owner => (charge.scope === 'shared' ? 'shared'
  */
 export function ChargeLine({
   opened,
-  theme,
   setup,
   writes,
   onDone,
 }: {
   opened: Opened
-  theme: number
   setup: Setup
   writes: DraftWrites
   /** Notée (ou rien à noter) : la charge posée ou corrigée, pour y rendre le focus ; rien après un retrait. */
@@ -87,7 +86,7 @@ export function ChargeLine({
       owner_seat_id: owner === 'shared' ? null : owner,
       label,
       code: charge ? charge.code : credit !== null && loan === 'credit' ? credit.code : opened.kind === 'new' ? opened.pastille.code : null,
-      theme: charge?.theme ?? theme,
+      theme: opened.kind === 'new' ? opened.theme : opened.charge.theme,
       amount: euros(cents),
       period,
       ...(dueMonth === null ? {} : { due_month: dueMonth }),
@@ -177,50 +176,6 @@ export function ChargeLine({
           </Button>
         )}
       <WriteLine writes={writes} failure={failure} pending={writes.pending} />
-    </fieldset>
-  )
-}
-
-/** Un choix parmi quelques-uns (la périodicité, le mois) : des boutons radio, dessinés comme des pastilles. */
-function Choices<Value extends string | number>({
-  legend,
-  name,
-  options,
-  value,
-  onChange,
-  error,
-  columns = false,
-}: {
-  legend: string
-  name: string
-  options: { value: Value; text: string }[]
-  value: Value | null
-  onChange: (value: Value) => void
-  error?: string
-  columns?: boolean
-}) {
-  return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className="mb-1 text-libelle font-extrabold">{legend}</legend>
-      <div className={columns ? 'grid grid-cols-6 gap-1' : 'flex gap-1'}>
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className={classes(
-              'grid min-h-11 flex-1 cursor-pointer place-items-center rounded-[12px] border-[length:var(--trait-fin)] border-encre px-1 text-pastille font-extrabold has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-encre',
-              option.value === value ? 'bg-jaune' : 'bg-papier',
-            )}
-          >
-            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-seul" />
-            {option.text}
-          </label>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className="text-note text-erreur">
-          {error}
-        </p>
-      )}
     </fieldset>
   )
 }

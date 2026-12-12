@@ -1,15 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
+import { budget, type Phrase } from '../textes/budget'
 import { budgetTransfer as texts } from '../textes/budget-transfer'
-import { budget as budgetTexts, type Phrase } from '../textes/budget'
 import { Button } from '../ui/Button'
 import { formatAmount } from './amount'
 import { StrongPhrase } from './StrongPhrase'
 import type { BudgetWrites, Failure } from './useBudgetWrites'
 
-// Le virement du mois dans la bulle (spec du monde Budget, § 7 et § 12.1) : le bouton que la situation de l'API appelle, et ce
-// que la bulle dit après. Aucun montant n'est calculé ici : ils viennent tous de B1.
+// Le virement du mois et l'accès à la banque dans la bulle (spec du monde Budget, § 7, § 11.4 et § 12.1) : le bouton que la
+// situation de l'API appelle, et ce que la bulle dit après. Aucun montant n'est calculé ici : ils viennent tous de B1.
 
 const all = (state: BudgetState) => [...state.transfers, ...state.next_transfers]
 const shown = (state: BudgetState) => (state.transfers_focus === 'next' ? state.next_transfers : state.transfers)
@@ -33,24 +33,37 @@ function reminderTarget(state: BudgetState) {
 }
 
 /** La bulle de l'écran Budget : la phrase de l'API (ou ce qu'une écriture vient de faire), ses boutons, la ligne d'une écriture. */
-export function BudgetBubble({ state, phrase, loading, writes }: { state: BudgetState | undefined; phrase: Phrase | null; loading: string; writes: BudgetWrites }) {
+/** `question` (une avance à confirmer, puis la réponse) prend la place de la phrase, de son lien et de ses boutons. */
+export function BudgetBubble({
+  state,
+  phrase,
+  loading,
+  writes,
+  question,
+}: {
+  state: BudgetState | undefined
+  phrase: Phrase | null
+  loading: string
+  writes: BudgetWrites
+  question?: ReactNode
+}) {
   const reminder = state && reminderTarget(state)
   const said = state === undefined ? null : reminder && writes.reminded(reminder.id) ? texts.reminded : (monthPaid(state) ?? phrase)
   useFocusAfterWrite(writes, state)
   return (
     <div className="bulle min-w-0 flex-auto text-texte">
       <output tabIndex={-1} data-budget-bubble className="block">
-        {state === undefined ? loading : said && <StrongPhrase phrase={said} />}
-        {state?.bubble?.situation === 'to_sort' && (
+        {state === undefined ? loading : (question ?? (said && <StrongPhrase phrase={said} />))}
+        {question === undefined && state?.bubble?.situation === 'to_sort' && (
           <>
             {' '}
             <Link to="/budget/operations" className="lien font-extrabold">
-              {budgetTexts.bubble.see}
+              {budget.bubble.see}
             </Link>
           </>
         )}
       </output>
-      {state && <BubbleActions state={state} writes={writes} />}
+      {state && question === undefined && <BubbleActions state={state} writes={writes} />}
       <WriteLine writes={writes} failure={writes.failure?.write.kind === 'claim' ? null : writes.failure} />
     </div>
   )
@@ -82,9 +95,29 @@ function BubbleActions({ state, writes }: { state: BudgetState; writes: BudgetWr
         </span>
       )
     }
+    case 'bank_access_expiring':
+    case 'bank_access_stopped':
+      return <BankAccessAction bank={state.bank} />
     default:
       return null
   }
+}
+
+/** L'accès qui s'arrête (§ 11.2, § 11.4) : celui qui l'a donné le renouvelle ; l'autre membre peut le reprendre, quand l'API le permet. */
+function BankAccessAction({ bank }: { bank: BudgetState['bank'] }) {
+  if (bank.granted_by?.is_me) {
+    return (
+      <Link to="/budget/banque/renouveler" className="bouton bouton--jaune bouton--petit mt-2 w-full">
+        {budget.renew}
+      </Link>
+    )
+  }
+  if (!bank.can_take_over) return null
+  return (
+    <Link to="/budget/banque/reprendre" className="bouton bouton--blanc bouton--petit mt-2 w-full">
+      {budget.takeOver}
+    </Link>
+  )
 }
 
 type Wish = Parameters<BudgetWrites['write']>[0]

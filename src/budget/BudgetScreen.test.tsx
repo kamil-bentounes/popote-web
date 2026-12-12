@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
+import { reading } from '../test/budget-bank'
+import { jointConnection } from '../test/budget-settings'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -68,6 +70,16 @@ describe('l’écran Budget', () => {
     // Deux routes chargées à la demande l'une après l'autre : sous la charge de toute la suite, plus d'une seconde.
     expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
     expect(routeur.state.location.pathname).toBe('/budget/poser')
+  })
+
+  it('mène aux réglages par la roue de l’en-tête', async () => {
+    await shows(budgetState())
+    serveur.use(
+      http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft({ state: 'posed', step: null }))),
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+    )
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Réglages du budget' }))
+    expect(await screen.findByRole('heading', { name: 'Réglages du budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
   })
 
   it('pose son en-tête et des formes vides avant la réponse, sans un chiffre, puis les remplit', async () => {
@@ -301,6 +313,72 @@ describe('l’écran Budget', () => {
     expect(bubbleText()).toBe('Léa propose : reprendre les 60 € d’octobre. Toi 21 €, Léa 39 €. D’accord ?')
   })
 
+  it('le point du mois à faire, avec ou sans banque : la bulle le dit, et « Faire le point » y mène', async () => {
+    await shows(budgetState({ today: '2026-12-01', month: '2026-12', bubble: bubble({ situation: 'month_review', month: '2026-11' }), bank: { ...budgetState().bank, state: 'none' } }))
+    expect(bubbleText()).toBe('Novembre est bouclé ! On fait le point ?')
+    expect(screen.getByRole('link', { name: 'Faire le point' }).getAttribute('href')).toBe('/budget/point')
+  })
+
+  describe('répondre à la proposition de l’autre pour le reste', () => {
+    const PROPOSAL = '00000000-0000-4000-8000-0000000000e1'
+    const proposed = () =>
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: {
+          proposal: { kind: 'leftover', id: PROPOSAL, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Léa', is_me: false } },
+          advances_to_confirm: [],
+        },
+        leftover: {
+          state: 'proposed',
+          months: ['2026-11'],
+          amount: euros(6_000),
+          shares: [],
+          choice: 'cushion',
+          proposer: { first_name: 'Léa', is_me: false },
+          effective_month: null,
+          rule: 'ask',
+        },
+      })
+    const sent: { key: string | null; body: unknown }[] = []
+    beforeEach(() => (sent.length = 0))
+    const answersWith = (status: number) =>
+      serveur.use(
+        http.post(`${API}/budget/proposals/:id/answers`, async ({ request, params }) => {
+          expect(params.id).toBe(PROPOSAL)
+          sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+          answers(budgetState({ today: '2026-12-01', month: '2026-12' }))
+          if (status === 409) {
+            return HttpResponse.json(
+              { type: 'https://notre-popote.fr/problemes/proposition_close', title: 'x', status, code: 'proposition_close' },
+              { status, headers: { 'Content-Type': 'application/problem+json' } },
+            )
+          }
+          return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+        }),
+      )
+
+    it('« D’accord » : une seule réponse, avec sa clé ; le budget relu, le focus va à la bulle', async () => {
+      await shows(proposed())
+      answersWith(201)
+      const user = userEvent.setup()
+      expect(bubbleText()).toBe('Léa propose : garder en coussin les 60 € de novembre. D’accord ?')
+      await user.dblClick(screen.getByRole('button', { name: 'D’accord' }))
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir décembre.'))
+      expect(document.activeElement).toBe(bubbleRegion())
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'accept' } }])
+      expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
+    })
+
+    it('trop tard (le virement concerné est annoncé) : « Pas noté. »', async () => {
+      await shows(proposed())
+      answersWith(409)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Non' }))
+      await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toContain('Pas noté.'))
+      expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
+    })
+  })
+
   it('une relecture en panne garde l’écran déjà lu : seule la première lecture mène à l’écran d’erreur', async () => {
     const { queryClient } = await shows(budgetState())
     serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
@@ -323,6 +401,279 @@ describe('l’écran Budget', () => {
     mount()
     await userEvent.click(await screen.findByRole('button', { name: etats.reessayer }))
     await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+  })
+})
+
+describe('l’accès à la banque dans la bulle', () => {
+  const expiring = (bank: Partial<BudgetState['bank']> = {}) => {
+    const base = budgetState()
+    return budgetState({ bubble: bubble({ situation: 'bank_access_expiring', days: 5 }), bank: { ...base.bank, state: 'expiring', access_days_left: 5, ...bank } })
+  }
+
+  it('qui s’arrête bientôt : celui qui l’a donné le renouvelle', async () => {
+    const { container } = await shows(expiring())
+    expect(bubbleText()).toBe('Mon accès à ta banque s’arrête dans 5 jours.')
+    expect(within(bubbleRegion().closest('.bulle') as HTMLElement).getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+    await verifieAxe(container)
+  })
+
+  it('arrêté : celui qui l’a donné le renouvelle aussi', async () => {
+    const base = budgetState()
+    await shows(budgetState({ bubble: bubble({ situation: 'bank_access_stopped' }), bank: { ...base.bank, state: 'stopped', access_days_left: 0 } }))
+    expect(bubbleText()).toBe('Mon accès à ta banque s’est arrêté.')
+    expect(screen.getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+  })
+
+  it('l’autre membre ne le renouvelle pas : il le reprend, quand l’API le permet', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: true }))
+    expect(screen.getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+  })
+
+  it('sans le droit de le reprendre, aucun bouton', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: false }))
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Reprendre' })).toBeNull()
+  })
+})
+
+describe('Actualiser (§ 11.3)', () => {
+  const JOINT = '00000000-0000-4000-8000-0000000000e1'
+  const problem = (status: number, code: string, headers: Record<string, string> = {}) =>
+    HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json', ...headers } })
+  const refreshButton = () => within(topBlock()).getByRole('button', { name: /Actualiser$/ })
+  const refreshLine = () => plain(within(topBlock()).getByRole('status').textContent)
+
+  let posts: { key: string | null; body: unknown }[]
+  let budgetReads: number
+  beforeEach(() => {
+    posts = []
+    budgetReads = 0
+    const base = budgetState()
+    serveur.use(
+      http.get(`${API}/me/budget`, () => {
+        budgetReads += 1
+        // Relu après la lecture : le compte vient d'être lu à 21 h 05.
+        return HttpResponse.json(budgetReads === 1 ? base : budgetState({ to_finish: { ...base.to_finish!, read_at: '2026-11-13T20:05:00Z' } }))
+      }),
+      http.get(`${API}/budget/bank-connections`, () =>
+        HttpResponse.json({ items: [jointConnection({ id: '00000000-0000-4000-8000-0000000000e0', state: 'expired' }), jointConnection({ id: JOINT })], next_cursor: null }),
+      ),
+    )
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** La lecture répond `answer` ; la réponse attend `gate`, pour voir l'écran pendant la lecture. */
+  function answersReading(answer: (id: string) => Response, gate: Promise<void> = Promise.resolve()) {
+    serveur.use(
+      http.post(`${API}/budget/bank-readings`, async ({ request }) => {
+        const body = (await request.json()) as { id: string }
+        posts.push({ key: request.headers.get('Idempotency-Key'), body })
+        await gate
+        return answer(body.id)
+      }),
+    )
+  }
+  const readOk = (id: string) => HttpResponse.json(reading({ id, connection_id: JOINT, account_id: null, outcome: 'ok' }), { status: 201 })
+
+  it('lit le compte joint tout de suite : la flèche tourne, puis le budget relu dit la nouvelle heure', async () => {
+    const user = userEvent.setup()
+    let open = () => {}
+    answersReading(readOk, new Promise((resolve) => (open = resolve)))
+    mount()
+    await waitFor(() => expect(refreshButton()).toHaveAccessibleName('Lu à 21 h. Actualiser'))
+    await user.click(refreshButton())
+    await waitFor(() => expect(refreshButton()).toHaveAttribute('aria-busy', 'true'))
+    expect(refreshLine()).toBe('Je lis ta banque…')
+    // Un second appui pendant la lecture n'en demande pas une autre.
+    await user.click(refreshButton())
+    open()
+    await waitFor(() => expect(refreshButton()).toHaveAccessibleName('Lu à 21 h 05. Actualiser'))
+    expect(refreshLine()).toBe('C’est relu.')
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), connection_id: JOINT, account_id: null })
+    expect(posts[0]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
+  })
+
+  it('en pause 10 minutes après une lecture réussie', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    answersReading(readOk)
+    mount()
+    await user.click(await within(await screen.findByRole('region', { name: /Pour finir/ })).findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('C’est relu.'))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+    await user.click(refreshButton())
+    expect(posts).toHaveLength(1)
+    act(() => vi.advanceTimersByTime(9 * 60_000))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+    await user.click(refreshButton())
+    await waitFor(() => expect(posts).toHaveLength(2))
+  })
+
+  it('déjà relue il y a peu (`429`) : dit l’attente que l’API donne, et attend', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(429, 'lecture_en_pause', { 'Retry-After': '480' }))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je pourrai relire dans 8 minutes.'))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('les connexions refusées (`429`) avant la lecture : même attente, aucune lecture demandée', async () => {
+    const user = userEvent.setup()
+    answersReading(readOk)
+    serveur.use(http.get(`${API}/budget/bank-connections`, () => problem(429, 'trop_de_demandes', { 'Retry-After': '120' })))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je pourrai relire dans 2 minutes.'))
+    expect(posts).toHaveLength(0)
+  })
+
+  it('une lecture déjà en cours (`409`) : le dit, sans en demander une autre', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(409, 'lecture_en_cours'))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je lis déjà ta banque.'))
+    expect(posts).toHaveLength(1)
+  })
+
+  it('la banque ne donne rien : le dit, relit le budget (qui dit la panne), et laisse réessayer', async () => {
+    const user = userEvent.setup()
+    answersReading((id) => HttpResponse.json(reading({ id, connection_id: JOINT, account_id: null, outcome: 'unreachable' }), { status: 201 }))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.'))
+    expect(budgetReads).toBe(2)
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('un refus de l’API (`503`) : le dit, et laisse réessayer', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(503, 'banque_indisponible'))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.'))
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('l’accès arrêté : « Lu » reste, sans « Actualiser »', async () => {
+    const base = budgetState()
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState({ bubble: bubble({ situation: 'bank_access_stopped' }), bank: { ...base.bank, state: 'stopped' } }))))
+    mount()
+    expect(await screen.findByText('Lu à 21 h')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
+  })
+})
+
+describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
+  const RESTAURANT = '00000000-0000-4000-8000-0000000000a1'
+  const toConfirm = (label: string) => ({
+    id: RESTAURANT,
+    version: 1,
+    said_by: { first_name: 'Sam', is_me: false },
+    label,
+    amount: euros(4_500),
+  })
+
+  /** Léa est connectée ; Sam a dit qu'elle avait payé le restaurant. La fausse API note chaque réponse et compte les lectures du budget. */
+  async function opensAsLea(label = 'le restaurant') {
+    const api = { asked: true, reads: 0, sent: [] as { path: string; key: string | null }[] }
+    serveur.use(
+      http.get(`${API}/me`, () => HttpResponse.json(LEA)),
+      http.get(`${API}/me/budget`, () => {
+        api.reads += 1
+        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: api.asked ? [toConfirm(label)] : [] } }))
+      }),
+      http.post(`${API}/budget/advances/:id/:answer`, ({ request }) => {
+        api.sent.push({ path: new URL(request.url).pathname.replace('/api/v1', ''), key: request.headers.get('Idempotency-Key') })
+        api.asked = false
+        return HttpResponse.json({ id: RESTAURANT, version: 2 })
+      }),
+    )
+    const rendu = mount()
+    await waitFor(() => expect(bubbleText()).toMatch(/^Sam dit que tu as payé/))
+    return { api, user: userEvent.setup(), ...rendu }
+  }
+
+  it('une carte par personne qui a avancé : le virement d’après et le report sont ceux de l’API', async () => {
+    await shows(
+      budgetState({
+        advances: [
+          { person: { first_name: 'Sam', is_me: true }, advanced: euros(10_240), next_month: '2026-12', next_transfer: euros(58_860), carried: null },
+          {
+            person: { first_name: 'Léa', is_me: false },
+            advanced: euros(80_000),
+            next_month: '2026-12',
+            next_transfer: euros(0),
+            carried: { amount: euros(10_900), month: '2027-01' },
+          },
+        ],
+      }),
+    )
+    expect(plain(screen.getByText('Tu as avancé 102,40 €.').parentElement!.textContent)).toBe('Tu as avancé 102,40 €. Décembre : 588,60 € à verser.')
+    expect(plain(screen.getByText('Léa a avancé 800 €.').parentElement!.textContent)).toBe(
+      'Léa a avancé 800 €. Décembre : 0 € à verser. Le reste, 109 €, passe sur janvier.',
+    )
+  })
+
+  it('sans avance, aucune carte', async () => {
+    await shows(budgetState())
+    expect(screen.queryByText(/a avancé|as avancé/)).toBeNull()
+  })
+
+  it('l’avance dite pour Léa passe avant la bulle du jour ; « Oui, c’est ça » la confirme, la bulle le dit et prend le focus', async () => {
+    const { api, user, container } = await opensAsLea()
+    expect(bubbleText()).toBe('Sam dit que tu as payé le restaurant, 45 €. C’est ça ? Oui, c’est ça Non')
+    await verifieAxe(container)
+    const readsBefore = api.reads
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
+    await waitFor(() => expect(bubbleText()).toBe('C’est compté. Merci.'))
+    expect(document.activeElement).toBe(bubbleRegion())
+    expect(api.sent).toEqual([{ path: `/budget/advances/${RESTAURANT}/confirmations`, key: expect.stringMatching(/^"[^"]+"$/) as string }])
+    await waitFor(() => expect(api.reads).toBeGreaterThan(readsBefore))
+  })
+
+  it('« Non » l’annule : rien n’est compté pour Léa', async () => {
+    const { api, user } = await opensAsLea()
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Non' }))
+    await waitFor(() => expect(bubbleText()).toBe('D’accord. Je ne la compte pas.'))
+    expect(api.sent.map(({ path }) => path)).toEqual([`/budget/advances/${RESTAURANT}/cancellations`])
+  })
+
+  it('deux touches sur « Oui, c’est ça » ne confirment qu’une fois', async () => {
+    const { api } = await opensAsLea()
+    const yes = within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' })
+    fireEvent.click(yes)
+    fireEvent.click(yes)
+    await waitFor(() => expect(bubbleText()).toBe('C’est compté. Merci.'))
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('déjà répondu ailleurs (409) : « Pas noté. », sans « Réessayer », et le budget se relit', async () => {
+    const { api, user } = await opensAsLea()
+    serveur.use(
+      http.post(`${API}/budget/advances/:id/:answer`, () =>
+        HttpResponse.json(
+          { type: 'https://notre-popote.fr/problemes/deja_traitee', title: 'x', status: 409, code: 'deja_traitee' },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    const readsBefore = api.reads
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
+    await waitFor(() => expect(api.reads).toBeGreaterThan(readsBefore))
+    expect(bubbleText()).toContain('Pas noté.')
+    expect(within(bubbleRegion()).queryByRole('button', { name: 'Réessayer' })).toBeNull()
+  })
+
+  it('affiche tel quel ce que Sam a dit, même avec du HTML', async () => {
+    await opensAsLea('<img src=x onerror=alert(1)> le resto')
+    expect(bubbleText()).toBe('Sam dit que tu as payé <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
+    expect(bubbleRegion().querySelector('img')).toBeNull()
   })
 })
 
