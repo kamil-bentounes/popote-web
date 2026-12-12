@@ -45,7 +45,7 @@ test.describe('les appareils et le foyer', () => {
     world.signIn(second.device, sam)
     const computer = second.page
     await computer.goto('/')
-    await expect(computer.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+    await expect(computer.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
 
     await page.goto('/compte')
     const devices = page.getByRole('list', { name: 'Mes appareils' }).getByRole('listitem')
@@ -56,9 +56,9 @@ test.describe('les appareils et le foyer', () => {
     await expect(devices).toHaveCount(1)
     await capture(page, '18-alerte-appareils')
 
-    await computer.getByRole('link', { name: 'Notre foyer' }).click()
-    await expect(computer).toHaveURL(/\/entrer\?retour=%2Ffoyer$/)
-    // Le navigateur journalise lui-même les `401` de la session fermée (le foyer et ses invitations) : les seuls messages admis.
+    await computer.getByRole('link', { name: 'Budget' }).click()
+    await expect(computer).toHaveURL(/\/entrer\?retour=%2Fbudget$/)
+    // Le navigateur journalise lui-même les `401` de la session fermée : les seuls messages admis.
     expectRefusals(second.problems, 401, 2)
   })
 
