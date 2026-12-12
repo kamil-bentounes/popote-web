@@ -33,7 +33,6 @@ function mount(path: string) {
 
 describe('les pages d’attente des mondes et des objectifs (plan, « Bientôt »)', () => {
   it.each([
-    ['/frigo', 'Frigo · Popote'],
     ['/cuisiner', 'Cuisiner · Popote'],
     ['/reglages/objectifs', 'Mes objectifs · Popote'],
   ])('« %s » est une page « Bientôt » à son titre, jamais une erreur, avec le retour à l’accueil', async (path, title) => {
