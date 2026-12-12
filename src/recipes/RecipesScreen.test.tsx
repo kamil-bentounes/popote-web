@@ -171,6 +171,14 @@ describe('La liste des recettes (/recettes)', () => {
     expect(filter('On aime')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('une adresse dont les paramètres n’ont pas la bonne forme ouvre la liste entière', async () => {
+    const reads = fakeApi()
+    const { routeur } = await opens('/recettes?q=42&filters=%22quick%22')
+    expect(reads).toEqual([{ q: null, filters: [], cursor: null }])
+    expect(screen.getByRole('searchbox', { name: 'Cherche une recette, un ingrédient' })).toHaveValue('')
+    expect(routeur.state.location.search).toEqual({})
+  })
+
   it('« Avec mon frigo » : chaque vignette dit ce qui manque', async () => {
     fakeApi([recipe(1, { missing_count: 2 }), recipe(2, { missing_count: 1 }), recipe(3, { missing_count: 0 }), ...CATALOGUE.slice(3, 10)])
     await opens('/recettes?filters=%5B%22with_fridge%22%5D')

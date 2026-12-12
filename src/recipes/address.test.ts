@@ -10,13 +10,14 @@ describe('readRecipesAddress', () => {
   })
 
   it('n’écrit ni une recherche vide ni une liste de filtres vide : la liste entière reste `/recettes`', () => {
-    expect(readRecipesAddress({ q: '   ', filters: [] })).toEqual({})
-    expect(readRecipesAddress({})).toEqual({})
+    expect(readRecipesAddress({ q: '   ', filters: [] })).toStrictEqual({ q: undefined, filters: undefined })
+    expect(readRecipesAddress({})).toStrictEqual({ q: undefined, filters: undefined })
   })
 
   it('ignore un filtre inconnu et un paramètre qui n’a pas la bonne forme', () => {
-    expect(readRecipesAddress({ q: 42, filters: ['liked', 'cheap', { quick: true }] })).toEqual({ filters: ['liked'] })
-    expect(readRecipesAddress({ filters: 'quick' })).toEqual({})
+    // Les clés restent écrites, vides : le routeur garderait sinon la valeur brute de l'adresse.
+    expect(readRecipesAddress({ q: 42, filters: ['liked', 'cheap', { quick: true }] })).toStrictEqual({ q: undefined, filters: ['liked'] })
+    expect(readRecipesAddress({ filters: 'quick' })).toStrictEqual({ q: undefined, filters: undefined })
   })
 
   it('borne la recherche à 100 caractères, comme l’API', () => {
