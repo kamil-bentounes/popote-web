@@ -55,6 +55,7 @@ describe('les routes ouvertes sans foyer', () => {
     ['/reglages/a-propos', true],
     ['/reglages/objectifs', false],
     ['/reglages/cuisine', false],
+    ['/reglages/cuisine/retenu', false],
     ['/reglages/foyer', false],
     ['/reglages/popote', false],
     ['/reglagesx', false],

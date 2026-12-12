@@ -47,6 +47,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/placement-settings') return route.fulfill({ json: { fill_meals: null } })
     if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
     if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
+    if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -162,6 +163,88 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(choix).toBeHidden()
   await expect(complement).toContainText('Aucun')
   await expect(changer).toBeFocused()
+})
+
+test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « Annuler » remet, le focus suit', async ({ page }, info) => {
+  await simuleLApi(page)
+  const POIDS = [
+    { id: 'u1', genre: 'unit_weight', scope: 'household', food_id: 'a3', food_name: 'Yaourt nature', unit: 'pot', grams: 125, kind: 'container', in_use: false },
+    { id: 'u2', genre: 'unit_weight', scope: 'household', food_id: 'a4', food_name: 'Oignon', unit: 'pièce', grams: 110, kind: 'piece', in_use: false },
+  ]
+  const RAYONS = [{ id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['Frais', 'Épicerie'] }]
+  let oublie: string | null = null
+  // Ce que l'API rendrait : la croix retire la chose, « Annuler » la remet.
+  await page.route('**/api/v1/me/remembered**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    const poids = POIDS.filter(({ id }) => id !== oublie)
+    if (pathname.endsWith('/unit_weight')) return route.fulfill({ json: { items: poids, next_cursor: null } })
+    if (pathname.endsWith('/aisle_order')) return route.fulfill({ json: { items: RAYONS, next_cursor: null } })
+    const genres = [
+      { genre: 'unit_weight', scope: 'household', count: poids.length, can_forget_all: false },
+      { genre: 'aisle_order', scope: 'household', count: 1, can_forget_all: true },
+    ]
+    return route.fulfill({ json: { total: poids.length + 1, genres } })
+  })
+  await page.route('**/api/v1/me/forgettings**', (route) => {
+    if (route.request().method() === 'DELETE') {
+      oublie = null
+      return route.fulfill({ status: 204 })
+    }
+    const corps = route.request().postDataJSON() as { id: string; item_id: string }
+    oublie = corps.item_id
+    return route.fulfill({ status: 201, json: { id: corps.id, count: 1, undo_until: '2026-11-20T18:00:10Z' } })
+  })
+  await page.goto('/reglages/cuisine')
+  const resume = page.getByRole('region', { name: 'Ce que j’ai retenu' })
+  await expect(resume).toContainText('3 choses')
+  await resume.getByRole('link', { name: 'Voir ce que j’ai retenu' }).click()
+  await expect(page.getByRole('heading', { name: 'Ce que j’ai retenu', level: 1 })).toBeVisible()
+  const deVous = page.getByRole('region', { name: 'De vous' })
+  await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie'])
+  await verifieLaPage(page)
+  await page.screenshot({ path: info.outputPath('retenu.png'), fullPage: true, animations: 'disabled' })
+
+  await deVous.getByRole('button', { name: 'Oublier « Yaourt nature : 1 pot, c’est 125 g »' }).click()
+  await expect(deVous.getByText('Yaourt nature')).toBeHidden()
+  await expect(deVous.getByRole('button', { name: 'Oublier « Oignon : 1 pièce, c’est 110 g »' })).toBeFocused()
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await expect(deVous.getByRole('button', { name: 'Oublier « Yaourt nature : 1 pot, c’est 125 g »' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Annuler' })).toBeHidden()
+
+  await page.getByRole('link', { name: 'Retour à la cuisine' }).click()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
+test('une longue liste : « Annuler » reste visible, au-dessus de la barre de Popote', async ({ page }) => {
+  await simuleLApi(page)
+  const poids = Array.from({ length: 30 }, (_, index) => ({
+    id: `u${index}`,
+    genre: 'unit_weight',
+    scope: 'household',
+    food_id: `a${index}`,
+    food_name: `Produit ${index + 1}`,
+    unit: 'pot',
+    grams: 100 + index,
+    kind: 'container',
+    in_use: false,
+  }))
+  await page.route('**/api/v1/me/remembered**', (route) =>
+    route.request().url().includes('/unit_weight')
+      ? route.fulfill({ json: { items: poids, next_cursor: null } })
+      : route.fulfill({ json: { total: 30, genres: [{ genre: 'unit_weight', scope: 'household', count: 30, can_forget_all: false }] } }),
+  )
+  await page.route('**/api/v1/me/forgettings', (route) => {
+    const { id } = route.request().postDataJSON() as { id: string }
+    return route.fulfill({ status: 201, json: { id, count: 1, undo_until: '2026-11-20T18:00:10Z' } })
+  })
+  await page.goto('/reglages/cuisine/retenu')
+  await page.getByRole('button', { name: 'Oublier « Produit 30 : 1 pot, c’est 129 g »' }).click()
+  const annuler = page.getByRole('button', { name: 'Annuler' })
+  await expect(annuler).toBeInViewport()
+  const barre = await page.getByRole('button', { name: 'Parle-moi, ou écris' }).locator('..').boundingBox()
+  const boite = await annuler.boundingBox()
+  expect(boite!.y + boite!.height).toBeLessThan(barre!.y)
 })
 
 test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }, info) => {
