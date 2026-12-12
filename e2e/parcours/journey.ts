@@ -60,8 +60,11 @@ export async function settle(page: Page) {
 /**
  * La capture de l'écran, rangée dans `captures/entrer/<projet>/` à côté de sa référence (`<nom>.reference.png`) : l'écart est jugé par la
  * session de design, aucun pixel ne fait échouer le test (une référence absente, si : le nom est faux). Le curseur n'est pas masqué : le masquer injecte une feuille que la CSP refuse.
+ * WebKit en injecte une à chaque capture, quoi qu'on demande (pour caler les animations) : l'iPhone, qui a l'écran du téléphone, ne capture
+ * donc rien, et le scénario y garde la CSP entière.
  */
 export async function capture(page: Page, name: string) {
+  if (page.context().browser()?.browserType().name() === 'webkit') return
   const { project } = test.info()
   const folder = resolve(CAPTURES, project.name)
   await mkdir(folder, { recursive: true })
