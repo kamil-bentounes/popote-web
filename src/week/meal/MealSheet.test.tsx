@@ -10,6 +10,7 @@ import { estCleIdempotence } from '../../api/idempotence'
 import { etats } from '../../textes/etats'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
+import { refusal, weekPatchOf } from '../../test/meals'
 import { DISHES, proposal } from '../../test/placement'
 import { API, bubbleText, ME, mountWeek } from '../../test/week-screen'
 import { day, LEA, other, portion, SAM, week, type Entry } from '../../test/week'
@@ -48,27 +49,7 @@ function choice(dish: keyof typeof DISHES, overrides: Partial<MealChoice> = {}):
 
 /** Ce que le serveur rend après un changement : la semaine d'aujourd'hui à dans six jours, telle que `after`. */
 function changedFrom(after: Week, consequences: MealChanged['consequences'] = []): MealChanged {
-  return {
-    outcome: 'done',
-    meals: [{ day: TUESDAY, meal: 'dinner' }],
-    consequences,
-    week_patch: {
-      today: after.today,
-      server_now: after.server_now,
-      valid_until: after.valid_until,
-      people: after.people,
-      days: after.days.filter((candidate) => candidate.day >= after.today && candidate.day <= day(6)),
-      bubble: after.bubble,
-    },
-  }
-}
-
-/** Un refus du serveur, au format du problème. */
-function refusal(status: number, code: string, extra: Record<string, unknown> = {}) {
-  return HttpResponse.json(
-    { type: `https://notre-popote.fr/problemes/${code}`, title: code, status, code, detail: code, instance: 'req-1', ...extra },
-    { status, headers: { 'Content-Type': 'application/problem+json' } },
-  )
+  return { outcome: 'done', meals: [{ day: TUESDAY, meal: 'dinner' }], consequences, week_patch: weekPatchOf(after) }
 }
 
 type Sent = { key: string | null; body: Record<string, unknown> }

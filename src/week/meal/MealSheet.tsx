@@ -10,13 +10,12 @@ import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
 import { classes } from '../../ui/classes'
 import { momentIn } from './phrases'
-import type { MealChangeState, MealTarget } from './useMealChange'
+import { versionOf, type MealChangeState, type MealTarget } from './useMealChange'
+import { WriteLine } from './WriteLine'
 
 const WORD_MAX_LENGTH = 80
 
 type View = 'choices' | 'dishes' | 'other'
-
-const versionOf = (meal: WeekMeal, personId: string) => meal.slots.find((slot) => slot.person_id === personId)?.version ?? 0
 
 /** Le même plan pour chacun des convives, avec la version de sa case lue : le serveur refuse tout si l'une a bougé depuis. */
 const guests = (meal: WeekMeal, personIds: readonly string[], plan: GuestPlan): MealGuest[] =>
@@ -27,7 +26,8 @@ const samePlan = (card: MealCard): GuestPlan => (card.kind === 'portion' ? { kin
 
 /**
  * La feuille d'un repas (§ 5.2), au nom du moment (« Mardi soir ») : ce qui y est prévu, puis « Un autre plat », « Autre chose », « Je ne
- * mange pas là », « Pour qui ? » et « Vider ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée.
+ * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée ;
+ * « Déplacer » ferme la feuille pour qu'on touche le repas visé.
  */
 export function MealSheet({ week, change }: { week: Week; change: MealChangeState }) {
   const { target } = change
@@ -89,6 +89,11 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         {(entry.kind === 'dish' || entry.kind === 'away') && (
           <Button variant="blanc" busy={change.busy} onClick={() => all({ kind: 'empty' })}>
             {texts.meal.clear}
+          </Button>
+        )}
+        {entry.card !== null && (
+          <Button variant="blanc" busy={change.busy} onClick={change.startMove}>
+            {texts.meal.move}
           </Button>
         )}
       </div>
@@ -221,20 +226,5 @@ function OtherThing({ busy, onChoose }: { busy: boolean; onChoose: (label: strin
         </Button>
       </form>
     </>
-  )
-}
-
-/** L'écriture qui n'est pas notée : en attente du réseau, issue inconnue (à rejouer à l'identique), ou refusée. */
-function WriteLine({ change }: { change: MealChangeState }) {
-  const shown = change.pending ? null : change.failure
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <output className="text-note">{change.pending ? texts.write.pending : shown === null ? '' : texts.write[shown.status]}</output>
-      {shown?.status === 'uncertain' && (
-        <Button variant="jaune" size="petit" busy={change.busy} onClick={() => change.retry(shown)}>
-          {texts.write.retry}
-        </Button>
-      )}
-    </div>
   )
 }

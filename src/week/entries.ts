@@ -36,6 +36,9 @@ export interface MealView {
   shown: ReadonlySet<string>
 }
 
+/** Ce qui retrouve le bouton d'une ligne (`[data-entry="…"]`), pour lui rendre le focus. */
+export const entryId = (day: string, meal: WeekMeal['meal'], entryKey: string) => `${day} ${meal} ${entryKey}`
+
 /** Ce qui distingue une carte des autres cartes de son repas : l'API n'en pose qu'une par plat et par étiquette. */
 export const cardKey = (card: MealCard) => `${card.kind}-${card.kind === 'portion' ? card.dish_id : card.text}-${card.label?.code ?? ''}`
 
