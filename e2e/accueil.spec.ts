@@ -18,7 +18,8 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     const chemin = new URL(route.request().url()).pathname
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
-    if (chemin.startsWith('/api/v1/me/meal-entries') && route.request().method() === 'POST' && ecrit) return ecrit(route)
+    const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')
+    if (ecriture && route.request().method() === 'POST' && ecrit) return ecrit(route)
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -170,4 +171,66 @@ test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Bient
   // Le navigateur journalise lui-même la `409` du refus : c'est le seul message admis ici.
   expect(problemes).toEqual([expect.stringMatching(/status of 409/)])
   problemes.length = 0
+})
+
+test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la salutation revient ; la phrase du Frigo rebondit, pas à l’arrivée', async ({ page, context, hasTouch }) => {
+  const aJeter = {
+    ...structuredClone(AUJOURDHUI),
+    chore: { kind: 'discard_thawed', dish_short_name: 'chili', portion_ids: ['00000000-0000-4000-8000-0000000000c1'], thawed_on: '2026-11-05' },
+    worlds: { ...AUJOURDHUI.worlds, fridge: { ...AUJOURDHUI.worlds.fridge, state: 'to_discard', portions: 19, to_discard: 1 } },
+  }
+  const envois: { chemin: string; corps: unknown }[] = []
+  await simuleLApi(context, aJeter, async (route) => {
+    envois.push({ chemin: new URL(route.request().url()).pathname, corps: route.request().postDataJSON() })
+    // Le serveur garde ce qu'il a réglé : la relecture qui suit la réponse rend l'état d'après.
+    Object.assign(aJeter, { chore: null, worlds: { ...aJeter.worlds, fridge: AUJOURDHUI.worlds.fridge } })
+    await route.fulfill({
+      status: 201,
+      json: {
+        resolved: 1,
+        skipped: 0,
+        resolution_id: '00000000-0000-4000-8000-0000000000f1',
+        undo_until: '2026-11-13T19:30:30Z',
+        patch: { chore: null, worlds: { fridge: AUJOURDHUI.worlds.fridge }, server_now: '2026-11-13T19:30:00Z', outcome: 'done' },
+      },
+    })
+  })
+  // La transformation de la phrase du Frigo, relevée à l'instant où elle entre dans la page, avant toute image d'animation.
+  await page.addInitScript(() => {
+    const releves: { phrase: string; transformation: string }[] = []
+    Object.assign(window, { releves })
+    new MutationObserver((mutations) => {
+      for (const ajout of mutations.flatMap((mutation) => [...mutation.addedNodes])) {
+        if (!(ajout instanceof Element)) continue
+        for (const phrase of [ajout, ...ajout.querySelectorAll('*')].filter((element) => element.matches('a[href="/frigo"] > span:last-child')))
+          releves.push({ phrase: (phrase.textContent ?? '').replace(/\s+/g, ' '), transformation: getComputedStyle(phrase).transform })
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  const releves = () => page.evaluate(() => (window as unknown as { releves: { phrase: string; transformation: string }[] }).releves)
+  await page.goto('/')
+
+  // Un doigt levé ne survole plus rien ; une souris restée immobile serait sur « Annuler », venu à la place de « Jeté », et le retiendrait.
+  const jete = page.getByRole('button', { name: 'Jeté' })
+  if (hasTouch) {
+    await jete.tap()
+  } else {
+    await jete.click()
+    await page.mouse.move(0, 0)
+  }
+  const annuler = page.getByRole('button', { name: 'Annuler le jet' })
+  await expect(page.locator('.bulle')).toContainText('Merci ! Frigo propre.')
+  await expect(annuler).toBeFocused()
+  expect(envois).toEqual([{ chemin: '/api/v1/me/chore-resolutions', corps: { kind: 'discard_thawed', portion_ids: ['00000000-0000-4000-8000-0000000000c1'] } }])
+  expect(await releves()).toEqual([
+    { phrase: '19 parts, 1 à jeter', transformation: 'none' },
+    { phrase: '18 parts, 2 à sortir', transformation: expect.stringMatching(/^matrix\(0\.9, 0, 0, 0\.9, /) },
+  ])
+
+  // Le focus posé par l'écran après un appui au doigt n'est pas celui du clavier : il ne retient pas le délai.
+  await page.waitForTimeout(4_500)
+  await expect(annuler).toBeVisible()
+  await expect(annuler).toHaveCount(0, { timeout: 2_500 })
+  await expect(page.locator('.bulle')).toHaveText('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+  expect(envois).toHaveLength(1)
 })

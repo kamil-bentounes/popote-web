@@ -10,6 +10,14 @@ const plurals = new Intl.PluralRules('fr')
 const number = new Intl.NumberFormat('fr-FR')
 /** « 1 part », « 1 200 parts » */
 const counted = (count: number, one: string, many: string) => `${number.format(count)} ${plurals.select(count) === 'one' ? one : many}`
+const single = (count: number) => plurals.select(count) === 'one'
+/** « une part », « 2 parts » : la bulle dit « une » en toutes lettres. */
+const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
+
+// Ce que la bulle dit d'une écriture, la note d'un repas comme la chose à faire (§ 4.2 et § 5).
+const waitingForNetwork = { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase
+const didNotWork = { strong: 'Oups, ça n’a pas marché.', after: ' Réessaie.' } satisfies Phrase
+const undone = { strong: 'C’est annulé.' } satisfies Phrase
 
 export const today = {
   /** § 12 : le titre de l'écran, masqué à l'œil. */
@@ -63,7 +71,7 @@ export const today = {
 
   /** § 5, § 5.1 et § 5.2 : ce que dit la bulle après « Mangé » et après « Annuler ». */
   eaten: {
-    pending: { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase,
+    pending: waitingForNetwork,
     unsure: { strong: 'Pas sûr que ce soit noté.' } satisfies Phrase,
     unreachable: { strong: 'Pas sûr que ce soit noté.', after: ' Je n’arrive pas à joindre la cuisine.' } satisfies Phrase,
     refused: { strong: 'Oups, pas noté.', after: ' Réessaie.' } satisfies Phrase,
@@ -71,9 +79,9 @@ export const today = {
     lastPortionTaken: (name: string): Phrase => ({ strong: `${name} vient de prendre la dernière part.` }),
     other: 'Autre chose ?',
     close: 'Fermer',
-    cancelled: { strong: 'C’est annulé.' } satisfies Phrase,
+    cancelled: undone,
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
-    notCancelled: { strong: 'Oups, ça n’a pas marché.', after: ' Réessaie.' } satisfies Phrase,
+    notCancelled: didNotWork,
     proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué !', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),
     proteinReached: { strong: 'Bien joué !', after: ' Objectif protéines atteint.' } satisfies Phrase,
     energyOver: (kcal: number): Phrase => ({ strong: 'C’est noté.', after: ` ${number.format(kcal)} kcal de trop, rien de grave.` }),
@@ -81,6 +89,47 @@ export const today = {
       strong: 'Bon appétit !',
       after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} de ${left.dish}.`,
     }),
+  },
+
+  /**
+   * § 4.2 : la chose à faire, son bouton et ce que la bulle dit après. Le moment d'une sortie (« demain midi », « jeudi soir ») et la
+   * date d'une décongélation (« 5 novembre ») sont écrits par l'écran à partir des jours de P1.
+   */
+  chore: {
+    discard: (count: number, dish: string, since: string): Phrase => ({
+      strong: '',
+      after: `${capitalized(portions(count))} de ${dish} ${single(count) ? 'décongelée' : 'décongelées'} depuis le ${since} : à jeter.`,
+    }),
+    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} de ${dish} pour ${when}.` }),
+    /** « ce soir », « demain midi », « jeudi soir », « jeudi 26 midi » */
+    moment: (meal: Meal) => moment[meal],
+    tomorrow: (meal: Meal) => `demain ${meal === 'lunch' ? 'midi' : 'soir'}`,
+    weekday: (weekday: string, meal: Meal) => `${weekday} ${meal === 'lunch' ? 'midi' : 'soir'}`,
+    discarded: { strong: 'Merci !', after: ' Frigo propre.' } satisfies Phrase,
+    takenOut: (count: number, when: string): Phrase => ({
+      strong: `${capitalized(portions(count))} ${single(count) ? 'sortie' : 'sorties'} !`,
+      after: ` ${single(count) ? 'Prête' : 'Prêtes'} pour ${when}.`,
+    }),
+    discardButton: 'Jeté',
+    takeOutButton: (count: number) => (single(count) ? 'Je la sors' : 'Je les sors'),
+    /** Le texte visible reste « Annuler » ; le nom dit ce qu'il retire (§ 12). */
+    undo: 'Annuler',
+    undoDiscard: 'Annuler le jet',
+    undoTakeOut: 'Annuler la sortie',
+    waiting: '…',
+    pending: waitingForNetwork,
+    checking: { strong: 'Je vérifie…' } satisfies Phrase,
+    unsure: { strong: 'Pas sûr que ce soit réglé.' } satisfies Phrase,
+    unreachable: { strong: 'Pas sûr que ce soit réglé.', after: ' Je n’arrive pas à joindre la cuisine.' } satisfies Phrase,
+    refused: didNotWork,
+    /** Le « Jeté » ne s'annule plus : rien à réessayer. */
+    tooLate: { strong: 'Oups, ça n’a pas marché.' } satisfies Phrase,
+    undone,
+    retry: 'Réessayer',
+    verify: 'Vérifier',
+    /** Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». */
+    invitation: (when: string): Phrase => ({ strong: `On cuisine ${when} ?`, after: ' Touche « Cuisiner », ou dis-le-moi.' }),
+    today: 'aujourd’hui',
   },
 
   /** § 4.4 et § 4.7 : la journée. Le chiffre visible est court (« 1 240 / 2 000 ») ; le nom de la jauge le dit en mots (§ 12). */
