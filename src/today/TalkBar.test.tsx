@@ -38,7 +38,7 @@ describe('TalkBar', () => {
     opener().focus()
     await user.keyboard('{Enter}')
     const sheet = await screen.findByRole('dialog', { name: texts.soon.title })
-    expect(sheet).toHaveTextContent(texts.soon.text)
+    expect(sheet).toHaveTextContent(texts.soon.listening)
     await user.click(screen.getByRole('button', { name: texts.soon.close }))
     await waitFor(() => expect(sheet).not.toHaveAttribute('open'))
     expect(screen.queryByRole('dialog')).toBeNull()

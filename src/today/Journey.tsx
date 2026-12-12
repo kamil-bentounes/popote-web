@@ -1,8 +1,11 @@
 import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
 import type { Today } from '../api/ressources/today'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Gauge } from '../ui/Gauge'
+import { DUREES } from '../ui/mouvement'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
 
 type Journey = Today['journey']
 type Measure = (typeof texts.journey)['energy' | 'protein']
@@ -41,13 +44,44 @@ export function JourneyView({ journey }: { journey: Journey | undefined }) {
   )
 }
 
+const easeOut = (progress: number) => 1 - (1 - progress) ** 3
+
+/**
+ * Le chiffre qui défile de l'ancienne valeur à la nouvelle, au rythme du remplissage de la jauge (§ 5.1) ; la première valeur
+ * s'affiche telle quelle. En mouvement réduit, il saute à la valeur.
+ */
+function useRollingNumber(target: number): number {
+  const reduced = useMouvementReduit()
+  const [shown, setShown] = useState(target)
+  const current = useRef(target)
+  useEffect(() => {
+    if (reduced) {
+      current.current = target
+      return
+    }
+    // Même sans écart, une image passe : elle rattrape une valeur changée pendant le mouvement réduit.
+    const from = current.current
+    const start = performance.now()
+    const step = (now: number) => {
+      const progress = Math.min((now - start) / DUREES.jauge, 1)
+      current.current = progress === 1 ? target : Math.round(from + (target - from) * easeOut(progress))
+      setShown(current.current)
+      if (progress < 1) animation.frame = requestAnimationFrame(step)
+    }
+    const animation = { frame: requestAnimationFrame(step) }
+    return () => cancelAnimationFrame(animation.frame)
+  }, [target, reduced])
+  return reduced ? target : shown
+}
+
 /** Le chiffre visible est déjà dans le nom de la jauge, que le lecteur d'écran lit : il n'est dit qu'une fois. */
 function MeasureGauge({ words, value, goal, tone }: { words: Measure; value: number; goal: number; tone: 'tomate' | 'ciel' | 'trop' }) {
+  const rolling = useRollingNumber(value)
   return (
     <div className="min-w-0">
       <p aria-hidden="true" className="mx-0.5 mb-1 flex items-baseline justify-between gap-2 text-note">
         <span>{words.name}</span>
-        <span className="titre font-semibold whitespace-nowrap">{words.value(value, goal)}</span>
+        <span className="titre font-semibold whitespace-nowrap">{words.value(rolling, goal)}</span>
       </p>
       <Gauge name={words.label(value, goal)} value={(value / goal) * 100} tone={tone} />
     </div>
