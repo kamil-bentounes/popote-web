@@ -40,6 +40,8 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
     http.get(`${API}/household/kitchen`, () => HttpResponse.json({ version: 0, configured: false, appliances: [], supplement: null })),
     http.get(`${API}/me/placement-settings`, () => HttpResponse.json({ fill_meals: null })),
     http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    // « Popote et moi » lit les préférences de la personne.
+    http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: false }, device: { hands_free: false } })),
   )
   return lus
 }

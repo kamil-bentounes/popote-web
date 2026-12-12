@@ -9,7 +9,7 @@ const TITLES = { ...textes.cards, ...textes.lines }
 export const SUBJECT_SCREEN = 'mx-auto flex max-w-130 flex-col gap-4 px-4.5 pt-4 pb-8 min-[900px]:mx-0 min-[900px]:px-0'
 
 /** Un sujet des réglages dont l'écran n'est pas encore là : son titre, et Popote qui le dit. Chaque sujet remplace cette coquille par son écran. */
-export function SettingsSubject({ topic }: { topic: Exclude<keyof typeof TITLES, 'notifications' | 'kitchen' | 'account'> }) {
+export function SettingsSubject({ topic }: { topic: Exclude<keyof typeof TITLES, 'notifications' | 'kitchen' | 'popote' | 'account'> }) {
   return (
     <Screen className={SUBJECT_SCREEN}>
       <h1 className="titre text-titre-m">{TITLES[topic]}</h1>
