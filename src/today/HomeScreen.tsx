@@ -6,7 +6,6 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Avatar } from '../ui/Avatar'
-import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import type { EtatMarmite } from '../ui/etatsMarmite'
@@ -15,10 +14,15 @@ import { Flamme } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { ChoreAction } from './ChoreBubble'
+import { choreMood, choreSaid } from './chores'
 import { greetingPhrase } from './greeting'
 import { JourneyView } from './Journey'
 import { MealRowView } from './MealRow'
 import { SoonSheet } from './SoonSheet'
+import { useChore } from './useChore'
+import { useChoreFocus } from './useChoreFocus'
 import { useEaten, type EatenStep } from './useEaten'
 import { WorldsView } from './Worlds'
 
@@ -74,6 +78,20 @@ function potMood(step: EatenStep | null): EtatMarmite {
   return step !== null && ['checking', 'uncertain', 'unverified', 'refused', 'not-cancelled'].includes(step.name) ? 'inquiet' : 'repos'
 }
 
+const ARRIVAL_MS = 1500
+const REACTION_MS = 2300
+
+/** Vrai une fois `ms` passées depuis que `key` a sa valeur ; tout de suite pour 0. */
+function useElapsed(key: unknown, ms: number): boolean {
+  const [elapsed, setElapsed] = useState<{ key: unknown } | null>(null)
+  useEffect(() => {
+    if (ms === 0) return
+    const timer = setTimeout(() => setElapsed({ key }), ms)
+    return () => clearTimeout(timer)
+  }, [key, ms])
+  return ms === 0 || elapsed?.key === key
+}
+
 /**
  * L'accueil (spec, § 4) : la série, Popote et sa salutation, le repas du moment, la journée et les quatre tuiles. Le jour, le repas
  * et le moment de la salutation viennent de P1 : l'écran ne lit jamais l'horloge de l'appareil. Avant la réponse, l'en-tête et la
@@ -83,10 +101,13 @@ export function HomeScreen() {
   const { data: state } = useToday()
   const second = isSecondColor(state)
   const eaten = useEaten(state)
+  const chores = useChore()
   const column = useRef<HTMLDivElement>(null)
   const action = useRef<HTMLButtonElement>(null)
   const cancelLink = useRef<HTMLButtonElement>(null)
-  const bubble = useRef<HTMLParagraphElement>(null)
+  const bubbleBox = useRef<HTMLDivElement>(null)
+  const bubble = useRef<HTMLOutputElement>(null)
+  const bubbleAction = useRef<HTMLButtonElement>(null)
   const [soonOpen, setSoonOpen] = useState(false)
   // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
   // lien, que « Je vérifie… » a pu retirer le temps de relire P1.
@@ -94,6 +115,17 @@ export function HomeScreen() {
     if (eaten.step?.name === 'cancelled') (action.current ?? bubble.current)?.focus()
     if (eaten.step?.name === 'not-cancelled') cancelLink.current?.focus()
   }, [eaten.step])
+  useChoreFocus(chores.step, bubbleBox, bubble, bubbleAction)
+
+  // § 4.2 : la chose à faire (ou l'invitation) remplace la salutation après 1,5 s ; la réaction à « Mangé » lui rend la parole après
+  // 2,3 s. La bulle donne la parole à la ligne du repas ou à la chose à faire, selon celle qu'on a touchée en dernier.
+  const arrived = useElapsed(state !== undefined, useMouvementReduit() ? 0 : ARRIVAL_MS)
+  const reaction = eaten.step?.name === 'noted' || eaten.step?.name === 'cancelled' ? eaten.step : null
+  const reacted = useElapsed(reaction, REACTION_MS)
+  const choreLast = chores.since !== null && (eaten.since === null || chores.since > eaten.since)
+  const eatenSpeaks = eaten.step !== null && !choreLast && !(reaction !== null && reacted && state?.chore != null)
+  const said = state && (eatenSpeaks ? bubblePhrase(state, eaten.step) : (choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
+
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {
     const from = picture.getBoundingClientRect()
@@ -123,12 +155,16 @@ export function HomeScreen() {
           </Link>
         </header>
         <div className="flex min-h-43 items-center gap-2 pr-4 pl-3">
-          <Pot data-home-pot etat={potMood(eaten.step)} className="size-35 shrink-0" />
+          <Pot data-home-pot etat={eatenSpeaks ? potMood(eaten.step) : choreMood(chores.step)} className="size-35 shrink-0" />
           <div className="flex min-w-0 flex-auto flex-col items-start gap-2">
-            <Bubble ref={bubble} tabIndex={-1} announce className="w-full text-texte">
-              {state === undefined ? <span aria-hidden="true" className="squelette block h-5 w-40" /> : <StrongPhrase phrase={bubblePhrase(state, eaten.step)} />}
-            </Bubble>
-            {isLastPortionTaken(eaten.step) && (
+            {/* Le texte est dans une région `status` montée avant lui, pour que chaque changement s'annonce ; le bouton est sous lui. */}
+            <div ref={bubbleBox} className="bulle w-full text-texte">
+              <output ref={bubble} tabIndex={-1} className="block">
+                {said ? <StrongPhrase phrase={said} /> : <span aria-hidden="true" className="squelette block h-5 w-40" />}
+              </output>
+              {state && !eatenSpeaks && <ChoreAction ref={bubbleAction} state={state} chores={chores} arrived={arrived} />}
+            </div>
+            {eatenSpeaks && isLastPortionTaken(eaten.step) && (
               <div className="flex gap-2">
                 <Button variant="jaune" size="petit" onClick={() => setSoonOpen(true)}>
                   {texts.eaten.other}

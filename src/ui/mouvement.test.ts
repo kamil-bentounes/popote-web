@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -268,6 +268,24 @@ describe('variantesConfetti', () => {
     const systeme = readFileSync(resolve(process.cwd(), '.design/systeme/reference.html'), 'utf8')
     expect(systeme).toContain("easing: 'cubic-bezier(.2,.6,.4,1)'")
     expect([...COURBE_CONFETTI]).toEqual([0.2, 0.6, 0.4, 1])
+  })
+})
+
+describe('variantesChangement', () => {
+  it('une phrase qui change rebondit de 90 % à 100 %, en 500 ms (jeton --duree-ecran) avec la courbe rebond', () => {
+    const { initial, animate, transition } = variantesChangement(true, false)
+    expect(initial).toEqual({ scale: 0.9 })
+    expect(animate).toEqual({ scale: 1 })
+    expect(transition.duration).toBe(DUREES.ecran / 1000)
+    expect(transition.ease).toEqual(COURBES.rebond)
+  })
+
+  it('à sa première apparition, la phrase est déjà en place : seule une phrase qui change rebondit', () => {
+    expect(variantesChangement(false, false).initial).toBe(false)
+  })
+
+  it('en mouvement réduit, elle change sans rebondir', () => {
+    expect(variantesChangement(true, true).initial).toBe(false)
   })
 })
 
