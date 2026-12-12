@@ -16,7 +16,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
 | JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
-| CSS | ≤ 11 600 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026, « Entrer ») ; 10 051 (le 11/12/2026, monde Budget) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), puis au monde Budget, voir plus bas |
+| CSS | ≤ 13 900 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026, « Entrer ») ; 10 051 (le 11/12/2026, monde Budget) ; 12 028 (le 12/12/2026, page des réglages) ; 12 070 (le 12/12/2026, réglages « Cuisine » et « Popote et moi ») | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, puis aux réglages, voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
 | Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
@@ -35,6 +35,9 @@ son écran y emportait toutes les phrases du monde Budget (181 214 octets à la 
 La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
 en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
 budget CSS est relevé à cette mesure plus 15 % (11 600).
+Le 12/12/2026, la page des réglages (Q1) la porte à 12 028 octets au compte de Lighthouse : ses cartes (six teintes, une par sujet), leur
+version compacte en colonne et les liens du bas pèsent 3,3 ko de plus avant compression, 480 octets après. Les écrans « Cuisine » et « Popote et moi »
+qui s'empilent dessus ajoutent 42 octets (12 070). Le budget est relevé une fois, à cette dernière mesure plus 15 % (13 900).
 
 ## Relever un budget
 
@@ -52,6 +55,10 @@ qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
 **CSS, relevé le 11/12/2026 (E5, une fois `main` fusionnée)** : 10 000 → 11 500 octets. La feuille est une seule pour toutes les pages : les
 utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
 Rien n'y est à retirer : chaque classe sert un écran livré.
+
+**CSS, relevé le 12/12/2026 (Q1, la page des réglages)** : 11 600 → 13 900 octets. La marge était de 1 550 octets ; ce que `main` a reçu depuis et les composants
+de réglage (Q0, l'interrupteur et le curseur) en ont pris une part, la page des réglages le reste et 430 de plus. Chaque règle qu'elle ajoute sert une carte, une teinte
+ou la colonne des sujets à l'écran large : rien n'y est à retirer.
 
 ## Le lancer en local
 
