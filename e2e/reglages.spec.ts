@@ -174,7 +174,7 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(changer).toBeFocused()
 })
 
-test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « Annuler » remet, le focus suit', async ({ page }, info) => {
+test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « Annuler » remet, le focus suit', async ({ page }) => {
   await simuleLApi(page)
   const POIDS = [
     { id: 'u1', genre: 'unit_weight', scope: 'household', food_id: 'a3', food_name: 'Yaourt nature', unit: 'pot', grams: 125, kind: 'container', in_use: false },
@@ -211,7 +211,7 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
   const deVous = page.getByRole('region', { name: 'De vous' })
   await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie'])
   await verifieLaPage(page)
-  await page.screenshot({ path: info.outputPath('retenu.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'retenu.png', { fullPage: true })
 
   await deVous.getByRole('button', { name: 'Oublier « Yaourt nature : 1 pot, c’est 125 g »' }).click()
   await expect(deVous.getByText('Yaourt nature')).toBeHidden()
