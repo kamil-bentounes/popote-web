@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { capture, expect, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -105,7 +105,7 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   expect(await tropPetits(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('liste.png'), fullPage: true })
+  await capture(page, info, 'liste.png')
 
   await page.getByRole('button', { name: 'Les 10 suivantes' }).click()
   await expect(liste.getByRole('listitem')).toHaveCount(12)
@@ -117,7 +117,7 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   expect(lectures.at(-1)).toBe('?filters=with_fridge')
   await pose(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('filtre.png'), fullPage: true })
+  await capture(page, info, 'filtre.png')
 })
 
 test('rien ne correspond : Popote le dit dans sa bulle, et la page passe axe', async ({ page, context }, info) => {
@@ -127,5 +127,5 @@ test('rien ne correspond : Popote le dit dans sa bulle, et la page passe axe', a
   await expect(page.getByRole('searchbox', { name: 'Cherche une recette, un ingrédient' })).toHaveValue('zzz')
   await pose(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('vide.png'), fullPage: true })
+  await capture(page, info, 'vide.png')
 })
