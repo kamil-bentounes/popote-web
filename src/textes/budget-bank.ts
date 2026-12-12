@@ -1,6 +1,8 @@
-// Les phrases de « Brancher le compte joint » (spec du monde Budget, § 11.1), au mot près. Les noms de banque, le nombre de
-// caisses, les quatre derniers chiffres et le nombre d'opérations viennent de l'API.
+// Les phrases de « Brancher le compte joint » (spec du monde Budget, § 11.1) et de ses différences pour un compte perso (§ 11.6), au
+// mot près. Les noms de banque, le nombre de caisses, les quatre derniers chiffres et le nombre d'opérations viennent de l'API.
 import type { Phrase } from './budget'
+
+type AccountUse = 'joint' | 'personal'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -14,6 +16,12 @@ export const budgetBank = {
   previousStep: 'Étape d’avant',
   later: 'Plus tard',
   retry: 'Réessayer',
+
+  // Hors spec : le titre et la première question du parcours d'un compte perso (§ 11.6 n'en donne pas).
+  personal: {
+    heading: 'Brancher un compte perso',
+    bubble: { strong: 'Ton compte perso.', after: ' Il est dans quelle banque ?' } satisfies Phrase,
+  },
 
   bank: {
     bubble: { strong: 'Le compte joint.', after: ' Il est dans quelle banque ?' },
@@ -55,12 +63,13 @@ export const budgetBank = {
   promises: {
     bubble: { before: 'Je t’envoie chez ta banque : ', strong: 'c’est elle qui te demande ton accord.' } satisfies Phrase,
     stepTitle: 'Avant de partir',
-    items: [
+    // Le solde d'un compte perso n'est ni demandé ni gardé (§ 11.6) : sa promesse le dit.
+    items: (use: AccountUse): Phrase[] => [
       { strong: 'Je lis, c’est tout.', after: ' Je ne peux rien payer, rien virer.' },
       { strong: 'Matin et soir.', after: ' Et quand tu touches « Actualiser ». Jamais plus de 4 fois par jour sans toi.' },
-      { strong: 'Date, montant, libellé,', after: ' et le solde du compte. Rien d’autre.' },
+      use === 'joint' ? { strong: 'Date, montant, libellé,', after: ' et le solde du compte. Rien d’autre.' } : { strong: 'Date, montant, libellé.', after: ' Rien d’autre.' },
       { strong: 'Tous les 180 jours', after: ', ta banque te redemande ton accord.' },
-    ] satisfies Phrase[],
+    ],
     go: 'Aller chez ma banque',
     // Hors spec : l'API a rendu une adresse qui n'est pas en `https` (ou rien d'exploitable). L'écran n'y va pas.
     unsafe: 'L’adresse de ta banque n’est pas sûre : je ne t’y envoie pas. Réessaie plus tard.',
@@ -77,6 +86,20 @@ export const budgetBank = {
     no: 'Non',
   },
 
+  // Un compte perso : un ou plusieurs à cocher (§ 11.6). La confirmation d'un seul est celle de la spec ; hors spec, le titre de
+  // l'étape, le bouton, et le pluriel de la bulle et de la confirmation.
+  personalAccounts: {
+    bubble: (count: number): Phrase =>
+      count === 1 ? { strong: 'Un compte !', after: ' C’est lui que je regarde ?' } : { strong: `${inWords(count)} comptes !`, after: ' Lesquels je regarde ?' },
+    stepTitle: 'Tes comptes perso',
+    connect: (count: number) => (count > 1 ? 'Brancher ces comptes perso' : 'Brancher ce compte perso'),
+    confirm: (partner: string, count: number): Phrase =>
+      count > 1
+        ? { strong: `${partner} verra les opérations de ces comptes.`, after: ' Ce sont bien tes comptes perso ?' }
+        : { strong: `${partner} verra les opérations de ce compte.`, after: ' C’est bien ton compte perso ?' },
+    yes: (count: number) => (count > 1 ? 'Oui, ce sont eux' : 'Oui, c’est lui'),
+  },
+
   // Les trois issues de l'écriture du choix (états communs, § 18).
   write: {
     waiting: 'En attente.',
@@ -90,7 +113,8 @@ export const budgetBank = {
 
   reading: {
     stepTitle: 'La première lecture',
-    progress: 'Je lis vos 90 derniers jours…',
+    // Hors spec pour un compte perso : ses 90 jours sont les siens (§ 8.1).
+    progress: (use: AccountUse) => (use === 'joint' ? 'Je lis vos 90 derniers jours…' : 'Je lis tes 90 derniers jours…'),
     bubble: { strong: 'C’est branché !', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
     read: (count: number) => `${count} ${isOne(count) ? 'opération lue' : 'opérations lues'}`,
     done: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération.' : 'opérations.'}`, after: ` Je ${isOne(count) ? 'la range' : 'les range'} ce soir, et tu valides.` }),
@@ -99,7 +123,7 @@ export const budgetBank = {
     // Hors spec : la lecture a été lancée ailleurs, ou avant un rechargement ; l'écran n'en connaît pas le nombre.
     connected: { strong: 'C’est branché !', after: ' Je range ce soir, et tu valides.' } satisfies Phrase,
     // Hors spec : la ligne sous la bulle quand l'écran ne connaît pas le nombre d'opérations lues.
-    connectedLine: 'Ton compte joint est branché.',
+    connectedLine: (use: AccountUse) => (use === 'joint' ? 'Ton compte joint est branché.' : 'Ton compte perso est branché.'),
     renewed: (until: string): Phrase => ({ strong: 'C’est reparti !', after: ` Jusqu’au ${until}.` }),
     seeBudget: 'Voir mon budget',
   },

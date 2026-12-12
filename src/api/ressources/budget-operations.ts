@@ -6,10 +6,10 @@ import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
- * Les opérations à ranger (B7) et leur correction après coup (B14) : routes ABSENTES DU CONTRAT au moment d'écrire l'écran (plan de
- * l'API, C6). Leurs formes sont écrites ici, à la main, d'après ce plan, et passent par le vrai client : quand le contrat les portera,
- * `MissingPaths` s'efface au profit de `paths` et le type dira ce qui a changé. Tant qu'elles manquent, `routes-protegees.ts` ne
- * les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session expirée ».
+ * Les opérations à ranger (B7) et leur correction après coup (B14) : leurs formes sont écrites ici, à la main, d'après le plan de
+ * l'API (C6), absentes du contrat au moment d'écrire l'écran. Le contrat les porte désormais sous une autre forme (une page
+ * `Page_Operation_`, un montant signé, `ChangementDEtiquette`…) : passer à `paths` est la reprise de l'écran par le monde Budget,
+ * pas une substitution de type. D'ici là, `routes-protegees.ts` les connaît par le contrat.
  */
 
 type Amount = components['schemas']['Montant']

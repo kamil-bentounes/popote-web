@@ -4,7 +4,11 @@ import { ErreurRoute } from '../etats/ErreurRoute'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/budget/banque/')({
-  component: BankStart,
+  component: ConnectJoint,
   head: () => ({ meta: [{ title: navigation.titreBanque }] }),
   errorComponent: ErreurRoute,
 })
+
+function ConnectJoint() {
+  return <BankStart use="joint" />
+}

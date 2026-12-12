@@ -16,10 +16,20 @@ export type InvitationInspectee = components['schemas']['InvitationInspectee']
  * Ce que dit le lien à l'ouverture. Valable, il emporte SON jeton : un second onglet ouvert sur le même lien garde le sien, et apprend
  * de l'API (`410`) que le premier l'a déjà utilisé. Le code du lien copié est demandé dès l'ouverture : sa demande en est l'identifiant.
  */
-export type VerdictDuLien = { issue: 'morte' } | { issue: 'valable'; jeton: string; invitation: InvitationInspectee; codeRequestId?: string }
+export type VerdictDuLien =
+  | { issue: 'morte' }
+  | { issue: 'echue'; jeton: string; hote: string }
+  | { issue: 'valable'; jeton: string; invitation: InvitationInspectee; codeRequestId?: string }
 
 /** `404` (inconnu) et `410` (échu, utilisé, annulé) : le lien ne mène plus au foyer. */
 export const lienMort = (erreur: unknown) => erreur instanceof ErreurApi && (erreur.status === 404 || erreur.status === 410)
+
+/**
+ * Le prénom de l'hôte d'un lien échu (`410 invitation_expiree`) : lui peut en renvoyer un. Sans prénom (l'hôte est parti, ou le lien
+ * est échu depuis plus de sept jours), personne ne recevrait la demande : `undefined`, et le lien est mort.
+ */
+export const hoteDuLienEchu = (erreur: unknown) =>
+  erreur instanceof ErreurApi && erreur.status === 410 && erreur.code === 'invitation_expiree' ? erreur.hostFirstName : undefined
 
 export const inspecteLeLien = (token: string) => lit(client.POST('/api/v1/invitations/inspections', { body: { token } }))
 
@@ -40,8 +50,14 @@ export const accepteLInvitation = ({ token, firstName, codeRequestId, code }: Ac
     }),
   )
 
+/**
+ * La demande d'un nouveau lien (R1) : l'API rend la même `202` pour tout jeton, elle ne dit pas si le lien existe.
+ */
+const demandeUnNouveauLien = (token: string) => lit(client.POST('/api/v1/invitations/renewal-requests', { body: { token } }))
+
 export const useAcceptation = () => useMutation({ mutationFn: accepteLInvitation })
 export const useDemandeDeCodeDuLien = () => useMutation({ mutationFn: demandeLeCodeDuLien })
+export const useDemandeDeNouveauLien = () => useMutation({ mutationFn: demandeUnNouveauLien })
 
 /** La clé du verdict : SANS le jeton (une clé se lit dans les outils du navigateur). Une seule à la fois, celle du dernier lien ouvert. */
 export const CLE_DU_VERDICT = ['invitation'] as const
@@ -60,6 +76,8 @@ export const verdictDuLienOptions = (jeton: string) =>
         const { code_request_id } = await demandeLeCodeDuLien(jeton)
         return { issue: 'valable', jeton, invitation, codeRequestId: code_request_id }
       } catch (erreur) {
+        const hote = hoteDuLienEchu(erreur)
+        if (hote !== undefined) return { issue: 'echue', jeton, hote }
         if (lienMort(erreur)) return { issue: 'morte' }
         throw erreur
       }
