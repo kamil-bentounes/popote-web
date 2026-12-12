@@ -88,6 +88,10 @@
   .liens-reglages a .icone { margin-left: auto; width: 18px; height: 18px; color: var(--color-gris); }
   .liens-reglages a:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
 
+  /* Une pastille éteinte (« Mes appareils », § 7) : lilas pâle, le texte gris, le contour en tirets, posée à plat. Le prototype prend un gris
+     plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */
+  .bouton--eteint { background: var(--color-lilas-pale); color: var(--color-gris); border-style: dashed; box-shadow: none; }
+
   @media (prefers-reduced-motion: reduce) {
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
     .interrupteur::before, .carte-reglage { transition: none !important; }

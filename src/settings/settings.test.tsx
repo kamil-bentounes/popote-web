@@ -36,6 +36,10 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
       lus.push(new URL(request.url).pathname)
       return foyer()
     }),
+    // « La cuisine » lit la cuisine, les repas de la personne et les produits du foyer.
+    http.get(`${API}/household/kitchen`, () => HttpResponse.json({ version: 0, configured: false, appliances: [], supplement: null })),
+    http.get(`${API}/me/placement-settings`, () => HttpResponse.json({ fill_meals: null })),
+    http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),
   )
   return lus
 }
