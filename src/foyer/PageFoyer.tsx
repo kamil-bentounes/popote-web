@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { useRef, useState, type FormEvent, type Ref } from 'react'
-import { ErreurApi } from '../api/erreurs'
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Ref } from 'react'
+import { ErreurApi, estRefus } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
 import { foyerOptions, useFoyer } from '../api/ressources/foyer'
 import { invitationsOptions, useInvitation, useInvitations, type Invitation } from '../api/ressources/invitations'
@@ -28,6 +28,7 @@ import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { invitationSuivie, placesDuFoyer, type Place } from './places'
+import { SuiviDeLInvitation } from './SuiviDeLInvitation'
 
 /** Le prénom que l'API accepte : 30 caractères au plus (elle juge le reste : lettres, espaces, tirets, apostrophes). */
 const PRENOM_MAX = 30
@@ -39,7 +40,8 @@ const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invit
 /**
  * « Notre foyer » (spec « Entrer », § 4.5) : les deux places, et la feuille qui invite dans la place libre. Une invitation envoyée se fête
  * la feuille fermée (le `<dialog>` modal couvre tout le reste) : l'enveloppe s'envole, les confettis partent de la place, la marmite le dit,
- * et le focus va au prénom de l'invitée, là où était le bouton « Inviter ».
+ * et le focus va au prénom de l'invitée, là où était le bouton « Inviter ». Puis le bloc de suivi : la liste relue toutes les 30 s dit
+ * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, les confettis repartent, le foyer est relu).
  */
 export function PageFoyer() {
   const queryClient = useQueryClient()
@@ -47,10 +49,27 @@ export function PageFoyer() {
   const { data: invitations } = useInvitations()
   const { data: moi } = useMoi()
   const reduit = useMouvementReduit()
-  const places = placesDuFoyer(foyer, invitations)
+  const [arrivee, setArrivee] = useState<Invitation>()
+  const [bulle, setBulle] = useState<string>(textes.bulleADeux)
+  // La liste du rendu d'avant : ce qui a changé depuis, c'est ce que le relevé a appris.
+  const [vues, setVues] = useState(invitations)
+  if (vues !== invitations) {
+    setVues(invitations)
+    const avant = invitationSuivie(placesDuFoyer(foyer, vues))
+    const apres = avant && invitations.find((invitation) => invitation.id === avant.id)
+    if (apres?.status === 'accepted') {
+      setArrivee(apres)
+      setBulle(textes.bulleArrivee(nomDeLInvitee(apres)))
+    } else if (apres?.status === 'opened' && avant?.status !== 'opened') {
+      setBulle(textes.bulleOuverte)
+    }
+  }
+  // Le foyer relu la compte parmi les membres : la place n'a plus à l'attendre.
+  if (arrivee !== undefined && foyer.members.length >= foyer.seats) setArrivee(undefined)
+  const places = placesDuFoyer(foyer, invitations, arrivee)
   const suivie = invitationSuivie(places)
   const [feuilleOuverte, setFeuilleOuverte] = useState(false)
-  // Les invitations fêtées : un compteur, que les confettis et la marmite suivent.
+  // Les réussites fêtées : un compteur, que les confettis et la marmite suivent.
   const [fetes, setFetes] = useState(0)
   const [origine, setOrigine] = useState({ x: 0, y: 0 })
   const [envol, setEnvol] = useState(false)
@@ -59,9 +78,41 @@ export function PageFoyer() {
   const cadre = useRef<HTMLDivElement>(null)
   const placeAPrendre = useRef<HTMLLIElement>(null)
   const nomDeLaPlace = useRef<HTMLParagraphElement>(null)
+  const boutonInviter = useRef<HTMLButtonElement>(null)
+  // L'invitation retirée : le focus ira à « Inviter » dès que la place libre sera rendue.
+  const focusAInviter = useRef(false)
+  const arriveeFetee = useRef<string>(undefined)
   const rangAPrendre = places.findIndex((place) => place.type !== 'membre')
 
-  const sousTitre = suivie ? textes.estInvitee(nomDeLInvitee(suivie)) : rangAPrendre === -1 ? textes.auComplet : textes.unePlaceLibre
+  const sousTitre = suivie
+    ? textes.estInvitee(nomDeLInvitee(suivie))
+    : places.some((place) => place.type === 'libre')
+      ? textes.unePlaceLibre
+      : textes.auComplet
+
+  function fete() {
+    const place = placeAPrendre.current?.getBoundingClientRect()
+    const calque = cadre.current?.getBoundingClientRect()
+    if (place && calque) setOrigine({ x: place.left - calque.left + place.width / 2, y: place.top - calque.top + place.height / 2 })
+    setFetes((avant) => avant + 1)
+  }
+
+  const feteLArrivee = useEffectEvent((invitation: Invitation) => {
+    if (arriveeFetee.current === invitation.id) return
+    arriveeFetee.current = invitation.id
+    fete()
+    void queryClient.invalidateQueries({ queryKey: foyerOptions.queryKey })
+  })
+
+  useEffect(() => {
+    if (arrivee !== undefined) feteLArrivee(arrivee)
+  }, [arrivee])
+
+  useEffect(() => {
+    if (!focusAInviter.current || boutonInviter.current === null) return
+    focusAInviter.current = false
+    boutonInviter.current.focus()
+  })
 
   function surEnvoyee(invitation: Invitation) {
     queryClient.setQueryData(invitationsOptions.queryKey, (avant = []) => [invitation, ...avant.filter((autre) => autre.id !== invitation.id)])
@@ -73,12 +124,17 @@ export function PageFoyer() {
   function apresFermeture() {
     if (!envoyee.current) return
     envoyee.current = false
-    const place = placeAPrendre.current?.getBoundingClientRect()
-    const calque = cadre.current?.getBoundingClientRect()
-    if (place && calque) setOrigine({ x: place.left - calque.left + place.width / 2, y: place.top - calque.top + place.height / 2 })
-    setFetes((avant) => avant + 1)
+    fete()
+    setBulle(textes.bulleJeLuiEcris)
     setEnvol(!reduit)
     nomDeLaPlace.current?.focus()
+  }
+
+  function surRetiree(invitation: Invitation) {
+    queryClient.setQueryData(invitationsOptions.queryKey, (avant = []) => avant.filter((autre) => autre.id !== invitation.id))
+    void queryClient.invalidateQueries({ queryKey: invitationsOptions.queryKey })
+    setBulle(textes.bulleADeux)
+    focusAInviter.current = true
   }
 
   return (
@@ -93,8 +149,8 @@ export function PageFoyer() {
           <h1 className="titre mt-3 text-titre-m">{textes.titre}</h1>
           <p className="mt-1 text-libelle text-gris">{sousTitre}</p>
         </Enter>
-        <Enter rang={2}>
-          <ul aria-label={textes.lesPlaces} className="mt-2 grid grid-cols-2 gap-3.5 min-[900px]:grid-cols-[220px_220px]">
+        <Enter rang={2} className="mt-2 flex flex-col gap-3.5 min-[900px]:flex-row min-[900px]:items-start">
+          <ul aria-label={textes.lesPlaces} className="grid grid-cols-2 gap-3.5 min-[900px]:shrink-0 min-[900px]:grid-cols-[220px_220px]">
             {places.map((place, rang) => (
               <LaPlace
                 // Le rang, non la personne : la place libre qui devient l'invitée reste le même élément (le focus, l'origine des confettis).
@@ -105,14 +161,27 @@ export function PageFoyer() {
                 surInviter={() => setFeuilleOuverte(true)}
                 ref={rang === rangAPrendre ? placeAPrendre : undefined}
                 nomRef={rang === rangAPrendre ? nomDeLaPlace : undefined}
+                inviterRef={rang === rangAPrendre ? boutonInviter : undefined}
               />
             ))}
           </ul>
+          {suivie && (
+            <div className="min-[900px]:min-w-0 min-[900px]:flex-auto">
+              <SuiviDeLInvitation
+                key={suivie.id}
+                invitation={suivie}
+                nom={nomDeLInvitee(suivie)}
+                surRenvoyee={() => setBulle(textes.bulleJeLuiEcris)}
+                surLienCopie={() => setBulle(textes.bulleLienCopie)}
+                surRetiree={() => surRetiree(suivie)}
+              />
+            </div>
+          )}
         </Enter>
         <div className="mt-auto flex items-center gap-2 pt-6">
-          <Pot key={fetes} etat={fetes > 0 ? 'joie' : 'repos'} className="size-31 shrink-0" />
+          <Pot key={fetes} etat={bulle === textes.bulleADeux ? 'repos' : 'joie'} className="size-31 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto">
-            {fetes > 0 ? textes.bulleJeLuiEcris : textes.bulleADeux}
+            {bulle}
           </Bubble>
         </div>
         <Confetti declencheur={fetes} origine={origine} />
@@ -142,10 +211,11 @@ interface LaPlaceProps {
   surInviter: () => void
   ref?: Ref<HTMLLIElement>
   nomRef?: Ref<HTMLParagraphElement>
+  inviterRef?: Ref<HTMLButtonElement>
 }
 
 /** Une place : un avatar (le dessin ; le nom suit en texte), le nom, et sa pastille ou le bouton « Inviter ». */
-function LaPlace({ place, emailDeMoi, surInviter, ref, nomRef }: LaPlaceProps) {
+function LaPlace({ place, emailDeMoi, surInviter, ref, nomRef, inviterRef }: LaPlaceProps) {
   const nom = nomDeLaPlace(place, emailDeMoi)
   return (
     <li ref={ref}>
@@ -164,7 +234,7 @@ function LaPlace({ place, emailDeMoi, surInviter, ref, nomRef }: LaPlaceProps) {
         <p ref={nomRef} tabIndex={nomRef ? -1 : undefined} className="titre max-w-full text-[22px] break-words">
           {nom}
         </p>
-        <PastilleDeLaPlace place={place} surInviter={surInviter} />
+        <PastilleDeLaPlace place={place} surInviter={surInviter} inviterRef={inviterRef} />
       </Block>
     </li>
   )
@@ -175,22 +245,25 @@ function nomDeLaPlace(place: Place, emailDeMoi: string | null): string {
     case 'libre':
       return textes.placeLibre
     case 'invitee':
+    case 'arrivee':
       return nomDeLInvitee(place.invitation)
     case 'membre':
       return place.membre.first_name ?? (place.membre.is_me ? emailDeMoi : null) ?? textes.sansPrenom
   }
 }
 
-function PastilleDeLaPlace({ place, surInviter }: { place: Place; surInviter: () => void }) {
+function PastilleDeLaPlace({ place, surInviter, inviterRef }: { place: Place; surInviter: () => void; inviterRef?: Ref<HTMLButtonElement> }) {
   switch (place.type) {
     case 'libre':
       return (
-        <Button variant="jaune" size="petit" onClick={surInviter}>
+        <Button ref={inviterRef} variant="jaune" size="petit" onClick={surInviter}>
           {textes.inviter}
         </Button>
       )
     case 'invitee':
       return <Badge tone="menthe">{textes.invitee}</Badge>
+    case 'arrivee':
+      return <Badge tone="menthe">{textes.dansLeFoyer}</Badge>
     case 'membre':
       return place.membre.is_me ? <Badge>{textes.cEstToi}</Badge> : <Badge tone="menthe">{textes.dansLeFoyer}</Badge>
   }
@@ -259,8 +332,6 @@ function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invita
     </form>
   )
 }
-
-const estRefus = (cause: unknown, statut: number, code: string) => cause instanceof ErreurApi && cause.status === statut && cause.code === code
 
 function champsRefuses(cause: ErreurApi): Refus {
   const designe = (pointeur: string) => cause.errors?.some((erreur) => erreur.pointer === pointeur) ?? false

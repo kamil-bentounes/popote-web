@@ -1,5 +1,6 @@
-// Les phrases de « Notre foyer » (spec « Entrer », § 4.5), au mot près. « Sans prénom » n'est pas dans la spec : un membre dont l'API ne rend
-// pas le prénom (refusé par son filtre) reste nommé. À confirmer.
+// Les phrases de « Notre foyer » (spec « Entrer », § 4.5), au mot près. Hors spec, à confirmer : « Sans prénom » (un membre dont l'API ne
+// rend pas le prénom, refusé par son filtre, reste nommé), la bulle de l'arrivée, et les phrases des cas que la spec ne dit pas (le lien
+// perdu, le presse-papiers refusé, l'invitation terminée ou déjà acceptée entre-temps).
 export const foyer = {
   retour: 'Retour',
   titre: 'Notre foyer',
@@ -17,6 +18,29 @@ export const foyer = {
 
   bulleADeux: 'À deux, je pèse les barquettes pour chacun !',
   bulleJeLuiEcris: 'Je lui écris !',
+  bulleOuverte: 'Elle a ouvert le lien !',
+  bulleLienCopie: 'Lien copié. Elle devra taper un code reçu par mail.',
+  bulleArrivee: (prenom: string) => `${prenom} est dans le foyer !`,
+
+  suivi: 'Suivi de l’invitation',
+  mailPartVers: 'Le mail part vers',
+  demandeUnNouveauLien: (prenom: string) => `${prenom} demande un nouveau lien`,
+  lancee: 'Lancée',
+  ouverte: 'Ouverte',
+  arrivee: 'Arrivée',
+  expiree: 'Expirée',
+  renvoyer: 'Renvoyer',
+  renvoyerDans: (minutes: number) => `Renvoyer dans ${minutes} min`,
+  renvoisEpuises: 'Plus de renvoi possible. Annule et réinvite.',
+  copierLeLien: 'Copier le lien',
+  lienACopier: 'Le lien à copier',
+  lienPerdu: 'Le lien ne m’est pas revenu. Demande-le encore.',
+  annuler: 'Annuler',
+  annulerLInvitation: (prenom: string) => `Annuler l’invitation de ${prenom} ?`,
+  oui: 'Oui',
+  non: 'Non',
+  terminee: 'Cette invitation n’est plus en cours.',
+  dejaArrivee: 'Elle est déjà dans le foyer.',
 
   feuilleTitre: 'Qui cuisine avec toi ?',
   sonPrenom: 'Son prénom',
