@@ -391,7 +391,7 @@ describe('/reglages/objectifs/$memberId : ceux de l’autre, en lecture seule (Q
     expect(screen.getAllByRole('progressbar')).toHaveLength(2)
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: textes.save })).not.toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe('Les objectifs de Léa · Popote'))
+    await waitFor(() => expect(document.title).toBe(navigation.titreObjectifsDuMembre))
     await verifieAxe(container)
   })
 

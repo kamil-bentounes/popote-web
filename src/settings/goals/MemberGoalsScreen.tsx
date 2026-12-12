@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { useFoyer } from '../../api/ressources/foyer'
 import { memberGoalsOptions, type MemberGauge } from '../../api/ressources/goals'
 import { settings } from '../../textes/settings'
 import { today } from '../../textes/today'
@@ -13,8 +14,10 @@ const texts = settings.goals.other
  * Les objectifs de l'autre membre du foyer (spec § 5.1), en lecture seule : ce qui vaut aujourd'hui, le changement qui vaudra demain et
  * où il en est aujourd'hui. Ni poignée ni « Enregistrer » : chacun règle les siens.
  */
-export function MemberGoalsScreen({ memberId, name }: { memberId: string; name: string }) {
+export function MemberGoalsScreen({ memberId }: { memberId: string }) {
   const { data: goals } = useSuspenseQuery(memberGoalsOptions(memberId))
+  const { data: household } = useFoyer()
+  const name = household.members.find((member) => member.id === memberId)?.first_name ?? settings.unnamed
   const { current, pending, today: day } = goals
   return (
     <Screen className={SUBJECT_SCREEN}>
