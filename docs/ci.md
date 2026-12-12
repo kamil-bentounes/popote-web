@@ -56,6 +56,9 @@ somme des durées d'essai varie de 20 % à réglage égal. Le gain de 3 workers 
 | **3 (retenu)** | **7 min 12 ; 8 min 33** | 19 min 27 ; 23 min 34 | **8 min 47 ; 9 min 45** |
 | 4 | 7 min 39 | 26 min 01 | 9 min 14 |
 
+**Délai du banc** : à 498 essais, les essais ont duré 13 min 40 (run du 12/12/2026) et le job 15 min 12 : le délai de 15 min coupait le banc
+au dernier essai, sur plusieurs PR de suite. Il est à 25 min ; il se relève avec le banc, sans jouer moins d'essais.
+
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
 - **Cache des navigateurs Playwright** : sur les 46 s d'installation, 40 s sont des paquets système (`--with-deps`, surtout pour WebKit),

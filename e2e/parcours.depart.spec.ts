@@ -176,6 +176,8 @@ test.describe('ce que chacun atteint', () => {
     for (const path of ['/', '/accueil', '/foyer', '/bienvenue', '/budget', '/compte/quitter']) {
       await page.goto(path)
       await expect(page, path).toHaveURL(/\/sans-foyer$/)
+      // Sous WebKit, la redirection du routeur court encore quand l'adresse change : on attend l'écran avant d'aller plus loin.
+      await expect(page.getByRole('heading', { name: 'Tu as quitté le foyer', level: 1 }), path).toBeVisible()
     }
     await page.goto('/compte')
     await expect(page.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeVisible()
