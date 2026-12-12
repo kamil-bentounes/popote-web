@@ -1,17 +1,13 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../today-schema'
+import type { components } from '../schema'
 
 /*
  * L'écran « Aujourd'hui » (P1) : tout ce que l'accueil lit, pour le jour et le repas de Paris, la chose à faire réglée (P2) et le
- * « Jeté » annulé, la note d'un repas (P3) et son annulation (P4). Ces routes ne sont pas encore dans le contrat épinglé : leurs
- * types viennent de `today-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont
- * pas non plus dans `routes-protegees.ts` : une 401 sur elles n'ouvre pas « session expirée ».
+ * « Jeté » annulé, la note d'un repas (P3) et son annulation (P4).
  */
-const todayClient = client as unknown as Client<paths>
 
 export type Today = components['schemas']['Today']
 export type MealRow = components['schemas']['MealRow']
@@ -34,7 +30,7 @@ const REFRESH_MS = 60_000
  */
 export const todayOptions = queryOptions({
   queryKey: ['today'],
-  queryFn: ({ signal }) => lit(todayClient.GET('/api/v1/me/today', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/me/today', { signal })),
   staleTime: 0,
   refetchInterval: REFRESH_MS,
   refetchOnWindowFocus: 'always',
@@ -96,7 +92,7 @@ function throwingConflicts<Patch>(Kind: new (code: string, today: Patch) => Conf
 
 /** Note une saisie. L'identifiant de la saisie et la clé naissent à l'appui et ne changent plus : rejouer l'envoi ne note rien de plus. */
 export function postMealEntry(entry: NewMealEntry, key: CleIdempotence): Promise<MealEntryNoted> {
-  return lit(todayClient.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts(MealConflict)))
+  return lit(client.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts(MealConflict)))
 }
 
 /**
@@ -105,7 +101,7 @@ export function postMealEntry(entry: NewMealEntry, key: CleIdempotence): Promise
  */
 export function postCancellation(entryId: string, cancellation: EntryCancellation, key: CleIdempotence): Promise<MealEntryCancelled> {
   return lit(
-    todayClient
+    client
       .POST('/api/v1/me/meal-entries/{entry_id}/cancellations', {
         params: { path: { entry_id: entryId }, header: { 'Idempotency-Key': key } },
         body: cancellation,
@@ -119,13 +115,13 @@ export function postCancellation(entryId: string, cancellation: EntryCancellatio
  * l'autre membre par exemple, rend `already_done` et la chose suivante.
  */
 export function postChoreResolution(resolution: ChoreResolution, key: CleIdempotence): Promise<ChoreResolved> {
-  return lit(todayClient.POST('/api/v1/me/chore-resolutions', { params: { header: { 'Idempotency-Key': key } }, body: resolution }))
+  return lit(client.POST('/api/v1/me/chore-resolutions', { params: { header: { 'Idempotency-Key': key } }, body: resolution }))
 }
 
 /** Remet les parts d'un « Jeté » dans leur état d'avant, dans les 30 s du serveur ; plus tard, le refus rend l'état à jour. */
 export function postChoreCancellation(resolutionId: string, key: CleIdempotence): Promise<DiscardCancelled> {
   return lit(
-    todayClient
+    client
       .POST('/api/v1/me/chore-resolutions/{resolution_id}/cancellations', {
         params: { path: { resolution_id: resolutionId }, header: { 'Idempotency-Key': key } },
       })

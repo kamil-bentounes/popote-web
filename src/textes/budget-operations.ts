@@ -42,6 +42,7 @@ export const operations = {
     advanceRefund: 'Remboursement d’avance',
     leftoverTake: 'Reprise du reste',
     notShared: 'Pas une dépense à deux',
+    unplanned: 'Pas prévu',
     other: 'Autre',
     /** Le nom d'un poste ou d'une charge manque (une charge retirée depuis) : l'étiquette se dit quand même. */
     unnamed: 'Sans nom',

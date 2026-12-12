@@ -1,7 +1,5 @@
 import { queryOptions, useMutation } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import type { components } from '../schema'
-import type { paths as RenouvellementPaths } from '../renouvellement-schema'
 import { lit } from '../appel'
 import { ErreurApi } from '../erreurs'
 import { client } from '../client'
@@ -53,12 +51,9 @@ export const accepteLInvitation = ({ token, firstName, codeRequestId, code }: Ac
   )
 
 /**
- * La demande d'un nouveau lien (R1) n'est pas encore dans le contrat épinglé : ses types viennent de `renouvellement-schema.d.ts`, et ce
- * transtypage disparaît au `contrat:sync` qui l'apporte. L'API rend la même `202` pour tout jeton : elle ne dit pas si le lien existe.
+ * La demande d'un nouveau lien (R1) : l'API rend la même `202` pour tout jeton, elle ne dit pas si le lien existe.
  */
-const renouvellementClient = client as unknown as Client<RenouvellementPaths>
-
-const demandeUnNouveauLien = (token: string) => lit(renouvellementClient.POST('/api/v1/invitations/renewal-requests', { body: { token } }))
+const demandeUnNouveauLien = (token: string) => lit(client.POST('/api/v1/invitations/renewal-requests', { body: { token } }))
 
 export const useAcceptation = () => useMutation({ mutationFn: accepteLInvitation })
 export const useDemandeDeCodeDuLien = () => useMutation({ mutationFn: demandeLeCodeDuLien })

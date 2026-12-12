@@ -19,7 +19,17 @@ afterAll(() => serveur.close())
 const URL_MOI = 'http://localhost:3000/api/v1/me'
 const URL_FOYER = 'http://localhost:3000/api/v1/me/invitations'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
-const AVEC_FOYER = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' }, role: 'member' as const }
+const AVEC_FOYER = {
+  id: 'p1',
+  email: 'lea@exemple.fr',
+  display_name: 'Léa',
+  household: { id: 'f1', name: 'Foyer de Sam et Léa' },
+  role: 'member' as const,
+  left_household_at: null,
+  left_reason: null,
+  other_member_first_name: null,
+  scheduled_deletion_at: null,
+}
 const SANS_FOYER = { ...AVEC_FOYER, household: null, role: null }
 
 const refuse = (code: string) => () => HttpResponse.json({ title: 'Interdit', code }, { status: 403, headers: PROBLEME })
