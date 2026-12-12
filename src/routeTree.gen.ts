@@ -19,6 +19,7 @@ import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
 import { Route as ConnecteFoyerRouteImport } from './routes/_connecte.foyer'
+import { Route as ConnecteFrigoRouteImport } from './routes/_connecte.frigo'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -29,13 +30,13 @@ import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budg
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.budget.reglages'
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
-import { Route as ConnecteFrigoIndexRouteImport } from './routes/_connecte.frigo.index'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 import { Route as ConnecteSemaineIndexRouteImport } from './routes/_connecte.semaine.index'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
+import { Route as ConnecteFrigoPlatDishIdRouteImport } from './routes/_connecte.frigo.plat.$dishId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -84,6 +85,11 @@ const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
 const ConnecteFoyerRoute = ConnecteFoyerRouteImport.update({
   id: '/foyer',
   path: '/foyer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteFrigoRoute = ConnecteFrigoRouteImport.update({
+  id: '/frigo',
+  path: '/frigo',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -137,11 +143,6 @@ const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
   path: '/compte/supprimer',
   getParentRoute: () => ConnecteRoute,
 } as any)
-const ConnecteFrigoIndexRoute = ConnecteFrigoIndexRouteImport.update({
-  id: '/frigo/',
-  path: '/frigo/',
-  getParentRoute: () => ConnecteRoute,
-} as any)
 const ConnecteReglagesNotificationsRoute =
   ConnecteReglagesNotificationsRouteImport.update({
     id: '/reglages/notifications',
@@ -176,6 +177,11 @@ const ConnecteBudgetBanqueReprendreRoute =
     path: '/budget/banque/reprendre',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteFrigoPlatDishIdRoute = ConnecteFrigoPlatDishIdRouteImport.update({
+  id: '/plat/$dishId',
+  path: '/plat/$dishId',
+  getParentRoute: () => ConnecteFrigoRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRouteWithChildren
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -199,10 +206,10 @@ export interface FileRoutesByFullPath {
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
-  '/frigo/': typeof ConnecteFrigoIndexRoute
   '/semaine/': typeof ConnecteSemaineIndexRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesByTo {
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRouteWithChildren
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -226,10 +234,10 @@ export interface FileRoutesByTo {
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
-  '/frigo': typeof ConnecteFrigoIndexRoute
   '/semaine': typeof ConnecteSemaineIndexRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesById {
@@ -244,6 +252,7 @@ export interface FileRoutesById {
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/compte': typeof ConnecteCompteRoute
   '/_connecte/foyer': typeof ConnecteFoyerRoute
+  '/_connecte/frigo': typeof ConnecteFrigoRouteWithChildren
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -256,10 +265,10 @@ export interface FileRoutesById {
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
-  '/_connecte/frigo/': typeof ConnecteFrigoIndexRoute
   '/_connecte/semaine/': typeof ConnecteSemaineIndexRoute
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/_connecte/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRouteTypes {
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/bienvenue'
     | '/compte'
     | '/foyer'
+    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -286,10 +296,10 @@ export interface FileRouteTypes {
     | '/reglages/notifications'
     | '/budget/banque/retour'
     | '/budget/'
-    | '/frigo/'
     | '/semaine/'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
+    | '/frigo/plat/$dishId'
     | '/budget/banque/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -301,6 +311,7 @@ export interface FileRouteTypes {
     | '/bienvenue'
     | '/compte'
     | '/foyer'
+    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -313,10 +324,10 @@ export interface FileRouteTypes {
     | '/reglages/notifications'
     | '/budget/banque/retour'
     | '/budget'
-    | '/frigo'
     | '/semaine'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
+    | '/frigo/plat/$dishId'
     | '/budget/banque'
   id:
     | '__root__'
@@ -330,6 +341,7 @@ export interface FileRouteTypes {
     | '/_connecte/bienvenue'
     | '/_connecte/compte'
     | '/_connecte/foyer'
+    | '/_connecte/frigo'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -342,10 +354,10 @@ export interface FileRouteTypes {
     | '/_connecte/reglages/notifications'
     | '/budget/banque/retour'
     | '/_connecte/budget/'
-    | '/_connecte/frigo/'
     | '/_connecte/semaine/'
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
+    | '/_connecte/frigo/plat/$dishId'
     | '/_connecte/budget/banque/'
   fileRoutesById: FileRoutesById
 }
@@ -431,6 +443,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteFoyerRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/frigo': {
+      id: '/_connecte/frigo'
+      path: '/frigo'
+      fullPath: '/frigo'
+      preLoaderRoute: typeof ConnecteFrigoRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/sans-foyer': {
       id: '/_connecte/sans-foyer'
       path: '/sans-foyer'
@@ -501,13 +520,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteSupprimerRouteImport
       parentRoute: typeof ConnecteRoute
     }
-    '/_connecte/frigo/': {
-      id: '/_connecte/frigo/'
-      path: '/frigo'
-      fullPath: '/frigo/'
-      preLoaderRoute: typeof ConnecteFrigoIndexRouteImport
-      parentRoute: typeof ConnecteRoute
-    }
     '/_connecte/reglages/notifications': {
       id: '/_connecte/reglages/notifications'
       path: '/reglages/notifications'
@@ -550,14 +562,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetBanqueReprendreRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/frigo/plat/$dishId': {
+      id: '/_connecte/frigo/plat/$dishId'
+      path: '/plat/$dishId'
+      fullPath: '/frigo/plat/$dishId'
+      preLoaderRoute: typeof ConnecteFrigoPlatDishIdRouteImport
+      parentRoute: typeof ConnecteFrigoRoute
+    }
   }
 }
+
+interface ConnecteFrigoRouteChildren {
+  ConnecteFrigoPlatDishIdRoute: typeof ConnecteFrigoPlatDishIdRoute
+}
+
+const ConnecteFrigoRouteChildren: ConnecteFrigoRouteChildren = {
+  ConnecteFrigoPlatDishIdRoute: ConnecteFrigoPlatDishIdRoute,
+}
+
+const ConnecteFrigoRouteWithChildren = ConnecteFrigoRoute._addFileChildren(
+  ConnecteFrigoRouteChildren,
+)
 
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
   ConnecteFoyerRoute: typeof ConnecteFoyerRoute
+  ConnecteFrigoRoute: typeof ConnecteFrigoRouteWithChildren
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
@@ -566,7 +598,6 @@ interface ConnecteRouteChildren {
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
-  ConnecteFrigoIndexRoute: typeof ConnecteFrigoIndexRoute
   ConnecteSemaineIndexRoute: typeof ConnecteSemaineIndexRoute
   ConnecteBudgetBanqueRenouvelerRoute: typeof ConnecteBudgetBanqueRenouvelerRoute
   ConnecteBudgetBanqueReprendreRoute: typeof ConnecteBudgetBanqueReprendreRoute
@@ -578,6 +609,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
   ConnecteFoyerRoute: ConnecteFoyerRoute,
+  ConnecteFrigoRoute: ConnecteFrigoRouteWithChildren,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
@@ -586,7 +618,6 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
-  ConnecteFrigoIndexRoute: ConnecteFrigoIndexRoute,
   ConnecteSemaineIndexRoute: ConnecteSemaineIndexRoute,
   ConnecteBudgetBanqueRenouvelerRoute: ConnecteBudgetBanqueRenouvelerRoute,
   ConnecteBudgetBanqueReprendreRoute: ConnecteBudgetBanqueReprendreRoute,

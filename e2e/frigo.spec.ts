@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect } from './garde.ts'
-import { simuleLApi } from './aides/frigo.ts'
+import { CURRY, simuleLApi } from './aides/frigo.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -57,6 +57,40 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
   await page.getByRole('link', { name: 'Voir la semaine' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
   await page.getByRole('link', { name: 'Voir le frigo' }).click()
+  await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
+  await page.goto('/frigo')
+  await page.getByRole('tab', { name: 'Congélateur' }).click()
+  const carte = page.getByRole('link', { name: /^curry,/ })
+  await carte.focus()
+  await page.keyboard.press('Enter')
+
+  const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await expect(fiche).toBeVisible()
+  await expect(page).toHaveURL(`/frigo/plat/${CURRY.dish.dish_id}`)
+  await expect(fiche.getByRole('list', { name: 'Les parts' }).getByRole('listitem')).toHaveCount(4)
+  await expect(fiche.locator('[data-dish-dates]')).toHaveText(/Cuisinées jeudi 12\s*À manger avant le 13 février/)
+  await page.evaluate(() => document.fonts.ready)
+  expect(await pasDeDebordement(page)).toBe(true)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-curry.png') })
+
+  await page.keyboard.press('Escape')
+  await expect(fiche).toBeHidden()
+  await expect(page).toHaveURL('/frigo')
+  await expect(page.getByRole('tab', { name: 'Congélateur' })).toHaveAttribute('aria-selected', 'true')
+  await expect(carte).toBeFocused()
+})
+
+test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async ({ page }) => {
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await fiche.getByRole('button', { name: 'Fermer' }).click()
+  await expect(fiche).toBeHidden()
+  await expect(page).toHaveURL('/frigo')
   await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
 })
 
