@@ -72,6 +72,15 @@ async function verifieLaPage(page: Page) {
   expect(tropPetits).toEqual([])
 }
 
+/**
+ * La capture d'une page posée, pour la relecture. Ni curseur caché ni animations figées : Playwright poserait pour cela un `<style>` en ligne,
+ * que WebKit refuse au nom de la CSP, et la garde le relève.
+ */
+async function photographie(page: Page, fichier: string, { fullPage = false } = {}) {
+  await pose(page)
+  await page.screenshot({ path: test.info().outputPath(fichier), fullPage, caret: 'initial' })
+}
+
 const cartes = (page: Page) => page.getByRole('list', { name: 'Ce qui se règle' }).getByRole('link')
 
 test.use({ serviceWorkers: 'block' })
@@ -93,7 +102,7 @@ test('les réglages : six cartes deux par ligne, les trois lignes au-dessus de l
   const aPropos = (await page.getByRole('link', { name: 'À propos' }).boundingBox())!
   expect(aPropos.y + aPropos.height).toBeLessThanOrEqual(barre.y)
   await page.evaluate(() => scrollTo(0, 0))
-  await page.screenshot({ path: test.info().outputPath('reglages.png'), animations: 'disabled' })
+  await photographie(page, 'reglages.png')
 })
 
 test('à 320 px, aucune carte ne déborde : les noms passent à la ligne', async ({ page }) => {
@@ -117,7 +126,7 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
     const colonne = (await sujets.boundingBox())!
     const titre = (await page.getByRole('heading', { name: 'La cuisine', level: 1 }).boundingBox())!
     expect(colonne.x + colonne.width).toBeLessThan(titre.x)
-    await page.screenshot({ path: info.outputPath('sujet-pc.png'), animations: 'disabled' })
+    await photographie(page, 'sujet-pc.png')
   } else {
     await expect(sujets).toBeHidden()
   }
@@ -126,7 +135,7 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
 })
 
-test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }, info) => {
+test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }) => {
   await simuleLApi(page)
   let cuisine = CUISINE
   // Ce que l'API écrirait : le four prend ce qui est demandé, le complément devient « Aucun ».
@@ -141,7 +150,7 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   const appareils = page.getByRole('region', { name: 'Mes appareils' })
   await expect(appareils.getByRole('button', { pressed: true })).toHaveText(['Four · 2 plats', 'Plaques · 4 feux', 'Micro-ondes'])
   await verifieLaPage(page)
-  await page.screenshot({ path: info.outputPath('cuisine.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'cuisine.png', { fullPage: true })
 
   const plus = appareils.getByRole('button', { name: 'Four : combien à la fois ?' })
   await plus.click()
@@ -247,12 +256,22 @@ test('une longue liste : « Annuler » reste visible, au-dessus de la barre de P
   expect(boite!.y + boite!.height).toBeLessThan(barre!.y)
 })
 
-test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }, info) => {
-  // La voix de l'appareil, écoutée sans haut-parleur : ce qu'elle dirait est gardé dans la page.
+test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }) => {
+  // La voix de l'appareil, simulée sur chaque moteur (WebKit sous Linux n'en a aucune) et écoutée sans haut-parleur : ce qu'elle dirait
+  // est gardé dans la page.
   await page.addInitScript(() => {
     const dites: string[] = []
-    Object.assign(window, { dites })
-    speechSynthesis.speak = (phrase) => void dites.push(`${phrase.lang} ${phrase.text}`)
+    class Phrase {
+      lang = ''
+      voice: SpeechSynthesisVoice | null = null
+      text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const voix = { getVoices: (): SpeechSynthesisVoice[] => [], cancel: () => undefined, speak: (phrase: Phrase) => void dites.push(`${phrase.lang} ${phrase.text}`) }
+    Object.defineProperty(window, 'speechSynthesis', { value: voix, configurable: true })
+    Object.assign(window, { dites, SpeechSynthesisUtterance: Phrase })
   })
   await simuleLApi(page)
   await page.route('**/api/v1/me/preferences/speak_replies', (route) =>
@@ -267,7 +286,7 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
   await parle.click()
   await expect(parle).toHaveAttribute('aria-checked', 'true')
   await expect(parle).toBeFocused()
-  await page.screenshot({ path: info.outputPath('popote.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'popote.png', { fullPage: true })
 
   await voix.getByRole('button', { name: 'Écouter' }).click()
   expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam !'])
