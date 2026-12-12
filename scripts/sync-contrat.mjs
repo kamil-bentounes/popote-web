@@ -20,7 +20,7 @@ const HOTE_CONTRAT = 'https://raw.githubusercontent.com'
 const HOTE_API = 'https://api.github.com'
 const ESSAIS = 3
 const DELAI_REQUETE_MS = 15_000
-const TAILLE_MAX = 1024 * 1024 // 1 Mio : un contrat plus gros n'est pas le nôtre
+const TAILLE_MAX = 4 * 1024 * 1024 // 4 Mio : un contrat plus gros n'est pas le nôtre (celui de popote-api a passé 1 Mio le 12/12/2026)
 
 export class ErreurContrat extends Error {
   name = 'ErreurContrat'
@@ -87,7 +87,7 @@ async function telecharge(sha, options) {
   const annonce = Number(reponse.headers.get('content-length') ?? 0)
   const texte = annonce > TAILLE_MAX ? '' : await reponse.text()
   if (annonce > TAILLE_MAX || new TextEncoder().encode(texte).length > TAILLE_MAX) {
-    throw new ErreurContrat('le contrat reçu dépasse 1 Mio : ce n’est pas celui de popote-api')
+    throw new ErreurContrat('le contrat reçu dépasse 4 Mio : ce n’est pas celui de popote-api')
   }
   valideContrat(texte)
   return normalise(texte)

@@ -134,19 +134,19 @@ describe('ajouts.css : les composants que le système n’a pas encore', () => {
     expect(regles(ajouts).filter((s) => duPortage.has(s))).toEqual([])
   })
 
-  it.each(['.interrupteur:focus-visible', '.curseur-valeur input:focus-visible', '.curseur-glissiere > input:focus-visible'])(
+  it.each(['.interrupteur:focus-visible', '.curseur-valeur input:focus-visible', '.curseur-glissiere > input:focus-visible', '.carte-reglage:focus-visible', '.liens-reglages a:focus-visible'])(
     'donne à %s l’anneau du système : encre de 4 px cernée de jaune',
     (selecteur) => {
       expect(lisSansCommentaires('ajouts.css')).toMatch(new RegExp(`${ECHAPPE(selecteur)}\\s*\\{[^}]*outline:\\s*4px solid var\\(--color-encre\\)[^}]*0 0 0 11px var\\(--color-jaune\\)`))
     },
   )
 
-  it('coupe sous prefers-reduced-motion la course de la bille de l’interrupteur', () => {
+  it('coupe sous prefers-reduced-motion la course de la bille de l’interrupteur et l’enfoncement d’une carte des réglages', () => {
     const coupes: string[] = []
     ajouts.walkAtRules('media', (media) => {
       if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkDecls('transition', (d) => void coupes.push(`${(d.parent as { selector: string }).selector}: ${d.value}${d.important ? ' !important' : ''}`))
     })
-    expect(coupes).toEqual(['.interrupteur::before: none !important'])
+    expect(coupes).toEqual(['.interrupteur::before, .carte-reglage: none !important'])
   })
 })
 
