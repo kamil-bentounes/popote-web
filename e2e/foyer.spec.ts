@@ -26,7 +26,7 @@ const invitationDeLea = (autres: object = {}) => ({
 })
 
 interface Simulation {
-  membres?: object[]
+  membres?: { id: string }[]
   invitations?: object[]
   /** Le renvoi répond `429 renvoi_trop_proche`, à attendre 481 s (9 min entamées). */
   renvoiTropProche?: boolean
@@ -34,10 +34,12 @@ interface Simulation {
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. Une invitation créée entre dans la liste, une retirée
- * en sort ; le lien de secours est rendu.
+ * en sort ; le lien de secours est rendu. Un membre retiré sort du foyer, une fois la preuve faite (par code : pas de clé ici).
  */
-async function simuleLApi(page: Page, { membres = [SAM], invitations: depart = [], renvoiTropProche = false }: Simulation = {}) {
+async function simuleLApi(page: Page, { membres: presents = [SAM], invitations: depart = [], renvoiTropProche = false }: Simulation = {}) {
   let invitations = [...depart]
+  let membres = [...presents]
+  let prouve = false
   await page.route('**/api/**', async (route) => {
     const requete = route.request()
     const { pathname } = new URL(requete.url())
@@ -56,6 +58,17 @@ async function simuleLApi(page: Page, { membres = [SAM], invitations: depart = [
     if (pathname === '/api/v1/me/invitations/i1/links') return route.fulfill({ status: 201, json: { link: LIEN, expires_at: DANS_SEPT_JOURS } })
     if (pathname === '/api/v1/me/invitations/i1' && requete.method() === 'DELETE') {
       invitations = []
+      return route.fulfill({ status: 204 })
+    }
+    if (pathname === '/api/v1/me/passkey-challenges') return route.fulfill({ status: 409, contentType: PROBLEME, json: { title: 'x', code: 'aucune_cle' } })
+    if (pathname === '/api/v1/me/reauthentication-codes') return route.fulfill({ status: 202, json: { code_request_id: 'd1', resend_after_s: 60 } })
+    if (pathname === '/api/v1/me/reauthentication') {
+      prouve = true
+      return route.fulfill({ status: 204 })
+    }
+    if (pathname.startsWith('/api/v1/household/members/') && requete.method() === 'DELETE') {
+      if (!prouve) return route.fulfill({ status: 403, contentType: PROBLEME, json: { title: 'x', code: 'reauthentification_requise' } })
+      membres = membres.filter(({ id }) => pathname !== `/api/v1/household/members/${id}`)
       return route.fulfill({ status: 204 })
     }
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
@@ -170,4 +183,30 @@ test('copier le lien : le presse-papiers le reçoit et la marmite le dit', async
   await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Elle devra taper un code reçu par mail.' })).toBeVisible()
   await expect(copier).toBeFocused()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LIEN)
+})
+
+test('Sam retire Léa : « Retirer du foyer » sous son bloc, la preuve par code, 2 s de maintien ; sa place est libre et la bulle le dit', async ({ page, problemes }) => {
+  await simuleLApi(page, { membres: [SAM, LEA] })
+  await page.goto('/foyer')
+  await expect(page.getByText('Le foyer est au complet.')).toBeVisible()
+  const places = page.getByRole('list', { name: 'Les places du foyer' }).getByRole('listitem')
+  await expect(places.first().getByRole('link', { name: 'Retirer du foyer' })).toHaveCount(0)
+  await places.nth(1).getByRole('link', { name: 'Retirer du foyer' }).click()
+  await expect(page.getByRole('heading', { name: 'Retirer Léa du foyer ?', level: 1 })).toBeVisible()
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
+  await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  await pose(page)
+  await page.getByRole('button', { name: 'Maintiens pour retirer Léa' }).hover()
+  await page.mouse.down()
+  await expect(page.getByRole('heading', { name: 'Notre foyer', level: 1 })).toBeVisible({ timeout: 5000 })
+  await page.mouse.up()
+  await expect(page).toHaveURL(/\/foyer$/)
+  await expect(page.getByText('Léa n’est plus dans le foyer.')).toBeFocused()
+  await expect(page.getByText('Deux places en cuisine. Une est libre.')).toBeVisible()
+  await verifieLaPage(page)
+  // Le navigateur journalise lui-même le `409 aucune_cle` qui mène au code : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
