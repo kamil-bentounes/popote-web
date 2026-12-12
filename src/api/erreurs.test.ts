@@ -55,6 +55,14 @@ describe('depuisReponse, corps problem+json', () => {
     expect(erreur.title).toBe(textes.serveur)
   })
 
+  it('garde le prénom de l’hôte qu’un lien d’invitation échu joint à son 410, et seulement un texte', () => {
+    const echu = (hote: unknown) => depuisReponse(reponse(410, { 'Content-Type': PROBLEME }), { code: 'invitation_expiree', host_first_name: hote })
+    expect(echu('Sam').hostFirstName).toBe('Sam')
+    expect(echu(42).hostFirstName).toBeUndefined()
+    expect(echu('').hostFirstName).toBeUndefined()
+    expect(echu('x'.repeat(500)).hostFirstName).toBeUndefined()
+  })
+
   it('accepte le pointeur de la racine (chaîne vide, RFC 6901) : l’erreur porte sur tout le corps', () => {
     const erreur = depuisReponse(reponse(422, { 'Content-Type': PROBLEME }), { errors: [{ pointer: '', message: 'Corps refusé.' }] })
     expect(erreur.errors).toEqual([{ message: 'Corps refusé.', pointer: '', parameter: null }])

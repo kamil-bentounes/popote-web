@@ -16,7 +16,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
 | JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
-| CSS | ≤ 11 500 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), voir plus bas |
+| CSS | ≤ 13 400 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026, « Entrer ») ; 10 051 (le 11/12/2026, monde Budget) ; 11 653 (le 12/12/2026, composants de réglage) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, puis aux composants de réglage, voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
 | Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
@@ -28,6 +28,15 @@ seront plus petites). Les budgets du plan (200, 30, 80, 150 et 450 ko) étaient 
 Le démarrage tient en **un seul morceau** (`vite.config.ts`, groupe `demarrage` ; les entrées et le banc en restent dehors). Sans ce groupe, chaque module que le démarrage partage avec un écran
 chargé à la demande devient un petit fichier à part, chaque nouvel écran en ajoute, et chaque requête porte ses en-têtes (CSP comprise) : le
 11/12/2026, `main` mesurait 177 078 octets de JavaScript en 13 fichiers, l'écran Budget les poussait au-delà du budget ; regroupé, 174 291 en 10.
+Ce qu'une route garde hors de son composant (`head`, `beforeLoad`, `validateSearch`) y entre aussi : le titre d'une page importé du catalogue de
+son écran y emportait toutes les phrases du monde Budget (181 214 octets à la mesure locale, sous le relais) ; les titres à part
+(`src/textes/navigation.ts`), 176 541.
+
+La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
+en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
+budget CSS est relevé à cette mesure plus 15 % (11 600).
+Le 12/12/2026, ce que `main` a reçu depuis (« Notre foyer », le suivi de l'invitation) et les composants de réglage (Q0, l'interrupteur et le
+curseur) la portent à 11 653 octets : le budget est relevé à cette mesure plus 15 % (13 400).
 
 ## Relever un budget
 
@@ -45,6 +54,9 @@ qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
 **CSS, relevé le 11/12/2026 (E5, une fois `main` fusionnée)** : 10 000 → 11 500 octets. La feuille est une seule pour toutes les pages : les
 utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
 Rien n'y est à retirer : chaque classe sert un écran livré.
+
+**CSS, relevé le 12/12/2026 (Q0, les composants de réglage)** : 11 600 → 13 400 octets. L'interrupteur et le curseur (leurs états, la poignée, la piste
+rayée) s'ajoutent aux écrans du foyer arrivés sur `main` : 11 653 octets, 53 de trop. Chaque règle sert un composant du système : rien n'y est à retirer.
 
 ## Le lancer en local
 

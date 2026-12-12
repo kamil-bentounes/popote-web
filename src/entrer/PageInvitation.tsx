@@ -5,10 +5,12 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
 import {
   CLE_DU_VERDICT,
+  hoteDuLienEchu,
   inspecteLeLien,
   lienMort,
   useAcceptation,
   useDemandeDeCodeDuLien,
+  useDemandeDeNouveauLien,
   type VerdictDuLien,
 } from '../api/ressources/lien-d-invitation'
 import { moiOptions } from '../api/ressources/moi'
@@ -62,6 +64,7 @@ type LienValable = Extract<VerdictDuLien, { issue: 'valable' }>
 /** Rejoindre un foyer par le lien de l'invitation (spec « Entrer », § 4.7). */
 export function PageInvitation({ verdict }: { verdict: VerdictDuLien }) {
   if (verdict.issue === 'morte') return <IssueDuLien issue="morte" />
+  if (verdict.issue === 'echue') return <LienEchu key={verdict.jeton} jeton={verdict.jeton} hote={verdict.hote} />
   // Un autre lien ouvert dans la même page est un autre écran : rien de la saisie du précédent ne reste.
   return <Rejoindre key={verdict.jeton} lien={verdict} />
 }
@@ -96,6 +99,8 @@ function Rejoindre({ lien }: { lien: LienValable }) {
   const [alerte, setAlerte] = useState<string>()
   const [verification, setVerification] = useState(false)
   const [issue, setIssue] = useState<Issue>()
+  // Échu entre l'ouverture et l'appui : l'hôte qui peut en renvoyer un.
+  const [hoteAPrevenir, setHoteAPrevenir] = useState<string>()
   const [rejoint, setRejoint] = useState(false)
   const annonce = useAnnonce(rejoint ? textes.teVoila : '')
 
@@ -162,9 +167,11 @@ function Rejoindre({ lien }: { lien: LienValable }) {
     }
   }
 
-  /** Ce que toute demande de l'écran peut recevoir : la pause, le lien mort, ou la phrase commune. */
+  /** Ce que toute demande de l'écran peut recevoir : la pause, le lien échu ou mort, ou la phrase commune. */
   function ditLaPanne(erreur: unknown) {
+    const hoteDuLien = hoteDuLienEchu(erreur)
     if (erreur instanceof TropDeDemandes) setAlerte(entrer.tropDeDemandes(dureeLisible(erreur.retryApresS)))
+    else if (hoteDuLien !== undefined) setHoteAPrevenir(hoteDuLien)
     else if (lienMort(erreur)) abandonne('morte')
     else setAlerte(phraseDErreur(erreur).phrase)
   }
@@ -227,6 +234,7 @@ function Rejoindre({ lien }: { lien: LienValable }) {
   }
 
   if (issue) return <IssueDuLien issue={issue} hote={hote} apresUnEssai />
+  if (hoteAPrevenir !== undefined) return <LienEchu jeton={jeton} hote={hoteAPrevenir} apresUnEssai />
 
   const nomDeLInvitee = prenom.trim()
   return (
@@ -410,6 +418,78 @@ function IssueDuLien({ issue, hote = null, apresUnEssai = false }: { issue: Issu
         )}
         <Enter rang={3} className="mt-3 flex flex-col items-center">
           {suite}
+        </Enter>
+      </div>
+    </DecorEntree>
+  )
+}
+
+interface LienEchuProps {
+  jeton: string
+  hote: string
+  apresUnEssai?: boolean
+}
+
+/**
+ * Le lien échu (spec « Entrer », § 4.7) : la personne demande un neuf, l'hôte reçoit sa demande (R1). L'API répond pareil pour tout jeton :
+ * l'écran dit « Demande envoyée » sans savoir si un mail part (un par jour au plus). La demande faite, le jeton n'a plus rien à faire en
+ * mémoire ; la phrase remplace le bouton sous le focus, et le prend.
+ */
+function LienEchu({ jeton, hote, apresUnEssai = false }: LienEchuProps) {
+  const cache = useQueryClient()
+  const demande = useDemandeDeNouveauLien()
+  const titre = useRef<HTMLHeadingElement>(null)
+  const envoyee = useRef<HTMLParagraphElement>(null)
+  const [alerte, setAlerte] = useState<string>()
+  useEffect(() => {
+    if (apresUnEssai) titre.current?.focus()
+  }, [apresUnEssai])
+  useEffect(() => {
+    if (demande.isSuccess) envoyee.current?.focus()
+  }, [demande.isSuccess])
+
+  async function demandeUnLien() {
+    if (demande.isPending) return
+    setAlerte(undefined)
+    try {
+      await demande.mutateAsync(jeton)
+    } catch (erreur) {
+      setAlerte(erreur instanceof TropDeDemandes ? entrer.tropDeDemandes(dureeLisible(erreur.retryApresS)) : phraseDErreur(erreur).phrase)
+      return
+    }
+    oublieLeJeton()
+    cache.removeQueries({ queryKey: CLE_DU_VERDICT })
+  }
+
+  return (
+    <DecorEntree soleil="ciel" marmite={demande.isSuccess ? 'joie' : 'inquiet'} disposition="issue">
+      <div className="flex flex-col gap-3 pt-6 pb-8 text-center min-[900px]:pt-0 min-[900px]:pb-0">
+        <Enter rang={1}>
+          <h1 ref={titre} tabIndex={-1} className="titre text-titre-m outline-none">
+            {textes.lienEchuTitre}
+          </h1>
+        </Enter>
+        <Enter rang={2}>
+          <p className="text-gris">{textes.lienEchuTexte(hote)}</p>
+        </Enter>
+        <Enter rang={3} className="mt-3 flex flex-col items-center gap-4">
+          {demande.isSuccess ? (
+            <p ref={envoyee} tabIndex={-1} className="titre text-[18px] outline-none">
+              {textes.demandeEnvoyee(hote)}
+            </p>
+          ) : (
+            <Button variant="jaune" busy={demande.isPending} onClick={() => void demandeUnLien()} className="w-full">
+              {textes.demanderUnNouveauLien}
+            </Button>
+          )}
+          {alerte && (
+            <p role="alert" className="text-erreur">
+              {alerte}
+            </p>
+          )}
+          <Link to="/entrer" className="lien">
+            {textes.dejaUnCompte}
+          </Link>
         </Enter>
       </div>
     </DecorEntree>

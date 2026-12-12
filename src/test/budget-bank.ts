@@ -31,7 +31,8 @@ export function connection(overrides: Partial<BankConnection> = {}): BankConnect
     owner: { first_name: 'Sam', is_me: true },
     can_manage: true,
     state: 'choosing_account',
-    valid_until: '2027-05-12',
+    valid_until: '2027-05-12T00:00:00Z',
+    read_state: null,
     version: 3,
     accounts: [
       { id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: false },
