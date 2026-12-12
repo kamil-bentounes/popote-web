@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { composants } from '../textes/composants'
 
 export interface SwitchProps {
@@ -17,6 +17,8 @@ export interface SwitchProps {
   /** Demande l'état voulu ; l'interrupteur ne le prend qu'avec la réponse de l'API, par `checked`. */
   onToggle: (checked: boolean) => void
   onCancel: () => void
+  /** Un bouton posé entre le libellé et l'interrupteur (« Écouter »). */
+  action?: ReactNode
 }
 
 /**
@@ -24,7 +26,7 @@ export interface SwitchProps {
  * précision à gauche, le bouton `role="switch"` à droite. Un bouton plutôt qu'une case à cocher : son état ne change pas sous le doigt,
  * il attend la réponse (spec § 15).
  */
-export function Switch({ label, description, checked, pending = false, disabled = false, onToggle, onCancel }: SwitchProps) {
+export function Switch({ label, description, checked, pending = false, disabled = false, onToggle, onCancel, action }: SwitchProps) {
   const id = useId()
   const control = useRef<HTMLButtonElement>(null)
   if (label.trim() === '') throw new RangeError('Switch : `label` est vide')
@@ -55,6 +57,7 @@ export function Switch({ label, description, checked, pending = false, disabled 
           )}
         </span>
       </div>
+      {action}
       <button
         ref={control}
         id={id}
