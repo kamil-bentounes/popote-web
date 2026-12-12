@@ -1,5 +1,5 @@
 import { virtualAuthenticator } from './aides/webauthn.ts'
-import { capture, declineTheKey, expect, test, wrongCode } from './parcours/journey.ts'
+import { capture, declineTheKey, expect, expectRefusals, test, wrongCode } from './parcours/journey.ts'
 
 /*
  * Les scénarios 1 à 6 du parcours « Entrer » (spec § 12) : entrer, et arriver dans le foyer. Chaque scénario se joue au clic contre le
@@ -54,8 +54,8 @@ test.describe('avec l’empreinte', () => {
     await page.getByRole('button', { name: 'Entrer avec mon empreinte' }).click()
     await expect(page.getByRole('heading', { name: 'Notre foyer', level: 1 })).toBeVisible()
     expect(world.mails, 'aucun code envoyé').toHaveLength(codesSent)
-    // Le navigateur journalise lui-même le `401` de la session échue, qui mène à la porte : le seul message admis.
-    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 401/)])
+    // Le navigateur journalise lui-même les `401` de la session échue (le foyer et ses invitations), qui mènent à la porte : les seuls messages admis.
+    expectRefusals(problemes, 401, 2)
   })
 })
 

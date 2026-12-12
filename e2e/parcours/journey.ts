@@ -80,3 +80,14 @@ export async function declineTheKey(page: Page) {
   await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2Fbienvenue$/)
   await page.getByRole('button', { name: 'Plus tard' }).click()
 }
+
+/**
+ * Ce que le navigateur a journalisé des lectures refusées (`status`) qui ramènent à la porte. Une page en lit plusieurs à la fois (le foyer
+ * et ses invitations) : une ligne par réponse reçue, la porte pouvant abandonner les autres avant la leur. Entre une et `most` lignes.
+ */
+export function expectRefusals(problems: string[], status: number, most: number) {
+  const refused = problems.splice(0)
+  expect(refused.length, `entre 1 et ${most} lectures refusées`).toBeGreaterThanOrEqual(1)
+  expect(refused.length, `entre 1 et ${most} lectures refusées`).toBeLessThanOrEqual(most)
+  expect(refused).toEqual(refused.map(() => expect.stringMatching(new RegExp(`status of ${status}`))))
+}
