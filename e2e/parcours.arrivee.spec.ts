@@ -1,5 +1,5 @@
 import { virtualAuthenticator } from './aides/webauthn.ts'
-import { capture, declineTheKey, expect, expectRefusals, test, wrongCode } from './parcours/journey.ts'
+import { capture, declineTheKey, expect, expectRefusals, invite, test, wrongCode } from './parcours/journey.ts'
 
 /*
  * Les scénarios 1 à 6 du parcours « Entrer » (spec § 12) : entrer, et arriver dans le foyer. Chaque scénario se joue au clic contre le
@@ -129,12 +129,7 @@ test.describe('à deux', () => {
   test('5. Léa rejoint avec son prénom corrigé : la bienvenue, puis la cuisine du foyer de Sam', async ({ page, world, phone, second }) => {
     world.signIn(phone, world.addOwner('Sam', SAM))
     await page.goto('/foyer')
-    await page.getByRole('button', { name: 'Inviter' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Qui cuisine avec toi ?' })
-    await sheet.getByRole('textbox', { name: 'Son prénom' }).fill('Lea')
-    await sheet.getByRole('textbox', { name: 'Son e-mail' }).fill(LEA)
-    await sheet.getByRole('button', { name: 'Envoyer l’invitation' }).click()
-    await expect(page.getByText('Lea est invitée. Je te préviens quand elle arrive.')).toBeVisible()
+    await invite(page, 'Lea', LEA)
 
     const lea = second.page
     await lea.goto(world.lastMail(LEA, 'invitation').link!)
@@ -156,12 +151,7 @@ test.describe('à deux', () => {
   test('6. un lien échu : Léa demande un nouveau lien, Sam reçoit le mail et son suivi le dit', async ({ page, world, phone, second }) => {
     world.signIn(phone, world.addOwner('Sam', SAM))
     await page.goto('/foyer')
-    await page.getByRole('button', { name: 'Inviter' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Qui cuisine avec toi ?' })
-    await sheet.getByRole('textbox', { name: 'Son prénom' }).fill('Léa')
-    await sheet.getByRole('textbox', { name: 'Son e-mail' }).fill(LEA)
-    await sheet.getByRole('button', { name: 'Envoyer l’invitation' }).click()
-    await expect(page.getByText('Léa est invitée. Je te préviens quand elle arrive.')).toBeVisible()
+    await invite(page, 'Léa', LEA)
 
     world.expire(LEA)
     const lea = second.page

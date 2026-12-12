@@ -41,6 +41,8 @@ interface Invitation {
   createdAt: string
   expiresAt: string
   renewalRequestedAt: string | null
+  /** L'hôte a vu le lien (il l'a copié) : l'invité prouve sa boîte par un code. */
+  needsMailCode: boolean
 }
 
 interface CodeRequest {
@@ -57,7 +59,7 @@ interface Session {
   createdAt: string
 }
 
-export type MailKind = 'login-code' | 'reauthentication-code' | 'invitation' | 'renewal-request' | 'removed'
+export type MailKind = 'login-code' | 'reauthentication-code' | 'invitation' | 'invitation-code' | 'renewal-request' | 'removed'
 
 export interface Mail {
   to: string
@@ -168,6 +170,8 @@ export class World {
         return { status: 200, json: { options: { challenge: randomBytes(16).toString('base64url'), rpId: 'localhost', timeout: 60_000, userVerification: 'required', allowCredentials: [] } } }
       case 'POST /invitations/inspections':
         return this.inspect(String(body.token))
+      case 'POST /invitations/codes':
+        return this.sendInvitationCode(String(body.token))
       case 'POST /invitations/acceptances':
         return this.accept(device, body)
       case 'POST /invitations/renewal-requests':
@@ -216,6 +220,8 @@ export class World {
       return { status: 204 }
     }
     if (route.startsWith('DELETE /household/members/')) return this.remove(device, me, path.slice('/household/members/'.length))
+    const copied = /^POST \/me\/invitations\/([^/]+)\/links$/.exec(route)
+    if (copied !== null) return this.copyLink(me, copied[1]!)
     return problem(404, 'introuvable')
   }
 
@@ -393,6 +399,7 @@ export class World {
       createdAt: now(),
       expiresAt: new Date(Date.now() + INVITATION_LIFETIME_MS).toISOString(),
       renewalRequestedAt: null,
+      needsMailCode: false,
     }
     this.invitations.push(invitation)
     this.mails.push({ to: invitation.email, kind: 'invitation', link: `${this.origin}/invitation#${invitation.token}` })
@@ -418,7 +425,31 @@ export class World {
     const refusal = this.linkProblem(invitation)
     if (refusal !== undefined) return refusal
     invitation.status = 'opened'
-    return { status: 200, json: { host_first_name: this.hostOf(invitation)?.firstName, invited_first_name: invitation.firstName, expires_at: invitation.expiresAt, needs_mail_code: false } }
+    return {
+      status: 200,
+      json: { host_first_name: this.hostOf(invitation)?.firstName, invited_first_name: invitation.firstName, expires_at: invitation.expiresAt, needs_mail_code: invitation.needsMailCode },
+    }
+  }
+
+  /** Le lien de secours remplace le jeton : le lien du mail meurt, et l'invité devra taper un code reçu à l'adresse de l'invitation. */
+  private copyLink(me: Person, invitationId: string): Reply {
+    const invitation = this.invitations.find((candidate) => candidate.id === invitationId && candidate.householdId === me.householdId)
+    if (me.role !== 'owner' || invitation === undefined) return problem(404, 'introuvable')
+    if (this.statusOf(invitation) === 'accepted' || this.statusOf(invitation) === 'expired') return problem(409, 'invitation_terminee')
+    invitation.token = randomBytes(24).toString('base64url')
+    invitation.needsMailCode = true
+    return { status: 201, json: { link: `${this.origin}/invitation#${invitation.token}`, expires_at: invitation.expiresAt } }
+  }
+
+  private sendInvitationCode(token: string): Reply {
+    const invitation = this.invitations.find((candidate) => candidate.token === token)
+    if (invitation === undefined) return problem(404, 'introuvable')
+    const refusal = this.linkProblem(invitation)
+    if (refusal !== undefined) return refusal
+    const request: CodeRequest = { id: randomUUID(), email: invitation.email, code: sixDigits() }
+    this.codeRequests.push(request)
+    this.mails.push({ to: invitation.email, kind: 'invitation-code', code: request.code })
+    return { status: 202, json: { code_request_id: request.id, expires_in_s: 600 } }
   }
 
   private accept(device: Device, body: Record<string, unknown>): Reply {
@@ -426,12 +457,19 @@ export class World {
     if (invitation === undefined) return problem(404, 'introuvable')
     const refusal = this.linkProblem(invitation)
     if (refusal !== undefined) return refusal
-    if (this.people.some((person) => person.email === invitation.email)) return problem(409, 'compte_existant')
+    if (invitation.needsMailCode) {
+      const latest = this.codeRequests.findLast((candidate) => candidate.email === invitation.email)
+      if (latest === undefined || latest.id !== body.code_request_id || latest.code !== body.code) return problem(401, 'code_incorrect')
+    }
+    const existing = this.people.find((person) => person.email === invitation.email)
+    if (existing?.householdId != null) return problem(409, 'compte_existant')
     if (this.membersOf(invitation.householdId).length >= 2) return problem(409, 'foyer_complet')
     invitation.status = 'accepted'
     const firstName = typeof body.first_name === 'string' ? body.first_name : invitation.firstName
-    const personId = this.addPerson({ firstName, email: invitation.email, householdId: invitation.householdId, role: 'member' })
-    device.sessionId = this.openSession(device, personId)
+    // Une personne sortie d'un foyer garde son compte 30 jours : l'invitation le reprend.
+    const person = existing ?? this.person(this.addPerson({ firstName, email: invitation.email, householdId: null, role: null }))
+    Object.assign(person, { firstName, householdId: invitation.householdId, role: 'member', leftAt: null, leftReason: null, otherMemberFirstName: null })
+    device.sessionId = this.openSession(device, person.id)
     return { status: 201, json: { id: device.sessionId } }
   }
 
@@ -452,6 +490,8 @@ export class World {
     if (member === undefined || member.id !== memberId) return problem(404, 'introuvable')
     if (!device.proven) return problem(403, 'reauthentification_requise')
     Object.assign(member, { householdId: null, role: null, leftAt: now(), leftReason: 'removed', otherMemberFirstName: me.firstName })
+    // À la différence d'un départ, le retrait ferme toutes les sessions de la personne retirée.
+    this.closeSessions((session) => session.personId === member.id)
     this.mails.push({ to: member.email, kind: 'removed' })
     return { status: 204 }
   }
