@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
+import { Choices } from './Choices'
 import { parseCharge } from './typedAmount'
 import type { DraftWrite } from './useDraftWrites'
 import { send, type DraftWrites } from './send'
@@ -175,50 +176,6 @@ export function ChargeLine({
           </Button>
         )}
       <WriteLine writes={writes} failure={failure} pending={writes.pending} />
-    </fieldset>
-  )
-}
-
-/** Un choix parmi quelques-uns (la périodicité, le mois) : des boutons radio, dessinés comme des pastilles. */
-function Choices<Value extends string | number>({
-  legend,
-  name,
-  options,
-  value,
-  onChange,
-  error,
-  columns = false,
-}: {
-  legend: string
-  name: string
-  options: { value: Value; text: string }[]
-  value: Value | null
-  onChange: (value: Value) => void
-  error?: string
-  columns?: boolean
-}) {
-  return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className="mb-1 text-libelle font-extrabold">{legend}</legend>
-      <div className={columns ? 'grid grid-cols-6 gap-1' : 'flex gap-1'}>
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className={classes(
-              'grid min-h-11 flex-1 cursor-pointer place-items-center rounded-[12px] border-[length:var(--trait-fin)] border-encre px-1 text-pastille font-extrabold has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-encre',
-              option.value === value ? 'bg-jaune' : 'bg-papier',
-            )}
-          >
-            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-seul" />
-            {option.text}
-          </label>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className="text-note text-erreur">
-          {error}
-        </p>
-      )}
     </fieldset>
   )
 }

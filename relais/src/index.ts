@@ -54,7 +54,8 @@ function cacheDuFichier(chemin: string, reponse: Response): string | undefined {
 const SECURITE: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=()',
+  // Le micro sert au mode vocal d'« Aujourd'hui ».
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
 

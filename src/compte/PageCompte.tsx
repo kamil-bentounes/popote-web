@@ -25,7 +25,7 @@ import { MesEmpreintes } from './MesEmpreintes'
 
 const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
 
-/** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes. */
+/** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes ; et la sortie (§ 4.10). */
 export function PageCompte() {
   return (
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
@@ -45,6 +45,11 @@ export function PageCompte() {
         <MesEmpreintes />
         <Enter rang={7}>
           <MeDeconnecter />
+        </Enter>
+        <Enter rang={8} className="mt-2 flex flex-col items-center">
+          <Link to="/compte/supprimer" className="lien lien--danger">
+            {textes.supprimerMonCompte}
+          </Link>
         </Enter>
       </div>
     </Screen>
