@@ -1,13 +1,63 @@
 // Les phrases des réglages du budget (spec du monde Budget, § 12 et § 12.1), au mot près. Les montants et les mois arrivent déjà
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
-import type { Phrase } from './budget'
+import { budget, type Phrase } from './budget'
 
 export const budgetSettings = {
   heading: 'Réglages du budget',
   backToBudget: 'Retour au budget',
   bubble: { strong: 'Réglages du budget.', after: ' Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.' } satisfies Phrase,
   list: 'Les réglages',
+  retry: 'Réessayer',
 
+  bank: {
+    name: 'Banque',
+    /** « Compte joint, branché par Sam. », ou « par toi ». */
+    joint: (grantedBy: string) => `Compte joint, branché par ${grantedBy}.`,
+    you: 'toi',
+    partnerCanTakeOver: (name: string) => `${name} peut le reprendre.`,
+    iCanTakeOver: 'Tu peux le reprendre.',
+    // Hors spec, comme `stopped` : pas de banque branchée.
+    none: 'Le compte joint n’est pas branché.',
+    failed: 'Je n’arrive pas à relire la banque.',
+    connect: 'Brancher le compte joint',
+    renew: budget.renew,
+    takeOver: budget.takeOver,
+    disconnect: 'Débrancher',
+    confirm: {
+      strong: 'Débrancher ta banque ?',
+      after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+    } satisfies Phrase,
+    cancel: 'Annuler',
+  },
+  /** La date de fin d'un accès : « Accès donné jusqu'au 12 mai 2027. » */
+  grantedUntil: (day: string) => `Accès donné jusqu’au ${day}.`,
+  // Hors spec : un accès arrêté.
+  stopped: 'L’accès s’est arrêté.',
+  personalAccounts: {
+    name: 'Comptes perso',
+    none: 'Aucun compte perso branché.',
+    failed: 'Je n’arrive pas à relire les comptes perso.',
+    /** « Ton compte perso : •••• 4821. », ou « Tes comptes perso : •••• 4821, •••• 0937. » pour un même passage chez la banque. */
+    mine: (accounts: readonly string[]) => `${accounts.length === 1 ? 'Ton compte perso' : 'Tes comptes perso'} : ${accounts.join(', ')}.`,
+    masked: (last4: string) => `•••• ${last4}`,
+    partner: (name: string) => `Compte perso de ${name}`,
+    /** « Débrancher •••• 4821 » : chaque bouton dit son compte. */
+    disconnect: (accounts: readonly string[]) => `Débrancher ${accounts.join(', ')}`,
+    confirm: {
+      strong: 'Débrancher ce compte ?',
+      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
+    } satisfies Phrase,
+  },
+  share: {
+    name: 'Partage',
+    /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
+    summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule} : ${parts.join(', ')}`),
+    part: (name: string, percent: number) => `${name} ${percent} %`,
+    you: 'toi',
+    change: 'Changer',
+    confirm: 'C’est bon',
+    cancel: 'Annuler',
+  },
   incomes: {
     name: 'Revenus',
     /** « 2 600 € et 1 400 € nets par mois », le sien d'abord. */
@@ -22,6 +72,39 @@ export const budgetSettings = {
     name: 'Charges à deux',
     perMonth: (count: number, amount: string) => `${count} ${count === 1 ? 'charge' : 'charges'}, ${amount} par mois`,
     none: 'Aucune charge à deux.',
+    change: 'Changer',
+  },
+  personalCharges: {
+    name: 'Charges perso',
+    text: 'Les charges de chacun',
+    change: 'Changer',
+    // Hors spec : les titres de la liste par personne (§ 12), et une personne sans charge.
+    mine: 'Les tiennes',
+    theirs: (name: string) => `Celles de ${name}`,
+    none: 'Aucune pour l’instant.',
+  },
+  // Hors spec : les listes de charges ouvertes se referment, et le catalogue des thèmes peut ne pas se lire.
+  charges: { close: 'Fermer', catalogFailed: 'Je n’arrive pas à lire les thèmes.' },
+  learned: {
+    name: 'Ce que j’ai retenu',
+    /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
+    count: (count: number, more: boolean) =>
+      more ? `Plus de ${count} libellés appris` : count === 0 ? 'Aucun libellé appris.' : `${count} ${count === 1 ? 'libellé appris' : 'libellés appris'}`,
+    show: 'Voir',
+    hide: 'Masquer',
+    list: 'Les libellés appris',
+    /** « « edf » : Électricité » : le libellé, puis ce qu'il range. */
+    rule: (pattern: string, target: string) => `« ${pattern} » : ${target}`,
+    targets: {
+      transfer: (name: string | null) => (name === null ? 'Virement' : `Virement de ${name}`),
+      advance_refund: 'Remboursement d’avance',
+      not_shared: 'Pas à deux',
+      other: 'Autre',
+    },
+    remove: (pattern: string) => `Retirer « ${pattern} »`,
+    removeText: 'Retirer',
+    more: 'Voir plus',
+    failed: 'Je n’arrive pas à les relire.',
   },
   memory: { name: 'Mémoire', text: 'Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.' },
 
@@ -44,5 +127,6 @@ export const budgetSettings = {
     /** « Léa a dit non pour ton revenu à 2 800 €. », ou seulement « Léa a dit non. » */
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
+    shareRule: (rule: string) => `le partage « ${rule} »`,
   },
 } as const

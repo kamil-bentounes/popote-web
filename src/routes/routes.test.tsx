@@ -26,7 +26,7 @@ import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
 import { Route as racineReelle } from './__root'
 
-// `/` mène à `/accueil`, qui lit la session : ici, personne n'est connecté (la garde a ses tests dans `garde-de-session.test.tsx`).
+// `/` est l'accueil, qui lit la session : ici, personne n'est connecté (la garde a ses tests dans `garde-de-session.test.tsx`).
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() =>
@@ -203,7 +203,7 @@ describe('le focus à la navigation', () => {
   it('ne se déplace pas quand seul un paramètre de recherche change', async () => {
     const { history } = monte('/entrer')
     await screen.findByRole('heading', { level: 1 })
-    await act(async () => history.push('/entrer?retour=%2Faccueil'))
+    await act(async () => history.push('/entrer?retour=%2F'))
     await waitFor(() => expect(history.location.search).toContain('retour'))
     expect(contenu()).not.toHaveFocus()
   })

@@ -1,0 +1,88 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { creeRouteur } from '../router'
+import { budgetState } from '../test/budget'
+import { todayState } from '../test/today'
+import { etats } from '../textes/etats'
+import { today as texts } from '../textes/today'
+import { MotionProvider } from '../ui/MotionProvider'
+
+// La barre dans la vraie coque connectée et le vrai arbre de routes : seul le réseau est simulé.
+const server = setupServer()
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+const API = 'http://localhost:3000/api/v1'
+const ME = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const PROBLEM = { 'Content-Type': 'application/problem+json' }
+
+const budgetDown = () => HttpResponse.json({ title: 'x' }, { status: 503, headers: PROBLEM })
+
+function mount(path: string, { me = ME as object, budget = () => HttpResponse.json(budgetState()) } = {}) {
+  server.use(
+    http.get(`${API}/me`, () => HttpResponse.json(me)),
+    http.get(`${API}/me/budget`, () => budget()),
+    http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
+  )
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MotionProvider reduit>
+        <RouterProvider router={router} />
+      </MotionProvider>
+    </QueryClientProvider>,
+  )
+}
+
+const talkBar = () => screen.queryByRole('button', { name: texts.talkBar.prompt })
+
+describe('la barre « Parle-moi » dans la coque connectée (plan, H1)', () => {
+  it.each([
+    ['/', texts.heading],
+    ['/budget', 'Budget'],
+  ])('est sur « %s », après le contenu dans l’ordre du clavier', async (path, heading) => {
+    mount(path)
+    await screen.findByRole('heading', { level: 1, name: heading })
+    const bar = talkBar()
+    expect(bar).toBeInTheDocument()
+    expect(screen.getByRole('main')).toContainElement(bar)
+    const focusables = [...screen.getByRole('main').querySelectorAll('a[href], button')]
+    expect(focusables.slice(-2)).toEqual([bar, screen.getByRole('button', { name: texts.talkBar.microphone })])
+  })
+
+  it('n’est pas sur « /bienvenue »', async () => {
+    mount('/bienvenue')
+    await screen.findByRole('heading', { level: 1 })
+    expect(talkBar()).toBeNull()
+  })
+
+  it('n’est pas là sans foyer (« /sans-foyer »)', async () => {
+    mount('/sans-foyer', { me: { ...ME, household: null } })
+    await screen.findByRole('heading', { level: 1 })
+    expect(talkBar()).toBeNull()
+  })
+
+  it('n’est pas sur un écran d’erreur', async () => {
+    mount('/budget', { budget: budgetDown })
+    await screen.findByRole('button', { name: etats.reessayer })
+    expect(talkBar()).toBeNull()
+  })
+
+  it('revient quand « Réessayer » rend l’écran', async () => {
+    const user = userEvent.setup()
+    let budget = budgetDown
+    mount('/budget', { budget: () => budget() })
+    await screen.findByRole('button', { name: etats.reessayer })
+    expect(talkBar()).toBeNull()
+    budget = () => HttpResponse.json(budgetState())
+    await user.click(screen.getByRole('button', { name: etats.reessayer }))
+    await screen.findByRole('button', { name: texts.talkBar.prompt })
+  })
+})

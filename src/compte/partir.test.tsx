@@ -12,7 +12,9 @@ import { compte as textes } from '../textes/compte'
 import { erreurs } from '../textes/erreurs'
 import { maintien } from '../textes/maintien'
 import { navigation } from '../textes/navigation'
+import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
+import { todayState } from '../test/today'
 import { navigateurAvecCles, OPTIONS_DE_CONNEXION } from '../test/navigateur-cles'
 import { DELAI_CONFIRMATION_MS } from '../ui/HoldButton'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -356,10 +358,10 @@ describe('/sans-foyer : le décompte, puis ce qui reste à faire', () => {
 
   it('dans un foyer, l’adresse tapée mène à l’accueil', async () => {
     apiDuDepart()
-    // La tuile du budget de l'accueil : sa réponse ne compte pas ici.
-    serveur.use(http.get(`${API}/me/budget`, () => refuse(503, 'indisponible')))
+    // L'accueil lit son état du jour et sa tuile du budget : le budget indisponible ne compte pas ici.
+    serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState())), http.get(`${API}/me/budget`, () => refuse(503, 'indisponible')))
     const { routeur } = monte('/sans-foyer')
-    await screen.findByRole('heading', { name: navigation.accueil, level: 1 })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    await screen.findByRole('heading', { name: today.heading, level: 1 })
+    expect(routeur.state.location.pathname).toBe('/')
   })
 })

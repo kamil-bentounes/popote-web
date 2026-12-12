@@ -11,10 +11,14 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
-import { formatAmount } from '../amount'
 import { StrongPhrase } from '../StrongPhrase'
+import { BankSetting } from './BankSetting'
+import { PersonalChargesSetting, SharedChargesSetting } from './ChargesSetting'
 import { IncomeSetting } from './IncomeSetting'
+import { LearnedSetting } from './LearnedSetting'
+import { PersonalAccountsSetting } from './PersonalAccountsSetting'
 import { ProposalNote } from './ProposalNote'
+import { ShareSetting } from './ShareSetting'
 
 /**
  * Les réglages du budget (spec du monde Budget, § 12) : Popote, la proposition en cours, puis la liste de ce qui est posé. Tout vient
@@ -57,17 +61,31 @@ export function SettingsScreen() {
 }
 
 function Settings({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
-  const shared = setup.charges.filter((charge) => charge.scope === 'shared').length
   // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas.
   const waiting = current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
   return (
     <Block className="p-0">
       <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
+        <Setting name={texts.bank.name}>
+          <BankSetting />
+        </Setting>
+        <Setting name={texts.personalAccounts.name}>
+          <PersonalAccountsSetting />
+        </Setting>
+        <Setting name={texts.share.name}>
+          <ShareSetting setup={setup} waiting={waiting} />
+        </Setting>
         <Setting name={texts.incomes.name}>
           <IncomeSetting setup={setup} waiting={waiting} />
         </Setting>
         <Setting name={texts.sharedCharges.name}>
-          <p>{shared === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared, formatAmount(setup.totals.shared.amount_cents))}</p>
+          <SharedChargesSetting setup={setup} waiting={waiting} />
+        </Setting>
+        <Setting name={texts.personalCharges.name}>
+          <PersonalChargesSetting setup={setup} />
+        </Setting>
+        <Setting name={texts.learned.name}>
+          <LearnedSetting />
         </Setting>
         <Setting name={texts.memory.name}>
           <p>{texts.memory.text}</p>

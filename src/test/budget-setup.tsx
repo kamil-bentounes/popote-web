@@ -22,7 +22,7 @@ export const problem = (status: number, code: string, extra: object = {}) =>
 
 const PER_MONTH = { month: 1, quarter: 3, year: 12 } as const
 // Les compteurs, comme `budget_totaux()` : par mois, ceux à deux d'un côté, ceux de chaque place de l'autre. Le front ne les calcule pas.
-function totals(draft: Setup): Setup['totals'] {
+export function totals(draft: Setup): Setup['totals'] {
   const monthly = (charges: Charge[]) => euros(charges.reduce((sum, charge) => sum + Math.round(charge.amount.amount_cents / PER_MONTH[charge.period]), 0))
   return {
     shared: monthly(draft.charges.filter((charge) => charge.scope === 'shared')),

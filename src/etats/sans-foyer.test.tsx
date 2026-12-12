@@ -20,7 +20,7 @@ const URL_MOI = 'http://localhost:3000/api/v1/me'
 const URL_FOYER = 'http://localhost:3000/api/v1/me/invitations'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const AVEC_FOYER = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' }, role: 'member' as const }
-const SANS_FOYER = { ...AVEC_FOYER, household: null }
+const SANS_FOYER = { ...AVEC_FOYER, household: null, role: null }
 
 const refuse = (code: string) => () => HttpResponse.json({ title: 'Interdit', code }, { status: 403, headers: PROBLEME })
 
@@ -32,7 +32,7 @@ describe('les routes ouvertes sans foyer', () => {
     ['/invitation', true],
     ['/invitation/', true],
     ['/Compte', true],
-    ['/accueil', false],
+    ['/', false],
     ['/foyer', false],
     ['/foyer/retirer/1', false],
     ['/comptes', false],
@@ -50,7 +50,7 @@ describe('les routes ouvertes sans foyer', () => {
 })
 
 describe('le `403 aucun_foyer`', () => {
-  async function monte(adresse = '/accueil') {
+  async function monte(adresse = '/') {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(moiOptions.queryKey, AVEC_FOYER)
     const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [adresse] }) })
@@ -125,7 +125,7 @@ describe('le `403 aucun_foyer`', () => {
     const { queryClient, routeur, appelle } = await monte()
     await appelle()
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
     expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(AVEC_FOYER)
   })
 
@@ -135,6 +135,6 @@ describe('le `403 aucun_foyer`', () => {
     arrete()
     await appelle()
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
   })
 })
