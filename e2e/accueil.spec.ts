@@ -173,7 +173,7 @@ test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Bient
   problemes.length = 0
 })
 
-test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la salutation revient ; la phrase du Frigo rebondit, pas à l’arrivée', async ({ page, context }) => {
+test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la salutation revient ; la phrase du Frigo rebondit, pas à l’arrivée', async ({ page, context, hasTouch }) => {
   const aJeter = {
     ...structuredClone(AUJOURDHUI),
     chore: { kind: 'discard_thawed', dish_short_name: 'chili', portion_ids: ['00000000-0000-4000-8000-0000000000c1'], thawed_on: '2026-11-05' },
@@ -210,7 +210,14 @@ test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la sa
   const releves = () => page.evaluate(() => (window as unknown as { releves: { phrase: string; transformation: string }[] }).releves)
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Jeté' }).click()
+  // Un doigt levé ne survole plus rien ; une souris restée immobile serait sur « Annuler », venu à la place de « Jeté », et le retiendrait.
+  const jete = page.getByRole('button', { name: 'Jeté' })
+  if (hasTouch) {
+    await jete.tap()
+  } else {
+    await jete.click()
+    await page.mouse.move(0, 0)
+  }
   const annuler = page.getByRole('button', { name: 'Annuler le jet' })
   await expect(page.locator('.bulle')).toContainText('Merci ! Frigo propre.')
   await expect(annuler).toBeFocused()
