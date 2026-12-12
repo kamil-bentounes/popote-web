@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { today as texts } from '../textes/today'
-import { Button } from '../ui/Button'
 import { Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
-import { Sheet } from '../ui/Sheet'
+import { SoonSheet } from './SoonSheet'
 
 /**
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvrira la feuille de Popote (H5), le micro le
@@ -32,12 +31,9 @@ export function TalkBar() {
           <Micro className="size-6.5" />
         </button>
       </div>
-      <Sheet open={soonOpen} onClose={() => setSoonOpen(false)} title={texts.soon.title}>
-        <p className="mt-2">{texts.soon.text}</p>
-        <Button className="mt-4" onClick={() => setSoonOpen(false)}>
-          {texts.soon.close}
-        </Button>
-      </Sheet>
+      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)}>
+        <p className="mt-2">{texts.soon.listening}</p>
+      </SoonSheet>
     </>
   )
 }

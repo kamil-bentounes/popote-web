@@ -1,0 +1,130 @@
+import type { Week, WeekDay } from '../api/ressources/week'
+import { week as texts } from '../textes/week'
+import { Avatar } from '../ui/Avatar'
+import { Coche } from '../ui/icones'
+import { classes } from '../ui/classes'
+import { dayHeadingId, dayNumber, formatShortWeekday, offsetFrom } from './days'
+import { mealEntries, type MealEntry, type MealView } from './entries'
+
+/**
+ * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant. Un bloc par
+ * jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16), et ce qu'elle montre est caché du lecteur d'écran.
+ */
+export function DayList({
+  week,
+  shown,
+  pastOpen,
+  onTogglePast,
+}: {
+  week: Week
+  shown: ReadonlySet<string>
+  pastOpen: boolean
+  onTogglePast: () => void
+}) {
+  const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
+  return (
+    <section aria-label={texts.days} className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
+      <button type="button" aria-expanded={pastOpen} onClick={onTogglePast} className="bouton bouton--blanc bouton--petit self-start">
+        {texts.daysBefore}
+      </button>
+      <ol className="bloc flex flex-col">
+        {days.map((day) => (
+          <li key={day.day} className="border-filet not-last:border-b-2">
+            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Day({ day, view }: { day: WeekDay; view: MealView }) {
+  const offset = offsetFrom(view.today, day.day)
+  const word = offset === 0 ? texts.today : offset === 1 ? texts.tomorrow : null
+  const date = (
+    <>
+      <span className="block text-pastille">{formatShortWeekday(day.day)}</span> <span className="block text-titre leading-none">{dayNumber(day.day)}</span>
+    </>
+  )
+  return (
+    <section aria-labelledby={dayHeadingId(day.day)} className="relative grid grid-cols-[3rem_1fr_1fr] items-start gap-2 p-2">
+      <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale', word !== null && 'pt-3')}>
+        {/* « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. */}
+        <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'pastille absolute -top-2.5 left-1 z-10 px-2 py-0')}>
+          {word ?? date}
+        </h2>
+        {word !== null && <p aria-hidden="true">{date}</p>}
+        {day.marked && <p className="pastille pastille--lilas px-1.5 py-0.5 text-center text-wrap">{texts.dayMarked}</p>}
+      </div>
+      {day.meals.map((meal) => (
+        <ul key={meal.meal} className="flex min-w-0 flex-col gap-1.5">
+          {mealEntries(meal, view).map((entry) => (
+            <li key={entry.key}>
+              <span className="sr-seul">{entry.sentence}</span>
+              <Entry entry={entry} meal={texts.meals[meal.meal]} />
+            </li>
+          ))}
+        </ul>
+      ))}
+    </section>
+  )
+}
+
+function Entry({ entry, meal }: { entry: MealEntry; meal: string }) {
+  const people = entry.eaters.length > 0 && (
+    <span className="flex -space-x-1.5">
+      {entry.eaters.map((person) => (
+        <Avatar
+          key={person.person_id}
+          name={person.first_name}
+          letter={person.first_name.charAt(0).toUpperCase()}
+          tone={person.color_slot === 1 ? 'jaune' : 'menthe'}
+          className="size-5 border-2 text-[0.625rem]"
+        />
+      ))}
+    </span>
+  )
+  if (entry.kind === 'dish') {
+    return (
+      <div
+        aria-hidden="true"
+        className={classes('flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit', entry.notNoted ? 'bg-rose-pale' : 'bg-papier')}
+      >
+        {/* Aucune photo de plat n'est encore servie par l'API : la vignette porte l'initiale du plat, et les initiales de ceux qui le mangent. */}
+        <span className={classes('relative grid size-10 shrink-0 place-items-center rounded-petit border-2 border-encre bg-jaune-pale font-extrabold', people && 'mb-1.5 pb-3')}>
+          {entry.name.charAt(0).toUpperCase()}
+          {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
+        </span>
+        <span className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-1 leading-tight font-extrabold break-words">
+            {entry.text}
+            {entry.eaten && <Coche className="size-4 shrink-0" />}
+          </span>
+          {entry.details.map((detail) => (
+            <span key={detail} className="text-pastille leading-tight text-gris">
+              {detail}
+            </span>
+          ))}
+        </span>
+      </div>
+    )
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className={classes(
+        'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold',
+        entry.notNoted ? 'border-encre bg-rose-pale text-encre' : 'border-gris text-gris',
+      )}
+    >
+      <span>
+        {meal} : {entry.text}
+      </span>
+      {entry.eaten && <Coche className="size-4 shrink-0" />}
+      {people}
+      {entry.details.map((detail) => (
+        <span key={detail}>· {detail}</span>
+      ))}
+    </div>
+  )
+}

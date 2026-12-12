@@ -7,7 +7,7 @@ import { verifieAxe } from '../../test/axe'
 import { erreurs } from '../../textes/erreurs'
 import { CONNECTION } from '../../test/budget-bank'
 import { API, bubbleText, mount, SAM } from '../../test/budget-setup'
-import { BANK_URL, fakeBank, jointConnection, personalConnection } from '../../test/budget-settings'
+import { BANK_URL, fakeBank, jointConnection, PERSONAL_CONNECTION, personalConnection } from '../../test/budget-settings'
 import { browser } from './leave'
 
 // Renouveler et reprendre l'accès au compte joint (spec du monde Budget, § 11.2 et § 11.4) : les promesses, puis la banque du
@@ -60,6 +60,38 @@ describe('Renouveler l’accès', () => {
     fakeBank(serveur, { connections: [jointConnection({ state: 'choosing_account' })] })
     mount({ at: '/budget/banque/renouveler' })
     expect(await screen.findByRole('link', { name: 'Retour aux réglages' }, { timeout: 4000 })).toBeInTheDocument()
+  })
+})
+
+// Un compte perso se renouvelle par son titulaire seul, celui que la ligne « Comptes perso » désigne (§ 11.6).
+describe('Renouveler l’accès à un compte perso', () => {
+  const RENEW_PERSONAL = `/budget/banque/renouveler?compte=${PERSONAL_CONNECTION}`
+
+  it('part chez la banque pour remplacer ce compte perso, avec la promesse sans solde', async () => {
+    const api = fakeBank(serveur, { connections: [jointConnection(), personalConnection({ state: 'expired' })] })
+    await goes(RENEW_PERSONAL)
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Avant de partir' })).toHaveTextContent('Date, montant, libellé. Rien d’autre.')
+    expect(api.sent.map((sent) => sent.body)).toEqual([{ id: ID, purpose: 'renew', account_use: 'personal', supersedes: PERSONAL_CONNECTION }])
+  })
+
+  it.each([
+    ['de Léa', [jointConnection(), personalConnection({ owner: { first_name: 'Léa', is_me: false }, can_manage: false })]],
+    ['débranché entre-temps', [jointConnection()]],
+    ['encore en train d’être choisi', [jointConnection(), personalConnection({ state: 'choosing_account' })]],
+  ])('n’a rien à renouveler pour un compte perso %s : rien ne part', async (_case, connections) => {
+    const api = fakeBank(serveur, { connections })
+    mount({ at: RENEW_PERSONAL })
+    expect(await screen.findByRole('link', { name: 'Retour aux réglages' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(bubbleText()).toBe('Il n’y a plus d’accès à renouveler. Il a changé entre-temps.')
+    expect(api.sent).toEqual([])
+  })
+
+  it('l’identifiant d’un compte joint ne renouvelle pas le joint par ce chemin', async () => {
+    const api = fakeBank(serveur, { connections: [jointConnection(), personalConnection()] })
+    mount({ at: `/budget/banque/renouveler?compte=${CONNECTION}` })
+    expect(await screen.findByRole('link', { name: 'Retour aux réglages' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(api.sent).toEqual([])
   })
 })
 

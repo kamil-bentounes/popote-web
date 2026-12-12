@@ -12,6 +12,11 @@ export interface SheetProps {
    * doit alors passer `open` à faux. Non appelé quand c'est lui qui la ferme.
    */
   onClose: () => void
+  /**
+   * La feuille est fermée, quelle qu'en soit la cause (la personne ou le parent) : appelé une fois, le dialogue fermé et le focus rendu par le
+   * navigateur. C'est là qu'un parent pose le focus ailleurs que sur l'élément qui l'a ouverte (disparu, par exemple).
+   */
+  afterClose?: () => void
   /** Le titre, et le nom du dialogue pour un lecteur d'écran. */
   title: string
   children: ReactNode
@@ -27,7 +32,7 @@ type Phase = 'fermee' | 'ouverte' | 'sortie'
  * La fermeture suit un minuteur de la durée du glissement (testable à l'horloge simulée), non la fin de l'animation. Fermée, elle ne garde
  * pas son contenu : une saisie repart à neuf à chaque ouverture.
  */
-export function Sheet({ open, onClose, title, children, className }: SheetProps) {
+export function Sheet({ open, onClose, afterClose, title, children, className }: SheetProps) {
   const reduit = useMouvementReduit()
   const identifiantTitre = useId()
   const dialogue = useRef<HTMLDialogElement>(null)
@@ -43,6 +48,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
   // `dialog.close()` de la feuille elle-même : son événement `close` n'est pas une fermeture du navigateur.
   const fermeParNous = useRef(false)
   const previens = useEffectEvent(() => onClose())
+  const previensFermee = useEffectEvent(() => afterClose?.())
   if (typeof title !== 'string' || title.trim() === '') throw new RangeError('Sheet : `title` est vide')
 
   // Dérivé du prop pendant le rendu (comme `Pot`) : un effet ajouterait un rendu où la feuille est ouverte sans son contenu.
@@ -72,6 +78,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
       setAffichee(false)
       if (demandee.current) previens()
       demandee.current = false
+      previensFermee()
     }, sortieMs)
     return () => clearTimeout(minuteur)
   }, [phase, sortieMs])
@@ -111,6 +118,7 @@ export function Sheet({ open, onClose, title, children, className }: SheetProps)
         setPhase('fermee')
         setAffichee(false)
         onClose()
+        afterClose?.()
       }}
     >
       {phase !== 'fermee' && (

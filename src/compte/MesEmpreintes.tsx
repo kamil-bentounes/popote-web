@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
-import { flushSync } from 'react-dom'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
 import { appareilsOptions } from '../api/ressources/appareils'
@@ -17,7 +16,6 @@ import {
   useRetraitDeCle,
   type Empreinte,
 } from '../api/ressources/cles'
-import { useMoi } from '../api/ressources/moi'
 import { retiensLaCle } from '../entrer/empreinte'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useAnnonce } from '../etats/useAnnonce'
@@ -31,7 +29,7 @@ import { variantesFermeture } from '../ui/mouvement'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { derniereActivite } from './appareil'
-import { PreuveRecente } from './PreuveRecente'
+import { preuveRequise, usePreuveAuBesoin } from './usePreuveAuBesoin'
 
 /** Le nom d'une clé : 1 à 40 caractères visibles (le contrat), comptés en caractères et non en unités UTF-16. */
 const NOM_MAXIMUM = 40
@@ -44,46 +42,33 @@ function phraseDuRefus(erreur: unknown): string {
   return phraseDErreur(erreur).phrase
 }
 
-type Preuve = { etat: 'demandee' | 'faite'; generation: number }
-
 /**
  * « Mes empreintes » (spec « Entrer », § 4.9) : les clés de la personne, à renommer, retirer, ou ajouter. Retirer et ajouter demandent une
- * preuve récente : sur un `403 reauthentification_requise`, « Prouve que c'est toi » apparaît sous la liste et prend le focus ; la preuve
- * faite, la personne refait son geste (un geste rejoué tout seul après un code tapé n'aurait plus l'activation que Safari exige pour créer
- * une clé). Une seule écriture à la fois, comme pour les appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils
- * sont relus.
+ * preuve récente : « Prouve que c'est toi » apparaît sous la liste (`usePreuveAuBesoin`). Une seule écriture à la fois, comme pour les
+ * appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils sont relus.
  */
 export function MesEmpreintes() {
   const queryClient = useQueryClient()
-  const { data: moi } = useMoi()
   const { data: empreintes } = useEmpreintes()
   const retrait = useRetraitDeCle()
   const enregistrement = useEnregistrementDeCle()
   const [note, setNote] = useState('')
   const [alerte, setAlerte] = useState<string>()
-  const [preuve, setPreuve] = useState<Preuve>()
   const [ajoutEnCours, setAjoutEnCours] = useState(false)
   const [aRenommer, setARenommer] = useState<Empreinte>()
   const [feuilleOuverte, setFeuilleOuverte] = useState(false)
   const annonce = useAnnonce(note)
   const enCours = useRef(false)
   const titre = useRef<HTMLHeadingElement>(null)
-  const boutonDePreuve = useRef<HTMLButtonElement>(null)
   const boutons = useRef(new Map<string, HTMLButtonElement>())
   // L'empreinte demandée au navigateur, arrêtée si l'on quitte la page.
   const essai = useRef<AbortController>(undefined)
   useEffect(() => () => essai.current?.abort(), [])
   const titreId = useId()
-  const preuveId = useId()
   const [maintenant] = useState(() => new Date())
   const [sansCles] = useState(() => !browserSupportsWebAuthn())
   const retenu = retrait.isPending || ajoutEnCours
-
-  /** Une preuve déjà faite a expiré : un bouton neuf la redemande. Le focus y va tout de suite, avant que la page ne bouge encore. */
-  function demandeLaPreuve() {
-    flushSync(() => setPreuve((avant) => ({ etat: 'demandee', generation: (avant?.generation ?? 0) + (avant?.etat === 'faite' ? 1 : 0) })))
-    boutonDePreuve.current?.focus()
-  }
+  const preuve = usePreuveAuBesoin()
 
   async function garde(action: () => Promise<void>) {
     if (enCours.current) return
@@ -92,7 +77,7 @@ export function MesEmpreintes() {
     try {
       await action()
     } catch (erreur) {
-      if (refus(erreur, 403, 'reauthentification_requise')) demandeLaPreuve()
+      if (preuveRequise(erreur)) preuve.demande()
       else setAlerte(phraseDuRefus(erreur))
     } finally {
       enCours.current = false
@@ -191,20 +176,7 @@ export function MesEmpreintes() {
           </p>
         )}
         <output className="mx-1 text-note">{annonce}</output>
-        {preuve && (
-          <>
-            <p id={preuveId} className="mx-1 text-note">
-              {textes.preuveDemandee}
-            </p>
-            <PreuveRecente
-              key={preuve.generation}
-              ref={boutonDePreuve}
-              email={moi.email}
-              aria-describedby={preuveId}
-              surPreuve={() => setPreuve((avant) => avant && { ...avant, etat: 'faite' })}
-            />
-          </>
-        )}
+        {preuve.rendu}
         {!sansCles && empreintes.length < MAXIMUM_D_EMPREINTES && (
           <Button variant="blanc" busy={ajoutEnCours} pause={retenu && !ajoutEnCours} onClick={() => void ajoute()}>
             {textes.enAjouterUne}

@@ -160,16 +160,20 @@ describe('La ligne « Comptes perso »', () => {
     state: budgetState({ bank: jointBank(), personal: { any_connected: true, mine: { connected: true, to_sort: 0, read_state: 'fresh' }, partner: { connected: false } } }),
   })
 
-  it('dit qu’aucun n’est branché', async () => {
+  it('dit qu’aucun n’est branché, et en branche un par le parcours du compte perso', async () => {
     await opens()
     await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
     expect(within(setting('Comptes perso')).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(setting('Comptes perso')).getByRole('link', { name: 'Brancher un compte perso' })).toHaveAttribute('href', '/budget/banque/perso')
   })
 
   it('dit le sien, par ses quatre derniers chiffres, jusqu’à quand, et son titulaire seul le débranche', async () => {
     await opens(withMine())
     await waitFor(() => expect(settingText('Comptes perso')).toContain('Ton compte perso : •••• 1234. Accès donné jusqu’au 3 mars 2027.'))
     expect(within(setting('Comptes perso')).getByRole('button', { name: 'Débrancher •••• 1234' })).toBeInTheDocument()
+    // Chaque accès se renouvelle chez sa banque ; un autre compte perso se branche encore.
+    expect(within(setting('Comptes perso')).getByRole('link', { name: 'Renouveler •••• 1234' })).toHaveAttribute('href', `/budget/banque/renouveler?compte=${PERSONAL_CONNECTION}`)
+    expect(within(setting('Comptes perso')).getByRole('link', { name: 'Brancher un compte perso' })).toBeInTheDocument()
   })
 
   it('dit plusieurs comptes d’un même passage, et un accès arrêté', async () => {
@@ -184,7 +188,9 @@ describe('La ligne « Comptes perso »', () => {
 
   it('celui de Léa : « Compte perso de Léa », et rien d’autre', async () => {
     await opens({ state: budgetState({ bank: jointBank(), personal: { any_connected: true, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: true } } }) })
-    await waitFor(() => expect(settingText('Comptes perso')).toBe('Comptes persoCompte perso de Léa'))
+    // Ni renouveler ni débrancher celui de Léa : seulement brancher le sien.
+    await waitFor(() => expect(settingText('Comptes perso')).toBe('Comptes persoCompte perso de LéaBrancher un compte perso'))
+    expect(within(setting('Comptes perso')).getAllByRole('link').map((link) => link.textContent)).toEqual(['Brancher un compte perso'])
   })
 
   it('le débranche après confirmation : toutes ses opérations partent, la ligne relue n’en a plus', async () => {
@@ -212,6 +218,6 @@ describe('L’état du budget qui ne répond pas', () => {
     down = false
     await user.click(within(setting('Banque')).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Banque')).toContain(SAM_S_BANK))
-    expect(settingText('Comptes perso')).toBe('Comptes persoAucun compte perso branché.')
+    expect(settingText('Comptes perso')).toBe('Comptes persoAucun compte perso branché.Brancher un compte perso')
   })
 })

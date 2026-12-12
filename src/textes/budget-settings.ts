@@ -43,6 +43,9 @@ export const budgetSettings = {
     partner: (name: string) => `Compte perso de ${name}`,
     /** « Débrancher •••• 4821 » : chaque bouton dit son compte. */
     disconnect: (accounts: readonly string[]) => `Débrancher ${accounts.join(', ')}`,
+    // Hors spec : § 11.6 dit « Renouveler » et le branchement « depuis la ligne », sans leur texte.
+    renew: (accounts: readonly string[]) => `Renouveler ${accounts.join(', ')}`,
+    connect: 'Brancher un compte perso',
     confirm: {
       strong: 'Débrancher ce compte ?',
       after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',

@@ -7,8 +7,8 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { creeRouteur } from '../router'
 import { budgetState } from '../test/budget'
+import { todayState } from '../test/today'
 import { etats } from '../textes/etats'
-import { navigation } from '../textes/navigation'
 import { today as texts } from '../textes/today'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -28,6 +28,7 @@ function mount(path: string, { me = ME as object, budget = () => HttpResponse.js
   server.use(
     http.get(`${API}/me`, () => HttpResponse.json(me)),
     http.get(`${API}/me/budget`, () => budget()),
+    http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
   )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) })
@@ -44,8 +45,9 @@ const talkBar = () => screen.queryByRole('button', { name: texts.talkBar.prompt 
 
 describe('la barre « Parle-moi » dans la coque connectée (plan, H1)', () => {
   it.each([
-    ['/accueil', navigation.accueil],
+    ['/', texts.heading],
     ['/budget', 'Budget'],
+    ['/cuisiner', 'Bientôt'],
   ])('est sur « %s », après le contenu dans l’ordre du clavier', async (path, heading) => {
     mount(path)
     await screen.findByRole('heading', { level: 1, name: heading })

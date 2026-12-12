@@ -11,7 +11,8 @@ permissions: {}
 jobs:
   contrat-amont:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 35 s au plus sur les 50 derniers runs (docs/ci.md).
+    timeout-minutes: 5
     permissions:
       contents: read
     env:
