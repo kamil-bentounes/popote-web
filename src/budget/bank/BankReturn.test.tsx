@@ -50,7 +50,7 @@ beforeEach(() => {
       returns.push(await request.json())
       return HttpResponse.json({ outcome: 'received' })
     }),
-    http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections }))),
+    http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections, next_cursor: null }))),
     http.get(`${API}/budget/banks`, withSession(() => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))),
   )
 })
@@ -146,7 +146,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     await user.click(connectButton())
     await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
     expect(await screen.findByText('212 opérations lues')).toBeTruthy()
-    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirm_joint: true } })
+    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirmation: 'confirm_joint' } })
     expect(posts[1]?.body).toMatchObject({ connection_id: CONNECTION, account_id: JOINT_ACCOUNT })
     expect(posts[1]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
@@ -313,7 +313,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
       http.post(`${API}/budget/bank-readings`, () => problem(409, 'lecture_en_cours')),
       http.get(`${API}/budget/bank-connections`, () => {
         polls += 1
-        return HttpResponse.json({ items: polls > 2 ? [connection({ state: 'connected' })] : connections })
+        return HttpResponse.json({ items: polls > 2 ? [connection({ state: 'connected' })] : connections, next_cursor: null })
       }),
     )
     mount([`${RETURN}?issue=received`])
