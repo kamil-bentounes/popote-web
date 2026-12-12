@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesEnvol } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -268,5 +268,15 @@ describe('variantesConfetti', () => {
     const systeme = readFileSync(resolve(process.cwd(), '.design/systeme/reference.html'), 'utf8')
     expect(systeme).toContain("easing: 'cubic-bezier(.2,.6,.4,1)'")
     expect([...COURBE_CONFETTI]).toEqual([0.2, 0.6, 0.4, 1])
+  })
+})
+
+describe('variantesEnvol', () => {
+  it('l’enveloppe part du bas vers le haut à droite en tournant de 30 degrés et en rapetissant, en 1,1 s (spec « Entrer », § 10 ; prototype)', () => {
+    const { initial, animate, transition } = variantesEnvol()
+    expect(initial).toEqual({ x: 0, y: 0, rotate: 0, scale: 1.2 })
+    expect(animate).toEqual({ x: 240, y: -730, rotate: 30, scale: 0.5 })
+    expect(transition).toEqual({ duration: DUREES.envol / 1000, ease: 'easeIn' })
+    expect(DUREES.envol).toBe(1100)
   })
 })

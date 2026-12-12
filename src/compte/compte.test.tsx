@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Appareil } from '../api/ressources/appareils'
 import type { Empreinte } from '../api/ressources/cles'
 import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
@@ -569,5 +569,262 @@ describe('ajouter une empreinte', () => {
     await titre()
     await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
     expect(await screen.findByRole('alert')).toHaveTextContent(phrase)
+  })
+})
+
+const modifier = () => screen.getByRole('button', { name: textes.modifierTonPrenom })
+
+describe('modifier son prénom', () => {
+  it('la feuille porte le prénom ; le nouveau part (sans espaces autour) avec une clé d’idempotence ; le bloc et l’annonce suivent', async () => {
+    apiDuCompte()
+    const vu = { corps: undefined as unknown, cle: null as string | null }
+    serveur.use(
+      http.patch(`${API}/me`, async ({ request }) => {
+        vu.corps = await request.json()
+        vu.cle = request.headers.get('Idempotency-Key')
+        return HttpResponse.json({ ...SAM, display_name: 'Sam-Léo' })
+      }),
+    )
+    const user = userEvent.setup()
+    const { container } = monte()
+    await titre()
+    expect(modifier()).toHaveTextContent(textes.modifier)
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog', { name: textes.modifierTonPrenom })
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    expect(champ).toHaveValue('Sam')
+    expect(champ).toHaveAttribute('autocomplete', 'given-name')
+    await verifieAxe(container)
+    await user.clear(champ)
+    await user.type(champ, '  Sam-Léo ')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+
+    expect(await screen.findByText(textes.prenomChange('Sam-Léo'))).toHaveRole('status')
+    expect(vu.corps).toEqual({ display_name: 'Sam-Léo' })
+    expect(vu.cle).toMatch(/^"[0-9a-f-]{36}"$/)
+    expect(screen.getByRole('img', { name: 'Sam-Léo' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('un prénom vide ne part pas (il ne se retire pas) : le champ dit pourquoi', async () => {
+    apiDuCompte()
+    let changements = 0
+    serveur.use(http.patch(`${API}/me`, () => ((changements += 1), HttpResponse.json(SAM))))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    await user.clear(champ)
+    await user.type(champ, '   ')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.prenomRefuse)
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveFocus()
+    expect(changements).toBe(0)
+  })
+
+  it('un prénom que l’API refuse (`422`) : le champ le dit, la feuille reste ; une panne : l’alerte, et le prénom tapé reste', async () => {
+    apiDuCompte()
+    let reponse = () => refuse(422, 'validation')
+    serveur.use(http.patch(`${API}/me`, () => reponse()))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const feuille = await screen.findByRole('dialog')
+    const champ = within(feuille).getByRole('textbox', { name: textes.tonPrenom })
+    await user.clear(champ)
+    await user.type(champ, 'Sam2')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.prenomRefuse)
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+
+    reponse = () => refuse(500, 'erreur_interne')
+    await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(erreurs.serveur)
+    expect(champ).toHaveValue('Sam2')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('deux envois du même instant (avant tout rendu) ne changent le prénom qu’une fois', async () => {
+    apiDuCompte()
+    let changements = 0
+    serveur.use(http.patch(`${API}/me`, async () => ((changements += 1), await delay(50), HttpResponse.json(SAM))))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(modifier())
+    const enregistrer = within(await screen.findByRole('dialog')).getByRole('button', { name: textes.enregistrer })
+    act(() => {
+      enregistrer.click()
+      enregistrer.click()
+    })
+    await screen.findByText(textes.prenomChange('Sam'))
+    expect(changements).toBe(1)
+  })
+
+  it('sans foyer, l’API refuse de changer le prénom : pas de « Modifier »', async () => {
+    apiDuCompte({ moi: { ...SAM, household: null } })
+    monte()
+    await titre()
+    expect(screen.queryByRole('button', { name: textes.modifierTonPrenom })).toBeNull()
+  })
+})
+
+const INDEX = {
+  exported_at: '2026-11-14T23:30:00Z',
+  format_version: 1,
+  sections: [
+    { name: 'donnees', count: 3, href: '/api/v1/me/export/donnees' },
+    { name: 'compte', count: 1, href: '/api/v1/me/export/compte' },
+  ],
+}
+const REPAS = (id: number) => ({ table: 'repas', data: { id } })
+
+/** L'export : l'index, puis deux sections, la première en deux pages. Le relevé garde l'adresse de chaque lecture. */
+function apiDeLExport() {
+  const lectures: string[] = []
+  serveur.use(
+    http.get(`${API}/me/export`, ({ request }) => (lectures.push(new URL(request.url).pathname), HttpResponse.json(INDEX))),
+    http.get(`${API}/me/export/:section`, ({ request, params }) => {
+      const { pathname, search } = new URL(request.url)
+      lectures.push(pathname + search)
+      if (params.section === 'compte') return HttpResponse.json({ section: 'compte', items: [{ email: 'sam@exemple.fr' }], next_cursor: null })
+      return new URL(request.url).searchParams.get('cursor') === 'c2'
+        ? HttpResponse.json({ section: 'donnees', items: [REPAS(3)], next_cursor: null })
+        : HttpResponse.json({ section: 'donnees', items: [REPAS(1), REPAS(2)], next_cursor: 'c2' })
+    }),
+  )
+  return lectures
+}
+
+const LECTURE_COMPLETE = ['/api/v1/me/export', '/api/v1/me/export/donnees?limit=500', '/api/v1/me/export/donnees?limit=500&cursor=c2', '/api/v1/me/export/compte?limit=500']
+
+/** Les fichiers que la page fait télécharger (le navigateur de jsdom n'en télécharge aucun) : leur nom et leur contenu. */
+function surveilleLesTelechargements() {
+  const contenus = new Map<string, Blob>()
+  const fichiers: { nom: string; contenu: Blob }[] = []
+  let suivant = 0
+  Object.assign(URL, {
+    createObjectURL: (contenu: Blob) => {
+      const adresse = `blob:essai/${(suivant += 1)}`
+      contenus.set(adresse, contenu)
+      return adresse
+    },
+    revokeObjectURL: (adresse: string) => contenus.delete(adresse),
+  })
+  const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    const contenu = contenus.get(this.href)
+    if (contenu) fichiers.push({ nom: this.download, contenu })
+  })
+  onTestFinished(() => {
+    clic.mockRestore()
+    Reflect.deleteProperty(URL, 'createObjectURL')
+    Reflect.deleteProperty(URL, 'revokeObjectURL')
+  })
+  return fichiers
+}
+
+const telecharger = () => screen.getByRole('button', { name: textes.telechargerMesDonnees })
+
+describe('télécharger mes données', () => {
+  it('lit l’index, puis chaque section page après page, et en fait un seul fichier JSON, nommé du jour à Paris ; l’annonce le dit', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+
+    expect(await screen.findByText(textes.donneesTelechargees)).toHaveRole('status')
+    expect(lectures).toEqual(LECTURE_COMPLETE)
+    expect(fichiers.map(({ nom }) => nom)).toEqual(['popote-mes-donnees-2026-11-15.json'])
+    expect(fichiers[0]!.contenu.type).toBe('application/json')
+    expect(JSON.parse(await fichiers[0]!.contenu.text())).toEqual({
+      format_version: 1,
+      exported_at: '2026-11-14T23:30:00Z',
+      sections: { donnees: [REPAS(1), REPAS(2), REPAS(3)], compte: [{ email: 'sam@exemple.fr' }] },
+    })
+  })
+
+  it('deux appuis du même instant (avant tout rendu) ne lisent les données qu’une fois ; un second téléchargement relit tout', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    const bouton = telecharger()
+    act(() => {
+      bouton.click()
+      bouton.click()
+    })
+    await screen.findByText(textes.donneesTelechargees)
+    expect(lectures).toEqual(LECTURE_COMPLETE)
+    await user.click(telecharger())
+    await waitFor(() => expect(fichiers).toHaveLength(2))
+    expect(lectures).toEqual([...LECTURE_COMPLETE, ...LECTURE_COMPLETE])
+  })
+
+  it('sans preuve récente : « Prouve que c’est toi » prend le focus ; prouvée, un nouvel appui reprend à la page refusée, sans relire le reste', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    let refusee = false
+    serveur.use(
+      http.get(`${API}/me/export/donnees`, ({ request }) => {
+        if (refusee || !new URL(request.url).searchParams.has('cursor')) return
+        refusee = true
+        lectures.push('refusée')
+        return reauthentificationRequise()
+      }),
+      ...preuveAcceptee(),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+
+    await waitFor(() => expect(prouve()).toHaveFocus())
+    expect(prouve()).toHaveAccessibleDescription(textes.preuveDemandee)
+    expect(fichiers).toEqual([])
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await user.click(prouve())
+    await screen.findByRole('button', { name: textes.cEstBienToi })
+    await user.click(telecharger())
+    await screen.findByText(textes.donneesTelechargees)
+    expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 2), 'refusée', ...LECTURE_COMPLETE.slice(2)])
+    expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.donnees).toEqual([REPAS(1), REPAS(2), REPAS(3)])
+  })
+
+  it('une panne : l’alerte le dit, rien n’est téléchargé ; un nouvel appui reprend au même curseur', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    let pannes = 1
+    serveur.use(
+      http.get(`${API}/me/export/compte`, () => {
+        if (pannes-- <= 0) return
+        lectures.push('en panne')
+        return refuse(500, 'erreur_interne')
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.serveur)
+    expect(fichiers).toEqual([])
+
+    await user.click(telecharger())
+    await screen.findByText(textes.donneesTelechargees)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 3), 'en panne', ...LECTURE_COMPLETE.slice(3)])
+    expect(fichiers).toHaveLength(1)
   })
 })

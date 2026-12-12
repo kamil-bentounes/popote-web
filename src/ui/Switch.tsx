@@ -1,0 +1,75 @@
+import { useId, useRef } from 'react'
+import { composants } from '../textes/composants'
+
+export interface SwitchProps {
+  /** Ce que l'interrupteur règle (« Frigo ») : son nom, que le libellé posé à sa gauche porte. */
+  label: string
+  /** Une précision sous le libellé (« Le curry a froid. »), lue après l'état. */
+  description?: string
+  checked: boolean
+  /**
+   * L'écriture est partie, sans réponse encore : l'interrupteur garde son état, dit « En attente. » et offre « Annuler ». Il reste au
+   * clavier (le focus ne saute pas) mais un nouvel appui ne demande rien : deux appuis ne font qu'une écriture.
+   */
+  pending?: boolean
+  /** Le réglage n'est pas possible ici : l'interrupteur quitte l'ordre du clavier. */
+  disabled?: boolean
+  /** Demande l'état voulu ; l'interrupteur ne le prend qu'avec la réponse de l'API, par `checked`. */
+  onToggle: (checked: boolean) => void
+  onCancel: () => void
+}
+
+/**
+ * L'interrupteur, ajouté au système par le monde « Foyer et réglages » (`.reglage`, `.interrupteur`) : une ligne, le libellé et sa
+ * précision à gauche, le bouton `role="switch"` à droite. Un bouton plutôt qu'une case à cocher : son état ne change pas sous le doigt,
+ * il attend la réponse (spec § 15).
+ */
+export function Switch({ label, description, checked, pending = false, disabled = false, onToggle, onCancel }: SwitchProps) {
+  const id = useId()
+  const control = useRef<HTMLButtonElement>(null)
+  if (label.trim() === '') throw new RangeError('Switch : `label` est vide')
+  const waiting = pending && !disabled
+  const labelId = `${id}-libelle`
+  const descriptionId = `${id}-description`
+  const statusId = `${id}-statut`
+  const describedBy = [description !== undefined && descriptionId, waiting && statusId].filter(Boolean).join(' ')
+  const cancel = () => {
+    onCancel()
+    // « Annuler » disparaît avec l'attente : le focus revient à ce qui a été réglé, jamais au début de la page.
+    control.current?.focus()
+  }
+  return (
+    <div className="reglage">
+      <div>
+        {/* Toucher le libellé bascule l'interrupteur (`htmlFor`) ; `aria-labelledby` en fait le nom sans compter sur l'association implicite. */}
+        <label id={labelId} htmlFor={id}>
+          {label}
+        </label>
+        {description !== undefined && <small id={descriptionId}>{description}</small>}
+        <span className="reglage-attente">
+          <output id={statusId}>{waiting ? composants.enAttente : ''}</output>
+          {waiting && (
+            <button type="button" className="lien" onClick={cancel}>
+              {composants.annuler}
+            </button>
+          )}
+        </span>
+      </div>
+      <button
+        ref={control}
+        id={id}
+        type="button"
+        role="switch"
+        className="interrupteur"
+        aria-checked={checked}
+        aria-labelledby={labelId}
+        aria-describedby={describedBy === '' ? undefined : describedBy}
+        aria-disabled={waiting || undefined}
+        disabled={disabled}
+        onClick={() => {
+          if (!waiting) onToggle(!checked)
+        }}
+      />
+    </div>
+  )
+}
