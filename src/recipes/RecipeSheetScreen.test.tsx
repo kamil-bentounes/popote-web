@@ -1,0 +1,539 @@
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { StrictMode } from 'react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
+import { creeRouteur } from '../router'
+import { verifieAxe } from '../test/axe'
+import { MotionProvider } from '../ui/MotionProvider'
+
+// La fiche d'une recette sur le VRAI arbre de routes et le vrai client : seule l'API est simulée, par une fausse API qui met la
+// recette à l'échelle des parts demandées et note chaque lecture et chaque écriture.
+const API = 'http://localhost:3000/api/v1'
+const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const ID = '00000000-0000-4000-8000-000000000001'
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => {
+  onlineManager.setOnline(true)
+  serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+})
+afterEach(() => serveur.resetHandlers())
+afterAll(() => serveur.close())
+
+const amount = (value: number, low = value, high = value) => ({ value, low, high })
+
+const BASQUAISE: RecipeSheet = {
+  id: ID,
+  title: 'Cuisses de poulet à la basquaise',
+  image_id: null,
+  provenance: 'added',
+  version: 3,
+  servings: 4,
+  recipe_servings: 4,
+  servings_origin: 'written',
+  freezable: true,
+  preference: { kind: null, version: 0 },
+  times: { for_you: 15, in_all: 70 },
+  ingredients: [
+    {
+      rank: 1,
+      text: '800 g de cuisses de poulet',
+      quantity: 800,
+      unit: 'g',
+      state: 'recognized',
+      food: { id: 'a1', name: 'poulet, cuisse, crue' },
+    },
+    { rank: 2, text: '3 poivrons rouges', quantity: 3, unit: null, state: 'recognized', food: { id: 'a2', name: 'poivron rouge, cru' } },
+    { rank: 3, text: 'sel, poivre', quantity: null, unit: null, state: 'seasoning', food: null },
+  ],
+  steps: [
+    {
+      rank: 1,
+      text: 'Coupe les poivrons et les oignons',
+      nature: 'hands',
+      minutes: 10,
+      time_origin: 'written',
+      appliance_type: null,
+      temperature_c: null,
+      needs_check: false,
+    },
+    {
+      rank: 2,
+      text: 'Fais dorer les cuisses',
+      nature: 'watch',
+      minutes: 5,
+      time_origin: 'written',
+      appliance_type: 'plaques',
+      temperature_c: null,
+      needs_check: false,
+    },
+    {
+      rank: 3,
+      text: 'Laisse mijoter au four',
+      nature: 'alone',
+      minutes: 45,
+      time_origin: 'estimated',
+      appliance_type: 'four',
+      temperature_c: 180,
+      needs_check: false,
+    },
+  ],
+  values: {
+    kcal: amount(480),
+    protein_g: amount(36),
+    fiber_g: amount(4.5),
+    carb_g: amount(52),
+    fat_g: amount(18),
+    salt_g: amount(1.2),
+    grams: amount(350),
+  },
+  values_unknown: null,
+}
+
+const problem = (status: number, code: string, extra: object = {}) =>
+  HttpResponse.json(
+    { code, title: 'Refus', status, detail: '', ...extra },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+interface Write {
+  method: 'PUT' | 'DELETE'
+  ifMatch: string | null
+  body?: unknown
+}
+
+/**
+ * La recette `start`, mise à l'échelle comme l'API le fait : chaque quantité et chaque durée suivent les parts demandées. La
+ * préférence posée avance sa version ; redemander la même rend `200` quelle que soit la version, comme l'API.
+ */
+function fakeApi(start: RecipeSheet = BASQUAISE) {
+  const reads: (string | null)[] = []
+  const writes: Write[] = []
+  let preference: Preference = start.preference
+  serveur.use(
+    http.get(`${API}/recipes/${start.id}`, ({ request }) => {
+      const asked = new URL(request.url).searchParams.get('servings')
+      reads.push(asked)
+      if (asked !== null && start.recipe_servings === null) {
+        return problem(422, 'recette_sans_parts')
+      }
+      const servings = asked === null ? start.recipe_servings : Number(asked)
+      const factor = servings === null || start.recipe_servings === null ? 1 : servings / start.recipe_servings
+      return HttpResponse.json({
+        ...start,
+        servings,
+        preference,
+        ingredients: start.ingredients.map((line) => ({ ...line, quantity: line.quantity === null ? null : line.quantity * factor })),
+      })
+    }),
+    http.put(`${API}/recipes/${start.id}/preference`, async ({ request }) => {
+      const body = (await request.json()) as { kind: Preference['kind'] }
+      writes.push({ method: 'PUT', ifMatch: request.headers.get('If-Match'), body })
+      if (body.kind !== preference.kind) preference = { kind: body.kind, version: preference.version + 1 }
+      return HttpResponse.json(preference)
+    }),
+    http.delete(`${API}/recipes/${start.id}`, ({ request }) => {
+      writes.push({ method: 'DELETE', ifMatch: request.headers.get('If-Match') })
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  return { reads, writes }
+}
+
+function mount(address = `/recettes/${ID}`) {
+  // La fraîcheur de l'appli (30 s) : la lecture lancée par la route sert l'écran sans être refaite.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false } } })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [address] }) })
+  const rendu = render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <MotionProvider>
+          <RouterProvider router={routeur} />
+        </MotionProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+  return { routeur, queryClient, user: userEvent.setup(), ...rendu }
+}
+
+const heading = () => screen.getByRole('heading', { level: 1 })
+
+async function opens(address?: string) {
+  const mounted = mount(address)
+  await screen.findByRole('heading', { level: 1 })
+  return mounted
+}
+
+const summary = () => within(screen.getByRole('list', { name: 'En bref' })).getAllByRole('listitem')
+const ingredients = () => within(screen.getByRole('list', { name: 'Ingrédients' })).getAllByRole('listitem')
+const steps = () => within(screen.getByRole('list', { name: 'Étapes' })).getAllByRole('listitem')
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+// Le texte tel qu'on le lit : les espaces insécables d'une unité ou d'un millier comptent pour une espace.
+const read = (element: Element) => element.textContent?.replace(/\s+/g, ' ')
+
+describe('La fiche d’une recette (/recettes/:id)', () => {
+  it('montre le titre, la provenance, les trois tuiles, les valeurs d’une part, les appareils, les ingrédients et les étapes', async () => {
+    const { reads } = fakeApi()
+    const { container } = await opens()
+    expect(heading()).toHaveTextContent('Cuisses de poulet à la basquaise')
+    expect(screen.getByText('Ajoutée par vous')).toBeInTheDocument()
+    expect(screen.getByText('15 min')).toBeInTheDocument()
+    expect(screen.getByText('1 h 10')).toBeInTheDocument()
+    expect(summary().map(read)).toEqual(['15 min pour toi', '1 h 10 en tout', 'pour 4 parts'])
+    expect(screen.getByText('480 kcal')).toBeInTheDocument()
+    expect(screen.getByText('36 g de protéines')).toBeInTheDocument()
+
+    const appliances = within(screen.getByRole('list', { name: 'Appareils' })).getAllByRole('listitem')
+    expect(appliances.map(read)).toEqual(['Plaques', 'Four, 180 °C'])
+
+    const [chicken, peppers, seasoning] = ingredients()
+    expect(chicken).toHaveTextContent('Poulet, cuisse, crue')
+    expect(chicken).toHaveTextContent('800 g de cuisses de poulet')
+    expect(within(chicken!).getByText('800 g')).toBeInTheDocument()
+    expect(within(peppers!).getByText('3')).toBeInTheDocument()
+    expect(seasoning).toHaveTextContent('sel, poivre')
+    expect(within(seasoning!).getByText('pas compté')).toBeInTheDocument()
+
+    expect(steps().map((step) => within(step).getByText(/tes gestes|à surveiller|sans toi/).textContent)).toEqual([
+      'tes gestes',
+      'à surveiller',
+      'sans toi',
+    ])
+    expect(within(steps()[2]!).getByText('45 min')).toBeInTheDocument()
+    expect(within(steps()[2]!).getByText('estimé')).toBeInTheDocument()
+    expect(reads).toEqual([null])
+    await verifieAxe(container)
+  })
+
+  it('un appui sur les valeurs déplie les fibres, les glucides et les lipides', async () => {
+    fakeApi()
+    const { user } = await opens()
+    const detail = button('Le détail des valeurs')
+    expect(detail).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Glucides')).not.toBeInTheDocument()
+    await user.click(detail)
+    expect(detail).toHaveAttribute('aria-expanded', 'true')
+    const list = screen.getByRole('list', { name: 'Le détail des valeurs' })
+    expect(within(list).getAllByRole('listitem').map(read)).toEqual(['Fibres 4,5 g', 'Glucides 52 g', 'Lipides 18 g'])
+  })
+
+  it('une énergie estimée d’après des pièces s’écrit en fourchette', async () => {
+    fakeApi({ ...BASQUAISE, values: { ...BASQUAISE.values!, kcal: amount(500, 480, 540), protein_g: amount(36, 34.5, 38) } })
+    await opens()
+    expect(screen.getByText('480 à 540 kcal')).toBeInTheDocument()
+    expect(screen.getByText('34,5 à 38 g de protéines')).toBeInTheDocument()
+  })
+
+  it('sans valeurs, la fiche dit pourquoi', async () => {
+    fakeApi({ ...BASQUAISE, values: null, values_unknown: { reason: 'no_quantity', count: 2 } })
+    await opens()
+    expect(screen.getByText('Valeurs inconnues :').parentElement).toHaveTextContent('Valeurs inconnues : 2 ingrédients sans quantité')
+    expect(screen.queryByText(/kcal/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Le détail des valeurs' })).not.toBeInTheDocument()
+  })
+
+  it('une recette qui n’écrit pas ses parts : la raison des valeurs, et ni tuile de parts ni − et +', async () => {
+    fakeApi({
+      ...BASQUAISE,
+      servings: null,
+      recipe_servings: null,
+      servings_origin: null,
+      values: null,
+      values_unknown: { reason: 'no_servings', count: 0 },
+    })
+    await opens()
+    expect(screen.getByText('Valeurs inconnues :').parentElement).toHaveTextContent('Valeurs inconnues : la recette n’écrit pas ses parts')
+    expect(summary().map(read)).toEqual(['15 min pour toi', '1 h 10 en tout'])
+    expect(screen.queryByRole('button', { name: 'Une part de plus' })).not.toBeInTheDocument()
+  })
+
+  it('des parts supposées le disent', async () => {
+    fakeApi({ ...BASQUAISE, servings_origin: 'assumed' })
+    await opens()
+    expect(screen.getByText('supposé')).toBeInTheDocument()
+  })
+
+  it('sans photo, un carré à l’initiale ; avec une photo, la photo, et le carré si elle ne charge pas', async () => {
+    fakeApi()
+    const { container, unmount } = await opens()
+    expect(container.querySelector('[data-recipe-initial]')).toHaveTextContent('C')
+    expect(container.querySelector('img')).toBeNull()
+    unmount()
+
+    fakeApi({ ...BASQUAISE, image_id: 'photo-1' })
+    const photo = await opens()
+    const image = photo.container.querySelector('img')!
+    expect(image).toHaveAttribute('src', '/api/v1/images/photo-1')
+    expect(image).toHaveAttribute('alt', '')
+    fireEvent.error(image)
+    expect(photo.container.querySelector('img')).toBeNull()
+    expect(photo.container.querySelector('[data-recipe-initial]')).toHaveTextContent('C')
+  })
+
+  it('une recette inventée le dit en bandeau, sans prétendre qu’elle n’a jamais été cuisinée : la fiche ne le sait pas', async () => {
+    fakeApi({ ...BASQUAISE, provenance: 'invented' })
+    await opens()
+    expect(screen.getByText('Inventée par Popote')).toBeInTheDocument()
+    expect(screen.queryByText(/jamais testée/)).not.toBeInTheDocument()
+  })
+
+  it('un titre qui contient du HTML s’affiche tel quel', async () => {
+    fakeApi({ ...BASQUAISE, title: '<img src=x onerror=alert(1)><b>Gratin</b>' })
+    const { container } = await opens()
+    expect(heading()).toHaveTextContent('<img src=x onerror=alert(1)><b>Gratin</b>')
+    expect(container.querySelector('b')).toBeNull()
+    expect(container.querySelector('img[src="x"]')).toBeNull()
+  })
+
+  it('+ redemande les quantités à l’API pour une part de plus, et l’adresse garde les parts', async () => {
+    const { reads } = fakeApi()
+    const { user, routeur } = await opens()
+    await user.click(button('Une part de plus'))
+    await waitFor(() => expect(within(ingredients()[0]!).getByText('1 000 g')).toBeInTheDocument())
+    expect(reads).toEqual([null, '5'])
+    expect(routeur.state.location.search).toEqual({ servings: 5 })
+    expect(read(summary()[2]!)).toBe('pour 5 parts')
+    expect(button(/Ajouter : 5 parts/)).toBeDisabled()
+
+    await user.click(button('Une part de moins'))
+    await user.click(button('Une part de moins'))
+    await waitFor(() => expect(within(ingredients()[0]!).getByText('600 g')).toBeInTheDocument())
+    expect(reads).toEqual([null, '5', '3'])
+  })
+
+  it('les parts ouvertes par l’adresse sont lues à l’API ; une adresse hors de 1 à 20 est ignorée', async () => {
+    const first = fakeApi()
+    const { unmount } = await opens(`/recettes/${ID}?servings=6`)
+    expect(within(ingredients()[0]!).getByText('1 200 g')).toBeInTheDocument()
+    expect(first.reads).toEqual(['6'])
+    unmount()
+
+    const second = fakeApi()
+    const { routeur } = await opens(`/recettes/${ID}?servings=99`)
+    expect(second.reads).toEqual([null])
+    expect(routeur.state.location.search).toEqual({})
+  })
+
+  it('− s’arrête à une part, + à vingt, et au-delà de trois fois la recette, Popote prévient', async () => {
+    fakeApi({ ...BASQUAISE, recipe_servings: 2, servings: 2 })
+    const { unmount } = await opens(`/recettes/${ID}?servings=1`)
+    expect(button('Une part de moins')).toBeDisabled()
+    expect(screen.queryByText('C’est plus de 3 fois la recette.')).not.toBeInTheDocument()
+    unmount()
+
+    fakeApi({ ...BASQUAISE, recipe_servings: 2, servings: 2 })
+    const big = await opens(`/recettes/${ID}?servings=6`)
+    expect(screen.queryByText('C’est plus de 3 fois la recette.')).not.toBeInTheDocument()
+    await big.user.click(button('Une part de plus'))
+    expect(await screen.findByText('C’est plus de 3 fois la recette.')).toBeInTheDocument()
+    big.unmount()
+
+    fakeApi({ ...BASQUAISE, recipe_servings: 2, servings: 2 })
+    await opens(`/recettes/${ID}?servings=20`)
+    expect(button('Une part de plus')).toBeDisabled()
+  })
+
+  it('une adresse avec des parts, pour une recette qui n’en écrit plus, montre la fiche telle qu’elle est', async () => {
+    const { reads } = fakeApi({ ...BASQUAISE, servings: null, recipe_servings: null, servings_origin: null })
+    await opens(`/recettes/${ID}?servings=6`)
+    expect(heading()).toHaveTextContent('Cuisses de poulet à la basquaise')
+    expect(reads).toEqual(['6', null])
+  })
+
+  it('d’une fiche à une autre, la première ne reste pas à l’écran pendant que la seconde se lit', async () => {
+    fakeApi()
+    const OTHER = '00000000-0000-4000-8000-000000000002'
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    serveur.use(
+      http.get(`${API}/recipes/${OTHER}`, async () => {
+        await answered
+        return HttpResponse.json({ ...BASQUAISE, id: OTHER, title: 'Gratin de courge' })
+      }),
+    )
+    const { routeur } = await opens()
+    await routeur.navigate({ to: '/recettes/$id', params: { id: OTHER } })
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument())
+    answer()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Gratin de courge' })).toBeInTheDocument()
+  })
+
+  it('revenir à une fiche déjà lue n’y porte pas ce qui a été dit sur une autre', async () => {
+    fakeApi()
+    const OTHER = '00000000-0000-4000-8000-000000000002'
+    serveur.use(http.get(`${API}/recipes/${OTHER}`, () => HttpResponse.json({ ...BASQUAISE, id: OTHER, title: 'Gratin de courge' })))
+    const { routeur, user } = await opens(`/recettes/${OTHER}`)
+    await routeur.navigate({ to: '/recettes/$id', params: { id: ID } })
+    await screen.findByRole('heading', { level: 1, name: 'Cuisses de poulet à la basquaise' })
+    await user.click(button('On aime'))
+    expect(await screen.findByText('Popote la reproposera.')).toBeInTheDocument()
+
+    await routeur.navigate({ to: '/recettes/$id', params: { id: OTHER } })
+    await screen.findByRole('heading', { level: 1, name: 'Gratin de courge' })
+    expect(screen.queryByText('Popote la reproposera.')).not.toBeInTheDocument()
+  })
+
+  it('un identifiant qui n’en est pas un : la page introuvable, sans rien demander à l’API', async () => {
+    const { reads } = fakeApi()
+    mount('/recettes/pas-une-recette')
+    expect(await screen.findByRole('heading', { name: 'Page introuvable' })).toBeInTheDocument()
+    expect(reads).toEqual([])
+  })
+
+  it('« Plus jamais » la retire, et se défait depuis la fiche', async () => {
+    const { writes } = fakeApi()
+    const { user } = await opens()
+    const never = button('Plus jamais')
+    expect(never).toHaveAttribute('aria-pressed', 'false')
+    await user.click(never)
+    await waitFor(() => expect(never).toHaveAttribute('aria-pressed', 'true'))
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'never' } }])
+    expect(screen.getByText('Elle n’est plus proposée ni listée, sauf par « Mes recettes ».')).toBeInTheDocument()
+
+    await user.click(never)
+    await waitFor(() => expect(never).toHaveAttribute('aria-pressed', 'false'))
+    expect(writes.at(-1)).toEqual({ method: 'PUT', ifMatch: '"v1"', body: { kind: null } })
+    expect(screen.getByText('C’est défait.')).toBeInTheDocument()
+  })
+
+  it('« On aime » : Popote la reproposera ; la liste sera relue', async () => {
+    const { writes } = fakeApi()
+    const { user, queryClient } = await opens()
+    queryClient.setQueryData(['recettes', 'liste', { q: '', filters: [] }], { pages: [], pageParams: [] })
+    await user.click(button('On aime'))
+    await waitFor(() => expect(button('On aime')).toHaveAttribute('aria-pressed', 'true'))
+    expect(button('Plus jamais')).toHaveAttribute('aria-pressed', 'false')
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'like' } }])
+    expect(screen.getByText('Popote la reproposera.')).toBeInTheDocument()
+    expect(queryClient.getQueryState(['recettes', 'liste', { q: '', filters: [] }])?.isInvalidated).toBe(true)
+  })
+
+  it('deux appuis rapides n’écrivent qu’une fois', async () => {
+    const { writes } = fakeApi()
+    await opens()
+    fireEvent.click(button('On aime'))
+    fireEvent.click(button('On aime'))
+    await waitFor(() => expect(button('On aime')).toHaveAttribute('aria-pressed', 'true'))
+    expect(writes).toHaveLength(1)
+  })
+
+  it('un goût changé ailleurs entre-temps : la fiche montre celui qui est posé', async () => {
+    fakeApi()
+    serveur.use(
+      http.put(`${API}/recipes/${ID}/preference`, () => problem(412, 'precondition_echouee', { current: { kind: 'like', version: 4 } })),
+    )
+    const { user } = await opens()
+    await user.click(button('Plus jamais'))
+    await waitFor(() => expect(button('On aime')).toHaveAttribute('aria-pressed', 'true'))
+    expect(button('Plus jamais')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('Quelqu’un l’a changé entre-temps : voici ce qui est posé.')).toBeInTheDocument()
+  })
+
+  it('« Corriger » et « Ajouter » attendent leur écran : grisés, avec « Bientôt »', async () => {
+    fakeApi()
+    await opens()
+    expect(button(/Corriger/)).toBeDisabled()
+    expect(button(/Ajouter : 4 parts/)).toBeDisabled()
+    expect(screen.getAllByText('Bientôt').length).toBeGreaterThan(0)
+  })
+
+  it('une recette du catalogue ne se supprime pas', async () => {
+    fakeApi({ ...BASQUAISE, provenance: 'catalogue' })
+    await opens()
+    expect(screen.getByText('Du catalogue de Popote')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Supprimer' })).not.toBeInTheDocument()
+  })
+
+  it('« Supprimer » demande de confirmer, supprime la version lue et revient à la liste', async () => {
+    const { writes } = fakeApi()
+    serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { user, routeur } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    expect(writes).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+    expect(writes).toEqual([{ method: 'DELETE', ifMatch: '"v3"' }])
+  })
+
+  it('« Garder » referme sans rien supprimer', async () => {
+    const { writes } = fakeApi()
+    const { user } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Garder' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(writes).toEqual([])
+  })
+
+  it('déjà cuisinée, elle ne se supprime plus : la feuille propose « Plus jamais »', async () => {
+    const { writes } = fakeApi()
+    serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(409, 'recette_deja_cuisinee')))
+    const { user, routeur } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    expect(await within(dialog).findByText(/Elle a déjà été cuisinée/)).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+    await user.click(within(dialog).getByRole('button', { name: 'Plus jamais' }))
+    await waitFor(() => expect(button('Plus jamais')).toHaveAttribute('aria-pressed', 'true'))
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'never' } }])
+  })
+
+  it('une recette changée entre-temps n’est pas supprimée : la fiche se relit', async () => {
+    const { reads } = fakeApi()
+    serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(412, 'precondition_echouee')))
+    const { user } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    expect(await within(dialog).findByText(/Elle a changé entre-temps/)).toBeInTheDocument()
+    await waitFor(() => expect(reads).toEqual([null, null]))
+  })
+
+  it('une recette déjà supprimée (la réponse d’un premier envoi perdue) revient aussi à la liste', async () => {
+    fakeApi()
+    serveur.use(
+      http.delete(`${API}/recipes/${ID}`, () => problem(404, 'introuvable')),
+      http.get(`${API}/recipes`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    )
+    const { user, routeur } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+  })
+})
+
+describe('De la liste à la fiche', () => {
+  const ITEM: RecipeItem = {
+    id: ID,
+    title: 'Cuisses de poulet à la basquaise',
+    image_id: null,
+    active_min: 15,
+    kcal: 480,
+    protein_g: 36,
+    freezable: true,
+    missing_count: null,
+    provenance: 'added',
+  }
+
+  it('une vignette ouvre la fiche, et le retour retrouve la liste avec ses filtres', async () => {
+    fakeApi()
+    serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [ITEM], next_cursor: null })))
+    const { user, routeur } = mount('/recettes?filters=%5B%22quick%22%5D')
+    await user.click(await screen.findByRole('link', { name: 'Cuisses de poulet à la basquaise' }))
+    await waitFor(() => expect(heading()).toHaveTextContent('Cuisses de poulet à la basquaise'))
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+
+    await user.click(screen.getByRole('link', { name: 'Retour' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+    expect(routeur.state.location.search).toEqual({ filters: ['quick'] })
+  })
+})

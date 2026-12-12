@@ -1,0 +1,48 @@
+import type { CardLabel, MealMoment, MealPlan, Week } from '../api/ressources/week'
+import type { Phrase } from '../textes/budget'
+import { week as texts } from '../textes/week'
+import { formatWeekdayIn, offsetFrom } from './days'
+
+/** Ce qu'on mange, en mots : le nom court du plat, ou ce qu'on a écrit pour « autre chose ». */
+export const planName = (plan: MealPlan): string => (plan.kind === 'portion' ? plan.dish.short_name : plan.label)
+
+const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
+const momentIn = (today: string, { day, meal }: MealMoment) => texts.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal)
+
+/** L'étiquette d'une carte : « à sortir demain soir », « encore congelée »… */
+export function labelText(label: CardLabel, today: string): string {
+  if (label.code === 'to_take_out') return texts.label.toTakeOut(texts.moment(offsetFrom(today, label.day), formatWeekdayIn(today, label.day), 'dinner'))
+  return texts.label[label.code]
+}
+
+/** La phrase de la bulle (§ 5) : l'API a choisi la situation, l'écran l'écrit. */
+export function bubblePhrase({ bubble, today, people }: Week): Phrase {
+  switch (bubble.kind) {
+    case 'part_taken': {
+      const [lost] = bubble.lost_meals
+      return texts.bubble.partTaken(
+        bubble.taker_first_name ?? texts.bubble.someone,
+        bubble.lost_meals.length,
+        bubble.dish_short_name,
+        lost === undefined ? null : momentIn(today, lost),
+      )
+    }
+    case 'fresh_portions':
+      return texts.bubble.freshPortions(bubble.count, people.length <= 1)
+    case 'unplaced_portions':
+      return texts.bubble.unplacedPortions(bubble.count, bubble.dish_short_name, dayIn(today, bubble.due_on))
+    case 'uncaught_meals':
+      return texts.bubble.uncaughtMeals(bubble.count, dayIn(today, bubble.oldest_day), bubble.oldest_day === bubble.newest_day)
+    case 'empty_meal_ahead': {
+      const empty = momentIn(today, bubble.empty)
+      const next = bubble.next_planned
+      if (next === null) return { strong: texts.bubble.emptyMeal(empty, false) }
+      return { strong: texts.bubble.next(momentIn(today, next), planName(next.plan)), after: ` ${texts.bubble.emptyMeal(empty, true)}` }
+    }
+    case 'all_set': {
+      const covered = bubble.covered_until === null ? null : texts.bubble.coveredUntil(momentIn(today, bubble.covered_until))
+      if (bubble.next === null) return { strong: covered ?? texts.bubble.nothingToDo }
+      return { strong: texts.bubble.next(momentIn(today, bubble.next), planName(bubble.next.plan)), after: covered === null ? '' : ` ${covered}` }
+    }
+  }
+}

@@ -5,6 +5,10 @@ on:
     - cron: "17 5 * * *"
   workflow_dispatch:
 permissions: {}
+# Un lancement à la main pendant celui du cron : le plus récent suffit.
+concurrency:
+  group: contrat-quotidien
+  cancel-in-progress: true
 jobs:
   contrat-amont:
     uses: ./.github/workflows/contrat-amont.yml
