@@ -13,8 +13,12 @@ import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { formatAmount } from '../amount'
 import { StrongPhrase } from '../StrongPhrase'
+import { BankSetting } from './BankSetting'
 import { IncomeSetting } from './IncomeSetting'
+import { LearnedSetting } from './LearnedSetting'
+import { PersonalAccountsSetting } from './PersonalAccountsSetting'
 import { ProposalNote } from './ProposalNote'
+import { ShareSetting } from './ShareSetting'
 
 /**
  * Les réglages du budget (spec du monde Budget, § 12) : Popote, la proposition en cours, puis la liste de ce qui est posé. Tout vient
@@ -63,11 +67,26 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
   return (
     <Block className="p-0">
       <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
+        <Setting name={texts.bank.name}>
+          <BankSetting />
+        </Setting>
+        <Setting name={texts.personalAccounts.name}>
+          <PersonalAccountsSetting />
+        </Setting>
+        <Setting name={texts.share.name}>
+          <ShareSetting setup={setup} waiting={waiting} />
+        </Setting>
         <Setting name={texts.incomes.name}>
           <IncomeSetting setup={setup} waiting={waiting} />
         </Setting>
         <Setting name={texts.sharedCharges.name}>
           <p>{shared === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared, formatAmount(setup.totals.shared.amount_cents))}</p>
+        </Setting>
+        <Setting name={texts.personalCharges.name}>
+          <p>{texts.personalCharges.text}</p>
+        </Setting>
+        <Setting name={texts.learned.name}>
+          <LearnedSetting />
         </Setting>
         <Setting name={texts.memory.name}>
           <p>{texts.memory.text}</p>
