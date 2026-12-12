@@ -9,6 +9,9 @@ import type { Page } from '@playwright/test'
 /** La durée d'une image de la page, en ms (60 images par seconde). */
 const IMAGE = 16
 
+/** Le temps accordé à un test qui fait avancer la page image par image : il se compte en allers-retours vers le navigateur, que la charge de la machine ralentit. */
+export const TEMPS_PAR_TEST = 90_000
+
 /** À poser avant `page.goto` : l'horloge simulée coule d'abord à la vitesse réelle, le temps de charger la page. */
 export async function installeLHorloge(page: Page): Promise<void> {
   await page.clock.install()
