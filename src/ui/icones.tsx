@@ -3,7 +3,7 @@ import { classes } from './classes'
 import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
- * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas, un micro. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas, un micro, et les trois coins du frigo. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -42,3 +42,7 @@ export const Ordinateur = (props: IconeProps) => <Icone {...props} trace="M5 5h1
 export const Micro = (props: IconeProps) => <Icone {...props} trace="M12 4a3 3 0 013 3v4a3 3 0 01-6 0V7a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v3" />
 /** Un geste qui demande une preuve d'identité. */
 export const Cadenas = (props: IconeProps) => <Icone {...props} trace="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z" />
+/** Les onglets du frigo (prototype Semaine et Frigo) : le frigo, le congélateur, le placard. */
+export const Frigo = (props: IconeProps) => <Icone {...props} trace="M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM6 10h12M9 6v2M9 13v3" />
+export const Flocon = (props: IconeProps) => <Icone {...props} trace="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5" />
+export const Placard = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM12 4v16M9 11v2M15 11v2" />

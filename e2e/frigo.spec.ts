@@ -1,0 +1,77 @@
+import AxeBuilder from '@axe-core/playwright'
+import type { Page } from '@playwright/test'
+import { CONTROLES } from './banc.ts'
+import { test, expect } from './garde.ts'
+import { simuleLApi } from './aides/frigo.ts'
+
+const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+async function tropPetits(page: Page) {
+  return page.locator(CONTROLES).evaluateAll((elements) =>
+    elements
+      .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
+      .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
+      .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
+  )
+}
+
+const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+
+test.use({ serviceWorkers: 'block' })
+
+test.beforeEach(async ({ context }) => {
+  await simuleLApi(context)
+})
+
+test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page }, testInfo) => {
+  await page.goto('/frigo')
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeAttached()
+  await expect(page.locator('.bulle')).toHaveText('2 parts de lasagnes périmées depuis le 14 novembre : à jeter.')
+  await page.evaluate(() => document.fonts.ready)
+  await expect(page.locator('[data-door]')).toHaveAttribute('data-open', 'true')
+  // La porte a fini de tourner : elle ne cache plus rien, ni à l'œil ni au doigt.
+  await page.waitForFunction(() => document.querySelector('[data-door]')?.getAnimations().length === 0)
+
+  const plats = page.getByRole('tabpanel').getByRole('list', { name: 'Les plats' })
+  await expect(plats.getByRole('listitem')).toHaveCount(4)
+  await expect(plats.getByRole('listitem').first()).toBeInViewport()
+
+  for (const coin of ['Frigo', 'Congélateur', 'Placard']) {
+    await page.getByRole('tab', { name: coin }).click()
+    await expect(page.getByRole('tab', { name: coin })).toHaveAttribute('aria-selected', 'true')
+    expect(await pasDeDebordement(page), `aucun défilement horizontal (${coin})`).toBe(true)
+    expect(await tropPetits(page)).toEqual([])
+    expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+    await page.screenshot({ path: testInfo.outputPath(`frigo-${coin}.png`), fullPage: true })
+  }
+
+  // Au clavier : les flèches passent d'un coin à l'autre.
+  await page.getByRole('tab', { name: 'Placard' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Frigo' })).toBeFocused()
+  await expect(page.getByRole('tabpanel')).toContainText('lasagnes')
+
+  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
+
+  await page.getByRole('link', { name: 'Voir la semaine' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
+  await page.getByRole('link', { name: 'Voir le frigo' }).click()
+  await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('arrivé par le rappel « À sortir », l’écran le dit à l’API', async ({ page }) => {
+  const lecture = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/me/fridge')
+  await page.goto('/frigo?depuis=rappel-a-sortir')
+  expect(new URL((await lecture).url()).searchParams.get('arrival')).toBe('take_out_reminder')
+})
+
+test.describe('mouvement réduit', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('la porte est ouverte d’emblée', async ({ page }) => {
+    await page.goto('/frigo')
+    await expect(page.locator('[data-door]')).toBeAttached()
+    // Lu une seule fois, sans attendre : une porte qui s'ouvrirait après coup échoue ici.
+    expect(await page.locator('[data-door]').getAttribute('data-open')).toBe('true')
+  })
+})

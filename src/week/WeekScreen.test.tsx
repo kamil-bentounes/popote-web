@@ -208,6 +208,11 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
 })
 
 describe('l’écran Semaine : la bulle, la lecture et sa relecture (§ 3, § 5, § 16)', () => {
+  it('mène au frigo (§ 3)', async () => {
+    await shows(week())
+    expect(screen.getByRole('link', { name: texts.seeFridge }).getAttribute('href')).toBe('/frigo')
+  })
+
   it('dit la situation que l’API a choisie', async () => {
     await shows(week({ bubble: { kind: 'part_taken', taker_first_name: 'Léa', dish_short_name: 'gratin', lost_meals: [{ day: day(0), meal: 'dinner' }], ids: ['n1'], replacement: null } }))
     expect(bubbleText()).toBe('Léa a mangé ta part de gratin. Ton repas de ce soir est à remplir.')
