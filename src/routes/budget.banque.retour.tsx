@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { BankReturn, type ReturnIssue } from '../budget/bank/BankReturn'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { exigeUneSession } from '../etats/garde-session'
-import { budgetTitles } from '../textes/budget-titles'
+import { navigation } from '../textes/navigation'
 
 const ISSUES: ReadonlySet<string> = new Set<ReturnIssue>(['received', 'refused', 'no_accounts', 'lost'])
 
@@ -28,6 +28,6 @@ export const Route = createFileRoute('/budget/banque/retour')({
     const { issue } = Route.useSearch()
     return <BankReturn issue={issue ?? 'lost'} />
   },
-  head: () => ({ meta: [{ title: budgetTitles.bank }] }),
+  head: () => ({ meta: [{ title: navigation.titreBanque }] }),
   errorComponent: ErreurRoute,
 })

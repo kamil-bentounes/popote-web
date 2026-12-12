@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react'
+import type { HTMLAttributes, Ref } from 'react'
 import { classes } from './classes'
 
 export type BubbleProps = Omit<HTMLAttributes<HTMLParagraphElement>, 'role'> & {
@@ -8,6 +8,8 @@ export type BubbleProps = Omit<HTMLAttributes<HTMLParagraphElement>, 'role'> & {
    * son texte déjà dedans n'est pas annoncée de façon fiable.
    */
   announce?: boolean
+  /** Pour y porter le focus après un geste dont elle dit la suite (React 19 : `ref` est une prop que le type doit déclarer). */
+  ref?: Ref<HTMLParagraphElement>
 }
 
 /** La bulle du système (`.bulle`) : ce que dit la marmite. La marmite elle-même est décorative : c'est cette bulle qui porte le texte. */

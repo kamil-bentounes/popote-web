@@ -1,11 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { BankStart } from '../budget/bank/BankStart'
 import { ErreurRoute } from '../etats/ErreurRoute'
-import { budgetTitles } from '../textes/budget-titles'
+import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/budget/banque/')({
   component: ConnectJoint,
-  head: () => ({ meta: [{ title: budgetTitles.bank }] }),
+  head: () => ({ meta: [{ title: navigation.titreBanque }] }),
   errorComponent: ErreurRoute,
 })
 

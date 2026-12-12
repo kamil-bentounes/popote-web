@@ -1,0 +1,271 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { AnimatePresence, useIsPresent } from 'motion/react'
+import * as m from 'motion/react-m'
+import { useId, useRef, useState, type Ref } from 'react'
+import { ErreurApi } from '../api/erreurs'
+import { appareilsOptions, useAppareils, useDeconnexion, useDeconnexionDesAutres, useDeconnexionDUnAppareil, type Appareil } from '../api/ressources/appareils'
+import { useMoi } from '../api/ressources/moi'
+import { phraseDErreur } from '../etats/phrase-erreur'
+import { useAnnonce } from '../etats/useAnnonce'
+import { compte as textes } from '../textes/compte'
+import { Avatar } from '../ui/Avatar'
+import { Badge } from '../ui/Badge'
+import { Block } from '../ui/Block'
+import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
+import { Enter } from '../ui/Enter'
+import { Ordinateur, Retour, Telephone } from '../ui/icones'
+import { LinkButton } from '../ui/LinkButton'
+import { variantesFermeture } from '../ui/mouvement'
+import { Screen } from '../ui/Screen'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
+import { MesEmpreintes } from './MesEmpreintes'
+
+const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
+
+/** « Mon compte » (spec « Entrer », § 4.9) : qui est connecté, sur quels appareils, avec quelles empreintes ; et la sortie (§ 4.10). */
+export function PageCompte() {
+  return (
+    <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
+      <div className="mx-auto flex max-w-130 flex-col gap-3">
+        <Enter rang={0}>
+          <Link to="/accueil" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+            <Retour />
+          </Link>
+        </Enter>
+        <Enter rang={1}>
+          <h1 className="titre mt-3 text-titre-m">{textes.titre}</h1>
+        </Enter>
+        <Enter rang={2}>
+          <Identite />
+        </Enter>
+        <MesAppareils />
+        <MesEmpreintes />
+        <Enter rang={7}>
+          <MeDeconnecter />
+        </Enter>
+        <Enter rang={8} className="mt-2 flex flex-col items-center">
+          <Link to="/compte/supprimer" className="lien lien--danger">
+            {textes.supprimerMonCompte}
+          </Link>
+        </Enter>
+      </div>
+    </Screen>
+  )
+}
+
+/** Le prénom et l'adresse ; sans prénom (pas encore donné), l'adresse nomme la personne. */
+function Identite() {
+  const { data: moi } = useMoi()
+  const nom = moi.display_name ?? moi.email ?? ''
+  return (
+    <Block className="flex items-center gap-3 px-3.5 py-3">
+      <Avatar name={nom} letter={initiale(nom)} className="size-14 text-[27px]" />
+      <div className="min-w-0 flex-auto">
+        {moi.display_name !== null && <p className="titre text-bouton">{moi.display_name}</p>}
+        <p className="break-words text-libelle text-gris">{moi.email}</p>
+      </div>
+    </Block>
+  )
+}
+
+/**
+ * Les appareils, celui-ci d'abord : chacun se déconnecte d'un geste, ou tous les autres ensemble. Une seule fermeture à la fois :
+ * la garde (`enCours`) retient le second appui, que `busy` ne retient qu'au rendu suivant. Après une fermeture, le focus ne se perd
+ * pas avec la ligne qui part : il va au bouton de la ligne suivante, ou au titre du bloc (spec « Entrer », § 11).
+ */
+function MesAppareils() {
+  const queryClient = useQueryClient()
+  const { data } = useAppareils()
+  const appareils = rangeLesAppareils(data)
+  const deconnexion = useDeconnexionDUnAppareil()
+  const deconnexionDesAutres = useDeconnexionDesAutres()
+  const [note, setNote] = useState('')
+  const [alerte, setAlerte] = useState<string>()
+  const annonce = useAnnonce(note)
+  const enCours = useRef(false)
+  const titre = useRef<HTMLHeadingElement>(null)
+  const boutons = useRef(new Map<string, HTMLButtonElement>())
+  const titreId = useId()
+  // Les dates se lisent par rapport à l'ouverture de la page : « hier à 19 h 40 » ne bouge pas sous les yeux.
+  const [maintenant] = useState(() => new Date())
+  const autres = appareils.filter((appareil) => !appareil.current)
+  const retenu = deconnexion.isPending || deconnexionDesAutres.isPending
+
+  const garde = async (action: () => Promise<void>) => {
+    if (enCours.current) return
+    enCours.current = true
+    setAlerte(undefined)
+    try {
+      await action()
+    } catch (erreur) {
+      setAlerte(phraseDErreur(erreur).phrase)
+    } finally {
+      enCours.current = false
+    }
+  }
+
+  const retire = (fermes: (appareil: Appareil) => boolean) =>
+    queryClient.setQueryData(appareilsOptions.queryKey, (avant) => avant?.filter((appareil) => !fermes(appareil)))
+
+  const deconnecte = (appareil: Appareil) =>
+    garde(async () => {
+      try {
+        await deconnexion.mutateAsync(appareil.id)
+      } catch (erreur) {
+        // L'API ne la connaît plus : elle est déjà fermée, ce qu'on voulait.
+        if (!(erreur instanceof ErreurApi && erreur.status === 404)) throw erreur
+      }
+      const suivant = appareils.slice(appareils.indexOf(appareil) + 1).find((autre) => !autre.current)
+      ;(suivant === undefined ? titre.current : boutons.current.get(suivant.id))?.focus()
+      setNote(textes.estDeconnecte(nomDeLAppareil(appareil)))
+      retire((ferme) => ferme.id === appareil.id)
+    })
+
+  const deconnecteLesAutres = () =>
+    garde(async () => {
+      await deconnexionDesAutres.mutateAsync()
+      titre.current?.focus()
+      setNote(textes.autresDeconnectes)
+      retire((appareil) => !appareil.current)
+    })
+
+  return (
+    <>
+      <Enter rang={3}>
+        <h2 ref={titre} id={titreId} tabIndex={-1} className="titre mt-1 text-[19px]">
+          {textes.mesAppareils}
+        </h2>
+      </Enter>
+      <Enter rang={4} className="flex flex-col gap-2">
+        <Block className="px-3.5 py-1">
+          <ul aria-labelledby={titreId} className="divide-y-[length:var(--trait-fin)] divide-filet">
+            <AnimatePresence initial={false}>
+              {appareils.map((appareil) => (
+                <LigneDAppareil
+                  key={appareil.id}
+                  appareil={appareil}
+                  maintenant={maintenant}
+                  occupe={deconnexion.isPending && deconnexion.variables === appareil.id}
+                  retenu={retenu}
+                  deconnecte={() => void deconnecte(appareil)}
+                  refBouton={(bouton) => {
+                    if (bouton) boutons.current.set(appareil.id, bouton)
+                    return () => {
+                      boutons.current.delete(appareil.id)
+                    }
+                  }}
+                />
+              ))}
+            </AnimatePresence>
+          </ul>
+        </Block>
+        {alerte && (
+          <p role="alert" className="text-erreur">
+            {alerte}
+          </p>
+        )}
+        <output className="mx-1 text-note">{annonce}</output>
+        {autres.length > 0 && (
+          <LinkButton className="self-start" onClick={() => void deconnecteLesAutres()} aria-disabled={retenu || undefined}>
+            {textes.deconnecterLesAutres}
+          </LinkButton>
+        )}
+      </Enter>
+    </>
+  )
+}
+
+interface LigneProps {
+  appareil: Appareil
+  maintenant: Date
+  /** Sa fermeture est en cours. */
+  occupe: boolean
+  /** Une fermeture est en cours, la sienne ou une autre. */
+  retenu: boolean
+  deconnecte: () => void
+  refBouton: Ref<HTMLButtonElement>
+}
+
+/** Une ligne : l'appareil, sa dernière activité, et son bouton. Elle se referme en partant, et n'est plus atteignable pendant ce temps. */
+function LigneDAppareil({ appareil, maintenant, occupe, retenu, deconnecte, refBouton }: LigneProps) {
+  const present = useIsPresent()
+  const reduit = useMouvementReduit()
+  const detailId = useId()
+  const nom = nomDeLAppareil(appareil)
+  const Icone = estUnTelephone(appareil.os) ? Telephone : Ordinateur
+  return (
+    <m.li {...variantesFermeture(reduit)} inert={!present} className={classes('flex items-center gap-3 py-2.5', !present && 'overflow-hidden')}>
+      <span className="grid size-10.5 flex-none place-items-center rounded-tampon border-[length:var(--trait-fin)] border-encre bg-lilas-pale text-[22px]">
+        <Icone />
+      </span>
+      <div className="min-w-0 flex-auto">
+        <p className="font-extrabold">{nom}</p>
+        <p id={detailId} className="text-pastille text-gris">
+          {detailDeLAppareil(appareil, maintenant)}
+        </p>
+      </div>
+      {appareil.current ? (
+        <Badge tone="menthe">{textes.ici}</Badge>
+      ) : (
+        <Button
+          ref={refBouton}
+          variant="blanc"
+          size="petit"
+          className="px-3 text-effet"
+          aria-label={textes.deconnecterLAppareil(nom)}
+          aria-describedby={detailId}
+          busy={occupe}
+          pause={retenu && !occupe}
+          onClick={deconnecte}
+        >
+          {textes.deconnecter}
+        </Button>
+      )}
+    </m.li>
+  )
+}
+
+/**
+ * Fermer la session de cet appareil. La page part d'abord, le cache se vide ensuite : vidé sous la page encore montée, il la ferait relire
+ * ses données, sans session (une `401`, lue comme une session expirée). Une session déjà finie (`401`) mène aussi à la porte.
+ */
+function MeDeconnecter() {
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const deconnexion = useDeconnexion()
+  const [alerte, setAlerte] = useState<string>()
+  const enCours = useRef(false)
+
+  const deconnecte = async () => {
+    if (enCours.current) return
+    enCours.current = true
+    setAlerte(undefined)
+    try {
+      await deconnexion.mutateAsync()
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurApi && erreur.status === 401)) {
+        setAlerte(phraseDErreur(erreur).phrase)
+        enCours.current = false
+        return
+      }
+    }
+    await navigate({ to: '/entrer', replace: true })
+    queryClient.clear()
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Button variant="blanc" busy={deconnexion.isPending} onClick={() => void deconnecte()}>
+        {textes.meDeconnecter}
+      </Button>
+      {alerte && (
+        <p role="alert" className="text-center text-erreur">
+          {alerte}
+        </p>
+      )}
+    </div>
+  )
+}
