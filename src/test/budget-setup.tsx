@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import type { Charge, ChargeChange, ChargeSaid, Setup } from '../api/ressources/budget-setup'
+import type { Charge, ChargeChange, ChargeSaid, Setup, ShareOptions, ShareRule } from '../api/ressources/budget-setup'
 import { creeQueryClient } from '../api/query-client'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -17,7 +17,7 @@ export const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', hou
 
 export type Sent = { method: string; path: string; ifMatch: string | null; key: string | null; body: unknown }
 
-const problem = (status: number, code: string, extra: object = {}) =>
+export const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: code, status, detail: code, instance: 'r1', code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
 const PER_MONTH = { month: 1, quarter: 3, year: 12 } as const
@@ -28,6 +28,26 @@ function totals(draft: Setup): Setup['totals'] {
     shared: monthly(draft.charges.filter((charge) => charge.scope === 'shared')),
     seats: draft.places.map((place) => ({ seat_id: place.id, own: monthly(draft.charges.filter((charge) => charge.owner_seat_id === place.id)) })),
   }
+}
+
+// Les parts, comme `budget_options_de_partage()` : à l'euro supérieur, l'effort en pour cent arrondi, rien sans revenu. Le front ne
+// les calcule pas : les tests comparent l'écran à ce que rend ce faux.
+export function shareOptions(draft: Setup, customBps: number | null): ShareOptions {
+  const total = draft.totals.shared.amount_cents
+  const seats = draft.places.toSorted((first, second) => first.slot - second.slot).map((place) => ({ place, income: place.income?.amount_cents ?? 0 }))
+  const earned = seats.reduce((sum, seat) => sum + seat.income, 0)
+  // Chaque part en fraction entière (numérateur, dénominateur) : aucun arrondi de virgule flottante avant l'euro supérieur.
+  const rule = (name: ShareRule, fractions: (readonly [number, number])[] | null) => {
+    const parts = (fractions ?? []).map(([numerator, denominator], index) => {
+      const { place, income } = seats[index]!
+      const share = Math.ceil((total * numerator) / (denominator * 100)) * 100
+      return { seat_id: place.id, slot: place.slot, share: euros(share), effort_percent: income > 0 ? Math.floor((share * 200 + income) / (income * 2)) : null }
+    })
+    return { rule: name, available: fractions !== null, sum: fractions ? euros(parts.reduce((sum, part) => sum + part.share.amount_cents, 0)) : null, parts }
+  }
+  const rules = [rule('income', earned > 0 ? seats.map(({ income }) => [income, earned] as const) : null), rule('half', [[1, 2], [1, 2]])]
+  if (customBps !== null) rules.push(rule('custom', [[customBps, 10_000], [10_000 - customBps, 10_000]]))
+  return { total: euros(total), custom_bps: customBps, rules }
 }
 
 // L'identité d'une charge (§ 5, « À deux en même temps ») : à qui, sa pastille, et son nom (comparé sans casse ni espaces autour).
@@ -68,6 +88,30 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
       const { step, theme } = (await request.json()) as Pick<Setup, 'step' | 'theme'>
       api.draft = { ...api.draft, plan_version: api.draft.plan_version + 1, step, theme }
       return HttpResponse.json({ plan_version: api.draft.plan_version, step, theme })
+    }),
+    http.get(`${API}/budget/share-options`, ({ request }) => {
+      const custom = new URL(request.url).searchParams.get('custom_bps')
+      return HttpResponse.json(shareOptions(api.draft, custom === null ? null : Number(custom)))
+    }),
+    http.put(`${API}/budget/share`, async ({ request }) => {
+      await note(request)
+      if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
+      const { rule } = (await request.json()) as { rule: ShareRule; custom_bps?: number }
+      if (rule === 'income' && api.draft.places.every((place) => !place.income?.amount_cents)) return problem(422, 'regle_indisponible')
+      api.draft = { ...api.draft, share_rule: rule, plan_version: api.draft.plan_version + 1 }
+      return HttpResponse.json({ share_rule: rule, plan_version: api.draft.plan_version, auto_accepted: false, proposal_id: null })
+    }),
+    // Comme l'API : la version validée est celle du récapitulatif affiché ; rejouée sur un budget posé à cette version, rien ne change ;
+    // posé à une autre, c'est `budget_deja_pose`.
+    http.post(`${API}/budget/plan-validations`, async ({ request }) => {
+      await note(request)
+      const { plan_version } = (await request.json()) as { plan_version: number }
+      const posed = { plan_version, state: 'posed', tracking_from: '2026-11-01', transfers_from: '2026-12-01' }
+      if (api.draft.state === 'posed') return plan_version === api.draft.plan_version ? HttpResponse.json(posed) : problem(409, 'budget_deja_pose')
+      if (plan_version !== api.draft.plan_version) return stale()
+      if (api.draft.share_rule === null) return problem(422, 'budget_incomplet', { reasons: ['regle_manquante'] })
+      api.draft = { ...api.draft, state: 'posed', places: api.draft.places.map((place) => (place.is_me ? { ...place, income_confirmed: true, share_accepted: true } : place)) }
+      return HttpResponse.json(posed, { status: 201 })
     }),
     http.post(`${API}/budget/seats`, async ({ request }) => {
       await note(request)
@@ -121,12 +165,12 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
   }
 }
 
-export function mount({ reduced = false } = {}) {
+export function mount({ reduced = false, at = '/budget/poser' } = {}) {
   // Les réglages de l'appli, sans les attentes entre deux reprises : un test n'attend pas trois secondes.
   const queryClient = creeQueryClient()
   const defaults = queryClient.getDefaultOptions()
   queryClient.setDefaultOptions({ queries: { ...defaults.queries, retry: false }, mutations: { ...defaults.mutations, retryDelay: 0 } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/budget/poser'] }) })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   return render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
