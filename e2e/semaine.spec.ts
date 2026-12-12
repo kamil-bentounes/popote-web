@@ -23,7 +23,7 @@ test.beforeEach(async ({ context }) => {
   await simuleLApi(context)
 })
 
-test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page }, testInfo) => {
+test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page, browserName }, testInfo) => {
   await page.goto('/semaine')
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Ce soir : Lasagnes.' })).toHaveText('Ce soir : Lasagnes. Et mardi midi, tu manges où ?')
@@ -41,7 +41,9 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: testInfo.outputPath('semaine.png') })
+  // Sous WebKit, toute capture glisse un `<style>` dans la page (pour synchroniser les animations) : la CSP du banc le refuse
+  // et la garde échouerait. La capture ne sert qu'à la relecture du design, les autres navigateurs la donnent.
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('semaine.png') })
 
   await page.getByRole('button', { name: 'Les sept jours d’avant' }).click()
   await expect(page.getByRole('region', { name: 'sam. 14' })).toBeVisible()
