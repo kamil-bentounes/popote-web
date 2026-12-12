@@ -133,7 +133,7 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
 })
 
-test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }, info) => {
+test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }) => {
   await simuleLApi(page)
   let cuisine = CUISINE
   // Ce que l'API écrirait : le four prend ce qui est demandé, le complément devient « Aucun ».
@@ -148,7 +148,7 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   const appareils = page.getByRole('region', { name: 'Mes appareils' })
   await expect(appareils.getByRole('button', { pressed: true })).toHaveText(['Four · 2 plats', 'Plaques · 4 feux', 'Micro-ondes'])
   await verifieLaPage(page)
-  await page.screenshot({ path: info.outputPath('cuisine.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'cuisine.png', { fullPage: true })
 
   const plus = appareils.getByRole('button', { name: 'Four : combien à la fois ?' })
   await plus.click()
