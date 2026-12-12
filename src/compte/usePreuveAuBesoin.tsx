@@ -1,0 +1,45 @@
+import { useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ErreurApi } from '../api/erreurs'
+import { useMoi } from '../api/ressources/moi'
+import { compte as textes } from '../textes/compte'
+import { PreuveRecente } from './PreuveRecente'
+
+type Preuve = { etat: 'demandee' | 'faite'; generation: number }
+
+/** Le refus d'un geste sensible faute d'une preuve de moins de 5 minutes. */
+export const preuveRequise = (erreur: unknown) => erreur instanceof ErreurApi && erreur.status === 403 && erreur.code === 'reauthentification_requise'
+
+/**
+ * La preuve demandée en chemin (spec « Entrer », § 5) : après un refus `preuveRequise`, `demande()` fait paraître « Prouve que c'est toi »,
+ * avec la raison, et y met le focus. La preuve faite, la personne refait son geste : rien ne repart tout seul (un geste rejoué après un code
+ * tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis échue fait renaître un bouton neuf.
+ */
+export function usePreuveAuBesoin() {
+  const { data: moi } = useMoi()
+  const [preuve, setPreuve] = useState<Preuve>()
+  const bouton = useRef<HTMLButtonElement>(null)
+  const raisonId = useId()
+
+  /** Le focus va au bouton tout de suite, avant que la page ne bouge encore. */
+  function demande() {
+    flushSync(() => setPreuve((avant) => ({ etat: 'demandee', generation: (avant?.generation ?? 0) + (avant?.etat === 'faite' ? 1 : 0) })))
+    bouton.current?.focus()
+  }
+
+  const rendu = preuve && (
+    <>
+      <p id={raisonId} className="mx-1 text-note">
+        {textes.preuveDemandee}
+      </p>
+      <PreuveRecente
+        key={preuve.generation}
+        ref={bouton}
+        email={moi.email}
+        aria-describedby={raisonId}
+        surPreuve={() => setPreuve((avant) => avant && { ...avant, etat: 'faite' })}
+      />
+    </>
+  )
+  return { demande, rendu }
+}
