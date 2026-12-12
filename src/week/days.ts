@@ -6,6 +6,9 @@ const DAY_MS = 86_400_000
 const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', timeZone: 'UTC' })
 const weekdayNumberFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
 const shortWeekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' })
+const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' })
+// `en-CA` écrit une date en `2026-11-15` : la forme des jours de l'API.
+const parisDayFormat = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' })
 
 function civilDay(day: string): Date {
   if (!DAY.test(day)) throw new RangeError(`Jour invalide : ${day}`)
@@ -36,6 +39,23 @@ export const dayNumber = (day: string): number => civilDay(day).getUTCDate()
  */
 export const formatWeekdayIn = (today: string, day: string): string =>
   Math.abs(offsetFrom(today, day)) <= 6 ? weekdayFormat.format(civilDay(day)) : formatWeekdayNumber(day)
+
+/** « 19 novembre », « 1er décembre » */
+export function formatDayMonth(day: string): string {
+  const date = civilDay(day)
+  const number = date.getUTCDate()
+  return `${number === 1 ? '1er' : number} ${monthFormat.format(date)}`
+}
+
+/**
+ * Le jour, à Paris, d'un instant que dit l'API (`server_now`), pour un écran dont la réponse ne porte pas son jour : les jours du
+ * monde sont ceux du calendrier de Paris (spec § 4.3), quel que soit le fuseau de l'appareil.
+ */
+export function parisDay(instant: string): string {
+  const time = Date.parse(instant)
+  if (Number.isNaN(time)) throw new RangeError(`Instant invalide : ${instant}`)
+  return parisDayFormat.format(time)
+}
 
 /** L'identifiant du titre d'un jour dans la liste : le bandeau y amène la liste et le focus. */
 export const dayHeadingId = (day: string): string => `day-${day}`

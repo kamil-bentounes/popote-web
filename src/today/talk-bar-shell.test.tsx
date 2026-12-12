@@ -47,7 +47,7 @@ describe('la barre « Parle-moi » dans la coque connectée (plan, H1)', () => {
   it.each([
     ['/', texts.heading],
     ['/budget', 'Budget'],
-    ['/frigo', 'Bientôt'],
+    ['/cuisiner', 'Bientôt'],
   ])('est sur « %s », après le contenu dans l’ordre du clavier', async (path, heading) => {
     mount(path)
     await screen.findByRole('heading', { level: 1, name: heading })

@@ -70,9 +70,10 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc' }}
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # Les essais seuls passent 9 min (plus de 300, sur trois navigateurs, deux à la fois, au 11/12/2026) : 10 min coupaient le banc en
-    # plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève avec le banc, jamais en jouant moins d'essais.
-    timeout-minutes: 20
+    # Les essais seuls passent 7 à 9 min (plus de 300, sur trois navigateurs, trois à la fois, au 12/12/2026 ; le job a pris 13 min 50 au
+    # pire à deux) : 10 min coupaient le banc en plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève
+    # avec le banc, jamais en jouant moins d'essais.
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -100,6 +101,13 @@ jobs:
         with:
           name: comparaison
           path: captures/comparaison/
+          retention-days: 7
+      # Les écrans du parcours « Entrer », chacun à côté de sa référence (e2e/parcours/journey.ts) : la session de design juge l'écart.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: captures-entrer
+          path: captures/entrer/
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() # aussi quand le délai du job l'arrête (le cas probable d'un navigateur qui se fige)

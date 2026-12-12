@@ -152,6 +152,13 @@ test('la preuve par code, puis 2 s de maintien : le compte est supprimé ; l’a
   await page.getByRole('link', { name: 'Quitter Popote' }).click()
   await page.getByRole('link', { name: /^Supprimer mon compte/ }).click()
   await expect(page.getByRole('heading', { name: 'Supprimer ton compte', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText([
+    /^Disparaît : Ton prénom, ton e-mail, tes objectifs et tes repas notés disparaissent\.$/,
+    /^Disparaît : Tes charges perso disparaissent\. Ce qui est déjà réglé reste partagé\.$/,
+    /^Reste : Léa garde le frigo, les recettes et les mois déjà clôturés\.$/,
+    /^Change : Léa devient responsable du foyer, et paie les charges communes encore à régler en entier\.$/,
+    /^Change : Elle est prévenue par mail\.$/,
+  ])
   await expect(page.getByRole('button', { name: "Confirme ton identité d'abord" })).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
   await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
