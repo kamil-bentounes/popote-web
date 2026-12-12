@@ -10,12 +10,7 @@ import { Block } from '../../ui/Block'
 import { Gauge } from '../../ui/Gauge'
 import { formatInstantDay } from '../calendar'
 import { BankLayout, StepTitle } from './BankLayout'
-
-export interface ReadingTarget {
-  connectionId: string
-  /** `null` : la connexion en lecture ne dit pas son compte (repris après un rechargement) ; l'API lit alors le joint. */
-  accountId: string | null
-}
+import type { ReadingTarget } from './readingTarget'
 
 const POLL_MS = 1500
 const FINISHED: ReadonlySet<Reading['outcome']> = new Set(['ok', 'partial'])
@@ -64,14 +59,14 @@ export function FirstReading({ target, focus, renewedUntil }: { target: ReadingT
   }, [finished, queryClient])
 
   return (
-    <BankLayout bubble={bubbleOf(phase, renewedUntil)} worried={phase.kind === 'failed'}>
+    <BankLayout bubble={bubbleOf(phase, renewedUntil)} heading={target.use === 'joint' ? texts.heading : texts.personal.heading} worried={phase.kind === 'failed'}>
       <StepTitle focus={focus}>{texts.reading.stepTitle}</StepTitle>
       <Block className="flex flex-col gap-2 px-3.5 py-3">
         {phase.kind === 'reading' ? (
           <>
-            <p className="titre text-libelle">{texts.reading.progress}</p>
+            <p className="titre text-libelle">{texts.reading.progress(target.use)}</p>
             {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- `<progress>` ne prend pas l'allure de `.jauge` ; sans `aria-valuenow`, la barre dit une durée inconnue */}
-            <div role="progressbar" aria-label={texts.reading.progress} className="jauge h-3.25">
+            <div role="progressbar" aria-label={texts.reading.progress(target.use)} className="jauge h-3.25">
               <span className="squelette block h-full w-full rounded-none" />
             </div>
           </>
@@ -81,7 +76,7 @@ export function FirstReading({ target, focus, renewedUntil }: { target: ReadingT
             <Gauge name={texts.reading.read(phase.count)} value={100} tone="ciel" className="h-3.25" />
           </>
         ) : (
-          <p className="titre text-libelle">{texts.reading.connectedLine}</p>
+          <p className="titre text-libelle">{texts.reading.connectedLine(target.use)}</p>
         )}
       </Block>
       {finished && (
