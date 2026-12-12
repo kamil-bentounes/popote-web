@@ -19,6 +19,12 @@ export type Quantity = components['schemas']['Quantity']
 export type CheckedLine = components['schemas']['CheckedLine']
 export type UncheckedLine = components['schemas']['UncheckedLine']
 export type AtHomeOut = components['schemas']['AtHomeOut']
+export type NewItem = components['schemas']['NewItem']
+export type AddedLine = components['schemas']['AddedLine']
+export type RemovedLine = components['schemas']['RemovedLine']
+export type RecipeToRemove = components['schemas']['RecipeToRemove']
+export type RecurringLine = components['schemas']['RecurringLine']
+export type MovedLine = components['schemas']['MovedLine']
 
 // Quinze secondes, et non la minute du monde Cuisiner : à deux dans le magasin, chacun voit vite ce que l'autre a coché.
 const REFRESH_MS = 15_000
@@ -85,3 +91,22 @@ export const reportAtHomeOut = (line: ShoppingLine, key: CleIdempotence) =>
       })
       .then(throwingChanges),
   )
+
+/**
+ * Ajouter un article : l'API devine son rayon et ne rend pas la liste, que l'écran relit. `id` identifie le geste : rejoué, même sous
+ * une autre clé, il n'ajoute rien de plus.
+ */
+export const addLine = (item: NewItem, key: CleIdempotence) =>
+  lit(shoppingClient.POST('/api/v1/shopping-lines', { params: { header: { 'Idempotency-Key': key } }, body: item }))
+
+/** Retirer la ligne vue. Un ingrédient qu'une recette du menu demande ne se retire pas : `remove_recipe` nomme ces recettes. */
+export const removeLine = (line: ShoppingLine) =>
+  lit(shoppingClient.DELETE('/api/v1/shopping-lines/{line_key}', { params: target(line) }).then(throwingChanges))
+
+/** « Le remettre à chaque fois », pour un article ajouté à la main seulement (`409 pas_a_la_main` sinon). */
+export const setRecurring = (line: ShoppingLine, recurring: boolean) =>
+  lit(shoppingClient.PUT('/api/v1/shopping-lines/{line_key}/recurring', { params: target(line), body: { recurring } }).then(throwingChanges))
+
+/** Ranger la ligne dans un autre rayon que celui que l'API a deviné ; elle le garde. */
+export const moveLine = (line: ShoppingLine, aisle: Aisle) =>
+  lit(shoppingClient.PUT('/api/v1/shopping-lines/{line_key}/aisle', { params: target(line), body: { aisle } }).then(throwingChanges))

@@ -5,7 +5,7 @@ import { sans, sansInteraction, type Interactif } from './nonInteractif'
 /**
  * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas,
  * un micro, une flamme, les quatre mondes de l'accueil, les deux autres onglets du frigo, un four, des plaques, un cœur, un sens interdit, un plus,
- * un moins et une horloge. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * un moins, une horloge et trois points. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -70,3 +70,6 @@ export const Flocon = (props: IconeProps) => <Icone {...props} trace="M12 3v18M4
 export const Placard = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM12 4v16M9 11v2M15 11v2" />
 /** Ce qui attend le réseau (« En attente. »). */
 export const Horloge = (props: IconeProps) => <Icone {...props} trace="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2" />
+
+/** « … » : trois points, que les bouts ronds du trait dessinent. */
+export const Points = (props: IconeProps) => <Icone {...props} trace="M5 12h.01M12 12h.01M19 12h.01" />

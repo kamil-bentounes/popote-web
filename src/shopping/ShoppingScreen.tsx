@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useMoi } from '../api/ressources/moi'
-import { useShoppingList, type ShoppingLine, type ShoppingList } from '../api/ressources/shopping'
+import { useShoppingList, type Aisle, type RecipeToRemove, type ShoppingLine, type ShoppingList } from '../api/ressources/shopping'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { useEnLigne } from '../etats/reseau'
 import type { Phrase } from '../textes/budget'
@@ -15,6 +15,8 @@ import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
 import { AtHomeCard } from './AtHomeCard'
+import { LineSheet } from './LineSheet'
+import { NewItemSheet } from './NewItemSheet'
 import { ShoppingLineRow } from './ShoppingLineRow'
 import { useShoppingWrites, type ShoppingOutcome } from './useShoppingWrites'
 import { writtenEstimate, writtenQuantities } from './written'
@@ -28,6 +30,10 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return outcome.by === null ? texts.bubble.changed : texts.bubble.changedBy(outcome.by)
     case 'used':
       return texts.bubble.used(writtenQuantities(outcome.removed), outcome.name)
+    case 'added':
+      return texts.bubble.added(outcome.name)
+    case 'already_on_list':
+      return texts.bubble.alreadyOnList
     case 'unsure':
       return texts.bubble.unsure
     case 'refused':
@@ -51,10 +57,36 @@ export function ShoppingScreen() {
   // La case à qui donner le focus quand elle arrivera dans un rayon : celle d'un ingrédient que le placard n'a plus.
   const focusOnArrival = useRef<string | null>(null)
   const boxes = useRef(new Map<string, HTMLButtonElement>())
-  const writes = useShoppingWrites({ me: me.id, onTakenOut: (lineKey) => (focusOnArrival.current = lineKey) })
-  // L'ingrédient du « Je n'en ai plus » reste gardé après la fermeture : il quitte « Déjà chez toi » pendant que la feuille redescend.
+  const addButton = useRef<HTMLButtonElement>(null)
+  // La ligne retirée depuis son « … » : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article ».
+  const removing = useRef<string | null>(null)
+  const writes = useShoppingWrites({
+    me: me.id,
+    onTakenOut: (lineKey) => (focusOnArrival.current = lineKey),
+    onRecipesNeedIt: (line, recipes) => {
+      setNeeded({ line, recipes })
+      setAskingRecipes(true)
+    },
+  })
+  // Chaque feuille garde son sujet après la fermeture : il reste affiché pendant qu'elle redescend.
   const [out, setOut] = useState<ShoppingLine | null>(null)
   const [asking, setAsking] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [opened, setOpened] = useState<{ line: ShoppingLine; aisle: Aisle } | null>(null)
+  const [showingLine, setShowingLine] = useState(false)
+  const [needed, setNeeded] = useState<{ line: ShoppingLine; recipes: RecipeToRemove[] } | null>(null)
+  const [askingRecipes, setAskingRecipes] = useState(false)
+
+  // Une feuille encore ouverte garde le focus : il sera rendu à sa fermeture (`afterClose`), peut-être à un « … » disparu.
+  const focusAfterRemoval = () => {
+    const removed = removing.current
+    if (removed === null || list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed))) return
+    const focused = document.activeElement
+    if (focused?.closest('dialog[open]')) return
+    removing.current = null
+    if (focused === null || focused === document.body || focused.closest('dialog') !== null) addButton.current?.focus()
+  }
+  useEffect(focusAfterRemoval)
 
   const focusArrived = () => {
     const box = focusOnArrival.current === null ? undefined : boxes.current.get(focusOnArrival.current)
@@ -76,7 +108,7 @@ export function ShoppingScreen() {
     if (writes.check(line)) next.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined && !box.disabled)?.focus()
   }
 
-  const waiting = list?.aisles.some((aisle) => aisle.lines.some((line) => writes.progressOf(line.line_key, online) === 'waiting')) ?? false
+  const waiting = writes.waiting(online)
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -128,11 +160,19 @@ export function ShoppingScreen() {
                     line={line}
                     progress={writes.progressOf(line.line_key, online)}
                     onToggle={() => toggle(line, lines.slice(index + 1))}
+                    onMore={() => {
+                      setOpened({ line, aisle })
+                      setShowingLine(true)
+                    }}
+                    onRemove={() => writes.remove(line)}
                     boxRef={boxRef(line.line_key)}
                   />
                 ))}
               </AisleSection>
             ))}
+            <Button ref={addButton} variant="blanc" onClick={() => setAdding(true)}>
+              {texts.add.open}
+            </Button>
             {list.at_home.length > 0 && (
               <AtHomeCard
                 lines={list.at_home}
@@ -157,6 +197,51 @@ export function ShoppingScreen() {
           >
             {texts.atHome.confirm}
           </Button>
+        </Sheet>
+      )}
+      <NewItemSheet open={adding} onClose={() => setAdding(false)} onAdd={writes.add} />
+      {opened !== null && (
+        <LineSheet
+          line={opened.line}
+          aisle={opened.aisle}
+          open={showingLine}
+          onClose={() => setShowingLine(false)}
+          afterClose={focusAfterRemoval}
+          onRemove={() => {
+            removing.current = opened.line.line_key
+            writes.remove(opened.line)
+          }}
+          onMove={(aisle) => writes.move(opened.line, aisle)}
+          onRecurring={(recurring) => writes.setRecurring(opened.line, recurring)}
+        />
+      )}
+      {needed !== null && (
+        <Sheet
+          open={askingRecipes}
+          onClose={() => setAskingRecipes(false)}
+          afterClose={focusAfterRemoval}
+          title={texts.removeRecipe.title(needed.line.name, needed.recipes.map((recipe) => recipe.title))}
+        >
+          <p className="text-texte">{texts.removeRecipe.question}</p>
+          <div className="mt-5 flex flex-col gap-3">
+            <Button
+              onClick={() => {
+                setAskingRecipes(false)
+                writes.removeRecipes(needed.recipes)
+              }}
+            >
+              {texts.removeRecipe.yes}
+            </Button>
+            <Button
+              variant="blanc"
+              onClick={() => {
+                removing.current = null
+                setAskingRecipes(false)
+              }}
+            >
+              {texts.removeRecipe.no}
+            </Button>
+          </div>
         </Sheet>
       )}
     </Screen>

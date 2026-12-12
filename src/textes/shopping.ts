@@ -1,5 +1,5 @@
-import type { Aisle } from '../api/ressources/shopping'
-import { ofName } from '../shopping/written'
+import type { Aisle, Quantity } from '../api/ressources/shopping'
+import { lowerFirst, ofName } from '../shopping/written'
 import type { Phrase } from './budget'
 
 // Les textes de la liste de courses (spec du monde Cuisiner, § 9), au mot près. Les quantités et l'estimation arrivent déjà écrites
@@ -29,6 +29,9 @@ export const shopping = {
     /** Proposé, sur le modèle de « Pas sûr que ce soit noté. » d'« Aujourd'hui ». */
     unsure: { strong: 'Pas sûr que ce soit fait.', after: ' Réessaie.' } satisfies Phrase,
     refused: { strong: 'Oups, ça n’a pas marché.', after: ' Réessaie.' } satisfies Phrase,
+    /** Proposé : ce que dit la bulle d'un article ajouté, ou déjà à acheter. */
+    added: (name: string): Phrase => ({ strong: `${name} est sur la liste.` }),
+    alreadyOnList: { strong: 'C’est déjà sur la liste.' } satisfies Phrase,
   },
 
   /** « 2 / 23 », et ce qu'un lecteur d'écran en lit (proposé). */
@@ -61,6 +64,12 @@ export const shopping = {
     atHome: (quantity: string) => `tu en as ${quantity}`,
     atHomeUnknown: 'tu en as, quantité inconnue',
     toResume: 'à reprendre',
+    /** Proposé : un article « Le remettre à chaque fois ». */
+    recurring: 'à chaque fois',
+    /** Proposé, sur le modèle du « … » d'une session. */
+    more: (name: string) => `Plus d’actions pour ${name}`,
+    /** Sous la ligne qu'on glisse vers la droite (§ 9.3). */
+    swipeRemove: 'Retirer',
     /** § 19 : « En attente. » sur la ligne, avec son icône. */
     pending: 'En attente.',
   },
@@ -79,5 +88,37 @@ export const shopping = {
     title: (name: string) => `Plus ${ofName(name)} ?`,
     explain: 'Je les retire de ton placard et je les mets sur la liste.',
     confirm: 'D’accord',
+  },
+
+  /** § 9.3 : « Ajouter un article » ; les libellés, les erreurs et les unités sont proposés. */
+  add: {
+    open: 'Ajouter un article',
+    name: 'L’article',
+    quantity: 'Combien ? (facultatif)',
+    unit: 'Unité',
+    units: { g: 'g', cl: 'cl', piece: 'pièces' } satisfies Record<Quantity['unit'], string>,
+    submit: 'Ajouter',
+    noName: 'Dis-moi quoi acheter.',
+    badQuantity: 'Une quantité en chiffres, plus grande que zéro, ou rien.',
+  },
+
+  /** § 9.3, § 9.4 : le « … » d'une ligne. « Changer de rayon », « Ne plus le remettre » et le titre du choix du rayon sont proposés. */
+  lineSheet: {
+    remove: 'Retirer',
+    notFound: 'Pas trouvé',
+    move: 'Changer de rayon',
+    recurringOn: 'Le remettre à chaque fois',
+    recurringOff: 'Ne plus le remettre',
+    close: 'Fermer',
+    whichAisle: 'Dans quel rayon ?',
+  },
+
+  /** § 9.3 : retirer un ingrédient qui compte demande pour ses recettes. « cette recette » (titre inconnu) est proposé. */
+  removeRecipe: {
+    title: (name: string, titles: (string | null)[]) =>
+      `Sans ${lowerFirst(name)}, pas ${titles.map((title) => ofName(title ?? 'cette recette')).join(' ni ')}.`,
+    question: 'Je les enlève du menu ?',
+    yes: 'Oui',
+    no: 'Non, j’en ai',
   },
 }
