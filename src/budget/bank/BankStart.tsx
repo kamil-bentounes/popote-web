@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
-import { startAuthorization, type BankProposal } from '../../api/ressources/budget-bank'
+import { startAuthorization, type AuthorizationPurpose, type BankChosen, type BankProposal } from '../../api/ressources/budget-bank'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
@@ -13,7 +13,8 @@ import { BankLayout, StepTitle } from './BankLayout'
 import { BankList } from './BankList'
 import { goToBank } from './leave'
 
-type Aspsp = { name: string; country: string }
+// L'API ne branche qu'une banque française : c'est le seul pays de sa liste (`BanqueChoisie`).
+type Aspsp = BankChosen
 type Step = { kind: 'bank' } | { kind: 'branch'; bank: BankProposal } | { kind: 'promises'; aspsp: Aspsp; from: Step }
 
 /**
@@ -28,7 +29,7 @@ export function BankStart() {
     setMoved(true)
     setStep(next)
   }
-  const pick = (bank: BankProposal) => (bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: bank.country }, from: step }))
+  const pick = (bank: BankProposal) => (bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: 'FR' }, from: step }))
   switch (step.kind) {
     case 'bank':
       return (
@@ -50,7 +51,7 @@ export function BankStart() {
     case 'promises':
       return (
         <BankLayout bubble={texts.promises.bubble} onBack={() => go(step.from)}>
-          <Promises key={step.aspsp.name} aspsp={step.aspsp} focus={moved} />
+          <Promises key={step.aspsp.name} purpose={{ purpose: 'new', aspsp: step.aspsp }} focus={moved} />
         </BankLayout>
       )
   }
@@ -65,11 +66,11 @@ function Later() {
 }
 
 /** Les quatre promesses, puis le départ. Une demande qui échoue se rejoue avec le même identifiant et la même clé. */
-function Promises({ aspsp, focus }: { aspsp: Aspsp; focus: boolean }) {
+export function Promises({ purpose, focus }: { purpose: AuthorizationPurpose; focus: boolean }) {
   const [attempt] = useState(() => ({ id: crypto.randomUUID(), key: nouvelleCle() }))
   const [unsafe, setUnsafe] = useState(false)
   const start = useMutation({
-    mutationFn: () => startAuthorization({ id: attempt.id, aspsp }, attempt.key),
+    mutationFn: () => startAuthorization(attempt.id, purpose, attempt.key),
     onSuccess: (started) => setUnsafe(!goToBank(started.url)),
   })
   const failure = unsafe ? texts.promises.unsafe : start.isError ? phraseDErreur(start.error).phrase : null

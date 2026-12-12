@@ -8,6 +8,7 @@ import type { Phrase } from '../../textes/budget'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
 import { Gauge } from '../../ui/Gauge'
+import { formatInstantDay } from '../calendar'
 import { BankLayout, StepTitle } from './BankLayout'
 
 export interface ReadingTarget {
@@ -24,9 +25,10 @@ type Phase = { kind: 'reading' } | { kind: 'read'; count: number } | { kind: 'co
 /**
  * L'étape 6 : la première lecture du compte choisi (90 jours), avec son avancement, puis le nombre d'opérations lues. La lecture est
  * demandée une fois, avec un identifiant tiré ici ; si elle tourne encore, l'écran la relit. Déjà en cours (lancée par l'API ou avant
- * un rechargement : `409 lecture_en_cours`), l'écran suit la connexion jusqu'à ce qu'elle soit branchée.
+ * un rechargement : `409 lecture_en_cours`), l'écran suit la connexion jusqu'à ce qu'elle soit branchée. Après un renouvellement
+ * (`renewedUntil`, la fin du nouvel accès), la lecture finie dit « C'est reparti ! » (§ 11.4).
  */
-export function FirstReading({ target, focus }: { target: ReadingTarget; focus: boolean }) {
+export function FirstReading({ target, focus, renewedUntil }: { target: ReadingTarget; focus: boolean; renewedUntil: string | null }) {
   const queryClient = useQueryClient()
   const [attempt] = useState(() => ({ id: crypto.randomUUID(), key: nouvelleCle() }))
   const start = useMutation({
@@ -62,7 +64,7 @@ export function FirstReading({ target, focus }: { target: ReadingTarget; focus: 
   }, [finished, queryClient])
 
   return (
-    <BankLayout bubble={BUBBLES[phase.kind](phase)} worried={phase.kind === 'failed'}>
+    <BankLayout bubble={bubbleOf(phase, renewedUntil)} worried={phase.kind === 'failed'}>
       <StepTitle focus={focus}>{texts.reading.stepTitle}</StepTitle>
       <Block className="flex flex-col gap-2 px-3.5 py-3">
         {phase.kind === 'reading' ? (
@@ -91,11 +93,17 @@ export function FirstReading({ target, focus }: { target: ReadingTarget; focus: 
   )
 }
 
-const BUBBLES: { [Kind in Phase['kind']]: (phase: Phase) => Phrase } = {
-  reading: () => texts.reading.bubble,
-  read: (phase) => texts.reading.done(phase.kind === 'read' ? phase.count : 0),
-  connected: () => texts.reading.connected,
-  failed: () => texts.reading.failed,
+function bubbleOf(phase: Phase, renewedUntil: string | null): Phrase {
+  switch (phase.kind) {
+    case 'reading':
+      return texts.reading.bubble
+    case 'failed':
+      return texts.reading.failed
+    case 'read':
+    case 'connected':
+      if (renewedUntil !== null) return texts.reading.renewed(formatInstantDay(renewedUntil))
+      return phase.kind === 'read' ? texts.reading.done(phase.count) : texts.reading.connected
+  }
 }
 
 function phaseOf(reading: Reading | undefined, failed: boolean, connectionState: string | undefined): Phase {

@@ -1,0 +1,217 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { BankConnection } from '../../api/ressources/budget-bank'
+import { verifieAxe } from '../../test/axe'
+import { budgetState } from '../../test/budget'
+import { CONNECTION } from '../../test/budget-bank'
+import { API, mount, plain, SAM } from '../../test/budget-setup'
+import { type fakeBank, fakeSettings, jointBank, jointConnection, PERSONAL_CONNECTION, personalConnection } from '../../test/budget-settings'
+
+// Les lignes « Banque » et « Comptes perso » des réglages (spec du monde Budget, § 11.2, § 11.4, § 11.6 et § 12) sur le vrai arbre de
+// routes : seul le réseau est simulé, par une fausse API qui tient les consentements du foyer et leurs versions.
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM))))
+afterEach(() => serveur.resetHandlers())
+afterAll(() => serveur.close())
+
+const setting = (name: string) => within(screen.getByRole('list', { name: 'Les réglages' })).getByRole('listitem', { name })
+const settingText = (name: string) => plain(setting(name).textContent)
+const confirmation = (name: string) => within(setting(name)).getByRole('group')
+
+const SAM_S_BANK = 'Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par toi. Léa peut le reprendre. Accès donné jusqu’au 12 mai 2027.'
+
+async function opens(bank: Parameters<typeof fakeBank>[1] = {}) {
+  const api = fakeSettings(serveur, { bank }).bank
+  const user = userEvent.setup()
+  const rendu = mount({ at: '/budget/reglages' })
+  await screen.findByRole('list', { name: 'Les réglages' }, { timeout: 4000 })
+  return { api, user, ...rendu }
+}
+
+/** Léa : le compte joint est à Sam, qui seul le gère ; elle peut le reprendre. */
+const leaSees = (bank: Partial<ReturnType<typeof jointBank>> = {}) => ({
+  connections: [jointConnection({ owner: { first_name: 'Sam', is_me: false }, can_manage: false })],
+  state: budgetState({ partner: { joined: true, first_name: 'Sam' }, bank: jointBank({ granted_by: { first_name: 'Sam', is_me: false }, can_take_over: true, ...bank }) }),
+})
+
+describe('La ligne « Banque »', () => {
+  it('dit la banque, qui l’a branchée, que l’autre peut la reprendre, et jusqu’à quand : celui qui a branché la renouvelle ou la débranche', async () => {
+    const { container } = await opens()
+    await waitFor(() => expect(settingText('Banque')).toContain(SAM_S_BANK))
+    expect(await within(setting('Banque')).findByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+    expect(within(setting('Banque')).getByRole('button', { name: 'Débrancher' })).toBeInTheDocument()
+    expect(within(setting('Banque')).queryByRole('link', { name: 'Reprendre' })).not.toBeInTheDocument()
+    await verifieAxe(container)
+  })
+
+  it('l’autre membre la lit, et peut seulement la reprendre', async () => {
+    await opens(leaSees())
+    await waitFor(() => expect(settingText('Banque')).toContain('Caisse d’Épargne Bretagne Pays de Loire. Compte joint, branché par Sam. Tu peux le reprendre. Accès donné jusqu’au 12 mai 2027.'))
+    expect(within(setting('Banque')).getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
+    expect(within(setting('Banque')).queryByRole('link', { name: 'Renouveler' })).not.toBeInTheDocument()
+    expect(within(setting('Banque')).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument()
+  })
+
+  it('ne dit pas « peut le reprendre » quand l’API ne le permet pas', async () => {
+    await opens({ ...leaSees({ can_take_over: false }) })
+    await waitFor(() => expect(settingText('Banque')).toContain('Compte joint, branché par Sam. Accès donné jusqu’au 12 mai 2027.'))
+    expect(within(setting('Banque')).queryByRole('link', { name: 'Reprendre' })).not.toBeInTheDocument()
+  })
+
+  it('ne dit pas « Léa peut le reprendre » tant que Léa n’a pas rejoint le foyer', async () => {
+    await opens({ state: budgetState({ partner: { joined: false, first_name: null }, bank: jointBank() }) })
+    await waitFor(() => expect(settingText('Banque')).toContain('Compte joint, branché par toi. Accès donné jusqu’au 12 mai 2027.'))
+  })
+
+  it('un accès arrêté le dit, et se renouvelle', async () => {
+    await opens({ connections: [jointConnection({ state: 'expired' })], state: budgetState({ bank: jointBank({ state: 'stopped', access_days_left: 0 }) }) })
+    await waitFor(() => expect(settingText('Banque')).toContain('Compte joint, branché par toi. Léa peut le reprendre. L’accès s’est arrêté.'))
+    expect(await within(setting('Banque')).findByRole('link', { name: 'Renouveler' })).toBeInTheDocument()
+  })
+
+  it('sans banque, mène au branchement du compte joint', async () => {
+    await opens({ connections: [], state: budgetState({ bank: { ...jointBank(), state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null } }) })
+    await waitFor(() => expect(settingText('Banque')).toContain('Le compte joint n’est pas branché.'))
+    expect(within(setting('Banque')).getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
+  })
+})
+
+describe('Débrancher le compte joint', () => {
+  it('demande confirmation ; « Annuler » ne débranche rien et rend le focus à « Débrancher »', async () => {
+    const { api, user } = await opens()
+    await user.click(await within(setting('Banque')).findByRole('button', { name: 'Débrancher' }))
+    expect(plain(confirmation('Banque').textContent)).toContain(
+      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+    )
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Annuler' }))
+    expect(within(setting('Banque')).queryByRole('group')).not.toBeInTheDocument()
+    expect(within(setting('Banque')).getByRole('button', { name: 'Débrancher' })).toHaveFocus()
+    expect(api.sent).toEqual([])
+  })
+
+  it('débranche à la version lue, puis la ligne relue dit qu’il n’est plus branché, le focus sur elle', async () => {
+    const { api, user } = await opens()
+    await user.click(await within(setting('Banque')).findByRole('button', { name: 'Débrancher' }))
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Débrancher' }))
+    await waitFor(() => expect(settingText('Banque')).toContain('Le compte joint n’est pas branché.'))
+    expect(api.sent).toEqual([{ method: 'DELETE', path: `/budget/bank-connections/${CONNECTION}`, ifMatch: '"v3"', key: null, body: null }])
+    expect(within(setting('Banque')).getByText('Le compte joint n’est pas branché.')).toHaveFocus()
+  })
+
+  it('l’accès a changé entre-temps (412) : « Pas noté. », l’écran relit, et débrancher repart à la version relue', async () => {
+    const { api, user } = await opens()
+    await user.click(await within(setting('Banque')).findByRole('button', { name: 'Débrancher' }))
+    api.connections = [jointConnection({ version: 4 })]
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Débrancher' }))
+    expect(await within(setting('Banque')).findByText('Pas noté.')).toBeInTheDocument()
+    expect(settingText('Banque')).toContain(SAM_S_BANK)
+    await user.click(within(setting('Banque')).getByRole('button', { name: 'Débrancher' }))
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Débrancher' }))
+    await waitFor(() => expect(settingText('Banque')).toContain('Le compte joint n’est pas branché.'))
+    expect(api.sent.map((sent) => sent.ifMatch)).toEqual(['"v3"', '"v4"'])
+  })
+
+  it('sans réponse, même reprise, relit les consentements : il n’y est plus, c’est donc débranché', async () => {
+    const { api, user } = await opens()
+    // Le premier envoi débranche, puis lui et ses deux reprises automatiques perdent leur réponse en route.
+    let lost = 0
+    serveur.use(
+      http.delete(`${API}/budget/bank-connections/:id`, () => {
+        if (lost === 3) return
+        lost += 1
+        if (lost === 1) api.connections = []
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(await within(setting('Banque')).findByRole('button', { name: 'Débrancher' }))
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Débrancher' }))
+    await waitFor(() => expect(within(setting('Banque')).queryByRole('button', { name: 'Débrancher' })).not.toBeInTheDocument())
+    expect(settingText('Banque')).not.toContain('Pas sûr')
+    expect(lost).toBe(3)
+  })
+
+  it('sans réponse et toujours branché : « Pas sûr que ce soit noté. », puis « Réessayer » le débranche à la même version', async () => {
+    const { api, user } = await opens()
+    // Le premier envoi et ses deux reprises automatiques se perdent en route.
+    let lost = 0
+    serveur.use(
+      http.delete(`${API}/budget/bank-connections/:id`, () => {
+        if (lost === 3) return
+        lost += 1
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(await within(setting('Banque')).findByRole('button', { name: 'Débrancher' }))
+    await user.click(within(confirmation('Banque')).getByRole('button', { name: 'Débrancher' }))
+    expect(await within(setting('Banque')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
+    await user.click(within(setting('Banque')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Banque')).toContain('Le compte joint n’est pas branché.'))
+    expect(api.sent.map((sent) => sent.ifMatch)).toEqual(['"v3"'])
+  })
+})
+
+describe('La ligne « Comptes perso »', () => {
+  const withMine = (connections = [jointConnection(), personalConnection()]) => ({
+    connections,
+    state: budgetState({ bank: jointBank(), personal: { any_connected: true, mine: { connected: true, to_sort: 0, read_state: 'fresh' }, partner: { connected: false } } }),
+  })
+
+  it('dit qu’aucun n’est branché', async () => {
+    await opens()
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
+    expect(within(setting('Comptes perso')).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('dit le sien, par ses quatre derniers chiffres, jusqu’à quand, et son titulaire seul le débranche', async () => {
+    await opens(withMine())
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Ton compte perso : •••• 1234. Accès donné jusqu’au 3 mars 2027.'))
+    expect(within(setting('Comptes perso')).getByRole('button', { name: 'Débrancher •••• 1234' })).toBeInTheDocument()
+  })
+
+  it('dit plusieurs comptes d’un même passage, et un accès arrêté', async () => {
+    const accounts = [
+      { id: '00000000-0000-4000-8000-0000000000b3', last4: '1234', kind: 'CACC', chosen: true },
+      { id: '00000000-0000-4000-8000-0000000000b4', last4: '5678', kind: 'CACC', chosen: true },
+      { id: '00000000-0000-4000-8000-0000000000b5', last4: '9999', kind: 'CACC', chosen: false },
+    ] satisfies BankConnection['accounts']
+    await opens(withMine([jointConnection(), personalConnection({ accounts, state: 'expired' })]))
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Tes comptes perso : •••• 1234, •••• 5678. L’accès s’est arrêté.'))
+  })
+
+  it('celui de Léa : « Compte perso de Léa », et rien d’autre', async () => {
+    await opens({ state: budgetState({ bank: jointBank(), personal: { any_connected: true, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: true } } }) })
+    await waitFor(() => expect(settingText('Comptes perso')).toBe('Comptes persoCompte perso de Léa'))
+  })
+
+  it('le débranche après confirmation : toutes ses opérations partent, la ligne relue n’en a plus', async () => {
+    const { api, user } = await opens(withMine())
+    await user.click(await within(setting('Comptes perso')).findByRole('button', { name: 'Débrancher •••• 1234' }))
+    expect(plain(confirmation('Comptes perso').textContent)).toContain(
+      'Débrancher ce compte ? Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
+    )
+    await user.click(within(confirmation('Comptes perso')).getByRole('button', { name: 'Débrancher' }))
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
+    expect(api.sent).toEqual([{ method: 'DELETE', path: `/budget/bank-connections/${PERSONAL_CONNECTION}`, ifMatch: '"v2"', key: null, body: null }])
+    expect(settingText('Banque')).toContain(SAM_S_BANK)
+  })
+})
+
+describe('L’état du budget qui ne répond pas', () => {
+  it('les lignes « Banque » et « Comptes perso » le disent, et se relisent', async () => {
+    fakeSettings(serveur, { bank: {} })
+    let down = true
+    serveur.use(http.get(`${API}/me/budget`, () => (down ? HttpResponse.json({ status: 503 }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } }) : undefined)))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    await waitFor(() => expect(settingText('Banque')).toContain('Je n’arrive pas à relire la banque.'), { timeout: 4000 })
+    expect(settingText('Comptes perso')).toContain('Je n’arrive pas à relire les comptes perso.')
+    down = false
+    await user.click(within(setting('Banque')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Banque')).toContain(SAM_S_BANK))
+    expect(settingText('Comptes perso')).toBe('Comptes persoAucun compte perso branché.')
+  })
+})
