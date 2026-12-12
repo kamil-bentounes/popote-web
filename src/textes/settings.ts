@@ -68,6 +68,17 @@ export const settings = {
     stale: { strong: 'La cuisine vient de changer.', after: 'Regarde, puis recommence.' },
   },
 
+  // « Popote et moi » (§ 9). « Ma voix » est le titre du prototype ; « Bonjour ! », sans prénom, n'est pas dans la spec.
+  popote: {
+    voice: {
+      title: 'Ma voix',
+      speaks: 'Popote parle',
+      listen: 'Écouter',
+      hello: (name: string | null) => (name === null ? 'Bonjour !' : `Bonjour ${name} !`),
+      unavailable: 'Pas disponible sur cet appareil.',
+    },
+  },
+
   // « Notre foyer » (§ 8, § 8.1). Ne sont pas dans la spec, choix par défaut à confirmer : le nom du crayon, « Annuler », le refus du nom
   // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom.
   ourHousehold: {
