@@ -64,7 +64,6 @@ export const cooking = {
   myRecipes: 'Mes recettes',
   allRecipes: 'Toutes les recettes',
   addRecipe: 'Ajouter une recette',
-  soon: 'Bientôt',
 
   /** Le « … » d'une carte, avant la cuisine. */
   actions: {
@@ -98,4 +97,41 @@ export const cooking = {
   backToWorld: 'Retour à Cuisiner',
   /** Une étape dont l'écran n'est pas encore construit. */
   stepSoon: 'Cet écran arrive bientôt.',
+
+  /** « Combien de parts ? » (§ 6.1). */
+  target: {
+    ask: { strong: 'On cuisine quoi ?', after: ' Combien de parts ?' },
+    label: 'Combien de parts ?',
+    other: 'Autre',
+    /** Proposé : le champ de « Autre », et ce qu'il refuse. */
+    otherLabel: 'Combien de parts, de 1 à 40 ?',
+    outOfBounds: 'Entre 1 et 40 parts.',
+    chosen: (count: number): Phrase => ({ strong: `${parts(count)}.`, after: ' Je te propose un menu, ou tu choisis ?' }),
+    propose: 'Propose-moi',
+    choose: 'Je choisis',
+  },
+
+  /** Le menu « Je choisis » (§ 6.3, § 4.3). */
+  menu: {
+    counter: (retained: number, target: number) => `${retained} / ${parts(target)}`,
+    under: (missing: number): Phrase => ({ strong: 'Choisis ce qui te fait envie.', after: ` Il manque ${parts(missing)}.` }),
+    reached: (target: number): Phrase => ({ strong: `${target} sur ${target} !`, after: ' On passe aux courses ?' }),
+    /** Proposé : au-dessus de la cible, la spec ne veut pas d'alerte. */
+    over: (retained: number): Phrase => ({ strong: `${parts(retained)}.`, after: ' On passe aux courses ?' }),
+    toShopping: 'On passe aux courses',
+    /** Proposé : la liste des recettes retenues, et ce qui les change. */
+    retained: 'Au menu',
+    servings: (count: number) => parts(count),
+    add: (title: string) => `Ajouter « ${title} » au menu`,
+    fewer: (title: string) => `Une part de moins pour « ${title} »`,
+    more: (title: string) => `Une part de plus pour « ${title} »`,
+    retainedMark: (count: number) => `Retenue · ${parts(count)}`,
+    tooMany: { strong: 'C’est plus de 3 fois la recette.', after: ' Il faudra plusieurs plats.' },
+    /** Proposé, sauf la question des parts (§ 4.3) : ce que Popote dit d'un refus. */
+    noServings: { strong: 'Pour combien de parts est-elle écrite ?', after: ' Elle ne le dit pas : je ne peux pas encore la retenir.' },
+    never: 'Tu l’as marquée « Plus jamais » : elle reste hors du menu.',
+    tooManyRecipes: (max: number) => `${max} recettes au plus dans une session.`,
+    stale: 'Le menu a changé entre-temps : voici ce qui est posé.',
+    tooLate: 'La cuisine a commencé : le menu ne change plus.',
+  },
 } as const

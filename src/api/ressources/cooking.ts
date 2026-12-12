@@ -18,6 +18,11 @@ export type CookingBubble = CookingState['bubble']
 export type OpenSession = components['schemas']['OpenSession']
 export type CookingSession = components['schemas']['CookingSession']
 export type SessionState = CookingSession['state']
+export type SessionRecipe = CookingSession['recipes'][number]
+
+/** Les parts que vise une session (§ 4.3), de 1 à 40 ; une recette retenue en a de 1 à 20, comme à la fiche (`SERVINGS_MAX`). */
+export const TARGET_MIN = 1
+export const TARGET_MAX = 40
 
 // Une minute, comme l'accueil : deux téléphones voient le travail de l'autre sans relire à chaque seconde.
 const REFRESH_MS = 60_000
@@ -69,5 +74,43 @@ export const patchSessionDay = (id: string, day: string | null, version: number,
     cookingClient.PATCH('/api/v1/cooking-sessions/{id}', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
       body: { day },
+    }),
+  )
+
+/**
+ * Ouvrir une session au menu. L'identifiant vient de l'écran : le renvoyer rend la session déjà ouverte. Avec `reuse`, l'API propose
+ * plutôt le menu déjà ouvert du foyer (`409 session_au_menu_existe`, avec son `id`).
+ */
+export const createSession = (id: string, target: number, reuse: boolean, key: CleIdempotence) =>
+  lit(
+    cookingClient.POST('/api/v1/cooking-sessions', {
+      params: { header: { 'Idempotency-Key': key } },
+      body: { id, target_servings: target, reuse },
+    }),
+  )
+
+/** Retenir une recette au menu, au bout de la liste, avec ses parts. */
+export const retainRecipe = (id: string, recipeId: string, servings: number, key: CleIdempotence) =>
+  lit(
+    cookingClient.POST('/api/v1/cooking-sessions/{id}/recipes', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: { recipe_id: recipeId, servings },
+    }),
+  )
+
+/** Les parts d'une recette retenue, à la version lue de la session. */
+export const changeRecipeServings = (id: string, recipeId: string, servings: number, version: number, key: CleIdempotence) =>
+  lit(
+    cookingClient.PATCH('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
+      params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: { servings },
+    }),
+  )
+
+/** Retirer une recette du menu, à la version lue de la session. */
+export const removeRecipe = (id: string, recipeId: string, version: number) =>
+  lit(
+    cookingClient.DELETE('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
+      params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version) } },
     }),
   )
