@@ -1,16 +1,9 @@
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components, paths as ExportPaths } from '../export-schema'
+import type { components } from '../schema'
 
 type IndexDExport = components['schemas']['IndexDExport']
 type Element = components['schemas']['PageDExport']['items'][number]
-
-/**
- * L'export (`GET /api/v1/me/export`) n'est pas encore dans le contrat épinglé : ses types viennent de `export-schema.d.ts`, et ce
- * transtypage disparaît au `contrat:sync` qui l'apporte.
- */
-const exportClient = client as unknown as Client<ExportPaths>
 
 /** Le plus grand nombre d'éléments par page que l'API admet. */
 const PAGE = 500
@@ -38,7 +31,7 @@ export function nouvelleLectureDeMesDonnees() {
   const lues = new Map<string, { elements: Element[]; suivante?: string | null }>()
 
   return async function lis(signal: AbortSignal): Promise<FichierDeMesDonnees> {
-    index ??= await lit(exportClient.GET('/api/v1/me/export', { signal }))
+    index ??= await lit(client.GET('/api/v1/me/export', { signal }))
     for (const { name } of index.sections) {
       let section = lues.get(name)
       if (section === undefined) {
@@ -47,7 +40,7 @@ export function nouvelleLectureDeMesDonnees() {
       }
       while (section.suivante !== null) {
         const page = await lit(
-          exportClient.GET('/api/v1/me/export/{section}', { params: { path: { section: name }, query: { limit: PAGE, cursor: section.suivante } }, signal }),
+          client.GET('/api/v1/me/export/{section}', { params: { path: { section: name }, query: { limit: PAGE, cursor: section.suivante } }, signal }),
         )
         section.elements.push(...page.items)
         section.suivante = page.next_cursor

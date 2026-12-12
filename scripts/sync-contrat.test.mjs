@@ -106,10 +106,17 @@ describe('synchronise', () => {
     expect(inits[0]).toMatchObject({ redirect: 'error' })
   })
 
-  it('refuse un contrat de plus d’1 Mio, même valide', async () => {
-    const gros = JSON.stringify({ openapi: '3.1.0', paths: {}, 'x-remplissage': 'a'.repeat(1024 * 1024) })
+  it('accepte un contrat d’1,5 Mio : celui de popote-api a dépassé 1 Mio', async () => {
+    const grand = JSON.stringify({ openapi: '3.1.0', paths: {}, 'x-remplissage': 'a'.repeat(1.5 * 1024 * 1024) })
+    const { fetch } = faussePile({ [RAW(SHA)]: { corps: grand } })
+    await synchronise(SHA, options(fetch))
+    expect(lis('contrat/openapi.json')).toBe(`${grand}\n`)
+  })
+
+  it('refuse un contrat de plus de 4 Mio, même valide', async () => {
+    const gros = JSON.stringify({ openapi: '3.1.0', paths: {}, 'x-remplissage': 'a'.repeat(4 * 1024 * 1024) })
     const { fetch } = faussePile({ [RAW(SHA)]: { corps: gros } })
-    await expect(synchronise(SHA, options(fetch))).rejects.toThrow(/1 Mio/)
+    await expect(synchronise(SHA, options(fetch))).rejects.toThrow(/4 Mio/)
   })
 
   it.each(['3.1.', '3.1.foo', '3.10.0', '3.1.0-rc'])('refuse la version « %s » comme n’étant pas une 3.1.x', async (version) => {
