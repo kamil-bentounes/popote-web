@@ -6,11 +6,10 @@ import type { CleIdempotence } from '../idempotence'
 import type { components, paths } from '../today-schema'
 
 /*
- * L'écran « Aujourd'hui » (P1) : tout ce que l'accueil lit, pour le jour et le repas de Paris, la note d'un repas (P3) et son
- * annulation (P4). Ces routes
- * ne sont pas encore dans le contrat épinglé : leurs types viennent de `today-schema.d.ts`, et ce transtypage disparaît au
- * `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts` : une 401 sur elles n'ouvre pas
- * « session expirée ».
+ * L'écran « Aujourd'hui » (P1) : tout ce que l'accueil lit, pour le jour et le repas de Paris, la chose à faire réglée (P2) et le
+ * « Jeté » annulé, la note d'un repas (P3) et son annulation (P4). Ces routes ne sont pas encore dans le contrat épinglé : leurs
+ * types viennent de `today-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont
+ * pas non plus dans `routes-protegees.ts` : une 401 sur elles n'ouvre pas « session expirée ».
  */
 const todayClient = client as unknown as Client<paths>
 
@@ -21,6 +20,11 @@ export type NewMealEntry = components['schemas']['NewMealEntry']
 export type MealEntryNoted = components['schemas']['MealEntryNoted']
 export type EntryCancellation = components['schemas']['EntryCancellation']
 export type MealEntryCancelled = components['schemas']['MealEntryCancelled']
+export type Chore = NonNullable<Today['chore']>
+export type ChorePatch = components['schemas']['ChorePatch']
+export type ChoreResolution = components['schemas']['ChoreResolution']
+export type ChoreResolved = components['schemas']['ChoreResolved']
+export type DiscardCancelled = components['schemas']['DiscardCancelled']
 
 const REFRESH_MS = 60_000
 
@@ -49,39 +53,50 @@ export function withPatch(state: Today, { meal_row, journey, streak, chore, worl
   return { ...state, meal_row, journey, streak, chore, worlds: { ...state.worlds, ...worlds } }
 }
 
-/**
- * Le serveur a refusé la note ou l'annulation sur un état qu'il rend à jour : le plat a changé, le repas est déjà noté, l'autre
- * membre a pris la dernière part, la saisie montrée n'est plus la dernière. Rien n'est écrit ; l'écran fusionne `today`.
- */
-export class MealConflict extends Error {
-  override readonly name = 'MealConflict'
-  readonly code: string
-  readonly today: MealPatch
+/** P1 après une chose réglée ou un « Jeté » annulé : la chose suivante et la tuile Frigo. */
+export function withChorePatch(state: Today, { chore, worlds }: ChorePatch): Today {
+  return { ...state, chore, worlds: { ...state.worlds, ...worlds } }
+}
 
-  constructor(code: string, today: MealPatch) {
-    super(`repas refusé : ${code}`)
+/** Le serveur a refusé l'écriture sur un état qu'il rend à jour (`today`) : rien n'est écrit, l'écran fusionne cet état. */
+abstract class Conflict<Patch> extends Error {
+  readonly code: string
+  readonly today: Patch
+
+  constructor(code: string, today: Patch) {
+    super(`refusé sur un état à jour : ${code}`)
     this.code = code
     this.today = today
   }
 }
 
-/** Le corps d'un `409` du repas, quand il rend l'état à jour (`ProblemeDuRepas.today`). */
-function conflictOf(problem: unknown): MealConflict | undefined {
-  if (typeof problem !== 'object' || problem === null || !('code' in problem) || !('today' in problem)) return undefined
-  const { code, today } = problem
-  return typeof code === 'string' && typeof today === 'object' && today !== null ? new MealConflict(code, today as MealPatch) : undefined
+/** Le plat a changé, le repas est déjà noté, l'autre membre a pris la dernière part, la saisie montrée n'est plus la dernière. */
+export class MealConflict extends Conflict<MealPatch> {
+  override readonly name = 'MealConflict'
 }
 
-/** Un `409` qui rend l'état devient un `MealConflict` ; un `409` sans état (`requete_en_cours`, le premier envoi tourne encore) reste une `ErreurApi`. */
-function throwingConflicts<Result extends { response: Response; error?: unknown }>(result: Result): Result {
-  const conflict = result.response.status === 409 ? conflictOf(result.error) : undefined
-  if (conflict) throw conflict
-  return result
+/** Le « Jeté » ne s'annule plus : les 30 s du serveur sont passées. */
+export class ChoreConflict extends Conflict<ChorePatch> {
+  override readonly name = 'ChoreConflict'
+}
+
+/**
+ * Un `409` qui rend l'état (`today`) devient le conflit de sa route ; un `409` sans état (`requete_en_cours`, le premier envoi tourne
+ * encore) reste une `ErreurApi`.
+ */
+function throwingConflicts<Patch>(Kind: new (code: string, today: Patch) => Conflict<Patch>) {
+  return <Result extends { response: Response; error?: unknown }>(result: Result): Result => {
+    const problem = result.error
+    if (result.response.status !== 409 || typeof problem !== 'object' || problem === null || !('code' in problem) || !('today' in problem)) return result
+    const { code, today } = problem
+    if (typeof code === 'string' && typeof today === 'object' && today !== null) throw new Kind(code, today as Patch)
+    return result
+  }
 }
 
 /** Note une saisie. L'identifiant de la saisie et la clé naissent à l'appui et ne changent plus : rejouer l'envoi ne note rien de plus. */
 export function postMealEntry(entry: NewMealEntry, key: CleIdempotence): Promise<MealEntryNoted> {
-  return lit(todayClient.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts))
+  return lit(todayClient.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts(MealConflict)))
 }
 
 /**
@@ -95,6 +110,25 @@ export function postCancellation(entryId: string, cancellation: EntryCancellatio
         params: { path: { entry_id: entryId }, header: { 'Idempotency-Key': key } },
         body: cancellation,
       })
-      .then(throwingConflicts),
+      .then(throwingConflicts(MealConflict)),
+  )
+}
+
+/**
+ * Règle la chose que P1 montrait, sur ses parts. Rejouée avec la même clé, elle rend la même réponse ; une chose déjà réglée, par
+ * l'autre membre par exemple, rend `already_done` et la chose suivante.
+ */
+export function postChoreResolution(resolution: ChoreResolution, key: CleIdempotence): Promise<ChoreResolved> {
+  return lit(todayClient.POST('/api/v1/me/chore-resolutions', { params: { header: { 'Idempotency-Key': key } }, body: resolution }))
+}
+
+/** Remet les parts d'un « Jeté » dans leur état d'avant, dans les 30 s du serveur ; plus tard, le refus rend l'état à jour. */
+export function postChoreCancellation(resolutionId: string, key: CleIdempotence): Promise<DiscardCancelled> {
+  return lit(
+    todayClient
+      .POST('/api/v1/me/chore-resolutions/{resolution_id}/cancellations', {
+        params: { path: { resolution_id: resolutionId }, header: { 'Idempotency-Key': key } },
+      })
+      .then(throwingConflicts(ChoreConflict)),
   )
 }
