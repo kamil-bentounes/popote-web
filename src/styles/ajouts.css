@@ -88,6 +88,23 @@
   .liens-reglages a .icone { margin-left: auto; width: 18px; height: 18px; color: var(--color-gris); }
   .liens-reglages a:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
 
+  /* Les quatre couleurs de membre que le système n'a pas (jaune, le défaut, et menthe sont dans le portage) : « Notre foyer », § 8. */
+  .avatar--ciel { background: var(--color-ciel); }
+  .avatar--rose { background: var(--color-rose); }
+  .avatar--orange { background: var(--color-orange); }
+  .avatar--lilas { background: var(--color-lilas); }
+  /* Un avatar qu'on touche pour choisir sa couleur : le bouton est transparent, l'avatar porte l'anneau de focus du système. */
+  .choix-avatar { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+  .choix-avatar:focus-visible { outline: none; }
+  .choix-avatar:focus-visible .avatar { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+  /* Les six pastilles de couleur (prototype : 44 px, contour encre, ombre dure). Prise par l'autre : à plat, en tirets, à demi effacée ; la coche
+     dit laquelle est choisie, pas seulement la couleur. */
+  .pastille-couleur { display: grid; place-items: center; width: var(--cible); height: var(--cible); padding: 0; border: var(--trait) solid var(--color-encre); border-radius: 50%;
+    box-shadow: var(--shadow-dur-petit); color: var(--color-encre); cursor: pointer; }
+  .pastille-couleur[aria-pressed="true"] { outline: 3px solid var(--color-encre); outline-offset: 3px; }
+  .pastille-couleur[aria-disabled="true"] { opacity: 0.35; border-style: dashed; box-shadow: none; cursor: not-allowed; }
+  .pastille-couleur:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+
   /* Une pastille éteinte (« Mes appareils », § 7) : lilas pâle, le texte gris, le contour en tirets, posée à plat. Le prototype prend un gris
      plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */
   .bouton--eteint { background: var(--color-lilas-pale); color: var(--color-gris); border-style: dashed; box-shadow: none; }

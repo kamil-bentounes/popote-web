@@ -23,9 +23,9 @@ const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Sam et Léa' } }
 const SAM_SANS_FOYER = { ...SAM, household: null }
-const MOI = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }
-const LEA = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false }
-const FOYER = { id: 'f1', name: 'Sam et Léa', seats: 2, members: [MOI, LEA] }
+const MOI = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 }
+const LEA = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 }
+const FOYER = { id: 'f1', name: 'Sam et Léa', custom_name: null, name_version: 1, seats: 2, members: [MOI, LEA] }
 
 /** L'API des réglages ; le relevé garde chaque lecture du foyer, pour dire ce que l'écran n'a PAS demandé. */
 function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as () => Response } = {}) {
@@ -94,11 +94,22 @@ describe('/reglages : les réglages et leurs cartes', () => {
     await verifieAxe(container)
   })
 
+  it('montre le nom choisi dans « Notre foyer » et la couleur de chacun, la sienne jusque dans le grand avatar (R6)', async () => {
+    // `name` garde le dernier nom choisi même effacé : seul `custom_name` se montre.
+    api({ foyer: foyerLu({ ...FOYER, name: 'Ancien nom', custom_name: 'Les Popotes', members: [{ ...MOI, color_slot: 3 }, { ...LEA, color_slot: 6 }] }) })
+    monte()
+    await titre()
+    expect(screen.getByText('Les Popotes')).toBeInTheDocument()
+    expect(screen.queryByText('Ancien nom', { exact: false })).toBeNull()
+    for (const avatar of screen.getAllByRole('img', { name: 'Sam' })) expect(avatar).toHaveClass('avatar--ciel')
+    expect(screen.getByRole('img', { name: 'Léa' })).toHaveClass('avatar--lilas')
+  })
+
   it('affiche le nom du foyer et les prénoms comme du texte, jamais comme du HTML', async () => {
-    api({ foyer: foyerLu({ ...FOYER, name: '<b>Chez nous</b>', members: [MOI, { ...LEA, first_name: '<i>Léa</i>' }] }) })
+    api({ foyer: foyerLu({ ...FOYER, custom_name: '<b>Chez nous</b>', members: [MOI, { ...LEA, first_name: '<i>Léa</i>' }] }) })
     const { container } = monte()
     await titre()
-    expect(screen.getByText(textes.household('<b>Chez nous</b>'))).toBeInTheDocument()
+    expect(screen.getByText('<b>Chez nous</b>')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '<i>Léa</i>' })).toBeInTheDocument()
     expect(container.querySelector('#contenu b, #contenu i')).toBeNull()
   })

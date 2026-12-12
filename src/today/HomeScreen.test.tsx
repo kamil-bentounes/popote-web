@@ -162,14 +162,16 @@ describe('l’accueil', () => {
       expect(screen.queryByText(/jours?$/)).toBeNull()
     })
 
+    // Le soleil n'a que deux teintes ; l'avatar prend la couleur choisie dans « Notre foyer » (jaune, menthe, ciel, rose, orange, lilas).
     it.each([
-      [1, false],
-      [2, true],
-      [3, false],
-    ])('la place %i dans le foyer donne la couleur du soleil et de l’avatar (rose et menthe : %s)', async (slot, second) => {
+      [1, false, 'avatar'],
+      [2, true, 'avatar avatar--menthe'],
+      [3, false, 'avatar avatar--ciel'],
+      [6, true, 'avatar avatar--lilas'],
+    ])('la couleur %i donne la teinte du soleil (rose : %s) et la couleur de l’avatar (%s)', async (slot, second, avatar) => {
       const { container } = await shows(todayState({ person: { first_name: 'Sam', color_slot: slot } }))
       expect(container.querySelector('.soleil')!.classList.contains('soleil--rose')).toBe(second)
-      expect(screen.getByRole('img', { name: 'Sam' }).classList.contains('avatar--menthe')).toBe(second)
+      expect(screen.getByRole('img', { name: 'Sam' }).className.split(' ').filter((name) => name.startsWith('avatar')).join(' ')).toBe(avatar)
     })
   })
 
