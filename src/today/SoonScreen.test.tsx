@@ -33,7 +33,6 @@ function mount(path: string) {
 
 describe('les pages d’attente des mondes et des objectifs (plan, « Bientôt »)', () => {
   it.each([
-    ['/semaine', 'Semaine · Popote'],
     ['/frigo', 'Frigo · Popote'],
     ['/cuisiner', 'Cuisiner · Popote'],
     ['/reglages/objectifs', 'Mes objectifs · Popote'],
