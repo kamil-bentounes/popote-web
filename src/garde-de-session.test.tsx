@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { creeQueryClient } from './api/query-client'
+import { compte } from './textes/compte'
 import { etats } from './textes/etats'
 import { session } from './textes/session'
 import { creeRouteur } from './router'
@@ -225,7 +226,7 @@ describe('la garde « sans foyer »', () => {
   it('conduit une personne sans foyer à « /sans-foyer » depuis une route protégée, sans garder la route demandée dans l’historique', async () => {
     serveur.use(http.get(URL_MOI, sansFoyer))
     const { routeur, history } = monte('/accueil?mois=11')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: compte.tuNAsPasDeFoyer })
     expect(routeur.state.location.pathname).toBe('/sans-foyer')
     expect(history.location.pathname).toBe('/sans-foyer')
     await waitFor(() => expect(document.title).toBe('Sans foyer · Popote'))
@@ -234,7 +235,7 @@ describe('la garde « sans foyer »', () => {
   it('la conduit aussi depuis « / »', async () => {
     serveur.use(http.get(URL_MOI, sansFoyer))
     const { routeur } = monte('/')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: compte.tuNAsPasDeFoyer })
     expect(routeur.state.location.pathname).toBe('/sans-foyer')
   })
 
@@ -247,7 +248,7 @@ describe('la garde « sans foyer »', () => {
       }),
     )
     const { routeur } = monte('/sans-foyer')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: compte.tuNAsPasDeFoyer })
     expect(routeur.state.location.pathname).toBe('/sans-foyer')
     expect(appels).toBe(1)
   })
@@ -262,7 +263,7 @@ describe('la garde « sans foyer »', () => {
   it('« /sans-foyer » n’a aucune violation axe', async () => {
     serveur.use(http.get(URL_MOI, sansFoyer))
     const { container } = monte('/sans-foyer')
-    await screen.findByRole('heading', { name: 'Popote revient bientôt' })
+    await screen.findByRole('heading', { name: compte.tuNAsPasDeFoyer })
     expect(await verifieAxe(container)).toEqual([])
   })
 
