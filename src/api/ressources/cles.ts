@@ -4,11 +4,12 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
-import { useMutation } from '@tanstack/react-query'
-import { lit } from '../appel'
+import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import { optionsEcriture } from '../reprises'
+import type { components } from '../schema'
 
 /*
  * Les clés d'accès (l'empreinte, le visage). Le contrat type les options et les réponses du navigateur en objets libres : ce sont du JSON
@@ -43,3 +44,32 @@ export const enregistreUneCle = ({ cle, nouvelle }: CleAEnregistrer) =>
   lit(client.POST('/api/v1/me/passkeys', { body: { credential: nouvelle as unknown as JsonLibre }, params: { header: { 'Idempotency-Key': cle } } }))
 
 export const useEnregistrementDeCle = () => useMutation(optionsEcriture(enregistreUneCle))
+
+/** Une clé de la personne, telle que « Mon compte » la montre : jamais sa clé publique ni son identifiant chez le navigateur. */
+export type Empreinte = components['schemas']['CleDeLaPersonne']
+
+/** Dix clés au plus par personne : une page les rend toutes (`next_cursor` est toujours vide). */
+export const MAXIMUM_D_EMPREINTES = 10
+
+export const empreintesOptions = queryOptions({
+  queryKey: ['empreintes'],
+  queryFn: async ({ signal }) => (await lit(client.GET('/api/v1/me/passkeys', { signal }))).items,
+})
+
+export const useEmpreintes = () => useSuspenseQuery(empreintesOptions)
+
+interface Renommage {
+  cle: CleIdempotence
+  id: string
+  nom: string
+}
+
+const renommeUneCle = ({ cle, id, nom }: Renommage) =>
+  lit(client.PATCH('/api/v1/me/passkeys/{id}', { body: { name: nom }, params: { path: { id }, header: { 'Idempotency-Key': cle } } }))
+
+export const useRenommageDeCle = () => useMutation(optionsEcriture(renommeUneCle))
+
+/** Exige une preuve récente ; ferme les sessions que la clé a ouvertes, celle de cette page comprise. Sans idempotence : retirer deux fois rend `404`. */
+const retireUneCle = (id: string) => litVide(client.DELETE('/api/v1/me/passkeys/{id}', { params: { path: { id } } }))
+
+export const useRetraitDeCle = () => useMutation({ mutationFn: retireUneCle })

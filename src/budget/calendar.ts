@@ -6,6 +6,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
 const headerFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const weekdayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })
+const weekdayMonthFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' })
 const shortDayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' })
 const parisFormat = new Intl.DateTimeFormat('en-CA', {
@@ -38,6 +39,9 @@ export function formatDayHeader(day: string): string {
 /** « jeudi 12 » : le jour d'une opération. */
 export const formatWeekday = (day: string): string => weekdayFormat.format(civilDay(day))
 
+/** « lundi 30 novembre » : le jour d'une opération qui compte dans un autre mois que le sien. */
+export const formatWeekdayMonth = (day: string): string => weekdayMonthFormat.format(civilDay(day))
+
 /** « novembre » */
 export const formatMonth = (month: string): string => monthFormat.format(civilMonth(month))
 
@@ -66,12 +70,16 @@ export interface ReadAt {
   time: string
 }
 
-/** Quand le compte a été lu, à l'heure de Paris, au regard du jour de l'API (`today`). */
-export function formatReadAt(instant: string, today: string): ReadAt {
+function parisParts(instant: string) {
   const date = new Date(instant)
   if (Number.isNaN(date.getTime())) throw new RangeError(`Instant invalide : ${instant}`)
   const parts = Object.fromEntries(parisFormat.formatToParts(date).map((part) => [part.type, part.value]))
-  const readDay = `${parts.year}-${parts.month}-${parts.day}`
+  return { date, parts, day: `${parts.year}-${parts.month}-${parts.day}` }
+}
+
+/** Quand le compte a été lu, à l'heure de Paris, au regard du jour de l'API (`today`). */
+export function formatReadAt(instant: string, today: string): ReadAt {
+  const { date, parts, day: readDay } = parisParts(instant)
   const hour = Number(parts.hour)
   const time = parts.minute === '00' ? `${hour} h` : `${hour} h ${parts.minute}`
   const yesterday = civilDay(today)
@@ -79,4 +87,17 @@ export function formatReadAt(instant: string, today: string): ReadAt {
   if (readDay === today) return { day: 'today', time }
   if (readDay === yesterday.toISOString().slice(0, 10)) return { day: 'yesterday', time }
   return { day: shortDayFormat.format(date), time }
+}
+
+/** Le jour de Paris d'un instant, avec l'année : « 12 mai 2027 », « 1er novembre 2027 ». */
+export function formatInstantDay(instant: string): string {
+  const { day } = parisParts(instant)
+  return `${formatFirstDay(day)} ${day.slice(0, 4)}`
+}
+
+/** Le jour du mois d'un instant, à Paris : « Chiffres lus le 30 à 21 h ». */
+export function parisDayOfMonth(instant: string): number {
+  const date = new Date(instant)
+  if (Number.isNaN(date.getTime())) throw new RangeError(`Instant invalide : ${instant}`)
+  return Number(parisFormat.formatToParts(date).find((part) => part.type === 'day')?.value)
 }

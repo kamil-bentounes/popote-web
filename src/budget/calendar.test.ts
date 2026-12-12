@@ -1,10 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { dayOfMonth, formatDayHeader, formatWeekday, formatFirstDay, formatMonth, formatMonths, formatReadAt, nextMonth } from './calendar'
+import {
+  dayOfMonth,
+  formatDayHeader,
+  formatFirstDay,
+  formatInstantDay,
+  formatMonth,
+  formatMonths,
+  formatReadAt,
+  formatWeekday,
+  formatWeekdayMonth,
+  nextMonth,
+  parisDayOfMonth,
+} from './calendar'
 
 describe('les jours et les mois de l’API', () => {
   it('écrit le jour d’une opération, sans le mois et sans majuscule', () => {
     expect(formatWeekday('2026-11-12')).toBe('jeudi 12')
     expect(formatWeekday('2026-12-01')).toBe('mardi 1')
+  })
+
+  it('écrit le jour d’une opération avec son mois quand elle compte dans un autre', () => {
+    expect(formatWeekdayMonth('2026-11-30')).toBe('lundi 30 novembre')
   })
 
   it('écrit le jour de l’en-tête avec une majuscule', () => {
@@ -57,5 +73,32 @@ describe('formatReadAt', () => {
 
   it('suit l’heure d’été de Paris', () => {
     expect(formatReadAt('2026-07-01T19:00:00Z', '2026-07-01')).toEqual({ day: 'today', time: '21 h' })
+  })
+})
+
+describe('formatInstantDay', () => {
+  it('écrit le jour de Paris d’un instant, avec l’année, le premier du mois « 1er »', () => {
+    expect(formatInstantDay('2027-05-12T00:00:00Z')).toBe('12 mai 2027')
+    expect(formatInstantDay('2027-11-01T09:00:00+00:00')).toBe('1er novembre 2027')
+  })
+
+  it('prend le jour de Paris, pas celui de l’UTC', () => {
+    // 23 h UTC le 31 octobre = 0 h le 1er novembre à Paris (heure d'hiver).
+    expect(formatInstantDay('2027-10-31T23:00:00Z')).toBe('1er novembre 2027')
+  })
+
+  it('refuse un instant illisible', () => {
+    expect(() => formatInstantDay('demain')).toThrow(RangeError)
+  })
+})
+
+describe('parisDayOfMonth', () => {
+  it('donne le jour du mois à Paris, même quand l’heure UTC est encore la veille', () => {
+    expect(parisDayOfMonth('2026-11-30T20:00:00Z')).toBe(30)
+    expect(parisDayOfMonth('2026-11-30T23:30:00Z')).toBe(1)
+  })
+
+  it('refuse un instant mal formé', () => {
+    expect(() => parisDayOfMonth('hier soir')).toThrow(RangeError)
   })
 })

@@ -43,6 +43,11 @@ export interface Operation {
   status: 'to_sort' | 'validated'
   /** Le point du mois est validé : l'opération ne se corrige plus. */
   month_locked: boolean
+  /**
+   * Hors contrat (question ouverte) : le mois où l'opération compte, quand ce n'est pas celui de sa date (arrivée après le point de
+   * son mois, elle compte dans le mois ouvert, spec § 10). Absent : le mois de sa date.
+   */
+  counted_month?: string
 }
 
 export interface OperationList {

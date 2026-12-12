@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
@@ -10,8 +10,11 @@ import {
   patchDraft,
   postCharge,
   postSeat,
+  postValidation,
   putIncome,
+  putShare,
   setupOptions,
+  shareOptionsOf,
   StaleCharge,
   StaleDraft,
   type Charge,
@@ -19,6 +22,7 @@ import {
   type ChargeSaid,
   type Setup,
   type SetupStep,
+  type ShareRule,
 } from '../../api/ressources/budget-setup'
 import { useEnLigne } from '../../etats/reseau'
 
@@ -32,19 +36,24 @@ export type DraftWrite =
   | { kind: 'charge-remove'; id: string }
   // Une charge qui change de mains : l'API ne déplace pas une charge d'une personne à l'autre, elle en pose une neuve puis retire l'ancienne.
   | { kind: 'charge-move'; id: string; charge: ChargeSaid; key: CleIdempotence }
+  // La règle, à la version des parts affichées (`planVersion`) : les montants validés sont ceux qu'on a lus. `customBps` : « Autre ».
+  | { kind: 'share'; rule: ShareRule; customBps: number | null; planVersion: number }
+  // La pose, à la version que la règle a laissée.
+  | { kind: 'validate'; planVersion: number; key: CleIdempotence }
 
 /**
  * Ce qu'une écriture change : un revenu (par place), l'étape, le nom de l'autre, une charge (celle qu'on pose, corrige, déplace ou
- * retire). Chacun a son propre sort à l'écran.
+ * retire), le partage (la règle puis la pose, un seul geste). Chacun a son propre sort à l'écran.
  */
-export type WriteTarget = { kind: 'income'; seatId: string } | { kind: 'step' } | { kind: 'seat' } | { kind: 'charge'; id: string }
+export type WriteTarget = { kind: 'income'; seatId: string } | { kind: 'step' } | { kind: 'seat' } | { kind: 'charge'; id: string } | { kind: 'share' }
 
 type ChargeWrite = Extract<DraftWrite, { kind: `charge${string}` }>
 const isChargeWrite = (write: DraftWrite): write is ChargeWrite => write.kind.startsWith('charge')
 
 function targetOf(write: DraftWrite | WriteTarget): WriteTarget {
   if (write.kind === 'income') return { kind: 'income', seatId: write.seatId }
-  if (write.kind === 'step' || write.kind === 'seat') return { kind: write.kind }
+  if (write.kind === 'step' || write.kind === 'seat' || write.kind === 'share') return { kind: write.kind }
+  if (write.kind === 'validate') return { kind: 'share' }
   return { kind: 'charge', id: 'charge' in write ? write.charge.id : write.id }
 }
 
@@ -70,8 +79,13 @@ const carries = (charge: Charge, change: ChargeChange) =>
  */
 export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'invalid'; write: DraftWrite }
 type DraftPatch = (setup: Setup) => Setup
-/** Ce qu'une écriture notée change dans le brouillon lu, et la charge qu'elle a posée ou corrigée (l'écran y rend le focus). */
-type Written = { patch: DraftPatch; charge?: string }
+/**
+ * Ce qu'une écriture notée change dans le brouillon lu, la charge qu'elle a posée ou corrigée (l'écran y rend le focus), et la version
+ * qu'elle a laissée, quand l'écran en a besoin pour la suite (la pose suit la règle).
+ */
+type Written = { patch: DraftPatch; charge?: string; version?: number }
+/** Ce que l'écran attend d'une écriture notée : la charge posée ou corrigée, la version laissée. Une écriture trouvée déjà faite n'en dit rien. */
+type OnWritten = (charge: string | undefined, version?: number) => void
 
 /** Vrai si le brouillon porte déjà ce que l'écriture voulait y mettre. */
 export function holds(setup: Setup, write: DraftWrite): boolean {
@@ -92,6 +106,12 @@ export function holds(setup: Setup, write: DraftWrite): boolean {
       return !setup.charges.some((charge) => charge.id === write.id)
     case 'charge-move':
       return !setup.charges.some((charge) => charge.id === write.id) && setup.charges.some((charge) => saysSame(charge, write.charge))
+    // Le brouillon ne dit pas la part d'« Autre » : une règle `custom` n'y est jamais sûrement la nôtre.
+    case 'share':
+      return write.rule !== 'custom' && setup.share_rule === write.rule
+    // La pose ne change pas la version : posé à la nôtre, c'est avec la règle qu'on y a mise, et les parts qu'on a lues.
+    case 'validate':
+      return setup.state === 'posed' && setup.plan_version === write.planVersion
   }
 }
 
@@ -106,10 +126,13 @@ export const sameWrite = (first: DraftWrite, second: DraftWrite) =>
   ((first.kind === 'income' && second.kind === 'income' && first.cents === second.cents) ||
     (first.kind === 'step' && second.kind === 'step' && first.step === second.step && first.theme === second.theme) ||
     (first.kind === 'seat' && second.kind === 'seat' && first.name === second.name) ||
+    (first.kind === 'share' && second.kind === 'share' && first.rule === second.rule && first.customBps === second.customBps && first.planVersion === second.planVersion) ||
+    (first.kind === 'validate' && second.kind === 'validate' && first.planVersion === second.planVersion) ||
     (isChargeWrite(first) && isChargeWrite(second) && contentOf(first) === contentOf(second)))
 
 const SCOPE = 'budget-draft'
 export const STEP: WriteTarget = { kind: 'step' }
+export const SHARE: WriteTarget = { kind: 'share' }
 
 /** Les revenus dits, à tous les deux : le brouillon passe au premier thème des charges (§ 5.1, « Noté ! »). */
 function advanceFrom(setup: Setup | undefined): DraftWrite | null {
@@ -194,6 +217,21 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
       if (known) await remove(write.id, known.version)
       return { patch: (draft) => upsert(posted)(without(write.id)(draft)), charge: posted.id }
     }
+    case 'share': {
+      const { share_rule, plan_version } = await putShare(write.rule, write.customBps, write.planVersion)
+      return { patch: newer(plan_version, (draft) => ({ ...draft, plan_version, share_rule })), version: plan_version }
+    }
+    case 'validate': {
+      // La pose ne change pas la version : le patch ne peut pas se garder par elle, mais un budget posé le reste.
+      await postValidation(write.planVersion, write.key)
+      return {
+        patch: (draft) => ({
+          ...draft,
+          state: 'posed',
+          places: draft.places.map((place) => (place.is_me ? { ...place, income_confirmed: true, share_accepted: true } : place)),
+        }),
+      }
+    }
   }
 }
 
@@ -227,7 +265,7 @@ export function useDraftWrites() {
   // Le moment où une charge a changé dans le brouillon lu : les compteurs, que seule l'API calcule, datent d'avant jusqu'à sa relecture.
   const [chargesChangedAt, setChargesChangedAt] = useState(0)
   // Ce que l'écran attend d'une écriture notée (fermer la ligne d'une charge), gardé avec elle d'un essai à l'autre.
-  const listeners = useRef(new Map<DraftWrite, (charge: string | undefined) => void>())
+  const listeners = useRef(new Map<DraftWrite, OnWritten>())
 
   // Une lecture en cours, annulée, remettrait son état d'avant APRÈS l'écriture dans le cache : l'annulation s'attend d'abord.
   // Une charge posée ne change pas les compteurs du brouillon lu : il garde l'heure de sa lecture, que seule une relecture avance.
@@ -252,9 +290,9 @@ export function useDraftWrites() {
   const clear = (write: DraftWrite) => setFailures((current) => current.filter((other) => !sameTarget(other.write, write)))
   const failureOf = (target: DraftWrite | WriteTarget) => failures.find((failure) => sameTarget(failure.write, target))
 
-  const written = (write: DraftWrite, charge?: string) => {
+  const written = (write: DraftWrite, charge?: string, version?: number) => {
     clear(write)
-    listeners.current.get(write)?.(charge)
+    listeners.current.get(write)?.(charge, version)
     listeners.current.delete(write)
     const next = advanceFrom(queryClient.getQueryData(setupOptions.queryKey))
     if (next) start(next)
@@ -280,11 +318,18 @@ export function useDraftWrites() {
     scope: { id: SCOPE },
     retry: reessaie,
     mutationFn: (write) => send(write, currentSetup(queryClient)),
-    onSuccess: async ({ patch, charge }, write) => {
+    onSuccess: async ({ patch, charge, version }, write) => {
       const changesCharges = isChargeWrite(write)
       await store(patch, changesCharges)
-      written(write, charge)
+      // La règle seule ne change aucune part : celles affichées valent pour la version suivante, si rien d'autre n'a changé entre-temps.
+      if (write.kind === 'share' && version === write.planVersion + 1) {
+        const shown = queryClient.getQueryData(shareOptionsOf(write.planVersion, write.customBps).queryKey)
+        if (shown) queryClient.setQueryData(shareOptionsOf(version, write.customBps).queryKey, shown)
+      }
+      written(write, charge, version)
       if (changesCharges) await recount()
+      // Posé, le budget change d'état partout (l'écran Budget, son état) : tout ce qui est lu sous `['budget']` se relit.
+      if (write.kind === 'validate') void queryClient.invalidateQueries({ queryKey: ['budget'] })
     },
     // Attendue avant l'écriture suivante (`scope`) : elle partira avec la version que la relecture a rapportée.
     onError: async (error, write) => {
@@ -302,6 +347,9 @@ export function useDraftWrites() {
         reload()
       } else if (error instanceof ErreurReseau) {
         await check(write)
+      } else if (write.kind === 'validate' && error instanceof ErreurApi && error.code === 'budget_deja_pose') {
+        // Posé ailleurs, à une autre version : ce ne sont pas les parts qu'on a lues. Relu posé, le budget se montre sur l'écran Budget.
+        await queryClient.invalidateQueries({ queryKey: ['budget'] })
       } else {
         fail({ status: error instanceof ErreurApi && error.status === 422 ? 'invalid' : 'refused', write })
       }
@@ -314,7 +362,13 @@ export function useDraftWrites() {
       .findAll({ status: 'pending', predicate: (other) => other.options.scope?.id === SCOPE })
       .some((other) => other.state.variables !== undefined && sameWrite(other.state.variables as DraftWrite, write))
 
-  function start(write: DraftWrite, onWritten?: (charge: string | undefined) => void) {
+  // Les écritures en route, pour dire qu'un geste est en cours tant que sa suite (la pose après la règle) n'est pas partie.
+  const onTheirWay = useMutationState({
+    filters: { status: 'pending', predicate: (other) => other.options.scope?.id === SCOPE },
+    select: (other) => other.state.variables as DraftWrite,
+  })
+
+  function start(write: DraftWrite, onWritten?: OnWritten) {
     if (onWritten) listeners.current.set(write, onWritten)
     if (onItsWay(write)) return
     clear(write)
@@ -325,6 +379,8 @@ export function useDraftWrites() {
   return {
     /** `onWritten` : une fois notée, avec la charge que l'API a posée ou corrigée (celle de l'autre, quand elle était déjà dite). */
     write: start,
+    /** Une écriture vers cette cible est en route (ou attend son tour). */
+    busy: (target: WriteTarget) => onTheirWay.some((write) => sameTarget(write, target)),
     /** Sans rien changer, fait avancer un brouillon complet resté à son étape (une avancée perdue, un autre appareil). */
     advance: () => {
       const next = advanceFrom(queryClient.getQueryData(setupOptions.queryKey))

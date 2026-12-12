@@ -1,11 +1,12 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { AdvanceEntry, OperationWithConflict } from '../../api/ressources/budget-advances'
 import type { Label, Operation, OperationList } from '../../api/ressources/budget-operations'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
@@ -63,7 +64,7 @@ const noted = (request: Request): Sent => ({
   body: null,
 })
 
-function fakeApi({ toSort = operationList(), validated = [] as Operation[] } = {}) {
+function fakeApi({ toSort = operationList(), validated = [] as Operation[], advances = [] as AdvanceEntry[] } = {}) {
   const api = {
     toSort,
     validated: {
@@ -72,7 +73,9 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[] } = {
       pending_at_bank: 0,
       next_cursor: null,
     } as OperationList,
+    advances,
     budgetReads: 0,
+    toSortReads: 0,
     sent: [] as Sent[],
   }
   const note = async (request: Request) => {
@@ -85,10 +88,20 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[] } = {
       api.budgetReads += 1
       return HttpResponse.json(budgetState())
     }),
-    http.get(`${API}/budget/operations`, ({ request }) =>
-      HttpResponse.json(new URL(request.url).searchParams.get('status') === 'validated' ? api.validated : api.toSort),
-    ),
+    http.get(`${API}/budget/operations`, ({ request }) => {
+      if (new URL(request.url).searchParams.get('status') === 'validated') return HttpResponse.json(api.validated)
+      api.toSortReads += 1
+      return HttpResponse.json(api.toSort)
+    }),
     http.get(`${API}/budget/label-choices`, () => HttpResponse.json({ choices: everyLabel })),
+    http.get(`${API}/budget/advances`, () => HttpResponse.json({ advances: api.advances })),
+    http.post(`${API}/budget/advances/:id/cancellations`, ({ request, params }) => {
+      api.sent.push(noted(request))
+      const current = api.advances.find((one) => one.id === params.id)
+      if (current === undefined) return problem(404, 'introuvable')
+      api.advances = api.advances.filter((one) => one.id !== params.id)
+      return HttpResponse.json({ id: current.id, version: current.version + 1 })
+    }),
     http.patch(`${API}/budget/operations/:id`, async ({ request, params }) => {
       const body = (await note(request)) as {
         label: Pick<Label, 'kind' | 'charge_id' | 'seat_id'>
@@ -215,6 +228,13 @@ describe('l’écran « À ranger »', () => {
     expect(bottom().textContent).toBe('Encore 1 à dire')
     expect(bottom().getAttribute('aria-disabled')).toBe('true')
     await verifieAxe(container)
+  })
+
+  it('une opération de novembre arrivée après le point compte dans le mois ouvert : sa ligne garde sa date, avec son mois', async () => {
+    await opens({
+      toSort: operationList({ household: [operation({ date: '2026-11-30', counted_month: '2026-12' })], pending_at_bank: 0 }),
+    })
+    expect(plain(row('CB SUPERMARCHE DU PORT').textContent)).toBe('CB SUPERMARCHE DU PORT −63,40 € lundi 30 novembre estimé Courses')
   })
 
   it('dit un crédit « reçu » au lecteur d’écran, son « + » à l’œil', async () => {
@@ -644,5 +664,159 @@ describe('l’écran « À ranger »', () => {
       await waitFor(() => expect(writeLine('CB PRIMEUR')).toBe('Pas noté.'))
       expect(within(row('CB PRIMEUR')).queryByRole('button', { name: 'Réessayer' })).toBeNull()
     })
+  })
+})
+
+describe('les avances dans « À ranger » (§ 9)', () => {
+  const doubled: OperationWithConflict = {
+    ...energy,
+    double_payment: {
+      advance_line_id: '00000000-0000-4000-8000-0000000000b1',
+      charge_label: 'Électricité',
+      payer: { first_name: 'Sam', is_me: true },
+    },
+  }
+  const withDoubled = () => operationList({ household: [doubled], pending_at_bank: 0 })
+
+  /** La réponse à « Payée deux fois ? » : la fausse API range l'opération sur sa charge et efface la question. */
+  function answersDoublePayment(api: ReturnType<typeof fakeApi>) {
+    serveur.use(
+      http.patch(`${API}/budget/operations/:id`, async ({ request }) => {
+        api.sent.push({ ...noted(request), body: await request.json() })
+        const answered: OperationWithConflict = { ...doubled, version: doubled.version + 1, double_payment: null }
+        api.toSort = { ...api.toSort, household: [answered] }
+        return HttpResponse.json({ operation: answered })
+      }),
+    )
+  }
+
+  const advance = (overrides: Partial<AdvanceEntry> = {}): AdvanceEntry => ({
+    id: '00000000-0000-4000-8000-0000000000a2',
+    version: 3,
+    kind: 'advance',
+    label: 'Électricité, Internet, Assurance habitation',
+    amount: { amount_cents: 10_240, currency: 'EUR' },
+    payer: { first_name: 'Sam', is_me: true },
+    incurred_on: '2026-11-10',
+    state: 'confirmed',
+    can_cancel: true,
+    ...overrides,
+  })
+  const latest = () => screen.findByRole('region', { name: 'Les dernières opérations' })
+
+  it('« Payée deux fois ? » se pose dans la ligne ; « Oui, deux fois » garde les deux, et la liste se relit', async () => {
+    const { api, user, container } = await opens({ toSort: withDoubled() })
+    expect(plain(row('PRLV SEPA ENERGIE').textContent)).toBe(
+      'PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité Payée deux fois ? L’électricité est passée sur le compte joint, et tu m’avais dit l’avoir payée de ton compte. Oui, deux fois Je m’étais trompé',
+    )
+    await verifieAxe(container)
+    answersDoublePayment(api)
+    const readsBefore = api.toSortReads
+    await user.click(within(row('PRLV SEPA ENERGIE')).getByRole('button', { name: 'Oui, deux fois' }))
+    const kept = await within(row('PRLV SEPA ENERGIE')).findByText('Je garde les deux. Si on te rembourse, dis-le-moi : j’annulerai ton avance.')
+    expect(document.activeElement).toBe(kept.closest('[tabindex="-1"]'))
+    expect(within(row('PRLV SEPA ENERGIE')).queryByRole('button', { name: 'Oui, deux fois' })).toBeNull()
+    expect(api.sent).toEqual([
+      {
+        method: 'PATCH',
+        path: `/budget/operations/${energy.id}`,
+        ifMatch: `"v${energy.version}"`,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { double_payment: 'paid_twice' },
+      },
+    ])
+    await waitFor(() => expect(api.toSortReads).toBeGreaterThan(readsBefore))
+  })
+
+  it('« Je m’étais trompé » annule l’avance', async () => {
+    const { api, user } = await opens({ toSort: withDoubled() })
+    answersDoublePayment(api)
+    await user.click(within(row('PRLV SEPA ENERGIE')).getByRole('button', { name: 'Je m’étais trompé' }))
+    const said = await within(row('PRLV SEPA ENERGIE')).findByText('C’est annulé.')
+    expect(plain(said.parentElement!.textContent)).toBe('C’est annulé. Ton avance est retirée, ton prochain virement est recalculé.')
+    expect(api.sent.map(({ body }) => body)).toEqual([{ double_payment: 'mistaken' }])
+  })
+
+  it('une opération sans double paiement ne pose pas la question', async () => {
+    await opens()
+    expect(screen.queryByText('Payée deux fois ?')).toBeNull()
+  })
+
+  it('l’avance du mois se lit dans « Les dernières opérations » et s’annule après confirmation', async () => {
+    const { api, user, container } = await opens({ advances: [advance()] })
+    const section = await latest()
+    const line = within(section).getByText('Avance').closest('li') as HTMLElement
+    expect(plain(line.textContent)).toBe('Avance 102,40 € mardi 10 · Électricité, Internet, Assurance habitation, payée par toi Annuler')
+    await verifieAxe(container)
+
+    const cancel = within(line).getByRole('button', { name: 'Annuler : Électricité, Internet, Assurance habitation' })
+    await user.click(cancel)
+    expect(plain(within(line).getByText('L’annuler ?').parentElement!.textContent)).toBe(
+      'L’annuler ? Le poste et ton prochain virement reviennent comme avant.',
+    )
+    await user.click(within(line).getByRole('button', { name: 'Non, la garder' }))
+    expect(within(line).queryByText('L’annuler ?')).toBeNull()
+    expect(document.activeElement).toBe(cancel)
+    expect(api.sent).toEqual([])
+
+    await user.click(cancel)
+    await user.click(within(line).getByRole('button', { name: 'Oui, l’annuler' }))
+    const done = (await within(section).findByText('C’est annulé.')).closest('[tabindex="-1"]')
+    expect(plain(done!.textContent)).toBe('C’est annulé. Le poste et le virement sont revenus comme avant.')
+    await waitFor(() => expect(document.activeElement).toBe(done))
+    expect(api.sent).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/advances/${advance().id}/cancellations`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: null,
+      },
+    ])
+    // La liste se relit : l'avance annulée n'y est plus.
+    await waitFor(() => expect(within(section).queryByText('Avance')).toBeNull())
+  })
+
+  it('une seconde annulation rend elle aussi le focus au message', async () => {
+    const second = advance({ id: '00000000-0000-4000-8000-0000000000a3', kind: 'expense', label: 'Courses' })
+    const { user } = await opens({ advances: [advance(), second] })
+    const section = await latest()
+    for (const label of [advance().label, second.label]) {
+      await user.click(within(section).getByRole('button', { name: `Annuler : ${label}` }))
+      await user.click(within(section).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(within(section).queryByRole('button', { name: `Annuler : ${label}` })).toBeNull())
+      await waitFor(() => expect(document.activeElement).toBe(within(section).getByText('C’est annulé.').closest('[tabindex="-1"]')))
+    }
+  })
+
+  it('deux touches sur « Oui, l’annuler » n’annulent qu’une fois', async () => {
+    const { api, user } = await opens({ advances: [advance()] })
+    const section = await latest()
+    await user.click(within(section).getByRole('button', { name: /^Annuler/ }))
+    const yes = within(section).getByRole('button', { name: 'Oui, l’annuler' })
+    fireEvent.click(yes)
+    fireEvent.click(yes)
+    await within(section).findByText('C’est annulé.')
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('une dépense à la main dite pour Léa se dit « à confirmer » ; sans droit d’annuler, pas de bouton', async () => {
+    await opens({
+      advances: [
+        advance({
+          kind: 'expense',
+          label: 'Courses',
+          amount: { amount_cents: 2_000, currency: 'EUR' },
+          payer: { first_name: 'Léa', is_me: false },
+          state: 'pending_confirmation',
+          can_cancel: false,
+        }),
+      ],
+    })
+    const section = await latest()
+    expect(plain(within(section).getByText('Dépense à la main').closest('li')!.textContent)).toBe(
+      'Dépense à la main 20 € mardi 10 · Courses, payée par Léa, à confirmer',
+    )
+    expect(within(section).queryByRole('button')).toBeNull()
   })
 })
