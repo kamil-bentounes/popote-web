@@ -1,0 +1,123 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { ErreurApi } from '../api/erreurs'
+import { delaiDeReprise, reessaie } from '../api/reprises'
+import {
+  deleteRecipe,
+  forgetSheet,
+  placePreference,
+  putPreference,
+  rereadRecipes,
+  rereadSheet,
+  StalePreference,
+  type Preference,
+  type PreferenceKind,
+} from '../api/ressources/recipes'
+
+/** Ce que la fiche dit après un goût : celui qui est posé, celui qu'un autre a posé entre-temps, ou une panne. */
+export type PreferenceOutcome = { kind: 'said'; preference: Preference } | { kind: 'stale' } | { kind: 'failed'; error: Error }
+
+/**
+ * « On aime », « Plus jamais » et les défaire. Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant l'envoi
+ * ne part pas. Rejouer après une réponse perdue est sans danger (l'API rend `200` au goût déjà posé) ; une autre panne fait relire
+ * la fiche, qui montre ce que l'API garde.
+ */
+export function usePreference(id: string) {
+  const queryClient = useQueryClient()
+  const [outcome, setOutcome] = useState<PreferenceOutcome | null>(null)
+  // Posé au premier appui, avant tout rendu : un second appui aussitôt après ne part pas.
+  const sending = useRef(false)
+
+  const mutation = useMutation<Preference, Error, { kind: PreferenceKind; version: number }>({
+    scope: { id: `recette-gout-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ kind, version }) => putPreference(id, kind, version),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: (preference) => {
+      placePreference(queryClient, id, preference)
+      // « Plus jamais » la retire de la liste, « On aime » la remonte : la liste se relira.
+      void rereadRecipes(queryClient)
+      setOutcome({ kind: 'said', preference })
+    },
+    onError: (error) => {
+      if (error instanceof StalePreference) {
+        placePreference(queryClient, id, error.current)
+        return setOutcome({ kind: 'stale' })
+      }
+      setOutcome({ kind: 'failed', error })
+      void rereadSheet(queryClient, id)
+    },
+  })
+
+  return {
+    say: (kind: PreferenceKind, version: number) => {
+      if (sending.current) return
+      sending.current = true
+      setOutcome(null)
+      mutation.mutate({ kind, version })
+    },
+    busy: mutation.isPending,
+    outcome,
+  }
+}
+
+/**
+ * Pourquoi l'API n'a pas supprimé : déjà cuisinée (`409`) ou du catalogue (`403`), « Plus jamais » la retire de la liste ; changée
+ * depuis sa lecture (`412`), la fiche se relit ; une panne, on peut redemander.
+ */
+export type RemovalOutcome = { kind: 'cooked' | 'catalogue' | 'stale' } | { kind: 'failed'; error: Error }
+
+/**
+ * Supprimer une recette du foyer, à la version lue. Une fois faite, la liste est marquée à relire AVANT `onRemoved` (qui y revient) :
+ * sa lecture encore fraîche montrerait la recette supprimée. Un `404` dit qu'elle n'existe plus : c'est le cas d'un premier envoi
+ * dont la réponse s'est perdue, et la fiche n'a de toute façon plus rien à montrer.
+ */
+export function useRemoval(id: string, onRemoved: () => Promise<void>) {
+  const queryClient = useQueryClient()
+  const [outcome, setOutcome] = useState<RemovalOutcome | null>(null)
+  const sending = useRef(false)
+
+  const removed = async () => {
+    void rereadRecipes(queryClient)
+    await onRemoved()
+    // Après le départ de la fiche : oubliée plus tôt, sa lecture encore à l'écran se referait et tomberait sur un `404`.
+    forgetSheet(queryClient, id)
+  }
+
+  const mutation = useMutation<void, Error, number>({
+    scope: { id: `recette-suppression-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: (version) => deleteRecipe(id, version),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: removed,
+    onError: async (error) => {
+      const status = error instanceof ErreurApi ? error.status : undefined
+      if (status === 404) return removed()
+      if (status === 409) return setOutcome({ kind: 'cooked' })
+      if (status === 403) return setOutcome({ kind: 'catalogue' })
+      if (status === 412) {
+        setOutcome({ kind: 'stale' })
+        return rereadSheet(queryClient, id)
+      }
+      setOutcome({ kind: 'failed', error })
+    },
+  })
+
+  return {
+    remove: (version: number) => {
+      if (sending.current) return
+      sending.current = true
+      setOutcome(null)
+      mutation.mutate(version)
+    },
+    reset: () => setOutcome(null),
+    busy: mutation.isPending,
+    outcome,
+  }
+}

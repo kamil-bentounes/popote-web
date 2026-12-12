@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
+import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { CONTROLES } from './banc.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -30,8 +31,7 @@ async function simuleLApi(context: BrowserContext) {
         : route.fulfill({ status: 201, json: { id: 's1' } })
     }
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
-    // La tuile Budget de l'accueil ne lit que `tile` de l'état du budget.
-    if (chemin === '/api/v1/me/budget') return route.fulfill({ json: { tile: { state: 'not_set' } } })
+    if (chemin === '/api/v1/me/today') return route.fulfill({ json: AUJOURDHUI })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes
@@ -89,7 +89,7 @@ test('aucune violation axe sur la porte ni sur le code (le contraste sur le sole
 
 test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, puis l’accueil ; rien n’est dans l’adresse de la page', async ({ page, context, problemes }) => {
   const envoyes = await simuleLApi(context)
-  await page.goto('/entrer?retour=%2Faccueil')
+  await page.goto('/entrer?retour=%2F')
   await page.getByLabel('Ton e-mail').fill('sam@exemple.fr')
   await page.getByRole('button', { name: 'Continuer' }).click()
   await page.getByRole('heading', { name: 'Regarde tes mails' }).waitFor()
@@ -106,12 +106,12 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   await expect(page.getByText('C’est le bon !')).toBeVisible()
   // Un navigateur qui sait créer une clé la propose après le code (`/entrer/cle`) : la personne passe.
   if (await page.evaluate(() => typeof PublicKeyCredential === 'function')) {
-    await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2Faccueil$/)
+    await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2F$/)
     await page.getByRole('button', { name: 'Plus tard' }).click()
   }
-  await expect(page).toHaveURL(/\/accueil$/)
-  await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Budget : À régler ensemble' })).toBeVisible()
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/$/)
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Budget : 1\s150\s€ pour finir novembre$/ })).toBeVisible()
 
   // Le navigateur journalise lui-même la `401` d'un code refusé : c'est le comportement voulu, le seul message admis ici.
   const refus = problemes.findIndex((probleme) => /status of 401/.test(probleme))

@@ -1,0 +1,179 @@
+import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useToday, type Today } from '../api/ressources/today'
+import { formatDayHeader } from '../budget/calendar'
+import { StrongPhrase } from '../budget/StrongPhrase'
+import type { Phrase } from '../textes/budget'
+import { today as texts } from '../textes/today'
+import { Avatar } from '../ui/Avatar'
+import { Bubble } from '../ui/Bubble'
+import { Button } from '../ui/Button'
+import { Confetti } from '../ui/Confetti'
+import type { EtatMarmite } from '../ui/etatsMarmite'
+import { Ground } from '../ui/Ground'
+import { Flamme } from '../ui/icones'
+import { Pot } from '../ui/Pot'
+import { Screen } from '../ui/Screen'
+import { Sun } from '../ui/Sun'
+import { greetingPhrase } from './greeting'
+import { JourneyView } from './Journey'
+import { MealRowView } from './MealRow'
+import { SoonSheet } from './SoonSheet'
+import { useEaten, type EatenStep } from './useEaten'
+import { WorldsView } from './Worlds'
+
+// Le système n'a que deux teintes de personne : la première place du foyer garde le jaune, la deuxième prend le rose et la menthe
+// (captures 08 et 34). Au-delà, les places alternent (QUESTION posée au propriétaire).
+const isSecondColor = (state: Today | undefined) => state !== undefined && state.person.color_slot % 2 === 0
+
+/** § 5.1 : la bulle d'un repas noté, selon la journée après lui. Un objectif est atteint à sa valeur. */
+function notedPhrase(state: Today): Phrase {
+  const { energy, protein, goals_set } = state.journey
+  if (!goals_set || energy.goal === null || protein.goal === null) {
+    const single = state.worlds.fridge.single_dish
+    const sameDish = single !== null && single.short_name === state.meal_row.dish?.short_name
+    return texts.eaten.enjoy(sameDish ? { portions: single.portions, dish: single.short_name } : undefined)
+  }
+  // Au gramme près, arrondi vers le haut : il ne manque jamais « 0 g ».
+  if (protein.value < protein.goal) return texts.eaten.proteinLeft(Math.ceil(protein.goal - protein.value))
+  if (energy.value > energy.goal) return texts.eaten.energyOver(energy.value - energy.goal)
+  return texts.eaten.proteinReached
+}
+
+const isLastPortionTaken = (step: EatenStep | null): step is { name: 'conflict'; code: string; taker: string } =>
+  step?.name === 'conflict' && step.code === 'part_plus_disponible' && step.taker !== null
+
+function bubblePhrase(state: Today, step: EatenStep | null): Phrase {
+  if (isLastPortionTaken(step)) return texts.eaten.lastPortionTaken(step.taker)
+  switch (step?.name) {
+    case 'pending':
+      return texts.eaten.pending
+    case 'uncertain':
+      return texts.eaten.unsure
+    case 'unverified':
+      return texts.eaten.unreachable
+    case 'refused':
+      return texts.eaten.refused
+    case 'noted':
+      return notedPhrase(state)
+    case 'cancelled':
+      return texts.eaten.cancelled
+    case 'not-cancelled':
+      return texts.eaten.notCancelled
+    // Le plat a changé, le repas est déjà noté, ou la dernière part est partie sans qu'on sache à qui : l'écran est à jour.
+    case 'conflict':
+      return texts.eaten.mealChanged
+    default:
+      return greetingPhrase(state)
+  }
+}
+
+function potMood(step: EatenStep | null): EtatMarmite {
+  if (step?.name === 'noted') return 'joie'
+  if (isLastPortionTaken(step)) return 'inquiet'
+  return step !== null && ['checking', 'uncertain', 'unverified', 'refused', 'not-cancelled'].includes(step.name) ? 'inquiet' : 'repos'
+}
+
+/**
+ * L'accueil (spec, § 4) : la série, Popote et sa salutation, le repas du moment, la journée et les quatre tuiles. Le jour, le repas
+ * et le moment de la salutation viennent de P1 : l'écran ne lit jamais l'horloge de l'appareil. Avant la réponse, l'en-tête et la
+ * marmite sont là, le reste a sa forme vide (§ 8).
+ */
+export function HomeScreen() {
+  const { data: state } = useToday()
+  const second = isSecondColor(state)
+  const eaten = useEaten(state)
+  const column = useRef<HTMLDivElement>(null)
+  const action = useRef<HTMLButtonElement>(null)
+  const cancelLink = useRef<HTMLButtonElement>(null)
+  const bubble = useRef<HTMLParagraphElement>(null)
+  const [soonOpen, setSoonOpen] = useState(false)
+  // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
+  // lien, que « Je vérifie… » a pu retirer le temps de relire P1.
+  useEffect(() => {
+    if (eaten.step?.name === 'cancelled') (action.current ?? bubble.current)?.focus()
+    if (eaten.step?.name === 'not-cancelled') cancelLink.current?.focus()
+  }, [eaten.step])
+  const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
+  const celebrate = (picture: HTMLElement) => {
+    const from = picture.getBoundingClientRect()
+    const within = column.current?.getBoundingClientRect() ?? from
+    setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
+  }
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun variant={second ? 'rose' : undefined} />
+      <Ground className="top-58" />
+      {/* Une colonne à la largeur de la barre, jusqu'aux deux colonnes du PC (H8). */}
+      <div ref={column} className="relative z-10 mx-auto max-w-140">
+        <header className="flex items-center gap-2 px-4 pt-4">
+          <h1 className="sr-seul">{texts.heading}</h1>
+          <Streak state={state} />
+          <Link to="/compte" aria-label={texts.account} className="ml-auto shrink-0 rounded-petit">
+            {state === undefined ? (
+              <span aria-hidden="true" className="squelette block size-11.5 rounded-petit" />
+            ) : (
+              <Avatar
+                name={state.person.first_name}
+                letter={state.person.first_name.charAt(0).toLocaleUpperCase('fr')}
+                tone={second ? 'menthe' : 'jaune'}
+                className="size-11.5 rounded-petit text-bouton"
+              />
+            )}
+          </Link>
+        </header>
+        <div className="flex min-h-43 items-center gap-2 pr-4 pl-3">
+          <Pot data-home-pot etat={potMood(eaten.step)} className="size-35 shrink-0" />
+          <div className="flex min-w-0 flex-auto flex-col items-start gap-2">
+            <Bubble ref={bubble} tabIndex={-1} announce className="w-full text-texte">
+              {state === undefined ? <span aria-hidden="true" className="squelette block h-5 w-40" /> : <StrongPhrase phrase={bubblePhrase(state, eaten.step)} />}
+            </Bubble>
+            {isLastPortionTaken(eaten.step) && (
+              <div className="flex gap-2">
+                <Button variant="jaune" size="petit" onClick={() => setSoonOpen(true)}>
+                  {texts.eaten.other}
+                </Button>
+                <Button
+                  variant="blanc"
+                  size="petit"
+                  onClick={() => {
+                    eaten.dismiss()
+                    action.current?.focus()
+                  }}
+                >
+                  {texts.eaten.close}
+                </Button>
+              </div>
+            )}
+            <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 px-4 pt-4 pb-6">
+          <MealRowView state={state} eaten={eaten} onStampArrive={celebrate} actionRef={action} cancelRef={cancelLink} />
+          <JourneyView journey={state?.journey} />
+          <WorldsView state={state} />
+        </div>
+        {/* Le jet part de la photo du plat : son origine se mesure dans cette colonne, le parent positionné du calque. */}
+        <Confetti declencheur={confetti.count} origine={confetti.origin} />
+      </div>
+    </Screen>
+  )
+}
+
+/** La série (« 7 jours ») ; à zéro, la date du jour de P1. Ce n'est pas un bouton. */
+function Streak({ state }: { state: Today | undefined }) {
+  if (state === undefined) return <span aria-hidden="true" className="squelette h-11 w-28 rounded-pastille" />
+  return (
+    <p className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">
+      {state.streak.days > 0 ? (
+        <>
+          <Flamme className="size-5 fill-tomate stroke-2" />
+          <span className="sr-seul">{texts.streak.label}</span>
+          <span>{texts.streak.days(state.streak.days)}</span>
+        </>
+      ) : (
+        formatDayHeader(state.day)
+      )}
+    </p>
+  )
+}
