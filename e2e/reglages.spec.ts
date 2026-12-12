@@ -302,3 +302,23 @@ test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Me
   await expect(page.getByRole('heading', { name: 'Mes données', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/\/reglages\/donnees$/)
 })
+
+test('les notifications : la carte, les quatre sujets et la cuisine sans interrupteur, la plage et le tableau rappel par rappel', async ({ page }) => {
+  await simuleLApi(page)
+  const sujets = ['budget', 'fridge', 'week', 'household'].map((world) => ({ world, enabled: true }))
+  await page.route('**/api/v1/me/push-settings', (route) => route.fulfill({ json: { items: sujets } }))
+  await page.route('**/api/v1/me/push-settings/budget', (route) => route.fulfill({ json: { world: 'budget', enabled: false, patch: { cards: [] } } }))
+  await page.goto('/reglages/notifications')
+  const region = page.getByRole('region', { name: 'Ce que je t’envoie' })
+  await expect(region.getByRole('switch')).toHaveCount(4)
+  await page.getByText('Rappel par rappel').click()
+  await expect(page.getByRole('table', { name: 'Rappel par rappel' }).getByRole('row')).toHaveCount(11)
+  await verifieLaPage(page)
+
+  const budget = region.getByRole('switch', { name: 'Budget' })
+  await budget.click()
+  await expect(budget).toHaveAttribute('aria-checked', 'false')
+  await expect(region.getByText('L’accès à ta banque te préviendra quand même', { exact: false })).toBeVisible()
+  await expect(budget).toBeFocused()
+  await photographie(page, 'notifications.png', { fullPage: true })
+})
