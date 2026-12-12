@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MealMoved } from '../../api/ressources/meals'
 import type { Week } from '../../api/ressources/week'
 import { estCleIdempotence } from '../../api/idempotence'
@@ -13,6 +13,7 @@ import { refusal, weekPatchOf } from '../../test/meals'
 import { DISHES, proposal } from '../../test/placement'
 import { API, bubbleText, ME, mountWeek } from '../../test/week-screen'
 import { day, LEA, portion, SAM, week } from '../../test/week'
+import { LONG_PRESS_MS } from './useCardDrag'
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -20,6 +21,7 @@ beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(ME)))
 afterEach(() => {
   serveur.resetHandlers()
   onlineManager.setOnline(true)
+  vi.restoreAllMocks()
 })
 afterAll(() => serveur.close())
 
@@ -372,5 +374,280 @@ describe('Déplacer un repas : les refus et l’écriture incertaine (§ 5.2)', 
     onlineManager.setOnline(true)
     await waitFor(() => expect(bubbleText()).toBe('Curry mardi midi.'))
     expect(api.sent).toHaveLength(1)
+  })
+})
+
+describe('Glisser une carte (§ 5.2)', () => {
+  const MOUSE = { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0 }
+  const FINGER = { pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0 }
+  type Pointer = typeof MOUSE
+
+  const row = (name = CURRY_ROW) => screen.getByRole('button', { name })
+  const carried = () => document.querySelector('[data-carried]')
+  /** Ce que le navigateur trouve sous le pointeur : happy-dom ne met rien en page, le test le dit. */
+  const under = (element: Element | null) => vi.spyOn(document, 'elementFromPoint').mockReturnValue(element)
+  const press = (element: Element, pointer: Pointer = MOUSE) => fireEvent.pointerDown(element, { ...pointer, clientX: 100, clientY: 100 })
+  /** Le pointeur va à `distance` pixels de là où il s'est posé, au-dessus de `over`. */
+  const drag = (over: Element | null, pointer: Pointer = MOUSE, distance = 40) => {
+    under(over)
+    fireEvent.pointerMove(over ?? document.body, { ...pointer, clientX: 100, clientY: 100 + distance })
+  }
+  const release = (over: Element | null, pointer: Pointer = MOUSE) => {
+    under(over)
+    fireEvent.pointerUp(over ?? document.body, { ...pointer, clientX: 100, clientY: 140 })
+  }
+  const longPress = () => new Promise((resolve) => setTimeout(resolve, LONG_PRESS_MS + 50))
+  /** Ce que le doigt touche sur la ligne du curry : le nom du plat, au fond du bouton. */
+  const touchable = () => within(row()).getByText('curry')
+  /** Le dessus d'une cible, sa pastille « Mettre ici » : le navigateur trouve l'élément le plus profond. */
+  const topOf = (element: HTMLElement) => element.firstElementChild!
+
+  it('à la souris, la carte glissée sur un repas s’y déplace : la même écriture qu’au clavier, sans feuille', async () => {
+    const api = moveApi({ before: withCurry() })
+    await opens()
+
+    press(row())
+    drag(null)
+
+    await waitFor(() => expect(bubbleText()).toBe('Curry va où ? Touche le repas visé.'))
+    expect(targets()).toHaveLength(12)
+    expect(carried()).toHaveTextContent('curry')
+    expect(carried()).toHaveAttribute('aria-hidden', 'true')
+    drag(topOf(target(...TUESDAY_LUNCH)))
+    expect(target(...TUESDAY_LUNCH)).toHaveAttribute('data-over')
+    expect(target('mardi 17', 'dinner')).not.toHaveAttribute('data-over')
+
+    release(topOf(target(...TUESDAY_LUNCH)))
+
+    await waitFor(() => expect(bubbleText()).toBe('Curry mardi midi.'))
+    expect(api.sent).toHaveLength(1)
+    expect(api.sent[0]!.body).toMatchObject({ from: { day: WEDNESDAY, meal: 'dinner' }, to: { day: TUESDAY, meal: 'lunch' } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(carried()).toBeNull()
+    // Aucun clic n'a suivi le lâcher : le prochain, plus tard, n'est pas avalé.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.click(row('mardi 17, midi : curry, pour Sam et Léa'))
+    expect(await screen.findByRole('dialog')).toBeVisible()
+  })
+
+  it('un appui qui bouge à peine reste un toucher : la feuille s’ouvre, rien ne se prend', async () => {
+    moveApi({ before: withCurry() })
+    await opens()
+
+    press(row())
+    drag(null, MOUSE, 6)
+    release(null)
+    fireEvent.click(row())
+
+    const sheet = await screen.findByRole('dialog')
+    expect(targets()).toEqual([])
+    expect(carried()).toBeNull()
+    // Le toucher a fini son geste : la souris qui passe ensuite, sans appuyer, n'emporte rien ; appuyée, elle glisse la carte.
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
+    await closed()
+    drag(null)
+    expect(targets()).toEqual([])
+    press(row())
+    drag(null)
+    expect(targets()).toHaveLength(12)
+  })
+
+  it('lâchée hors d’un repas, la carte revient à sa ligne : rien n’est écrit, et le clic du lâcher n’ouvre pas sa feuille', async () => {
+    const api = moveApi({ before: withCurry() })
+    await opens()
+    press(row())
+    drag(null)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+
+    release(screen.getByRole('heading', { level: 1 }))
+    fireEvent.click(row())
+
+    expect(targets()).toEqual([])
+    expect(carried()).toBeNull()
+    expect(bubbleText()).not.toContain('va où')
+    expect(document.activeElement).toBe(row())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Seul le clic de ce lâcher est avalé : le suivant ouvre la feuille.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.click(row())
+    expect(await screen.findByRole('dialog')).toBeVisible()
+    expect(api.sent).toEqual([])
+  })
+
+  it('au doigt, un appui long prend la carte et la page ne défile plus ; avant, le doigt qui bouge fait défiler la page', async () => {
+    const api = moveApi({ before: withCurry() })
+    await opens()
+
+    const first = touchable()
+    press(first, FINGER)
+    expect(fireEvent.touchMove(first)).toBe(true)
+    drag(null, FINGER)
+    await longPress()
+    expect(targets()).toEqual([])
+    release(null, FINGER)
+
+    // Le doigt reste sur ce qu'il a touché, même quand la ligne, prise, n'est plus un bouton : c'est là que vont ses évènements.
+    const second = touchable()
+    press(second, FINGER)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+    expect(second.isConnected).toBe(false)
+    expect(fireEvent.touchMove(second)).toBe(false)
+    drag(topOf(target(...TUESDAY_LUNCH)), FINGER)
+    release(topOf(target(...TUESDAY_LUNCH)), FINGER)
+
+    await waitFor(() => expect(bubbleText()).toBe('Curry mardi midi.'))
+    expect(api.sent).toHaveLength(1)
+    expect(fireEvent.touchMove(second)).toBe(true)
+  })
+
+  it('le doigt posé longtemps puis levé sans bouger : la carte revient, sans menu ni feuille', async () => {
+    const api = moveApi({ before: withCurry() })
+    await opens()
+
+    const touched = touchable()
+    press(touched, FINGER)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+    expect(fireEvent.contextMenu(touched)).toBe(false)
+    release(screen.getByText(CURRY_ROW), FINGER)
+    fireEvent.click(row())
+
+    expect(targets()).toEqual([])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(fireEvent.contextMenu(touched)).toBe(true)
+    expect(api.sent).toEqual([])
+  })
+
+  it('une interruption du système (pointercancel) ou Échap pendant qu’on glisse : rien ne bouge', async () => {
+    const api = moveApi({ before: withCurry() })
+    const user = userEvent.setup()
+    mountWeek()
+    await screen.findByRole('region', { name: 'mar. 17' })
+
+    press(row())
+    drag(null)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+    fireEvent.pointerCancel(document.body, MOUSE)
+    expect(targets()).toEqual([])
+    expect(carried()).toBeNull()
+
+    press(row())
+    drag(null)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+    drag(topOf(target(...TUESDAY_LUNCH)))
+    await user.keyboard('{Escape}')
+    expect(targets()).toEqual([])
+    expect(carried()).toBeNull()
+    // Échap a fini le geste : le lâcher qui suit n'est plus celui d'une carte, et son clic fait ce que fait un clic.
+    release(screen.getByText('mardi 17, midi : rien de prévu'))
+    fireEvent.click(row())
+    const sheet = await screen.findByRole('dialog')
+    expect(sheet).toBeVisible()
+    // Le déplacement suivant, au clavier, ne retrouve ni la carte qu'on portait, ni le repas qu'elle survolait.
+    await user.click(within(sheet).getByRole('button', { name: texts.meal.move }))
+    await waitFor(() => expect(targets()).toHaveLength(12))
+    expect(carried()).toBeNull()
+    expect(target(...TUESDAY_LUNCH)).not.toHaveAttribute('data-over')
+    expect(api.sent).toEqual([])
+  })
+
+  it('le « Pas noté. » d’un changement refusé ne suit pas la carte qu’on glisse ensuite', async () => {
+    moveApi({ before: withCurry() })
+    serveur.use(http.post(`${API}/meal-changes`, () => refusal(400, 'requete_invalide')))
+    const { user } = await opens()
+    await user.click(row())
+    const sheet = await screen.findByRole('dialog')
+    await user.click(within(sheet).getByRole('button', { name: texts.meal.away }))
+    expect(await within(sheet).findByText(texts.write.refused)).toBeVisible()
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
+    await closed()
+
+    press(row())
+    drag(null)
+
+    expect(targets()).toHaveLength(12)
+    expect(screen.queryByText(texts.write.refused)).toBeNull()
+  })
+
+  it('quitter l’écran pendant qu’on glisse ne laisse rien derrière : la page défile de nouveau', async () => {
+    moveApi({ before: withCurry() })
+    const { unmount } = await opens()
+    const touched = touchable()
+    press(touched, FINGER)
+    await waitFor(() => expect(targets()).toHaveLength(12))
+
+    unmount()
+
+    expect(fireEvent.touchMove(touched)).toBe(true)
+    expect(fireEvent.contextMenu(touched)).toBe(true)
+  })
+
+  it('ni le bouton droit, ni un second doigt, ni une ligne sans carte ne prennent rien ; un autre pointeur ne touche pas au geste', async () => {
+    const api = moveApi({ before: withCurry({ meals: { 2: { dinner: [{ people: [SAM, LEA], state: 'away' }] } } }) })
+    await opens()
+
+    press(row(), { ...MOUSE, button: 2 })
+    drag(null)
+    expect(targets()).toEqual([])
+    release(null)
+    press(row('mardi 17, soir : pas là'))
+    drag(null)
+    expect(targets()).toEqual([])
+    release(null)
+    press(row(), { ...FINGER, isPrimary: false })
+    await longPress()
+    expect(targets()).toEqual([])
+    release(null, FINGER)
+
+    // Un autre pointeur ne touche pas au geste de la souris : il ne la fait pas prendre la carte, ni ne la lâche ou l'interrompt.
+    press(row())
+    drag(null, FINGER)
+    expect(targets()).toEqual([])
+    drag(null)
+    expect(targets()).toHaveLength(12)
+    fireEvent.pointerCancel(document.body, FINGER)
+    release(topOf(target(...TUESDAY_LUNCH)), FINGER)
+    expect(targets()).toHaveLength(12)
+    release(topOf(target('mardi 17', 'dinner')))
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body.to).toMatchObject({ day: TUESDAY, meal: 'dinner' })
+  })
+
+  it('un geste à la fois : un doigt posé pendant que la souris appuie ne prend rien', async () => {
+    moveApi({ before: withCurry() })
+    await opens()
+
+    press(row())
+    press(row(), FINGER)
+    await longPress()
+
+    expect(targets()).toEqual([])
+  })
+
+  it('tant qu’un changement attend le réseau, aucune carte ne se prend : sa réponse doit trouver sa feuille', async () => {
+    const api = moveApi({ before: withCurry() })
+    const { user } = await opens()
+    onlineManager.setOnline(false)
+    await user.click(row())
+    const sheet = await screen.findByRole('dialog')
+    await user.click(within(sheet).getByRole('button', { name: texts.meal.away }))
+    expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
+    await closed()
+
+    press(row())
+    drag(null)
+    release(null)
+    const touched = touchable()
+    press(touched, FINGER)
+    await longPress()
+
+    expect(targets()).toEqual([])
+    expect(bubbleText()).not.toContain('va où')
+    // Le geste refusé n'est plus rien : le doigt fait défiler la page, et le toucher qui suit ouvre la feuille.
+    expect(fireEvent.touchMove(touched)).toBe(true)
+    release(null, FINGER)
+    fireEvent.click(row())
+    expect(await screen.findByRole('dialog')).toBeVisible()
+    expect(api.sent).toEqual([])
   })
 })

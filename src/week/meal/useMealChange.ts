@@ -185,6 +185,16 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
       landsOnBubble.current = true
       setOpen(false)
     },
+    /**
+     * On glisse la carte d'une ligne, sans sa feuille : chaque repas à venir devient une cible. Pas tant qu'une écriture part : sa
+     * réponse doit trouver sa feuille. Rend si la carte est prise.
+     */
+    pickUp: (from: MealTarget) => {
+      if (sending.current) return false
+      setFailure(null)
+      setPicked({ target: from, during: step })
+      return true
+    },
     /** Rien ne se déplace : on ne choisit plus. Un déplacement parti ne s'abandonne pas, sa réponse arrive. */
     stopMove: () => {
       if (!sending.current) setPicked(null)
