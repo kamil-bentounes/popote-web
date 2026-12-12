@@ -1,12 +1,12 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import type { ComponentType } from 'react'
+import { useState, type ComponentType } from 'react'
 import type { Today } from '../api/ressources/today'
 import { tilePhrase } from '../budget/phrases'
 import { today as texts } from '../textes/today'
 import { classes } from '../ui/classes'
 import { Calendrier, Casserole, Euro, Frigo } from '../ui/icones'
-import { variantesAgitation } from '../ui/mouvement'
+import { variantesAgitation, variantesChangement } from '../ui/mouvement'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { fridgePhrase, kitchenPhrase, weekPhrase } from './worlds'
 
@@ -70,8 +70,20 @@ function TileLink({ tile: { name, phrase, to, Icon, tone, highlight = false } }:
       <TileIcon Icon={Icon} highlight={highlight} />
       <span className="titre text-titre-s leading-none">{name}</span>
       <span className="sr-seul">{texts.worlds.separator}</span>
-      <span className="text-note leading-[1.2] font-extrabold">{phrase}</span>
+      <TilePhrase phrase={phrase} />
     </Link>
+  )
+}
+
+/** La phrase de la tuile rebondit quand une écriture la change (spec, § 11), pas à l'arrivée de l'écran. */
+function TilePhrase({ phrase }: { phrase: string }) {
+  const reduced = useMouvementReduit()
+  const [first, setFirst] = useState<string | null>(phrase)
+  if (first !== null && phrase !== first) setFirst(null)
+  return (
+    <m.span key={phrase} className="block origin-left text-note leading-[1.2] font-extrabold" {...variantesChangement(first === null, reduced)}>
+      {phrase}
+    </m.span>
   )
 }
 

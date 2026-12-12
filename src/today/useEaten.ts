@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { optionsEcriture } from '../api/reprises'
 import {
@@ -16,6 +15,7 @@ import {
   type NewMealEntry,
   type Today,
 } from '../api/ressources/today'
+import { isUncertain } from './uncertain'
 
 type ShownEntry = NonNullable<MealRow['last_entry']>
 
@@ -35,15 +35,10 @@ export type EatenStep =
   | { name: 'pending'; write: Attempt['write'] }
   | { name: 'conflict'; code: string; taker: string | null }
 
-type Outcome = { attempt: Attempt; step: Exclude<EatenStep, { name: 'pending' }> }
+/** `since` : l'instant de l'appui, pour savoir qui de la ligne ou de la chose à faire a parlé en dernier dans la bulle. */
+type Outcome = { attempt: Attempt; step: Exclude<EatenStep, { name: 'pending' }>; since: number }
 
 const targetOf = (attempt: Attempt) => (attempt.write === 'note' ? attempt.entry : attempt)
-
-// La réponse n'a pas dit d'erreur : pas de réponse, un amont absent après les reprises, un premier envoi qui tourne encore, un corps
-// illisible. Le serveur a pu noter : seul P1 le dira. « Refusé » est réservé à une erreur rendue par le serveur.
-const isUncertain = (error: Error) =>
-  error instanceof ErreurReseau ||
-  (error instanceof ErreurApi && (error.status < 400 || [502, 503, 504].includes(error.status) || error.code === 'requete_en_cours'))
 
 const MEAL_ENTRY = ['meal-entry']
 
@@ -80,9 +75,13 @@ export function useEaten(state: Today | undefined) {
     },
   })
 
+  const start = (attempt: Attempt, step: Outcome['step']) => {
+    busy.current = true
+    setOutcome({ attempt, step, since: performance.now() })
+  }
   const settle = (attempt: Attempt, step: Outcome['step']) => {
     if (step.name !== 'checking') busy.current = false
-    setOutcome({ attempt, step })
+    setOutcome((current) => current && { ...current, attempt, step })
   }
 
   const check = (attempt: Attempt) => {
@@ -100,8 +99,7 @@ export function useEaten(state: Today | undefined) {
   }
 
   const send = (attempt: Attempt) => {
-    busy.current = true
-    setOutcome({ attempt, step: { name: 'sending' } })
+    start(attempt, { name: 'sending' })
     const note = attempt.write === 'note'
     mutation.mutate(attempt, {
       onSuccess: () => settle(attempt, { name: note ? 'noted' : 'cancelled' }),
@@ -126,6 +124,7 @@ export function useEaten(state: Today | undefined) {
 
   return {
     step,
+    since: current?.since ?? null,
     eat() {
       const portion = state?.meal_row.dish?.portion_id
       if (busy.current || state === undefined || state.meal_row.state !== 'planned' || portion == null) return
@@ -148,7 +147,7 @@ export function useEaten(state: Today | undefined) {
     /** « Vérifier » : relit P1, n'écrit rien. */
     verify() {
       if (current && !busy.current) {
-        busy.current = true
+        start(current.attempt, { name: 'checking' })
         check(current.attempt)
       }
     },
