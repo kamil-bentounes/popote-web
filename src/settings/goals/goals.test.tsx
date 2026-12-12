@@ -139,6 +139,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     // La part des valeurs enregistrées vient de la lecture des objectifs : aucun aperçu n'est demandé pour elles.
     expect(apercus).toEqual([])
     expect(bouton(textes.asBefore)).toBeInTheDocument()
+    expect(bouton(textes.helpMe)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Voir ceux de Léa' })).toHaveAttribute('href', '/reglages/objectifs/p2')
     expect(screen.queryByText(textes.notSet)).not.toBeInTheDocument()
     await verifieAxe(container)
@@ -364,6 +365,142 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(envois).toEqual([])
     expect(bouton(textes.confirm.yes)).not.toHaveAttribute('aria-disabled')
+  })
+})
+
+describe('« Aide-moi à choisir » : calculé dans le navigateur, rien n’en part (Q2c)', () => {
+  const aide = textes.help
+  const poids = () => screen.getByRole('textbox', { name: `${aide.weight.question} ${aide.weight.unit}` })
+
+  /** Les trois réponses, le poids tapé dans le compteur. */
+  async function repond(user: ReturnType<typeof userEvent.setup>, but: string, bouge: string, kilos: string) {
+    await user.click(bouton(textes.helpMe))
+    await user.click(bouton(but))
+    await user.click(bouton(bouge))
+    await user.clear(poids())
+    await user.type(poids(), kilos)
+    await user.click(bouton(aide.weight.propose))
+  }
+
+  it('82 kg, « Un peu », « Perdre un peu » : 2 200 kcal et 150 g ; « Je prends » règle les jauges, rien n’est écrit avant « Enregistrer »', async () => {
+    const { envois, note } = api()
+    serveur.use(
+      http.post(`${API}/me/goal-changes`, async ({ request }) => {
+        await note(request)
+        return HttpResponse.json(ENREGISTRE, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    const { container } = monte()
+    await titre()
+
+    await user.click(bouton(textes.helpMe))
+    expect(bulle()).toBe('Trois questions, et je propose. Je ne garde pas tes réponses. Ce calcul est fait pour les adultes.')
+    expect(screen.getByRole('group', { name: aide.aim.question })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: textes.save })).not.toBeInTheDocument()
+    await verifieAxe(container)
+    await user.click(bouton(aide.aim.lose))
+    expect(screen.getByRole('group', { name: aide.activity.question })).toBeInTheDocument()
+    await user.click(bouton(aide.activity.some))
+    expect(poids()).toHaveValue('70')
+    await user.clear(poids())
+    await user.type(poids(), '82')
+    await user.click(bouton(aide.weight.propose))
+
+    expect(bulle()).toBe('Je propose 2 200 kcal et 150 g. C’est un repère pour un adulte, pas un avis médical.')
+    expect(document.activeElement).toBe(bouton(aide.proposal.take))
+    await user.click(bouton(aide.proposal.take))
+    expect(curseur('Énergie')).toHaveValue('2200')
+    expect(curseur('Protéines')).toHaveValue('150')
+    expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
+    expect(document.activeElement).toBe(bouton(textes.save))
+    expect(envois).toEqual([])
+  })
+
+  it('40 kg, « Peu », « Tenir mon poids » : 1 200 kcal, et le minimum est dit', async () => {
+    api({ objectifs: { ...OBJECTIFS, bounds: { ...BORNES, energy_kcal: { min: 1200, max: 4000, step: 50 } } } })
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await repond(user, aide.aim.keep, aide.activity.low, '40')
+    expect(bulle()).toBe('Je propose 1 200 kcal et 65 g. C’est un repère pour un adulte, pas un avis médical. C’est le minimum que je propose.')
+  })
+
+  it('150 kg, « Beaucoup », « Prendre du muscle » : ramené aux bornes de l’API, et le maximum est dit', async () => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await repond(user, aide.aim.muscle, aide.activity.high, '150')
+    expect(bulle()).toBe('Je propose 4 000 kcal et 250 g. C’est un repère pour un adulte, pas un avis médical. C’est le maximum que je propose.')
+  })
+
+  it('le compteur refuse 34 et 201 ; ses boutons s’arrêtent à 35 et à 200', async () => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(bouton(textes.helpMe))
+    await user.click(bouton(aide.aim.keep))
+    await user.click(bouton(aide.activity.low))
+
+    for (const refuse of ['34', '201']) {
+      await user.clear(poids())
+      await user.type(poids(), refuse)
+      await user.click(bouton(aide.weight.propose))
+      expect(plain(screen.getByRole('alert').textContent)).toBe('Entre 35 et 200 kg.')
+      expect(poids()).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.queryByRole('button', { name: aide.proposal.take })).not.toBeInTheDocument()
+    }
+    await user.clear(poids())
+    await user.type(poids(), '36')
+    await user.click(bouton(aide.weight.less))
+    expect(poids()).toHaveValue('35')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(bouton(aide.weight.less)).toHaveAttribute('aria-disabled', 'true')
+    await user.click(bouton(aide.weight.less))
+    expect(poids()).toHaveValue('35')
+    await user.clear(poids())
+    await user.type(poids(), '200')
+    expect(bouton(aide.weight.more)).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('« Je règle moi-même » laisse les jauges telles quelles et rend les pastilles', async () => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await repond(user, aide.aim.keep, aide.activity.some, '82')
+    await user.click(bouton(aide.proposal.myself))
+    expect(curseur('Énergie')).toHaveValue('2200')
+    expect(curseur('Protéines')).toHaveValue('160')
+    expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
+    expect(document.activeElement).toBe(bouton(textes.helpMe))
+  })
+
+  it('avec le poids sentinelle de 137 kg, aucune requête ne porte le poids ni les réponses, et le navigateur n’en garde rien', async () => {
+    api()
+    const vues: string[] = []
+    serveur.events.on('request:start', async ({ request }) => {
+      const copie = request.clone()
+      vues.push([request.method, request.url, JSON.stringify([...copie.headers]), await copie.text()].join(' '))
+    })
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    const avant = vues.length
+
+    await repond(user, aide.aim.lose, aide.activity.high, '137')
+    await user.click(bouton(aide.proposal.take))
+    // La part d'un repas des valeurs prises est demandée : ce sont des objectifs, pas le poids.
+    await waitFor(() => expect(vues.length).toBeGreaterThan(avant))
+    serveur.events.removeAllListeners()
+
+    const parcours = vues.slice(avant).join('\n')
+    expect(parcours).not.toMatch(/137/)
+    expect(parcours).not.toMatch(/lose|high|perdre|beaucoup/i)
+    const stockage = JSON.stringify([{ ...localStorage }, { ...sessionStorage }])
+    expect(stockage).not.toMatch(/137/)
   })
 })
 

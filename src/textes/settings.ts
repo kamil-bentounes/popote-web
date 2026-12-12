@@ -33,7 +33,7 @@ export const settings = {
     protein: { name: 'Protéines', unit: 'g', spokenUnit: 'grammes par jour', between: (min: number, max: number) => `Entre ${number.format(min)} et ${grams(max)}.` },
     perMeal: { before: 'Un repas : environ ', energy: kcal, and: ' et ', protein: grams, after: '.' },
     notSet: 'Pas encore réglés',
-    help: 'Aide-moi à choisir',
+    helpMe: 'Aide-moi à choisir',
     asBefore: 'Comme avant',
     seeOther: (name: string) => `Voir ceux de ${name}`,
     save: 'Enregistrer',
@@ -45,6 +45,31 @@ export const settings = {
       no: 'Non',
     },
     done: { bubble: 'Réglé !', stamp: 'Réglé' },
+    /**
+     * § 5.1. Choix par défaut, révisables : le bouton qui mène du poids à la proposition (« Proposer ») et les noms lus des boutons du
+     * compteur, que la spec ne donne pas.
+     */
+    help: {
+      bubble: { strong: 'Trois questions, et je propose.', after: 'Je ne garde pas tes réponses. Ce calcul est fait pour les adultes.' },
+      aim: { question: 'Tu veux…', keep: 'Tenir mon poids', lose: 'Perdre un peu', muscle: 'Prendre du muscle' },
+      activity: { question: 'Tu bouges…', low: 'Peu', some: 'Un peu', high: 'Beaucoup' },
+      weight: {
+        question: 'Ton poids, à peu près ?',
+        unit: 'kg',
+        less: 'Un kilo de moins',
+        more: 'Un kilo de plus',
+        between: (min: number, max: number) => `Entre ${min} et ${max} kg.`,
+        propose: 'Proposer',
+      },
+      proposal: {
+        strong: (energy: number, protein: number) => `Je propose ${kcal(energy)} et ${grams(protein)}.`,
+        after: 'C’est un repère pour un adulte, pas un avis médical.',
+        minimum: 'C’est le minimum que je propose.',
+        maximum: 'C’est le maximum que je propose.',
+        take: 'Je prends',
+        myself: 'Je règle moi-même',
+      },
+    },
     other: {
       title: (name: string) => `Les objectifs de ${name}`,
       goal: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)}`,

@@ -13,6 +13,7 @@ import { Screen } from '../../ui/Screen'
 import { Slider } from '../../ui/Slider'
 import { Stamp } from '../../ui/Stamp'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
+import { HelpCard, HelpWords, ProposalActions, type HelpStep } from './GoalHelp'
 import { useGoalChange, type GoalChangeStep, type GoalValues } from './useGoalChange'
 
 const texts = settings.goals
@@ -40,11 +41,22 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const save = useRef<HTMLDivElement>(null)
+  const saveButton = useRef<HTMLButtonElement>(null)
+  const helpChip = useRef<HTMLButtonElement>(null)
+  const [help, setHelp] = useState<HelpStep | null>(null)
+  // Fermer l'aide retire la carte qui avait le focus : il va à « Enregistrer » après « Je prends », à la pastille sinon.
+  const focusAfterHelp = useRef<'save' | 'help' | null>(null)
 
   const { step } = change
   useEffect(() => {
     if (step?.name === 'done') heading.current?.focus()
   }, [step?.name])
+  useEffect(() => {
+    if (help !== null || focusAfterHelp.current === null) return
+    const target = focusAfterHelp.current === 'save' ? saveButton : helpChip
+    target.current?.focus()
+    focusAfterHelp.current = null
+  }, [help])
 
   const choose = (next: GoalValues) => {
     change.dismiss()
@@ -57,6 +69,10 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
     if (!from || !within) return
     setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
   }
+  const closeHelp = (focus: 'save' | 'help') => {
+    focusAfterHelp.current = focus
+    setHelp(null)
+  }
   const refusedGoal = step?.name === 'out-of-bounds' ? step.goal : null
   const { energy_kcal: energyBounds, protein_g: proteinBounds } = goals.bounds
 
@@ -68,7 +84,24 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
         </h1>
         <div className="flex items-start gap-2">
           <Pot etat={step?.name === 'done' ? 'joie' : step?.name === 'failed' ? 'inquiet' : 'repos'} className="size-21 shrink-0" />
-          <GoalsBubble goals={goals} step={step} change={change} />
+          {help ? (
+            <div className="bulle min-w-0 flex-auto text-texte">
+              <output data-testid="bulle-objectifs" className="block">
+                <HelpWords step={help} />
+              </output>
+              {help.name === 'proposal' && (
+                <ProposalActions
+                  onTake={() => {
+                    choose({ energy: help.suggestion.energy, protein: help.suggestion.protein })
+                    closeHelp('save')
+                  }}
+                  onDecline={() => closeHelp('help')}
+                />
+              )}
+            </div>
+          ) : (
+            <GoalsBubble goals={goals} step={step} change={change} />
+          )}
         </div>
         <Slider
           name={texts.energy.name}
@@ -95,35 +128,52 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           onChange={(protein) => choose({ ...values, protein })}
         />
         <MealLine goals={goals} values={values} untouched={!latest && !touched} />
-        <div className="flex flex-wrap gap-2.5">
-          <button
-            type="button"
-            className={CHIP}
-            onClick={() => {
-              change.dismiss()
-              setValues(latest ?? FIRST_VALUES)
-              // Sans objectif enregistré, « comme avant » est le départ grisé.
-              setTouched(false)
-            }}
-          >
-            {texts.asBefore}
-          </button>
-          {other && (
-            <Link to="/reglages/objectifs/$memberId" params={{ memberId: other.id }} className={CHIP}>
-              {texts.seeOther(other.first_name ?? settings.unnamed)}
-            </Link>
-          )}
-        </div>
-        <div ref={save} className="relative">
-          <Button className="w-full" onClick={() => change.ask(values)}>
-            {texts.save}
-          </Button>
-          {step?.name === 'done' && (
-            <Stamp className="absolute -top-3 right-3" onArrive={celebrate}>
-              {texts.done.stamp}
-            </Stamp>
-          )}
-        </div>
+        {help ? (
+          <HelpCard step={help} bounds={goals.bounds} onStep={setHelp} />
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                className={CHIP}
+                onClick={() => {
+                  change.dismiss()
+                  setValues(latest ?? FIRST_VALUES)
+                  // Sans objectif enregistré, « comme avant » est le départ grisé.
+                  setTouched(false)
+                }}
+              >
+                {texts.asBefore}
+              </button>
+              <button
+                ref={helpChip}
+                type="button"
+                className={CHIP}
+                onClick={() => {
+                  change.dismiss()
+                  setHelp({ name: 'aim' })
+                }}
+              >
+                {texts.helpMe}
+              </button>
+              {other && (
+                <Link to="/reglages/objectifs/$memberId" params={{ memberId: other.id }} className={CHIP}>
+                  {texts.seeOther(other.first_name ?? settings.unnamed)}
+                </Link>
+              )}
+            </div>
+            <div ref={save} className="relative">
+              <Button ref={saveButton} className="w-full" onClick={() => change.ask(values)}>
+                {texts.save}
+              </Button>
+              {step?.name === 'done' && (
+                <Stamp className="absolute -top-3 right-3" onArrive={celebrate}>
+                  {texts.done.stamp}
+                </Stamp>
+              )}
+            </div>
+          </>
+        )}
         <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
     </Screen>
