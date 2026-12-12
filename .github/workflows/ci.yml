@@ -65,7 +65,8 @@ jobs:
   banc:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
-    # CI complète seulement. Sur un brouillon, le job sauté porte un autre nom : un `banc` sauté compterait comme réussi pour la règle de branche.
+    # CI complète seulement. Sur un brouillon, le job sauté porte un autre nom (GitHub y affiche le texte de l'expression, il ne l'évalue pas) :
+    # un `banc` sauté compterait comme réussi pour la règle de branche.
     name: ${{ github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc' }}
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04

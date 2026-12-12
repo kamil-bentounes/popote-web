@@ -17,10 +17,12 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 Le passage en prêt (`ready_for_review`) rejoue toute la CI sur le même commit ; un envoi sur une PR prête la joue aussi. Un run dépassé
 d'une même PR est annulé (`concurrency`), jamais un run de `main`.
 
-**Un brouillon ne passe jamais pour vérifié.** Un job sauté compte comme réussi pour la règle de branche : sur un brouillon, les jobs de la
-CI complète sont donc sautés sous un **autre nom**, `banc (au passage en prêt)` et `resultat (au passage en prêt)`. Un commit n'a de
-`resultat` qu'une fois la CI complète jouée et verte : c'est le contrôle que la règle de branche doit exiger. L'outil de fusion applique la
-même règle : tout contrôle `X (au passage en prêt)` exige `X` réussi sur le commit, sinon il passe la PR en prêt et attend la CI complète.
+**Un brouillon ne doit jamais passer pour vérifié.** Un job sauté compte comme réussi pour la règle de branche : sur un brouillon, les jobs de la
+CI complète sont donc sautés sous un **autre nom**. GitHub n'évalue pas le `name:` d'un job sauté : le contrôle porte le texte de
+l'expression, `github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc'` (de même pour `resultat`), jamais `banc`. Un commit
+n'a de `resultat` qu'une fois la CI complète jouée et verte : c'est le contrôle que la règle de branche doit exiger (elle n'exige au 12/12/2026
+que `front` et `secrets`, verts sur un brouillon ; d'ici là, la garantie repose sur l'outil de fusion). L'outil de fusion applique la même
+règle : tout contrôle marqué `X (au passage en prêt)` exige `X` réussi sur le commit, sinon il passe la PR en prêt et attend la CI complète.
 
 ## Mesures
 
