@@ -38,6 +38,7 @@ import { Route as ConnecteReglagesObjectifsRouteImport } from './routes/_connect
 import { Route as ConnecteSemaineIndexRouteImport } from './routes/_connecte.semaine.index'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
+import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connecte.budget.banque.perso'
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
@@ -190,6 +191,12 @@ const ConnecteBudgetBanqueIndexRoute =
     path: '/budget/banque/',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteBudgetBanquePersoRoute =
+  ConnecteBudgetBanquePersoRouteImport.update({
+    id: '/budget/banque/perso',
+    path: '/budget/banque/perso',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const ConnecteBudgetBanqueRenouvelerRoute =
   ConnecteBudgetBanqueRenouvelerRouteImport.update({
     id: '/budget/banque/renouveler',
@@ -236,6 +243,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
   '/semaine/': typeof ConnecteSemaineIndexRoute
+  '/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
@@ -268,6 +276,7 @@ export interface FileRoutesByTo {
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
   '/semaine': typeof ConnecteSemaineIndexRoute
+  '/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
@@ -303,6 +312,7 @@ export interface FileRoutesById {
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
   '/_connecte/semaine/': typeof ConnecteSemaineIndexRoute
+  '/_connecte/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
@@ -338,6 +348,7 @@ export interface FileRouteTypes {
     | '/budget/banque/retour'
     | '/budget/'
     | '/semaine/'
+    | '/budget/banque/perso'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
@@ -370,6 +381,7 @@ export interface FileRouteTypes {
     | '/budget/banque/retour'
     | '/budget'
     | '/semaine'
+    | '/budget/banque/perso'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
@@ -404,6 +416,7 @@ export interface FileRouteTypes {
     | '/budget/banque/retour'
     | '/_connecte/budget/'
     | '/_connecte/semaine/'
+    | '/_connecte/budget/banque/perso'
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/foyer_/retirer/$id'
@@ -625,6 +638,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetBanqueIndexRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/budget/banque/perso': {
+      id: '/_connecte/budget/banque/perso'
+      path: '/budget/banque/perso'
+      fullPath: '/budget/banque/perso'
+      preLoaderRoute: typeof ConnecteBudgetBanquePersoRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/budget/banque/renouveler': {
       id: '/_connecte/budget/banque/renouveler'
       path: '/budget/banque/renouveler'
@@ -668,6 +688,7 @@ interface ConnecteRouteChildren {
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteSemaineIndexRoute: typeof ConnecteSemaineIndexRoute
+  ConnecteBudgetBanquePersoRoute: typeof ConnecteBudgetBanquePersoRoute
   ConnecteBudgetBanqueRenouvelerRoute: typeof ConnecteBudgetBanqueRenouvelerRoute
   ConnecteBudgetBanqueReprendreRoute: typeof ConnecteBudgetBanqueReprendreRoute
   ConnecteFoyerRetirerIdRoute: typeof ConnecteFoyerRetirerIdRoute
@@ -693,6 +714,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteSemaineIndexRoute: ConnecteSemaineIndexRoute,
+  ConnecteBudgetBanquePersoRoute: ConnecteBudgetBanquePersoRoute,
   ConnecteBudgetBanqueRenouvelerRoute: ConnecteBudgetBanqueRenouvelerRoute,
   ConnecteBudgetBanqueReprendreRoute: ConnecteBudgetBanqueReprendreRoute,
   ConnecteFoyerRetirerIdRoute: ConnecteFoyerRetirerIdRoute,

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -382,5 +382,149 @@ describe('brancher le compte joint : le retour de la banque', () => {
     mount()
     await accountChoice()
     expect(writes).not.toHaveBeenCalled()
+  })
+})
+
+// Un compte perso (§ 11.6) : le même retour, avec un ou plusieurs comptes à cocher, sa confirmation, et toute la lecture du
+// consentement. Le compte joint de Sam, déjà branché, n'est plus proposé : l'API ne le rend pas.
+describe('brancher un compte perso : le retour de la banque', () => {
+  const PERSONAL = '00000000-0000-4000-8000-0000000000e7'
+  const CURRENT = '00000000-0000-4000-8000-0000000000c1'
+  const SAVINGS = '00000000-0000-4000-8000-0000000000c2'
+  const CARD = '00000000-0000-4000-8000-0000000000c3'
+  const PROPOSED = [
+    { id: CURRENT, last4: '1111', kind: 'CACC' as const, chosen: false },
+    { id: SAVINGS, last4: '2222', kind: 'SVGS' as const, chosen: false },
+    { id: CARD, last4: '3333', kind: 'CARD' as const, chosen: false },
+  ]
+  const jointInPlace = () => connection({ state: 'connected', valid_until: '2027-03-01T00:00:00Z', accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] })
+  const personal = (overrides: Partial<BankConnection> = {}) =>
+    connection({ id: PERSONAL, account_use: 'personal', valid_until: '2027-05-20T00:00:00Z', accounts: PROPOSED, ...overrides })
+  const chosen = (ids: string[]) => PROPOSED.filter((account) => ids.includes(account.id)).map((account) => ({ ...account, chosen: true }))
+  const box = (last4: string) => screen.findByRole('checkbox', { name: `Finit par ${last4}` }, { timeout: 4000 })
+  const connectPersonal = (name: RegExp | string = /^Brancher ce/) => screen.getByRole('button', { name })
+
+  function answersPersonalReading(outcomes: ('running' | 'ok')[] = ['ok']) {
+    const posts: { key: string | null; body: unknown }[] = []
+    serveur.use(
+      http.put(`${API}/budget/bank-connections/:id/accounts`, async ({ request }) => {
+        const body = (await request.json()) as { account_ids: string[] }
+        posts.push({ key: request.headers.get('If-Match'), body })
+        connections = [jointInPlace(), personal({ state: 'reading', version: 4, accounts: chosen(body.account_ids) })]
+        return HttpResponse.json(connections[1])
+      }),
+      http.post(`${API}/budget/bank-readings`, async ({ request }) => {
+        const body = (await request.json()) as { id: string }
+        posts.push({ key: request.headers.get('Idempotency-Key'), body })
+        return HttpResponse.json(reading({ id: body.id, connection_id: PERSONAL, account_id: null, outcome: outcomes[0] ?? 'ok', new_operations: outcomes[0] === 'running' ? 0 : 57 }), { status: 201 })
+      }),
+      http.get(`${API}/budget/bank-readings/:id`, ({ params }) => {
+        const outcome = outcomes.length > 1 ? outcomes.shift()! : outcomes[0]!
+        return HttpResponse.json(reading({ id: String(params.id), connection_id: PERSONAL, account_id: null, outcome, new_operations: 57 }))
+      }),
+    )
+    return posts
+  }
+
+  beforeEach(() => {
+    connections = [jointInPlace(), personal()]
+  })
+
+  it('propose ses comptes à cocher, aucun d’avance, puis branche ceux qui sont cochés et lit tout le consentement', async () => {
+    const user = userEvent.setup()
+    const posts = answersPersonalReading()
+    mount()
+    await box('1111')
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher un compte perso' })).toBeInTheDocument()
+    expect(bubbleText()).toBe('Trois comptes ! Lesquels je regarde ?')
+    expect(screen.getByRole('heading', { level: 2, name: 'Tes comptes perso' })).toBeInTheDocument()
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+    expect(boxes.map((input) => input.labels?.[0]?.textContent)).toEqual(['Finit par 1111', 'Finit par 2222', 'Finit par 3333'])
+    expect(boxes.every((input) => !input.checked)).toBe(true)
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(connectPersonal('Brancher ce compte perso').getAttribute('aria-disabled')).toBe('true')
+    expect(await verifieAxe(document.body)).toEqual([])
+
+    // Un seul : la confirmation de la spec, au mot près. « Non » n’écrit rien.
+    await user.click(await box('1111'))
+    await user.click(connectPersonal('Brancher ce compte perso'))
+    const one = await screen.findByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso ?' })
+    expect(document.activeElement).toBe(one)
+    await user.click(within(one).getByRole('button', { name: 'Non' }))
+    expect(posts).toEqual([])
+
+    // Deux : la confirmation le dit au pluriel ; décocher en retire un.
+    await user.click(await box('2222'))
+    await user.click(await box('3333'))
+    await user.click(await box('3333'))
+    await user.click(connectPersonal('Brancher ces comptes perso'))
+    const two = await screen.findByRole('group', { name: 'Léa verra les opérations de ces comptes. Ce sont bien tes comptes perso ?' })
+    await user.click(within(two).getByRole('button', { name: 'Oui, ce sont eux' }))
+    expect(await screen.findByText('57 opérations lues')).toBeTruthy()
+    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [CURRENT, SAVINGS], confirmation: 'confirm_personal' } })
+    // Tout le consentement, pas un seul de ses comptes : sans `account_id`.
+    expect(posts[1]?.body).toMatchObject({ connection_id: PERSONAL, account_id: null })
+    // Un compte perso de plus n'est pas un renouvellement, même avec le joint de Sam en place.
+    expect(bubbleText()).toBe('57 opérations. Je les range ce soir, et tu valides.')
+  })
+
+  it('montre l’avancement de la lecture de ses 90 derniers jours, sous le titre du compte perso', async () => {
+    const user = userEvent.setup()
+    answersPersonalReading(['running', 'ok'])
+    mount()
+    await user.click(await box('1111'))
+    await user.click(connectPersonal())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByRole('progressbar', { name: 'Je lis tes 90 derniers jours…' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher un compte perso' })).toBeInTheDocument()
+    expect(await screen.findByText('57 opérations lues', undefined, { timeout: 8000 })).toBeTruthy()
+  }, 15_000)
+
+  it('sans réponse au choix, « Vérifier » trouve les comptes branchés et lit tout le consentement', async () => {
+    const user = userEvent.setup()
+    const posts = answersPersonalReading()
+    serveur.use(
+      http.put(`${API}/budget/bank-connections/:id/accounts`, () => {
+        connections = [jointInPlace(), personal({ state: 'reading', version: 4, accounts: chosen([CURRENT]) })]
+        return HttpResponse.error()
+      }),
+    )
+    mount()
+    await user.click(await box('1111'))
+    await user.click(connectPersonal())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    await user.click(await screen.findByRole('button', { name: 'Vérifier' }))
+    expect(await screen.findByText('57 opérations lues')).toBeTruthy()
+    expect(posts.map((post) => post.body)).toEqual([expect.objectContaining({ connection_id: PERSONAL, account_id: null })])
+  })
+
+  it('recharger pendant la lecture reprend celle de tout le consentement', async () => {
+    connections = [jointInPlace(), personal({ state: 'reading', accounts: chosen([CURRENT, SAVINGS]) })]
+    const posts = answersPersonalReading()
+    mount([`${RETURN}?issue=received`])
+    expect(await screen.findByText('57 opérations lues', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(posts.map((post) => post.body)).toEqual([expect.objectContaining({ connection_id: PERSONAL, account_id: null })])
+  })
+
+  it('revenue pour un autre compte perso pendant qu’une lecture tourne, propose les comptes à cocher', async () => {
+    const elsewhere = connection({ id: '00000000-0000-4000-8000-0000000000e8', account_use: 'personal', state: 'reading', accounts: chosen([CARD]) })
+    connections = [jointInPlace(), elsewhere, personal()]
+    const posts = answersPersonalReading()
+    mount()
+    expect(await box('1111')).not.toBeChecked()
+    expect(posts).toEqual([])
+  })
+
+  it('un choix laissé en plan plus tôt ne passe pas devant la demande qui revient : la plus récente l’emporte', async () => {
+    const abandoned = connection({
+      id: '00000000-0000-4000-8000-0000000000e9',
+      account_use: 'personal',
+      valid_until: '2027-01-10T00:00:00Z',
+      accounts: [{ id: '00000000-0000-4000-8000-0000000000c9', last4: '9999', kind: 'CACC', chosen: false }],
+    })
+    connections = [jointInPlace(), abandoned, personal()]
+    mount()
+    expect(await box('1111')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Finit par 9999' })).toBeNull()
   })
 })
