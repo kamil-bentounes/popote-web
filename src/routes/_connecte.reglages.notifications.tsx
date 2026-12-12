@@ -5,7 +5,6 @@ import { NotificationsScreen } from '../notifications/NotificationsScreen'
 import { browserSubscriptionOptions } from '../push/subscription'
 import { navigation } from '../textes/navigation'
 
-// Provisoire : la navigation des réglages sera dessinée avec le monde « Foyer et réglages » ; l'adresse peut changer, l'écran non.
 export const Route = createFileRoute('/_connecte/reglages/notifications')({
   // Le chargeur reste sinon dans le paquet de départ, avec tout le push qu'il importe : il part avec l'écran, que seul cet écran demande.
   codeSplitGroupings: [['loader', 'component'], ['errorComponent']],

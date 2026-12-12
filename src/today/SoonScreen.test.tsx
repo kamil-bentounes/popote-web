@@ -31,11 +31,10 @@ function mount(path: string) {
   return { router, ...rendu }
 }
 
-describe('les pages d’attente des mondes et des objectifs (plan, « Bientôt »)', () => {
+describe('les pages d’attente des mondes (plan, « Bientôt »)', () => {
   it.each([
     ['/frigo', 'Frigo · Popote'],
     ['/cuisiner', 'Cuisiner · Popote'],
-    ['/reglages/objectifs', 'Mes objectifs · Popote'],
   ])('« %s » est une page « Bientôt » à son titre, jamais une erreur, avec le retour à l’accueil', async (path, title) => {
     const { container, router } = mount(path)
     expect(await screen.findByRole('heading', { level: 1, name: 'Bientôt' })).toBeInTheDocument()

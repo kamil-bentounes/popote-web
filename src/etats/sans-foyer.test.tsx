@@ -44,6 +44,23 @@ describe('les routes ouvertes sans foyer', () => {
     ['/compte/./x', false],
     ['/compte/%2e%2e/foyer', false],
     ['/compte\\x', false],
+    // Les réglages sans foyer (spec « Foyer et réglages », § 3) : la page des réglages elle-même, puis quatre sujets seulement.
+    ['/reglages', true],
+    ['/reglages/', true],
+    ['/Reglages', true],
+    ['/reglages/notifications', true],
+    ['/reglages/donnees', true],
+    ['/reglages/aide', true],
+    ['/reglages/aide/signaler', true],
+    ['/reglages/a-propos', true],
+    ['/reglages/objectifs', false],
+    ['/reglages/cuisine', false],
+    ['/reglages/foyer', false],
+    ['/reglages/popote', false],
+    ['/reglagesx', false],
+    ['/reglages/notificationsx', false],
+    ['/reglages/../foyer', false],
+    ['/reglages//aide', false],
   ])('%s : %s', (chemin, ouverte) => {
     expect(ouvertSansFoyer(chemin)).toBe(ouverte)
   })
