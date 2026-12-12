@@ -1,0 +1,111 @@
+import type { MealSlot, Week, WeekMeal } from '../api/ressources/week'
+import { week as texts } from '../textes/week'
+import { formatWeekdayNumber } from './days'
+import { labelText, planName } from './phrases'
+
+type Member = Week['people'][number]
+
+/** Ce qu'une ligne d'un repas montre : une carte (un plat, « Resto »), ou les membres dont le repas est vide, « pas là » ou « rien ». */
+export interface MealEntry {
+  key: string
+  kind: 'dish' | 'empty' | 'away' | 'nothing'
+  /** Ce qu'on mange (« lasagnes », « Resto ») ou l'état du repas (« rien de prévu ») ; la vignette d'une carte en prend l'initiale. */
+  name: string
+  /** Le texte de la ligne : `name`, ou « pas noté : lasagnes »… */
+  text: string
+  /** Un repas passé qui attend sa note : la ligne le dit en mots, et sa couleur le redit. */
+  notNoted: boolean
+  /** Ceux dont c'est le repas, quand les dire apprend quelque chose : vide sinon. */
+  eaters: readonly Member[]
+  /** Ce qui suit le nom, en petit : « part de Léa », « à sortir lundi soir ». */
+  details: readonly string[]
+  eaten: boolean
+  /** Ce qu'un lecteur d'écran lit de la ligne (§ 16) : « mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir ». */
+  sentence: string
+}
+
+export interface MealView {
+  today: string
+  day: string
+  people: readonly Member[]
+  /** Les membres montrés : tous, ou moi seul (« Moi seulement »). */
+  shown: ReadonlySet<string>
+}
+
+const NOTED: readonly MealSlot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
+
+/** Le point d'un repas sur le bandeau (§ 5) : creux tant qu'un membre montré n'a rien de prévu, « noté » quand tous l'ont noté. */
+export function dotState(meal: WeekMeal, shown: ReadonlySet<string>): 'empty' | 'planned' | 'noted' {
+  const slots = meal.slots.filter((slot) => shown.has(slot.person_id))
+  if (slots.length === 0 || slots.some((slot) => slot.state === 'nothing_planned')) return 'empty'
+  return slots.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
+}
+
+/** Les lignes d'un repas, dans l'ordre de l'API pour les cartes, puis les repas vides, « pas là » et « rien ». */
+export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
+  const { people, shown } = view
+  const slotOf = (personId: string) => meal.slots.find((slot) => slot.person_id === personId)
+  const member = (personId: string) => people.find((person) => person.person_id === personId)
+  const members = (ids: readonly string[]) => ids.flatMap((id) => member(id) ?? [])
+  const sentence = (parts: readonly (string | null)[]) =>
+    texts.mealSentence(formatWeekdayNumber(view.day), meal.meal, parts.filter((part): part is string => part !== null))
+  // À deux, dire qui mange : « pour Sam et Léa ». Seul montré (seul au foyer, ou « Moi seulement »), la ligne n'a personne à désigner.
+  const together = shown.size > 1
+  const forWhom = (ids: readonly string[]) => (together ? texts.forPeople(members(ids).map((person) => person.first_name)) : null)
+  const shownIn = (ids: readonly string[]) => ids.filter((id) => shown.has(id))
+
+  const cards = meal.cards.flatMap((card): MealEntry[] => {
+    const eaters = shownIn(card.person_ids)
+    if (eaters.length === 0) return []
+    // La carte ne porte pas le nom du plat : il se lit sur la case de l'un de ceux qui le mangent.
+    const plan = eaters.map((id) => slotOf(id)?.plan).find((candidate) => candidate != null)
+    const name = card.kind === 'other' ? card.text : plan ? planName(plan) : null
+    if (name === null) return []
+    const notNoted = eaters.some((id) => slotOf(id)?.needs_noting === true)
+    const text = notNoted ? texts.notNotedDish(name) : name
+    const owner = card.kind === 'portion' && shownIn(card.from_other).length > 0 && plan?.kind === 'portion' && plan.for_person_id !== null ? member(plan.for_person_id) : undefined
+    const partOf = owner ? texts.partOf(owner.first_name) : null
+    const eaten = card.label?.code === 'eaten'
+    const label = card.label && !eaten ? labelText(card.label, view.today) : null
+    return [
+      {
+        key: `${card.kind}-${card.kind === 'portion' ? card.dish_id : card.text}-${card.label?.code ?? ''}`,
+        kind: 'dish',
+        name,
+        text,
+        notNoted,
+        eaters: together ? members(eaters) : [],
+        details: [partOf, label].filter((detail): detail is string => detail !== null),
+        eaten,
+        sentence: sentence([text, forWhom(eaters), partOf, label, eaten ? texts.label.eaten : null]),
+      },
+    ]
+  })
+
+  // Une case prévue ou mangée a toujours son plan, donc sa carte : seuls les repas vides, « pas là » et « rien » restent à dire.
+  const groups = (['nothing_planned', 'away', 'nothing_eaten'] as const).flatMap((state) =>
+    [false, true].flatMap((notNoted): MealEntry[] => {
+      const ids = meal.slots.filter((slot) => shown.has(slot.person_id) && slot.state === state && slot.plan === null && slot.needs_noting === notNoted).map((slot) => slot.person_id)
+      if (ids.length === 0) return []
+      const kind = state === 'nothing_planned' ? 'empty' : state === 'away' ? 'away' : 'nothing'
+      const text = kind === 'empty' && notNoted ? texts.notNoted : texts.slot[state]
+      const details = kind === 'away' && notNoted ? [texts.notNoted] : []
+      const everyone = ids.length === shown.size
+      const eaten = kind === 'nothing'
+      return [
+        {
+          key: `${state}-${notNoted}`,
+          kind,
+          name: texts.slot[state],
+          text,
+          notNoted,
+          eaters: together && !everyone ? members(ids) : [],
+          details,
+          eaten,
+          sentence: sentence([text, together && !everyone ? forWhom(ids) : null, ...details, eaten ? texts.noted : null]),
+        },
+      ]
+    }),
+  )
+  return [...cards, ...groups]
+}
