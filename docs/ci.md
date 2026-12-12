@@ -46,13 +46,14 @@ L'attente d'une place (11 min 22 par job avant, en médiane) dépend de la file 
 de 20 à 47 min derrière plus de 100 runs de `popote-api`. C'est elle que la CI légère réduit : 13 minutes-jobs de moins par envoi sur un
 brouillon, soit l'essentiel des envois. Revers mesuré : `resultat` (5 s de travail) attend sa place après le banc, 26 min dans ce run.
 
-**Workers du banc** (#287, un run complet chacun, le 12/12/2026) : le runner a 4 cœurs, le défaut de Playwright en prend 2. Le banc est
-limité par le processeur (navigateurs et relais sur la même machine) : plus de workers allongent chaque essai.
+**Workers du banc** (#284 et #287, runs complets du 12/12/2026) : le runner a 4 cœurs, le défaut de Playwright en prend 2. Le banc est
+limité par le processeur (navigateurs et relais sur la même machine) : plus de workers allongent chaque essai, et d'un runner à l'autre la
+somme des durées d'essai varie de 20 % à réglage égal. Le gain de 3 workers est donc modeste (une demi-minute) ; 4 ne fait pas mieux.
 
 | Workers | Essais (mur) | Somme des durées d'essai | Job `banc` |
 |---|---|---|---|
 | 2 (défaut) | 8 min 21 | 15 min 17 | 10 min 04 |
-| **3 (retenu)** | **7 min 12** | 19 min 27 | **8 min 47** |
+| **3 (retenu)** | **7 min 12 ; 8 min 33** | 19 min 27 ; 23 min 34 | **8 min 47 ; 9 min 45** |
 | 4 | 7 min 39 | 26 min 01 | 9 min 14 |
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
