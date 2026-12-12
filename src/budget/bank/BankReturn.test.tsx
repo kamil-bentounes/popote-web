@@ -154,6 +154,39 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(screen.getByRole('link', { name: 'Voir mon budget' }).getAttribute('href')).toBe('/budget')
   })
 
+  // Renouveler (§ 11.4) : la nouvelle connexion se choisit pendant que l'ancienne, de la même personne, est encore en place.
+  const REPLACED = '00000000-0000-4000-8000-0000000000e9'
+  const chooseAndConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('212 opérations lues')).toBeTruthy()
+  }
+
+  it('après Renouveler, la lecture finie dit « C’est reparti ! » et la nouvelle date de fin', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    connections = [
+      connection({ valid_until: '2027-11-01T00:00:00Z' }),
+      connection({ id: REPLACED, state: 'expired', valid_until: '2026-11-18T00:00:00Z', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
+    ]
+    mount()
+    await chooseAndConfirm(user)
+    expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 1er novembre 2027.')
+  })
+
+  it('après Reprendre le joint de l’autre, la lecture finie dit ce qu’elle a lu', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    connections = [
+      connection(),
+      connection({ id: REPLACED, owner: { first_name: 'Léa', is_me: false }, can_manage: false, state: 'connected', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
+    ]
+    mount()
+    await chooseAndConfirm(user)
+    expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
+  })
+
   it('montre l’avancement de la première lecture tant qu’elle tourne', async () => {
     const user = userEvent.setup()
     answersReading(['running', 'running', 'ok'])

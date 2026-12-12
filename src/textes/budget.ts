@@ -11,6 +11,9 @@ export interface Phrase {
 }
 
 export const budget = {
+  // Les boutons de l'accès qui s'arrête : la bulle (§ 11.4) et les réglages (§ 12) disent les mêmes mots.
+  renew: 'Renouveler',
+  takeOver: 'Reprendre',
   heading: 'Budget',
   backToHome: 'Retour à l’accueil',
   settings: 'Réglages du budget',
