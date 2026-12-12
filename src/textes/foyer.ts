@@ -1,6 +1,7 @@
 // Les phrases de « Notre foyer » (spec « Entrer », § 4.5), au mot près. Hors spec, à confirmer : « Sans prénom » (un membre dont l'API ne
 // rend pas le prénom, refusé par son filtre, reste nommé), la bulle de l'arrivée, et les phrases des cas que la spec ne dit pas (le lien
-// perdu, le presse-papiers refusé, l'invitation terminée ou déjà acceptée entre-temps).
+// perdu, le presse-papiers refusé, l'invitation terminée ou déjà acceptée entre-temps), et le retrait d'une personne sans prénom (« l'autre
+// personne »).
 export const foyer = {
   retour: 'Retour',
   titre: 'Notre foyer',
@@ -51,4 +52,16 @@ export const foyer = {
   dejaInvitee: 'Cette personne est déjà invitée.',
   quota: 'Trop d’invitations aujourd’hui. Réessaie demain.',
   foyerComplet: 'Le foyer a déjà ses deux places prises.',
+
+  // Retirer l'autre personne (spec § 4.10, prototype pour « Léa est retirée »).
+  retirerDuFoyer: 'Retirer du foyer',
+  retirerDuFoyerTitre: (prenom: string | null) => `Retirer ${prenom ?? 'l’autre personne'} du foyer ?`,
+  elleEstDeconnectee: 'Elle est déconnectée tout de suite et prévenue par mail.',
+  elleNeVoitPlus: ['Elle ', 'ne voit plus', ' le frigo, les recettes ni le budget.'],
+  elleGarde30Jours: ['Elle garde ', '30 jours', ' pour télécharger ce qui est à elle.'],
+  tuGardesTout: ['Tu ', 'gardes', ' tout le foyer. Ses barquettes sont à tout le monde.'],
+  sesChargesPerso: ['Ses charges perso sortent du budget, les communes encore à régler passent ', 'à 100 % pour toi', '.'],
+  maintiensPourRetirer: (prenom: string | null) => `Maintiens pour retirer ${prenom ?? 'l’autre personne'}`,
+  estRetiree: (prenom: string | null) => `${prenom ?? 'L’autre personne'} est retirée`,
+  nEstPlusDansLeFoyer: (prenom: string | null) => `${prenom ?? 'L’autre personne'} n’est plus dans le foyer.`,
 } as const

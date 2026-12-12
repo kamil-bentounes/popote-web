@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { today as texts } from '../textes/today'
-import { Button } from '../ui/Button'
 import { Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
-import { Sheet } from '../ui/Sheet'
+import { SoonSheet } from './SoonSheet'
 
 /**
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvrira la feuille de Popote (H5), le micro le
@@ -32,15 +31,15 @@ export function TalkBar() {
           <Micro className="size-6.5" />
         </button>
       </div>
-      <Sheet open={soonOpen} onClose={() => setSoonOpen(false)} title={texts.soon.title}>
-        <p className="mt-2">{texts.soon.text}</p>
-        <Button className="mt-4" onClick={() => setSoonOpen(false)}>
-          {texts.soon.close}
-        </Button>
-      </Sheet>
+      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)}>
+        <p className="mt-2">{texts.soon.listening}</p>
+      </SoonSheet>
     </>
   )
 }
 
 /** La place que la barre prend en bas de l'écran, à réserver sous le contenu pour qu'elle ne couvre jamais son dernier élément. */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'
+
+/** Le bas d'une barre fixe d'un écran, posée juste au-dessus de celle-ci : 3,5 de marge, 16,5 de barre, 3 d'écart. */
+export const ABOVE_TALK_BAR = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))]'
