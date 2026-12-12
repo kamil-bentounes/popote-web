@@ -1,9 +1,9 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
-import { Calendrier, Casserole, Coche, Croix, Euro, Fleche, Flamme, Frigo, Micro, Ordinateur, Retour, Telephone } from './icones'
+import { Cadenas, Calendrier, Casserole, Coche, Croix, Euro, Fleche, FlecheRonde, Flamme, Frigo, Micro, Ordinateur, Retour, Roue, Telephone } from './icones'
 
-const ICONES = { Coche, Croix, Fleche, Retour, Telephone, Ordinateur, Micro, Flamme, Calendrier, Frigo, Euro, Casserole }
+const ICONES = { Coche, Croix, Fleche, FlecheRonde, Roue, Retour, Telephone, Ordinateur, Cadenas, Micro, Flamme, Calendrier, Frigo, Euro, Casserole }
 
 describe('icônes', () => {
   it.each(Object.entries(ICONES))('%s est un SVG de 24 sur 24, caché des lecteurs d’écran et hors de l’ordre du clavier', (_nom, Icone) => {
@@ -15,7 +15,7 @@ describe('icônes', () => {
     expect(svg).toHaveClass('icone')
   })
 
-  it('chacune a sa forme : la coche, la croix et la flèche ne se confondent pas sans leur couleur, ni le téléphone et l’ordinateur, ni le micro', () => {
+  it('chacune a sa forme : la coche, la croix, les deux flèches et la roue ne se confondent pas sans leur couleur, ni le téléphone et l’ordinateur, ni le micro', () => {
     const traces = Object.values(ICONES).map((Icone) => render(<Icone />).container.querySelector('path')!.getAttribute('d'))
     expect(new Set(traces).size).toBe(traces.length)
     expect(traces.every((d) => d && d.length > 5)).toBe(true)
@@ -43,7 +43,7 @@ describe('icônes', () => {
   })
 
   it('n’a aucune violation axe', async () => {
-    const { container } = render(<><Coche /><Croix /><Fleche /></>)
+    const { container } = render(<><Coche /><Croix /><Fleche /><Roue /></>)
     expect(await verifieAxe(container)).toEqual([])
   })
 })

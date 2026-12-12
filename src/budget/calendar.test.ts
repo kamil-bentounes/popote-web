@@ -3,6 +3,7 @@ import {
   dayOfMonth,
   formatDayHeader,
   formatFirstDay,
+  formatInstantDay,
   formatMonth,
   formatMonths,
   formatReadAt,
@@ -72,6 +73,22 @@ describe('formatReadAt', () => {
 
   it('suit l’heure d’été de Paris', () => {
     expect(formatReadAt('2026-07-01T19:00:00Z', '2026-07-01')).toEqual({ day: 'today', time: '21 h' })
+  })
+})
+
+describe('formatInstantDay', () => {
+  it('écrit le jour de Paris d’un instant, avec l’année, le premier du mois « 1er »', () => {
+    expect(formatInstantDay('2027-05-12T00:00:00Z')).toBe('12 mai 2027')
+    expect(formatInstantDay('2027-11-01T09:00:00+00:00')).toBe('1er novembre 2027')
+  })
+
+  it('prend le jour de Paris, pas celui de l’UTC', () => {
+    // 23 h UTC le 31 octobre = 0 h le 1er novembre à Paris (heure d'hiver).
+    expect(formatInstantDay('2027-10-31T23:00:00Z')).toBe('1er novembre 2027')
+  })
+
+  it('refuse un instant illisible', () => {
+    expect(() => formatInstantDay('demain')).toThrow(RangeError)
   })
 })
 
