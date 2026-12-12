@@ -18,7 +18,9 @@ import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteIndexRouteImport } from './routes/_connecte.index'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
+import { Route as ConnecteCuisinerRouteImport } from './routes/_connecte.cuisiner'
 import { Route as ConnecteFoyerRouteImport } from './routes/_connecte.foyer'
+import { Route as ConnecteFrigoRouteImport } from './routes/_connecte.frigo'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -33,6 +35,7 @@ import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.co
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
 import { Route as ConnecteRecettesIndexRouteImport } from './routes/_connecte.recettes.index'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
+import { Route as ConnecteReglagesObjectifsRouteImport } from './routes/_connecte.reglages.objectifs'
 import { Route as ConnecteSemaineIndexRouteImport } from './routes/_connecte.semaine.index'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
@@ -83,9 +86,19 @@ const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
   path: '/compte',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteCuisinerRoute = ConnecteCuisinerRouteImport.update({
+  id: '/cuisiner',
+  path: '/cuisiner',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteFoyerRoute = ConnecteFoyerRouteImport.update({
   id: '/foyer',
   path: '/foyer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteFrigoRoute = ConnecteFrigoRouteImport.update({
+  id: '/frigo',
+  path: '/frigo',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -160,6 +173,12 @@ const ConnecteReglagesNotificationsRoute =
     path: '/reglages/notifications',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteReglagesObjectifsRoute =
+  ConnecteReglagesObjectifsRouteImport.update({
+    id: '/reglages/objectifs',
+    path: '/reglages/objectifs',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const ConnecteSemaineIndexRoute = ConnecteSemaineIndexRouteImport.update({
   id: '/semaine/',
   path: '/semaine/',
@@ -198,7 +217,9 @@ export interface FileRoutesByFullPath {
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -211,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
   '/recettes/': typeof ConnecteRecettesIndexRoute
@@ -226,7 +248,9 @@ export interface FileRoutesByTo {
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -240,6 +264,7 @@ export interface FileRoutesByTo {
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
   '/recettes': typeof ConnecteRecettesIndexRoute
@@ -258,7 +283,9 @@ export interface FileRoutesById {
   '/invitation': typeof InvitationRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/compte': typeof ConnecteCompteRoute
+  '/_connecte/cuisiner': typeof ConnecteCuisinerRoute
   '/_connecte/foyer': typeof ConnecteFoyerRoute
+  '/_connecte/frigo': typeof ConnecteFrigoRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -272,6 +299,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/_connecte/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
   '/_connecte/recettes/': typeof ConnecteRecettesIndexRoute
@@ -291,7 +319,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/bienvenue'
     | '/compte'
+    | '/cuisiner'
     | '/foyer'
+    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -304,6 +334,7 @@ export interface FileRouteTypes {
     | '/compte/quitter'
     | '/compte/supprimer'
     | '/reglages/notifications'
+    | '/reglages/objectifs'
     | '/budget/banque/retour'
     | '/budget/'
     | '/recettes/'
@@ -319,7 +350,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/bienvenue'
     | '/compte'
+    | '/cuisiner'
     | '/foyer'
+    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -333,6 +366,7 @@ export interface FileRouteTypes {
     | '/compte/quitter'
     | '/compte/supprimer'
     | '/reglages/notifications'
+    | '/reglages/objectifs'
     | '/budget/banque/retour'
     | '/budget'
     | '/recettes'
@@ -350,7 +384,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/_connecte/bienvenue'
     | '/_connecte/compte'
+    | '/_connecte/cuisiner'
     | '/_connecte/foyer'
+    | '/_connecte/frigo'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -364,6 +400,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
     | '/_connecte/reglages/notifications'
+    | '/_connecte/reglages/objectifs'
     | '/budget/banque/retour'
     | '/_connecte/budget/'
     | '/_connecte/recettes/'
@@ -448,11 +485,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/cuisiner': {
+      id: '/_connecte/cuisiner'
+      path: '/cuisiner'
+      fullPath: '/cuisiner'
+      preLoaderRoute: typeof ConnecteCuisinerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/foyer': {
       id: '/_connecte/foyer'
       path: '/foyer'
       fullPath: '/foyer'
       preLoaderRoute: typeof ConnecteFoyerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/frigo': {
+      id: '/_connecte/frigo'
+      path: '/frigo'
+      fullPath: '/frigo'
+      preLoaderRoute: typeof ConnecteFrigoRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/sans-foyer': {
@@ -553,6 +604,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteReglagesNotificationsRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/objectifs': {
+      id: '/_connecte/reglages/objectifs'
+      path: '/reglages/objectifs'
+      fullPath: '/reglages/objectifs'
+      preLoaderRoute: typeof ConnecteReglagesObjectifsRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/semaine/': {
       id: '/_connecte/semaine/'
       path: '/semaine'
@@ -594,7 +652,9 @@ declare module '@tanstack/react-router' {
 interface ConnecteRouteChildren {
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
+  ConnecteCuisinerRoute: typeof ConnecteCuisinerRoute
   ConnecteFoyerRoute: typeof ConnecteFoyerRoute
+  ConnecteFrigoRoute: typeof ConnecteFrigoRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteIndexRoute: typeof ConnecteIndexRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
@@ -605,6 +665,7 @@ interface ConnecteRouteChildren {
   ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
+  ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteRecettesIndexRoute: typeof ConnecteRecettesIndexRoute
   ConnecteSemaineIndexRoute: typeof ConnecteSemaineIndexRoute
@@ -616,7 +677,9 @@ interface ConnecteRouteChildren {
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
+  ConnecteCuisinerRoute: ConnecteCuisinerRoute,
   ConnecteFoyerRoute: ConnecteFoyerRoute,
+  ConnecteFrigoRoute: ConnecteFrigoRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteIndexRoute: ConnecteIndexRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
@@ -627,6 +690,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
+  ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteRecettesIndexRoute: ConnecteRecettesIndexRoute,
   ConnecteSemaineIndexRoute: ConnecteSemaineIndexRoute,

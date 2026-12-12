@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { useToday, type Today } from '../api/ressources/today'
-import { BudgetTile } from '../budget/BudgetTile'
 import { formatDayHeader } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
@@ -12,16 +11,18 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { greetingPhrase } from './greeting'
+import { JourneyView } from './Journey'
 import { MealRowView } from './MealRow'
+import { WorldsView } from './Worlds'
 
 // Le système n'a que deux teintes de personne : la première place du foyer garde le jaune, la deuxième prend le rose et la menthe
 // (captures 08 et 34). Au-delà, les places alternent (QUESTION posée au propriétaire).
 const isSecondColor = (state: Today | undefined) => state !== undefined && state.person.color_slot % 2 === 0
 
 /**
- * L'accueil (spec, § 4) : la série, Popote et sa salutation, le repas du moment. Le jour, le repas et le moment de la salutation
- * viennent de P1 : l'écran ne lit jamais l'horloge de l'appareil. Avant la réponse, l'en-tête et la marmite sont là, la bulle et la
- * ligne du repas ont leur forme vide (§ 8).
+ * L'accueil (spec, § 4) : la série, Popote et sa salutation, le repas du moment, la journée et les quatre tuiles. Le jour, le repas
+ * et le moment de la salutation viennent de P1 : l'écran ne lit jamais l'horloge de l'appareil. Avant la réponse, l'en-tête et la
+ * marmite sont là, le reste a sa forme vide (§ 8).
  */
 export function HomeScreen() {
   const { data: state } = useToday()
@@ -56,7 +57,8 @@ export function HomeScreen() {
         </div>
         <div className="flex flex-col gap-3 px-4 pt-4 pb-6">
           <MealRowView state={state} />
-          <BudgetTile />
+          <JourneyView journey={state?.journey} />
+          <WorldsView state={state} />
         </div>
       </div>
     </Screen>
