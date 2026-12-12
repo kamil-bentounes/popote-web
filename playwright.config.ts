@@ -27,7 +27,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0, // un test instable se corrige, il ne se rejoue pas
   // Le runner de la CI a 4 cœurs, le défaut de Playwright en prend 2. Le banc est limité par le processeur : à 4, chaque essai s'allonge
-  // et le banc gagne moins qu'à 3 (docs/ci.md).
+  // et le banc ne va pas plus vite qu'à 3 (docs/ci.md).
   workers: process.env.CI ? 3 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
