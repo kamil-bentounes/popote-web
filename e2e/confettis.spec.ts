@@ -2,6 +2,9 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { ouvreLeBanc, tabJusqua } from './banc.ts'
+import { TEMPS_PAR_TEST, avance, figeLHorloge, installeLHorloge } from './horloge.ts'
+
+test.describe.configure({ timeout: TEMPS_PAR_TEST })
 
 const SCENE = '[data-cas="Touche le bouton : confettis et joie"]'
 const BOUTON = `${SCENE} .bouton`
@@ -26,58 +29,78 @@ interface Jet {
   depart: number
 }
 
-/** Appuie sur le bouton (`appuis` fois, de suite) et relève, image par image, ce que le navigateur fait des particules jusqu'à leur disparition. */
-function leJet(page: Page, appuis = 1): Promise<Jet> {
-  return page.evaluate(
-    async ({ scene, bouton, appuis: fois }) => {
-      const racine = document.querySelector(scene)!.querySelector('.scene')!
-      const cadre = racine.getBoundingClientRect()
-      const images: Array<{ nombre: number; ecart: number; opacite: number; calque: boolean }> = []
-      const couleurs = new Set<string>()
-      const debut = performance.now()
-      for (let i = 0; i < fois; i++) document.querySelector<HTMLButtonElement>(bouton)!.click()
-      let fin = performance.now() + 5000
-      let duree = Number.NaN
-      let depart = 0
-      while (performance.now() < fin) {
-        await new Promise((suite) => requestAnimationFrame(suite))
-        const particules = [...racine.querySelectorAll<HTMLElement>('.confetti')]
-        if (particules.length > 0 && depart === 0) depart = particules.length
-        let ecart = 0
-        let opacite = 0
-        for (const p of particules) {
-          const boite = p.getBoundingClientRect()
-          ecart += Math.hypot(boite.left + boite.width / 2 - (cadre.left + 3 + 160), boite.top + boite.height / 2 - (cadre.top + 3 + 240))
-          opacite += Number(getComputedStyle(p).opacity)
-          couleurs.add(getComputedStyle(p).backgroundColor)
-        }
-        const calque = racine.querySelector('.confetti-calque') !== null
-        images.push({ nombre: particules.length, ecart: particules.length ? ecart / particules.length : 0, opacite: particules.length ? opacite / particules.length : 0, calque })
-        if (!calque && depart > 0) {
-          duree = performance.now() - debut
-          fin = 0
-        }
-      }
-      // Les cinq jetons franches, lus tels que le navigateur les rend (une pastille d'essai : `var(--color-…)` devient `rgb(…)`).
-      const jetons = ['tomate', 'jaune', 'menthe', 'ciel', 'rose'].map((nom) => {
-        const essai = document.createElement('i')
-        essai.style.background = `var(--color-${nom})`
-        document.body.append(essai)
-        const couleur = getComputedStyle(essai).backgroundColor
-        essai.remove()
-        return couleur
-      })
-      return { images, duree, couleurs: [...couleurs], jetons, depart }
-    },
-    { scene: SCENE, bouton: BOUTON, appuis },
+/** Le temps de la page entre deux relevés, en ms. */
+const PAS = 32
+/** Au-delà, le jet ne finit pas : le relevé s'arrête et la durée reste inconnue. */
+const LIMITE = 5000
+
+/** Les cinq jetons franches, lus tels que le navigateur les rend (une pastille d'essai : `var(--color-…)` devient `rgb(…)`). */
+const lesJetons = (page: Page) =>
+  page.evaluate(() =>
+    ['tomate', 'jaune', 'menthe', 'ciel', 'rose'].map((nom) => {
+      const essai = document.createElement('i')
+      essai.style.background = `var(--color-${nom})`
+      document.body.append(essai)
+      const couleur = getComputedStyle(essai).backgroundColor
+      essai.remove()
+      return couleur
+    }),
   )
+
+/** Ce que le navigateur fait des particules à cet instant de la page. */
+const releveLesParticules = (page: Page) =>
+  page.evaluate((scene) => {
+    const racine = document.querySelector(scene)!.querySelector('.scene')!
+    const cadre = racine.getBoundingClientRect()
+    const particules = [...racine.querySelectorAll<HTMLElement>('.confetti')]
+    let ecart = 0
+    let opacite = 0
+    const couleurs: string[] = []
+    for (const p of particules) {
+      const boite = p.getBoundingClientRect()
+      ecart += Math.hypot(boite.left + boite.width / 2 - (cadre.left + 3 + 160), boite.top + boite.height / 2 - (cadre.top + 3 + 240))
+      opacite += Number(getComputedStyle(p).opacity)
+      couleurs.push(getComputedStyle(p).backgroundColor)
+    }
+    return {
+      image: { nombre: particules.length, ecart: particules.length ? ecart / particules.length : 0, opacite: particules.length ? opacite / particules.length : 0, calque: racine.querySelector('.confetti-calque') !== null },
+      couleurs,
+      maintenant: performance.now(),
+    }
+  }, SCENE)
+
+/** Appuie sur le bouton (`appuis` fois, de suite) et relève, toutes les `PAS` ms de la page, ce que le navigateur fait des particules jusqu'à leur disparition. */
+async function leJet(page: Page, appuis = 1): Promise<Jet> {
+  const debut = await page.evaluate(
+    ({ bouton, appuis: fois }) => {
+      const maintenant = performance.now()
+      for (let i = 0; i < fois; i++) document.querySelector<HTMLButtonElement>(bouton)!.click()
+      return maintenant
+    },
+    { bouton: BOUTON, appuis },
+  )
+  // React rend le calque par l'ordonnanceur du navigateur, non par l'horloge de la page : on attend qu'il soit là avant de faire avancer le temps.
+  await expect(page.locator(`${SCENE} .confetti-calque`)).toBeAttached()
+  const images: Image[] = []
+  const couleurs = new Set<string>()
+  let duree = Number.NaN
+  let depart = 0
+  for (let ecoule = 0; ecoule < LIMITE && Number.isNaN(duree); ecoule += PAS) {
+    await avance(page, PAS)
+    const vu = await releveLesParticules(page)
+    images.push(vu.image)
+    for (const couleur of vu.couleurs) couleurs.add(couleur)
+    if (vu.image.nombre > 0 && depart === 0) depart = vu.image.nombre
+    if (!vu.image.calque && depart > 0) duree = vu.maintenant - debut
+  }
+  return { images, duree, couleurs: [...couleurs], jetons: await lesJetons(page), depart }
 }
 
-const marmite = (page: Page) => page.locator(MARMITE).getAttribute('data-etat')
-
 test.beforeEach(async ({ page }) => {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   await page.locator(SCENE).scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
 })
 
 test('un appui lance trente particules qui partent de l’origine, s’en écartent en s’effaçant, puis le calque s’en va', async ({ page }) => {
@@ -126,8 +149,8 @@ test('le calque est décoratif : caché, hors du clavier, et le toucher le trave
 test('un second appui pendant le jet n’ajoute rien, et la marmite a retombé quand il finit', async ({ page }) => {
   const { images } = await leJet(page, 2)
   expect(Math.max(...images.map((i) => i.nombre)), 'un seul jet de trente').toBe(30)
-  // Le jet fini (≈ 2 s), la joie (1,4 s) l'est aussi.
-  expect(await marmite(page)).toBe('repos')
+  // Le jet fini (≈ 2 s), la joie (1,4 s) l'est aussi : React rend ce retour au repos après les minuteurs.
+  await expect(page.locator(MARMITE)).toHaveAttribute('data-etat', 'repos')
 })
 
 test('la marmite est en joie pendant le jet', async ({ page }) => {
@@ -146,6 +169,7 @@ test('au clavier : Tab jusqu’au bouton, Entrée fête, et le focus reste sur l
 test('en vol, la scène n’a aucune violation WCAG A et AA', async ({ page }) => {
   await page.evaluate((bouton) => void document.querySelector<HTMLButtonElement>(bouton)!.click(), BOUTON)
   await expect(page.locator(`${SCENE} .confetti-calque`)).toHaveCount(1)
+  await page.clock.resume() // l'analyse d'axe attend des minuteurs que l'horloge arrêtée ne rend jamais
   const { violations } = await new AxeBuilder({ page })
     .include(SCENE)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -172,7 +196,7 @@ test.describe('en mouvement réduit', () => {
     })
     await page.evaluate((bouton) => void document.querySelector<HTMLButtonElement>(bouton)!.click(), BOUTON)
     await expect(page.locator(MARMITE)).toHaveAttribute('data-etat', 'joie')
-    await page.waitForTimeout(400)
+    await avance(page, 400)
     expect(await page.evaluate(() => (window as unknown as { confettisVus: number }).confettisVus), 'particules ou calque apparus').toBe(0)
   })
 })

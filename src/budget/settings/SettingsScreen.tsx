@@ -11,9 +11,9 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
-import { formatAmount } from '../amount'
 import { StrongPhrase } from '../StrongPhrase'
 import { BankSetting } from './BankSetting'
+import { PersonalChargesSetting, SharedChargesSetting } from './ChargesSetting'
 import { IncomeSetting } from './IncomeSetting'
 import { LearnedSetting } from './LearnedSetting'
 import { PersonalAccountsSetting } from './PersonalAccountsSetting'
@@ -61,7 +61,6 @@ export function SettingsScreen() {
 }
 
 function Settings({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
-  const shared = setup.charges.filter((charge) => charge.scope === 'shared').length
   // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas.
   const waiting = current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
   return (
@@ -80,10 +79,10 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
           <IncomeSetting setup={setup} waiting={waiting} />
         </Setting>
         <Setting name={texts.sharedCharges.name}>
-          <p>{shared === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared, formatAmount(setup.totals.shared.amount_cents))}</p>
+          <SharedChargesSetting setup={setup} waiting={waiting} />
         </Setting>
         <Setting name={texts.personalCharges.name}>
-          <p>{texts.personalCharges.text}</p>
+          <PersonalChargesSetting setup={setup} />
         </Setting>
         <Setting name={texts.learned.name}>
           <LearnedSetting />

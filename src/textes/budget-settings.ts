@@ -72,8 +72,19 @@ export const budgetSettings = {
     name: 'Charges à deux',
     perMonth: (count: number, amount: string) => `${count} ${count === 1 ? 'charge' : 'charges'}, ${amount} par mois`,
     none: 'Aucune charge à deux.',
+    change: 'Changer',
   },
-  personalCharges: { name: 'Charges perso', text: 'Les charges de chacun' },
+  personalCharges: {
+    name: 'Charges perso',
+    text: 'Les charges de chacun',
+    change: 'Changer',
+    // Hors spec : les titres de la liste par personne (§ 12), et une personne sans charge.
+    mine: 'Les tiennes',
+    theirs: (name: string) => `Celles de ${name}`,
+    none: 'Aucune pour l’instant.',
+  },
+  // Hors spec : les listes de charges ouvertes se referment, et le catalogue des thèmes peut ne pas se lire.
+  charges: { close: 'Fermer', catalogFailed: 'Je n’arrive pas à lire les thèmes.' },
   learned: {
     name: 'Ce que j’ai retenu',
     /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
