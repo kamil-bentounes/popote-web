@@ -24,6 +24,9 @@ function moment(offset: number, weekday: string, meal: Meal): string {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
+/** « de gratin », « d’omelette » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). */
+export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
+
 export const week = {
   heading: 'Semaine',
   backToHome: 'Retour à l’accueil',
@@ -63,7 +66,7 @@ export const week = {
     eaten: 'mangé',
   },
   /** La part dressée pour l'autre (S1, « part de Léa »). */
-  partOf: (firstName: string) => `part de ${firstName}`,
+  partOf: (firstName: string) => `part ${of(firstName)}`,
   forPeople: (firstNames: readonly string[]) => `pour ${list.format(firstNames)}`,
   /** Le nom d'un point du bandeau (§ 16) : « midi : rien de prévu ». */
   dot: (meal: Meal, state: 'empty' | 'planned' | 'noted') => `${MEAL[meal]} : ${{ empty: 'rien de prévu', planned: 'prévu', noted: 'noté' }[state]}`,
@@ -76,7 +79,7 @@ export const week = {
     /** `when` manque quand l'API ne dit aucun repas perdu : la phrase s'arrête au plat. */
     partTaken: (taker: string, count: number, dish: string | null, when: string | null): Phrase =>
       count <= 1
-        ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` de ${dish}`}.`, after: when === null ? '' : ` Ton repas de ${when} est à remplir.` }
+        ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after: when === null ? '' : ` Ton repas de ${when} est à remplir.` }
         : { strong: `${taker} a mangé ${count} parts prévues pour toi.` },
     /** « votre semaine » à deux, « ta semaine » seul (proposé). */
     freshPortions: (count: number, alone: boolean): Phrase => {
@@ -87,8 +90,8 @@ export const week = {
     },
     unplacedPortions: (count: number, dish: string, before: string): Phrase =>
       isOne(count)
-        ? { strong: `Une part de ${dish}`, after: ` n’est prévue nulle part avant ${before}.` }
-        : { strong: `${count} parts de ${dish}`, after: ` ne sont prévues nulle part avant ${before}.` },
+        ? { strong: `Une part ${of(dish)}`, after: ` n’est prévue nulle part avant ${before}.` }
+        : { strong: `${count} parts ${of(dish)}`, after: ` ne sont prévues nulle part avant ${before}.` },
     /** « Hier, 2 repas pas notés. » ; sur plusieurs jours, « Depuis lundi, 4 repas pas notés. » (proposé). */
     uncaughtMeals: (count: number, oldest: string, sameDay: boolean): Phrase => ({
       strong: `${sameDay ? capitalized(oldest) : `Depuis ${oldest}`}, ${count} ${isOne(count) ? 'repas pas noté' : 'repas pas notés'}.`,

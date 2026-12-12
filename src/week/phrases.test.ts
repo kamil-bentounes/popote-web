@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Week } from '../api/ressources/week'
+import { week as texts } from '../textes/week'
 import { day, other, portion, SAM, TODAY, week } from '../test/week'
 import { bubblePhrase, labelText } from './phrases'
 
@@ -43,6 +44,15 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     const bubble = { kind: 'unplaced_portions' as const, dish_id: 'd1', dish_short_name: 'lasagnes', count: 2, due_on: day(4), freezable: 'yes' as const }
     expect(said(bubble)).toEqual({ strong: '2 parts de lasagnes', text: '2 parts de lasagnes ne sont prévues nulle part avant jeudi.' })
     expect(said({ ...bubble, count: 1, due_on: day(1) }).text).toBe('Une part de lasagnes n’est prévue nulle part avant demain.')
+  })
+
+  it('élide « de » devant un plat ou un prénom qui commence par une voyelle', () => {
+    const taken = { kind: 'part_taken' as const, taker_first_name: 'Léa', dish_short_name: 'omelette', lost_meals: [], ids: ['n1'], replacement: null }
+    expect(said(taken).text).toBe('Léa a mangé ta part d’omelette.')
+    const unplaced = { kind: 'unplaced_portions' as const, dish_id: 'd1', dish_short_name: 'Œufs mimosa', count: 2, due_on: day(4), freezable: 'no' as const }
+    expect(said(unplaced).strong).toBe('2 parts d’Œufs mimosa')
+    expect(said({ ...unplaced, dish_short_name: 'hachis' }).strong).toBe('2 parts de hachis')
+    expect([texts.partOf('Anaïs'), texts.partOf('Léa')]).toEqual(['part d’Anaïs', 'part de Léa'])
   })
 
   it('4. des repas pas notés : hier, un autre jour, ou depuis le plus ancien', () => {
