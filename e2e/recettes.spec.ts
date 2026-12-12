@@ -63,12 +63,16 @@ async function pose(page: Page) {
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 }
 
+/** La cible qu'on touche : celle d'un lien étendu par son `::after` (le titre d'une vignette) est le bloc qu'il recouvre. */
 async function tropPetits(page: Page) {
   return page.locator(CONTROLES).evaluateAll((elements) =>
     elements
       .map((element) => ({
         nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName,
-        boite: element.getBoundingClientRect(),
+        boite: (getComputedStyle(element, '::after').position === 'absolute' && element instanceof HTMLElement
+          ? element.offsetParent!
+          : element
+        ).getBoundingClientRect(),
       }))
       .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
@@ -102,6 +106,16 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
     }),
   )
   expect(debordent).toEqual([])
+  // Toucher la photo d'une vignette, c'est toucher le lien de son titre : toute la vignette ouvre la fiche.
+  const photosHorsDuLien = await liste.locator('article').evaluateAll(
+    (vignettes) =>
+      vignettes.filter((vignette) => {
+        vignette.scrollIntoView({ block: 'center' })
+        const { left, top, width, height } = vignette.firstElementChild!.getBoundingClientRect()
+        return document.elementFromPoint(left + width / 2, top + height / 2) !== vignette.querySelector('a')
+      }).length,
+  )
+  expect(photosHorsDuLien).toBe(0)
   expect(await tropPetits(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])

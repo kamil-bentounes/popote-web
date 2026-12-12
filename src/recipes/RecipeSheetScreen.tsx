@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceKind, type RecipeSheet } from '../api/ressources/recipes'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
+import { ABOVE_TALK_BAR } from '../today/TalkBar'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
@@ -43,7 +44,8 @@ export function RecipeSheetScreen() {
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun variant="ciel" />
-      <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-4 px-4 pt-4 pb-40">
+      {/* Le bas réserve la barre des parts ; la coque réserve « Parle-moi » dessous. */}
+      <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-4 px-4 pt-4 pb-32">
         <header>
           <BackLink />
         </header>
@@ -176,7 +178,7 @@ function Soon() {
   return <span className="pastille absolute -top-3 -right-3 rotate-6 bg-jaune text-encre shadow-dur-petit">{texts.soon}</span>
 }
 
-/** Les parts, en bas de l'écran : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent pas dans l'adresse. */
+/** Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent pas dans l'adresse. */
 function ServingsBar({ servings, recipeServings }: { servings: number; recipeServings: number }) {
   const navigate = route.useNavigate()
   const change = (step: number) =>
@@ -189,7 +191,7 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
     })
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_TALK_BAR}`}>
       <div className="bloc mx-auto flex max-w-300 flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">

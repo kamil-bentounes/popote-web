@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { capture, expect, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -150,6 +150,17 @@ async function auDessusDeLaBarre(page: Page) {
   return bas <= barre
 }
 
+/** La barre des parts se pose au-dessus de « Parle-moi », présente sur chaque écran, sans la couvrir. */
+async function auDessusDeParleMoi(page: Page) {
+  const parts = await page
+    .getByRole('group', { name: 'Parts' })
+    .evaluate((parts) => parts.closest('.fixed')!.getBoundingClientRect().bottom)
+  const parleMoi = await page
+    .getByRole('button', { name: 'Parle-moi, ou écris' })
+    .evaluate((barre) => barre.parentElement!.getBoundingClientRect().top)
+  return parts <= parleMoi
+}
+
 test.use({ serviceWorkers: 'block' })
 
 test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le goût et la suppression ; 44 px, axe', async ({
@@ -161,12 +172,13 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(page.getByRole('heading', { level: 1, name: 'Cuisses de poulet à la basquaise' })).toBeVisible()
   await pose(page)
   await expect(page.getByRole('list', { name: 'Ingrédients' }).getByRole('listitem')).toHaveCount(7)
+  expect(await auDessusDeParleMoi(page), 'la barre des parts ne couvre pas « Parle-moi »').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('fiche.png'), fullPage: true })
+  await capture(page, info, 'fiche.png')
   expect(await auDessusDeLaBarre(page), 'le bas de la fiche passe au-dessus de la barre des parts').toBe(true)
-  await page.screenshot({ path: info.outputPath('fiche-bas.png') })
+  await capture(page, info, 'fiche-bas.png', { fullPage: false })
 
   await page.getByRole('button', { name: 'Le détail des valeurs' }).click()
   await expect(page.getByRole('list', { name: 'Le détail des valeurs' })).toBeVisible()
@@ -174,6 +186,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   for (let fois = 0; fois < 9; fois += 1) await page.getByRole('button', { name: 'Une part de plus' }).click()
   await expect(page).toHaveURL(/servings=13/)
   await expect(page.getByText('C’est plus de 3 fois la recette.')).toBeVisible()
+  expect(await auDessusDeLaBarre(page), 'la barre, plus haute avec son avertissement, ne couvre toujours rien').toBe(true)
   await expect(page.getByRole('list', { name: 'Ingrédients' }).getByText('2 600 g')).toBeVisible()
   expect(lectures[0]).toBe('')
   expect(lectures.at(-1)).toBe('?servings=13')
@@ -184,14 +197,14 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await page.evaluate(() => scrollTo(0, 0))
   await pose(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('fiche-13-parts.png'), fullPage: true })
+  await capture(page, info, 'fiche-13-parts.png')
 
   await page.getByRole('button', { name: 'Supprimer' }).click()
   const feuille = page.getByRole('dialog', { name: 'Supprimer cette recette ?' })
   await expect(feuille).toBeVisible()
   await page.waitForTimeout(400)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('suppression.png') })
+  await capture(page, info, 'suppression.png', { fullPage: false })
   await feuille.getByRole('button', { name: 'Garder' }).click()
   await expect(feuille).toHaveCount(0)
 })
@@ -210,5 +223,5 @@ test('une recette inventée, sans photo ni parts : le bandeau, le carré, la rai
   expect(await tropPetits(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
-  await page.screenshot({ path: info.outputPath('inventee.png'), fullPage: true })
+  await capture(page, info, 'inventee.png')
 })

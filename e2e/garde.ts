@@ -37,12 +37,13 @@ export const test = base.extend<{ problemes: string[] }>({
 })
 
 /**
- * Une capture de toute la page, à regarder. WebKit en prend une en injectant une feuille de style, que la CSP du banc refuse et que la
- * garde relèverait (une violation par capture, voir `comparaison.spec.ts`) : là, pas de capture, et la page reste gardée.
+ * Une capture de la page (entière, ou ce que l'écran en montre), à regarder. WebKit en prend une en injectant une feuille de style,
+ * que la CSP du banc refuse et que la garde relèverait (une violation par capture, voir `comparaison.spec.ts`) : là, pas de capture,
+ * et la page reste gardée.
  */
-export async function capture(page: Page, info: TestInfo, name: string) {
+export async function capture(page: Page, info: TestInfo, name: string, { fullPage = true } = {}) {
   if (page.context().browser()?.browserType().name() === 'webkit') return
-  await page.screenshot({ path: info.outputPath(name), fullPage: true })
+  await page.screenshot({ path: info.outputPath(name), fullPage })
 }
 
 export { expect }
