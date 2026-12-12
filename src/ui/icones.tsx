@@ -4,7 +4,7 @@ import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
  * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas, un micro, une flamme,
- * et les six signes des réglages. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * les quatre mondes de l'accueil et les signes des réglages. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -43,14 +43,17 @@ export const Ordinateur = (props: IconeProps) => <Icone {...props} trace="M5 5h1
 export const Micro = (props: IconeProps) => <Icone {...props} trace="M12 4a3 3 0 013 3v4a3 3 0 01-6 0V7a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v3" />
 /** La série de jours notés (« 7 jours ») ; pleine de tomate par `className` (`fill-tomate`). */
 export const Flamme = (props: IconeProps) => <Icone {...props} trace="M12 2c1 4 6 6 6 12a6 6 0 01-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-3 0-6 1-10z" />
+/** Les tuiles de l'accueil (prototype « Aujourd'hui ») : la semaine, le frigo, le budget, cuisiner. */
+export const Calendrier = (props: IconeProps) => <Icone {...props} trace="M5 6h14v14H5zM5 10h14M9 3v4M15 3v4" />
+export const Frigo = (props: IconeProps) => <Icone {...props} trace="M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM6 10h12M9 6v2M9 13v3" />
+export const Euro = (props: IconeProps) => <Icone {...props} trace="M12 4a8 8 0 100 16 8 8 0 000-16zM15 9.5a3.5 3.5 0 100 5M8 11h5M8 13h5" />
+export const Casserole = (props: IconeProps) => <Icone {...props} trace="M5 10h14v6a3 3 0 01-3 3H8a3 3 0 01-3-3zM3 10h18M9 6h6" />
 /** Un geste qui demande une preuve d'identité. */
 export const Cadenas = (props: IconeProps) => <Icone {...props} trace="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z" />
 /** Mes objectifs : une cible. */
 export const Target = (props: IconeProps) => <Icone {...props} trace="M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 12h.01" />
 /** Les notifications : une cloche. */
 export const Bell = (props: IconeProps) => <Icone {...props} trace="M6 17v-6a6 6 0 0112 0v6l2 2H4zM10 21h4" />
-/** La cuisine : une marmite (celle de « Cuisiner »). */
-export const CookingPot = (props: IconeProps) => <Icone {...props} trace="M5 10h14v5a4 4 0 01-4 4H9a4 4 0 01-4-4zM3 10h18M9 6h6" />
 /** Notre foyer : une maison. */
 export const House = (props: IconeProps) => <Icone {...props} trace="M4 11l8-7 8 7v9H4zM10 20v-6h4v6" />
 /** Popote et moi : une étincelle. */

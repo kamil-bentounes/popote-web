@@ -18,7 +18,9 @@ import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteIndexRouteImport } from './routes/_connecte.index'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
+import { Route as ConnecteCuisinerRouteImport } from './routes/_connecte.cuisiner'
 import { Route as ConnecteFoyerRouteImport } from './routes/_connecte.foyer'
+import { Route as ConnecteFrigoRouteImport } from './routes/_connecte.frigo'
 import { Route as ConnecteReglagesRouteImport } from './routes/_connecte.reglages'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
@@ -91,9 +93,19 @@ const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
   path: '/compte',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteCuisinerRoute = ConnecteCuisinerRouteImport.update({
+  id: '/cuisiner',
+  path: '/cuisiner',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteFoyerRoute = ConnecteFoyerRouteImport.update({
   id: '/foyer',
   path: '/foyer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteFrigoRoute = ConnecteFrigoRouteImport.update({
+  id: '/frigo',
+  path: '/frigo',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteReglagesRoute = ConnecteReglagesRouteImport.update({
@@ -247,7 +259,9 @@ export interface FileRoutesByFullPath {
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRoute
   '/reglages': typeof ConnecteReglagesRouteWithChildren
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
@@ -283,7 +297,9 @@ export interface FileRoutesByTo {
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
+  '/frigo': typeof ConnecteFrigoRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -322,7 +338,9 @@ export interface FileRoutesById {
   '/invitation': typeof InvitationRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/compte': typeof ConnecteCompteRoute
+  '/_connecte/cuisiner': typeof ConnecteCuisinerRoute
   '/_connecte/foyer': typeof ConnecteFoyerRoute
+  '/_connecte/frigo': typeof ConnecteFrigoRoute
   '/_connecte/reglages': typeof ConnecteReglagesRouteWithChildren
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
@@ -363,7 +381,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/bienvenue'
     | '/compte'
+    | '/cuisiner'
     | '/foyer'
+    | '/frigo'
     | '/reglages'
     | '/sans-foyer'
     | '/entrer/cle'
@@ -399,7 +419,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/bienvenue'
     | '/compte'
+    | '/cuisiner'
     | '/foyer'
+    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -437,7 +459,9 @@ export interface FileRouteTypes {
     | '/invitation'
     | '/_connecte/bienvenue'
     | '/_connecte/compte'
+    | '/_connecte/cuisiner'
     | '/_connecte/foyer'
+    | '/_connecte/frigo'
     | '/_connecte/reglages'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
@@ -543,11 +567,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/cuisiner': {
+      id: '/_connecte/cuisiner'
+      path: '/cuisiner'
+      fullPath: '/cuisiner'
+      preLoaderRoute: typeof ConnecteCuisinerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/foyer': {
       id: '/_connecte/foyer'
       path: '/foyer'
       fullPath: '/foyer'
       preLoaderRoute: typeof ConnecteFoyerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/frigo': {
+      id: '/_connecte/frigo'
+      path: '/frigo'
+      fullPath: '/frigo'
+      preLoaderRoute: typeof ConnecteFrigoRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/reglages': {
@@ -772,7 +810,9 @@ const ConnecteReglagesRouteWithChildren =
 interface ConnecteRouteChildren {
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
+  ConnecteCuisinerRoute: typeof ConnecteCuisinerRoute
   ConnecteFoyerRoute: typeof ConnecteFoyerRoute
+  ConnecteFrigoRoute: typeof ConnecteFrigoRoute
   ConnecteReglagesRoute: typeof ConnecteReglagesRouteWithChildren
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteIndexRoute: typeof ConnecteIndexRoute
@@ -793,7 +833,9 @@ interface ConnecteRouteChildren {
 const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
+  ConnecteCuisinerRoute: ConnecteCuisinerRoute,
   ConnecteFoyerRoute: ConnecteFoyerRoute,
+  ConnecteFrigoRoute: ConnecteFrigoRoute,
   ConnecteReglagesRoute: ConnecteReglagesRouteWithChildren,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteIndexRoute: ConnecteIndexRoute,

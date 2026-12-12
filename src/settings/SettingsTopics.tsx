@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
 import { settings as textes } from '../textes/settings'
 import { classes } from '../ui/classes'
-import { Bell, CookingPot, Fleche, Help, House, Sparkle, Target } from '../ui/icones'
+import { Bell, Casserole, Fleche, Help, House, Sparkle, Target } from '../ui/icones'
 
 type Card = {
   to: '/reglages/objectifs' | '/reglages/notifications' | '/reglages/cuisine' | '/reglages/foyer' | '/reglages/popote' | '/reglages/aide'
@@ -17,7 +17,7 @@ type Card = {
 const CARDS: readonly Card[] = [
   { to: '/reglages/objectifs', name: textes.cards.goals, Icon: Target, tone: 'carte-reglage--rose', withoutHousehold: false },
   { to: '/reglages/notifications', name: textes.cards.notifications, Icon: Bell, tone: 'carte-reglage--jaune', withoutHousehold: true },
-  { to: '/reglages/cuisine', name: textes.cards.kitchen, Icon: CookingPot, tone: 'carte-reglage--menthe', withoutHousehold: false },
+  { to: '/reglages/cuisine', name: textes.cards.kitchen, Icon: Casserole, tone: 'carte-reglage--menthe', withoutHousehold: false },
   { to: '/reglages/foyer', name: textes.cards.household, Icon: House, tone: 'carte-reglage--ciel', withoutHousehold: false },
   { to: '/reglages/popote', name: textes.cards.popote, Icon: Sparkle, tone: 'carte-reglage--lilas', withoutHousehold: false },
   { to: '/reglages/aide', name: textes.cards.help, Icon: Help, tone: 'carte-reglage--papier', withoutHousehold: true },
