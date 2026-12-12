@@ -8,11 +8,11 @@ import type { components } from '../schema'
 
 /*
  * Le monde Cuisiner (spec du monde Cuisiner, § 3 à § 5) : son état (les sessions ouvertes, la bulle, les minuteurs qui sonnent) et ses
- * sessions. L'état n'est pas encore dans le contrat épinglé : ses types viennent de `cooking-schema.d.ts`, et ce transtypage disparaît
- * au `contrat:sync` qui l'apporte. D'ici là, il n'est pas non plus dans `routes-protegees.ts` : une 401 sur lui n'ouvre pas « session
- * expirée ».
+ * sessions. Les routes encore absentes du contrat épinglé (ici, l'état) ont leurs types dans `cooking-schema.d.ts` et passent par
+ * `pendingClient` : ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans
+ * `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
  */
-const cookingStateClient = client as unknown as Client<cookingPaths>
+const pendingClient = client as unknown as Client<cookingPaths>
 
 export type CookingState = cookingComponents['schemas']['CookingState']
 export type CookingBubble = CookingState['bubble']
@@ -26,7 +26,7 @@ const REFRESH_MS = 60_000
 /** L'état du monde : relu toutes les minutes tant que l'écran est visible, et à chaque retour sur la fenêtre ou sur l'écran. */
 export const cookingStateOptions = queryOptions({
   queryKey: ['cuisiner', 'etat'],
-  queryFn: ({ signal }) => lit(cookingStateClient.GET('/api/v1/cooking/state', { signal })),
+  queryFn: ({ signal }) => lit(pendingClient.GET('/api/v1/cooking/state', { signal })),
   staleTime: 0,
   refetchInterval: REFRESH_MS,
   refetchOnWindowFocus: 'always',
