@@ -50,8 +50,10 @@ export const today = {
     waiting: '…',
     /** § 5 : les trois cas d'échec, jamais confondus. */
     pending: 'En attente.',
+    /** § 4.3 et § 5.2 : le texte visible reste « Annuler » ; le nom dit ce qu'il retire. */
     cancel: 'Annuler',
     cancelMeal: 'Annuler le repas',
+    cancelDessert: 'Annuler le dessert',
     checking: 'Je vérifie…',
     unsure: 'Pas sûr que ce soit noté.',
     refused: 'Pas noté.',
@@ -59,7 +61,7 @@ export const today = {
     verify: 'Vérifier',
   },
 
-  /** § 5 et § 5.1 : ce que dit la bulle après « Mangé ». */
+  /** § 5, § 5.1 et § 5.2 : ce que dit la bulle après « Mangé » et après « Annuler ». */
   eaten: {
     pending: { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase,
     unsure: { strong: 'Pas sûr que ce soit noté.' } satisfies Phrase,
@@ -67,7 +69,11 @@ export const today = {
     refused: { strong: 'Oups, pas noté.', after: ' Réessaie.' } satisfies Phrase,
     mealChanged: { strong: 'Le repas a changé.', after: ' Regarde, et réessaie.' } satisfies Phrase,
     lastPortionTaken: (name: string): Phrase => ({ strong: `${name} vient de prendre la dernière part.` }),
+    other: 'Autre chose ?',
     close: 'Fermer',
+    cancelled: { strong: 'C’est annulé.' } satisfies Phrase,
+    /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
+    notCancelled: { strong: 'Oups, ça n’a pas marché.', after: ' Réessaie.' } satisfies Phrase,
     proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué !', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),
     proteinReached: { strong: 'Bien joué !', after: ' Objectif protéines atteint.' } satisfies Phrase,
     energyOver: (kcal: number): Phrase => ({ strong: 'C’est noté.', after: ` ${number.format(kcal)} kcal de trop, rien de grave.` }),
@@ -129,7 +135,8 @@ export const today = {
   },
   /**
    * La feuille d'attente de ce qui n'existe pas encore : la barre et le micro l'ouvrent tant que la feuille de Popote et le mode
-   * vocal n'existent pas (plan, H1), « + Dessert » tant que le dessert ne se note pas (H6).
+   * vocal n'existent pas (plan, H1), « + Dessert » et « Autre chose ? » tant que le dessert et la feuille « Qu'as-tu mangé ? »
+   * n'existent pas (H6).
    */
   soon: {
     title: 'Bientôt',

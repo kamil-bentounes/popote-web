@@ -3,20 +3,41 @@ import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { optionsEcriture } from '../api/reprises'
-import { MealConflict, postMealEntry, todayOptions, withPatch, type MealPatch, type NewMealEntry, type Today } from '../api/ressources/today'
+import {
+  MealConflict,
+  postCancellation,
+  postMealEntry,
+  todayOptions,
+  withPatch,
+  type MealEntryCancelled,
+  type MealEntryNoted,
+  type MealPatch,
+  type MealRow,
+  type NewMealEntry,
+  type Today,
+} from '../api/ressources/today'
 
-type Attempt = { entry: NewMealEntry; cle: CleIdempotence }
+type ShownEntry = NonNullable<MealRow['last_entry']>
+
+/** Une écriture de la ligne : la note du plat prévu, ou l'annulation de la saisie que la ligne montrait, au jour et au repas d'alors. */
+type Attempt =
+  | { write: 'note'; entry: NewMealEntry; cle: CleIdempotence }
+  | { write: 'cancellation'; entry: ShownEntry; day: string; meal: Today['meal']; cle: CleIdempotence }
 
 /**
- * Où en est « Mangé » (spec, § 5) : `sending` (le bouton « … »), `pending` (hors ligne, l'écriture attend le réseau), `checking`
- * (sans réponse après les reprises, P1 relue), `uncertain` (P1 ne montre pas la saisie), `unverified` (P1 ne répond pas non plus),
- * `refused` (le serveur a répondu par une erreur), `noted`, `conflict` (le serveur a refusé sur un état qu'il rend à jour).
+ * Où en est l'écriture (spec, § 5 et § 5.2) : `sending` (le bouton « … »), `pending` (hors ligne, l'écriture attend le réseau),
+ * `checking` (sans réponse après les reprises, P1 relue), `uncertain` (P1 ne montre pas la note), `unverified` (P1 ne répond pas
+ * non plus), `refused` (le serveur a refusé la note), `noted`, `cancelled`, `not-cancelled` (l'annulation a échoué, ou P1 ne peut
+ * pas dire qu'elle a abouti), `conflict` (le serveur a refusé sur un état qu'il rend à jour).
  */
 export type EatenStep =
-  | { name: 'sending' | 'pending' | 'checking' | 'uncertain' | 'unverified' | 'refused' | 'noted' }
+  | { name: 'sending' | 'checking' | 'uncertain' | 'unverified' | 'refused' | 'noted' | 'cancelled' | 'not-cancelled' }
+  | { name: 'pending'; write: Attempt['write'] }
   | { name: 'conflict'; code: string; taker: string | null }
 
 type Outcome = { attempt: Attempt; step: Exclude<EatenStep, { name: 'pending' }> }
+
+const targetOf = (attempt: Attempt) => (attempt.write === 'note' ? attempt.entry : attempt)
 
 // La réponse n'a pas dit d'erreur : pas de réponse, un amont absent après les reprises, un premier envoi qui tourne encore, un corps
 // illisible. Le serveur a pu noter : seul P1 le dira. « Refusé » est réservé à une erreur rendue par le serveur.
@@ -26,10 +47,16 @@ const isUncertain = (error: Error) =>
 
 const MEAL_ENTRY = ['meal-entry']
 
+function write(attempt: Attempt): Promise<MealEntryNoted | MealEntryCancelled> {
+  return attempt.write === 'note'
+    ? postMealEntry(attempt.entry, attempt.cle)
+    : postCancellation(attempt.entry.id, { entry_version: attempt.entry.version }, attempt.cle)
+}
+
 /**
- * « Mangé » sur le plat prévu du repas affiché. La saisie (son `id`) et sa clé naissent à l'appui et restent en mémoire de l'écran,
- * jamais dans le stockage du navigateur : « Réessayer » les rejoue telles quelles, « Vérifier » ne relit que P1. Hors conflit, un
- * résultat ne se montre que tant que P1 affiche le jour et le repas qu'il visait.
+ * « Mangé » sur le plat prévu du repas affiché, et « Annuler » sur la saisie que la ligne montre. Une saisie et sa clé naissent à
+ * l'appui et restent en mémoire de l'écran, jamais dans le stockage du navigateur : « Réessayer » les rejoue telles quelles,
+ * « Vérifier » ne relit que P1. Hors conflit, un résultat ne se montre que tant que P1 affiche le jour et le repas qu'il visait.
  */
 export function useEaten(state: Today | undefined) {
   const queryClient = useQueryClient()
@@ -44,7 +71,7 @@ export function useEaten(state: Today | undefined) {
     void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
   }
   const mutation = useMutation({
-    ...optionsEcriture(({ entry, cle }: Attempt) => postMealEntry(entry, cle)),
+    ...optionsEcriture(write),
     mutationKey: MEAL_ENTRY,
     // Ici, et non au rappel de `mutate` : une réponse arrivée après le départ de l'écran met P1 à jour quand même.
     onSuccess: ({ patch }) => merge(patch),
@@ -60,39 +87,59 @@ export function useEaten(state: Today | undefined) {
 
   const check = (attempt: Attempt) => {
     settle(attempt, { name: 'checking' })
+    const note = attempt.write === 'note'
     // Toujours une vraie relecture, quelle que soit la fraîcheur que P1 se donne ailleurs.
     queryClient.fetchQuery({ ...todayOptions, staleTime: 0 }).then(
-      (fresh) => settle(attempt, { name: fresh.meal_row.last_entry?.id === attempt.entry.id ? 'noted' : 'uncertain' }),
-      () => settle(attempt, { name: 'unverified' }),
+      (fresh) => {
+        const shown = fresh.meal_row.last_entry?.id === attempt.entry.id
+        if (note) settle(attempt, { name: shown ? 'noted' : 'uncertain' })
+        else settle(attempt, { name: shown ? 'not-cancelled' : 'cancelled' })
+      },
+      () => settle(attempt, { name: note ? 'unverified' : 'not-cancelled' }),
     )
   }
 
   const send = (attempt: Attempt) => {
     busy.current = true
     setOutcome({ attempt, step: { name: 'sending' } })
+    const note = attempt.write === 'note'
     mutation.mutate(attempt, {
-      onSuccess: () => settle(attempt, { name: 'noted' }),
+      onSuccess: () => settle(attempt, { name: note ? 'noted' : 'cancelled' }),
       onError: (error) => {
         if (error instanceof MealConflict) {
-          settle(attempt, { name: 'conflict', code: error.code, taker: error.today.meal_row.other_ate_planned?.first_name ?? null })
+          // La dernière part prise par l'autre membre ne se dit qu'à qui voulait la manger.
+          const taker = note ? (error.today.meal_row.other_ate_planned?.first_name ?? null) : null
+          settle(attempt, { name: 'conflict', code: error.code, taker })
         } else if (isUncertain(error)) check(attempt)
-        else settle(attempt, { name: 'refused' })
+        else settle(attempt, { name: note ? 'refused' : 'not-cancelled' })
       },
     })
   }
 
   // Un conflit parle de l'état que le serveur vient de rendre, quitte à ce que le repas ait changé : il reste jusqu'à « Fermer » ou
   // au prochain appui.
-  const aimed = outcome !== null && state !== undefined && outcome.attempt.entry.day === state.day && outcome.attempt.entry.meal === state.meal
+  const target = outcome && targetOf(outcome.attempt)
+  const aimed = target !== null && state !== undefined && target.day === state.day && target.meal === state.meal
   const current = outcome?.step.name === 'conflict' || aimed ? outcome : null
-  const step: EatenStep | null = current?.step.name === 'sending' && mutation.isPaused ? { name: 'pending' } : (current?.step ?? null)
+  const step: EatenStep | null =
+    current?.step.name === 'sending' && mutation.isPaused ? { name: 'pending', write: current.attempt.write } : (current?.step ?? null)
 
   return {
     step,
     eat() {
       const portion = state?.meal_row.dish?.portion_id
       if (busy.current || state === undefined || state.meal_row.state !== 'planned' || portion == null) return
-      send({ entry: { id: crypto.randomUUID(), day: state.day, meal: state.meal, items: [{ type: 'planned_dish', portion_id: portion }] }, cle: nouvelleCle() })
+      const entry: NewMealEntry = { id: crypto.randomUUID(), day: state.day, meal: state.meal, items: [{ type: 'planned_dish', portion_id: portion }] }
+      send({ write: 'note', entry, cle: nouvelleCle() })
+    },
+    /**
+     * « Annuler » sur la saisie que la ligne montre, à la version lue, jamais « la dernière » du serveur. Chaque appui est une
+     * nouvelle annulation : le serveur rend la même réponse, sans effet, pour une saisie déjà annulée.
+     */
+    cancelEntry() {
+      const shown = state?.meal_row.last_entry
+      if (busy.current || state === undefined || shown == null) return
+      send({ write: 'cancellation', entry: shown, day: state.day, meal: state.meal, cle: nouvelleCle() })
     },
     /** « Réessayer » : la même saisie, la même clé. */
     retry() {
@@ -107,9 +154,9 @@ export function useEaten(state: Today | undefined) {
     },
     /**
      * « Annuler » sur une écriture en attente : elle quitte la file, et rien ne part au retour du réseau. Déjà repartie (le réseau
-     * est revenu pendant l'appui), elle n'est plus suspendue : elle suit son cours.
+     * est revenu pendant l'appui), elle n'est plus suspendue : elle suit son cours, et la saisie notée s'annule ensuite.
      */
-    cancel() {
+    withdraw() {
       const cache = queryClient.getMutationCache()
       const waiting = cache.findAll({ mutationKey: MEAL_ENTRY, predicate: (queued) => queued.state.isPaused && queued.state.variables === current?.attempt })
       if (waiting.length === 0) return

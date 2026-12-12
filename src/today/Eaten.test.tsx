@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { MealPatch, NewMealEntry, Today } from '../api/ressources/today'
+import type { EntryCancellation, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
-import { API, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
+import { API, bubble, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
-// « Mangé », de l'appui à la réponse (spec, § 5 et § 5.1 ; plan, H4) : sur le vrai arbre de routes, contre une fausse API qui
-// tient l'état du serveur. Les trois cas d'échec (en attente, incertain, refusé) ne se confondent jamais.
+// « Mangé » et « Annuler », de l'appui à la réponse (spec, § 5, § 5.1 et § 5.2 ; plan, H4) : sur le vrai arbre de routes, contre une
+// fausse API qui tient l'état du serveur. Les trois cas d'échec (en attente, incertain, refusé) ne se confondent jamais.
 
 configure({ asyncUtilTimeout: 3000 })
 
@@ -52,13 +52,20 @@ const problem = (status: number, code: string, today?: MealPatch) =>
   )
 
 type Answer = 'note' | 'lose' | 'note-and-lose' | ((entry: NewMealEntry) => Response | Promise<Response>)
+type CancelAnswer = 'cancel' | 'lose' | 'cancel-and-lose' | ((entryId: string) => Response | Promise<Response>)
+/** Une saisie vivante ou annulée, et l'état du serveur d'avant elle, que son annulation rétablit. */
+type Entry = { kind: 'meal' | 'addition'; before: Today; cancelled: boolean }
 
 /**
  * La fausse API : P1 lit l'état du serveur ; la note le change une seule fois par saisie (l'`id` est créé par le client) et rend le
- * morceau de P1 qui a bougé. `lose` : la requête n'a jamais de réponse ; `note-and-lose` : le serveur note, la réponse se perd.
+ * morceau de P1 qui a bougé ; l'annulation d'une saisie rétablit l'état d'avant elle, une seule fois aussi. `lose` : la requête n'a
+ * jamais de réponse ; `note-and-lose`, `cancel-and-lose` : le serveur écrit, la réponse se perd.
  */
 function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey'] } = {}) {
   const api = {
+    entries: new Map<string, Entry>(),
+    cancels: [] as { id: string; key: string | null; body: EntryCancellation }[],
+    cancelAnswer: 'cancel' as CancelAnswer,
     state: start,
     reads: 0,
     readsFail: false,
@@ -72,6 +79,7 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
     const already = api.noted.has(entry.id)
     if (!already) {
       api.noted.add(entry.id)
+      api.entries.set(entry.id, { kind: 'meal', before: api.state, cancelled: false })
       api.state = eaten(api.state, entry.id, journeyAfter)
     }
     return already
@@ -100,6 +108,26 @@ function kitchen(start: Today, { journeyAfter }: { journeyAfter?: Today['journey
         { status: already ? 200 : 201 },
       )
     }),
+    http.post(`${API}/me/meal-entries/:id/cancellations`, async ({ request, params }) => {
+      const id = String(params.id)
+      api.cancels.push({ id, key: request.headers.get('Idempotency-Key'), body: (await request.json()) as EntryCancellation })
+      await api.gate
+      const answer = api.cancelAnswer
+      if (typeof answer === 'function') return answer(id)
+      if (answer === 'lose') return HttpResponse.error()
+      const entry = api.entries.get(id)
+      if (entry === undefined) return problem(404, 'saisie_introuvable')
+      if (!entry.cancelled) {
+        entry.cancelled = true
+        api.state = entry.before
+      }
+      if (answer === 'cancel-and-lose') return HttpResponse.error()
+      return HttpResponse.json({
+        entry: { id, version: 2, kind: entry.kind, day: api.state.day, meal: api.state.meal, cancelled: true },
+        restored_planned: api.state.meal_row.state === 'planned',
+        patch: patchOf(api.state),
+      })
+    }),
   )
   return api
 }
@@ -118,7 +146,7 @@ afterAll(() => server.close())
 async function opens(state: Today, options: { reduced?: boolean; journeyAfter?: Today['journey'] } = {}) {
   const api = kitchen(state, options)
   const rendu = mountHome({ reduced: options.reduced })
-  await waitFor(() => expect(rendu.queryAllByRole('button', { name: 'Mangé' })).toHaveLength(1))
+  await waitFor(() => expect(rowText()).not.toBe(''))
   return { api, user: userEvent.setup(), ...rendu }
 }
 
@@ -129,6 +157,23 @@ const fridgeTile = () => plain(screen.getByRole('link', { name: /^Frigo : / }).t
 const streak = () => plain(document.querySelector('header p')?.textContent ?? null)
 const stamp = () => within(row()).queryByText('Mangé !')
 const noted = async () => waitFor(() => expect(rowText()).toContain('Mangé.'))
+const undo = (name = 'Annuler le repas') => within(row()).getByRole('button', { name })
+const cancelled = async (options?: { timeout: number }) => waitFor(() => expect(bubbleText()).toBe('C’est annulé.'), options)
+
+const MEAL = '00000000-0000-4000-8000-0000000000e1'
+const DESSERT = '00000000-0000-4000-8000-0000000000e2'
+/** P1 après un dessert ajouté au repas : la saisie montrée est le dessert. */
+const withDessert = (state: Today): Today => ({
+  ...state,
+  meal_row: { ...state.meal_row, last_entry: { id: DESSERT, version: 1, kind: 'addition', estimated: false } },
+  journey: { goals_set: true, energy: { value: 2000, goal: 2000 }, protein: { value: 118, goal: 120 } },
+})
+/** Sam rouvre l'accueil sur son repas noté : P1 montre la saisie, que le serveur sait défaire. */
+async function opensEaten(start = before()) {
+  const opened = await opens(eaten(start, MEAL))
+  opened.api.entries.set(MEAL, { kind: 'meal', before: start, cancelled: false })
+  return opened
+}
 
 describe('« Mangé »', () => {
   it('note le plat prévu une seule fois, même tapé deux fois, et garde le focus sur le bouton qui devient « + Dessert »', async () => {
@@ -168,7 +213,7 @@ describe('« Mangé »', () => {
     numbers.observe(journey, { characterData: true, childList: true, subtree: true })
     await user.click(eat())
     await noted()
-    expect(rowText()).toBe('LMangé !Mangé.Lasagnes aux légumes+ Dessert')
+    expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert')
     await waitFor(() => expect(stamp()).toHaveAttribute('data-tampon', 'arrive'))
     await waitFor(() => expect(flew).toBe(true))
     watch.disconnect()
@@ -233,8 +278,9 @@ describe('« Mangé »', () => {
     await noted()
     cleanup()
     mountHome()
-    await waitFor(() => expect(rowText()).toBe('LMangé !Mangé.Lasagnes aux légumes+ Dessert'))
+    await waitFor(() => expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert'))
     expect(stamp()).not.toHaveAttribute('data-tampon')
+    expect(undo()).toBeTruthy()
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
   })
 
@@ -410,8 +456,152 @@ describe('« Mangé » refusé ou périmé', () => {
     expect(potState()).toBe('inquiet')
     expect(stamp()).toBeNull()
     expect(fridgeTile()).toBe('Frigo : 17 parts, 2 à sortir')
+    // « Autre chose ? » ouvre la feuille « Bientôt » tant que la feuille « Qu'as-tu mangé ? » n'existe pas (H6).
+    await user.click(screen.getByRole('button', { name: 'Autre chose ?' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Bientôt' })
+    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(bubbleText()).toBe('Léa vient de prendre la dernière part.')
     await user.click(screen.getByRole('button', { name: 'Fermer' }))
     expect(bubbleText()).toBe('Bonsoir Sam ! Lasagnes ce soir. Léa a déjà mangé sa part.')
     expect(potState()).toBe('repos')
+  })
+})
+
+describe('« Annuler » la saisie montrée', () => {
+  it('défait le repas qu’on vient de noter, une seule fois même tapé deux fois : la ligne, les jauges, la série et le Frigo d’avant', async () => {
+    const { api, user, container } = await opens(before())
+    await user.click(eat())
+    await noted()
+    let release: () => void = () => undefined
+    api.gate = new Promise<void>((resolve) => (release = resolve))
+    const link = undo()
+    await user.dblClick(link)
+    await waitFor(() => expect(api.cancels).toHaveLength(1))
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    expect(rowButton('…')).toHaveAttribute('aria-disabled', 'true')
+
+    release()
+    await cancelled()
+    expect(api.cancels).toEqual([{ id: api.posts[0]!.body.id, key: expect.stringMatching(/^".{1,255}"$/), body: { entry_version: 1 } }])
+    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(gaugeNames()).toEqual(['Énergie : 1 240 sur 2 000 kcal', 'Protéines : 68 sur 120 g'])
+    expect(fridgeTile()).toBe('Frigo : 18 parts, 2 à sortir')
+    expect(streak()).toBe('Série : 6 jours')
+    expect(potState()).toBe('repos')
+    // Le lien touché a disparu : le focus va au bouton de la ligne.
+    expect(document.activeElement).toBe(eat())
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('après un dessert, « Annuler le dessert » ne retire que le dessert ; un second « Annuler », « Annuler le repas », retire le repas', async () => {
+    const meal = eaten(before(), MEAL)
+    const { api, user } = await opens(withDessert(meal))
+    api.entries.set(MEAL, { kind: 'meal', before: before(), cancelled: false })
+    api.entries.set(DESSERT, { kind: 'addition', before: meal, cancelled: false })
+    expect(rowText()).toBe('LMangé !Ajouté. AnnulerLasagnes aux légumes+ Dessert')
+
+    await user.click(undo('Annuler le dessert'))
+    await cancelled()
+    expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert')
+    expect(gaugeNames()).toEqual(['Énergie : 1 790 sur 2 000 kcal', 'Protéines : 99 sur 120 g'])
+    expect(document.activeElement).toBe(rowButton('+ Dessert'))
+
+    await user.click(undo('Annuler le repas'))
+    await waitFor(() => expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé'))
+    expect(api.cancels.map((cancel) => [cancel.id, cancel.body.entry_version])).toEqual([[DESSERT, 1], [MEAL, 1]])
+  })
+
+  it('désigne la saisie montrée, pas la dernière : un dessert noté ailleurs depuis, le serveur refuse et l’écran se met à jour', async () => {
+    const { api, user } = await opensEaten()
+    const elsewhere = withDessert(api.state)
+    api.state = elsewhere
+    api.cancelAnswer = () => problem(409, 'saisie_non_derniere', patchOf(elsewhere))
+    await user.click(undo())
+    await waitFor(() => expect(bubbleText()).toBe('Le repas a changé. Regarde, et réessaie.'))
+    expect(api.cancels.map((cancel) => cancel.id)).toEqual([MEAL])
+    expect(rowText()).toBe('LMangé !Ajouté. AnnulerLasagnes aux légumes+ Dessert')
+    expect(potState()).toBe('repos')
+  })
+
+  it('déjà annulée ailleurs : la même réponse, sans erreur, et l’écran se met à jour', async () => {
+    const { api, user } = await opensEaten()
+    api.entries.set(MEAL, { kind: 'meal', before: before(), cancelled: true })
+    api.state = before()
+    await user.click(undo())
+    await cancelled()
+    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+  })
+
+  it('le plat d’avant n’est plus là : la ligne revient sans plat ni bouton, et le focus va à la bulle', async () => {
+    const { user } = await opensEaten(before({ meal_row: { state: 'nothing_planned', dish: null, last_entry: null, other_ate_planned: null } }))
+    await user.click(undo())
+    await cancelled()
+    expect(rowText()).toBe('?Ce soirRien de prévu')
+    expect(document.activeElement).toBe(bubble())
+  })
+
+  it('hors ligne : « En attente. », rien ne part ; au retour du réseau, l’annulation part seule, une seule fois', async () => {
+    const { api, user } = await opensEaten()
+    onlineManager.setOnline(false)
+    await user.click(undo())
+    await waitFor(() => expect(rowText()).toBe('LMangé !En attente.Lasagnes aux légumes+ Dessert'))
+    expect(bubbleText()).toBe('Part dès que le réseau revient. Je le garde d’ici là.')
+    expect(api.cancels).toHaveLength(0)
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+
+    act(() => onlineManager.setOnline(true))
+    await cancelled()
+    expect(api.cancels).toHaveLength(1)
+    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+  })
+
+  it('la réponse perdue alors que le serveur a annulé : reprises avec la même clé, puis P1 relue dit « C’est annulé. »', async () => {
+    const { api, user } = await opensEaten()
+    api.cancelAnswer = 'cancel-and-lose'
+    let release: () => void = () => undefined
+    api.holdReads = new Promise<void>((resolve) => (release = resolve))
+    await user.click(undo())
+    await waitFor(() => expect(rowText()).toBe('LMangé !Je vérifie…Lasagnes aux légumes…'), AFTER_RETRIES)
+    expect(api.cancels).toHaveLength(3)
+    expect(new Set(api.cancels.map((cancel) => cancel.key)).size).toBe(1)
+    release()
+    api.holdReads = undefined
+    await cancelled()
+    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+  }, SLOW)
+
+  it('sans réponse, et P1 montre encore la saisie : « Oups, ça n’a pas marché. », le lien reste, et un nouvel appui annule', async () => {
+    const { api, user, container } = await opensEaten()
+    api.cancelAnswer = 'lose'
+    await user.click(undo())
+    await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'), AFTER_RETRIES)
+    expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert')
+    expect(potState()).toBe('inquiet')
+    expect(undo()).not.toHaveAttribute('aria-disabled')
+    expect(document.activeElement).toBe(undo())
+    expect(await verifieAxe(container)).toEqual([])
+
+    api.cancelAnswer = 'cancel'
+    await user.click(undo())
+    await cancelled()
+  }, SLOW)
+
+  it('sans réponse, et P1 muette : rien n’est dit annulé, le lien reste', async () => {
+    const { api, user } = await opensEaten()
+    api.cancelAnswer = 'lose'
+    api.readsFail = true
+    await user.click(undo())
+    await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'), AFTER_RETRIES)
+    expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert')
+  }, SLOW)
+
+  it('refusée par le serveur : un seul envoi, « Oups, ça n’a pas marché. », la ligne inchangée', async () => {
+    const { api, user } = await opensEaten()
+    api.cancelAnswer = () => problem(422, 'cible_impossible')
+    await user.click(undo())
+    await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'))
+    expect(api.cancels).toHaveLength(1)
+    expect(rowText()).toBe('LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert')
   })
 })

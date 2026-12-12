@@ -7,9 +7,9 @@ import { Stamp } from '../ui/Stamp'
 import { SoonSheet } from './SoonSheet'
 import type { useEaten } from './useEaten'
 
-// La ligne du repas du moment (spec, § 4.3) : la photo du plat, la petite ligne, le nom, et un bouton, toujours le même élément
-// d'un état à l'autre (« Mangé », « … », « + Dessert ») pour que le focus reste dessus. « Autre chose ? », « Noter » et « Annuler »
-// d'une saisie notée viennent avec leurs écritures (H4b, H6).
+// La ligne du repas du moment (spec, § 4.3) : la photo du plat, la petite ligne et son « Annuler », le nom, et un bouton, toujours
+// le même élément d'un état à l'autre (« Mangé », « … », « + Dessert ») pour que le focus reste dessus. « Autre chose ? » et
+// « Noter » viennent avec leurs écritures (H6).
 
 type Eaten = ReturnType<typeof useEaten>
 
@@ -43,6 +43,18 @@ function stepLine(step: Eaten['step']): string | undefined {
     case 'refused':
       return texts.mealRow.refused
   }
+}
+
+/** Le lien de la petite ligne : son texte reste « Annuler », son nom dit ce qu'il retire. */
+function CancelLink({ label, held = false, onClick, ref }: { label: string; held?: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
+  return (
+    <>
+      {' '}
+      <button ref={ref} type="button" className="lien min-h-6 px-1 text-encre" aria-label={label} aria-disabled={held || undefined} onClick={onClick}>
+        {texts.mealRow.cancel}
+      </button>
+    </>
+  )
 }
 
 type Action = { label: string; variant: ButtonVariant; act: () => void } | { label: string; held: true }
@@ -101,11 +113,13 @@ export function MealRowView({
   eaten,
   onStampArrive,
   actionRef,
+  cancelRef,
 }: {
   state: Today | undefined
   eaten: Eaten
   onStampArrive: (picture: HTMLElement) => void
   actionRef: Ref<HTMLButtonElement>
+  cancelRef: Ref<HTMLButtonElement>
 }) {
   const [soonOpen, setSoonOpen] = useState(false)
   const picture = useRef<HTMLSpanElement>(null)
@@ -121,6 +135,8 @@ export function MealRowView({
     )
   }
   const button = action(state, eaten, () => setSoonOpen(true))
+  const line = stepLine(eaten.step)
+  const shown = state.meal_row.last_entry
   const stamp =
     eaten.step?.name === 'noted' ? (
       <Stamp className={STAMP_PLACE} onArrive={() => picture.current && onStampArrive(picture.current)}>
@@ -134,14 +150,16 @@ export function MealRowView({
       <Picture row={state.meal_row} stamp={stamp} pictureRef={picture} />
       <div className="flex min-w-0 flex-auto flex-col">
         <span className="text-note text-gris">
-          {stepLine(eaten.step) ?? smallLine(state)}
-          {eaten.step?.name === 'pending' && (
-            <>
-              {' '}
-              <button type="button" className="lien min-h-6 px-1 text-encre" aria-label={texts.mealRow.cancelMeal} onClick={eaten.cancel}>
-                {texts.mealRow.cancel}
-              </button>
-            </>
+          {line ?? smallLine(state)}
+          {/* Une annulation en attente n'a pas d'« Annuler » : elle part au retour du réseau, et la saisie reste à annuler sinon. */}
+          {eaten.step?.name === 'pending' && eaten.step.write === 'note' && <CancelLink label={texts.mealRow.cancelMeal} onClick={eaten.withdraw} />}
+          {line === undefined && shown !== null && (
+            <CancelLink
+              ref={cancelRef}
+              label={shown.kind === 'addition' ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal}
+              held={eaten.step?.name === 'sending'}
+              onClick={eaten.cancelEntry}
+            />
           )}
         </span>
         <span className="line-clamp-2 text-champ leading-[1.1] font-extrabold">{state.meal_row.dish?.name ?? texts.mealRow.nothingPlanned}</span>
