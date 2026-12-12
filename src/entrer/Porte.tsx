@@ -11,16 +11,12 @@ import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { LinkButton } from '../ui/LinkButton'
 import { useSaisieEnCours } from '../pwa/saisie-en-cours'
+import { ADRESSE_MAX, estUneAdresse } from './adresse'
 import { BulleDeLEmpreinte } from './BulleDeLEmpreinte'
 import { DecorEntree } from './DecorEntree'
 import { oublieLaDemande, retiensLaDemande } from './demande-de-code'
 import { empreinteProposee, type CapaciteDeCle } from './empreinte'
 import { useEntreeParEmpreinte } from './useEntreeParEmpreinte'
-
-// Une adresse qui a un « @ » et un point après, sans espace : le serveur juge le reste. Le contrôle du navigateur (`type="email"`) est éteint
-// (`noValidate`) : son message est en anglais ou tronqué, le nôtre est celui de la spec.
-const FORME_D_ADRESSE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const ADRESSE_MAX = 254
 
 interface Props {
   /** Où aller après la connexion (déjà passé par `cheminSur`). */
@@ -105,7 +101,7 @@ function PorteAdresse({ retour, expiree, capacite }: PropsAdresse) {
     evenement.preventDefault()
     if (enCours.current) return
     const adresse = email.trim()
-    if (adresse.length > ADRESSE_MAX || !FORME_D_ADRESSE.test(adresse)) {
+    if (!estUneAdresse(adresse)) {
       setErreurDeChamp(textes.emailMalForme)
       champ.current?.focus()
       return
