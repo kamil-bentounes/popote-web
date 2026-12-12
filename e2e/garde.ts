@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Page, type TestInfo } from '@playwright/test'
 
 /**
  * Relève ce qu'une page ne doit jamais produire : une violation de CSP, une erreur de console, une exception non
@@ -35,5 +35,14 @@ export const test = base.extend<{ problemes: string[] }>({
     { auto: true },
   ],
 })
+
+/**
+ * Une capture de toute la page, à regarder. WebKit en prend une en injectant une feuille de style, que la CSP du banc refuse et que la
+ * garde relèverait (une violation par capture, voir `comparaison.spec.ts`) : là, pas de capture, et la page reste gardée.
+ */
+export async function capture(page: Page, info: TestInfo, name: string) {
+  if (page.context().browser()?.browserType().name() === 'webkit') return
+  await page.screenshot({ path: info.outputPath(name), fullPage: true })
+}
 
 export { expect }
