@@ -24,11 +24,11 @@ Les quatre fichiers (copie, `AMONT`, client, routes protégées) vont dans le m�
 
 ## Ce que la CI vérifie
 
-- **`contrat`** (chaque envoi, bloquant) : `npm run contrat:verifie` (le client et la liste des routes protégées sont ceux de la
+- **Dans le job `front`** (chaque envoi, bloquant) : `npm run contrat:verifie` (le client et la liste des routes protégées sont ceux de la
   copie) et `node scripts/sync-contrat.mjs --verifie` (la copie est identique, au caractère près et aux fins de ligne près, au contrat du SHA de `AMONT`, et
   ce SHA est un ancêtre de `main` de `popote-api` : l'API fusionne par écrasement, le SHA d'une branche retirée resterait servi
   par GitHub sans être celui d'aucune version).
-- **`contrat-amont`** : `oasdiff breaking` compare la copie à `main` de `popote-api` (`scripts/contrat-amont.sh`).
+- **`contrat-amont`** (CI complète : PR prête, `main` ; `docs/ci.md`) : `oasdiff breaking` compare la copie à `main` de `popote-api` (`scripts/contrat-amont.sh`).
   - Sur `main` et chaque jour à 05 h 17 UTC (`contrat-quotidien.yml`, aussi lançable à la main) : **rouge** si l'API a rompu son contrat.
   - Sur une demande de fusion : un **avertissement** seulement, une rupture d'amont ne bloque pas une demande sans rapport.
   - Hôte injoignable : trois essais, puis rouge (« amont injoignable »), jamais vert par défaut.
@@ -43,7 +43,7 @@ Les quatre fichiers (copie, `AMONT`, client, routes protégées) vont dans le m�
   - **Le quotidien peut s'éteindre** : GitHub désactive les workflows planifiés d'un dépôt public après 60 jours sans activité. Deux
     mois sans commit suffisent ; `contrat-amont` tourne aussi à chaque envoi sur `main`, qui relance le compteur. Si le dépôt dort, le
     relancer à la main (`workflow_dispatch`) ou en réactiver le cron dans l'onglet Actions.
-- **`resultat`** réunit `front`, `secrets` et `contrat` ; `deploie-essai` ne part qu'après lui.
+- **`resultat`** réunit `front`, `banc` et `secrets` ; `deploie-essai` ne part qu'après lui.
 
 ## Lire le résumé du job `contrat-amont`
 

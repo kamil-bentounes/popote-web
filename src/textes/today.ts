@@ -32,7 +32,7 @@ export const today = {
     }),
   },
 
-  /** § 4.3 : la ligne du repas du moment, en lecture. */
+  /** § 4.3 : la ligne du repas du moment. */
   mealRow: {
     moment: (meal: Meal) => capitalized(moment[meal]),
     eaten: 'Mangé.',
@@ -44,6 +44,37 @@ export const today = {
     /** Les carrés qui remplacent la photo : un repas noté « autre chose », un repas sans rien de prévu. */
     estimateMark: '≈',
     unknownMark: '?',
+    eat: 'Mangé',
+    dessert: '+ Dessert',
+    /** Le bouton pendant l'envoi et pendant la vérification. */
+    waiting: '…',
+    /** § 5 : les trois cas d'échec, jamais confondus. */
+    pending: 'En attente.',
+    cancel: 'Annuler',
+    cancelMeal: 'Annuler le repas',
+    checking: 'Je vérifie…',
+    unsure: 'Pas sûr que ce soit noté.',
+    refused: 'Pas noté.',
+    retry: 'Réessayer',
+    verify: 'Vérifier',
+  },
+
+  /** § 5 et § 5.1 : ce que dit la bulle après « Mangé ». */
+  eaten: {
+    pending: { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase,
+    unsure: { strong: 'Pas sûr que ce soit noté.' } satisfies Phrase,
+    unreachable: { strong: 'Pas sûr que ce soit noté.', after: ' Je n’arrive pas à joindre la cuisine.' } satisfies Phrase,
+    refused: { strong: 'Oups, pas noté.', after: ' Réessaie.' } satisfies Phrase,
+    mealChanged: { strong: 'Le repas a changé.', after: ' Regarde, et réessaie.' } satisfies Phrase,
+    lastPortionTaken: (name: string): Phrase => ({ strong: `${name} vient de prendre la dernière part.` }),
+    close: 'Fermer',
+    proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué !', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),
+    proteinReached: { strong: 'Bien joué !', after: ' Objectif protéines atteint.' } satisfies Phrase,
+    energyOver: (kcal: number): Phrase => ({ strong: 'C’est noté.', after: ` ${number.format(kcal)} kcal de trop, rien de grave.` }),
+    enjoy: (left?: { portions: number; dish: string }): Phrase => ({
+      strong: 'Bon appétit !',
+      after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} de ${left.dish}.`,
+    }),
   },
 
   /** § 4.4 et § 4.7 : la journée. Le chiffre visible est court (« 1 240 / 2 000 ») ; le nom de la jauge le dit en mots (§ 12). */
@@ -96,10 +127,13 @@ export const today = {
     /** Le micro de la barre : le nom du micro du prototype. */
     microphone: 'Parler',
   },
-  /** La feuille d'attente que la barre et le micro ouvrent tant que la feuille de Popote et le mode vocal n'existent pas (plan, H1). */
+  /**
+   * La feuille d'attente de ce qui n'existe pas encore : la barre et le micro l'ouvrent tant que la feuille de Popote et le mode
+   * vocal n'existent pas (plan, H1), « + Dessert » tant que le dessert ne se note pas (H6).
+   */
   soon: {
     title: 'Bientôt',
-    text: 'Popote apprend à t’écouter : ce sera là très vite.',
+    listening: 'Popote apprend à t’écouter : ce sera là très vite.',
     close: 'Fermer',
   },
 } as const

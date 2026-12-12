@@ -33,4 +33,5 @@ export const navigation = {
   titreAdieu: 'C’est supprimé · Popote',
   titrePartir: 'Tu pars ? · Popote',
   titreQuitter: 'Quitter le foyer · Popote',
+  titreRetirer: 'Retirer du foyer · Popote',
 } as const
