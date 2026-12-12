@@ -11,7 +11,7 @@ construite seulement en mode `banc` ; `scripts/verifie-build.mjs` refuse un `ban
   (l'hébergement des fichiers redirige `/banc.html` vers `/banc`). `?fige` met les animations de Motion à leur état final.
 - Avec Vite, sans CSP : `npm run dev`, page `/banc.html`.
 
-## Les contrôles (`npm run e2e`, job `banc` de la CI)
+## Les contrôles (`npm run e2e`, job `banc` de la CI complète : PR prête, `main`)
 Trois projets : `telephone` (Chromium 390 × 844), `pc` (Chromium 1440 × 900), `iphone` (WebKit). WebKit exige des
 bibliothèques système (`npx playwright install-deps`) : sans elles, `--project=telephone --project=pc`.
 - `garde.spec.ts` : aucune violation de CSP, aucune erreur de console ni exception ; la garde relève bien un style injecté
@@ -30,6 +30,13 @@ bibliothèques système (`npx playwright install-deps`) : sans elles, `--project
   l'attend avant toute mesure (précaution : un texte mi-fondu fausserait le contraste d'axe ; aucun test ne le prouve, les 550 ms sont déjà écoulées quand axe passe).
 - `banc.base.spec.ts` : le lien d'évitement reste au-dessus d'un `.soleil` (`elementFromPoint`) ; l'anneau de focus de chaque
   composant (encre de 4 px, halo jaune de 11 px) est mesuré tel que Chromium le dessine.
+
+Un contrôle de mouvement (`feuille.spec.ts`, `cases-du-code.spec.ts`, `maintenir.spec.ts`, `confettis.spec.ts`, `banc.jauge.spec.ts`) ne mesure jamais le temps du navigateur : sous charge, WebKit saute des images et
+un `waitForTimeout` n'attend pas ce qu'on croit. La page tourne sur l'horloge simulée de Playwright (`e2e/horloge.ts` : `installeLHorloge` avant
+`ouvreLeBanc`, `figeLHorloge` après) et n'avance que de ce que le test lui donne (`avance`). Motion joue ces mouvements avec l'API d'animations du
+navigateur, qui suit l'horloge réelle : `figeLHorloge` les rejoue à l'heure simulée. Le test attend d'abord l'**état** (`open`, `inert`,
+`data-tremble`) qui prouve que React a rendu la main, puis fait avancer le temps. Pas de `waitForTimeout`, pas de relance (`retries: 0`).
+Avancer image par image coûte un aller-retour vers le navigateur par image : ces tests reçoivent `TEMPS_PAR_TEST` au lieu des 30 s par défaut.
 
 Le banc se construit dans `dist/`, comme la prod : après `npm run e2e`, refaire `npm run build` avant tout `wrangler deploy` à la
 main (la CI et `garde-du-build.sh` refusent un `banc.html` dans un build normal). `captures/` (F8b) est ignoré par Git.

@@ -21,6 +21,7 @@ export const DUREES = {
   anneau: 1100, // l'anneau de l'empreinte qui se ferme (spec « Entrer », § 10 ; pas un jeton)
   fermeture: 450, // une ligne qui se referme, un appareil déconnecté (prototype « Entrer » ; pas un jeton)
   agitation: 1800, // l'icône de la tuile mise en avant s'agite une fois toutes les 1,8 s (spec « Aujourd'hui », § 11 ; pas un jeton)
+  envol: 1100, // l'enveloppe de l'invitation qui s'envole (spec « Entrer », § 10 ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -235,6 +236,25 @@ export function variantesAgitation(reduit: boolean): MouvementAgitation {
   return {
     animate: { rotate: [0, -9, 7, 0], scale: [1, 1.12, 1.12, 1] },
     transition: { duration, delay: 0, repeat: PASSAGES_AGITATION - 1, repeatDelay: enSecondes(DUREES.agitation) - duration, ease: COURBES.rebond },
+  }
+}
+
+export interface MouvementEnvol {
+  initial: { x: number; y: number; rotate: number; scale: number }
+  animate: { x: number; y: number; rotate: number; scale: number }
+  transition: { duration: number; ease: 'easeIn' }
+}
+
+/**
+ * L'enveloppe de l'invitation monte du bas de l'écran et sort en haut à droite (le prototype : 730 px de haut, 240 de côté). Elle part la
+ * feuille fermée : le prototype la fait voler par-dessus la feuille qui descend, mais un `<dialog>` modal couvre tout le reste de la page.
+ * Pas de variante réduite : en mouvement réduit l'enveloppe ne part pas, le texte dit l'envoi.
+ */
+export function variantesEnvol(): MouvementEnvol {
+  return {
+    initial: { x: 0, y: 0, rotate: 0, scale: 1.2 },
+    animate: { x: 240, y: -730, rotate: 30, scale: 0.5 },
+    transition: { duration: enSecondes(DUREES.envol), ease: 'easeIn' },
   }
 }
 

@@ -8,6 +8,7 @@ BASE="${BASE_URL:-https://essai.notre-popote.fr}"
 ESSAIS="${ESSAIS:-6}"
 PAUSE="${PAUSE:-10}"
 DELAI_REQUETE="${DELAI_REQUETE:-10}"
+PERMISSIONS_ATTENDUES='camera=(self), microphone=(self), geolocation=(), payment=()'
 
 dossier="$(mktemp -d)"
 trap 'rm -rf "$dossier"' EXIT
@@ -38,7 +39,9 @@ verifie_front() {
   esac
   [ "$(entete X-Content-Type-Options)" = nosniff ] || { echo "  / : X-Content-Type-Options != nosniff"; ecarts=1; }
   [ -n "$(entete Referrer-Policy)" ] || { echo "  / : Referrer-Policy absent"; ecarts=1; }
-  [ -n "$(entete Permissions-Policy)" ] || { echo "  / : Permissions-Policy absent"; ecarts=1; }
+  # Valeur exacte : le micro et l'appareil photo pour l'appli seule, tout le reste fermé.
+  v="$(entete Permissions-Policy)"
+  [ "$v" = "$PERMISSIONS_ATTENDUES" ] || { echo "  / : Permissions-Policy '$v' au lieu de '$PERMISSIONS_ATTENDUES'"; ecarts=1; }
   [ "$(entete Cross-Origin-Opener-Policy)" = same-origin ] || { echo "  / : Cross-Origin-Opener-Policy != same-origin"; ecarts=1; }
   # La CSP s'applique (`enforce`) : un rapport seul (`Content-Security-Policy-Report-Only`) ne protège de rien.
   local csp

@@ -1,0 +1,67 @@
+// Les phrases de « Notre foyer » (spec « Entrer », § 4.5), au mot près. Hors spec, à confirmer : « Sans prénom » (un membre dont l'API ne
+// rend pas le prénom, refusé par son filtre, reste nommé), la bulle de l'arrivée, et les phrases des cas que la spec ne dit pas (le lien
+// perdu, le presse-papiers refusé, l'invitation terminée ou déjà acceptée entre-temps), et le retrait d'une personne sans prénom (« l'autre
+// personne »).
+export const foyer = {
+  retour: 'Retour',
+  titre: 'Notre foyer',
+  unePlaceLibre: 'Deux places en cuisine. Une est libre.',
+  auComplet: 'Le foyer est au complet.',
+  estInvitee: (prenom: string) => `${prenom} est invitée. Je te préviens quand elle arrive.`,
+
+  lesPlaces: 'Les places du foyer',
+  cEstToi: 'C’est toi',
+  placeLibre: 'Place libre',
+  inviter: 'Inviter',
+  invitee: 'Invitée',
+  dansLeFoyer: 'Dans le foyer',
+  sansPrenom: 'Sans prénom',
+
+  bulleADeux: 'À deux, je pèse les barquettes pour chacun !',
+  bulleJeLuiEcris: 'Je lui écris !',
+  bulleOuverte: 'Elle a ouvert le lien !',
+  bulleLienCopie: 'Lien copié. Elle devra taper un code reçu par mail.',
+  bulleArrivee: (prenom: string) => `${prenom} est dans le foyer !`,
+
+  suivi: 'Suivi de l’invitation',
+  mailPartVers: 'Le mail part vers',
+  demandeUnNouveauLien: (prenom: string) => `${prenom} demande un nouveau lien`,
+  lancee: 'Lancée',
+  ouverte: 'Ouverte',
+  arrivee: 'Arrivée',
+  expiree: 'Expirée',
+  renvoyer: 'Renvoyer',
+  renvoyerDans: (minutes: number) => `Renvoyer dans ${minutes} min`,
+  renvoisEpuises: 'Plus de renvoi possible. Annule et réinvite.',
+  copierLeLien: 'Copier le lien',
+  lienACopier: 'Le lien à copier',
+  lienPerdu: 'Le lien ne m’est pas revenu. Demande-le encore.',
+  annuler: 'Annuler',
+  annulerLInvitation: (prenom: string) => `Annuler l’invitation de ${prenom} ?`,
+  oui: 'Oui',
+  non: 'Non',
+  terminee: 'Cette invitation n’est plus en cours.',
+  dejaArrivee: 'Elle est déjà dans le foyer.',
+
+  feuilleTitre: 'Qui cuisine avec toi ?',
+  sonPrenom: 'Son prénom',
+  sonEmail: 'Son e-mail',
+  envoyer: 'Envoyer l’invitation',
+  note: 'Je lui écris de ta part. Le lien marche 7 jours, pour elle seulement.',
+  prenomRefuse: 'Juste un prénom, sans chiffre ni symbole.',
+  dejaInvitee: 'Cette personne est déjà invitée.',
+  quota: 'Trop d’invitations aujourd’hui. Réessaie demain.',
+  foyerComplet: 'Le foyer a déjà ses deux places prises.',
+
+  // Retirer l'autre personne (spec § 4.10, prototype pour « Léa est retirée »).
+  retirerDuFoyer: 'Retirer du foyer',
+  retirerDuFoyerTitre: (prenom: string | null) => `Retirer ${prenom ?? 'l’autre personne'} du foyer ?`,
+  elleEstDeconnectee: 'Elle est déconnectée tout de suite et prévenue par mail.',
+  elleNeVoitPlus: ['Elle ', 'ne voit plus', ' le frigo, les recettes ni le budget.'],
+  elleGarde30Jours: ['Elle garde ', '30 jours', ' pour télécharger ce qui est à elle.'],
+  tuGardesTout: ['Tu ', 'gardes', ' tout le foyer. Ses barquettes sont à tout le monde.'],
+  sesChargesPerso: ['Ses charges perso sortent du budget, les communes encore à régler passent ', 'à 100 % pour toi', '.'],
+  maintiensPourRetirer: (prenom: string | null) => `Maintiens pour retirer ${prenom ?? 'l’autre personne'}`,
+  estRetiree: (prenom: string | null) => `${prenom ?? 'L’autre personne'} est retirée`,
+  nEstPlusDansLeFoyer: (prenom: string | null) => `${prenom ?? 'L’autre personne'} n’est plus dans le foyer.`,
+} as const
