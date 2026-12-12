@@ -7,6 +7,19 @@ import type { Phrase } from './budget'
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
 
+const IN_AISLE = {
+  produce: 'aux fruits et légumes',
+  butcher_fish: 'à la boucherie',
+  chilled: 'au rayon frais',
+  frozen: 'aux surgelés',
+  dry_savory: 'à l’épicerie salée',
+  dry_sweet: 'à l’épicerie sucrée',
+  drinks: 'aux boissons',
+  cleaning: 'au rayon entretien',
+  hygiene: 'au rayon hygiène',
+  other: 'dans les autres rayons',
+} satisfies Record<Aisle, string>
+
 export const shopping = {
   heading: 'Les courses',
   backHome: 'Retour à l’accueil',
@@ -32,7 +45,12 @@ export const shopping = {
     /** Proposé : ce que dit la bulle d'un article ajouté, ou déjà à acheter. */
     added: (name: string): Phrase => ({ strong: `${name} est sur la liste.` }),
     alreadyOnList: { strong: 'C’est déjà sur la liste.' } satisfies Phrase,
+    /** § 9.5 : une session est prête. */
+    ready: { strong: 'Tout est là !', after: ' On cuisine quand tu veux.' } satisfies Phrase,
   },
+
+  /** § 9.2 : « Léa est à la boucherie », le rayon de son dernier cochage. Hors la boucherie, les rayons sont proposés. */
+  otherIn: (name: string, aisle: Aisle) => `${name} est ${IN_AISLE[aisle]}`,
 
   /** « 2 / 23 », et ce qu'un lecteur d'écran en lit (proposé). */
   counter: {
@@ -64,6 +82,8 @@ export const shopping = {
     atHome: (quantity: string) => `tu en as ${quantity}`,
     atHomeUnknown: 'tu en as, quantité inconnue',
     toResume: 'à reprendre',
+    /** Proposé : ce que le lecteur d'écran dit de l'initiale posée sur une ligne que l'autre a cochée (§ 9.2). */
+    checkedBy: (name: string) => `coché par ${name}`,
     /** Proposé : un article « Le remettre à chaque fois ». */
     recurring: 'à chaque fois',
     /** Proposé, sur le modèle du « … » d'une session. */

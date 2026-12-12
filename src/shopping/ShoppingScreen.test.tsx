@@ -1,12 +1,13 @@
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
-import { bubbleText, plain } from '../test/home'
+import { bubbleText, mountHome, plain } from '../test/home'
 import { fakeShopping, LEA, line, quantity, shoppingList } from '../test/shopping'
 
 // La liste de courses sur le VRAI arbre de routes et le vrai client : seule l'API est simulée.
@@ -144,7 +145,7 @@ describe('la liste de courses (/courses)', () => {
     await user.click(checkbox('Riz'))
     await waitFor(() => expect(bubbleText()).toBe('Léa vient de la changer.'))
     expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true')
-    expect(lineText('Riz')).toBe('Riz 500 g pris lasagnes')
+    expect(lineText('Riz')).toBe('LRiz 500 g pris lasagnes · coché par Léa')
   })
 
   it('une ligne périmée par un menu, sans personne derrière : la phrase ne nomme personne', async () => {
@@ -528,5 +529,86 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     fireEvent.click(checkbox('Essuie-tout'))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Essuie-tout' })).toBeNull())
     expect(shop.writes.map((write) => write.path)).toEqual(['food:riz/taken', 'label:essuie-tout'])
+  })
+})
+
+describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const row = (name: string) => within(checkbox(name).closest('li')!)
+
+  it('une ligne cochée par Léa porte son initiale, et le lecteur d’écran entend qui l’a cochée ; la mienne non', async () => {
+    const byLea = line('Riz', { line_key: 'food:riz', state: 'checked', to_buy: [], taken: [quantity(300)], checked_by: LEA.id, version: 3 })
+    fakeShopping(server, shoppingList({ dry_savory: [PASTA, byLea] }))
+    const { container } = await opens()
+    expect(row('Riz').getByText('L')).toHaveAttribute('aria-hidden', 'true')
+    expect(checkbox('Riz')).toHaveAccessibleDescription('lasagnes · coché par Léa')
+    expect(row('Pâtes').queryByText('S')).toBeNull()
+    expect(checkbox('Pâtes')).toHaveAccessibleDescription('lasagnes')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each([
+    ['butcher_fish', 2, 'Léa est à la boucherie'],
+    ['other', 14, 'Léa est dans les autres rayons'],
+  ] as const)('le bandeau dit où est Léa, au rayon de son dernier cochage (%s, il y a %i min)', async (where, minutes, said) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: where, checked_at: minutesAgo(minutes) } }))
+    const { container } = await opens()
+    expect(screen.getByText(said)).toBeInTheDocument()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each([
+    ['un cochage de plus d’un quart d’heure', LEA.id, 16],
+    ['une personne que la liste ne nomme pas', 'p9', 1],
+  ])('pas de bandeau pour %s', async (_case, person, minutes) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: person, aisle: 'butcher_fish', checked_at: minutesAgo(minutes) } }))
+    await opens()
+    expect(screen.queryByText(/ est (à|au|aux|dans) /)).toBeNull()
+  })
+
+  it('le bandeau s’en va seul, sans nouvelle lecture, quand le cochage de Léa a un quart d’heure', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: 'butcher_fish', checked_at: minutesAgo(14) } }))
+      await opens()
+      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(55_000))
+      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(screen.queryByText('Léa est à la boucherie')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('le cochage qui rend une session prête : « Tout est là ! », Popote en joie, des confettis, et la session relue', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }), { ready: [sessionId(1)] })
+    const { queryClient } = mountHome({ address: '/courses', reduced: false })
+    await waitFor(() => expect(bubbleText()).not.toBe('Je regarde la liste…'))
+    queryClient.setQueryData(sessionOptions(sessionId(1)).queryKey, session(1))
+    let flew = false
+    const watch = new MutationObserver(() => (flew ||= document.querySelector('[data-confettis]') !== null))
+    watch.observe(document.body, { childList: true, subtree: true })
+    fireEvent.click(checkbox('Riz'))
+    await waitFor(() => expect(bubbleText()).toBe('Tout est là ! On cuisine quand tu veux.'))
+    await waitFor(() => expect(flew).toBe(true))
+    watch.disconnect()
+    expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'joie')
+    expect(queryClient.getQueryState(sessionOptions(sessionId(1)).queryKey)?.isInvalidated).toBe(true)
+  })
+
+  it('un cochage qui ne rend rien prêt : ni fête ni confettis', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE, MILK] }))
+    mountHome({ address: '/courses', reduced: false })
+    await waitFor(() => expect(bubbleText()).not.toBe('Je regarde la liste…'))
+    let flew = false
+    const watch = new MutationObserver(() => (flew ||= document.querySelector('[data-confettis]') !== null))
+    watch.observe(document.body, { childList: true, subtree: true })
+    fireEvent.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    watch.disconnect()
+    expect(flew).toBe(false)
+    expect(bubbleText()).not.toMatch(/Tout est là/)
+    expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'repos')
   })
 })

@@ -1,7 +1,9 @@
 import { useId, useRef, useState, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import type { ShoppingLine } from '../api/ressources/shopping'
 import { shopping as texts } from '../textes/shopping'
+import { Avatar } from '../ui/Avatar'
 import { Coche, FlecheRonde, Horloge, Points } from '../ui/icones'
+import { initiale } from '../ui/initiale'
 import { atHomeOf, purposeOf } from './details'
 import type { LineProgress } from './useShoppingWrites'
 import { writtenQuantities } from './written'
@@ -14,6 +16,8 @@ const SLOP_PX = 8
 interface ShoppingLineRowProps {
   line: ShoppingLine
   progress: LineProgress | null
+  /** Le prénom de l'autre, quand c'est lui qui a coché la ligne : la case porte son initiale. */
+  checkedBy: string | null
   onToggle: () => void
   /** Ouvre le « … » de la ligne : l'équivalent au clavier de glisser. */
   onMore: () => void
@@ -68,7 +72,7 @@ function useSwipeRight(onSwiped: () => void) {
  * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Une ligne déjà prise dont le besoin a monté, ou sans quantité,
  * n'a pas de quantité à prendre que l'API sache écrire : sa case ne se coche pas.
  */
-export function ShoppingLineRow({ line, progress, onToggle, onMore, onRemove, boxRef }: ShoppingLineRowProps) {
+export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onRemove, boxRef }: ShoppingLineRowProps) {
   const id = useId()
   const swipe = useSwipeRight(onRemove)
   const checked = line.state === 'checked'
@@ -79,6 +83,7 @@ export function ShoppingLineRow({ line, progress, onToggle, onMore, onRemove, bo
     ...(line.state === 'to_resume' ? [texts.line.toResume] : []),
     ...purposeOf(line),
     ...(line.recurring ? [texts.line.recurring] : []),
+    ...(checkedBy === null ? [] : [texts.line.checkedBy(checkedBy)]),
     ...(atHome === null ? [] : [atHome]),
   ]
 
@@ -90,21 +95,33 @@ export function ShoppingLineRow({ line, progress, onToggle, onMore, onRemove, bo
         </span>
       )}
       <div className="flex items-start gap-3 bg-papier py-2" style={swipe.offset > 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
-        <button
-          ref={boxRef}
-          type="button"
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- une case native change sous le doigt ; celle-ci attend la réponse (comme `Switch`)
-          role="checkbox"
-          aria-checked={checked}
-          aria-labelledby={`${id}-nom`}
-          aria-describedby={`${id}-details`}
-          aria-busy={progress !== null}
-          disabled={!checkable}
-          onClick={onToggle}
-          className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 disabled:opacity-50"
-        >
-          {checked && <Coche className="size-6" />}
-        </button>
+        <span className="relative shrink-0">
+          <button
+            ref={boxRef}
+            type="button"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- une case native change sous le doigt ; celle-ci attend la réponse (comme `Switch`)
+            role="checkbox"
+            aria-checked={checked}
+            aria-labelledby={`${id}-nom`}
+            aria-describedby={`${id}-details`}
+            aria-busy={progress !== null}
+            disabled={!checkable}
+            onClick={onToggle}
+            className="lien grid size-11.5 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 disabled:opacity-50"
+          >
+            {checked && <Coche className="size-6" />}
+          </button>
+          {checkedBy !== null && (
+            // Dit par la description de la case : l'initiale n'est que le dessin.
+            <Avatar
+              aria-hidden="true"
+              name={checkedBy}
+              letter={initiale(checkedBy)}
+              tone="menthe"
+              className="pointer-events-none absolute -right-1.5 -bottom-1.5 size-5 border-2 text-[0.625rem]"
+            />
+          )}
+        </span>
         <div className="min-w-0 flex-auto pt-2">
           <p className="flex items-baseline justify-between gap-2">
             <span id={`${id}-nom`} className={checked ? 'line-through' : undefined}>

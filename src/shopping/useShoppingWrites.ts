@@ -45,14 +45,15 @@ type Gesture =
 
 /**
  * Ce que la bulle dit d'un geste, à la place du compte des articles : la ligne a changé entre-temps (`by`, la personne qui l'a cochée,
- * quand la liste à jour le dit), le placard en a déjà utilisé une partie (`removed`, ce qui en est sorti dans chaque unité gardée), la
- * réponse s'est perdue et la liste relue ne montre pas le geste, ou le serveur l'a refusé.
+ * quand la liste à jour le dit), le placard en a déjà utilisé une partie (`removed`, ce qui en est sorti dans chaque unité gardée), un
+ * article est ajouté ou l'était déjà, une session est prête, la réponse s'est perdue et la liste relue ne montre pas le geste, ou le
+ * serveur l'a refusé.
  */
 export type ShoppingOutcome =
   | { kind: 'changed'; by: string | null }
   | { kind: 'used'; removed: Quantity[]; name: string }
   | { kind: 'added'; name: string }
-  | { kind: 'already_on_list' | 'unsure' | 'refused' }
+  | { kind: 'ready' | 'already_on_list' | 'unsure' | 'refused' }
 
 /** Où en est le geste d'une ligne : parti (`sending`), ou retenu par la page jusqu'au retour du réseau (`waiting`). */
 export type LineProgress = 'sending' | 'waiting'
@@ -133,6 +134,8 @@ interface ShoppingWritesOptions {
   onTakenOut: (lineKey: string) => void
   /** La ligne n'est pas retirée : ces recettes du menu la demandent (`remove_recipe`), c'est à la personne de dire. */
   onRecipesNeedIt: (line: ShoppingLine, recipes: RecipeToRemove[]) => void
+  /** Le cochage de cette ligne a rendu une session prête : tout ce qu'elle demande est là. */
+  onReady: (lineKey: string) => void
 }
 
 /**
@@ -142,7 +145,7 @@ interface ShoppingWritesOptions {
  * jamais dans le navigateur, et part au retour avec sa clé et sa version. Les rappels sont ceux de la mutation, non de `mutate` : une
  * réponse arrivée après le départ de l'écran met la liste à jour.
  */
-export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt }: ShoppingWritesOptions) {
+export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: ShoppingWritesOptions) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<ShoppingOutcome | null>(null)
   // L'état de la mutation arrive au rendu suivant : deux appuis dans la même image partiraient tous deux sans cette garde.
@@ -164,6 +167,12 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt }: ShoppingW
       if ('shopping_list' in result) show(result.shopping_list)
       if ('kept' in result && result.kept.length > 0 && gesture.kind === 'uncheck') {
         setOutcome({ kind: 'used', removed: removedWhereKept(result.removed, result.kept), name: gesture.line.name })
+      }
+      if (gesture.kind === 'check' && 'ready_sessions' in result && result.ready_sessions.length > 0) {
+        setOutcome({ kind: 'ready' })
+        // L'entrée du monde et la session disent « Prête » à la prochaine lecture.
+        for (const id of result.ready_sessions) void rereadCooking(queryClient, id)
+        onReady(gesture.line.line_key)
       }
       if (gesture.kind === 'remove' && 'recipes' in result && result.outcome === 'remove_recipe') onRecipesNeedIt(gesture.line, result.recipes)
       if (gesture.kind === 'add' && 'line_key' in result) {

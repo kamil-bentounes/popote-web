@@ -8,6 +8,7 @@ import type { Phrase } from '../textes/budget'
 import { shopping as texts } from '../textes/shopping'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
+import { Confetti } from '../ui/Confetti'
 import { Ground } from '../ui/Ground'
 import { Fleche } from '../ui/icones'
 import { Pot } from '../ui/Pot'
@@ -34,12 +35,38 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return texts.bubble.added(outcome.name)
     case 'already_on_list':
       return texts.bubble.alreadyOnList
+    case 'ready':
+      return texts.bubble.ready
     case 'unsure':
       return texts.bubble.unsure
     case 'refused':
       return texts.bubble.refused
   }
 }
+
+/** Un cochage de l'autre plus vieux qu'un quart d'heure (proposé) ne dit plus où il est : il a fini, ou il est passé ailleurs. */
+const WHEREABOUTS_MS = 15 * 60_000
+
+/** « Léa est à la boucherie » (§ 9.2) : le rayon du dernier cochage de l'autre, tant qu'il est récent. */
+function OtherWhereabouts({ list }: { list: ShoppingList }) {
+  const last = list.last_aisle_of_other
+  const name = last === null ? undefined : list.checked_by[last.person_id]?.name
+  const until = last === null ? 0 : Date.parse(last.checked_at) + WHEREABOUTS_MS
+  const [now, setNow] = useState(Date.now)
+  // La liste inchangée ne rend pas l'écran : le bandeau s'en va seul à l'heure dite.
+  useEffect(() => {
+    const left = until - Date.now()
+    if (!(left > 0)) return
+    const timer = setTimeout(() => setNow(Date.now()), left)
+    return () => clearTimeout(timer)
+  }, [until])
+  if (last === null || name === undefined || !(until > now)) return null
+  return <p className="pastille self-start bg-menthe-pale text-texte shadow-dur-petit">{texts.otherIn(name, last.aisle)}</p>
+}
+
+/** Le prénom de l'autre, quand c'est lui qui a coché la ligne. */
+const otherWhoChecked = (list: ShoppingList, line: ShoppingLine, me: string) =>
+  line.checked_by === null || line.checked_by === me ? null : (list.checked_by[line.checked_by]?.name ?? null)
 
 function listPhrase(list: ShoppingList): Phrase {
   if (list.counts.total === 0 && list.at_home.length === 0) return texts.bubble.empty
@@ -58,6 +85,15 @@ export function ShoppingScreen() {
   const focusOnArrival = useRef<string | null>(null)
   const boxes = useRef(new Map<string, HTMLButtonElement>())
   const addButton = useRef<HTMLButtonElement>(null)
+  const column = useRef<HTMLDivElement>(null)
+  const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
+  // Les confettis partent de la case qui a tout complété.
+  const celebrate = (lineKey: string) => {
+    const from = boxes.current.get(lineKey)?.getBoundingClientRect()
+    const within = column.current?.getBoundingClientRect()
+    if (from === undefined || within === undefined) return
+    setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
+  }
   // La ligne retirée depuis son « … » : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article ».
   const removing = useRef<string | null>(null)
   const writes = useShoppingWrites({
@@ -67,6 +103,7 @@ export function ShoppingScreen() {
       setNeeded({ line, recipes })
       setAskingRecipes(true)
     },
+    onReady: celebrate,
   })
   // Chaque feuille garde son sujet après la fermeture : il reste affiché pendant qu'elle redescend.
   const [out, setOut] = useState<ShoppingLine | null>(null)
@@ -114,7 +151,7 @@ export function ShoppingScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun />
       <Ground className="top-66" />
-      <div className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">
+      <div ref={column} className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">
         <header className="flex items-center gap-2">
           <Link to="/" aria-label={texts.backHome} className={BACK}>
             <Fleche className="size-5 rotate-180" />
@@ -122,7 +159,7 @@ export function ShoppingScreen() {
           <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
         </header>
         <div className="flex min-h-30 items-center gap-2">
-          <Pot etat="repos" className="size-24 shrink-0" />
+          <Pot etat={writes.outcome?.kind === 'ready' ? 'joie' : 'repos'} className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
             {writes.outcome !== null ? (
               <StrongPhrase phrase={outcomePhrase(writes.outcome)} />
@@ -144,6 +181,7 @@ export function ShoppingScreen() {
           </div>
         ) : (
           <div className="flex flex-col gap-6 pt-14">
+            <OtherWhereabouts list={list} />
             {list.counts.total > 0 && (
               <p className="self-end">
                 <span aria-hidden="true" className="pastille bg-papier text-texte shadow-dur-petit">
@@ -159,6 +197,7 @@ export function ShoppingScreen() {
                     key={line.line_key}
                     line={line}
                     progress={writes.progressOf(line.line_key, online)}
+                    checkedBy={otherWhoChecked(list, line, me.id)}
                     onToggle={() => toggle(line, lines.slice(index + 1))}
                     onMore={() => {
                       setOpened({ line, aisle })
@@ -184,6 +223,7 @@ export function ShoppingScreen() {
             )}
           </div>
         )}
+        <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
       {out !== null && (
         <Sheet open={asking} onClose={() => setAsking(false)} afterClose={focusArrived} title={texts.atHome.title(out.name)}>
