@@ -77,11 +77,21 @@ export async function capture(page: Page, name: string) {
 /** Un code de six chiffres qui n'est pas `code`. */
 export const wrongCode = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0')
 
-/** Un navigateur qui sait créer une clé la propose après l'acceptation d'une invitation : la personne passe (WebKit de Linux ne le sait pas). */
-export async function declineTheKey(page: Page) {
+/** Un navigateur qui sait créer une clé la propose une fois la session ouverte, avant `returnTo` : la personne passe (WebKit de Linux ne le sait pas). */
+export async function declineTheKey(page: Page, returnTo = '/bienvenue') {
   if (!(await page.evaluate(() => typeof PublicKeyCredential === 'function'))) return
-  await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2Fbienvenue$/)
+  await expect(page).toHaveURL((url) => url.pathname === '/entrer/cle' && url.searchParams.get('retour') === returnTo)
   await page.getByRole('button', { name: 'Plus tard' }).click()
+}
+
+/** Sam, sur « Notre foyer », invite quelqu'un par la feuille ; la marmite le confirme. */
+export async function invite(page: Page, firstName: string, email: string) {
+  await page.getByRole('button', { name: 'Inviter' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Qui cuisine avec toi ?' })
+  await sheet.getByRole('textbox', { name: 'Son prénom' }).fill(firstName)
+  await sheet.getByRole('textbox', { name: 'Son e-mail' }).fill(email)
+  await sheet.getByRole('button', { name: 'Envoyer l’invitation' }).click()
+  await expect(page.getByText(`${firstName} est invitée. Je te préviens quand elle arrive.`)).toBeVisible()
 }
 
 /**
