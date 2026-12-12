@@ -57,6 +57,20 @@ describe('useCompteARebours', () => {
     expect(renderHook(() => useCompteARebours(30, {})).result.current).toBe(30)
   })
 
+  it('resté monté, une erreur neuve prend sa propre échéance ; sans erreur, plus rien à attendre', () => {
+    const { result, rerender } = renderHook(({ secondes, cle }) => useCompteARebours(secondes, cle), {
+      initialProps: { secondes: 30, cle: {} as object | undefined },
+    })
+    avance(25_000)
+    expect(result.current).toBe(5)
+    rerender({ secondes: 60, cle: {} })
+    expect(result.current).toBe(60)
+    avance(1000)
+    expect(result.current).toBe(59)
+    rerender({ secondes: 0, cle: undefined })
+    expect(result.current).toBe(0)
+  })
+
   it('n’écoute plus rien une fois démonté', () => {
     const retire = vi.spyOn(document, 'removeEventListener')
     const { unmount } = renderHook(() => useCompteARebours(30))
