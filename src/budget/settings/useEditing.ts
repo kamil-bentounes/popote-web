@@ -18,5 +18,7 @@ export function useEditing() {
       focusBack.current = true
       setEditing(false)
     },
+    /** Refermée sans rendre le focus : le bouton qui l'a ouverte n'est plus là (une proposition attend). */
+    dismiss: () => setEditing(false),
   }
 }
