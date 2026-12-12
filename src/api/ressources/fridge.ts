@@ -22,9 +22,12 @@ export type Product = components['schemas']['Product']
 /** L'arrivée par le rappel « À sortir » (§ 13) : s'il n'y a plus rien à sortir, la bulle le dit (§ 8). */
 export type Arrival = 'take_out_reminder' | null
 
+/** Toutes les lectures du frigo, quelle que soit l'arrivée : un geste sur une part les rend toutes à relire. */
+export const fridgeKey = ['fridge'] as const
+
 export const fridgeOptions = (arrival: Arrival) =>
   queryOptions({
-    queryKey: ['fridge', arrival],
+    queryKey: [...fridgeKey, arrival],
     queryFn: ({ signal }) => lit(fridgeClient.GET('/api/v1/me/fridge', { params: { query: arrival === null ? {} : { arrival } }, signal })),
   })
 

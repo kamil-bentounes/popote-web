@@ -85,6 +85,39 @@ test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et 
   await expect(carte).toBeFocused()
 })
 
+test('sortir deux parts depuis la fiche, au clavier, puis annuler : 44 px et aucune violation axe dans « Combien ? »', async ({ page, browserName }, testInfo) => {
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await fiche.getByRole('button', { name: 'Sortir' }).focus()
+  await page.keyboard.press('Enter')
+
+  await expect(fiche.getByRole('heading', { name: 'Combien ?' })).toBeFocused()
+  await fiche.getByRole('button', { name: 'Plus' }).press('Enter')
+  const confirme = fiche.getByRole('button', { name: 'Sortir 2 parts' })
+  await expect(confirme).toBeVisible()
+  await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
+  await page.evaluate(() => document.fonts.ready)
+  expect(await pasDeDebordement(page)).toBe(true)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-combien.png') })
+
+  const envoi = page.waitForRequest((request) => request.url().endsWith('/take-outs'))
+  await confirme.press('Enter')
+  const corps = (await envoi).postDataJSON() as { parts: unknown[] }
+  expect(corps.parts).toEqual(CURRY.portions.slice(0, 2).map(({ portion_id, version }) => ({ portion_id, version })))
+  await expect(fiche.getByRole('status')).toHaveText('2 parts sorties !')
+  const parts = fiche.getByRole('list', { name: 'Les parts' }).getByRole('listitem')
+  await expect(parts.first()).toBeFocused()
+  await expect(parts.first()).toContainText('sortie')
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-sortie.png') })
+
+  await fiche.getByRole('button', { name: 'Annuler' }).click()
+  await expect(fiche.getByRole('status')).toHaveText('Annulé.')
+  await expect(parts.first()).toBeFocused()
+  await expect(parts.first()).not.toContainText('sortie')
+})
+
 test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async ({ page }) => {
   await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
   const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
