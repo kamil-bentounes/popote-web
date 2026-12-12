@@ -1,4 +1,5 @@
-// Garde de la structure de la CI : le déploiement de l'essai ne doit jamais partir sur un contrôle rouge.
+// Garde de la structure de la CI : le déploiement de l'essai ne doit jamais partir sur un contrôle rouge, ni un brouillon
+// (CI légère, docs/ci.md) passer pour vérifié.
 // Lecture textuelle du YAML (pas de dépendance de plus) : on isole chaque job par son nom, et on JOUE le
 // script de `resultat` tel qu'il est écrit dans le fichier.
 import { spawnSync } from 'node:child_process'
@@ -18,6 +19,8 @@ function job(nom, source = ci) {
 }
 
 const needs = (texte) => /^ {4}needs: \[([^\]]*)\]$/m.exec(texte)?.[1].split(',').map((n) => n.trim())
+const conditionDuJob = (texte) => /^ {4}if: (.*)$/m.exec(texte)?.[1]
+const brouillon = 'github.event.pull_request.draft'
 
 describe('la structure de ci.yml', () => {
   it('fait dépendre le déploiement de l’essai du seul job agrégé « resultat », et seulement après un envoi sur main', () => {
@@ -26,21 +29,49 @@ describe('la structure de ci.yml', () => {
     expect(deploie).toContain("if: github.event_name == 'push' && github.ref == 'refs/heads/main'")
   })
 
-  it('compte front, banc, secrets, contrat et lighthouse dans « resultat », qui s’exécute même si l’un d’eux échoue', () => {
+  it('compte front, banc et secrets dans « resultat », qui s’exécute même si l’un d’eux échoue', () => {
     const resultat = job('resultat')
-    expect(needs(resultat)?.sort()).toEqual(['banc', 'contrat', 'front', 'lighthouse', 'secrets'])
-    expect(resultat).toMatch(/^ {4}if: always\(\)$/m)
+    expect(needs(resultat)?.sort()).toEqual(['banc', 'front', 'secrets'])
+    expect(conditionDuJob(resultat)).toMatch(/^\$\{\{ always\(\) && /)
   })
 
-  it('exige dans « contrat » le client à jour ET la copie conforme à AMONT', () => {
-    const contrat = job('contrat')
-    expect(contrat).toContain('run: npm run contrat:verifie')
-    expect(contrat).toContain('run: node scripts/sync-contrat.mjs --verifie')
+  it('exige dans « front » le client à jour ET la copie conforme à AMONT', () => {
+    const front = job('front')
+    expect(front).toContain('run: npm run contrat:verifie')
+    expect(front).toContain('run: node scripts/sync-contrat.mjs --verifie')
   })
 
   it('laisse « contrat-amont » hors de « resultat », mais strict hors demande de fusion', () => {
     expect(needs(job('resultat'))).not.toContain('contrat-amont')
     expect(job('contrat-amont')).toContain("strict: ${{ github.event_name != 'pull_request' }}")
+  })
+})
+
+describe('la CI légère d’un brouillon', () => {
+  it('rejoue la CI au passage en prêt', () => {
+    expect(ci).toMatch(/^ {2}pull_request:\n(?: {4}#.*\n)* {4}types: \[opened, synchronize, reopened, ready_for_review\]$/m)
+  })
+
+  it('joue « front » et « secrets », les contrôles requis, sur un brouillon', () => {
+    expect(conditionDuJob(job('front'))).toBeUndefined()
+    expect(conditionDuJob(job('secrets'))).toBeUndefined()
+  })
+
+  it.each(['banc', 'contrat-amont', 'resultat'])('saute « %s » sur un brouillon', (nom) => {
+    expect(conditionDuJob(job(nom))).toContain(`!${brouillon}`)
+  })
+
+  // Un job sauté compte comme réussi pour la règle de branche : sous son vrai nom, un brouillon passerait pour vérifié.
+  it.each(['banc', 'resultat'])('donne un autre nom à « %s » quand un brouillon le saute', (nom) => {
+    expect(job(nom)).toContain(`    name: \${{ ${brouillon} && '${nom} (au passage en prêt)' || '${nom}' }}\n`)
+  })
+
+  it('ne mesure les budgets Lighthouse que sur la CI complète, et sur le build contrôlé par la garde', () => {
+    const front = job('front')
+    const lighthouse = /^ {6}- name: .*Lighthouse.*\n((?: {8}.*\n)+)/m.exec(front)
+    expect(lighthouse?.[1]).toContain(`if: \${{ !${brouillon} }}`)
+    expect(lighthouse?.[1]).toContain('run: npx lhci autorun')
+    expect(front.indexOf('run: npx lhci autorun')).toBeGreaterThan(front.indexOf('run: bash scripts/garde-du-build.sh dist'))
   })
 })
 
