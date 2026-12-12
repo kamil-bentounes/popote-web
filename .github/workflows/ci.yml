@@ -70,9 +70,10 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc' }}
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    # Les essais seuls passent 9 min (plus de 300, sur trois navigateurs, deux à la fois, au 11/12/2026) : 10 min coupaient le banc en
-    # plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève avec le banc, jamais en jouant moins d'essais.
-    timeout-minutes: 20
+    # Les essais seuls passent 7 à 9 min (plus de 300, sur trois navigateurs, trois à la fois, au 12/12/2026 ; le job a pris 13 min 50 au
+    # pire à deux) : 10 min coupaient le banc en plein vol. Le délai empêche un banc bloqué de tourner six heures (le défaut) ; il se relève
+    # avec le banc, jamais en jouant moins d'essais.
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
