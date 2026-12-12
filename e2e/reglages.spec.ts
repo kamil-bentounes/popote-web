@@ -342,7 +342,7 @@ test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Me
   await expect(page).toHaveURL(/\/reglages\/donnees$/)
 })
 
-test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }, info) => {
+test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await simuleLApi(page)
   await page.goto('/reglages/donnees')
@@ -352,20 +352,20 @@ test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « S
   await verifieLaPage(page)
   const debordent = await tableau.getByRole('row').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
   expect(debordent).toEqual([])
-  await page.screenshot({ path: info.outputPath('donnees.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'donnees.png', { fullPage: true })
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
   const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
   const supprimer = (await page.getByRole('link', { name: 'Supprimer mon compte' }).boundingBox())!
   expect(supprimer.y + supprimer.height).toBeLessThanOrEqual(barre.y)
 })
 
-test('à propos : « Quoi de neuf » daté, et les licences des polices servies par l’appli', async ({ page }, info) => {
+test('à propos : « Quoi de neuf » daté, et les licences des polices servies par l’appli', async ({ page }) => {
   await simuleLApi(page)
   await page.goto('/reglages/a-propos')
   await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem')).toHaveCount(3)
   await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem').first()).toHaveText('12 décembre 2026Tu peux télécharger toutes tes données, depuis Réglages.')
   await verifieLaPage(page)
-  await page.screenshot({ path: info.outputPath('a-propos.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'a-propos.png', { fullPage: true })
   for (const police of ['Fredoka', 'Nunito']) {
     const adresse = await page.getByRole('link', { name: `La licence de ${police}` }).getAttribute('href')
     const reponse = await page.request.get(adresse!)
