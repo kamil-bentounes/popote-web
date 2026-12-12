@@ -1,0 +1,117 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { fetchFreshSetup, putShare, shareOptionsOf, type Setup, type ShareOption, type ShareRule } from '../../api/ressources/budget-setup'
+import { budget } from '../../textes/budget'
+import { budgetSetup } from '../../textes/budget-setup'
+import { budgetSettings as texts } from '../../textes/budget-settings'
+import { Button } from '../../ui/Button'
+import { Parts, RuleChoices, Sliders } from '../setup/ShareParts'
+import { partOf, useShareChoice } from '../setup/useShareChoice'
+import { SettingsWriteLine } from './SettingsWriteLine'
+import { useEditing } from './useEditing'
+import { useSettingsWrite } from './useSettingsWrite'
+
+interface ShareSend {
+  rule: ShareRule
+  customBps: number | null
+  planVersion: number
+}
+
+/**
+ * La ligne Partage (spec du monde Budget, § 12 et § 12.1) : la règle et la part de chacun, puis la carte du § 5.4 pour la changer.
+ * Sur un budget posé, la changer est une proposition à l'autre (l'API le décide) ; tant qu'une proposition attend, rien ne se change
+ * ici. `waiting` : ce que la ligne dit alors.
+ */
+export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
+  const queryClient = useQueryClient()
+  const { editing, opener, open, close } = useEditing()
+  const write = useSettingsWrite<ShareSend>({
+    scope: 'budget-settings-share',
+    write: ({ rule, customBps, planVersion }) => putShare(rule, customBps, planVersion),
+    // Le plan ne dit pas la part d'« Autre » : une règle relue à une version plus récente que l'envoi est celle qu'on a écrite.
+    landed: async ({ rule, planVersion }) => {
+      const fresh = await fetchFreshSetup(queryClient)
+      return fresh.share_rule === rule && fresh.plan_version > planVersion
+    },
+    // Le `If-Match` d'une règle notée sans réponse a déjà avancé : rejouée, elle serait refusée. La relecture dit ce qu'il en est.
+    replayable: false,
+    onFinished: close,
+  })
+  // Un nouvel essai part à la version du plan relu, pas à celle du premier envoi.
+  const send = (rule: ShareRule, customBps: number | null) => write.start({ rule, customBps, planVersion: setup.plan_version })
+
+  return (
+    <>
+      <ShareSummary setup={setup} />
+      {waiting !== null ? (
+        <p className="text-note">{waiting}</p>
+      ) : editing ? (
+        <ShareForm setup={setup} busy={write.busy} onSave={send} onCancel={close} />
+      ) : (
+        <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
+          {texts.share.change}
+        </Button>
+      )}
+      <SettingsWriteLine write={write} onRetry={({ rule, customBps }) => send(rule, customBps)} />
+    </>
+  )
+}
+
+/** « Selon les revenus : toi 65 %, Léa 35 % » : les parts que l'API rend pour la règle du plan ; sans elles, la règle seule. */
+function ShareSummary({ setup }: { setup: Setup }) {
+  const { data } = useQuery(shareOptionsOf(setup.plan_version, null))
+  if (setup.share_rule === null) return null
+  const option = data?.rules.find((candidate) => candidate.rule === setup.share_rule && candidate.available)
+  return <p>{texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)}</p>
+}
+
+/** La part de chacun dans la somme versée, la sienne d'abord, en pour cent entiers qui font 100 : la dernière prend le reste de l'arrondi. */
+function percentsOf(option: ShareOption, setup: Setup): string[] | null {
+  const sum = option.sum?.amount_cents ?? 0
+  const places = setup.places.toSorted((first, second) => Number(second.is_me) - Number(first.is_me))
+  const shares = places.flatMap((place) => {
+    const part = partOf(option, place)
+    return part ? [{ place, cents: part.share.amount_cents }] : []
+  })
+  if (sum === 0 || shares.length !== places.length) return null
+  let left = 100
+  return shares.map(({ place, cents }, index) => {
+    const percent = index === shares.length - 1 ? left : Math.round((cents * 100) / sum)
+    left -= percent
+    return texts.share.part(place.is_me ? texts.share.you : (place.display_name ?? budget.partnerWithoutName), percent)
+  })
+}
+
+/**
+ * La carte du partage (§ 5.4), ouverte sur la règle du plan. « C'est bon » ne part qu'avec des parts rendues pour ce qui est affiché ;
+ * la même règle referme sans rien envoyer, sauf « Autre », dont le plan ne dit pas la part.
+ */
+function ShareForm({ setup, busy, onSave, onCancel }: { setup: Setup; busy: boolean; onSave: (rule: ShareRule, customBps: number | null) => void; onCancel: () => void }) {
+  const choice = useShareChoice(setup, true)
+  const form = useRef<HTMLDivElement>(null)
+  useEffect(() => form.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus(), [])
+  const sharedCount = setup.charges.filter((charge) => charge.scope === 'shared').length
+  const { rule } = choice
+
+  const confirm = () => {
+    if (rule === null) return
+    if (rule === setup.share_rule && rule !== 'custom') onCancel()
+    else onSave(rule, choice.customBps)
+  }
+
+  return (
+    <div ref={form} className="flex flex-col gap-3">
+      <RuleChoices choice={choice} />
+      {rule === 'custom' && <Sliders places={setup.places} first={choice.first} onChange={choice.setFirst} />}
+      <Parts places={setup.places} choice={choice} toConfirm={false} sharedCount={sharedCount} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="petit" busy={busy} pause={rule === null || choice.calculating || choice.shown === undefined} onClick={confirm}>
+          {texts.share.confirm}
+        </Button>
+        <Button variant="blanc" size="petit" onClick={onCancel}>
+          {texts.share.cancel}
+        </Button>
+      </div>
+    </div>
+  )
+}

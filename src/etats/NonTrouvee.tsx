@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
 import { etats } from '../textes/etats'
 import { navigation } from '../textes/navigation'
+import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { CadreEtat } from './CadreEtat'
 
 /**
@@ -20,8 +21,12 @@ export function ContenuIntrouvable({ retour }: { retour: ReactNode }) {
   )
 }
 
-/** La page, avec son lien du routeur. Le banc, qui n'a pas de routeur, rend `ContenuIntrouvable` avec un simple geste. */
+/**
+ * La page, avec son lien du routeur. Le banc, qui n'a pas de routeur, rend `ContenuIntrouvable` avec un simple geste. Un `notFound()`
+ * levé sous la coque connectée s'y affiche : la page cache alors la barre « Parle-moi », comme l'écran d'erreur.
+ */
 export function NonTrouvee() {
+  useHidesTalkBar()
   // Un `notFound()` levé par un chargeur n'exécute pas le `head` de la route fautive (ni celui de la route `$`, qui n'est pas appariée) :
   // la page prend elle-même son titre (WCAG 2.4.2). Pour la route `$`, c'est le même texte que son `head`.
   useEffect(() => void (document.title = navigation.titreIntrouvable), [])

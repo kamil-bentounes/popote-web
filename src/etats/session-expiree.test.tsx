@@ -38,16 +38,16 @@ const attendLaNavigation = (routeur: Awaited<ReturnType<typeof monte>>['routeur'
 
 describe('la session expirée', () => {
   it('une 401 sur une route protégée vide le cache et mène à « Entrer » avec la raison et la page à retrouver', async () => {
-    const { queryClient, routeur, expire } = await monte('/accueil?mois=11')
+    const { queryClient, routeur, expire } = await monte('/?mois=11')
     queryClient.setQueryData(['autre'], { prive: 'oui' })
     expire('GET', '/api/v1/me/sessions')
     await attendLaNavigation(routeur)
-    expect(routeur.state.location.search).toEqual({ raison: 'expiree', retour: '/accueil?mois=11' })
+    expect(routeur.state.location.search).toEqual({ raison: 'expiree', retour: '/?mois=11' })
     expect(queryClient.getQueryCache().getAll()).toEqual([])
   })
 
   it('trois 401 d’un coup ne font QU’UNE navigation', async () => {
-    const { routeur, expire } = await monte('/accueil')
+    const { routeur, expire } = await monte('/')
     const navigue = vi.spyOn(routeur, 'navigate')
     expire('GET', '/api/v1/me')
     expire('GET', '/api/v1/me/sessions')
@@ -63,10 +63,10 @@ describe('la session expirée', () => {
     ['GET', '/api/v1/inconnue', 'une route que le contrat ne connaît pas'],
     ['DELETE', '/api/v1/me/sessions/', 'une route qui ressemble à une route protégée mais n’en est pas une'],
   ])('une 401 sur %s %s (%s) ne change rien', async (methode, chemin) => {
-    const { queryClient, routeur, expire } = await monte('/accueil')
+    const { queryClient, routeur, expire } = await monte('/')
     expire(methode, chemin)
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
     expect(queryClient.getQueryData(moiOptions.queryKey)).toEqual(MOI)
   })
 
@@ -75,7 +75,7 @@ describe('la session expirée', () => {
     const attendues = routesProtegees
     for (const operation of attendues) {
       const [methode, ...reste] = operation.split(' ')
-      const { routeur, expire, arrete } = await monte('/accueil')
+      const { routeur, expire, arrete } = await monte('/')
       expire(methode!, reste.join(' '))
       await attendLaNavigation(routeur)
       menees++
@@ -85,7 +85,7 @@ describe('la session expirée', () => {
   })
 
   it('personne n’était connecté dans cette page (aucune route protégée n’a répondu) : pas de « session expirée »', async () => {
-    const { routeur, expire } = await monte('/accueil', { avecSession: false })
+    const { routeur, expire } = await monte('/', { avecSession: false })
     const navigue = vi.spyOn(routeur, 'navigate')
     expire('GET', '/api/v1/me')
     await new Promise((fin) => setTimeout(fin, 20))
@@ -93,7 +93,7 @@ describe('la session expirée', () => {
   })
 
   it('une réponse d’échec (401, 500) d’une route protégée ne prouve pas une session ; un succès d’une route publique non plus', async () => {
-    const { routeur, expire, reussit } = await monte('/accueil', { avecSession: false })
+    const { routeur, expire, reussit } = await monte('/', { avecSession: false })
     reussit('GET', '/api/v1/me', 401)
     reussit('GET', '/api/v1/me', 500)
     reussit('POST', '/api/v1/sessions', 201)
@@ -104,7 +104,7 @@ describe('la session expirée', () => {
   })
 
   it('la session est reconnue même si `moi` a été collecté du cache (il l’est 5 minutes après sa lecture)', async () => {
-    const { queryClient, routeur, expire } = await monte('/accueil')
+    const { queryClient, routeur, expire } = await monte('/')
     queryClient.removeQueries({ queryKey: moiOptions.queryKey })
     expire('GET', '/api/v1/me/sessions')
     await attendLaNavigation(routeur)
@@ -130,7 +130,7 @@ describe('la session expirée', () => {
   })
 
   it('une seconde expiration, après une reconnexion, ramène de nouveau à « Entrer »', async () => {
-    const { queryClient, routeur, expire, reussit } = await monte('/accueil')
+    const { queryClient, routeur, expire, reussit } = await monte('/')
     expire('GET', '/api/v1/me')
     await attendLaNavigation(routeur)
     await vi.waitFor(() => expect(routeur.state.status).toBe('idle'))
@@ -139,25 +139,25 @@ describe('la session expirée', () => {
     await new Promise((fin) => setTimeout(fin, 20))
     reussit('GET', '/api/v1/me')
     queryClient.setQueryData(moiOptions.queryKey, MOI)
-    await routeur.navigate({ to: '/accueil' })
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    await routeur.navigate({ to: '/' })
+    expect(routeur.state.location.pathname).toBe('/')
     expire('GET', '/api/v1/me')
     await attendLaNavigation(routeur)
   })
 
   it('un retour qui n’est pas un chemin sûr est écarté : « Entrer » sans `retour`', async () => {
-    const { routeur, expire } = await monte('/accueil?x=%5C')
+    const { routeur, expire } = await monte('/?x=%5C')
     expire('GET', '/api/v1/me')
     await attendLaNavigation(routeur)
     expect(routeur.state.location.search).toEqual({ raison: 'expiree' })
   })
 
   it('une fois arrêté, n’écoute plus', async () => {
-    const { routeur, expire, arrete } = await monte('/accueil')
+    const { routeur, expire, arrete } = await monte('/')
     arrete()
     expire('GET', '/api/v1/me')
     await new Promise((fin) => setTimeout(fin, 20))
-    expect(routeur.state.location.pathname).toBe('/accueil')
+    expect(routeur.state.location.pathname).toBe('/')
   })
 })
 
@@ -175,7 +175,7 @@ describe('avec le vrai client', () => {
     serveur.use(http.get('http://localhost:3000/api/v1/me', () => HttpResponse.json(MOI)))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(moiOptions.queryKey, MOI)
-    const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/accueil'] }) })
+    const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/'] }) })
     await routeur.load()
     const navigue = vi.spyOn(routeur, 'navigate')
     const arrete = suitLaSession({ queryClient, routeur })
@@ -202,7 +202,7 @@ describe('avec le vrai client', () => {
       http.delete('http://localhost:3000/api/v1/me/sessions/abc', () => HttpResponse.json({ title: 'x' }, { status: 401, headers: { 'Content-Type': 'application/problem+json' } })),
     )
     const queryClient = new QueryClient()
-    const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/accueil'] }) })
+    const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/'] }) })
     await routeur.load()
     const arrete = suitLaSession({ queryClient, routeur })
     try {

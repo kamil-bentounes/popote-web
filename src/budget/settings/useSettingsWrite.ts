@@ -7,7 +7,7 @@ import { useEnLigne } from '../../etats/reseau'
 
 /**
  * `refused` : l'API n'a pas pu (une panne, trop de demandes) ; le même envoi peut repartir. `final` : elle a dit non pour de bon (le
- * plan a changé, une proposition attend, ce n'est pas à toi de la retirer), et l'écran a relu ce qu'elle garde. `uncertain` : sans
+ * plan a changé, une proposition attend, ce n'est pas à toi de la retirer, ce qu'on écrivait a changé), et l'écran a relu ce qu'elle garde. `uncertain` : sans
  * réponse, la relecture ne montre pas l'écriture. `unverified` : sans réponse, et la relecture a échoué aussi.
  */
 export interface WriteFailure<Send> {
@@ -15,8 +15,9 @@ export interface WriteFailure<Send> {
   send: Send
 }
 
-// `409 proposition_en_cours` : l'autre a proposé entre-temps. `409 plan_perime` arrive en `StaleDraft`.
-const FINAL: ReadonlySet<number> = new Set([403, 404, 409, 422])
+// `409 proposition_en_cours` : l'autre a proposé entre-temps. `409 plan_perime` arrive en `StaleDraft`. `412` : ce qu'on écrivait a
+// changé depuis sa lecture (un accès à la banque relu, renouvelé) ; la personne redécide sur l'écran relu.
+const FINAL: ReadonlySet<number> = new Set([403, 404, 409, 412, 422])
 
 interface SettingsWrite<Send> {
   /** Un seul envoi à la fois sous ce nom : TanStack Query met les autres en file. */

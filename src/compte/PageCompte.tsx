@@ -37,7 +37,7 @@ export function PageCompte() {
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
       <div className="mx-auto flex max-w-130 flex-col gap-3">
         <Enter rang={0}>
-          <Link to="/accueil" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>

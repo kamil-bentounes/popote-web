@@ -1,0 +1,63 @@
+/* Les composants que le système « Jeu » n'a pas encore (plan « Foyer et réglages », Q0), dessinés d'après
+   `.design/foyer-reglages/prototype.html` avec les seuls jetons du système. `composants.css` reste le portage exact de
+   `.design/systeme/composants.css` (son test le compare règle à règle) : ce qui manque au système vit ici, dans la même couche,
+   jusqu'à ce que la session de design le reprenne dans la référence. */
+@layer components {
+  /* Ligne de réglage : le libellé et sa précision à gauche, l'interrupteur à droite (`Switch`). */
+  .reglage { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+  .reglage + .reglage { border-top: var(--trait-fin) solid var(--color-filet); }
+  .reglage > div { flex: 1 1 auto; min-width: 0; }
+  .reglage label { display: block; font-weight: 800; font-size: var(--text-texte); line-height: 1.15; }
+  .reglage small { display: block; margin-top: 1px; font-size: var(--text-note); line-height: 1.25; color: var(--color-gris); }
+  .reglage-attente { display: flex; align-items: center; gap: 4px; font-size: var(--text-note); }
+  /* Interrupteur : une pilule de 44 px de haut (la cible), lilas éteint, menthe allumé ; la bille dit l'état autant que la couleur. Écart au prototype
+     (66 × 40, cible agrandie par un pseudo-élément) : la cible mesurée est la boîte du bouton. */
+  .interrupteur { position: relative; flex: none; width: 72px; height: var(--cible); padding: 0; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-pastille);
+    background: var(--color-lilas-pale); box-shadow: var(--shadow-dur-petit); cursor: pointer; }
+  .interrupteur::before { content: ""; position: absolute; left: 3px; top: 3px; width: 31px; height: 31px; border-radius: 50%; border: 3px solid var(--color-encre);
+    background: var(--color-papier); transition: transform var(--duree-appui) var(--ease-sortie); }
+  .interrupteur[aria-checked="true"] { background: var(--color-menthe); }
+  .interrupteur[aria-checked="true"]::before { transform: translateX(28px); }
+  /* En attente : la bille en pointillés, sans mouvement ; « En attente. » est écrit à côté. */
+  .interrupteur[aria-disabled="true"] { cursor: progress; }
+  .interrupteur[aria-disabled="true"]::before { border-style: dashed; }
+  .interrupteur:disabled { border-color: var(--color-gris); box-shadow: none; cursor: not-allowed; }
+  .interrupteur:disabled[aria-checked="true"] { background: var(--color-menthe-pale); }
+  .interrupteur:disabled::before { border-color: var(--color-gris); }
+  .interrupteur:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+
+  /* Curseur à poignée (`Slider`) : le nom et le chiffre à taper au-dessus, la piste rayée de la jauge, la poignée jaune d'un `<input type="range">` natif. */
+  .curseur { display: flex; flex-direction: column; gap: 4px; }
+  .curseur-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .curseur-nom { display: block; font-size: var(--text-titre-s); }
+  .curseur-tete small { display: block; font-size: var(--text-note); color: var(--color-gris); }
+  .curseur-valeur { display: flex; align-items: center; gap: 6px; font-size: var(--text-titre-s); white-space: nowrap; }
+  /* Le chiffre est le champ, posé sur un fond lilas pour dire qu'il s'écrit ; 22 px, au-dessus des 16 px qui feraient zoomer iOS. */
+  .curseur-valeur input { width: calc(5ch + 16px); min-height: var(--cible); padding: 0 8px; border: 0; border-radius: var(--radius-champ); background: var(--color-lilas-pale); color: var(--color-encre);
+    font-family: var(--font-titre); font-weight: 600; font-size: var(--text-titre-s); text-align: right; }
+  .curseur-valeur input[aria-invalid="true"] { background: var(--color-tomate-pale); }
+  .curseur-valeur input:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
+  .curseur > small { margin-left: 4px; font-size: var(--text-note); color: var(--color-erreur); }
+  .curseur-glissiere { position: relative; height: 50px; }
+  .curseur-piste { position: absolute; left: 0; right: 0; top: 13px; height: 24px; border: 3px solid var(--color-encre); border-radius: var(--radius-pastille); background: var(--color-papier); overflow: hidden; }
+  /* Le remplissage s'arrête au centre de la poignée (46 px), qui va d'un bout à l'autre de la piste (3 px de contour) : `--part` va de 0 à 1. */
+  .curseur-piste > i { display: block; height: 100%; width: calc(20px + (100% - 40px) * var(--part, 0)); border-right: 3px solid var(--color-encre);
+    background: repeating-linear-gradient(-55deg, var(--color-tomate) 0 10px, var(--color-tomate-clair) 10px 20px); }
+  .curseur--ciel .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-ciel) 0 10px, var(--color-ciel-clair) 10px 20px); }
+  .curseur-glissiere > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer; border-radius: var(--radius-pastille); }
+  .curseur-glissiere > input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+  .curseur-glissiere > input::-moz-range-track { height: 100%; background: transparent; }
+  /* La poignée et ses deux traits verticaux (deux fonds unis : un pseudo-élément de poignée ne peut pas en porter). */
+  .curseur-glissiere > input::-webkit-slider-thumb { appearance: none; width: 46px; height: 46px; margin-top: 2px; border: var(--trait) solid var(--color-encre); border-radius: 50%;
+    background: linear-gradient(var(--color-encre), var(--color-encre)) 10px 50% / 3px 13px no-repeat, linear-gradient(var(--color-encre), var(--color-encre)) calc(100% - 10px) 50% / 3px 13px no-repeat, var(--color-jaune);
+    box-shadow: 0 4px 0 var(--color-encre), var(--inset-shadow-reflet); }
+  .curseur-glissiere > input::-moz-range-thumb { box-sizing: border-box; width: 46px; height: 46px; border: var(--trait) solid var(--color-encre); border-radius: 50%;
+    background: linear-gradient(var(--color-encre), var(--color-encre)) 10px 50% / 3px 13px no-repeat, linear-gradient(var(--color-encre), var(--color-encre)) calc(100% - 10px) 50% / 3px 13px no-repeat, var(--color-jaune);
+    box-shadow: 0 4px 0 var(--color-encre), var(--inset-shadow-reflet); }
+  .curseur-glissiere > input:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
+    .interrupteur::before { transition: none !important; }
+  }
+}

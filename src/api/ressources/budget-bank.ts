@@ -1,146 +1,20 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
-import { lit } from '../appel'
+import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query'
+import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
-// Route absente du contrat : les routes de la banque (B5, B6) ne sont pas encore dans `contrat/openapi.json`. Leurs types sont
-// écrits ici, à la main, d'après la branche `feat/banque-retour` de popote-api (banques, départ, retour, lecture) et d'après son
-// plan pour les connexions (`GET /budget/bank-connections`, `PUT …/{id}/accounts`, pas encore écrites). Les appels passent par
-// le client de l'appli (mêmes en-têtes, mêmes événements, même délai). Quand `npm run contrat:sync` les apportera, ce bloc de
-// types disparaît au profit de `schema.d.ts`, et `tsc -b` dira ce qui diffère.
-
-type Problem = components['schemas']['ProblemDetails']
-type Answer<Body> = { headers: { [name: string]: unknown }; content: { 'application/json': Body } }
-type Failure = { headers: { [name: string]: unknown }; content: { 'application/problem+json': Problem } }
-type Failures = { 400: Failure; 401: Failure; 403: Failure; 404: Failure; 409: Failure; 410: Failure; 422: Failure; 429: Failure; 503: Failure }
-type NoParameters = { query?: never; header?: never; path?: never; cookie?: never }
-type NoMethods = { get?: never; put?: never; post?: never; delete?: never; options?: never; head?: never; patch?: never; trace?: never }
-type Path<Methods> = Omit<NoMethods, keyof Methods> & Methods & { parameters: NoParameters }
-
-/** Une banque du prestataire ; un groupe (`entities_count` > 1) a ses caisses, qu'on liste par `?group=`. */
-export interface BankProposal {
-  name: string
-  country: string
-  group: { name: string } | null
-  entities_count: number
-}
-
-export interface BankPage {
-  items: BankProposal[]
-  next_cursor: string | null
-}
-
+export type BankProposal = components['schemas']['BanqueProposee']
+export type BankChosen = components['schemas']['BanqueChoisie']
 /** Ce que l'accès permettra (D33) : les phrases sont celles de l'écran, les nombres ceux de l'API. */
-export interface Disclosure {
-  automatic_reads_per_day: number
-  balance: boolean
-  consent_days: number
-  manual_refresh: boolean
-  max_unattended_reads_per_24h: number
-  min_reads_per_day: number
-}
-
-export interface AuthorizationStarted {
-  id: string
-  /** L'adresse de la banque : l'écran ne s'y rend que si elle est en `https` (`isHttpsAddress`). */
-  url: string
-  expires_at: string
-  disclosure: Disclosure
-}
-
-export type ReturnOutcome = 'received' | 'refused' | 'no_accounts'
-
-export interface BankAccount {
-  /** Une référence tirée par Popote, jamais l'identifiant de la banque. */
-  id: string
-  last4: string
-  kind: string
-  chosen: boolean
-}
-
-export interface BankConnection {
-  id: string
-  account_use: 'joint' | 'personal'
-  owner: { first_name: string | null; is_me: boolean }
-  can_manage: boolean
-  state: 'choosing_account' | 'reading' | 'connected' | 'unreachable' | 'expiring' | 'stopped'
-  valid_until: string | null
-  /** La version que l'écriture rappelle par `If-Match`. */
-  version: number
-  accounts: BankAccount[]
-}
-
-export interface Reading {
-  id: string
-  connection_id: string
-  account_id: string | null
-  started_at: string
-  finished_at: string | null
-  outcome: 'running' | 'ok' | 'partial' | 'unreachable' | 'rate_limited' | 'lost_access' | 'failed'
-  pages: number
-  new_operations: number
-  pending: number
-  with_person: boolean
-}
-
-interface BankPaths {
-  '/api/v1/budget/banks': Path<{
-    get: {
-      parameters: { query?: { query?: string | null; group?: string | null; limit?: number; cursor?: string | null }; header?: never; path?: never; cookie?: never }
-      requestBody?: never
-      responses: { 200: Answer<BankPage> } & Failures
-    }
-  }>
-  '/api/v1/budget/bank-authorizations': Path<{
-    post: {
-      parameters: { query?: never; header: { 'Idempotency-Key': string }; path?: never; cookie?: never }
-      requestBody: {
-        content: {
-          'application/json': { id: string; purpose: 'new' | 'renew' | 'take_over'; account_use: 'joint' | 'personal'; aspsp?: { name: string; country: string } | null }
-        }
-      }
-      responses: { 201: Answer<AuthorizationStarted> } & Failures
-    }
-  }>
-  '/api/v1/budget/bank-authorizations/returns': Path<{
-    post: {
-      parameters: NoParameters
-      requestBody: { content: { 'application/json': { state: string; code?: string | null; error?: string | null } } }
-      responses: { 200: Answer<{ outcome: ReturnOutcome }> } & Failures
-    }
-  }>
-  '/api/v1/budget/bank-connections': Path<{
-    get: { parameters: NoParameters; requestBody?: never; responses: { 200: Answer<{ items: BankConnection[] }> } & Failures }
-  }>
-  '/api/v1/budget/bank-connections/{connection_id}/accounts': Omit<NoMethods, 'put'> & {
-    parameters: NoParameters
-    put: {
-      parameters: { query?: never; header: { 'If-Match': string }; path: { connection_id: string }; cookie?: never }
-      requestBody: { content: { 'application/json': { account_ids: string[]; confirm_joint: boolean } } }
-      responses: { 200: Answer<BankConnection> } & Failures
-    }
-  }
-  '/api/v1/budget/bank-readings': Path<{
-    post: {
-      parameters: { query?: never; header: { 'Idempotency-Key': string }; path?: never; cookie?: never }
-      requestBody: { content: { 'application/json': { id: string; connection_id: string; account_id?: string | null } } }
-      responses: { 200: Answer<Reading>; 201: Answer<Reading> } & Failures
-    }
-  }>
-  '/api/v1/budget/bank-readings/{reading_id}': Omit<NoMethods, 'get'> & {
-    parameters: NoParameters
-    get: {
-      parameters: { query?: never; header?: never; path: { reading_id: string }; cookie?: never }
-      requestBody?: never
-      responses: { 200: Answer<Reading> } & Failures
-    }
-  }
-}
-
-// Le même client, vu avec les routes de la banque : `openapi-fetch` ne lit les chemins qu'au type.
-const bank = client as unknown as Client<BankPaths>
+export type Disclosure = components['schemas']['Annonce']
+export type AuthorizationStarted = components['schemas']['AccordDemarre']
+export type ReturnOutcome = components['schemas']['RetourRendu']['outcome']
+export type BankAccount = components['schemas']['CompteDuConsentement']
+export type BankConnection = components['schemas']['ConnexionBancaire']
+export type Reading = components['schemas']['LectureRendue']
+/** Le compte joint du foyer, ou un compte perso de son titulaire (§ 11.6). */
+export type AccountUse = BankConnection['account_use']
 
 /** Combien de banques montre la première liste, avant « Toutes les banques » (capture 16). */
 export const COMMON_BANKS = 4
@@ -156,7 +30,7 @@ export const banksOptions = ({ query, group, all }: { query: string; group: stri
     queryKey: ['budget', 'banks', { query, group, limit }],
     queryFn: ({ signal, pageParam }) =>
       lit(
-        bank.GET('/api/v1/budget/banks', {
+        client.GET('/api/v1/budget/banks', {
           params: { query: { ...(query === '' ? {} : { query }), ...(group === null ? {} : { group }), limit, ...(pageParam === null ? {} : { cursor: pageParam }) } },
           signal,
         }),
@@ -168,11 +42,17 @@ export const banksOptions = ({ query, group, all }: { query: string; group: stri
   })
 }
 
-export const startAuthorization = (body: { id: string; aspsp: { name: string; country: string } }, key: CleIdempotence) =>
+/**
+ * Pourquoi aller chez la banque : brancher une banque choisie (`new`), ou remplacer un consentement (`supersedes`), le sien
+ * (`renew`) ou le joint de l'autre membre (`take_over`) ; la banque est alors celle du consentement remplacé.
+ */
+export type AuthorizationPurpose = { purpose: 'new'; aspsp: BankChosen } | { purpose: 'renew' | 'take_over'; supersedes: string }
+
+export const startAuthorization = (id: string, use: AccountUse, purpose: AuthorizationPurpose, key: CleIdempotence) =>
   lit(
-    bank.POST('/api/v1/budget/bank-authorizations', {
+    client.POST('/api/v1/budget/bank-authorizations', {
       params: { header: { 'Idempotency-Key': key } },
-      body: { id: body.id, purpose: 'new', account_use: 'joint', aspsp: body.aspsp },
+      body: { id, account_use: use, ...purpose },
     }),
   )
 
@@ -185,29 +65,50 @@ export const isReturnToken = (value: unknown): value is string => typeof value =
  * d'un autre rend `404`. Sans en-tête `Referer` : l'adresse de la page porte encore le jeton à ce moment.
  */
 export const returnFromBank = (body: { state: string; code?: string; error?: string }) =>
-  lit(bank.POST('/api/v1/budget/bank-authorizations/returns', { body, referrerPolicy: 'no-referrer' }))
+  lit(client.POST('/api/v1/budget/bank-authorizations/returns', { body, referrerPolicy: 'no-referrer' }))
+
+// Lu, en lecture, en panne ou arrêté ; pas une candidate dont le compte reste à choisir.
+const IN_PLACE: ReadonlySet<BankConnection['state']> = new Set(['reading', 'connected', 'unreachable', 'expired'])
+
+/** Un accès en place : il se renouvelle, se reprend ou se débranche. */
+export const isInPlace = (connection: BankConnection) => IN_PLACE.has(connection.state)
 
 export const bankConnectionsOptions = queryOptions({
   queryKey: ['budget', 'bank-connections'],
-  queryFn: ({ signal }) => lit(bank.GET('/api/v1/budget/bank-connections', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/bank-connections', { signal })),
 })
 
-/** Le compte joint choisi, confirmé par la personne (« C'est bien votre compte joint ? ») : `confirm_joint` le dit à l'API. */
-export const chooseJointAccount = (connection: Pick<BankConnection, 'id' | 'version'>, accountId: string) =>
+export const fetchFreshBankConnections = (queryClient: QueryClient) => queryClient.fetchQuery({ ...bankConnectionsOptions, staleTime: 0 })
+
+/** Débranche un consentement, à la version lue : l'API refuse (`412`) celui qui a changé depuis. Rejouer un débranchement fait rend `204`. */
+export const disconnect = (connection: Pick<BankConnection, 'id' | 'version'>) =>
+  litVide(
+    client.DELETE('/api/v1/budget/bank-connections/{id}', {
+      params: { path: { id: connection.id }, header: { 'If-Match': `"v${connection.version}"` } },
+    }),
+  )
+
+const CONFIRMATION = { joint: 'confirm_joint', personal: 'confirm_personal' } as const
+
+/**
+ * Les comptes choisis, confirmés par la personne (« C'est bien votre compte joint ? », « C'est bien ton compte perso ? ») :
+ * `confirmation` dit à l'API laquelle elle a vue. Un seul pour le joint, un ou plusieurs pour un perso.
+ */
+export const chooseAccounts = (connection: Pick<BankConnection, 'id' | 'version' | 'account_use'>, accountIds: readonly string[]) =>
   lit(
-    bank.PUT('/api/v1/budget/bank-connections/{connection_id}/accounts', {
-      params: { path: { connection_id: connection.id }, header: { 'If-Match': `"v${connection.version}"` } },
-      body: { account_ids: [accountId], confirm_joint: true },
+    client.PUT('/api/v1/budget/bank-connections/{id}/accounts', {
+      params: { path: { id: connection.id }, header: { 'If-Match': `"v${connection.version}"` } },
+      body: { account_ids: [...accountIds], confirmation: CONFIRMATION[connection.account_use] },
     }),
   )
 
 export const startReading = (body: { id: string; connection_id: string; account_id: string | null }, key: CleIdempotence) =>
-  lit(bank.POST('/api/v1/budget/bank-readings', { params: { header: { 'Idempotency-Key': key } }, body }))
+  lit(client.POST('/api/v1/budget/bank-readings', { params: { header: { 'Idempotency-Key': key } }, body }))
 
 export const readingOptions = (id: string) =>
   queryOptions({
     queryKey: ['budget', 'bank-readings', id],
-    queryFn: ({ signal }) => lit(bank.GET('/api/v1/budget/bank-readings/{reading_id}', { params: { path: { reading_id: id } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/bank-readings/{reading_id}', { params: { path: { reading_id: id } }, signal })),
   })
 
 /**

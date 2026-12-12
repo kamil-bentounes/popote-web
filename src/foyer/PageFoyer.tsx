@@ -154,7 +154,7 @@ export function PageFoyer() {
     <Screen className="flex min-h-dvh flex-col px-4.5 pt-11.5 pb-6">
       <div ref={cadre} className="relative mx-auto flex w-full max-w-130 flex-auto flex-col gap-3 min-[900px]:max-w-225">
         <Enter rang={0}>
-          <Link to="/accueil" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>

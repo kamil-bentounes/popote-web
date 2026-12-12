@@ -7,6 +7,7 @@ import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
 import { parseIncome } from '../setup/typedAmount'
 import { SettingsWriteLine } from './SettingsWriteLine'
+import { useEditing } from './useEditing'
 import { useSettingsWrite } from './useSettingsWrite'
 
 interface IncomeSend {
@@ -23,19 +24,7 @@ interface IncomeSend {
 export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const queryClient = useQueryClient()
   const me = setup.places.find((place) => place.is_me)
-  const [editing, setEditing] = useState(false)
-  const changeButton = useRef<HTMLButtonElement>(null)
-  // Le champ refermé ici rend le focus à « Changer le mien », qui l'a ouvert.
-  const focusBack = useRef(false)
-  const close = () => {
-    focusBack.current = true
-    setEditing(false)
-  }
-  useEffect(() => {
-    if (editing || !focusBack.current) return
-    focusBack.current = false
-    changeButton.current?.focus()
-  }, [editing])
+  const { editing, opener, open, close } = useEditing()
 
   const write = useSettingsWrite<IncomeSend>({
     scope: 'budget-settings-income',
@@ -62,7 +51,7 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
         <IncomeForm saved={saved} busy={write.busy} onSave={send} onCancel={close} />
       ) : (
         me && (
-          <Button ref={changeButton} variant="blanc" size="petit" className="self-start" onClick={() => setEditing(true)}>
+          <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
             {texts.incomes.change}
           </Button>
         )

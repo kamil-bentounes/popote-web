@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { TropDeDemandes } from '../api/erreurs'
 import { etats } from '../textes/etats'
+import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { Button } from '../ui/Button'
 import { CadreEtat } from './CadreEtat'
 import { phraseDErreur } from './phrase-erreur'
@@ -48,9 +49,11 @@ export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuP
  * L'écran d'erreur d'une route, dans la coque. Journalise UNE fois, avec la référence seulement (ni message, ni pile, ni détail : la
  * pile et l'erreur d'origine sont déjà dans le journal du routeur et de React, et l'API a gardé la sienne, reliée par la référence).
  * Pendant l'écran de réveil la coque est inerte : une alerte insérée là-dessous ne serait jamais annoncée (rien ne s'émet quand
- * `inert` tombe). L'écran attend donc la fermeture de l'écran de réveil, et pose alors son alerte, qui s'annonce.
+ * `inert` tombe). L'écran attend donc la fermeture de l'écran de réveil, et pose alors son alerte, qui s'annonce. La barre « Parle-moi »
+ * n'a rien à faire sous une panne : l'écran la cache.
  */
 export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer: () => void }) {
+  useHidesTalkBar()
   const { reference } = phraseDErreur(erreur)
   const enVeille = useEnVeille()
   // Un tableau d'un élément : `undefined` (un `throw undefined`) est une erreur comme une autre, qu'une simple comparaison ne distinguerait pas de « rien journalisé ».

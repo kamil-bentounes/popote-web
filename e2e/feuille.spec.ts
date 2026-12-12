@@ -2,10 +2,13 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { ouvreLeBanc } from './banc.ts'
+import { avance, figeLHorloge, installeLHorloge } from './horloge.ts'
 
 const SECTION = '[data-section="Feuille"]'
 const OUVRIR = `${SECTION} button:has-text("Ouvrir la feuille")`
 const FEUILLE = 'dialog.feuille'
+/** La durée du glissement de la feuille, en ms (`--duree-ecran`). */
+const GLISSEMENT = 500
 
 /** Où est la feuille à cet instant : son bord haut dans la fenêtre, et si le dialogue est ouvert (ou absent). */
 const position = (page: Page) =>
@@ -14,18 +17,37 @@ const position = (page: Page) =>
     return { haut: feuille.getBoundingClientRect().top, bas: feuille.getBoundingClientRect().bottom, hauteurFenetre: innerHeight, ouvert: feuille.open }
   }, FEUILLE)
 
-/** Relève, image par image, le bord haut de la feuille et si le dialogue est ouvert, jusqu'à `duree` ms (un navigateur chargé peut commencer tard). */
+/**
+ * React donne la main à la feuille et à Motion par l'ordonnanceur du navigateur, non par l'horloge de la page : sous charge, ce relais prend plus ou
+ * moins longtemps. On attend donc l'état avant de faire avancer le temps, jamais l'inverse.
+ */
+const attendLOuverture = (page: Page) => expect(page.locator(FEUILLE)).toHaveAttribute('open')
+/** Le corps de la feuille est inerte dès que sa sortie commence. */
+const attendLaSortie = (page: Page) => expect(page.locator(`${FEUILLE} .feuille-corps`)).toHaveAttribute('inert')
+
+/** Ouvre la feuille et la laisse se poser. */
+async function ouvreLaFeuille(page: Page) {
+  await page.locator(OUVRIR).click()
+  await attendLOuverture(page)
+  await avance(page, GLISSEMENT + 32)
+  return position(page)
+}
+
+/** Relève, image par image, le bord haut de la feuille et si le dialogue est ouvert, pendant `duree` ms de l'horloge de la page (à faire passer par `avance`). */
 function releve(page: Page, duree: number) {
   return page.evaluate(
     ({ selecteur, duree: ms }) =>
-      new Promise<Array<{ haut: number; ouvert: boolean }>>((fini) => {
+      new Promise<Array<{ haut: number; ouvert: boolean }>>((resous) => {
         const images: Array<{ haut: number; ouvert: boolean }> = []
-        const fin = performance.now() + ms
+        let termine = false
+        setTimeout(() => {
+          termine = true
+          resous(images)
+        }, ms)
         const lit = () => {
           const feuille = document.querySelector<HTMLDialogElement>(selecteur)!
           images.push({ haut: feuille.getBoundingClientRect().top, ouvert: feuille.open })
-          if (performance.now() < fin) requestAnimationFrame(lit)
-          else fini(images)
+          if (!termine) requestAnimationFrame(lit)
         }
         requestAnimationFrame(lit)
       }),
@@ -34,23 +56,23 @@ function releve(page: Page, duree: number) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   await page.locator(SECTION).scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
 })
 
-test('la feuille monte du bas : elle part sous la fenêtre, passe par des positions intermédiaires et se pose contre le bas', async ({ page }, info) => {
-  const images = releve(page, 900)
+test('la feuille monte du bas : elle part sous la fenêtre, passe par des positions intermédiaires et se pose contre le bas', async ({ page }) => {
   await page.locator(OUVRIR).click()
-  const vues = (await images).filter((i) => i.ouvert)
-  const { hauteurFenetre } = await position(page)
-  // WebKit (CI) rend la première image du dialogue ouvert quand le glissement est fini à 99 % : le relevé image par image n'y voit pas le départ.
-  // Le glissement n'est donc prouvé que dans Chromium ; WebKit prouve la place où la feuille se pose.
-  if (info.project.name !== 'iphone') {
-    // La première image relevée peut venir après le début du glissement (navigateur chargé) : elle est en tout cas bien plus bas que la feuille posée.
-    expect(vues[0]!.haut, 'elle part bien plus bas que sa place').toBeGreaterThan(vues.at(-1)!.haut + 100)
-    expect(vues.some((i) => i.haut > vues.at(-1)!.haut + 20 && i.haut < hauteurFenetre - 20), 'elle passe par des positions intermédiaires').toBe(true)
-  }
+  await attendLOuverture(page)
+  const depart = await position(page)
+  await avance(page, 50)
+  const milieu = await position(page)
+  await avance(page, GLISSEMENT)
   const posee = await position(page)
+  expect(depart.haut, 'elle part sous la fenêtre').toBeGreaterThanOrEqual(depart.hauteurFenetre)
+  expect(milieu.haut, 'elle passe par des positions intermédiaires').toBeLessThan(depart.haut - 20)
+  expect(milieu.haut).toBeGreaterThan(posee.haut + 20)
   expect(posee.bas, 'posée contre le bas de la fenêtre').toBeCloseTo(posee.hauteurFenetre, 0)
 })
 
@@ -75,42 +97,44 @@ test('Tab boucle dans la feuille, jamais derrière : la page est inerte', async 
 })
 
 test('Échap redescend la feuille avant de la fermer, et le focus revient au bouton qui l’a ouverte', async ({ page }) => {
-  await page.locator(OUVRIR).click()
-  await expect(page.locator(FEUILLE)).toBeVisible()
-  await page.waitForTimeout(700)
-  const images = releve(page, 1500)
+  const posee = await ouvreLaFeuille(page)
   await page.keyboard.press('Escape')
-  const vues = await images
-  const ouvertes = vues.filter((i) => i.ouvert)
-  expect(ouvertes.length, 'le dialogue reste ouvert pendant la sortie').toBeGreaterThan(5)
-  expect(ouvertes.at(-1)!.haut, 'et il a eu le temps de descendre avant de se fermer').toBeGreaterThan(ouvertes[0]!.haut + 100)
-  expect(vues.at(-1)!.ouvert).toBe(false)
+  await attendLaSortie(page)
+  await avance(page, GLISSEMENT / 2)
+  const enSortie = await position(page)
+  expect(enSortie.ouvert, 'le dialogue reste ouvert pendant la sortie').toBe(true)
+  expect(enSortie.haut, 'et il a eu le temps de descendre avant de se fermer').toBeGreaterThan(posee.haut + 100)
+  await avance(page, GLISSEMENT)
+  expect((await position(page)).ouvert).toBe(false)
   await expect(page.locator(OUVRIR)).toBeFocused()
 })
 
 test('un clic sur le fond la redescend et la ferme ; un clic dans sa marge intérieure non', async ({ page }) => {
-  await page.locator(OUVRIR).click()
-  await page.waitForTimeout(700)
+  await ouvreLaFeuille(page)
   const boite = (await page.locator(FEUILLE).boundingBox())!
   await page.mouse.click(boite.x + boite.width / 2, boite.y + 10)
-  await page.waitForTimeout(900)
+  await avance(page, GLISSEMENT)
   expect((await position(page)).ouvert, 'la marge intérieure ne ferme pas').toBe(true)
   await page.mouse.click(5, 5)
-  await expect.poll(async () => (await position(page)).ouvert, { timeout: 3000 }).toBe(false)
+  await attendLaSortie(page)
+  await avance(page, GLISSEMENT)
+  expect((await position(page)).ouvert).toBe(false)
   await expect(page.locator(OUVRIR)).toBeFocused()
 })
 
 test('« Ajouter », qui ferme depuis la page, redescend la feuille avant de la fermer', async ({ page }) => {
-  await page.locator(OUVRIR).click()
-  await page.waitForTimeout(700)
+  await ouvreLaFeuille(page)
   await page.locator(`${FEUILLE} button:has-text("Ajouter")`).click()
+  await attendLaSortie(page)
   expect((await position(page)).ouvert, 'encore ouverte pendant la sortie').toBe(true)
-  await expect.poll(async () => (await position(page)).ouvert, { timeout: 3000 }).toBe(false)
+  await avance(page, GLISSEMENT)
+  expect((await position(page)).ouvert).toBe(false)
 })
 
 test('axe ne trouve aucune violation sur la feuille ouverte, contraste compris', async ({ page }) => {
-  await page.locator(OUVRIR).click()
-  await page.waitForTimeout(700)
+  await ouvreLaFeuille(page)
+  // axe attend ses propres minuteurs : le temps de la page reprend son cours.
+  await page.clock.resume()
   const { violations, passes } = await new AxeBuilder({ page }).include(FEUILLE).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(' ; ')}`)).toEqual([])
   expect(passes.filter((r) => r.id === 'color-contrast').flatMap((r) => r.nodes).length, 'le titre est mesuré').toBeGreaterThanOrEqual(1)
@@ -126,14 +150,18 @@ test.describe('mouvement réduit', () => {
   test.use({ reducedMotion: 'reduce' })
 
   test('elle se pose et se retire sans glisser : aucune position intermédiaire, fermée sans attendre', async ({ page }) => {
-    const images = releve(page, 600)
+    const images = releve(page, GLISSEMENT)
     await page.locator(OUVRIR).click()
+    await attendLOuverture(page)
+    await avance(page, GLISSEMENT)
     const vues = (await images).filter((i) => i.ouvert)
     const { hauteurFenetre } = await position(page)
     const posee = vues.at(-1)!.haut
     // Au plus une image entre le départ et l'arrivée (WebKit peut en montrer une) ; un glissement de 500 ms en montrerait trente.
     expect(vues.filter((i) => i.haut > posee + 5 && i.haut < hauteurFenetre - 5).length, 'aucune position intermédiaire').toBeLessThanOrEqual(1)
     await page.keyboard.press('Escape')
-    await expect.poll(async () => (await position(page)).ouvert, { timeout: 450 }).toBe(false)
+    await attendLaSortie(page)
+    await avance(page, 50)
+    expect((await position(page)).ouvert, 'fermée sans attendre le glissement').toBe(false)
   })
 })

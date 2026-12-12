@@ -20,6 +20,7 @@ export const DUREES = {
   tremblement: 420, // l'animation `tremble` des cases du code du système (pas un jeton), relue de même
   anneau: 1100, // l'anneau de l'empreinte qui se ferme (spec « Entrer », § 10 ; pas un jeton)
   fermeture: 450, // une ligne qui se referme, un appareil déconnecté (prototype « Entrer » ; pas un jeton)
+  agitation: 1800, // l'icône de la tuile mise en avant s'agite une fois toutes les 1,8 s (spec « Aujourd'hui », § 11 ; pas un jeton)
   envol: 1100, // l'enveloppe de l'invitation qui s'envole (spec « Entrer », § 10 ; pas un jeton)
 } as const
 
@@ -214,6 +215,28 @@ export function variantesAnneau(reduit: boolean): MouvementAnneau {
   const animate = { pathLength: 1 }
   if (reduit) return { initial, animate, transition: { duration: DUREE_REDUITE } }
   return { initial, animate, transition: { duration: enSecondes(DUREES.anneau), ease: 'easeInOut' } }
+}
+
+export interface MouvementAgitation {
+  animate: { rotate: number | number[]; scale: number | number[] }
+  transition: { duration: number; delay: number; repeat: number; repeatDelay: number; ease?: Courbe }
+}
+
+// Trois passages, le dernier fini à 4,15 s : un mouvement qui démarre seul doit s'arrêter avant 5 s (WCAG 2.2.2), d'où une fin plutôt
+// que la boucle sans fin du prototype.
+const PASSAGES_AGITATION = 3
+
+/**
+ * L'icône de la tuile mise en avant : elle penche de −9° puis 7° en grossissant de 12 %, une fois toutes les 1,8 s (spec « Aujourd'hui »,
+ * § 11), le temps d'une entrée et à sa courbe. En mouvement réduit, elle ne s'agite pas : sa couleur et sa tuile vive la distinguent.
+ */
+export function variantesAgitation(reduit: boolean): MouvementAgitation {
+  if (reduit) return { animate: { rotate: 0, scale: 1 }, transition: { duration: DUREE_REDUITE, delay: 0, repeat: 0, repeatDelay: 0 } }
+  const duration = enSecondes(DUREES.entree)
+  return {
+    animate: { rotate: [0, -9, 7, 0], scale: [1, 1.12, 1.12, 1] },
+    transition: { duration, delay: 0, repeat: PASSAGES_AGITATION - 1, repeatDelay: enSecondes(DUREES.agitation) - duration, ease: COURBES.rebond },
+  }
 }
 
 export interface MouvementEnvol {
