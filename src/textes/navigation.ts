@@ -31,6 +31,7 @@ export const navigation = {
   titreFrigo: 'Frigo · Popote',
   titreCuisiner: 'Cuisiner · Popote',
   titreObjectifs: 'Mes objectifs · Popote',
+  titreObjectifsDe: (name: string) => `Les objectifs de ${name} · Popote`,
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',
   titrePartir: 'Tu pars ? · Popote',

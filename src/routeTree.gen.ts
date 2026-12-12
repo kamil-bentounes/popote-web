@@ -52,6 +52,7 @@ import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connect
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
+import { Route as ConnecteReglagesObjectifsMemberIdRouteImport } from './routes/_connecte.reglages.objectifs_.$memberId'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -274,6 +275,12 @@ const ConnecteFoyerRetirerIdRoute = ConnecteFoyerRetirerIdRouteImport.update({
   path: '/foyer/retirer/$id',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesObjectifsMemberIdRoute =
+  ConnecteReglagesObjectifsMemberIdRouteImport.update({
+    id: '/objectifs_/$memberId',
+    path: '/objectifs/$memberId',
+    getParentRoute: () => ConnecteReglagesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
@@ -317,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesByTo {
@@ -359,6 +367,7 @@ export interface FileRoutesByTo {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesById {
@@ -405,6 +414,7 @@ export interface FileRoutesById {
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/_connecte/reglages/objectifs_/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRouteTypes {
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/objectifs/$memberId'
     | '/budget/banque/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/objectifs/$memberId'
     | '/budget/banque'
   id:
     | '__root__'
@@ -538,6 +550,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/foyer_/retirer/$id'
+    | '/_connecte/reglages/objectifs_/$memberId'
     | '/_connecte/budget/banque/'
   fileRoutesById: FileRoutesById
 }
@@ -854,6 +867,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteFoyerRetirerIdRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/objectifs_/$memberId': {
+      id: '/_connecte/reglages/objectifs_/$memberId'
+      path: '/objectifs/$memberId'
+      fullPath: '/reglages/objectifs/$memberId'
+      preLoaderRoute: typeof ConnecteReglagesObjectifsMemberIdRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
   }
 }
 
@@ -867,6 +887,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
   ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
+  ConnecteReglagesObjectifsMemberIdRoute: typeof ConnecteReglagesObjectifsMemberIdRoute
 }
 
 const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
@@ -879,6 +900,8 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
   ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
+  ConnecteReglagesObjectifsMemberIdRoute:
+    ConnecteReglagesObjectifsMemberIdRoute,
 }
 
 const ConnecteReglagesRouteWithChildren =
