@@ -142,3 +142,51 @@ export async function simuleLApi(context: BrowserContext) {
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
 }
+
+/**
+ * L'API d'un repas changé (§ 5.2) : la semaine de référence, deux plats libres pour mardi soir (le gratin au frigo, le curry au
+ * congélateur) ; poser le curry mardi soir rend la semaine relue, et ce qu'il entraîne. Rend les écritures reçues.
+ */
+export async function simuleLesRepas(context: BrowserContext) {
+  const envois: Envoi[] = []
+  await context.route('**/api/**', async (route) => {
+    const requete = route.request()
+    const chemin = new URL(requete.url()).pathname.replace('/api/v1', '')
+    if (requete.method() !== 'GET') envois.push({ chemin, cle: await requete.headerValue('Idempotency-Key'), corps: requete.postDataJSON() })
+    if (chemin === '/me') return route.fulfill({ json: MOI })
+    if (chemin === '/me/week') return route.fulfill({ json: SEMAINE })
+    if (chemin === '/meal-choices') {
+      const choix = (plan: ReturnType<typeof dish>, place: string, take_out_on: string | null) => ({
+        dish: plan.dish,
+        portion_id: `${plan.dish.dish_id.slice(0, -2)}e1`,
+        place,
+        portions: 4,
+        due_on: day(5),
+        urgency: { code: 'days_left', days: 5 },
+        take_out_on,
+        still_frozen: false,
+      })
+      return route.fulfill({ json: { choices: [choix(GRATIN, 'fridge', null), choix(CURRY, 'freezer', day(1))] } })
+    }
+    if (chemin === '/meal-changes') {
+      const { today, server_now, valid_until, people, bubble } = SEMAINE
+      const days = SEMAINE.days
+        .filter((weekDay) => weekDay.day >= TODAY && weekDay.day <= day(6))
+        .map((weekDay) => (weekDay.day === day(2) ? { ...weekDay, meals: [weekDay.meals[0], meal('dinner', false, CURRY, { code: 'to_take_out', day: day(1) })] } : weekDay))
+      return route.fulfill({
+        status: 201,
+        json: {
+          outcome: 'done',
+          meals: [{ day: day(2), meal: 'dinner' }],
+          consequences: [
+            { code: 'take_out_needed', dish_id: CURRY.dish.dish_id, day: day(2), meal: 'dinner', take_out_on: day(1) },
+            ...[SAM, LEA].map((person_id) => ({ code: 'part_released', dish_id: GRATIN.dish.dish_id, person_id })),
+          ],
+          week_patch: { today, server_now, valid_until, people, days, bubble },
+        },
+      })
+    }
+    return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
+  })
+  return envois
+}

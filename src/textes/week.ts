@@ -9,6 +9,9 @@ const list = new Intl.ListFormat('fr', { type: 'conjunction' })
 type Meal = 'lunch' | 'dinner'
 const MEAL = { lunch: 'midi', dinner: 'soir' } as const
 
+/** Celui ou ceux dont parle une phrase : moi, l'autre membre (son prénom), ou nous deux. */
+export type Who = { kind: 'me' } | { kind: 'other'; firstName: string } | { kind: 'both' }
+
 /** Le mot d'un jour dans une phrase, `offset` jours après aujourd'hui : « aujourd’hui », « demain », « hier », sinon le jour écrit. */
 function dayWord(offset: number, weekday: string): string {
   if (offset === 0) return 'aujourd’hui'
@@ -161,6 +164,65 @@ export const week = {
     wontLast: (count: number, dish: string) => (isOne(count) ? `Une part ${of(dish)} ne tiendra pas.` : `${count} parts ${of(dish)} ne tiendront pas.`),
     /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
     notFreezable: 'Ce plat ne se congèle pas.',
+  },
+
+  /** Changer un repas (§ 5.2) : sa feuille, puis ce que Popote dit du changement ou de son refus. */
+  meal: {
+    otherDish: 'Un autre plat',
+    otherThing: 'Autre chose',
+    away: 'Je ne mange pas là',
+    forWhom: 'Pour qui ?',
+    both: 'Vous deux',
+    clear: 'Vider',
+    suggestions: ['Resto', 'Sandwich', 'Chez des amis'],
+    /** Proposé : le champ du mot libre d'« Autre chose ». */
+    word: 'Un mot',
+    confirm: 'C’est ça',
+    /** Proposé : revenir aux choix de la feuille. */
+    back: 'Retour',
+    /** Proposé : aucune part libre et bonne pour ce repas. */
+    noDish: 'Aucune part libre pour ce repas.',
+    /** Proposé : la liste des plats n'a pas pu être lue. */
+    dishesUnread: 'Je n’ai pas pu lire les plats.',
+    portions: (count: number) => (isOne(count) ? `${count} part` : `${count} parts`),
+    /** « **Curry mardi midi.** À sortir lundi soir, du coup. » */
+    takeOut: (dish: string, when: string, takeOutWhen: string): Phrase => ({ strong: `${capitalized(dish)} ${when}.`, after: ` À sortir ${takeOutWhen}, du coup.` }),
+    /**
+     * « **Léa ne mange pas là mardi ?** Sa part de gratin reste au frigo. » Pour moi (« Tu… Ta part ») et pour nous deux (« Vous… Vos
+     * parts ») : proposé.
+     */
+    stays: (who: Who, day: string, dish: string, place: 'fridge' | 'freezer'): Phrase => {
+      const where = place === 'fridge' ? 'au frigo' : 'au congélateur'
+      if (who.kind === 'both') return { strong: `Vous ne mangez pas là ${day} ?`, after: ` Vos parts ${of(dish)} restent ${where}.` }
+      if (who.kind === 'me') return { strong: `Tu ne manges pas là ${day} ?`, after: ` Ta part ${of(dish)} reste ${where}.` }
+      return { strong: `${who.firstName} ne mange pas là ${day} ?`, after: ` Sa part ${of(dish)} reste ${where}.` }
+    },
+    /** Proposé : « Ta part de gratin redevient libre. » */
+    released: (who: Who, dish: string): Phrase => {
+      if (who.kind === 'both') return { strong: `Vos parts ${of(dish)} redeviennent libres.` }
+      if (who.kind === 'me') return { strong: `Ta part ${of(dish)} redevient libre.` }
+      return { strong: `La part ${of(dish)} de ${who.firstName} redevient libre.` }
+    },
+    /** « **Léa vient de changer ce repas.** Regarde, et réessaie. » ; changé de ma main ailleurs, ou par un ancien membre : proposé. */
+    changedBy: (firstName: string | null): Phrase => ({
+      strong: firstName === null ? 'Ce repas vient de changer.' : `${firstName} vient de changer ce repas.`,
+      after: ' Regarde, et réessaie.',
+    }),
+    /** « **Pas possible pour Léa.** » ; `names` dit « toi » pour moi. */
+    notPossibleFor: (names: readonly string[]): Phrase => ({ strong: `Pas possible pour ${list.format(names)}.` }),
+    /** « Il n'y a plus de gratin pour Léa. » ; sans le nom du plat : proposé. */
+    noneLeft: (dish: string | null, names: readonly string[]): Phrase => ({ strong: `Il n’y a plus ${dish === null ? 'de part' : of(dish)} pour ${list.format(names)}.` }),
+    /** La spec écrit « Trop tard pour les lasagnes : » ; l'article du plat n'est pas connu : « les parts de » (proposé). */
+    tooLate: (dish: string | null, before: string): Phrase => ({
+      strong: `Trop tard pour les parts${dish === null ? '' : ` ${of(dish)}`} :`,
+      after: ` elles sont à manger avant ${before}.`,
+    }),
+    /** Proposé. */
+    passed: { strong: 'Ce repas est passé.' },
+    /** Proposé : le serveur refuse ce repas (hors des sept jours, par exemple). */
+    impossible: { strong: 'Pas possible pour ce repas.' },
+    /** Moi, dans une liste de convives : « Pas possible pour toi et Léa. » */
+    me: 'toi',
   },
 
   /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */
