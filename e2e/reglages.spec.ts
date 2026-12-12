@@ -15,6 +15,24 @@ const FOYER = {
     { id: 'p2', first_name: 'Léa', role: 'member', is_me: false },
   ],
 }
+const appareil = (code: string, owned: boolean, capacity: number | null, defaultCapacity = 1) => ({ code, owned, capacity, default_capacity: defaultCapacity })
+const CUISINE: { version: number; configured: boolean; supplement: object | null; appliances: ReturnType<typeof appareil>[] } = {
+  version: 3,
+  configured: true,
+  supplement: { food_id: 'a2', name: 'Skyr', protein_100g: 10 },
+  appliances: [
+    appareil('air_fryer', false, null),
+    appareil('autocuiseur', false, null),
+    appareil('batteur', false, null),
+    appareil('blender', false, null),
+    appareil('four', true, 2, 2),
+    appareil('micro_ondes', true, 1),
+    appareil('plaques', true, 4, 4),
+    appareil('robot_cuiseur', false, null),
+  ],
+}
+const aliment = (id: string, name: string, protein: number) => ({ id, name, per_100g: { kcal: 100, protein_g: protein }, unit: 'g', unit_g: 1, source: 'manual' })
+const PRODUITS = { items: [aliment('a1', 'Blanc de poulet', 25), aliment('a2', 'Skyr', 10)], next_cursor: null }
 
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `moi` dit si la personne a un foyer. */
 async function simuleLApi(page: Page, moi: object = SAM) {
@@ -25,6 +43,9 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/push-config') return route.fulfill({ json: { enabled: false, public_key: null } })
     if (pathname === '/api/v1/me/push-subscriptions') return route.fulfill({ json: { items: [], next_cursor: null } })
     if (pathname === '/api/v1/me/push-settings') return route.fulfill({ json: { items: [] } })
+    if (pathname === '/api/v1/household/kitchen') return route.fulfill({ json: CUISINE })
+    if (pathname === '/api/v1/me/placement-settings') return route.fulfill({ json: { fill_meals: null } })
+    if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -101,6 +122,45 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await page.getByRole('link', { name: 'Retour' }).click()
   await expect(page).toHaveURL(/\/reglages$/)
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
+})
+
+test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }, info) => {
+  await simuleLApi(page)
+  let cuisine = CUISINE
+  // Ce que l'API écrirait : le four prend ce qui est demandé, le complément devient « Aucun ».
+  await page.route('**/api/v1/household/kitchen/**', async (route) => {
+    const corps = route.request().postDataJSON() as { owned?: boolean; capacity?: number; food_id?: null }
+    cuisine = route.request().url().endsWith('/supplement')
+      ? { ...cuisine, version: cuisine.version + 1, supplement: null }
+      : { ...cuisine, version: cuisine.version + 1, appliances: cuisine.appliances.map((un) => (un.code === 'four' ? { ...un, capacity: corps.capacity ?? null } : un)) }
+    await route.fulfill({ json: { ...cuisine, patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } } })
+  })
+  await page.goto('/reglages/cuisine')
+  const appareils = page.getByRole('region', { name: 'Mes appareils' })
+  await expect(appareils.getByRole('button', { pressed: true })).toHaveText(['Four · 2 plats', 'Plaques · 4 feux', 'Micro-ondes'])
+  await verifieLaPage(page)
+  await page.screenshot({ path: info.outputPath('cuisine.png'), fullPage: true, animations: 'disabled' })
+
+  const plus = appareils.getByRole('button', { name: 'Four : combien à la fois ?' })
+  await plus.click()
+  const feuille = page.getByRole('dialog', { name: 'Four : combien à la fois ?' })
+  await feuille.getByRole('textbox').fill('3')
+  await feuille.getByRole('textbox').press('Enter')
+  await feuille.getByRole('button', { name: 'C’est bon' }).click()
+  await expect(feuille).toBeHidden()
+  await expect(appareils.getByRole('button', { name: 'Four · 3 plats' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(plus).toBeFocused()
+
+  const complement = page.getByRole('region', { name: 'Le complément' })
+  const changer = complement.getByRole('button', { name: 'Changer' })
+  await changer.click()
+  const choix = page.getByRole('dialog', { name: 'Le complément' })
+  await expect(choix.getByRole('button', { pressed: true })).toHaveAccessibleName('Skyr 10 g de protéines pour 100 g')
+  await verifieLaPage(page)
+  await choix.getByRole('button', { name: 'Aucun' }).click()
+  await expect(choix).toBeHidden()
+  await expect(complement).toContainText('Aucun')
+  await expect(changer).toBeFocused()
 })
 
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {
