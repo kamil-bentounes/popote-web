@@ -1,9 +1,16 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { CONTROLES, ouvreLeBanc } from './banc.ts'
+import { TEMPS_PAR_TEST, avance, figeLHorloge, installeLHorloge } from './horloge.ts'
+
+test.describe.configure({ timeout: TEMPS_PAR_TEST })
 
 const REFERENCE = '[data-section="Bloc, pastille, tampon, avatar"]'
 const REMPLISSAGE = '[data-section="Jauge qui se remplit"] [data-jauge-banc]'
+/** La durée d'une image de la page, en ms. */
+const IMAGE = 16
+/** Le temps de la page, en ms, après lequel on tient une barre pour restée en route. */
+const LIMITE = 5000
 
 interface Image {
   /** La part de la largeur utile (hors les deux contours de 3 px) que la barre occupe. `clientWidth` arrondit : on mesure les rectangles. */
@@ -13,43 +20,58 @@ interface Image {
   enCours: number
 }
 
-/** Appuie sur « Remplir de nouveau » et relève, image par image, ce que le navigateur fait de la barre, jusqu'à ce qu'elle soit au repos. */
-async function remplit(page: Page): Promise<Image[]> {
-  return page.evaluate(async (selecteur) => {
-    const cadre = document.querySelector(selecteur)!
-    const jauge = cadre.querySelector<HTMLElement>('[role=progressbar]')!
+/** Ce que le navigateur fait de la barre à cet instant de la page. */
+const lit = (page: Page): Promise<Image> =>
+  page.evaluate((selecteur) => {
+    const jauge = document.querySelector(selecteur)!.querySelector<HTMLElement>('[role=progressbar]')!
     const barre = jauge.querySelector('i')!
-    const lit = (): Image => ({
+    return {
       part: parseFloat(getComputedStyle(barre).width) / (jauge.getBoundingClientRect().width - 6),
       anime: barre.hasAttribute('data-anime'),
       animation: getComputedStyle(barre).animationName,
       enCours: barre.getAnimations().filter((a) => a.playState === 'running').length,
-    })
-    const images: Image[] = []
-    ;(cadre.parentElement!.querySelector('.lien') as HTMLButtonElement).click()
-    const fin = performance.now() + 5000
-    let vuPose = false
-    while (performance.now() < fin) {
-      await new Promise((suite) => requestAnimationFrame(suite))
-      const image = lit()
-      images.push(image)
-      vuPose ||= image.anime
-      if (vuPose && !image.anime) break
-      // Sous mouvement réduit (1 ms) l'attribut n'est peut-être jamais vu posé : la barre arrivée et au repos suffit.
-      if (!vuPose && !image.anime && Math.abs(image.part - 0.85) < 0.005) break
     }
-    // Quelques images de plus : une barre qui « repart » après avoir fini serait vue ici.
-    for (let i = 0; i < 12; i++) {
-      await new Promise((suite) => requestAnimationFrame(suite))
-      images.push(lit())
-    }
-    return images
   }, REMPLISSAGE)
+
+const rejoue = (page: Page) => page.locator('[data-section="Jauge qui se remplit"] [data-cas^="Les rayures"] .lien')
+
+/** Fait avancer le temps de la page, image par image, jusqu'à ce que `fini` voie la barre où l'on l'attend ; en rend toutes les images. */
+async function avanceJusqua(page: Page, fini: (image: Image, vuPose: boolean) => boolean): Promise<Image[]> {
+  const images: Image[] = []
+  let vuPose = false
+  for (let ecoule = 0; ecoule < LIMITE; ecoule += IMAGE) {
+    await avance(page, IMAGE)
+    const image = await lit(page)
+    images.push(image)
+    vuPose ||= image.anime
+    if (fini(image, vuPose)) return images
+  }
+  throw new Error(`la barre n'a pas fini en ${LIMITE} ms de la page`)
+}
+
+/** Appuie sur « Remplir de nouveau » et relève, image par image, ce que le navigateur fait de la barre, jusqu'à ce qu'elle soit au repos. */
+async function remplit(page: Page): Promise<Image[]> {
+  await rejoue(page).click()
+  const images = await avanceJusqua(
+    page,
+    (image, vuPose) =>
+      (vuPose && !image.anime) ||
+      // Sous mouvement réduit (1 ms) l'attribut n'est peut-être jamais vu posé : la barre arrivée et au repos suffit.
+      (!vuPose && !image.anime && Math.abs(image.part - 0.85) < 0.005),
+  )
+  // Quelques images de plus : une barre qui « repart » après avoir fini serait vue ici.
+  for (let i = 0; i < 12; i++) {
+    await avance(page, IMAGE)
+    images.push(await lit(page))
+  }
+  return images
 }
 
 test('les rayures ne défilent que pendant le remplissage : posées, elles tournent ; à l’arrivée, plus rien ne bouge', async ({ page }) => {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   await page.locator(REMPLISSAGE).scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
   const images = await remplit(page)
   const pendant = images.filter((i) => i.anime)
   expect(pendant.length, 'la barre est restée « en train de se remplir » un moment').toBeGreaterThan(5)
@@ -76,18 +98,19 @@ test('au chargement, aucune jauge ne reste « en train de se remplir » : même 
 })
 
 test('une jauge qui repart avant d’avoir fini finit elle aussi au repos, à sa dernière valeur, sans `data-anime`', async ({ page }) => {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   const cadre = page.locator(REMPLISSAGE)
   await cadre.scrollIntoViewIfNeeded()
-  const rejoue = page.locator('[data-section="Jauge qui se remplit"] [data-cas^="Les rayures"] .lien')
-  await rejoue.click() // 15 -> 85
+  await figeLHorloge(page)
+  await rejoue(page).click() // 15 -> 85
   await expect(cadre.locator('i')).toHaveAttribute('data-anime', '')
   // En plein remplissage : la barre a dépassé 30 % sans avoir fini.
-  await expect.poll(() => cadre.locator('i').evaluate((b) => parseFloat(getComputedStyle(b).width) / (b.parentElement!.getBoundingClientRect().width - 6))).toBeGreaterThan(0.3)
-  await rejoue.click() // 85 -> 15, avant la fin du précédent
-  await expect(cadre.locator('i')).not.toHaveAttribute('data-anime', '', { timeout: 5000 })
-  await expect.poll(() => cadre.locator('i').evaluate((b) => parseFloat(getComputedStyle(b).width) / (b.parentElement!.getBoundingClientRect().width - 6))).toBeCloseTo(0.15, 2)
-  expect(await cadre.locator('i').evaluate((b) => getComputedStyle(b).animationName)).toBe('none')
+  await avanceJusqua(page, (image) => image.part > 0.3)
+  await rejoue(page).click() // 85 -> 15, avant la fin du précédent
+  const images = await avanceJusqua(page, (image) => !image.anime)
+  expect(images.at(-1)!.part).toBeCloseTo(0.15, 2)
+  expect(images.at(-1)!.animation).toBe('none')
 })
 
 test('les bornes se voient : vide (le seul trait d’encre du bord), pleine de bord à bord, 150 comme 100', async ({ page }) => {
@@ -103,8 +126,10 @@ test('les bornes se voient : vide (le seul trait d’encre du bord), pleine de b
 
 test('sous mouvement réduit, la barre se pose sans que les rayures défilent un seul instant', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   await page.locator(REMPLISSAGE).scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
   const images = await remplit(page)
   expect(images.every((i) => i.animation === 'none')).toBe(true)
   expect(images.every((i) => i.enCours === 0)).toBe(true)

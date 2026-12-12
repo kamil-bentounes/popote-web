@@ -90,11 +90,12 @@ async function confirme(bouton: HTMLElement) {
 }
 
 describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
-  it('« Mon compte » y mène ; les lignes d’effet disent ce qui disparaît, et le foyer dans les deux cas', async () => {
+  it('« Tu pars ? » y mène, et son retour y ramène ; les lignes d’effet disent ce qui disparaît, et le foyer dans les deux cas', async () => {
     apiDeLaSuppression()
+    serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ id: 'f1', name: 'Foyer de Sam', seats: 2, members: [{ id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }] })))
     const user = userEvent.setup()
-    const { routeur, container } = monte('/compte')
-    await user.click(await screen.findByRole('link', { name: textes.supprimerMonCompte }))
+    const { routeur, container } = monte('/compte/partir')
+    await user.click(await screen.findByRole('link', { name: new RegExp(textes.supprimerMonCompte) }))
     await titre()
     expect(routeur.state.location.pathname).toBe('/compte/supprimer')
     await waitFor(() => expect(document.title).toBe(navigation.titreSupprimer))
@@ -107,13 +108,16 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual([textes.tesDonnees[1], textes.tesCharges[1], textes.siTuEsSeule[1], textes.sinonLAutre[1]])
     expect(screen.getByText(textes.gardeLeDoigt)).toBeInTheDocument()
     await verifieAxe(container)
+    await user.click(screen.getByRole('link', { name: textes.retourEnArriere }))
+    await screen.findByRole('heading', { name: textes.tuPars, level: 1 })
   })
 
-  it('sans foyer, seules les lignes de la personne restent', async () => {
+  it('sans foyer, seules les lignes de la personne restent, et le retour mène à « Mon compte »', async () => {
     apiDeLaSuppression({ moi: { ...SAM, household: null } })
     monte()
     await titre()
     expect(effets().map((ligne) => ligne.textContent)).toEqual([expect.stringContaining(lu(textes.tesDonnees)), expect.stringContaining(lu(textes.tesCharges))])
+    expect(screen.getByRole('link', { name: textes.retourEnArriere })).toHaveAttribute('href', '/compte')
   })
 
   it('avant la preuve, le bouton à maintenir est en pause : deux appuis ne suppriment rien', async () => {

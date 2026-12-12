@@ -84,6 +84,10 @@ export class TropDeDemandes extends ErreurApi {
   }
 }
 
+/** Vrai pour le refus que l'API désigne par ce statut et ce code. */
+export const estRefus = (cause: unknown, statut: number, code: string): cause is ErreurApi =>
+  cause instanceof ErreurApi && cause.status === statut && cause.code === code
+
 /** Pas de réponse : le réseau est coupé, ou le délai est dépassé. La cause d'origine reste attachée. */
 export class ErreurReseau extends Error {
   override readonly name: string = 'ErreurReseau'

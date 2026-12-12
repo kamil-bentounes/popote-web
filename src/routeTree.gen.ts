@@ -18,6 +18,7 @@ import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
+import { Route as ConnecteFoyerRouteImport } from './routes/_connecte.foyer'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -27,6 +28,8 @@ import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte
 import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budget.point'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.budget.reglages'
+import { Route as ConnecteComptePartirRouteImport } from './routes/_connecte.compte_.partir'
+import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.compte_.quitter'
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
@@ -78,6 +81,11 @@ const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
   path: '/compte',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteFoyerRoute = ConnecteFoyerRouteImport.update({
+  id: '/foyer',
+  path: '/foyer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
   id: '/sans-foyer',
   path: '/sans-foyer',
@@ -124,6 +132,16 @@ const ConnecteBudgetReglagesRoute = ConnecteBudgetReglagesRouteImport.update({
   path: '/budget/reglages',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteComptePartirRoute = ConnecteComptePartirRouteImport.update({
+  id: '/compte_/partir',
+  path: '/compte/partir',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteCompteQuitterRoute = ConnecteCompteQuitterRouteImport.update({
+  id: '/compte_/quitter',
+  path: '/compte/quitter',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
   id: '/compte_/supprimer',
   path: '/compte/supprimer',
@@ -168,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/foyer': typeof ConnecteFoyerRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -176,6 +195,8 @@ export interface FileRoutesByFullPath {
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
+  '/compte/partir': typeof ConnecteComptePartirRoute
+  '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -192,6 +213,7 @@ export interface FileRoutesByTo {
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/foyer': typeof ConnecteFoyerRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -200,6 +222,8 @@ export interface FileRoutesByTo {
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
+  '/compte/partir': typeof ConnecteComptePartirRoute
+  '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -219,6 +243,7 @@ export interface FileRoutesById {
   '/_connecte/accueil': typeof ConnecteAccueilRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/compte': typeof ConnecteCompteRoute
+  '/_connecte/foyer': typeof ConnecteFoyerRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -227,6 +252,8 @@ export interface FileRoutesById {
   '/_connecte/budget/point': typeof ConnecteBudgetPointRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
   '/_connecte/budget/reglages': typeof ConnecteBudgetReglagesRoute
+  '/_connecte/compte_/partir': typeof ConnecteComptePartirRoute
+  '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -246,6 +273,7 @@ export interface FileRouteTypes {
     | '/accueil'
     | '/bienvenue'
     | '/compte'
+    | '/foyer'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -254,6 +282,8 @@ export interface FileRouteTypes {
     | '/budget/point'
     | '/budget/poser'
     | '/budget/reglages'
+    | '/compte/partir'
+    | '/compte/quitter'
     | '/compte/supprimer'
     | '/reglages/notifications'
     | '/budget/banque/retour'
@@ -270,6 +300,7 @@ export interface FileRouteTypes {
     | '/accueil'
     | '/bienvenue'
     | '/compte'
+    | '/foyer'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -278,6 +309,8 @@ export interface FileRouteTypes {
     | '/budget/point'
     | '/budget/poser'
     | '/budget/reglages'
+    | '/compte/partir'
+    | '/compte/quitter'
     | '/compte/supprimer'
     | '/reglages/notifications'
     | '/budget/banque/retour'
@@ -296,6 +329,7 @@ export interface FileRouteTypes {
     | '/_connecte/accueil'
     | '/_connecte/bienvenue'
     | '/_connecte/compte'
+    | '/_connecte/foyer'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -304,6 +338,8 @@ export interface FileRouteTypes {
     | '/_connecte/budget/point'
     | '/_connecte/budget/poser'
     | '/_connecte/budget/reglages'
+    | '/_connecte/compte_/partir'
+    | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
     | '/_connecte/reglages/notifications'
     | '/budget/banque/retour'
@@ -388,6 +424,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/foyer': {
+      id: '/_connecte/foyer'
+      path: '/foyer'
+      fullPath: '/foyer'
+      preLoaderRoute: typeof ConnecteFoyerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/sans-foyer': {
       id: '/_connecte/sans-foyer'
       path: '/sans-foyer'
@@ -451,6 +494,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetReglagesRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/compte_/partir': {
+      id: '/_connecte/compte_/partir'
+      path: '/compte/partir'
+      fullPath: '/compte/partir'
+      preLoaderRoute: typeof ConnecteComptePartirRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/compte_/quitter': {
+      id: '/_connecte/compte_/quitter'
+      path: '/compte/quitter'
+      fullPath: '/compte/quitter'
+      preLoaderRoute: typeof ConnecteCompteQuitterRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/compte_/supprimer': {
       id: '/_connecte/compte_/supprimer'
       path: '/compte/supprimer'
@@ -500,11 +557,14 @@ interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
+  ConnecteFoyerRoute: typeof ConnecteFoyerRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
   ConnecteBudgetReglagesRoute: typeof ConnecteBudgetReglagesRoute
+  ConnecteComptePartirRoute: typeof ConnecteComptePartirRoute
+  ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
@@ -517,11 +577,14 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
+  ConnecteFoyerRoute: ConnecteFoyerRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
   ConnecteBudgetReglagesRoute: ConnecteBudgetReglagesRoute,
+  ConnecteComptePartirRoute: ConnecteComptePartirRoute,
+  ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
