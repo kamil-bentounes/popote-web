@@ -48,7 +48,7 @@ const openOf = (full: CookingSession): OpenSession => ({
 })
 
 export interface Write {
-  method: 'POST' | 'PATCH'
+  method: 'POST' | 'PATCH' | 'PUT'
   path: string
   key: string | null
   ifMatch?: string | null

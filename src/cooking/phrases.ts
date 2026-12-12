@@ -16,7 +16,7 @@ function formatShortDay(day: string): string {
 }
 
 /** « 11 h 40 », « 9 h » */
-function formatTime(instant: string): string {
+export function formatTime(instant: string): string {
   const parts = Object.fromEntries(timeFormat.formatToParts(new Date(instant)).map((part) => [part.type, part.value]))
   const hour = Number(parts.hour)
   return parts.minute === '00' ? `${hour} h` : `${hour} h ${parts.minute}`
