@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { budgetOptions } from '../../api/ressources/budget'
-import { bankConnectionsOptions, chooseJointAccount, type BankConnection } from '../../api/ressources/budget-bank'
+import { bankConnectionsOptions, chooseJointAccount, fetchFreshBankConnections, type BankConnection } from '../../api/ressources/budget-bank'
 import { useEnLigne } from '../../etats/reseau'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
@@ -39,7 +39,7 @@ export function AccountChoice({ connection, onChosen }: { connection: BankConnec
   const choose = useMutation({
     mutationFn: (accountId: string) => chooseJointAccount(connection, accountId),
     onSuccess: (updated, accountId) => {
-      queryClient.setQueryData(bankConnectionsOptions.queryKey, (old) => old && { items: old.items.map((item) => (item.id === updated.id ? updated : item)) })
+      queryClient.setQueryData(bankConnectionsOptions.queryKey, (old) => old && { ...old, items: old.items.map((item) => (item.id === updated.id ? updated : item)) })
       onChosen({ connectionId: updated.id, accountId })
     },
     onError: (error) => {
@@ -67,7 +67,7 @@ export function AccountChoice({ connection, onChosen }: { connection: BankConnec
   const check = async () => {
     setChecking(true)
     try {
-      const fresh = await queryClient.fetchQuery({ ...bankConnectionsOptions, staleTime: 0 })
+      const fresh = await fetchFreshBankConnections(queryClient)
       const accountId = chosenIn(fresh.items.find((item) => item.id === connection.id))
       if (accountId !== null) onChosen({ connectionId: connection.id, accountId })
       else setCheckedNotSaved(true)

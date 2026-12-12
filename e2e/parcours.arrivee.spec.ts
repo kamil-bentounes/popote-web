@@ -28,7 +28,7 @@ test.describe('avec l’empreinte', () => {
     await capture(page, '03-empreinte')
 
     await page.getByRole('button', { name: 'Activer' }).click()
-    await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
     await capture(page, '05-accueil')
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
     expect(credentials, 'la clé de l’appareil').toHaveLength(1)
@@ -42,19 +42,19 @@ test.describe('avec l’empreinte', () => {
     await page.getByRole('button', { name: 'Continuer' }).click()
     await page.getByLabel('Code à 6 chiffres').pressSequentially(world.lastMail(SAM, 'login-code').code!)
     await page.getByRole('button', { name: 'Activer' }).click()
-    await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
 
     // La session échue se découvre au geste suivant ; la page se souvient de la clé qu'elle a créée (rien n'en est écrit dans le navigateur).
     world.expireSessions(SAM)
     const codesSent = world.mails.length
-    await page.getByRole('link', { name: 'Notre foyer' }).click()
+    await page.getByRole('link', { name: 'Mon compte' }).click()
     await expect(page.getByRole('heading', { name: 'Content de te revoir', level: 1 })).toBeVisible()
     await capture(page, '06-retour')
 
     await page.getByRole('button', { name: 'Entrer avec mon empreinte' }).click()
-    await expect(page.getByRole('heading', { name: 'Notre foyer', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeVisible()
     expect(world.mails, 'aucun code envoyé').toHaveLength(codesSent)
-    // Le navigateur journalise lui-même les `401` de la session échue (le foyer et ses invitations), qui mènent à la porte : les seuls messages admis.
+    // Le navigateur journalise lui-même les `401` de la session échue (les appareils et les empreintes du compte), qui mènent à la porte : les seuls messages admis.
     expectRefusals(problemes, 401, 2)
   })
 })
@@ -148,7 +148,7 @@ test.describe('à deux', () => {
     expect(world.find(LEA)).toEqual({ role: 'member', householdId: world.find(SAM)?.householdId, leftReason: null })
 
     await lea.getByRole('link', { name: 'Entrer dans la cuisine' }).click()
-    await expect(lea.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+    await expect(lea.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
     await page.reload()
     await expect(page.getByRole('list', { name: 'Les places du foyer' }).getByText('Léa', { exact: true })).toBeVisible()
   })

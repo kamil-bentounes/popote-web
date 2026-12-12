@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
+import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 
 /*
  * Le monde des scénarios du parcours (spec « Entrer », § 12) : une seule API simulée, avec son état, que partagent les navigateurs de Sam
@@ -180,6 +181,8 @@ export class World {
         return { status: 200, json: this.describe(me) }
       case 'DELETE /me':
         return this.deleteAccount(device, me)
+      case 'GET /me/today':
+        return { status: 200, json: AUJOURDHUI }
       case 'GET /me/budget':
         return { status: 200, json: { tile: { state: 'not_set' } } }
       case 'POST /me/passkey-challenges':

@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { reessaie } from '../../api/reprises'
+import { budgetOptions } from '../../api/ressources/budget'
+import { proposalOptions } from '../../api/ressources/budget-proposals'
 import {
   deleteCharge,
   fetchFreshSetup,
@@ -242,6 +244,18 @@ function versionOf(setup: Setup, id: string): number {
   return charge.version
 }
 
+/**
+ * Sur un budget posé, une charge à deux changée est une proposition à l'autre (spec du monde Budget, § 12.1), ou refusée parce qu'une
+ * autre attend (`409 proposition_en_cours`) ; et l'état du budget suit le plan. La proposition et l'état se relisent.
+ */
+async function rereadPosed(queryClient: QueryClient) {
+  if (queryClient.getQueryData(setupOptions.queryKey)?.state !== 'posed') return
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: proposalOptions.queryKey }),
+    queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey, exact: true }),
+  ])
+}
+
 function currentSetup(queryClient: QueryClient): Setup {
   const setup = queryClient.getQueryData(setupOptions.queryKey)
   if (setup === undefined) throw new Error('une écriture dans le brouillon suit sa lecture')
@@ -302,8 +316,9 @@ export function useDraftWrites() {
     fail({ status: 'checking', write })
     try {
       const setup = await fetchFreshSetup(queryClient)
-      if (holds(setup, write)) written(write)
-      else fail({ status: 'uncertain', write })
+      if (!holds(setup, write)) return fail({ status: 'uncertain', write })
+      written(write)
+      if (isChargeWrite(write)) await rereadPosed(queryClient)
     } catch {
       fail({ status: 'unverified', write })
     }
@@ -327,7 +342,10 @@ export function useDraftWrites() {
         if (shown) queryClient.setQueryData(shareOptionsOf(version, write.customBps).queryKey, shown)
       }
       written(write, charge, version)
-      if (changesCharges) await recount()
+      if (changesCharges) {
+        await recount()
+        await rereadPosed(queryClient)
+      }
       // Posé, le budget change d'état partout (l'écran Budget, son état) : tout ce qui est lu sous `['budget']` se relit.
       if (write.kind === 'validate') void queryClient.invalidateQueries({ queryKey: ['budget'] })
     },
@@ -351,6 +369,7 @@ export function useDraftWrites() {
         // Posé ailleurs, à une autre version : ce ne sont pas les parts qu'on a lues. Relu posé, le budget se montre sur l'écran Budget.
         await queryClient.invalidateQueries({ queryKey: ['budget'] })
       } else {
+        if (error instanceof ErreurApi && error.code === 'proposition_en_cours') await rereadPosed(queryClient)
         fail({ status: error instanceof ErreurApi && error.status === 422 ? 'invalid' : 'refused', write })
       }
     },

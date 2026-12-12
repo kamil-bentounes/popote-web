@@ -12,6 +12,7 @@ import { erreurs } from '../textes/erreurs'
 import { invitation as textes } from '../textes/invitation'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
+import { todayState } from '../test/today'
 import { MotionProvider } from '../ui/MotionProvider'
 import { jetonDInvitation, oublieLeJeton } from './jeton-d-invitation'
 
@@ -19,7 +20,10 @@ import { jetonDInvitation, oublieLeJeton } from './jeton-d-invitation'
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 // Un rechargement de la page vide la mémoire du module : chaque essai part d'une page neuve.
-beforeEach(() => oublieLeJeton())
+beforeEach(() => {
+  oublieLeJeton()
+  serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState())))
+})
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
@@ -556,7 +560,7 @@ describe('les refus de l’acceptation', () => {
     expect(await screen.findByRole('heading', { name: textes.dejaDansUnFoyerTitre, level: 1 })).toBeInTheDocument()
     expect(screen.getByText(textes.dejaDansUnFoyerTexte('Sam'))).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: textes.retourAccueil }))
-    await waitFor(() => expect(history.location.pathname).toBe('/accueil'))
+    await waitFor(() => expect(history.location.pathname).toBe('/'))
   })
 
   it('le foyer est complet : le dire, et seul « J’ai déjà un compte »', async () => {
@@ -610,7 +614,7 @@ describe('la bienvenue', () => {
     expect(document.title).toBe(navigation.titreBienvenue)
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.entrerDansLaCuisine }))
-    await waitFor(() => expect(history.location.pathname).toBe('/accueil'))
+    await waitFor(() => expect(history.location.pathname).toBe('/'))
   })
 
   it('sans prénom : la bienvenue seule', async () => {

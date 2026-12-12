@@ -15,7 +15,7 @@ test('le lien d’évitement focalisé reste au-dessus d’un soleil de 700 px (
   expect(points).toEqual({ centre: true, bordGauche: true, bordDroit: true })
 })
 
-const ANNEAUX = ['Bouton', 'En pause (aria-disabled), focalisable', 'Champ', 'Lien', 'Cases du code', 'Avatar', 'Place libre']
+const ANNEAUX = ['Bouton', 'En pause (aria-disabled), focalisable', 'Champ', 'Lien', 'Cases du code', 'Avatar', 'Place libre', 'À essayer : il bascule au clavier', 'Énergie : la poignée, les flèches et le champ']
 
 for (const cas of ANNEAUX) {
   test(`anneau de focus au clavier : ${cas}, encre de 4 px cerné de jaune`, async ({ page }) => {
