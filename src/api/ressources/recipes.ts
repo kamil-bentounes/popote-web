@@ -1,16 +1,11 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
 import { ErreurApi } from '../erreurs'
-import type { components, paths } from '../recipes-schema'
+import type { CleIdempotence } from '../idempotence'
+import type { components } from '../schema'
 
-/*
- * Les recettes du foyer (spec du monde Cuisiner, § 7). Leurs routes ne sont pas encore dans le contrat épinglé : leurs types viennent
- * de `recipes-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans
- * `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
- */
-const recipesClient = client as unknown as Client<paths>
+/* Les recettes du foyer (spec du monde Cuisiner, § 7). */
 
 export type RecipeItem = components['schemas']['RecipeItem']
 export type RecipeFilter = components['schemas']['Filter']
@@ -51,7 +46,7 @@ export const recipesOptions = ({ q, filters }: RecipeSearch) =>
     queryKey: ['recettes', 'liste', { q, filters }],
     queryFn: ({ signal, pageParam }) =>
       lit(
-        recipesClient.GET('/api/v1/recipes', {
+        client.GET('/api/v1/recipes', {
           params: {
             query: {
               ...(q === '' ? {} : { q }),
@@ -97,7 +92,7 @@ const sheetKey = (id: string) => ['recettes', 'fiche', id] as const
 
 function readSheet(id: string, servings: number | undefined, signal: AbortSignal) {
   return lit(
-    recipesClient.GET('/api/v1/recipes/{id}', { params: { path: { id }, query: servings === undefined ? {} : { servings } }, signal }),
+    client.GET('/api/v1/recipes/{id}', { params: { path: { id }, query: servings === undefined ? {} : { servings } }, signal }),
   )
 }
 
@@ -158,13 +153,16 @@ const currentOf = (error: unknown): Preference | undefined =>
   typeof error === 'object' && error !== null && 'current' in error ? (error.current as Preference) : undefined
 
 /**
- * Pose « On aime » (`like`), « Plus jamais » (`never`), ou défait ce qui est posé (`null`). Sans clé d'idempotence : redemander le
- * goût déjà posé rend `200` quelle que soit la version, donc rejouer un envoi dont la réponse s'est perdue est sans danger.
+ * Pose « On aime » (`like`), « Plus jamais » (`never`), ou défait ce qui est posé (`null`), avec la clé d'idempotence de l'envoi voulu :
+ * une reprise garde la même clé. Redemander le goût déjà posé rend `200` quelle que soit la version.
  */
-export const putPreference = (id: string, kind: PreferenceKind, version: number) =>
+export const putPreference = (id: string, kind: PreferenceKind, version: number, key: CleIdempotence) =>
   lit(
-    recipesClient
-      .PUT('/api/v1/recipes/{id}/preference', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } }, body: { kind } })
+    client
+      .PUT('/api/v1/recipes/{id}/preference', {
+        params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+        body: { kind },
+      })
       .then((result) => {
         const current = result.response.status === 412 ? currentOf(result.error) : undefined
         if (current) throw new StalePreference(current)
@@ -174,4 +172,4 @@ export const putPreference = (id: string, kind: PreferenceKind, version: number)
 
 /** Supprime une recette du foyer que rien n'a cuisinée, à la version lue. Rejouer rend `404`. */
 export const deleteRecipe = (id: string, version: number) =>
-  litVide(recipesClient.DELETE('/api/v1/recipes/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } }))
+  litVide(client.DELETE('/api/v1/recipes/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } }))
