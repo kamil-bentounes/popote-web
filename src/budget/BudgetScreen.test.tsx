@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
+import { reading } from '../test/budget-bank'
+import { jointConnection } from '../test/budget-settings'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -68,6 +70,16 @@ describe('l’écran Budget', () => {
     // Deux routes chargées à la demande l'une après l'autre : sous la charge de toute la suite, plus d'une seconde.
     expect(await screen.findByRole('heading', { name: 'Poser le budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
     expect(routeur.state.location.pathname).toBe('/budget/poser')
+  })
+
+  it('mène aux réglages par la roue de l’en-tête', async () => {
+    await shows(budgetState())
+    serveur.use(
+      http.get(`${API}/budget/setup`, () => HttpResponse.json(setupDraft({ state: 'posed', step: null }))),
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: null })),
+    )
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Réglages du budget' }))
+    expect(await screen.findByRole('heading', { name: 'Réglages du budget', level: 1 }, { timeout: 4000 })).toBeTruthy()
   })
 
   it('pose son en-tête et des formes vides avant la réponse, sans un chiffre, puis les remplit', async () => {
@@ -389,6 +401,171 @@ describe('l’écran Budget', () => {
     mount()
     await userEvent.click(await screen.findByRole('button', { name: etats.reessayer }))
     await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+  })
+})
+
+describe('l’accès à la banque dans la bulle', () => {
+  const expiring = (bank: Partial<BudgetState['bank']> = {}) => {
+    const base = budgetState()
+    return budgetState({ bubble: bubble({ situation: 'bank_access_expiring', days: 5 }), bank: { ...base.bank, state: 'expiring', access_days_left: 5, ...bank } })
+  }
+
+  it('qui s’arrête bientôt : celui qui l’a donné le renouvelle', async () => {
+    const { container } = await shows(expiring())
+    expect(bubbleText()).toBe('Mon accès à ta banque s’arrête dans 5 jours.')
+    expect(within(bubbleRegion().closest('.bulle') as HTMLElement).getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+    await verifieAxe(container)
+  })
+
+  it('arrêté : celui qui l’a donné le renouvelle aussi', async () => {
+    const base = budgetState()
+    await shows(budgetState({ bubble: bubble({ situation: 'bank_access_stopped' }), bank: { ...base.bank, state: 'stopped', access_days_left: 0 } }))
+    expect(bubbleText()).toBe('Mon accès à ta banque s’est arrêté.')
+    expect(screen.getByRole('link', { name: 'Renouveler' })).toHaveAttribute('href', '/budget/banque/renouveler')
+  })
+
+  it('l’autre membre ne le renouvelle pas : il le reprend, quand l’API le permet', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: true }))
+    expect(screen.getByRole('link', { name: 'Reprendre' })).toHaveAttribute('href', '/budget/banque/reprendre')
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+  })
+
+  it('sans le droit de le reprendre, aucun bouton', async () => {
+    await shows(expiring({ granted_by: { first_name: 'Léa', is_me: false }, can_take_over: false }))
+    expect(screen.queryByRole('link', { name: 'Renouveler' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Reprendre' })).toBeNull()
+  })
+})
+
+describe('Actualiser (§ 11.3)', () => {
+  const JOINT = '00000000-0000-4000-8000-0000000000e1'
+  const problem = (status: number, code: string, headers: Record<string, string> = {}) =>
+    HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json', ...headers } })
+  const refreshButton = () => within(topBlock()).getByRole('button', { name: /Actualiser$/ })
+  const refreshLine = () => plain(within(topBlock()).getByRole('status').textContent)
+
+  let posts: { key: string | null; body: unknown }[]
+  let budgetReads: number
+  beforeEach(() => {
+    posts = []
+    budgetReads = 0
+    const base = budgetState()
+    serveur.use(
+      http.get(`${API}/me/budget`, () => {
+        budgetReads += 1
+        // Relu après la lecture : le compte vient d'être lu à 21 h 05.
+        return HttpResponse.json(budgetReads === 1 ? base : budgetState({ to_finish: { ...base.to_finish!, read_at: '2026-11-13T20:05:00Z' } }))
+      }),
+      http.get(`${API}/budget/bank-connections`, () =>
+        HttpResponse.json({ items: [jointConnection({ id: '00000000-0000-4000-8000-0000000000e0', state: 'expired' }), jointConnection({ id: JOINT })], next_cursor: null }),
+      ),
+    )
+  })
+  afterEach(() => vi.useRealTimers())
+
+  /** La lecture répond `answer` ; la réponse attend `gate`, pour voir l'écran pendant la lecture. */
+  function answersReading(answer: (id: string) => Response, gate: Promise<void> = Promise.resolve()) {
+    serveur.use(
+      http.post(`${API}/budget/bank-readings`, async ({ request }) => {
+        const body = (await request.json()) as { id: string }
+        posts.push({ key: request.headers.get('Idempotency-Key'), body })
+        await gate
+        return answer(body.id)
+      }),
+    )
+  }
+  const readOk = (id: string) => HttpResponse.json(reading({ id, connection_id: JOINT, account_id: null, outcome: 'ok' }), { status: 201 })
+
+  it('lit le compte joint tout de suite : la flèche tourne, puis le budget relu dit la nouvelle heure', async () => {
+    const user = userEvent.setup()
+    let open = () => {}
+    answersReading(readOk, new Promise((resolve) => (open = resolve)))
+    mount()
+    await waitFor(() => expect(refreshButton()).toHaveAccessibleName('Lu à 21 h. Actualiser'))
+    await user.click(refreshButton())
+    await waitFor(() => expect(refreshButton()).toHaveAttribute('aria-busy', 'true'))
+    expect(refreshLine()).toBe('Je lis ta banque…')
+    // Un second appui pendant la lecture n'en demande pas une autre.
+    await user.click(refreshButton())
+    open()
+    await waitFor(() => expect(refreshButton()).toHaveAccessibleName('Lu à 21 h 05. Actualiser'))
+    expect(refreshLine()).toBe('C’est relu.')
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), connection_id: JOINT, account_id: null })
+    expect(posts[0]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
+  })
+
+  it('en pause 10 minutes après une lecture réussie', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    answersReading(readOk)
+    mount()
+    await user.click(await within(await screen.findByRole('region', { name: /Pour finir/ })).findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('C’est relu.'))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+    await user.click(refreshButton())
+    expect(posts).toHaveLength(1)
+    act(() => vi.advanceTimersByTime(9 * 60_000))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+    await user.click(refreshButton())
+    await waitFor(() => expect(posts).toHaveLength(2))
+  })
+
+  it('déjà relue il y a peu (`429`) : dit l’attente que l’API donne, et attend', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(429, 'lecture_en_pause', { 'Retry-After': '480' }))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je pourrai relire dans 8 minutes.'))
+    expect(refreshButton()).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('les connexions refusées (`429`) avant la lecture : même attente, aucune lecture demandée', async () => {
+    const user = userEvent.setup()
+    answersReading(readOk)
+    serveur.use(http.get(`${API}/budget/bank-connections`, () => problem(429, 'trop_de_demandes', { 'Retry-After': '120' })))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je pourrai relire dans 2 minutes.'))
+    expect(posts).toHaveLength(0)
+  })
+
+  it('une lecture déjà en cours (`409`) : le dit, sans en demander une autre', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(409, 'lecture_en_cours'))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Je lis déjà ta banque.'))
+    expect(posts).toHaveLength(1)
+  })
+
+  it('la banque ne donne rien : le dit, relit le budget (qui dit la panne), et laisse réessayer', async () => {
+    const user = userEvent.setup()
+    answersReading((id) => HttpResponse.json(reading({ id, connection_id: JOINT, account_id: null, outcome: 'unreachable' }), { status: 201 }))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.'))
+    expect(budgetReads).toBe(2)
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('un refus de l’API (`503`) : le dit, et laisse réessayer', async () => {
+    const user = userEvent.setup()
+    answersReading(() => problem(503, 'banque_indisponible'))
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Actualiser$/ }))
+    await waitFor(() => expect(refreshLine()).toBe('Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.'))
+    expect(refreshButton()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('l’accès arrêté : « Lu » reste, sans « Actualiser »', async () => {
+    const base = budgetState()
+    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState({ bubble: bubble({ situation: 'bank_access_stopped' }), bank: { ...base.bank, state: 'stopped' } }))))
+    mount()
+    expect(await screen.findByText('Lu à 21 h')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Actualiser/ })).toBeNull()
   })
 })
 

@@ -1,0 +1,109 @@
+import { Link, Navigate } from '@tanstack/react-router'
+import { useId, type ReactNode } from 'react'
+import { useProposal, type CurrentProposal } from '../../api/ressources/budget-proposals'
+import { useSetup, type Setup } from '../../api/ressources/budget-setup'
+import { budget } from '../../textes/budget'
+import { budgetSettings as texts } from '../../textes/budget-settings'
+import { Block } from '../../ui/Block'
+import { Bubble } from '../../ui/Bubble'
+import { Fleche } from '../../ui/icones'
+import { Ground } from '../../ui/Ground'
+import { Pot } from '../../ui/Pot'
+import { Screen } from '../../ui/Screen'
+import { Sun } from '../../ui/Sun'
+import { formatAmount } from '../amount'
+import { StrongPhrase } from '../StrongPhrase'
+import { BankSetting } from './BankSetting'
+import { IncomeSetting } from './IncomeSetting'
+import { LearnedSetting } from './LearnedSetting'
+import { PersonalAccountsSetting } from './PersonalAccountsSetting'
+import { ProposalNote } from './ProposalNote'
+import { ShareSetting } from './ShareSetting'
+
+/**
+ * Les réglages du budget (spec du monde Budget, § 12) : Popote, la proposition en cours, puis la liste de ce qui est posé. Tout vient
+ * du plan et de la proposition que rend l'API ; un changement qui touche aux virements est une proposition à l'autre (§ 12.1), et
+ * l'écran ne la montre qu'une fois que l'API l'a ouverte. Un budget pas encore posé mène à « Poser le budget ».
+ */
+export function SettingsScreen() {
+  const { data: setup } = useSetup()
+  const { data: current } = useProposal()
+  if (setup?.state === 'drafting') return <Navigate to="/budget/poser" replace />
+  const partner = setup?.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun />
+      <Ground className="top-57.5" />
+      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
+        <Link to="/budget" aria-label={texts.backToBudget} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+          <Fleche className="size-5 rotate-180" />
+        </Link>
+        <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
+      </header>
+      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
+        <Pot etat="repos" className="size-24 shrink-0" />
+        <Bubble announce className="min-w-0 flex-auto text-texte">
+          <StrongPhrase phrase={texts.bubble} />
+        </Bubble>
+      </div>
+      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
+        {setup === undefined || current === undefined ? (
+          <div aria-hidden="true" className="squelette h-48" />
+        ) : (
+          <>
+            <ProposalNote setup={setup} current={current} partner={partner} />
+            <Settings setup={setup} current={current} partner={partner} />
+          </>
+        )}
+      </div>
+    </Screen>
+  )
+}
+
+function Settings({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
+  const shared = setup.charges.filter((charge) => charge.scope === 'shared').length
+  // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas.
+  const waiting = current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
+  return (
+    <Block className="p-0">
+      <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
+        <Setting name={texts.bank.name}>
+          <BankSetting />
+        </Setting>
+        <Setting name={texts.personalAccounts.name}>
+          <PersonalAccountsSetting />
+        </Setting>
+        <Setting name={texts.share.name}>
+          <ShareSetting setup={setup} waiting={waiting} />
+        </Setting>
+        <Setting name={texts.incomes.name}>
+          <IncomeSetting setup={setup} waiting={waiting} />
+        </Setting>
+        <Setting name={texts.sharedCharges.name}>
+          <p>{shared === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared, formatAmount(setup.totals.shared.amount_cents))}</p>
+        </Setting>
+        <Setting name={texts.personalCharges.name}>
+          <p>{texts.personalCharges.text}</p>
+        </Setting>
+        <Setting name={texts.learned.name}>
+          <LearnedSetting />
+        </Setting>
+        <Setting name={texts.memory.name}>
+          <p>{texts.memory.text}</p>
+        </Setting>
+      </ul>
+    </Block>
+  )
+}
+
+function Setting({ name, children }: { name: string; children: ReactNode }) {
+  const headingId = useId()
+  return (
+    <li aria-labelledby={headingId} className="flex flex-col gap-1 px-3 py-2.25 text-texte">
+      <h2 id={headingId} className="text-libelle">
+        {name}
+      </h2>
+      {children}
+    </li>
+  )
+}

@@ -16,7 +16,19 @@ const BACK = 'lien grid size-11.5 shrink-0 place-items-center rounded-petit bord
  * Le décor de « Brancher le compte joint » : le retour, Popote et sa bulle, puis l'étape. La bulle reste montée d'une étape à
  * l'autre : son texte qui change est annoncé.
  */
-export function BankLayout({ bubble, onBack, worried = false, children }: { bubble: Phrase | null; onBack?: () => void; worried?: boolean; children: ReactNode }) {
+export function BankLayout({
+  bubble,
+  heading = texts.heading,
+  onBack,
+  worried = false,
+  children,
+}: {
+  bubble: Phrase | null
+  heading?: string
+  onBack?: () => void
+  worried?: boolean
+  children: ReactNode
+}) {
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun />
@@ -31,7 +43,7 @@ export function BankLayout({ bubble, onBack, worried = false, children }: { bubb
             <Fleche className="size-5 rotate-180" />
           </Link>
         )}
-        <h1 className="sr-seul">{texts.heading}</h1>
+        <h1 className="sr-seul">{heading}</h1>
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
