@@ -16,7 +16,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
 | JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
-| CSS | ≤ 11 600 octets | 10 040 ; 10 033 ; 10 040 (le 11/12/2026, « Entrer ») ; 10 051 (le 11/12/2026, monde Budget) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), puis au monde Budget, voir plus bas |
+| CSS | ≤ 14 600 octets | 12 656 (le 12/12/2026, monde Semaine et Frigo, N6) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, puis au frigo (N6), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
 | Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
@@ -52,6 +52,11 @@ qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
 **CSS, relevé le 11/12/2026 (E5, une fois `main` fusionnée)** : 10 000 → 11 500 octets. La feuille est une seule pour toutes les pages : les
 utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
 Rien n'y est à retirer : chaque classe sert un écran livré.
+
+**CSS, relevé le 12/12/2026 (N6, le frigo en lecture)** : 11 600 → 14 600 octets. La semaine (N1) porte la feuille de 10 226 à 10 602 octets
+compressés, le frigo à 11 826 : `/entrer` la lit alors à 12 656. Le frigo ajoute 92 règles, presque toutes celles de sa porte dessinée (§ 7 de la
+maquette : dégradés, perspective de l'ouverture, tiroirs et étiquettes aux ombres propres). Ses ombres arbitraires (4 px, 2 px, le reflet de 5 px)
+ne sont pas celles des jetons (`--shadow-dur-petit` fait 5 px) : les y ramener changerait le dessin pour une centaine d'octets. Rien n'est à retirer.
 
 ## Le lancer en local
 
