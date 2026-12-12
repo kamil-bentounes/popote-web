@@ -102,6 +102,7 @@ export const budgetSettings = {
       transfer: (name: string | null) => (name === null ? 'Virement' : `Virement de ${name}`),
       advance_refund: 'Remboursement d’avance',
       not_shared: 'Pas à deux',
+      unplanned: 'Pas prévu',
       other: 'Autre',
     },
     remove: (pattern: string) => `Retirer « ${pattern} »`,
