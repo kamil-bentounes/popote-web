@@ -35,6 +35,8 @@ son écran y emportait toutes les phrases du monde Budget (181 214 octets à la 
 La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
 en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
 budget CSS est relevé à cette mesure plus 15 % (11 600).
+Le 12/12/2026, ce que `main` a reçu depuis (« Notre foyer », le suivi de l'invitation) et les composants de réglage (Q0, l'interrupteur et le
+curseur) la portent à 11 653 octets : le budget est relevé à cette mesure plus 15 % (13 400).
 
 ## Relever un budget
 
@@ -53,7 +55,10 @@ qu'aucun objet de textes n'entre dans le paquet d'entrée avec un titre.
 utilitaires des écrans Budget, des notifications et d'« Entrer » s'y ajoutent, et `/entrer` la lisait à 10 033 octets (7 917 à la fondation).
 Rien n'y est à retirer : chaque classe sert un écran livré.
 
-**CSS, relevé le 12/12/2026 (N6, le frigo en lecture)** : 11 600 → 14 600 octets. La semaine (N1) porte la feuille de 10 226 à 10 602 octets
+**CSS, relevé le 12/12/2026 (Q0, les composants de réglage)** : 11 600 → 13 400 octets. L'interrupteur et le curseur (leurs états, la poignée, la piste
+rayée) s'ajoutent aux écrans du foyer arrivés sur `main` : 11 653 octets, 53 de trop. Chaque règle sert un composant du système : rien n'y est à retirer.
+
+**CSS, relevé le 12/12/2026 (N6, le frigo en lecture)** : 13 400 → 14 600 octets. La semaine (N1) porte la feuille de 10 226 à 10 602 octets
 compressés, le frigo à 11 826 : `/entrer` la lit alors à 12 656. Le frigo ajoute 92 règles, presque toutes celles de sa porte dessinée (§ 7 de la
 maquette : dégradés, perspective de l'ouverture, tiroirs et étiquettes aux ombres propres). Ses ombres arbitraires (4 px, 2 px, le reflet de 5 px)
 ne sont pas celles des jetons (`--shadow-dur-petit` fait 5 px) : les y ramener changerait le dessin pour une centaine d'octets. Rien n'est à retirer.
