@@ -8,6 +8,7 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
+import { BudgetColumn } from '../BudgetColumn'
 import { StrongPhrase } from '../StrongPhrase'
 
 const BACK = 'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
@@ -33,25 +34,27 @@ export function BankLayout({
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun />
       <Ground className="top-57.5" />
-      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
-        {onBack ? (
-          <button type="button" aria-label={texts.previousStep} onClick={onBack} className={BACK}>
-            <Fleche className="size-5 rotate-180" />
-          </button>
-        ) : (
-          <Link to="/budget" aria-label={texts.backToBudget} className={BACK}>
-            <Fleche className="size-5 rotate-180" />
-          </Link>
-        )}
-        <h1 className="sr-seul">{heading}</h1>
-      </header>
-      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
-        <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
-          {bubble && <StrongPhrase phrase={bubble} />}
-        </Bubble>
-      </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">{children}</div>
+      <BudgetColumn>
+        <header className="flex items-center gap-2 px-4 pt-4">
+          {onBack ? (
+            <button type="button" aria-label={texts.previousStep} onClick={onBack} className={BACK}>
+              <Fleche className="size-5 rotate-180" />
+            </button>
+          ) : (
+            <Link to="/budget" aria-label={texts.backToBudget} className={BACK}>
+              <Fleche className="size-5 rotate-180" />
+            </Link>
+          )}
+          <h1 className="sr-seul">{heading}</h1>
+        </header>
+        <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
+          <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            {bubble && <StrongPhrase phrase={bubble} />}
+          </Bubble>
+        </div>
+        <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">{children}</div>
+      </BudgetColumn>
     </Screen>
   )
 }
