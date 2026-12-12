@@ -1,0 +1,96 @@
+import { copyFile, mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import type { Page } from '@playwright/test'
+import { expect, surveille, test as guarded } from '../garde.ts'
+import { World, type Device } from './world.ts'
+
+const ROOT = resolve(import.meta.dirname, '../..')
+const REFERENCES = resolve(ROOT, '.design/entrer/captures')
+const CAPTURES = resolve(ROOT, 'captures/entrer')
+/** Les écrans que la session de design a aussi dessinés en 1440 px ; les autres références sont à 390 px. */
+const DESKTOP_REFERENCES: Record<string, string> = { '01-porte': '34-pc-porte', '07-foyer': '35-pc-foyer' }
+
+/** Un second navigateur : sa page, l'appareil que le monde lui connaît, et ce que la garde y relève. */
+export interface SecondBrowser {
+  page: Page
+  device: Device
+  problems: string[]
+}
+
+/**
+ * Les scénarios du parcours : un monde neuf par test (`resendAfterSeconds` : l'attente avant un nouveau code que ce monde impose) ; le navigateur du test (`page`) est le téléphone de Sam, `second` un autre navigateur
+ * (celui de Léa, ou le PC de Sam). Les deux ont l'appareil du projet. WebAuthn refuse une adresse IP : tout est servi sous `localhost`.
+ * Le service worker ferait passer les appels de l'API hors de `context.route` : ces scénarios ne le jouent pas (`pwa.spec.ts` le fait).
+ */
+export const test = guarded.extend<{ resendAfterSeconds: number; world: World; phone: Device; second: SecondBrowser }>({
+  resendAfterSeconds: [60, { option: true }],
+  baseURL: async ({ baseURL }, provide) => provide(baseURL?.replace('127.0.0.1', 'localhost')),
+  serviceWorkers: 'block',
+  world: async ({ baseURL, resendAfterSeconds }, provide) => provide(new World(baseURL ?? '', resendAfterSeconds)),
+  phone: [
+    async ({ world, context }, provide) => {
+      const device: Device = { browser: 'chrome', os: 'android', sessionId: null, proven: false }
+      await world.connect(context, device)
+      await provide(device)
+    },
+    { auto: true },
+  ],
+  second: async ({ world, browser, baseURL }, provide, info) => {
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId } = info.project.use
+    const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL, serviceWorkers: 'block' })
+    const device: Device = { browser: 'firefox', os: 'windows', sessionId: null, proven: false }
+    await world.connect(context, device)
+    const page = await context.newPage()
+    const problems = await surveille(page)
+    await provide({ page, device, problems })
+    await context.close()
+    expect(problems, 'violations de CSP, erreurs de console ou exceptions du second navigateur').toEqual([])
+  },
+})
+
+export { expect }
+
+/** La page posée : rendue (chaque écran a son titre), polices chargées, éléments arrivés (ils entrent en grandissant). */
+export async function settle(page: Page) {
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+}
+
+/**
+ * La capture de l'écran, rangée dans `captures/entrer/<projet>/` à côté de sa référence (`<nom>.reference.png`) : l'écart est jugé par la
+ * session de design, aucun pixel ne fait échouer le test (une référence absente, si : le nom est faux). Le curseur n'est pas masqué : le masquer injecte une feuille que la CSP refuse.
+ * WebKit en injecte une à chaque capture, quoi qu'on demande (pour caler les animations) : l'iPhone, qui a l'écran du téléphone, ne capture
+ * donc rien, et le scénario y garde la CSP entière.
+ */
+export async function capture(page: Page, name: string) {
+  if (page.context().browser()?.browserType().name() === 'webkit') return
+  const { project } = test.info()
+  const folder = resolve(CAPTURES, project.name)
+  await mkdir(folder, { recursive: true })
+  await settle(page)
+  await page.screenshot({ path: resolve(folder, `${name}.png`), fullPage: true, caret: 'initial' })
+  const reference = resolve(REFERENCES, `${(project.name === 'pc' && DESKTOP_REFERENCES[name]) || name}.png`)
+  await copyFile(reference, resolve(folder, `${name}.reference.png`))
+}
+
+/** Un code de six chiffres qui n'est pas `code`. */
+export const wrongCode = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0')
+
+/** Un navigateur qui sait créer une clé la propose après l'acceptation d'une invitation : la personne passe (WebKit de Linux ne le sait pas). */
+export async function declineTheKey(page: Page) {
+  if (!(await page.evaluate(() => typeof PublicKeyCredential === 'function'))) return
+  await expect(page).toHaveURL(/\/entrer\/cle\?retour=%2Fbienvenue$/)
+  await page.getByRole('button', { name: 'Plus tard' }).click()
+}
+
+/**
+ * Ce que le navigateur a journalisé des lectures refusées (`status`) qui ramènent à la porte. Une page en lit plusieurs à la fois (le foyer
+ * et ses invitations) : une ligne par réponse reçue, la porte pouvant abandonner les autres avant la leur. Entre une et `most` lignes.
+ */
+export function expectRefusals(problems: string[], status: number, most: number) {
+  const refused = problems.splice(0)
+  expect(refused.length, `entre 1 et ${most} lectures refusées`).toBeGreaterThanOrEqual(1)
+  expect(refused.length, `entre 1 et ${most} lectures refusées`).toBeLessThanOrEqual(most)
+  expect(refused).toEqual(refused.map(() => expect.stringMatching(new RegExp(`status of ${status}`))))
+}

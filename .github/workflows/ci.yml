@@ -102,6 +102,13 @@ jobs:
           name: comparaison
           path: captures/comparaison/
           retention-days: 7
+      # Les écrans du parcours « Entrer », chacun à côté de sa référence (e2e/parcours/journey.ts) : la session de design juge l'écart.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: captures-entrer
+          path: captures/entrer/
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() # aussi quand le délai du job l'arrête (le cas probable d'un navigateur qui se fige)
         with:
