@@ -58,10 +58,10 @@ test('l’icône de la tuile mise en avant s’agite, puis s’arrête avant 5 s
 test('une tuile d’un monde pas encore construit mène à « Bientôt », qui ramène à l’accueil', async ({ page, context }) => {
   await simuleLApi(context)
   await page.goto('/')
-  await page.getByRole('link', { name: /^Frigo : / }).click()
-  await expect(page).toHaveURL(/\/frigo$/)
+  await page.getByRole('link', { name: /^Cuisiner : / }).click()
+  await expect(page).toHaveURL(/\/cuisiner$/)
   await expect(page.getByRole('heading', { name: 'Bientôt', level: 1 })).toBeVisible()
-  await expect(page).toHaveTitle('Frigo · Popote')
+  await expect(page).toHaveTitle('Cuisiner · Popote')
   await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
   await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
 })
