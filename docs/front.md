@@ -21,7 +21,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `push/` | les notifications côté page : `platform.ts` (iOS, installée, prise en charge, `readPermission`), `state.ts` (l'état montré, fonction pure), `subscription.ts` (les gestes : `activate`, à appeler directement dans le clic car la permission doit suivre le geste ; `unsubscribeThisDevice`, pour la déconnexion ; `browserSubscriptionOptions`, l'abonnement du navigateur lu comme une ressource), `subscription-body.ts` (le corps d'enregistrement, partagé avec le service worker), `reconcile.ts` (à chaque chargement, la coque connectée réenregistre l'abonnement du navigateur) |
 | `notifications/` | l'écran « Notifications » des réglages (`/reglages/notifications`, adresse provisoire) : `NotificationsPanel` (le bloc de l'appareil et les interrupteurs par monde, contenus purs que le banc rend) et `NotificationsScreen` (branché : les gestes, les clés d'idempotence, le focus et les annonces) |
 | `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
-| `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) |
+| `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) et `ajouts.css` (les composants que le système n'a pas encore, dans la même couche, avec ses seuls jetons : l'interrupteur, le curseur à poignée) |
 | `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
 | `test/` | les aides de test (axe, mise en place) ; hors de la garde d'architecture |
 
@@ -48,7 +48,8 @@ client, avec un commentaire « Route absente du contrat » (exemple : `budget-tr
 
 ## Ajouter un composant du système
 1. `src/ui/<Nom>.tsx` et `<Nom>.test.tsx` (requêtes par rôle et nom, chemin clavier avec `user.tab()`, `verifieAxe`) ; les classes sont celles du système (`.bouton`, `.bloc`…), les
-   couleurs des jetons, jamais une valeur en dur. Les textes qu'il dit lui-même vont dans `src/textes/`.
+   couleurs des jetons, jamais une valeur en dur. Un composant que le système n'a pas encore pose ses règles dans `styles/ajouts.css`, jamais dans `composants.css` (son test le
+   compare au système règle à règle). Les textes qu'il dit lui-même vont dans `src/textes/`.
 2. Sa section du banc : `src/banc/sections/<nom>.tsx` avec **chaque état** de la référence (`reference` : le début de la légende de `reference.html`). Le banc la charge seul.
 3. Rien d'autre à éditer : pas de barrel `index.ts`, pas de liste centrale. `npm run build:banc && npx playwright test` joue axe, les cibles de 44 px, le clavier et la comparaison.
 
