@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useToday, type Today } from '../api/ressources/today'
 import { formatDayHeader } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -18,6 +18,7 @@ import { Sun } from '../ui/Sun'
 import { greetingPhrase } from './greeting'
 import { JourneyView } from './Journey'
 import { MealRowView } from './MealRow'
+import { SoonSheet } from './SoonSheet'
 import { useEaten, type EatenStep } from './useEaten'
 import { WorldsView } from './Worlds'
 
@@ -55,6 +56,10 @@ function bubblePhrase(state: Today, step: EatenStep | null): Phrase {
       return texts.eaten.refused
     case 'noted':
       return notedPhrase(state)
+    case 'cancelled':
+      return texts.eaten.cancelled
+    case 'not-cancelled':
+      return texts.eaten.notCancelled
     // Le plat a changé, le repas est déjà noté, ou la dernière part est partie sans qu'on sache à qui : l'écran est à jour.
     case 'conflict':
       return texts.eaten.mealChanged
@@ -66,7 +71,7 @@ function bubblePhrase(state: Today, step: EatenStep | null): Phrase {
 function potMood(step: EatenStep | null): EtatMarmite {
   if (step?.name === 'noted') return 'joie'
   if (isLastPortionTaken(step)) return 'inquiet'
-  return step !== null && ['checking', 'uncertain', 'unverified', 'refused'].includes(step.name) ? 'inquiet' : 'repos'
+  return step !== null && ['checking', 'uncertain', 'unverified', 'refused', 'not-cancelled'].includes(step.name) ? 'inquiet' : 'repos'
 }
 
 /**
@@ -80,6 +85,15 @@ export function HomeScreen() {
   const eaten = useEaten(state)
   const column = useRef<HTMLDivElement>(null)
   const action = useRef<HTMLButtonElement>(null)
+  const cancelLink = useRef<HTMLButtonElement>(null)
+  const bubble = useRef<HTMLParagraphElement>(null)
+  const [soonOpen, setSoonOpen] = useState(false)
+  // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
+  // lien, que « Je vérifie… » a pu retirer le temps de relire P1.
+  useEffect(() => {
+    if (eaten.step?.name === 'cancelled') (action.current ?? bubble.current)?.focus()
+    if (eaten.step?.name === 'not-cancelled') cancelLink.current?.focus()
+  }, [eaten.step])
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {
     const from = picture.getBoundingClientRect()
@@ -111,25 +125,31 @@ export function HomeScreen() {
         <div className="flex min-h-43 items-center gap-2 pr-4 pl-3">
           <Pot data-home-pot etat={potMood(eaten.step)} className="size-35 shrink-0" />
           <div className="flex min-w-0 flex-auto flex-col items-start gap-2">
-            <Bubble announce className="w-full text-texte">
+            <Bubble ref={bubble} tabIndex={-1} announce className="w-full text-texte">
               {state === undefined ? <span aria-hidden="true" className="squelette block h-5 w-40" /> : <StrongPhrase phrase={bubblePhrase(state, eaten.step)} />}
             </Bubble>
             {isLastPortionTaken(eaten.step) && (
-              <Button
-                variant="blanc"
-                size="petit"
-                onClick={() => {
-                  eaten.dismiss()
-                  action.current?.focus()
-                }}
-              >
-                {texts.eaten.close}
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="jaune" size="petit" onClick={() => setSoonOpen(true)}>
+                  {texts.eaten.other}
+                </Button>
+                <Button
+                  variant="blanc"
+                  size="petit"
+                  onClick={() => {
+                    eaten.dismiss()
+                    action.current?.focus()
+                  }}
+                >
+                  {texts.eaten.close}
+                </Button>
+              </div>
             )}
+            <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
           </div>
         </div>
         <div className="flex flex-col gap-3 px-4 pt-4 pb-6">
-          <MealRowView state={state} eaten={eaten} onStampArrive={celebrate} actionRef={action} />
+          <MealRowView state={state} eaten={eaten} onStampArrive={celebrate} actionRef={action} cancelRef={cancelLink} />
           <JourneyView journey={state?.journey} />
           <WorldsView state={state} />
         </div>

@@ -80,6 +80,11 @@ export function WeekScreen() {
             </Enter>
           </>
         )}
+        <p className="relative z-10 flex justify-center px-4 py-6">
+          <Link to="/frigo" className="bouton bouton--blanc">
+            {texts.seeFridge}
+          </Link>
+        </p>
       </div>
     </Screen>
   )

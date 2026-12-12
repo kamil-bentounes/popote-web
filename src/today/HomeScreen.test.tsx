@@ -117,10 +117,10 @@ describe('l’accueil', () => {
   describe('la ligne du repas (§ 4.3), dans ses états de lecture', () => {
     it.each<[string, Partial<MealRow>, string]>([
       ['un plat est prévu', {}, 'LCe soirLasagnes aux légumesMangé'],
-      ['mangé', { state: 'eaten', last_entry: ENTRY }, 'LMangé !Mangé.Lasagnes aux légumes+ Dessert'],
-      ['autre chose, estimé', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: { ...ENTRY, estimated: true } }, '≈Estimé.Kebab-frites+ Dessert'],
-      ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté.Kebab-frites+ Dessert'],
-      ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté.Lasagnes aux légumes+ Dessert'],
+      ['mangé', { state: 'eaten', last_entry: ENTRY }, 'LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert'],
+      ['autre chose, estimé', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: { ...ENTRY, estimated: true } }, '≈Estimé. AnnulerKebab-frites+ Dessert'],
+      ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté. AnnulerKebab-frites+ Dessert'],
+      ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté. AnnulerLasagnes aux légumes+ Dessert'],
       ['rien de prévu', { state: 'nothing_planned', dish: null }, '?Ce soirRien de prévu'],
     ])('%s', async (_case, overrides, text) => {
       await shows(todayState(mealRow(overrides)))

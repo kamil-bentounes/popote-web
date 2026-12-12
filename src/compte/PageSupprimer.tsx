@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { estRefus } from '../api/erreurs'
+import { autreMembre, useFoyer } from '../api/ressources/foyer'
+import { useInvitations } from '../api/ressources/invitations'
 import { useMoi, useSuppressionDuCompte } from '../api/ressources/moi'
 import { oublieLaCle } from '../entrer/empreinte'
 import { compte as textes } from '../textes/compte'
@@ -14,6 +16,34 @@ async function suppressionFaite(appel: Promise<void>): Promise<void> {
   } catch (erreur) {
     if (!estRefus(erreur, 503, 'suppression_incomplete')) throw erreur
   }
+}
+
+/**
+ * Ce que devient le foyer (spec « Entrer », § 4.10) : l'autre le garde, en devient responsable si elle ne l'est pas déjà, et en est
+ * prévenue par mail ; seule, il disparaît, et l'invitation qui attend encore avec lui.
+ */
+function EffetsSurLeFoyer({ responsable }: { responsable: boolean }) {
+  const { data: foyer } = useFoyer()
+  const autre = autreMembre(foyer)
+  if (autre === undefined) return <EffetsDuFoyerSeul />
+  return (
+    <>
+      <Effet sens="reste" ligne={textes.autreGarde(autre.first_name)} />
+      <Effet sens="change" ligne={textes.autrePaie(autre.first_name, responsable)} />
+      <Effet sens="change" ligne={textes.elleEstPrevenue} />
+    </>
+  )
+}
+
+function EffetsDuFoyerSeul() {
+  const { data: invitations } = useInvitations()
+  const uneInvitationAttend = invitations.some(({ status }) => status === 'sent' || status === 'opened')
+  return (
+    <>
+      <Effet sens="perd" ligne={textes.leFoyerDisparait} />
+      {uneInvitationAttend && <Effet sens="perd" ligne={textes.lInvitationSEteint} />}
+    </>
+  )
 }
 
 /**
@@ -43,12 +73,7 @@ export function PageSupprimer() {
         <>
           <Effet sens="perd" ligne={textes.tesDonnees} />
           <Effet sens="perd" ligne={textes.tesCharges} />
-          {moi.household !== null && (
-            <>
-              <Effet sens="perd" ligne={textes.siTuEsSeule} />
-              <Effet sens="reste" ligne={textes.sinonLAutre} />
-            </>
-          )}
+          {moi.household !== null && <EffetsSurLeFoyer responsable={moi.role === 'owner'} />}
         </>
       }
       maintiens={textes.maintiensPourSupprimer}

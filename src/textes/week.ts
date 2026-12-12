@@ -33,6 +33,7 @@ export const week = {
   /** Proposé, sur le modèle de « Je lis le budget… ». */
   loading: 'Je lis la semaine…',
   onlyMe: 'Moi seulement',
+  seeFridge: 'Voir le frigo',
   /** Proposé : la spec dit « Glisser vers la droite montre les sept jours d'avant ». */
   daysBefore: 'Les sept jours d’avant',
   /** Le nom du bandeau et de la liste, pour un lecteur d'écran (proposé). */

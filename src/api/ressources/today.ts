@@ -6,7 +6,8 @@ import type { CleIdempotence } from '../idempotence'
 import type { components, paths } from '../today-schema'
 
 /*
- * L'écran « Aujourd'hui » (P1) : tout ce que l'accueil lit, pour le jour et le repas de Paris, et la note d'un repas (P3). Ces routes
+ * L'écran « Aujourd'hui » (P1) : tout ce que l'accueil lit, pour le jour et le repas de Paris, la note d'un repas (P3) et son
+ * annulation (P4). Ces routes
  * ne sont pas encore dans le contrat épinglé : leurs types viennent de `today-schema.d.ts`, et ce transtypage disparaît au
  * `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts` : une 401 sur elles n'ouvre pas
  * « session expirée ».
@@ -18,6 +19,8 @@ export type MealRow = components['schemas']['MealRow']
 export type MealPatch = components['schemas']['MealPatch']
 export type NewMealEntry = components['schemas']['NewMealEntry']
 export type MealEntryNoted = components['schemas']['MealEntryNoted']
+export type EntryCancellation = components['schemas']['EntryCancellation']
+export type MealEntryCancelled = components['schemas']['MealEntryCancelled']
 
 const REFRESH_MS = 60_000
 
@@ -47,8 +50,8 @@ export function withPatch(state: Today, { meal_row, journey, streak, chore, worl
 }
 
 /**
- * Le serveur a refusé la note sur un état qu'il rend à jour : le plat a changé, le repas est déjà noté, l'autre membre a pris la
- * dernière part. Rien n'est noté ; l'écran fusionne `today` sans relire P1.
+ * Le serveur a refusé la note ou l'annulation sur un état qu'il rend à jour : le plat a changé, le repas est déjà noté, l'autre
+ * membre a pris la dernière part, la saisie montrée n'est plus la dernière. Rien n'est écrit ; l'écran fusionne `today`.
  */
 export class MealConflict extends Error {
   override readonly name = 'MealConflict'
@@ -69,16 +72,29 @@ function conflictOf(problem: unknown): MealConflict | undefined {
   return typeof code === 'string' && typeof today === 'object' && today !== null ? new MealConflict(code, today as MealPatch) : undefined
 }
 
-/**
- * Note une saisie. L'identifiant de la saisie et la clé naissent à l'appui et ne changent plus : rejouer l'envoi ne note rien de
- * plus. Un `409` sans état (`requete_en_cours`, le premier envoi tourne encore) reste une `ErreurApi`.
- */
+/** Un `409` qui rend l'état devient un `MealConflict` ; un `409` sans état (`requete_en_cours`, le premier envoi tourne encore) reste une `ErreurApi`. */
+function throwingConflicts<Result extends { response: Response; error?: unknown }>(result: Result): Result {
+  const conflict = result.response.status === 409 ? conflictOf(result.error) : undefined
+  if (conflict) throw conflict
+  return result
+}
+
+/** Note une saisie. L'identifiant de la saisie et la clé naissent à l'appui et ne changent plus : rejouer l'envoi ne note rien de plus. */
 export function postMealEntry(entry: NewMealEntry, key: CleIdempotence): Promise<MealEntryNoted> {
+  return lit(todayClient.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then(throwingConflicts))
+}
+
+/**
+ * Annule la saisie que la ligne montre, à la version lue. Déjà annulée, d'ici ou d'ailleurs, elle rend la même réponse, sans
+ * erreur ; n'étant plus la dernière du repas, elle est refusée avec l'état à jour.
+ */
+export function postCancellation(entryId: string, cancellation: EntryCancellation, key: CleIdempotence): Promise<MealEntryCancelled> {
   return lit(
-    todayClient.POST('/api/v1/me/meal-entries', { params: { header: { 'Idempotency-Key': key } }, body: entry }).then((result) => {
-      const conflict = result.response.status === 409 ? conflictOf(result.error) : undefined
-      if (conflict) throw conflict
-      return result
-    }),
+    todayClient
+      .POST('/api/v1/me/meal-entries/{entry_id}/cancellations', {
+        params: { path: { entry_id: entryId }, header: { 'Idempotency-Key': key } },
+        body: cancellation,
+      })
+      .then(throwingConflicts),
   )
 }
