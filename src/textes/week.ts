@@ -223,6 +223,17 @@ export const week = {
     impossible: { strong: 'Pas possible pour ce repas.' },
     /** Moi, dans une liste de convives : « Pas possible pour toi et Léa. » */
     me: 'toi',
+    /** Déplacer une carte (§ 5.2) : « Déplacer » dans la feuille, puis toucher le repas visé. */
+    move: 'Déplacer',
+    /** Proposé : Popote demande où va la carte. */
+    whereTo: (name: string): Phrase => ({ strong: `${capitalized(name)} va où ?`, after: ' Touche le repas visé.' }),
+    /** Proposé : un repas visé ; « Mettre ici » se voit, le moment se lit. */
+    moveHereShort: 'Mettre ici',
+    moveHere: (day: string, meal: Meal) => `Mettre ici : ${day}, ${MEAL[meal]}`,
+    moveCancel: 'Annuler',
+    /** « **Curry mardi midi.** » ; sur un repas occupé, l'échange se dit aussi (proposé) : « **Curry mardi midi**, gratin mercredi soir. » */
+    moved: (name: string, when: string, swapped: { name: string; when: string } | null): Phrase =>
+      swapped === null ? { strong: `${capitalized(name)} ${when}.` } : { strong: `${capitalized(name)} ${when}`, after: `, ${swapped.name} ${swapped.when}.` },
   },
 
   /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */

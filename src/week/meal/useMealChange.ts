@@ -2,15 +2,26 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
-import { changeMeal, MealRefused, type MealChange, type MealChanged, type MealGuest } from '../../api/ressources/meals'
+import {
+  changeMeal,
+  MealRefused,
+  moveMeal,
+  type MealChange,
+  type MealChanged,
+  type MealGuest,
+  type MealMove,
+  type MealMoved,
+  type MealMoveEnd,
+} from '../../api/ressources/meals'
 import { reessaie } from '../../api/reprises'
 import { weekOptions, type Week, type WeekMeal } from '../../api/ressources/week'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
-import type { MealEntry } from '../entries'
+import { week as texts } from '../../textes/week'
+import { mealEntries, type MealEntry } from '../entries'
 import { mergePatch, type WeekPatch } from '../patch'
 import type { PlacementStep } from '../placement/usePlacement'
-import { changePhrase, dishNamesOf, refusalPhrase, type ChangeContext } from './phrases'
+import { changePhrase, dishNamesOf, movePhrase, refusalPhrase, touchedByChange, touchedByMove, type ChangeContext, type MoveNames } from './phrases'
 
 /** Le repas dont la feuille est ouverte, et la ligne touchée : ses convives sont ceux que le changement touche. */
 export interface MealTarget {
@@ -21,14 +32,16 @@ export interface MealTarget {
   together: boolean
 }
 
-/** Un changement. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
-interface MealWrite {
-  change: MealChange
+/** La version lue de la case d'un membre à ce repas ; 0 s'il n'en a pas encore. */
+export const versionOf = (meal: WeekMeal, personId: string) => meal.slots.find((slot) => slot.person_id === personId)?.version ?? 0
+
+/** Un changement ou un déplacement. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
+type MealWrite = {
   key: CleIdempotence
   context: ChangeContext
-  /** L'étape du placement quand le changement part : la phrase qu'il laisse s'efface dès que le placement avance. */
+  /** L'étape du placement quand l'écriture part : la phrase qu'elle laisse s'efface dès que le placement avance. */
   during: PlacementStep
-}
+} & ({ kind: 'change'; change: MealChange } | { kind: 'move'; move: MealMove; names: MoveNames })
 
 /** Une écriture pas encore notée : son issue est inconnue (à rejouer à l'identique), ou elle est refusée sans raison à dire. */
 export type MealFailure = { status: 'uncertain' | 'refused'; write: MealWrite }
@@ -36,10 +49,18 @@ export type MealFailure = { status: 'uncertain' | 'refused'; write: MealWrite }
 // Le serveur traite encore la même clé : l'issue n'est pas connue, et rejouer la même clé ne fera pas le changement deux fois.
 const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
 
+/** Une extrémité d'un déplacement : le repas, et la case lue de chacun des convives de la carte. */
+const endOf = (day: string, meal: WeekMeal, personIds: readonly string[]): MealMoveEnd => ({
+  day,
+  meal: meal.meal,
+  persons: personIds.map((personId) => ({ person_id: personId, slot_version: versionOf(meal, personId) })),
+})
+
 /**
  * Changer un repas (§ 5.2) : la feuille d'un repas et son écriture, tout ou rien. Fait ou refusé pour une raison connue, la feuille se
  * ferme, la semaine se montre telle que le serveur l'a relue, Popote dit ce que le changement entraîne ou pourquoi il n'est pas fait,
- * et le focus va à sa bulle. Un seul envoi à la fois, même sous un double appui.
+ * et le focus va à sa bulle. Un seul envoi à la fois, même sous un double appui. « Déplacer » ferme la feuille : on touche alors le
+ * repas visé, et la carte s'y pose (ou s'échange avec celle qui y est).
  */
 export function useMealChange({ step, land }: { step: PlacementStep; land: () => void }) {
   const queryClient = useQueryClient()
@@ -48,6 +69,9 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
   const [open, setOpen] = useState(false)
   const [failure, setFailure] = useState<MealFailure | null>(null)
   const [said, setSaid] = useState<{ phrase: Phrase | null; during: PlacementStep } | null>(null)
+  // La ligne dont la carte se déplace, le temps de toucher le repas visé : le placement qui avance (« Remplacer le reste ») y met fin.
+  const [picked, setPicked] = useState<{ target: MealTarget; during: PlacementStep } | null>(null)
+  const moving = picked !== null && picked.during === step ? picked.target : null
   // Fermée par une écriture, la feuille rend le focus à la bulle, qui dit la suite ; fermée par la personne, au repas touché.
   const landsOnBubble = useRef(false)
 
@@ -63,6 +87,12 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
   const finish = (write: MealWrite, phrase: Phrase | null) => {
     setFailure(null)
     setSaid({ phrase, during: write.during })
+    if (write.kind === 'move') {
+      // La feuille est déjà fermée : le focus va tout de suite à la bulle.
+      setPicked(null)
+      land()
+      return
+    }
     landsOnBubble.current = true
     setOpen(false)
   }
@@ -71,15 +101,20 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
     if (refusal.weekPatch !== null) await applyPatch(refusal.weekPatch)
     // Un repas passé ou hors d'atteinte : le jour a tourné depuis la lecture, la semaine se relit.
     else if (refusal.refusal === 'repas_passe' || refusal.refusal === 'cible_impossible') await queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
-    finish(write, refusalPhrase(refusal, write.change, write.context))
+    finish(write, refusalPhrase(refusal, write.kind === 'change' ? touchedByChange(write.change) : touchedByMove(write.move), write.context))
   }
 
-  const mutation = useMutation<MealChanged, Error, MealWrite>({
+  const mutation = useMutation<MealChanged | MealMoved, Error, MealWrite>({
     retry: reessaie,
-    mutationFn: (write) => changeMeal(write.change, write.key),
-    onSuccess: async (changed, write) => {
-      await applyPatch(changed.week_patch)
-      finish(write, changePhrase(changed.consequences, write.change, write.context))
+    mutationFn: (write) => (write.kind === 'change' ? changeMeal(write.change, write.key) : moveMeal(write.move, write.key)),
+    onSuccess: async (written, write) => {
+      await applyPatch(written.week_patch)
+      finish(
+        write,
+        write.kind === 'change'
+          ? changePhrase(written.consequences, write.change, write.context)
+          : movePhrase(written.consequences, write.move, write.names, write.context),
+      )
     },
     onError: async (error, write) => {
       if (unknownOutcome(error)) setFailure({ status: 'uncertain', write })
@@ -97,12 +132,23 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
     mutation.mutate(write, { onSettled: () => void (sending.current = false) })
   }
 
+  const contextOf = (week: Week, dishNames: ReadonlyMap<string, string> = new Map()): ChangeContext => ({
+    today: week.today,
+    me: week.me,
+    people: week.people,
+    dishNames: new Map([...dishNamesOf(week), ...dishNames]),
+  })
+
   return {
     target,
     open,
     failure,
-    /** Ce que Popote dit du dernier changement, tant que le placement n'a pas bougé depuis ; `null` : la bulle garde sa phrase. */
-    phrase: said !== null && said.during === step ? said.phrase : null,
+    moving,
+    /**
+     * Ce que Popote dit : où va la carte qu'on déplace, sinon de la dernière écriture, tant que le placement n'a pas bougé depuis ;
+     * `null` : la bulle garde sa phrase.
+     */
+    phrase: moving !== null ? texts.meal.whereTo(moving.entry.name) : said !== null && said.during === step ? said.phrase : null,
     /** Hors ligne, l'écriture attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
     pending: mutation.isPaused && !online,
     busy: mutation.isPending,
@@ -126,11 +172,35 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
       land()
     },
     /** Écrit le changement des convives `persons` du repas ouvert ; `dishNames` nomme un plat que la semaine ne montre pas encore. */
-    change: (week: Week, persons: MealGuest[], dishNames: ReadonlyMap<string, string> = new Map()) => {
+    change: (week: Week, persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => {
       if (target === null) return
-      const context = { today: week.today, me: week.me, people: week.people, dishNames: new Map([...dishNamesOf(week), ...dishNames]) }
       const change = { id: crypto.randomUUID(), day: target.day, meal: target.meal.meal, persons }
-      start({ change, key: nouvelleCle(), context, during: step })
+      start({ kind: 'change', change, key: nouvelleCle(), context: contextOf(week, dishNames), during: step })
+    },
+    /** « Déplacer » : la feuille se ferme sur la question de Popote, et chaque repas à venir devient une cible. */
+    startMove: () => {
+      if (target === null) return
+      setFailure(null)
+      setPicked({ target, during: step })
+      landsOnBubble.current = true
+      setOpen(false)
+    },
+    /** Rien ne se déplace : on ne choisit plus. Un déplacement parti ne s'abandonne pas, sa réponse arrive. */
+    stopMove: () => {
+      if (!sending.current) setPicked(null)
+    },
+    /**
+     * Pose la carte sur le repas visé, pour chacun de ses convives, même ceux que « Moi seulement » cache : une carte à deux se déplace
+     * pour les deux. Ce qui était prévu à l'arrivée pour eux prend sa place.
+     */
+    moveTo: (week: Week, day: string, meal: WeekMeal) => {
+      const card = moving?.entry.card
+      if (moving === null || card == null) return
+      const everyone = new Set(week.people.map((person) => person.person_id))
+      const view = { today: week.today, day, people: week.people, shown: everyone }
+      const swapped = mealEntries(meal, view).find((entry) => entry.card !== null && entry.personIds.some((personId) => card.person_ids.includes(personId)))
+      const move = { id: crypto.randomUUID(), from: endOf(moving.day, moving.meal, card.person_ids), to: endOf(day, meal, card.person_ids) }
+      start({ kind: 'move', move, names: { moved: moving.entry.name, swapped: swapped?.name ?? null }, key: nouvelleCle(), context: contextOf(week), during: step })
     },
     /** Rejoue l'écriture à l'issue inconnue, même identifiant, même clé : le serveur ne la fera pas deux fois. */
     retry: (failed: MealFailure) => start(failed.write),
