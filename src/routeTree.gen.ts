@@ -20,7 +20,6 @@ import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienve
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
 import { Route as ConnecteCuisinerRouteImport } from './routes/_connecte.cuisiner'
 import { Route as ConnecteFoyerRouteImport } from './routes/_connecte.foyer'
-import { Route as ConnecteFrigoRouteImport } from './routes/_connecte.frigo'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -94,11 +93,6 @@ const ConnecteCuisinerRoute = ConnecteCuisinerRouteImport.update({
 const ConnecteFoyerRoute = ConnecteFoyerRouteImport.update({
   id: '/foyer',
   path: '/foyer',
-  getParentRoute: () => ConnecteRoute,
-} as any)
-const ConnecteFrigoRoute = ConnecteFrigoRouteImport.update({
-  id: '/frigo',
-  path: '/frigo',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -219,7 +213,6 @@ export interface FileRoutesByFullPath {
   '/compte': typeof ConnecteCompteRoute
   '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
-  '/frigo': typeof ConnecteFrigoRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -250,7 +243,6 @@ export interface FileRoutesByTo {
   '/compte': typeof ConnecteCompteRoute
   '/cuisiner': typeof ConnecteCuisinerRoute
   '/foyer': typeof ConnecteFoyerRoute
-  '/frigo': typeof ConnecteFrigoRoute
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -285,7 +277,6 @@ export interface FileRoutesById {
   '/_connecte/compte': typeof ConnecteCompteRoute
   '/_connecte/cuisiner': typeof ConnecteCuisinerRoute
   '/_connecte/foyer': typeof ConnecteFoyerRoute
-  '/_connecte/frigo': typeof ConnecteFrigoRoute
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -321,7 +312,6 @@ export interface FileRouteTypes {
     | '/compte'
     | '/cuisiner'
     | '/foyer'
-    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -352,7 +342,6 @@ export interface FileRouteTypes {
     | '/compte'
     | '/cuisiner'
     | '/foyer'
-    | '/frigo'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -386,7 +375,6 @@ export interface FileRouteTypes {
     | '/_connecte/compte'
     | '/_connecte/cuisiner'
     | '/_connecte/foyer'
-    | '/_connecte/frigo'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -497,13 +485,6 @@ declare module '@tanstack/react-router' {
       path: '/foyer'
       fullPath: '/foyer'
       preLoaderRoute: typeof ConnecteFoyerRouteImport
-      parentRoute: typeof ConnecteRoute
-    }
-    '/_connecte/frigo': {
-      id: '/_connecte/frigo'
-      path: '/frigo'
-      fullPath: '/frigo'
-      preLoaderRoute: typeof ConnecteFrigoRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/sans-foyer': {
@@ -654,7 +635,6 @@ interface ConnecteRouteChildren {
   ConnecteCompteRoute: typeof ConnecteCompteRoute
   ConnecteCuisinerRoute: typeof ConnecteCuisinerRoute
   ConnecteFoyerRoute: typeof ConnecteFoyerRoute
-  ConnecteFrigoRoute: typeof ConnecteFrigoRoute
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteIndexRoute: typeof ConnecteIndexRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
@@ -679,7 +659,6 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteRoute: ConnecteCompteRoute,
   ConnecteCuisinerRoute: ConnecteCuisinerRoute,
   ConnecteFoyerRoute: ConnecteFoyerRoute,
-  ConnecteFrigoRoute: ConnecteFrigoRoute,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteIndexRoute: ConnecteIndexRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
