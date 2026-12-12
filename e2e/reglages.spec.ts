@@ -173,12 +173,22 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(changer).toBeFocused()
 })
 
-test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }, info) => {
-  // La voix de l'appareil, écoutée sans haut-parleur : ce qu'elle dirait est gardé dans la page.
+test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }) => {
+  // La voix de l'appareil, simulée sur chaque moteur (WebKit sous Linux n'en a aucune) et écoutée sans haut-parleur : ce qu'elle dirait
+  // est gardé dans la page.
   await page.addInitScript(() => {
     const dites: string[] = []
-    Object.assign(window, { dites })
-    speechSynthesis.speak = (phrase) => void dites.push(`${phrase.lang} ${phrase.text}`)
+    class Phrase {
+      lang = ''
+      voice: SpeechSynthesisVoice | null = null
+      text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const voix = { getVoices: (): SpeechSynthesisVoice[] => [], cancel: () => undefined, speak: (phrase: Phrase) => void dites.push(`${phrase.lang} ${phrase.text}`) }
+    Object.defineProperty(window, 'speechSynthesis', { value: voix, configurable: true })
+    Object.assign(window, { dites, SpeechSynthesisUtterance: Phrase })
   })
   await simuleLApi(page)
   await page.route('**/api/v1/me/preferences/speak_replies', (route) =>
@@ -193,7 +203,7 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
   await parle.click()
   await expect(parle).toHaveAttribute('aria-checked', 'true')
   await expect(parle).toBeFocused()
-  await page.screenshot({ path: info.outputPath('popote.png'), fullPage: true, animations: 'disabled' })
+  await photographie(page, 'popote.png', { fullPage: true })
 
   await voix.getByRole('button', { name: 'Écouter' }).click()
   expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam !'])
