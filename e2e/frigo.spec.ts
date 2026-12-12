@@ -118,6 +118,49 @@ test('sortir deux parts depuis la fiche, au clavier, puis annuler : 44 px et auc
   await expect(parts.first()).not.toContainText('sortie')
 })
 
+test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et aucune violation axe dans le menu et les jours', async ({ page, browserName }, testInfo) => {
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await page.evaluate(() => document.fonts.ready)
+  await fiche.getByRole('button', { name: 'Corriger' }).press('Enter')
+
+  await expect(fiche.getByRole('heading', { name: 'Corriger quoi ?' })).toBeFocused()
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  await fiche.getByRole('button', { name: 'Le jour de cuisson' }).press('Enter')
+
+  await expect(fiche.getByRole('heading', { name: 'Combien ?' })).toBeFocused()
+  const jours = fiche.getByRole('group', { name: 'Cuisinées quel jour ?' })
+  await expect(jours.getByRole('button')).toHaveText(['mercredi 11', 'mardi 10', 'lundi 9', 'dimanche 8', 'samedi 7', 'vendredi 6'])
+  await expect(fiche.getByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
+  await jours.getByRole('button', { name: 'mercredi 11' }).press('Enter')
+  await expect(jours.getByRole('button', { name: 'mercredi 11' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await pasDeDebordement(page)).toBe(true)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-corriger.png') })
+
+  const correction = page.waitForRequest((request) => request.url().endsWith('/corrections'))
+  await fiche.getByRole('button', { name: 'Corriger 2 parts' }).press('Enter')
+  expect((await correction).postDataJSON()).toEqual({
+    parts: CURRY.portions.slice(2).map(({ portion_id, version }) => ({ portion_id, version })),
+    cooked_on: '2026-11-11',
+  })
+  await expect(fiche.getByRole('status')).toHaveText('C’est corrigé.')
+  await expect(fiche.locator('[data-dish-dates]')).toContainText('Cuisinées mercredi 11')
+  await expect(fiche.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
+
+  await fiche.getByRole('button', { name: 'Corriger' }).press('Enter')
+  await fiche.getByRole('button', { name: 'Il y en a moins' }).press('Enter')
+  await expect(fiche.getByText('Je la retire de lundi soir.')).toBeVisible()
+  const retrait = page.waitForRequest((request) => request.url().endsWith('/removals'))
+  await fiche.getByRole('button', { name: 'Retirer 1 part' }).press('Enter')
+  expect((await retrait).postDataJSON()).toEqual({ parts: [{ portion_id: CURRY.portions[0]!.portion_id, version: 1 }], reason: 'fewer' })
+  await expect(fiche.getByRole('status')).toHaveText('Une part retirée.')
+  await expect(fiche.getByRole('list', { name: 'Les parts' }).getByRole('listitem')).toHaveCount(3)
+  await expect(fiche.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
+})
+
 test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async ({ page }) => {
   await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
   const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
