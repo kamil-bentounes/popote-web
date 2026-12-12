@@ -1,9 +1,9 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
-import { Cadenas, Coche, Croix, Fleche, FlecheRonde, Flamme, Flocon, Frigo, Micro, Ordinateur, Placard, Retour, Roue, Telephone } from './icones'
+import { Cadenas, Calendrier, Casserole, Coche, Croix, Euro, Fleche, FlecheRonde, Flamme, Flocon, Frigo, Micro, Ordinateur, Placard, Retour, Roue, Telephone } from './icones'
 
-const ICONES = { Coche, Croix, Fleche, FlecheRonde, Roue, Retour, Telephone, Ordinateur, Cadenas, Micro, Flamme, Frigo, Flocon, Placard }
+const ICONES = { Coche, Croix, Fleche, FlecheRonde, Roue, Retour, Telephone, Ordinateur, Cadenas, Micro, Flamme, Calendrier, Frigo, Euro, Casserole, Flocon, Placard }
 
 describe('icônes', () => {
   it.each(Object.entries(ICONES))('%s est un SVG de 24 sur 24, caché des lecteurs d’écran et hors de l’ordre du clavier', (_nom, Icone) => {
