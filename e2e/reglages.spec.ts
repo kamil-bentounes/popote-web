@@ -46,6 +46,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/household/kitchen') return route.fulfill({ json: CUISINE })
     if (pathname === '/api/v1/me/placement-settings') return route.fulfill({ json: { fill_meals: null } })
     if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
+    if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -161,6 +162,32 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(choix).toBeHidden()
   await expect(complement).toContainText('Aucun')
   await expect(changer).toBeFocused()
+})
+
+test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }, info) => {
+  // La voix de l'appareil, écoutée sans haut-parleur : ce qu'elle dirait est gardé dans la page.
+  await page.addInitScript(() => {
+    const dites: string[] = []
+    Object.assign(window, { dites })
+    speechSynthesis.speak = (phrase) => void dites.push(`${phrase.lang} ${phrase.text}`)
+  })
+  await simuleLApi(page)
+  await page.route('**/api/v1/me/preferences/speak_replies', (route) =>
+    route.fulfill({ json: { key: 'speak_replies', enabled: true, patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } } }),
+  )
+  await page.goto('/reglages/popote')
+  const voix = page.getByRole('region', { name: 'Ma voix' })
+  const parle = voix.getByRole('switch', { name: 'Popote parle' })
+  await expect(parle).toHaveAttribute('aria-checked', 'false')
+  await verifieLaPage(page)
+
+  await parle.click()
+  await expect(parle).toHaveAttribute('aria-checked', 'true')
+  await expect(parle).toBeFocused()
+  await page.screenshot({ path: info.outputPath('popote.png'), fullPage: true, animations: 'disabled' })
+
+  await voix.getByRole('button', { name: 'Écouter' }).click()
+  expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam !'])
 })
 
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {
