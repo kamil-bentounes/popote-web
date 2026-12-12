@@ -73,10 +73,17 @@ export const compte = {
   supprimerTonCompte: 'Supprimer ton compte',
   tesDonnees: ['Ton prénom, ton e-mail, tes objectifs et tes repas notés ', 'disparaissent', '.'],
   tesCharges: ['Tes charges perso ', 'disparaissent', '. Ce qui est déjà réglé reste partagé.'],
-  // La spec a deux variantes, selon que la personne est seule dans le foyer ou non, et nomme l'autre. L'API ne dit encore ni l'un ni
-  // l'autre (R2, R5) : ces deux lignes disent les deux cas sans choisir, et ne promettent ni transfert ni mail (R6). À confirmer.
-  siTuEsSeule: ['Si tu es seule dans le foyer, il ', 'disparaît', ' avec toi : frigo, recettes, budget.'],
-  sinonLAutre: ['Sinon, l’autre personne ', 'garde', ' le frigo, les recettes et les mois déjà clôturés.'],
+  // Dans un foyer à deux, la spec nomme l'autre et écrit pour la personne responsable : si c'est l'autre, elle l'est déjà, et « devient
+  // responsable du foyer » tombe (comme pour quitter). À confirmer.
+  autreGarde: (autre: string | null) => [`${autre ?? 'L’autre personne'} `, 'garde', ' le frigo, les recettes et les mois déjà clôturés.'] as const,
+  autrePaie: (autre: string | null, devientResponsable: boolean) =>
+    devientResponsable
+      ? ([`${autre ?? 'L’autre personne'} `, 'devient responsable', ' du foyer, et paie les charges communes encore à régler en entier.'] as const)
+      : ([`${autre ?? 'L’autre personne'} paie les charges communes `, 'encore à régler', ' en entier.'] as const),
+  elleEstPrevenue: ['Elle est ', 'prévenue par mail', '.'],
+  // Seule dans le foyer. La ligne de l'invitation ne vient que si une invitation attend vraiment. À confirmer.
+  leFoyerDisparait: ['Le foyer entier ', 'disparaît', ' : frigo, recettes, budget.'],
+  lInvitationSEteint: ['L’invitation en attente ', 's’éteint', '.'],
   maintiensPourSupprimer: 'Maintiens pour supprimer',
   supprime: 'Supprimé',
   gardeLeDoigt: 'Garde le doigt dessus 2 secondes.',
