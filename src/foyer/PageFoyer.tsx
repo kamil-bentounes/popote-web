@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ErreurApi, estRefus } from '../api/erreurs'
@@ -22,6 +22,7 @@ import { Confetti } from '../ui/Confetti'
 import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { Retour } from '../ui/icones'
+import { initiale } from '../ui/initiale'
 import { variantesEnvol } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
@@ -33,8 +34,6 @@ import { SuiviDeLInvitation } from './SuiviDeLInvitation'
 /** Le prénom que l'API accepte : 30 caractères au plus (elle juge le reste : lettres, espaces, tirets, apostrophes). */
 const PRENOM_MAX = 30
 
-const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
-
 const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invitation.email ?? textes.sansPrenom
 
 /**
@@ -42,6 +41,7 @@ const nomDeLInvitee = (invitation: Invitation) => invitation.first_name ?? invit
  * la feuille fermée (le `<dialog>` modal couvre tout le reste) : l'enveloppe s'envole, les confettis partent de la place, la marmite le dit,
  * et le focus va au prénom de l'invitée, là où était le bouton « Inviter ». Puis le bloc de suivi : la liste relue toutes les 30 s dit
  * l'ouverture (la marmite l'annonce, sans prendre le focus) et l'arrivée (la place est la sienne, les confettis repartent, le foyer est relu).
+ * Au retour d'un retrait, la bulle dit que l'autre n'est plus dans le foyer, et prend le focus : le geste a mené ici.
  */
 export function PageFoyer() {
   const queryClient = useQueryClient()
@@ -49,8 +49,12 @@ export function PageFoyer() {
   const { data: invitations } = useInvitations()
   const { data: moi } = useMoi()
   const reduit = useMouvementReduit()
+  const router = useRouter()
+  // L'annonce du retrait se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
+  const [retrait] = useState(() => router.state.location.state.removedMember)
+  const bulleAuRepos = retrait ? textes.nEstPlusDansLeFoyer(retrait.firstName) : textes.bulleADeux
   const [arrivee, setArrivee] = useState<Invitation>()
-  const [bulle, setBulle] = useState<string>(textes.bulleADeux)
+  const [bulle, setBulle] = useState<string>(bulleAuRepos)
   // La liste du rendu d'avant : ce qui a changé depuis, c'est ce que le relevé a appris.
   const [vues, setVues] = useState(invitations)
   if (vues !== invitations) {
@@ -82,6 +86,7 @@ export function PageFoyer() {
   // L'invitation retirée : le focus ira à « Inviter » dès que la place libre sera rendue.
   const focusAInviter = useRef(false)
   const arriveeFetee = useRef<string>(undefined)
+  const laBulle = useRef<HTMLParagraphElement>(null)
   const rangAPrendre = places.findIndex((place) => place.type !== 'membre')
 
   const sousTitre = suivie
@@ -107,6 +112,14 @@ export function PageFoyer() {
   useEffect(() => {
     if (arrivee !== undefined) feteLArrivee(arrivee)
   }, [arrivee])
+
+  useEffect(() => {
+    if (router.state.location.state.removedMember === undefined) return
+    // La coque porte le focus sur `data-focus-arrivee` à l'arrivée, mais au navigateur elle peut le faire avant que cet écran soit
+    // monté (l'ancien est encore là) : il le pose aussi lui-même. Dans l'autre ordre, la coque le pose au même endroit.
+    laBulle.current?.focus()
+    void router.navigate({ to: '/foyer', replace: true, resetScroll: false, state: (avant) => ({ ...avant, removedMember: undefined }) })
+  }, [router])
 
   useEffect(() => {
     if (!focusAInviter.current || boutonInviter.current === null) return
@@ -141,7 +154,7 @@ export function PageFoyer() {
     <Screen className="flex min-h-dvh flex-col px-4.5 pt-11.5 pb-6">
       <div ref={cadre} className="relative mx-auto flex w-full max-w-130 flex-auto flex-col gap-3 min-[900px]:max-w-225">
         <Enter rang={0}>
-          <Link to="/accueil" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>
@@ -158,6 +171,7 @@ export function PageFoyer() {
                 key={rang}
                 place={place}
                 emailDeMoi={moi.email}
+                responsable={moi.role === 'owner'}
                 surInviter={() => setFeuilleOuverte(true)}
                 ref={rang === rangAPrendre ? placeAPrendre : undefined}
                 nomRef={rang === rangAPrendre ? nomDeLaPlace : undefined}
@@ -179,8 +193,8 @@ export function PageFoyer() {
           )}
         </Enter>
         <div className="mt-auto flex items-center gap-2 pt-6">
-          <Pot key={fetes} etat={bulle === textes.bulleADeux ? 'repos' : 'joie'} className="size-31 shrink-0" />
-          <Bubble announce className="min-w-0 flex-auto">
+          <Pot key={fetes} etat={bulle === bulleAuRepos || bulle === textes.bulleADeux ? 'repos' : 'joie'} className="size-31 shrink-0" />
+          <Bubble ref={laBulle} tabIndex={retrait ? -1 : undefined} data-focus-arrivee={retrait ? true : undefined} announce className="min-w-0 flex-auto">
             {bulle}
           </Bubble>
         </div>
@@ -208,14 +222,16 @@ export function PageFoyer() {
 interface LaPlaceProps {
   place: Place
   emailDeMoi: string | null
+  /** Le responsable du foyer peut retirer l'autre personne (spec « Entrer », § 4.5). */
+  responsable: boolean
   surInviter: () => void
   ref?: Ref<HTMLLIElement>
   nomRef?: Ref<HTMLParagraphElement>
   inviterRef?: Ref<HTMLButtonElement>
 }
 
-/** Une place : un avatar (le dessin ; le nom suit en texte), le nom, et sa pastille ou le bouton « Inviter ». */
-function LaPlace({ place, emailDeMoi, surInviter, ref, nomRef, inviterRef }: LaPlaceProps) {
+/** Une place : un avatar (le dessin ; le nom suit en texte), le nom, sa pastille ou le bouton « Inviter », et pour le responsable, sous l'autre, « Retirer du foyer ». */
+function LaPlace({ place, emailDeMoi, responsable, surInviter, ref, nomRef, inviterRef }: LaPlaceProps) {
   const nom = nomDeLaPlace(place, emailDeMoi)
   return (
     <li ref={ref}>
@@ -235,6 +251,11 @@ function LaPlace({ place, emailDeMoi, surInviter, ref, nomRef, inviterRef }: LaP
           {nom}
         </p>
         <PastilleDeLaPlace place={place} surInviter={surInviter} inviterRef={inviterRef} />
+        {responsable && place.type === 'membre' && !place.membre.is_me && (
+          <Link to="/foyer/retirer/$id" params={{ id: place.membre.id }} className="lien lien--danger text-libelle">
+            {textes.retirerDuFoyer}
+          </Link>
+        )}
       </Block>
     </li>
   )

@@ -19,6 +19,7 @@ import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { Ordinateur, Retour, Telephone } from '../ui/icones'
 import { LinkButton } from '../ui/LinkButton'
+import { initiale } from '../ui/initiale'
 import { variantesFermeture } from '../ui/mouvement'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
@@ -26,8 +27,6 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { detailDeLAppareil, estUnTelephone, nomDeLAppareil, rangeLesAppareils } from './appareil'
 import { MesEmpreintes } from './MesEmpreintes'
 import { TelechargerMesDonnees } from './TelechargerMesDonnees'
-
-const initiale = (nom: string) => (Array.from(nom)[0] ?? '').toLocaleUpperCase('fr')
 
 /** La limite du prénom dans l'API (lettres, espaces, tirets, apostrophes : elle seule juge le reste). */
 const PRENOM_MAX = 30
@@ -38,7 +37,7 @@ export function PageCompte() {
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
       <div className="mx-auto flex max-w-130 flex-col gap-3">
         <Enter rang={0}>
-          <Link to="/accueil" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/" aria-label={textes.retour} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>

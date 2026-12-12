@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
+import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { CONTROLES } from './banc.ts'
 import { test, expect } from './garde.ts'
 
@@ -36,7 +37,7 @@ interface Envoi {
   idempotence?: string
 }
 
-const RETOUR = /\/accueil\?mois=11$/
+const RETOUR = /^http:\/\/[^/]+\/\?mois=11$/
 
 /** L'API répond comme éveillée ; le relevé garde ce que la page a envoyé. */
 async function simuleLApi(context: BrowserContext) {
@@ -50,8 +51,7 @@ async function simuleLApi(context: BrowserContext) {
     if (chemin === '/api/v1/me/passkeys') return route.fulfill({ status: 201, json: { id: '0b8a3c1e-6a4f-4d2b-9c7e-1f2a3b4c5d6e', name: 'Clé du 13/11/2026', created_at: '2026-11-13T10:00:00Z' } })
     if (chemin === '/api/v1/sessions') return route.fulfill({ status: 201, json: { id: 's1' } })
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
-    // La tuile Budget de l'accueil ne lit que `tile` de l'état du budget.
-    if (chemin === '/api/v1/me/budget') return route.fulfill({ json: { tile: { state: 'not_set' } } })
+    if (chemin === '/api/v1/me/today') return route.fulfill({ json: AUJOURDHUI })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes
@@ -95,7 +95,7 @@ async function sansRemplissage(page: Page) {
 test('activer : l’empreinte crée la clé de l’appareil, l’API la reçoit une fois, « C’est activé ! », puis l’adresse demandée', async ({ page, context }) => {
   const envoyes = await simuleLApi(context)
   const { cdp, authenticatorId } = await authentificateur(page)
-  await page.goto('/entrer/cle?retour=%2Faccueil%3Fmois%3D11')
+  await page.goto('/entrer/cle?retour=%2F%3Fmois%3D11')
   await page.getByRole('button', { name: 'Activer' }).click()
 
   await expect(page.getByRole('button', { name: 'C’est activé !' })).toBeVisible()
@@ -116,11 +116,11 @@ test('entrer avec l’empreinte : le bouton de la porte, la clé de l’appareil
   await sansRemplissage(page)
   const { cdp, authenticatorId } = await authentificateur(page)
   const cle = await poseUneCle(cdp, authenticatorId)
-  await page.goto('/entrer?retour=%2Faccueil%3Fmois%3D11')
+  await page.goto('/entrer?retour=%2F%3Fmois%3D11')
   await page.getByRole('button', { name: 'Entrer avec mon empreinte' }).click()
 
   await expect(page).toHaveURL(RETOUR)
-  await expect(page.getByRole('heading', { name: 'Accueil', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
   expect(envoyes.map((envoi) => envoi.chemin)).toEqual(['/api/v1/passkey-challenges', '/api/v1/sessions'])
   expect(envoyes[1]!.corps).toMatchObject({ method: 'passkey', credential: { id: cle, type: 'public-key', response: { userHandle: Buffer.from('p1').toString('base64url') } } })
 })
@@ -130,7 +130,7 @@ test('entrer par le remplissage : la clé proposée dans le champ e-mail suffit,
   const { cdp, authenticatorId } = await authentificateur(page)
   const cle = await poseUneCle(cdp, authenticatorId)
   // L'authentificateur virtuel choisit seul la clé dans la liste du champ, comme la personne l'aurait touchée.
-  await page.goto('/entrer?retour=%2Faccueil%3Fmois%3D11')
+  await page.goto('/entrer?retour=%2F%3Fmois%3D11')
 
   await expect(page).toHaveURL(RETOUR)
   expect(envoyes.map((envoi) => envoi.chemin)).toEqual(['/api/v1/passkey-challenges', '/api/v1/sessions'])

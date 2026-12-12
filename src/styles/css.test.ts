@@ -14,6 +14,7 @@ const lisSansCommentaires = (nom: string) => lis(nom).replace(/\/\*[\s\S]*?\*\//
 const composants = postcss.parse(lis('composants.css'))
 const base = postcss.parse(lis('base.css'))
 
+const ECHAPPE = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const estCouche = (noeud: { type: string }, nom: string): noeud is AtRule => noeud.type === 'atrule' && (noeud as AtRule).name === 'layer' && (noeud as AtRule).params === nom
 const estKeyframes = (noeud: { type: string }): boolean => noeud.type === 'atrule' && (noeud as AtRule).name === 'keyframes'
 const regles = (racine: Root) => {
@@ -55,7 +56,6 @@ describe('composants.css', () => {
     expect(enDur).toEqual([])
   })
 
-  const ECHAPPE = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const AVEC_ANNEAU = ['.bouton:focus-visible', '.champ input:focus-visible', '.lien:focus-visible', '.cases-champ > input:focus-visible + .cases', '.avatar:focus-visible']
 
   it.each(AVEC_ANNEAU)('donne l’anneau d’encre de 4 px à %s (le même que partout : 3:1 sur tous nos fonds)', (selecteur) => {
@@ -117,6 +117,39 @@ describe('composants.css', () => {
   })
 })
 
+describe('ajouts.css : les composants que le système n’a pas encore', () => {
+  const ajouts = postcss.parse(lis('ajouts.css'))
+
+  it('met toutes ses règles dans `@layer components`, comme le portage', () => {
+    expect(ajouts.nodes.filter((n) => n.type !== 'comment' && !estCouche(n, 'components')).map((n) => n.toString().slice(0, 60))).toEqual([])
+  })
+
+  it('n’écrit aucune couleur en dur et ne redéfinit aucune règle du portage', () => {
+    const enDur: string[] = []
+    ajouts.walkDecls((decl) => {
+      if (/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(decl.value)) enDur.push(`${decl.prop}: ${decl.value}`)
+    })
+    expect(enDur).toEqual([])
+    const duPortage = new Set(regles(composants))
+    expect(regles(ajouts).filter((s) => duPortage.has(s))).toEqual([])
+  })
+
+  it.each(['.interrupteur:focus-visible', '.curseur-valeur input:focus-visible', '.curseur-glissiere > input:focus-visible'])(
+    'donne à %s l’anneau du système : encre de 4 px cernée de jaune',
+    (selecteur) => {
+      expect(lisSansCommentaires('ajouts.css')).toMatch(new RegExp(`${ECHAPPE(selecteur)}\\s*\\{[^}]*outline:\\s*4px solid var\\(--color-encre\\)[^}]*0 0 0 11px var\\(--color-jaune\\)`))
+    },
+  )
+
+  it('coupe sous prefers-reduced-motion la course de la bille de l’interrupteur', () => {
+    const coupes: string[] = []
+    ajouts.walkAtRules('media', (media) => {
+      if (/prefers-reduced-motion:\s*reduce/.test(media.params)) media.walkDecls('transition', (d) => void coupes.push(`${(d.parent as { selector: string }).selector}: ${d.value}${d.important ? ' !important' : ''}`))
+    })
+    expect(coupes).toEqual(['.interrupteur::before: none !important'])
+  })
+})
+
 // Le portage est le CSS du système, aux écarts près. On aplatit les deux fichiers (couche transparente, commentaires ignorés) en
 // une liste de règles normalisées, et on compare règle à règle, dans l'ordre : une règle perdue, modifiée ou déplacée échoue.
 function aplatis(racine: Root): string[] {
@@ -170,6 +203,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
   const AJOUTS = [
     // La jauge (F13) : ses rayures ne défilent que le temps du remplissage (`data-anime`, posé par `Gauge`), et le remplissage est Motion.
     '.jauge > i[data-anime] { animation: defile 1.4s linear infinite }',
+    // Le dépassement de l'objectif (« Aujourd'hui », § 4.4) : la jauge pleine se hachure de rouge, comme `.rail i.trop` du prototype.
+    '.jauge--trop > i { background-image: repeating-linear-gradient(-55deg, var(--color-erreur) 0 10px, var(--color-tomate) 10px 20px) }',
     // Le suivi (F13) : le remplissage d'une étape est un élément, et une étape faite montre une coche (jamais la couleur seule).
     '.suivi .suivi-remplit { display: block; height: 100%; background: var(--color-menthe) }',
     '.suivi .icone { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px }',

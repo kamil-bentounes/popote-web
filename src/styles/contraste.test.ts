@@ -54,12 +54,12 @@ describe('le texte tient 4,5:1 (WCAG 1.4.3)', () => {
   })
 })
 
-// Les paires sont LUES dans composants.css, règle par règle : `color` et `background` d'une même règle ; le texte d'une règle qui n'en
+// Les paires sont LUES dans composants.css et ajouts.css, règle par règle : `color` et `background` d'une même règle ; le texte d'une règle qui n'en
 // pose pas est l'encre du corps (héritée) ; une règle sans fond pose son texte sur le crème de la page ou le papier d'un bloc. Une
 // règle qui sépare le texte et le fond (deux règles) n'est pas vue ici : le banc la mesure dans Chromium avec axe (F8).
-describe('les paires de composants.css, dérivées de ses règles, tiennent 4,5:1', () => {
+describe('les paires de composants.css et d’ajouts.css, dérivées de leurs règles, tiennent 4,5:1', () => {
   const jeton = (valeur: string | undefined) => /^var\(--color-([a-z-]+)\)$/.exec(valeur ?? '')?.[1]
-  const racine = postcss.parse(readFileSync(resolve(process.cwd(), 'src/styles/composants.css'), 'utf8'))
+  const racine = postcss.parse(['composants.css', 'ajouts.css'].map((nom) => readFileSync(resolve(process.cwd(), 'src/styles', nom), 'utf8')).join('\n'))
   const paires: Array<{ regle: string; texte: string; fond: string }> = []
   racine.walkRules((regle) => {
     if (regle.parent?.type === 'atrule' && (regle.parent as { name?: string }).name === 'keyframes') return
@@ -76,7 +76,7 @@ describe('les paires de composants.css, dérivées de ses règles, tiennent 4,5:
 
   it('en trouve (le test ne lit pas dans le vide)', () => {
     expect(paires.length).toBeGreaterThan(15)
-    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille']))
+    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille', '.curseur-valeur input', '.curseur > small']))
   })
 
   it('aucune paire sous 4,5:1', () => {
