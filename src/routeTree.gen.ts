@@ -18,6 +18,7 @@ import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteAccueilRouteImport } from './routes/_connecte.accueil'
 import { Route as ConnecteBienvenueRouteImport } from './routes/_connecte.bienvenue'
 import { Route as ConnecteCompteRouteImport } from './routes/_connecte.compte'
+import { Route as ConnecteReglagesRouteImport } from './routes/_connecte.reglages'
 import { Route as ConnecteSansFoyerRouteImport } from './routes/_connecte.sans-foyer'
 import { Route as EntrerIndexRouteImport } from './routes/entrer.index'
 import { Route as EntrerCleRouteImport } from './routes/entrer.cle'
@@ -28,7 +29,15 @@ import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budg
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
 import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.budget.reglages'
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
+import { Route as ConnecteReglagesIndexRouteImport } from './routes/_connecte.reglages.index'
+import { Route as ConnecteReglagesAProposRouteImport } from './routes/_connecte.reglages.a-propos'
+import { Route as ConnecteReglagesAideRouteImport } from './routes/_connecte.reglages.aide'
+import { Route as ConnecteReglagesCuisineRouteImport } from './routes/_connecte.reglages.cuisine'
+import { Route as ConnecteReglagesDonneesRouteImport } from './routes/_connecte.reglages.donnees'
+import { Route as ConnecteReglagesFoyerRouteImport } from './routes/_connecte.reglages.foyer'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
+import { Route as ConnecteReglagesObjectifsRouteImport } from './routes/_connecte.reglages.objectifs'
+import { Route as ConnecteReglagesPopoteRouteImport } from './routes/_connecte.reglages.popote'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
@@ -76,6 +85,11 @@ const ConnecteBienvenueRoute = ConnecteBienvenueRouteImport.update({
 const ConnecteCompteRoute = ConnecteCompteRouteImport.update({
   id: '/compte',
   path: '/compte',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteReglagesRoute = ConnecteReglagesRouteImport.update({
+  id: '/reglages',
+  path: '/reglages',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteSansFoyerRoute = ConnecteSansFoyerRouteImport.update({
@@ -129,12 +143,53 @@ const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
   path: '/compte/supprimer',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesIndexRoute = ConnecteReglagesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
+const ConnecteReglagesAProposRoute = ConnecteReglagesAProposRouteImport.update({
+  id: '/a-propos',
+  path: '/a-propos',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
+const ConnecteReglagesAideRoute = ConnecteReglagesAideRouteImport.update({
+  id: '/aide',
+  path: '/aide',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
+const ConnecteReglagesCuisineRoute = ConnecteReglagesCuisineRouteImport.update({
+  id: '/cuisine',
+  path: '/cuisine',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
+const ConnecteReglagesDonneesRoute = ConnecteReglagesDonneesRouteImport.update({
+  id: '/donnees',
+  path: '/donnees',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
+const ConnecteReglagesFoyerRoute = ConnecteReglagesFoyerRouteImport.update({
+  id: '/foyer',
+  path: '/foyer',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
 const ConnecteReglagesNotificationsRoute =
   ConnecteReglagesNotificationsRouteImport.update({
-    id: '/reglages/notifications',
-    path: '/reglages/notifications',
-    getParentRoute: () => ConnecteRoute,
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => ConnecteReglagesRoute,
   } as any)
+const ConnecteReglagesObjectifsRoute =
+  ConnecteReglagesObjectifsRouteImport.update({
+    id: '/objectifs',
+    path: '/objectifs',
+    getParentRoute: () => ConnecteReglagesRoute,
+  } as any)
+const ConnecteReglagesPopoteRoute = ConnecteReglagesPopoteRouteImport.update({
+  id: '/popote',
+  path: '/popote',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
 const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
   id: '/budget/banque/retour',
   path: '/budget/banque/retour',
@@ -168,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/accueil': typeof ConnecteAccueilRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
+  '/reglages': typeof ConnecteReglagesRouteWithChildren
   '/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -177,9 +233,17 @@ export interface FileRoutesByFullPath {
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
+  '/reglages/aide': typeof ConnecteReglagesAideRoute
+  '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
+  '/reglages/donnees': typeof ConnecteReglagesDonneesRoute
+  '/reglages/foyer': typeof ConnecteReglagesFoyerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
+  '/reglages/popote': typeof ConnecteReglagesPopoteRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
+  '/reglages/': typeof ConnecteReglagesIndexRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -201,9 +265,17 @@ export interface FileRoutesByTo {
   '/budget/poser': typeof ConnecteBudgetPoserRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
+  '/reglages/aide': typeof ConnecteReglagesAideRoute
+  '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
+  '/reglages/donnees': typeof ConnecteReglagesDonneesRoute
+  '/reglages/foyer': typeof ConnecteReglagesFoyerRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
+  '/reglages/popote': typeof ConnecteReglagesPopoteRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
+  '/reglages': typeof ConnecteReglagesIndexRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
@@ -219,6 +291,7 @@ export interface FileRoutesById {
   '/_connecte/accueil': typeof ConnecteAccueilRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
   '/_connecte/compte': typeof ConnecteCompteRoute
+  '/_connecte/reglages': typeof ConnecteReglagesRouteWithChildren
   '/_connecte/sans-foyer': typeof ConnecteSansFoyerRoute
   '/entrer/cle': typeof EntrerCleRoute
   '/entrer/code': typeof EntrerCodeRoute
@@ -228,9 +301,17 @@ export interface FileRoutesById {
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
   '/_connecte/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/_connecte/reglages/a-propos': typeof ConnecteReglagesAProposRoute
+  '/_connecte/reglages/aide': typeof ConnecteReglagesAideRoute
+  '/_connecte/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
+  '/_connecte/reglages/donnees': typeof ConnecteReglagesDonneesRoute
+  '/_connecte/reglages/foyer': typeof ConnecteReglagesFoyerRoute
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
+  '/_connecte/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
+  '/_connecte/reglages/popote': typeof ConnecteReglagesPopoteRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
+  '/_connecte/reglages/': typeof ConnecteReglagesIndexRoute
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -246,6 +327,7 @@ export interface FileRouteTypes {
     | '/accueil'
     | '/bienvenue'
     | '/compte'
+    | '/reglages'
     | '/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -255,9 +337,17 @@ export interface FileRouteTypes {
     | '/budget/poser'
     | '/budget/reglages'
     | '/compte/supprimer'
+    | '/reglages/a-propos'
+    | '/reglages/aide'
+    | '/reglages/cuisine'
+    | '/reglages/donnees'
+    | '/reglages/foyer'
     | '/reglages/notifications'
+    | '/reglages/objectifs'
+    | '/reglages/popote'
     | '/budget/banque/retour'
     | '/budget/'
+    | '/reglages/'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/budget/banque/'
@@ -279,9 +369,17 @@ export interface FileRouteTypes {
     | '/budget/poser'
     | '/budget/reglages'
     | '/compte/supprimer'
+    | '/reglages/a-propos'
+    | '/reglages/aide'
+    | '/reglages/cuisine'
+    | '/reglages/donnees'
+    | '/reglages/foyer'
     | '/reglages/notifications'
+    | '/reglages/objectifs'
+    | '/reglages/popote'
     | '/budget/banque/retour'
     | '/budget'
+    | '/reglages'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/budget/banque'
@@ -296,6 +394,7 @@ export interface FileRouteTypes {
     | '/_connecte/accueil'
     | '/_connecte/bienvenue'
     | '/_connecte/compte'
+    | '/_connecte/reglages'
     | '/_connecte/sans-foyer'
     | '/entrer/cle'
     | '/entrer/code'
@@ -305,9 +404,17 @@ export interface FileRouteTypes {
     | '/_connecte/budget/poser'
     | '/_connecte/budget/reglages'
     | '/_connecte/compte_/supprimer'
+    | '/_connecte/reglages/a-propos'
+    | '/_connecte/reglages/aide'
+    | '/_connecte/reglages/cuisine'
+    | '/_connecte/reglages/donnees'
+    | '/_connecte/reglages/foyer'
     | '/_connecte/reglages/notifications'
+    | '/_connecte/reglages/objectifs'
+    | '/_connecte/reglages/popote'
     | '/budget/banque/retour'
     | '/_connecte/budget/'
+    | '/_connecte/reglages/'
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/budget/banque/'
@@ -388,6 +495,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages': {
+      id: '/_connecte/reglages'
+      path: '/reglages'
+      fullPath: '/reglages'
+      preLoaderRoute: typeof ConnecteReglagesRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/sans-foyer': {
       id: '/_connecte/sans-foyer'
       path: '/sans-foyer'
@@ -458,12 +572,68 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCompteSupprimerRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/': {
+      id: '/_connecte/reglages/'
+      path: '/'
+      fullPath: '/reglages/'
+      preLoaderRoute: typeof ConnecteReglagesIndexRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/a-propos': {
+      id: '/_connecte/reglages/a-propos'
+      path: '/a-propos'
+      fullPath: '/reglages/a-propos'
+      preLoaderRoute: typeof ConnecteReglagesAProposRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/aide': {
+      id: '/_connecte/reglages/aide'
+      path: '/aide'
+      fullPath: '/reglages/aide'
+      preLoaderRoute: typeof ConnecteReglagesAideRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/cuisine': {
+      id: '/_connecte/reglages/cuisine'
+      path: '/cuisine'
+      fullPath: '/reglages/cuisine'
+      preLoaderRoute: typeof ConnecteReglagesCuisineRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/donnees': {
+      id: '/_connecte/reglages/donnees'
+      path: '/donnees'
+      fullPath: '/reglages/donnees'
+      preLoaderRoute: typeof ConnecteReglagesDonneesRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/foyer': {
+      id: '/_connecte/reglages/foyer'
+      path: '/foyer'
+      fullPath: '/reglages/foyer'
+      preLoaderRoute: typeof ConnecteReglagesFoyerRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
     '/_connecte/reglages/notifications': {
       id: '/_connecte/reglages/notifications'
-      path: '/reglages/notifications'
+      path: '/notifications'
       fullPath: '/reglages/notifications'
       preLoaderRoute: typeof ConnecteReglagesNotificationsRouteImport
-      parentRoute: typeof ConnecteRoute
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/objectifs': {
+      id: '/_connecte/reglages/objectifs'
+      path: '/objectifs'
+      fullPath: '/reglages/objectifs'
+      preLoaderRoute: typeof ConnecteReglagesObjectifsRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
+    '/_connecte/reglages/popote': {
+      id: '/_connecte/reglages/popote'
+      path: '/popote'
+      fullPath: '/reglages/popote'
+      preLoaderRoute: typeof ConnecteReglagesPopoteRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
     }
     '/budget/banque/retour': {
       id: '/budget/banque/retour'
@@ -496,17 +666,44 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ConnecteReglagesRouteChildren {
+  ConnecteReglagesAProposRoute: typeof ConnecteReglagesAProposRoute
+  ConnecteReglagesAideRoute: typeof ConnecteReglagesAideRoute
+  ConnecteReglagesCuisineRoute: typeof ConnecteReglagesCuisineRoute
+  ConnecteReglagesDonneesRoute: typeof ConnecteReglagesDonneesRoute
+  ConnecteReglagesFoyerRoute: typeof ConnecteReglagesFoyerRoute
+  ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
+  ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
+  ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
+  ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
+}
+
+const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
+  ConnecteReglagesAProposRoute: ConnecteReglagesAProposRoute,
+  ConnecteReglagesAideRoute: ConnecteReglagesAideRoute,
+  ConnecteReglagesCuisineRoute: ConnecteReglagesCuisineRoute,
+  ConnecteReglagesDonneesRoute: ConnecteReglagesDonneesRoute,
+  ConnecteReglagesFoyerRoute: ConnecteReglagesFoyerRoute,
+  ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
+  ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
+  ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
+  ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
+}
+
+const ConnecteReglagesRouteWithChildren =
+  ConnecteReglagesRoute._addFileChildren(ConnecteReglagesRouteChildren)
+
 interface ConnecteRouteChildren {
   ConnecteAccueilRoute: typeof ConnecteAccueilRoute
   ConnecteBienvenueRoute: typeof ConnecteBienvenueRoute
   ConnecteCompteRoute: typeof ConnecteCompteRoute
+  ConnecteReglagesRoute: typeof ConnecteReglagesRouteWithChildren
   ConnecteSansFoyerRoute: typeof ConnecteSansFoyerRoute
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
   ConnecteBudgetReglagesRoute: typeof ConnecteBudgetReglagesRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
-  ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteBudgetBanqueRenouvelerRoute: typeof ConnecteBudgetBanqueRenouvelerRoute
   ConnecteBudgetBanqueReprendreRoute: typeof ConnecteBudgetBanqueReprendreRoute
@@ -517,13 +714,13 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteAccueilRoute: ConnecteAccueilRoute,
   ConnecteBienvenueRoute: ConnecteBienvenueRoute,
   ConnecteCompteRoute: ConnecteCompteRoute,
+  ConnecteReglagesRoute: ConnecteReglagesRouteWithChildren,
   ConnecteSansFoyerRoute: ConnecteSansFoyerRoute,
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
   ConnecteBudgetReglagesRoute: ConnecteBudgetReglagesRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
-  ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteBudgetBanqueRenouvelerRoute: ConnecteBudgetBanqueRenouvelerRoute,
   ConnecteBudgetBanqueReprendreRoute: ConnecteBudgetBanqueReprendreRoute,

@@ -27,4 +27,12 @@ export const navigation = {
   titreNotifications: 'Notifications · Popote',
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',
+  titreReglages: 'Réglages · Popote',
+  titreObjectifs: 'Mes objectifs · Popote',
+  titreCuisine: 'La cuisine · Popote',
+  titreReglagesFoyer: 'Notre foyer · Popote',
+  titrePopote: 'Popote et moi · Popote',
+  titreAide: 'Aide et bugs · Popote',
+  titreDonnees: 'Mes données · Popote',
+  titreAPropos: 'À propos · Popote',
 } as const

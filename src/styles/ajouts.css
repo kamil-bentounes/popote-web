@@ -56,8 +56,40 @@
     box-shadow: 0 4px 0 var(--color-encre), var(--inset-shadow-reflet); }
   .curseur-glissiere > input:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
 
+  /* Les cartes des réglages (« Foyer et réglages », § 4) : deux par ligne, la couleur du sujet, son signe dans un carré blanc en haut à gauche. */
+  .cartes-reglages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .carte-reglage { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100px; padding: 8px 12px 9px; overflow-wrap: anywhere;
+    border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bloc); box-shadow: var(--shadow-dur), var(--inset-shadow-reflet);
+    font-family: var(--font-titre); font-weight: 600; font-size: var(--text-titre-s); line-height: 1.05; text-decoration: none;
+    transition: transform var(--duree-appui) var(--ease-sortie), box-shadow var(--duree-appui) var(--ease-sortie); }
+  .carte-reglage:active { transform: translateY(var(--enfoncement)); box-shadow: var(--shadow-enfonce), var(--inset-shadow-reflet); }
+  .carte-reglage--rose { color: var(--color-encre); background: var(--color-rose-pale); }
+  .carte-reglage--jaune { color: var(--color-encre); background: var(--color-jaune-pale); }
+  .carte-reglage--menthe { color: var(--color-encre); background: var(--color-menthe-pale); }
+  /* « Bleu ciel » au § 4 : le système n'a pas de bleu pâle, son ciel clair en tient lieu. */
+  .carte-reglage--ciel { color: var(--color-encre); background: var(--color-ciel-clair); }
+  .carte-reglage--lilas { color: var(--color-encre); background: var(--color-lilas-pale); }
+  .carte-reglage--papier { color: var(--color-encre); background: var(--color-papier); }
+  .carte-reglage-signe { position: absolute; left: 12px; top: 8px; display: grid; place-items: center; width: 38px; height: 38px;
+    border: 3px solid var(--color-encre); border-radius: var(--radius-tampon); background: var(--color-papier); }
+  .carte-reglage-signe .icone { width: 22px; height: 22px; stroke-width: 2.6; }
+  .carte-reglage:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur), 0 0 0 11px var(--color-jaune); }
+  /* En colonne, à gauche d'un sujet ouvert sur un grand écran : des cartes basses et blanches, le sujet ouvert garde sa couleur. */
+  .cartes-reglages--compactes { grid-template-columns: minmax(0, 1fr); }
+  .cartes-reglages--compactes .carte-reglage { height: 78px; justify-content: center; padding: 6px 12px 6px 64px; box-shadow: var(--shadow-dur-petit); }
+  .cartes-reglages--compactes .carte-reglage:not([aria-current="page"]) { background: var(--color-papier); }
+  .cartes-reglages--compactes .carte-reglage-signe { top: 50%; transform: translateY(-50%); }
+  .cartes-reglages--compactes .carte-reglage:focus-visible { box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+
+  /* Les trois lignes sous les cartes : un bloc, une ligne par lien, la flèche au bout. */
+  .liens-reglages { padding: 2px 14px; }
+  .liens-reglages li + li { border-top: var(--trait-fin) solid var(--color-filet); }
+  .liens-reglages a { display: flex; align-items: center; gap: 8px; min-height: var(--cible); color: var(--color-encre); font-weight: 800; font-size: var(--text-texte); text-decoration: none; }
+  .liens-reglages a .icone { margin-left: auto; width: 18px; height: 18px; color: var(--color-gris); }
+  .liens-reglages a:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
+
   @media (prefers-reduced-motion: reduce) {
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
-    .interrupteur::before { transition: none !important; }
+    .interrupteur::before, .carte-reglage { transition: none !important; }
   }
 }
