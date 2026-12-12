@@ -36,10 +36,6 @@ La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les c
 en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
 budget CSS est relevé à cette mesure plus 15 % (11 600).
 
-La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
-en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le
-budget CSS est relevé à cette mesure plus 15 % (11 600).
-
 ## Relever un budget
 
 Jamais en silence : **le plus petit budget qui échoue sans raison valable se relève dans la PR qui l'explique** (un écran qui apporte une image, une
