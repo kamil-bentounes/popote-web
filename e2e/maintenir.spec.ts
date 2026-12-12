@@ -1,6 +1,9 @@
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { ouvreLeBanc } from './banc.ts'
+import { TEMPS_PAR_TEST, avance, figeLHorloge, installeLHorloge } from './horloge.ts'
+
+test.describe.configure({ timeout: TEMPS_PAR_TEST })
 
 const CAS = '[data-cas="À maintenir 2 s, au repos"]'
 const LIBELLE = 'Maintiens pour supprimer'
@@ -9,10 +12,13 @@ const REUSSITE = 'Supprimé'
 
 const aTactile = (info: TestInfo): boolean => info.project.name !== 'pc'
 
+/** Le maintien se mesure en secondes de la page : elles ne passent que par `avance`, quelle que soit la charge de la machine. */
 async function prepare(page: Page): Promise<{ bouton: Locator; annonce: Locator }> {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   const bouton = page.locator(`${CAS} button`)
   await bouton.scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
   return { bouton, annonce: page.locator(`${CAS} output`) }
 }
 
@@ -39,11 +45,12 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     await page.mouse.move(x, y)
     await page.mouse.down()
     await expect(bouton).toHaveAttribute('data-tenu', '')
-    await page.waitForTimeout(1000)
+    await avance(page, 1000)
     const part = await bouton.evaluate((b) => b.querySelector('.voile')!.getBoundingClientRect().width / b.getBoundingClientRect().width)
     expect(part, 'à mi-course le voile est à peu près à moitié').toBeGreaterThan(0.35)
     expect(part).toBeLessThan(0.65)
-    await expect(bouton).toHaveAttribute('data-abouti', '', { timeout: 3000 })
+    await avance(page, 1100)
+    await expect(bouton).toHaveAttribute('data-abouti', '')
     await expect(bouton).toHaveAccessibleName(REUSSITE)
     await page.mouse.up()
     await expect(bouton).toHaveAccessibleName(REUSSITE)
@@ -51,18 +58,19 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
 
   test('à la souris, relâcher à 1,5 s ne supprime rien : le bouton est armé, puis se désarme au bout de 5 s', async ({ page }, info) => {
     test.skip(aTactile(info), 'la souris est l’entrée du projet pc')
-    test.setTimeout(30_000)
     const { bouton, annonce } = await prepare(page)
     const { x, y } = await centre(bouton)
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.waitForTimeout(1500)
+    await expect(bouton).toHaveAttribute('data-tenu', '')
+    await avance(page, 1500)
     await page.mouse.up()
     await expect(bouton).toHaveAccessibleName(ARME)
     await expect(annonce).toHaveText(ARME)
-    await page.waitForTimeout(2200)
+    await avance(page, 2200)
     await expect(bouton).not.toHaveAttribute('data-abouti')
-    await expect(bouton).toHaveAccessibleName(LIBELLE, { timeout: 4000 })
+    await avance(page, 3000)
+    await expect(bouton).toHaveAccessibleName(LIBELLE)
     await expect(annonce).toHaveText('')
   })
 
@@ -71,7 +79,7 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     const { bouton } = await prepare(page)
     await bouton.click()
     await expect(bouton).toHaveAccessibleName(ARME)
-    await page.waitForTimeout(700)
+    await avance(page, 700)
     await bouton.click()
     await expect(bouton).toHaveAccessibleName(REUSSITE)
   })
@@ -82,10 +90,11 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     const { x, y } = await centre(bouton)
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.waitForTimeout(500)
+    await expect(bouton).toHaveAttribute('data-tenu', '')
+    await avance(page, 500)
     await page.mouse.move(x, y - 200)
     await expect(annonce).toHaveText("Relâché : rien n'a été fait")
-    await page.waitForTimeout(2000)
+    await avance(page, 2000)
     await expect(bouton).toHaveAccessibleName(LIBELLE)
     await page.mouse.up()
   })
@@ -97,7 +106,8 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
       await bouton.focus()
       await page.keyboard.down(touche)
       await expect(bouton).toHaveAttribute('data-tenu', '')
-      await expect(bouton).toHaveAttribute('data-abouti', '', { timeout: 3500 })
+      await avance(page, 2100)
+      await expect(bouton).toHaveAttribute('data-abouti', '')
       await page.keyboard.up(touche)
       await expect(bouton).toHaveAccessibleName(REUSSITE)
       expect(await clics(), 'ni au keydown ni au keyup').toBe(0)
@@ -110,7 +120,7 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
       await page.keyboard.press(touche)
       await expect(bouton).toHaveAccessibleName(ARME)
       await expect(annonce).toHaveText(ARME)
-      await page.waitForTimeout(700)
+      await avance(page, 700)
       await page.keyboard.press(touche)
       await expect(bouton).toHaveAccessibleName(REUSSITE)
       expect(await clics(), 'ni Entrée (au keydown) ni Espace (au keyup) ne fabriquent de clic').toBe(0)
@@ -121,10 +131,11 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     const { bouton, annonce } = await prepare(page)
     await bouton.focus()
     await page.keyboard.down('Space')
-    await page.waitForTimeout(500)
+    await expect(bouton).toHaveAttribute('data-tenu', '')
+    await avance(page, 500)
     await page.keyboard.press('Escape')
     await expect(annonce).toHaveText("Relâché : rien n'a été fait")
-    await page.waitForTimeout(2000)
+    await avance(page, 2000)
     await expect(bouton).toHaveAccessibleName(LIBELLE)
     await page.keyboard.up('Space')
     await expect(bouton).toHaveAccessibleName(LIBELLE)
@@ -137,14 +148,13 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     await page.touchscreen.tap(x, y)
     await expect(bouton).toHaveAccessibleName(ARME)
     await expect(annonce).toHaveText(ARME)
-    await page.waitForTimeout(700)
+    await avance(page, 700)
     await page.touchscreen.tap(x, y)
     await expect(bouton).toHaveAccessibleName(REUSSITE)
   })
 
   test('au toucher, un maintien de 2 s confirme, relâché à 1,5 s il arme (Chromium : événements tactiles réels)', async ({ page, context, browserName }, info) => {
     test.skip(!aTactile(info) || browserName !== 'chromium', 'WebKit n’expose pas de toucher prolongé à Playwright : il n’a que `tap`, joué ci-dessus')
-    test.setTimeout(30_000)
     const { bouton } = await prepare(page)
     const { x, y } = await centre(bouton)
     const session = await context.newCDPSession(page)
@@ -152,12 +162,13 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
       session.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [{ x, y }] : [] })
     await touche('touchStart')
     await expect(bouton).toHaveAttribute('data-tenu', '')
-    await expect(bouton).toHaveAttribute('data-abouti', '', { timeout: 3500 })
+    await avance(page, 2100)
+    await expect(bouton).toHaveAttribute('data-abouti', '')
     await touche('touchEnd')
     await expect(bouton).toHaveAccessibleName(REUSSITE)
     // Un maintien relâché trop tôt arme sans rien supprimer.
     await touche('touchStart')
-    await page.waitForTimeout(1500)
+    await avance(page, 1500)
     await touche('touchEnd')
     await expect(bouton).toHaveAccessibleName(ARME)
   })
@@ -178,22 +189,26 @@ test.describe('le bouton à maintenir, dans un vrai navigateur', () => {
     const { bouton } = await prepare(page)
     await bouton.focus()
     await page.keyboard.down('Space')
-    await page.waitForTimeout(1000)
+    await expect(bouton).toHaveAttribute('data-tenu', '')
+    await avance(page, 1000)
     const part = await bouton.evaluate((b) => b.querySelector('.voile')!.getBoundingClientRect().width / b.getBoundingClientRect().width)
     expect(part).toBeGreaterThan(0.2)
     expect(part).toBeLessThan(0.8)
-    await expect(bouton).toHaveAttribute('data-abouti', '', { timeout: 3500 })
+    await avance(page, 1100)
+    await expect(bouton).toHaveAttribute('data-abouti', '')
     await page.keyboard.up('Space')
   })
 
   test('un bouton sans preuve d’identité reste focalisable et ne fait rien', async ({ page }) => {
+    await installeLHorloge(page)
     await ouvreLeBanc(page)
+    await figeLHorloge(page)
     const bouton = page.locator('[data-cas="À maintenir : sans preuve d’identité"] button')
     await bouton.focus()
     await expect(bouton).toBeFocused()
     await expect(bouton).toHaveAccessibleName("Confirme ton identité d'abord")
     await page.keyboard.down('Space')
-    await page.waitForTimeout(2300)
+    await avance(page, 2300)
     await page.keyboard.up('Space')
     await expect(bouton).not.toHaveAttribute('data-abouti')
   })

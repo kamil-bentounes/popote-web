@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BudgetState } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
+import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
@@ -177,7 +178,9 @@ describe('l’écran Budget', () => {
     )
     expect(bubbleText()).toBe('Le budget est en pause. Il reprend quand vous serez deux.')
     expect(screen.queryByRole('region', { name: 'Les virements' })).toBeNull()
-    expect(screen.queryAllByRole('button')).toEqual([])
+    // Seuls restent les deux boutons de la barre « Parle-moi », qui appartient à la coque.
+    const talkBar = [screen.getByRole('button', { name: today.talkBar.prompt }), screen.getByRole('button', { name: today.talkBar.microphone })]
+    expect(screen.queryAllByRole('button')).toEqual(talkBar)
   })
 
   it('avant le début : « Le budget commence le 1er décembre », sans virement', async () => {
