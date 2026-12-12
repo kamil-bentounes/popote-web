@@ -26,6 +26,7 @@ export const navigation = {
   titreReglagesBudget: 'Réglages du budget · Popote',
   titreSemaine: 'Semaine · Popote',
   titreNotifications: 'Notifications · Popote',
+  titreRecettes: 'Les recettes · Popote',
   titreFrigo: 'Frigo · Popote',
   titreCuisiner: 'Cuisiner · Popote',
   titreObjectifs: 'Mes objectifs · Popote',
