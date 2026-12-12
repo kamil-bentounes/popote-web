@@ -34,6 +34,44 @@ const CUISINE: { version: number; configured: boolean; supplement: object | null
 const aliment = (id: string, name: string, protein: number) => ({ id, name, per_100g: { kcal: 100, protein_g: protein }, unit: 'g', unit_g: 1, source: 'manual' })
 const PRODUITS = { items: [aliment('a1', 'Blanc de poulet', 25), aliment('a2', 'Skyr', 10)], next_cursor: null }
 
+// Le registre tel que le rend popote-api #534 : ses dix-huit lignes, pour éprouver la mise en page du tableau à sa vraie longueur.
+const garde = (thing: string, unit: string, value: number | null, onDeletion: string) => ({
+  thing,
+  duration: { unit, value },
+  on_account_deletion: onDeletion,
+  in_backups_days: onDeletion === 'erased_now' ? 30 : null,
+})
+const REGISTRE = {
+  items: [
+    garde('meals_and_settings', 'until_account_deletion', null, 'erased_now'),
+    garde('goals_and_history', 'until_account_deletion', null, 'erased_now'),
+    garde('facts_and_habits', 'until_account_deletion', null, 'erased_now'),
+    garde('popote_thread', 'days', 30, 'erased_now'),
+    garde('words_to_popote', 'days', 2, 'erased_now'),
+    garde('usage_counter', 'months', 13, 'anonymised'),
+    garde('bug_report_images', 'until_closed_plus_days', 0, 'erased_now'),
+    garde('closed_bug_report_texts', 'until_closed_plus_days', 90, 'erased_now'),
+    garde('household_data', 'while_household_exists', null, 'stays_with_household'),
+    garde('bank_operations', 'months', 12, 'stays_with_household'),
+    garde('photos_read', 'until_read_end', null, 'not_applicable'),
+    garde('capture_photos', 'days', 30, 'stays_with_household'),
+    garde('signed_in_device', 'days', 90, 'erased_now'),
+    garde('sent_notifications', 'days', 3, 'erased_now'),
+    garde('abandoned_notifications', 'days', 30, 'erased_now'),
+    garde('model_call_log', 'days', 90, 'anonymised'),
+    garde('account_after_departure', 'days', 30, 'not_applicable'),
+    garde('forgotten_snapshot', 'days', 1, 'erased_now'),
+  ],
+}
+const NOUVEAUTES = {
+  api_version: 'abc123',
+  news: [
+    { id: 'telecharger', date: '2026-12-12', text: 'Tu peux télécharger toutes tes données, depuis Réglages.' },
+    { id: 'retirer', date: '2026-11-30', text: 'Tu peux retirer l’autre personne du foyer.' },
+    { id: 'quitter', date: '2026-11-02', text: 'Tu peux quitter ton foyer.' },
+  ],
+}
+
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `moi` dit si la personne a un foyer. */
 async function simuleLApi(page: Page, moi: object = SAM) {
   await page.route('**/api/**', async (route) => {
@@ -48,6 +86,8 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
     if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
     if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
+    if (pathname === '/api/v1/me/data-retention') return route.fulfill({ json: REGISTRE })
+    if (pathname === '/api/v1/about') return route.fulfill({ json: NOUVEAUTES })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -301,4 +341,36 @@ test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Me
   await page.getByRole('link', { name: 'Mes données' }).click()
   await expect(page.getByRole('heading', { name: 'Mes données', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/\/reglages\/donnees$/)
+})
+
+test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  await page.goto('/reglages/donnees')
+  const tableau = page.getByRole('table', { name: 'Ce que Popote garde' })
+  await expect(tableau.getByRole('rowheader')).toHaveCount(18)
+  await expect(tableau.getByRole('columnheader')).toHaveText(['La chose', 'Combien de temps', 'Si tu supprimes ton compte'])
+  await verifieLaPage(page)
+  const debordent = await tableau.getByRole('row').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
+  expect(debordent).toEqual([])
+  await photographie(page, 'donnees.png', { fullPage: true })
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
+  const supprimer = (await page.getByRole('link', { name: 'Supprimer mon compte' }).boundingBox())!
+  expect(supprimer.y + supprimer.height).toBeLessThanOrEqual(barre.y)
+})
+
+test('à propos : « Quoi de neuf » daté, et les licences des polices servies par l’appli', async ({ page }) => {
+  await simuleLApi(page)
+  await page.goto('/reglages/a-propos')
+  await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem').first()).toHaveText('12 décembre 2026Tu peux télécharger toutes tes données, depuis Réglages.')
+  await verifieLaPage(page)
+  await photographie(page, 'a-propos.png', { fullPage: true })
+  for (const police of ['Fredoka', 'Nunito']) {
+    const adresse = await page.getByRole('link', { name: `La licence de ${police}` }).getAttribute('href')
+    const reponse = await page.request.get(adresse!)
+    expect(reponse.status()).toBe(200)
+    expect(await reponse.text()).toContain('SIL OPEN FONT LICENSE')
+  }
 })

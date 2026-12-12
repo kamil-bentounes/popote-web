@@ -1,5 +1,9 @@
 // Les phrases des réglages (spec « Foyer et réglages », § 3 et § 4), au mot près. Ne sont pas dans la spec, à confirmer : les noms que lit un
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
+type Agreement = '' | 'e' | 's' | 'es'
+const count = (value: number) => new Intl.NumberFormat('fr-FR').format(value)
+const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
+
 export const settings = {
   title: 'Réglages',
   back: 'Retour',
@@ -97,6 +101,66 @@ export const settings = {
     tooLate: 'Trop tard pour annuler : c’est oublié.',
     relearned: 'Je l’ai déjà réappris entre-temps.',
     gone: 'Ce que j’avais retenu n’existe plus.',
+  },
+
+  // « Mes données » (§ 11). Les choses et les colonnes sont celles du tableau de la spec ; l'API rend des codes, l'écran n'écrit aucune
+  // durée. Ne sont pas dans la spec, à confirmer : « Les images de tes signalements », « Ce que tu fais oublier à Popote… », la forme des
+  // durées et des suites (« 12 mois » se dit « 1 an »), et ce que dit une lecture en échec.
+  // `\u00a0` : un guillemet ne passe pas seul à la ligne.
+  data: {
+    intro: { strong: 'Tes données sont à toi.', after: 'Les voilà.' },
+    kept: 'Ce que Popote garde',
+    columns: { thing: 'La chose', duration: 'Combien de temps', onDeletion: 'Si tu supprimes ton compte' },
+    // `agreement` : la fin que prend un participe accordé au nom (« effacés », « effacée »).
+    things: {
+      meals_and_settings: { name: 'Tes repas notés, tes réglages', agreement: 's' },
+      goals_and_history: { name: 'Tes objectifs et leur historique daté', agreement: 's' },
+      facts_and_habits: { name: 'Tes faits et tes habitudes', agreement: 's' },
+      popote_thread: { name: 'Le fil de ta conversation avec Popote', agreement: '' },
+      words_to_popote: { name: 'Ce que tu as écrit ou dit à Popote, mot à mot', agreement: '' },
+      usage_counter: { name: 'Le compteur de ce que tu as demandé à Popote', agreement: '' },
+      bug_report_images: { name: 'Les images de tes signalements', agreement: 'es' },
+      closed_bug_report_texts: { name: 'Le texte de tes signalements fermés', agreement: '' },
+      household_data: { name: 'Les recettes, le frigo, le budget du foyer', agreement: 's' },
+      bank_operations: { name: 'Les opérations de la banque', agreement: 'es' },
+      photos_read: { name: 'Les photos lues pour une recette ou un ticket', agreement: 'es' },
+      capture_photos: { name: 'Les photos de saisie (frigo, étiquette)', agreement: 'es' },
+      signed_in_device: { name: 'Ton appareil connecté (session)', agreement: '' },
+      sent_notifications: { name: 'Les notifications envoyées', agreement: 'es' },
+      abandoned_notifications: { name: 'Les notifications abandonnées', agreement: 'es' },
+      model_call_log: { name: 'Le journal des appels au modèle', agreement: '' },
+      account_after_departure: { name: 'Ton compte, après un départ du foyer', agreement: '' },
+      forgotten_snapshot: { name: 'Ce que tu fais oublier à Popote, le temps d’«\u00a0Annuler\u00a0»', agreement: '' },
+    },
+    untilAccountDeletion: 'jusqu’à la suppression de ton compte',
+    whileHouseholdExists: 'tant que le foyer existe',
+    days: inDays,
+    months: (months: number) => (months > 0 && months % 12 === 0 ? `${count(months / 12)} an${months > 12 ? 's' : ''}` : `${count(months)} mois`),
+    untilReadEnd: (agreement: Agreement) => `effacé${agreement} à la fin de la lecture`,
+    untilClosed: 'jusqu’à «\u00a0Réparé\u00a0» ou «\u00a0Fermé\u00a0»',
+    afterClosure: (days: number) => `${inDays(days)} après la clôture`,
+    erasedNow: (agreement: Agreement, backupDays: number | null) =>
+      `effacé${agreement} tout de suite${backupDays === null ? '' : `, puis des sauvegardes sous ${inDays(backupDays)}`}`,
+    anonymised: (agreement: Agreement) => `rendu${agreement} anonyme${agreement.endsWith('s') ? 's' : ''} tout de suite`,
+    staysWithHousehold: (agreement: Agreement) => (agreement.endsWith('s') ? 'restent au foyer' : 'reste au foyer'),
+    notApplicable: 'sans objet',
+    readFailed: 'Je n’arrive pas à relire ce que je garde.',
+    retry: 'Réessayer',
+    eraseAll: 'Tout effacer',
+    deleteAccount: 'Supprimer mon compte',
+  },
+
+  // « À propos » (§ 11). Ne sont pas dans la spec, à confirmer : « Rien de neuf pour l'instant. », ce que dit une lecture en échec et les
+  // phrases des licences. La version attend `version.json`, l'amendement de la fondation.
+  about: {
+    news: 'Quoi de neuf',
+    nothingNew: 'Rien de neuf pour l’instant.',
+    readFailed: 'Je n’arrive pas à relire les nouveautés.',
+    retry: 'Réessayer',
+    licences: 'Licences',
+    fonts: 'Les polices Fredoka et Nunito sont sous licence SIL Open Font License 1.1.',
+    fontLicence: (font: string) => `La licence de ${font}`,
+    drawings: 'La marmite, le soleil et les icônes sont dessinés pour Popote.',
   },
 
   // « Popote et moi » (§ 9). « Ma voix » est le titre du prototype ; « Bonjour ! », sans prénom, n'est pas dans la spec.
