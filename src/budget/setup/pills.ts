@@ -21,6 +21,9 @@ export function pillsOf(theme: CatalogTheme, charges: readonly Charge[]): Pill[]
   ]
 }
 
+/** Les pastilles cochées : celles d'une charge dite. */
+export const checkedOf = (pills: readonly Pill[]) => pills.filter((pill) => 'charge' in pill)
+
 /** Les charges que le thème montre en pointillés : dites ailleurs, une seule fois. */
 export const saidElsewhere = (theme: CatalogTheme, charges: readonly Charge[]) =>
   pillsOf(theme, charges).flatMap((pill) => ('charge' in pill && pill.elsewhere ? [pill.charge] : []))
