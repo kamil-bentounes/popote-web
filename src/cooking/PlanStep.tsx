@@ -1,12 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useRef, useState, type FormEvent } from 'react'
+import { Fragment, useRef, useState, type FormEvent } from 'react'
 import { useSession } from '../api/ressources/cooking'
 import { useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
-import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal, type PlanTimeline } from '../api/ressources/plan'
+import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal } from '../api/ressources/plan'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
-import { formatDuration } from '../recipes/format'
 import type { Phrase } from '../textes/budget'
 import { plan as texts } from '../textes/plan'
 import { recipes as recipeTexts } from '../textes/recipes'
@@ -30,8 +29,11 @@ import {
   setAppliance,
   toggleMember,
 } from './crew'
-import { formatTime } from './phrases'
-import { usePlanPreparation, type PreparationOutcome } from './usePlanPreparation'
+import { gainedPhrases, headlineOf } from './planPhrases'
+import { Bottleneck, Gained, Summary } from './PlanShown'
+import { Timeline } from './Timeline'
+import { useCountdown } from './useCountdown'
+import { usePlanRequests, type PlanOutcome } from './usePlanRequests'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/plan')
 
@@ -40,9 +42,10 @@ const MORE =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier titre shadow-dur-petit'
 
 /**
- * Le plan d'une session (spec du monde Cuisiner, § 10.1 et § 10.2) : qui cuisine, avec quoi, puis « Préparer le plan ». L'équipage se
- * choisit à l'écran et ne part qu'à « Préparer le plan » ; un plan affiché, chaque changement le refait aussitôt. Ce que Popote dit
- * vient de l'API : le plan calculé, ou pourquoi il ne l'est pas.
+ * Le plan d'une session (spec du monde Cuisiner, § 10) : qui cuisine, avec quoi, puis « Préparer le plan » ; le plan préparé, sa
+ * frise et ce qu'il a gagné ; puis « C'est parti ! ». L'équipage se choisit à l'écran et ne part qu'à « Préparer le plan » ; un plan
+ * calculé (ou « aucun plan »), chaque changement le refait aussitôt. Ce que Popote dit vient de l'API : le plan calculé, ou pourquoi il
+ * ne l'est pas.
  */
 export function PlanStep() {
   const { id } = route.useParams()
@@ -51,23 +54,39 @@ export function PlanStep() {
   const { data: crew } = useSuspenseQuery(crewOptions(id))
   const { data: current } = useSuspenseQuery(currentPlanOptions(id))
   const [draft, setDraft] = useState<CrewChange | null>(null)
-  const preparation = usePlanPreparation(id, () => setDraft(null))
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
+  const requests = usePlanRequests(id, () => setDraft(null))
+  const countdown = useCountdown(() => {
+    if (current?.plan) requests.start(current.version)
+  })
 
   const memberIds = foyer.members.map((member) => member.id)
   const posed = changeOf(crew, memberIds)
   const shown = draft ?? posed
-  const timeline = draft === null ? (current?.plan ?? null) : null
+  const computed = draft === null ? current : null
+  const timeline = computed?.plan ?? null
+  const noPlan = computed !== null && computed.plan === null
+  const busy = requests.busy || countdown.count !== null
   const titleOf = (recipeId: string) => session.recipes.find((recipe) => recipe.recipe_id === recipeId)?.title ?? recipeTexts.untitled
+  const memberOf = (ref: number) => {
+    const personId = timeline?.cooks.find((cook) => cook.ref === ref)?.person_id
+    return foyer.members.find((member) => member.id === personId)
+  }
+  const cookNameOf = (ref: number) => {
+    const member = memberOf(ref)
+    return member === undefined ? (timeline?.cooks.find((cook) => cook.ref === ref)?.name ?? texts.timeline.someone) : nameOf(member)
+  }
 
   // L'équipage posé sur la session ne se repose pas : il est déjà celui du plan demandé.
   const prepare = (next: CrewChange) => {
     const unchanged = crew.source === 'session' && sameChange(next, posed)
-    preparation.prepare(unchanged ? null : next, crew.version)
+    requests.prepare(unchanged ? null : next, crew.version)
   }
   const change = (next: CrewChange) => {
-    if (preparation.busy) return
+    if (busy) return
     setDraft(sameChange(next, posed) ? null : next)
-    if (timeline !== null && next.cooks.length > 0) prepare(next)
+    if (computed !== null && next.cooks.length > 0) prepare(next)
   }
   const turnOn = (code: string) => {
     const next = setAppliance(shown, code, { available: true })
@@ -75,13 +94,18 @@ export function PlanStep() {
     prepare(next)
   }
 
-  const outcome = preparation.outcome
-  const said = preparation.busy ? (
+  const outcome = requests.outcome
+  const shownPlan = computed?.plan && outcome === null && !requests.preparing ? { version: computed.version, timeline: computed.plan } : null
+  const said = requests.preparing ? (
     texts.preparing
+  ) : countdown.count !== null ? (
+    String(countdown.count)
   ) : outcome !== null ? (
     <Said outcome={outcome} titleOf={titleOf} />
   ) : timeline !== null ? (
     <StrongPhrase phrase={headlineOf(timeline)} />
+  ) : noPlan ? (
+    <StrongPhrase phrase={computed.no_plan_reason === 'not_found' ? texts.planNotFound : texts.noPlan(posed.cooks.length === 1)} />
   ) : (
     <StrongPhrase phrase={texts.who} />
   )
@@ -89,32 +113,56 @@ export function PlanStep() {
   return (
     <>
       <div className="flex min-h-30 items-center gap-2">
-        <Pot etat={preparation.busy ? 'reflexion' : outcome === null ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
+        <Pot etat={requests.preparing ? 'reflexion' : outcome === null && !noPlan ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
         <Bubble announce className="min-w-0 flex-auto text-texte">
           {said}
         </Bubble>
       </div>
-      {!preparation.busy && outcome?.kind === 'refused' && (
-        <RefusalActions id={id} refusal={outcome.refusal} titleOf={titleOf} turnOn={turnOn} />
+      {!requests.busy && outcome?.kind === 'refused' && <RefusalActions id={id} refusal={outcome.refusal} titleOf={titleOf} turnOn={turnOn} />}
+      {!requests.busy && outcome?.kind === 'elsewhere' && (
+        <p>
+          <Link to="/cuisiner/session/$id" params={{ id: outcome.sessionId }} className="lien">
+            {texts.goThere}
+          </Link>
+        </p>
       )}
-      {!preparation.busy && timeline !== null && outcome === null && <Summary timeline={timeline} />}
-      <Cooks members={foyer.members} change={shown} busy={preparation.busy} onChange={change} memberIds={memberIds} />
-      <Appliances change={shown} busy={preparation.busy} onChange={change} />
-      <Button busy={preparation.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
-        {texts.prepare}
-      </Button>
+      {!requests.busy && noPlan && outcome === null && computed.exits.includes('add_cook') && shown.cooks.length < COOKS_MAX && (
+        <Button size="petit" variant="jaune" className="self-start" onClick={() => setAdding(true)}>
+          {texts.addCook}
+        </Button>
+      )}
+      {shownPlan !== null && (
+        // Un autre plan s'envole de nouveau, et son grand chiffre redescend.
+        <Fragment key={shownPlan.version}>
+          <Gained phrases={gainedPhrases(shownPlan.timeline.phrases, { titleOf, cookOf: (ref) => (memberOf(ref)?.is_me ? texts.gained.you : cookNameOf(ref)) })} />
+          <Summary timeline={shownPlan.timeline} />
+          {shownPlan.timeline.bottleneck !== null && <Bottleneck bottleneck={shownPlan.timeline.bottleneck} open={setEditing} />}
+          <Timeline
+            timeline={shownPlan.timeline}
+            recipeIds={session.recipes.map(({ recipe_id }) => recipe_id)}
+            titleOf={titleOf}
+            cookNameOf={cookNameOf}
+          />
+        </Fragment>
+      )}
+      <Cooks members={foyer.members} change={shown} busy={busy} onChange={change} memberIds={memberIds} adding={adding} setAdding={setAdding} />
+      <Appliances change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
+      {shownPlan !== null ? (
+        <Button busy={requests.busy} pause={countdown.count !== null} onClick={countdown.begin}>
+          {texts.start}
+        </Button>
+      ) : (
+        <Button busy={requests.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
+          {texts.prepare}
+        </Button>
+      )}
     </>
   )
 }
 
-const headlineOf = (timeline: PlanTimeline) =>
-  texts.headline(
-    formatDuration(timeline.leave_min),
-    timeline.cooks.length,
-    timeline.sequential_min === null ? null : formatDuration(timeline.sequential_min),
-  )
+const nameOf = (member: MembreDuFoyer) => member.first_name ?? (member.is_me ? texts.me : texts.otherPerson)
 
-function Said({ outcome, titleOf }: { outcome: PreparationOutcome; titleOf: (recipeId: string) => string }) {
+function Said({ outcome, titleOf }: { outcome: PlanOutcome; titleOf: (recipeId: string) => string }) {
   switch (outcome.kind) {
     case 'refused':
       return <StrongPhrase phrase={refusalPhrase(outcome.refusal, titleOf)} />
@@ -124,6 +172,8 @@ function Said({ outcome, titleOf }: { outcome: PreparationOutcome; titleOf: (rec
       return texts.stale
     case 'cook_left':
       return texts.cookLeft
+    case 'elsewhere':
+      return texts.elsewhere
     case 'invalid':
       return texts.invalid
     case 'failed':
@@ -204,36 +254,25 @@ function RefusalActions({ id, refusal, titleOf, turnOn }: RefusalActionsProps) {
   }
 }
 
-/** Le temps en cuisine en grand, et l'heure de fin si on commence maintenant (§ 10.2). */
-function Summary({ timeline }: { timeline: PlanTimeline }) {
-  return (
-    <div className="bloc flex flex-col gap-1 px-5 py-4">
-      <p className="titre text-titre-xl">{formatDuration(timeline.leave_min)}</p>
-      <p className="text-texte">
-        <StrongPhrase phrase={texts.finish(formatTime(timeline.finish_at))} />
-      </p>
-    </div>
-  )
-}
-
 interface CooksProps {
   members: readonly MembreDuFoyer[]
   memberIds: readonly string[]
   change: CrewChange
   busy: boolean
   onChange: (next: CrewChange) => void
+  /** La feuille de « + Quelqu'un d'autre » ouverte ; « Ajouter quelqu'un » l'ouvre aussi, quand il n'y a aucun plan. */
+  adding: boolean
+  setAdding: (adding: boolean) => void
 }
 
 /** Qui cuisine : les membres du foyer, allumés ou non, puis les autres ; quatre au plus. */
-function Cooks({ members, memberIds, change, busy, onChange }: CooksProps) {
-  const [adding, setAdding] = useState(false)
+function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }: CooksProps) {
   const list = useRef<HTMLUListElement>(null)
   const full = change.cooks.length >= COOKS_MAX
   // Le quatrième ajouté, « + Quelqu'un d'autre » n'est plus là pour reprendre le focus : il va au dernier ajouté.
   const afterAdding = () => {
     if (full) list.current?.querySelector<HTMLButtonElement>('li:last-child button')?.focus()
   }
-  const nameOf = (member: MembreDuFoyer) => member.first_name ?? (member.is_me ? texts.me : texts.otherPerson)
   return (
     <section aria-label={texts.cooks} className="flex flex-col gap-2">
       <ul ref={list} className="flex flex-wrap gap-2">
@@ -310,11 +349,13 @@ interface AppliancesProps {
   change: CrewChange
   busy: boolean
   onChange: (next: CrewChange) => void
+  /** L'appareil dont la feuille des places est ouverte ; le goulot l'ouvre aussi. */
+  editing: string | null
+  setEditing: (code: string | null) => void
 }
 
 /** Avec quoi : chaque appareil du catalogue, allumé ou non, et son « … » pour ses places. */
-function Appliances({ change, busy, onChange }: AppliancesProps) {
-  const [editing, setEditing] = useState<string | null>(null)
+function Appliances({ change, busy, onChange, editing, setEditing }: AppliancesProps) {
   const appliance = change.appliances.find(({ code }) => code === editing)
   return (
     <section aria-label={texts.appliances} className="flex flex-col gap-2">

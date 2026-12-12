@@ -21,6 +21,8 @@ export type CrewAppliance = Schemas['CrewAppliance']
 export type PlanJob = Schemas['PlanJob']
 export type CookingPlan = Schemas['CookingPlan']
 export type PlanTimeline = Schemas['PlanTimeline']
+export type TimelineStep = Schemas['PlanStep']
+export type PlanPhrase = PlanTimeline['phrases'][number]
 
 const sessionKey = (id: string) => ['cuisiner', 'session', id] as const
 
@@ -89,6 +91,28 @@ export async function requestPlan(id: string, jobId: string, key: CleIdempotence
     // `409` ou un `422` est une réponse lue : `answer` a abouti.
     const refused = error instanceof ErreurApi && (error.status === 409 || error.status === 422)
     const refusal = refused ? refusalOf(error.code, (await answer).error) : undefined
+    if (refusal === undefined) throw error
+    return { kind: 'refused', refusal }
+  }
+}
+
+/** La réponse à « C'est parti ! » : la session lancée (ici ou par l'autre téléphone), une autre déjà en cuisine, ou une recette disparue. */
+export type StartAnswer = { kind: 'started' } | { kind: 'elsewhere'; sessionId: string } | { kind: 'refused'; refusal: PlanRefusal }
+
+/** Lancer la session sur le plan lu ; la clé rejoue le même lancement, et un second lancement rend la session lancée. */
+export async function startCooking(id: string, planVersion: string, key: CleIdempotence): Promise<StartAnswer> {
+  const answer = planClient.POST('/api/v1/cooking-sessions/{id}/starts', {
+    params: { path: { id }, header: { 'Idempotency-Key': key } },
+    body: { plan_version: planVersion },
+  })
+  try {
+    await lit(answer)
+    return { kind: 'started' }
+  } catch (error) {
+    if (!(error instanceof ErreurApi && error.status === 409)) throw error
+    const body: unknown = (await answer).error
+    if (error.code === 'autre_session_en_cuisine' && isObject(body) && isText(body.id)) return { kind: 'elsewhere', sessionId: body.id }
+    const refusal = error.code === 'recette_introuvable' ? refusalOf(error.code, body) : undefined
     if (refusal === undefined) throw error
     return { kind: 'refused', refusal }
   }

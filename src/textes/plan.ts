@@ -141,4 +141,62 @@ export const plan = {
     after: sequential === null ? '.' : `, au lieu de ${sequential} l’une après l’autre.`,
   }),
   finish: (time: string): Phrase => ({ before: 'Si on commence maintenant : fini à ', strong: time, after: '.' }),
+
+  /** Proposé : ce que le plan a gagné (§ 10.2) ; l'API donne des codes et des identifiants, pas l'aliment d'une fusion. */
+  gained: {
+    label: 'Ce que le plan a gagné',
+    merged: (gesture: string, titles: readonly string[]) => `${quoted(capitalized(gesture))}, une seule fois pour ${quotedList(titles)}.`,
+    ovenChain: (titles: readonly string[]) => `Le four enchaîne : ${titles.map(quoted).join(', puis ')}.`,
+    duringCooking: (cooking: string, working: string) => `Pendant que ${quoted(cooking)} cuit, on prépare ${quoted(working)}.`,
+    /** « 52 min de gestes pour toi, 49 pour Léa. » : la première durée écrite en entier, les suivantes en minutes nues sous l'heure. */
+    sharedWork: (shares: readonly { duration: string; who: string }[]) =>
+      `${shares.map(({ duration, who }, rank) => `${duration}${rank === 0 ? ' de gestes' : ''} pour ${who}`).join(', ')}.`,
+    you: 'toi',
+    longestFirst: (title: string) => `On commence par ${quoted(title)} : c’est le plus long.`,
+  },
+  /** Le goulot (§ 10.2) : « **Le four te ralentit.** Avec 3 plats à la fois : 12 min de moins. » */
+  bottleneck: (code: string, places: number, gain: string): Phrase => {
+    const { the, plural } = applianceName(code)
+    return {
+      strong: `${capitalized(the)} ${plural ? 'te ralentissent' : 'te ralentit'}.`,
+      after: ` Avec ${placesOf(code, places)} à la fois : ${gain} de moins.`,
+    }
+  },
+  /** Aucun plan (§ 10.3) ; proposé : la phrase de la spec nomme les deux étapes, que l'API ne rend pas. */
+  noPlan: (alone: boolean): Phrase => ({
+    strong: alone ? 'Je n’y arrive pas seul :' : 'Je n’y arrive pas :',
+    after: ' deux étapes enchaînées tombent en même temps.',
+  }),
+  /** Proposé : la recherche n'a pas trouvé de plan, sans prouver qu'il n'y en a pas. */
+  planNotFound: { strong: 'Je ne trouve pas de plan', after: ' avec ces cuisiniers et ces appareils.' } satisfies Phrase,
+  addCook: 'Ajouter quelqu’un',
+
+  /** La frise (§ 10.2). Proposé : le nom de ses lignes et de ses briques, et ce qu'on lit d'une brique. */
+  timeline: {
+    label: 'La frise',
+    steps: 'Les étapes, dans l’ordre',
+    appliance: (code: string) => applianceName(code).name,
+    /** La ligne des étapes qui ne prennent ni personne ni appareil (un repos). */
+    byItself: 'Seul',
+    someone: 'Quelqu’un',
+    /** Les étapes que le plan ajoute aux recettes. */
+    added: {
+      light_oven: 'Allumer le four',
+      preheat: 'Préchauffer',
+      exit_take_out: 'Sortir',
+      exit_turn_off: 'Couper le feu',
+    },
+    name: (added: string | null, titles: readonly string[]) => [added, titles.join(' + ')].filter((part) => part !== null && part !== '').join(' : '),
+    nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' },
+    with: (code: string) => `avec ${applianceName(code).the}`,
+    temperature: (degrees: number) => `${degrees}\u00a0°C`,
+    from: (start: string | null) => (start === null ? 'dès le début' : `à ${start}`),
+    during: (duration: string) => `pendant ${duration}`,
+    capitalized,
+  },
+
+  start: 'C’est parti !',
+  /** Proposé : « C'est parti ! » refusé parce qu'une autre session du foyer est en cuisine. */
+  elsewhere: 'Une autre session est déjà en cuisine.',
+  goThere: 'Y aller',
 } as const

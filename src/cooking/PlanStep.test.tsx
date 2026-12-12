@@ -1,15 +1,16 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { MotionGlobalConfig, processFrame } from 'motion/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { CookingSession } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
 import { titreDeStatut } from '../textes/erreurs'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type Write } from '../test/cooking'
 import { LEA, SAM } from '../test/foyer'
-import { crew, fakePlan } from '../test/plan'
-import { POLL_MS } from './usePlanPreparation'
+import { crew, fakePlan, planStep, timeline } from '../test/plan'
+import { POLL_MS } from './usePlanRequests'
 
 // Le plan d'une session (§ 10) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -31,10 +32,10 @@ const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
 const recipe = (recipe_id: string, title: string): CookingSession['recipes'][number] => ({ recipe_id, title, image_id: null, servings: 4, recipe_servings: 4 })
 const ready = () => session(1, { state: 'ready', recipes: [recipe(CURRY, 'Curry'), recipe(LASAGNES, 'Lasagnes')] })
 
-function open(script?: Parameters<typeof fakePlan>[1]) {
-  fakeCooking(server, [ready()])
-  const api = fakePlan(server, script)
-  return { api, ...mount(`/cuisiner/session/${ID}/plan`) }
+function open(script?: Parameters<typeof fakePlan>[1], options?: Parameters<typeof mount>[1]) {
+  const cooking = fakeCooking(server, [ready()])
+  const api = fakePlan(server, { onStart: () => cooking.change(ID, { state: 'cooking' }), ...script })
+  return { api, ...mount(`/cuisiner/session/${ID}/plan`, options) }
 }
 
 const card = (name: string) => screen.findByRole('button', { name })
@@ -329,6 +330,236 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.click(prepare())
     await untilSaid('1 h 50 à deux')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+// Le plan de Sam et Léa : Sam émince pour les deux recettes puis surveille le curry, Léa monte les lasagnes et les sort du four.
+const SHOWN = timeline(2, {
+  cooks: [
+    { ref: 0, person_id: SAM.id, name: null },
+    { ref: 1, person_id: LEA.id, name: null },
+  ],
+  steps: [
+    planStep('emincer', { recipe_ids: [CURRY, LASAGNES], cook_ref: 0, start_min: 0, duration_min: 10 }),
+    planStep('monter', { recipe_ids: [LASAGNES], cook_ref: 1, start_min: 0, duration_min: 25 }),
+    planStep('mijoter', { recipe_ids: [CURRY], cook_ref: null, nature: 'alone', appliance: 'plaques', start_min: 10, duration_min: 40 }),
+    planStep('cuire', { recipe_ids: [LASAGNES], cook_ref: null, nature: 'alone', appliance: 'four', temperature: 180, start_min: 25, duration_min: 45 }),
+    planStep('surveiller', { recipe_ids: [CURRY], cook_ref: 0, nature: 'watch', appliance: 'plaques', start_min: 50, duration_min: 10 }),
+    planStep('sortir', { recipe_ids: [LASAGNES], cook_ref: 1, label_code: 'exit_take_out', appliance: 'four', start_min: 70, duration_min: 1 }),
+  ],
+  phrases: [
+    { code: 'merged', recipe_ids: [CURRY, LASAGNES], gesture: 'émincer', food: '00000000-0000-4000-8000-0000000f0001' },
+    { code: 'shared_work', cook_refs: [0, 1], minutes: [52, 49] },
+    { code: 'longest_first', recipe_id: CURRY },
+  ],
+})
+
+const start = () => screen.getByRole('button', { name: 'C’est parti !' })
+const startsOf = (writes: Write[]) => writes.filter((write) => write.path === 'starts')
+/**
+ * Le plan de Sam et Léa préparé, en mouvement réduit sauf demande. Le temps avance par petits pas, pour trouver la frise au début
+ * de son mouvement.
+ */
+async function shown(script: Parameters<typeof fakePlan>[1] = {}, options?: Parameters<typeof mount>[1]) {
+  const opened = open({ timelineOf: () => SHOWN, ...script }, options)
+  await card('Sam')
+  await opened.user.click(prepare())
+  await waitFor(
+    async () => {
+      await act(() => vi.advanceTimersByTimeAsync(50))
+      expect(screen.getByRole('region', { name: 'La frise' })).toBeInTheDocument()
+    },
+    { timeout: 10 * POLL_MS },
+  )
+  return opened
+}
+// Le texte lu, ses espaces insécables (« 10 min ») comptés comme des espaces.
+const textOf = (element: HTMLElement) => element.textContent.replace(/\s+/g, ' ')
+/** `text` à la lettre, ses espaces lus comme n'importe quel blanc : les durées ont des espaces insécables. */
+const loosely = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '\\s')}$`)
+// Le mouvement du plan dure un peu plus de 3 s (le grand chiffre) ; l'attente se compte sur l'horloge simulée.
+const MOVING = { timeout: 5000 }
+const brick = (name: RegExp) => within(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' })).getByRole('button', { name })
+
+describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () => {
+  it('la frise : une ligne par cuisinier, une par appareil occupé ; ses étapes se lisent dans l’ordre, en liste', async () => {
+    await shown()
+    const frise = screen.getByRole('region', { name: 'La frise' })
+    for (const line of ['Sam', 'Léa', 'Plaques', 'Four']) expect(within(frise).getByText(line)).toBeInTheDocument()
+    const steps = within(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' })).getAllByRole('button')
+    const spoken = [
+      'Curry + Lasagnes, Sam, tes gestes, dès le début, pendant 10 min',
+      'Lasagnes, Léa, tes gestes, dès le début, pendant 25 min',
+      'Curry, sans toi, avec les plaques, à 10 min, pendant 40 min',
+      'Lasagnes, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
+      'Curry, Sam, à surveiller, avec les plaques, à 50 min, pendant 10 min',
+      'Sortir : Lasagnes, Léa, tes gestes, avec le four, à 1 h 10, pendant 1 min',
+    ]
+    expect(steps).toHaveLength(spoken.length)
+    steps.forEach((step, rank) => expect(step).toHaveAccessibleName(loosely(spoken[rank]!)))
+  })
+
+  it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
+    const { user } = await shown()
+    await user.click(brick(/^Lasagnes, sans toi/))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes' })
+    expect(sheet).toHaveTextContent('Sans toi, avec le four, 180 °C')
+    expect(sheet).toHaveTextContent('À 25 min, pendant 45 min')
+  })
+
+  it('les étapes s’envolent de leur recette vers la frise ; en mouvement réduit, la frise s’affiche d’un coup', async () => {
+    const row = (name: RegExp) => brick(name).closest('li')!.style.top
+    await shown({}, { reducedMotion: true })
+    expect(row(/^Lasagnes, sans toi/)).toBe('9rem')
+    cleanup()
+
+    // Motion saute d'ordinaire à l'état final (`setup.ts`). Ici il anime, tout en JS (happy-dom n'a pas l'animation du navigateur),
+    // une image à chaque pas de l'horloge simulée.
+    Object.assign(MotionGlobalConfig, { skipAnimations: false, useManualTiming: true })
+    onTestFinished(() => {
+      Object.assign(MotionGlobalConfig, { skipAnimations: true, useManualTiming: false })
+    })
+    await shown({}, { reducedMotion: false })
+    // Les lasagnes sont la deuxième recette du menu : leur cuisson part de la deuxième ligne, puis rejoint celle du four.
+    expect(row(/^Lasagnes, sans toi/)).toBe('3rem')
+    await waitFor(async () => {
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      act(() => processFrame(performance.now()))
+      expect(row(/^Lasagnes, sans toi/)).toBe('9rem')
+    }, MOVING)
+  })
+
+  it('le grand chiffre descend du temps « l’une après l’autre » au temps du plan ; en mouvement réduit, il est là d’un coup', async () => {
+    await shown({}, { reducedMotion: true })
+    expect(screen.getByText('1 h 50')).toBeInTheDocument()
+    cleanup()
+
+    await shown({}, { reducedMotion: false })
+    expect(screen.getByText('3 h 05')).toBeInTheDocument()
+    await waitFor(async () => {
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(screen.getByText('1 h 50')).toBeInTheDocument()
+    }, MOVING)
+  })
+
+  it('ce que le plan a gagné : trois phrases au plus, de la liste fermée', async () => {
+    const unknown = { code: 'four_a_bois', recipe_id: CURRY } as unknown as (typeof SHOWN.phrases)[number]
+    await shown({ timelineOf: () => ({ ...SHOWN, phrases: [unknown, ...SHOWN.phrases] }) })
+    const gained = within(screen.getByRole('list', { name: 'Ce que le plan a gagné' })).getAllByRole('listitem')
+    expect(gained.map(textOf)).toEqual([
+      '« Émincer », une seule fois pour « Curry » et « Lasagnes ».',
+      '52 min de gestes pour toi, 49 pour Léa.',
+      'On commence par « Curry » : c’est le plus long.',
+    ])
+  })
+
+  it.each([
+    [{ code: 'oven_chain', recipe_ids: [LASAGNES, CURRY] }, 'Le four enchaîne : « Lasagnes », puis « Curry ».'],
+    [{ code: 'during_cooking', cooking_recipe_id: CURRY, working_recipe_id: LASAGNES }, 'Pendant que « Curry » cuit, on prépare « Lasagnes ».'],
+    [{ code: 'shared_work', cook_refs: [1, 0], minutes: [75, 40] }, '1 h 15 de gestes pour Léa, 40 pour toi.'],
+  ] as const)('la phrase %o', async (phrase, text) => {
+    await shown({ timelineOf: () => ({ ...SHOWN, phrases: [phrase] as unknown as typeof SHOWN.phrases }) })
+    expect(within(screen.getByRole('list', { name: 'Ce que le plan a gagné' })).getByRole('listitem')).toHaveTextContent(text)
+  })
+
+  it('un plan qui gagne moins de 10 minutes ne dit pas « au lieu de »', async () => {
+    await shown({ timelineOf: () => ({ ...SHOWN, sequential_min: 118 }) })
+    expect(said()).toHaveTextContent(/^1 h 50 à deux\.$/)
+  })
+
+  it('le goulot se dit, et ouvre le réglage de son appareil', async () => {
+    const bottleneck = { appliance: 'four', places: 2, places_plus_one: 3, gain_minutes: 12 }
+    const { api, user } = await shown({ timelineOf: (posed) => (posed.appliances[0]!.places === 2 ? { ...SHOWN, bottleneck } : SHOWN) })
+    await user.click(screen.getByRole('button', { name: loosely('Le four te ralentit. Avec 3 plats à la fois : 12 min de moins.') }))
+    const sheet = await screen.findByRole('dialog', { name: 'Four' })
+    await user.click(within(sheet).getByRole('button', { name: 'Une de plus' }))
+    await user.click(within(sheet).getByRole('button', { name: 'C’est noté' }))
+    await untilSaid('1 h 50 à deux')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({ appliances: [{ code: 'four', places: 3 }, {}, {}] })
+    expect(screen.queryByRole('button', { name: /te ralentit/ })).not.toBeInTheDocument()
+  })
+
+  it('aucun plan possible : Popote le dit, et « Ajouter quelqu’un » relance avec un cuisinier de plus', async () => {
+    const { api, user } = open({
+      crew: crew({ cooks: [{ person_id: SAM.id, name: null }] }),
+      timelineOf: (posed) => (posed.cooks.length === 1 ? null : SHOWN),
+    })
+    await card('Sam')
+    await user.click(prepare())
+    await untilSaid('Je n’y arrive pas seul : deux étapes enchaînées tombent en même temps.')
+    expect(screen.queryByRole('button', { name: 'C’est parti !' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter quelqu’un' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
+    await user.type(within(sheet).getByRole('textbox', { name: 'Son prénom' }), 'Tom')
+    await user.click(within(sheet).getByRole('button', { name: 'Ajouter' }))
+    await untilSaid('1 h 50 à deux')
+    expect(api.writes.filter((write) => write.method === 'PUT').at(-1)!.body).toMatchObject({ cooks: [{ person_id: SAM.id }, { name: 'Tom' }] })
+  })
+
+  it('« C’est parti ! » : un décompte 3, 2, 1, un seul lancement, puis la cuisine', async () => {
+    const { api, routeur, user } = await shown()
+    await user.click(start())
+    expect(said()).toHaveTextContent('3')
+    await user.click(start())
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(said()).toHaveTextContent('2')
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(said()).toHaveTextContent('1')
+    expect(startsOf(api.writes)).toEqual([])
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/cuisine`))
+    expect(startsOf(api.writes)).toEqual([
+      { method: 'POST', path: 'starts', key: expect.stringMatching(/^".+"$/) as unknown as string, body: { plan_version: api.versions()[0] } },
+    ])
+  })
+
+  it('« C’est parti ! » sur deux téléphones ne lance qu’une fois', async () => {
+    const phone = await shown()
+    const other = mount(`/cuisiner/session/${ID}/plan`)
+    await other.user.click(await within(other.container).findByRole('button', { name: 'C’est parti !' }))
+    await phone.user.click(within(phone.container).getByRole('button', { name: 'C’est parti !' }))
+    // Les trois chiffres du décompte, chacun à son rendu.
+    for (let digit = 0; digit < 3; digit += 1) await act(() => vi.advanceTimersByTimeAsync(1000))
+
+    for (const { routeur } of [phone, other]) {
+      await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/cuisine`))
+    }
+    const { api } = phone
+    expect(startsOf(api.writes)).toHaveLength(2)
+    expect(api.launches()).toBe(1)
+  })
+
+  it('une autre session déjà en cuisine : Popote le dit, avec le chemin vers elle', async () => {
+    const { api, user } = await shown()
+    api.refuse(() => problem(409, 'autre_session_en_cuisine', { id: sessionId(2) }), 'starts')
+    await user.click(start())
+    await untilSaid('Une autre session est déjà en cuisine.')
+    expect(screen.getByRole('link', { name: 'Y aller' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(2)}`)
+  })
+
+  it.each(['plan_perime', 'aucun_plan'])('%s : le plan se relit, et se redemande avant de lancer', async (code) => {
+    const { api, user } = await shown()
+    api.refuse(() => problem(409, code), 'starts')
+    await user.click(start())
+    await untilSaid('Le menu ou les cuisiniers viennent de changer : voici ce qui est posé.')
+    expect(screen.queryByRole('button', { name: 'C’est parti !' })).not.toBeInTheDocument()
+    expect(prepare()).toBeEnabled()
+  })
+
+  it('une recette disparue au lancement se dit, avec le menu', async () => {
+    const { api, user } = await shown()
+    api.refuse(() => problem(409, 'recette_introuvable', { recipe_ids: [CURRY] }), 'starts')
+    await user.click(start())
+    await untilSaid('Une recette du menu n’existe plus. Retire-la du menu.')
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
+  })
+
+  it('passe axe, le plan préparé', async () => {
+    const bottleneck = { appliance: 'four', places: 2, places_plus_one: 3, gain_minutes: 12 }
+    const { container } = await shown({ timelineOf: () => ({ ...SHOWN, bottleneck }) })
     expect(await verifieAxe(container)).toEqual([])
   })
 })
