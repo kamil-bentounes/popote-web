@@ -1,0 +1,73 @@
+import { queryOptions, useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
+import type { Client } from 'openapi-fetch'
+import { lit } from '../appel'
+import type { components, paths } from '../cooking-schema'
+import { client } from '../client'
+import type { CleIdempotence } from '../idempotence'
+
+/*
+ * Le monde Cuisiner (spec du monde Cuisiner, § 3 à § 5) : son état (les sessions ouvertes, la bulle, les minuteurs qui sonnent) et ses
+ * sessions. Ces routes ne sont pas encore dans le contrat épinglé : leurs types viennent de `cooking-schema.d.ts`, et ce transtypage
+ * disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts` : une 401 sur l'une
+ * d'elles n'ouvre pas « session expirée ».
+ */
+const cookingClient = client as unknown as Client<paths>
+
+export type CookingState = components['schemas']['CookingState']
+export type CookingBubble = CookingState['bubble']
+export type OpenSession = components['schemas']['OpenSession']
+export type CookingSession = components['schemas']['CookingSession']
+export type SessionState = CookingSession['state']
+
+// Une minute, comme l'accueil : deux téléphones voient le travail de l'autre sans relire à chaque seconde.
+const REFRESH_MS = 60_000
+
+/** L'état du monde : relu toutes les minutes tant que l'écran est visible, et à chaque retour sur la fenêtre ou sur l'écran. */
+export const cookingStateOptions = queryOptions({
+  queryKey: ['cuisiner', 'etat'],
+  queryFn: ({ signal }) => lit(cookingClient.GET('/api/v1/cooking/state', { signal })),
+  staleTime: 0,
+  refetchInterval: REFRESH_MS,
+  refetchOnWindowFocus: 'always',
+})
+
+/**
+ * Sans suspendre : Popote, sa bulle et « Nouvelle session » s'affichent avant la réponse. Une première lecture en panne remonte à la
+ * frontière d'erreur de la route ; une relecture en panne garde l'écran déjà lu.
+ */
+export function useCookingState() {
+  return useQuery({ ...cookingStateOptions, throwOnError: (_error, query) => query.state.data === undefined })
+}
+
+export const sessionOptions = (id: string) =>
+  queryOptions({
+    queryKey: ['cuisiner', 'session', id],
+    queryFn: ({ signal }) => lit(cookingClient.GET('/api/v1/cooking-sessions/{id}', { params: { path: { id } }, signal })),
+    staleTime: 0,
+    refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: 'always',
+  })
+
+/** La session est lue par la route avant l'écran : son état choisit l'étape montrée. */
+export const useSession = (id: string) => useSuspenseQuery(sessionOptions(id)).data
+
+/** L'état et la session lus de nouveau, après une écriture : la bulle, les cartes et l'étape suivent ce que l'API garde. */
+export function rereadCooking(queryClient: QueryClient, id: string) {
+  void queryClient.invalidateQueries({ queryKey: cookingStateOptions.queryKey })
+  return queryClient.invalidateQueries({ queryKey: sessionOptions(id).queryKey })
+}
+
+const ifMatch = (version: number) => `"v${version}"`
+
+/** Annuler une session avant la cuisine. Rejouer est sans danger : une session déjà annulée est rendue telle quelle. */
+export const cancelSession = (id: string, key: CleIdempotence) =>
+  lit(cookingClient.POST('/api/v1/cooking-sessions/{id}/cancellations', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+
+/** « C'est pour quand ? » : le jour prévu, ou aucun (`null`), à la version lue. */
+export const patchSessionDay = (id: string, day: string | null, version: number, key: CleIdempotence) =>
+  lit(
+    cookingClient.PATCH('/api/v1/cooking-sessions/{id}', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: { day },
+    }),
+  )
