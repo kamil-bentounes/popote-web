@@ -3,7 +3,9 @@ import { classes } from './classes'
 import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
- * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas, un micro, une flamme, les quatre mondes de l'accueil et les deux autres onglets du frigo. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas,
+ * un micro, une flamme, les quatre mondes de l'accueil, les deux autres onglets du frigo, un four, des plaques, un cœur, un sens interdit, un plus
+ * et un moins. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -49,6 +51,20 @@ export const Euro = (props: IconeProps) => <Icone {...props} trace="M12 4a8 8 0 
 export const Casserole = (props: IconeProps) => <Icone {...props} trace="M5 10h14v6a3 3 0 01-3 3H8a3 3 0 01-3-3zM3 10h18M9 6h6" />
 /** Un geste qui demande une preuve d'identité. */
 export const Cadenas = (props: IconeProps) => <Icone {...props} trace="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z" />
+/** Un four (les appareils d'une recette). */
+export const Oven = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM4 9h16M7.5 6.5h1M11 6.5h1M8 12h8v5H8z" />
+/** Des plaques de cuisson, quatre feux (les appareils d'une recette). */
+export const Hob = (props: IconeProps) => (
+  <Icone {...props} trace="M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM16 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM8 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM16 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z" />
+)
+/** « On aime ». */
+export const Heart = (props: IconeProps) => <Icone {...props} trace="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0112 7.2a4.2 4.2 0 017.5 2.6C19.5 15.4 12 20 12 20z" />
+/** « Plus jamais » : un sens interdit. */
+export const Never = (props: IconeProps) => <Icone {...props} trace="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM5.6 5.6l12.8 12.8" />
+/** Une de plus. */
+export const Plus = (props: IconeProps) => <Icone {...props} trace="M12 5v14M5 12h14" />
+/** Une de moins. */
+export const Minus = (props: IconeProps) => <Icone {...props} trace="M5 12h14" />
 /** Les onglets du frigo (prototype Semaine et Frigo) : le congélateur et le placard, après le frigo. */
 export const Flocon = (props: IconeProps) => <Icone {...props} trace="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5" />
 export const Placard = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM12 4v16M9 11v2M15 11v2" />

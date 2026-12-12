@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDuration, formatKcal } from './format'
+import { formatAmount, formatDuration, formatKcal, formatQuantity } from './format'
 
 // Les unités suivent une espace insécable (spec du monde Cuisiner, § 19) : elle s'écrit ici en clair.
 const nbsp = (text: string) => text.replaceAll(' ', '\u00a0')
@@ -36,5 +36,37 @@ describe('formatKcal', () => {
     [1480, `1\u202f480 kcal`],
   ])('%s : « %s »', (kcal, written) => {
     expect(formatKcal(kcal)).toBe(nbsp(written))
+  })
+})
+
+describe('formatQuantity', () => {
+  it.each([
+    [800, 'g', '800 g'],
+    [1200, 'g', '1\u202f200 g'],
+    [1333.33, 'g', '1\u202f333 g'],
+    [12.5, 'cl', '12,5 cl'],
+    [1.5, 'kg', '1,5 kg'],
+    [0.25, 'pincée', '0,25 pincée'],
+    [3, null, '3'],
+    [4.5, null, '4,5'],
+  ])('%s %s : « %s »', (quantity, unit, written) => {
+    expect(formatQuantity(quantity, unit)).toBe(nbsp(written))
+  })
+})
+
+describe('formatAmount', () => {
+  it('une valeur sûre, au dixième pour des grammes et à l’unité pour l’énergie', () => {
+    expect(formatAmount({ value: 36, low: 36, high: 36 }, 'g')).toBe(nbsp('36 g'))
+    expect(formatAmount({ value: 4.46, low: 4.46, high: 4.46 }, 'g')).toBe(nbsp('4,5 g'))
+    expect(formatAmount({ value: 480.4, low: 480.4, high: 480.4 }, 'kcal')).toBe(nbsp('480 kcal'))
+  })
+
+  it('une fourchette s’écrit de sa borne basse à sa borne haute', () => {
+    expect(formatAmount({ value: 500, low: 480, high: 540 }, 'kcal')).toBe(nbsp('480 à 540 kcal'))
+    expect(formatAmount({ value: 36, low: 34.5, high: 38 }, 'g')).toBe(nbsp('34,5 à 38 g'))
+  })
+
+  it('une fourchette que l’arrondi referme s’écrit comme une valeur sûre', () => {
+    expect(formatAmount({ value: 480.2, low: 480.1, high: 480.3 }, 'kcal')).toBe(nbsp('480 kcal'))
   })
 })

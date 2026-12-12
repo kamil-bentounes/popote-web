@@ -40,3 +40,6 @@ export function TalkBar() {
 
 /** La place que la barre prend en bas de l'écran, à réserver sous le contenu pour qu'elle ne couvre jamais son dernier élément. */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'
+
+/** Le bas d'une barre fixe d'un écran, posée juste au-dessus de celle-ci : 3,5 de marge, 16,5 de barre, 3 d'écart. */
+export const ABOVE_TALK_BAR = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))]'

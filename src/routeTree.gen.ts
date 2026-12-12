@@ -34,6 +34,7 @@ import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.co
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
 import { Route as ConnecteFrigoIndexRouteImport } from './routes/_connecte.frigo.index'
 import { Route as ConnecteRecettesIndexRouteImport } from './routes/_connecte.recettes.index'
+import { Route as ConnecteRecettesIdRouteImport } from './routes/_connecte.recettes.$id'
 import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_connecte.reglages.notifications'
 import { Route as ConnecteReglagesObjectifsRouteImport } from './routes/_connecte.reglages.objectifs'
 import { Route as ConnecteSemaineIndexRouteImport } from './routes/_connecte.semaine.index'
@@ -169,6 +170,11 @@ const ConnecteRecettesIndexRoute = ConnecteRecettesIndexRouteImport.update({
   path: '/recettes/',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteRecettesIdRoute = ConnecteRecettesIdRouteImport.update({
+  id: '/recettes/$id',
+  path: '/recettes/$id',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteReglagesNotificationsRoute =
   ConnecteReglagesNotificationsRouteImport.update({
     id: '/reglages/notifications',
@@ -243,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -314,6 +322,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/partir': typeof ConnecteComptePartirRoute
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/_connecte/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
@@ -351,6 +360,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/recettes/$id'
     | '/reglages/notifications'
     | '/reglages/objectifs'
     | '/budget/banque/retour'
@@ -385,6 +395,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/recettes/$id'
     | '/reglages/notifications'
     | '/reglages/objectifs'
     | '/budget/banque/retour'
@@ -421,6 +432,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/partir'
     | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
+    | '/_connecte/recettes/$id'
     | '/_connecte/reglages/notifications'
     | '/_connecte/reglages/objectifs'
     | '/budget/banque/retour'
@@ -622,6 +634,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteRecettesIndexRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/recettes/$id': {
+      id: '/_connecte/recettes/$id'
+      path: '/recettes/$id'
+      fullPath: '/recettes/$id'
+      preLoaderRoute: typeof ConnecteRecettesIdRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/reglages/notifications': {
       id: '/_connecte/reglages/notifications'
       path: '/reglages/notifications'
@@ -702,6 +721,7 @@ interface ConnecteRouteChildren {
   ConnecteComptePartirRoute: typeof ConnecteComptePartirRoute
   ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
+  ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
   ConnecteReglagesNotificationsRoute: typeof ConnecteReglagesNotificationsRoute
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
@@ -729,6 +749,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteComptePartirRoute: ConnecteComptePartirRoute,
   ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
+  ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
   ConnecteReglagesNotificationsRoute: ConnecteReglagesNotificationsRoute,
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
