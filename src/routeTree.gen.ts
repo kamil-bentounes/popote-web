@@ -41,6 +41,7 @@ import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connect
 import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connecte.budget.banque.perso'
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
+import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -208,6 +209,11 @@ const ConnecteBudgetBanqueReprendreRoute =
     path: '/budget/banque/reprendre',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteFoyerRetirerIdRoute = ConnecteFoyerRetirerIdRouteImport.update({
+  id: '/foyer_/retirer/$id',
+  path: '/foyer/retirer/$id',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
@@ -240,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesByTo {
@@ -272,6 +279,7 @@ export interface FileRoutesByTo {
   '/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesById {
@@ -307,6 +315,7 @@ export interface FileRoutesById {
   '/_connecte/budget/banque/perso': typeof ConnecteBudgetBanquePersoRoute
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
+  '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRouteTypes {
@@ -342,6 +351,7 @@ export interface FileRouteTypes {
     | '/budget/banque/perso'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
+    | '/foyer/retirer/$id'
     | '/budget/banque/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/budget/banque/perso'
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
+    | '/foyer/retirer/$id'
     | '/budget/banque'
   id:
     | '__root__'
@@ -408,6 +419,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/banque/perso'
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
+    | '/_connecte/foyer_/retirer/$id'
     | '/_connecte/budget/banque/'
   fileRoutesById: FileRoutesById
 }
@@ -647,6 +659,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteBudgetBanqueReprendreRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/foyer_/retirer/$id': {
+      id: '/_connecte/foyer_/retirer/$id'
+      path: '/foyer/retirer/$id'
+      fullPath: '/foyer/retirer/$id'
+      preLoaderRoute: typeof ConnecteFoyerRetirerIdRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
   }
 }
 
@@ -672,6 +691,7 @@ interface ConnecteRouteChildren {
   ConnecteBudgetBanquePersoRoute: typeof ConnecteBudgetBanquePersoRoute
   ConnecteBudgetBanqueRenouvelerRoute: typeof ConnecteBudgetBanqueRenouvelerRoute
   ConnecteBudgetBanqueReprendreRoute: typeof ConnecteBudgetBanqueReprendreRoute
+  ConnecteFoyerRetirerIdRoute: typeof ConnecteFoyerRetirerIdRoute
   ConnecteBudgetBanqueIndexRoute: typeof ConnecteBudgetBanqueIndexRoute
 }
 
@@ -697,6 +717,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBudgetBanquePersoRoute: ConnecteBudgetBanquePersoRoute,
   ConnecteBudgetBanqueRenouvelerRoute: ConnecteBudgetBanqueRenouvelerRoute,
   ConnecteBudgetBanqueReprendreRoute: ConnecteBudgetBanqueReprendreRoute,
+  ConnecteFoyerRetirerIdRoute: ConnecteFoyerRetirerIdRoute,
   ConnecteBudgetBanqueIndexRoute: ConnecteBudgetBanqueIndexRoute,
 }
 

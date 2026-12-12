@@ -2,7 +2,7 @@
 
 Lighthouse CI (`@lhci/cli`) mesure le **build de prod** sous le **vrai relais** (`wrangler dev`, CSP en `enforce`, `scripts/serveur-lighthouse.mjs`), sur
 `/entrer`, en **mobile** (le préréglage par défaut : écran de téléphone, processeur ralenti ×4, réseau « 4G lente » simulé), **trois fois** ; la médiane
-fait foi. Le job `lighthouse` de `ci.yml` le joue à chaque demande de fusion et fait partie de `resultat` ; il échoue si Chrome manque (jamais vert par défaut).
+fait foi. Le job `front` de `ci.yml` le joue sur la CI complète (PR prête, `main` ; `docs/ci.md`), donc avant `resultat` ; il échoue si Chrome manque (jamais vert par défaut).
 Les rapports sont l'artefact `lighthouse` (7 jours).
 
 ## Les budgets (`lighthouserc.json`, tous en `error`)

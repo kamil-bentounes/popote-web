@@ -16,7 +16,13 @@ type Preuve = { faite: boolean; expiree: boolean; generation: number }
 
 interface GesteSensibleProps {
   titre: string
-  retour: '/compte' | '/compte/partir'
+  /** Sous le titre, ce qui arrive en plus des lignes d'effet. */
+  sousTitre?: string
+  /** À droite du titre : la personne que le geste vise. */
+  illustration?: ReactNode
+  retour: '/compte' | '/compte/partir' | '/foyer'
+  /** Le lien qui renonce au geste ; « Finalement, je reste », vers « Mon compte », par défaut. */
+  renonce?: { texte: string; vers: '/compte' | '/foyer' }
   /** Les lignes d'effet (`Effet`) : ce que le geste retire, garde, change. */
   effets: ReactNode
   maintiens: string
@@ -28,11 +34,22 @@ interface GesteSensibleProps {
 }
 
 /**
- * L'écran d'un geste sans retour (supprimer son compte, quitter le foyer ; spec « Entrer », § 4.10) : ce qui change, la preuve, puis le
- * bouton à maintenir, en pause tant que la preuve n'est pas faite, et pendant le geste (il reste armé après un maintien : deux maintiens
- * feraient deux demandes). Une preuve expirée entre-temps (`403 reauthentification_requise`) se redemande et prend le focus.
+ * L'écran d'un geste sans retour (supprimer son compte, quitter le foyer, retirer l'autre ; spec « Entrer », § 4.10) : ce qui change, la
+ * preuve, puis le bouton à maintenir, en pause tant que la preuve n'est pas faite, et pendant le geste (il reste armé après un maintien :
+ * deux maintiens feraient deux demandes). Une preuve expirée entre-temps (`403 reauthentification_requise`) se redemande et prend le focus.
  */
-export function GesteSensible({ titre, retour, effets, maintiens, fait, agit, phrase }: GesteSensibleProps) {
+export function GesteSensible({
+  titre,
+  sousTitre,
+  illustration,
+  retour,
+  renonce = { texte: textes.finalementJeReste, vers: '/compte' },
+  effets,
+  maintiens,
+  fait,
+  agit,
+  phrase,
+}: GesteSensibleProps) {
   const { data: moi } = useMoi()
   const [preuve, setPreuve] = useState<Preuve>({ faite: false, expiree: false, generation: 0 })
   const [alerte, setAlerte] = useState<string>()
@@ -67,8 +84,12 @@ export function GesteSensible({ titre, retour, effets, maintiens, fait, agit, ph
             <Retour />
           </Link>
         </Enter>
-        <Enter rang={1}>
-          <h1 className="titre mt-3 text-titre-m">{titre}</h1>
+        <Enter rang={1} className="mt-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="titre text-titre-m">{titre}</h1>
+            {illustration}
+          </div>
+          {sousTitre && <p className="text-gris">{sousTitre}</p>}
         </Enter>
         <Enter rang={2}>
           <EffectList>{effets}</EffectList>
@@ -97,8 +118,8 @@ export function GesteSensible({ titre, retour, effets, maintiens, fait, agit, ph
           )}
         </Enter>
         <Enter rang={5} className="mt-2 flex flex-col items-center">
-          <Link to="/compte" className="lien">
-            {textes.finalementJeReste}
+          <Link to={renonce.vers} className="lien">
+            {renonce.texte}
           </Link>
         </Enter>
       </div>
