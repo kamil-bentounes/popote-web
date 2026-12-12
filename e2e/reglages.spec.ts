@@ -50,12 +50,13 @@ async function verifieLaPage(page: Page) {
 }
 
 /**
- * La capture d'une page posée, pour la relecture. Ni curseur caché ni animations figées : Playwright poserait pour cela un `<style>` en ligne,
- * que WebKit refuse au nom de la CSP, et la garde le relève.
+ * La capture d'une page posée, pour la relecture. Sous WebKit, Playwright pose avant toute capture un `<style>` en ligne (pour caler les
+ * animations) que la CSP refuse et que la garde relève : la capture n'y est pas prise, celles de Chromium suffisent à la relecture.
  */
 async function photographie(page: Page, fichier: string, { fullPage = false } = {}) {
   await pose(page)
-  await page.screenshot({ path: test.info().outputPath(fichier), fullPage, caret: 'initial' })
+  if (page.context().browser()?.browserType().name() === 'webkit') return
+  await page.screenshot({ path: test.info().outputPath(fichier), fullPage, animations: 'disabled' })
 }
 
 const cartes = (page: Page) => page.getByRole('list', { name: 'Ce qui se règle' }).getByRole('link')
