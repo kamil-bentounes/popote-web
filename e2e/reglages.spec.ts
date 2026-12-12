@@ -49,6 +49,15 @@ async function verifieLaPage(page: Page) {
   expect(tropPetits).toEqual([])
 }
 
+/**
+ * La capture d'une page posée, pour la relecture. Ni curseur caché ni animations figées : Playwright poserait pour cela un `<style>` en ligne,
+ * que WebKit refuse au nom de la CSP, et la garde le relève.
+ */
+async function photographie(page: Page, fichier: string, { fullPage = false } = {}) {
+  await pose(page)
+  await page.screenshot({ path: test.info().outputPath(fichier), fullPage, caret: 'initial' })
+}
+
 const cartes = (page: Page) => page.getByRole('list', { name: 'Ce qui se règle' }).getByRole('link')
 
 test.use({ serviceWorkers: 'block' })
@@ -70,7 +79,7 @@ test('les réglages : six cartes deux par ligne, les trois lignes au-dessus de l
   const aPropos = (await page.getByRole('link', { name: 'À propos' }).boundingBox())!
   expect(aPropos.y + aPropos.height).toBeLessThanOrEqual(barre.y)
   await page.evaluate(() => scrollTo(0, 0))
-  await page.screenshot({ path: test.info().outputPath('reglages.png'), animations: 'disabled' })
+  await photographie(page, 'reglages.png')
 })
 
 test('à 320 px, aucune carte ne déborde : les noms passent à la ligne', async ({ page }) => {
@@ -94,7 +103,7 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
     const colonne = (await sujets.boundingBox())!
     const titre = (await page.getByRole('heading', { name: 'La cuisine', level: 1 }).boundingBox())!
     expect(colonne.x + colonne.width).toBeLessThan(titre.x)
-    await page.screenshot({ path: info.outputPath('sujet-pc.png'), animations: 'disabled' })
+    await photographie(page, 'sujet-pc.png')
   } else {
     await expect(sujets).toBeHidden()
   }
