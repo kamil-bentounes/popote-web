@@ -26,20 +26,25 @@ règle : tout contrôle marqué `X (au passage en prêt)` exige `X` réussi sur 
 
 ## Mesures
 
-50 derniers runs au 12/12/2026 (37 de `ci.yml`, dont 25 annulés par un envoi plus récent), médianes. Les runs de CodeQL (réglage par
-défaut du dépôt, 3 jobs, 2 min 30 par PR) ne sont pas dans `ci.yml`.
+Avant : 50 derniers runs au 12/12/2026 (37 de `ci.yml`, dont 25 annulés par un envoi plus récent), médianes. Après : runs de #284, un
+brouillon puis le passage en prêt, au 12/12/2026. Les runs de CodeQL (réglage par défaut du dépôt, 3 jobs, 2 min 30 par PR) ne sont pas
+dans `ci.yml`.
 
 | | Avant | Après (brouillon) | Après (CI complète) |
 |---|---|---|---|
 | Jobs par run | 7 | 2 | 5 |
-| Minutes-jobs par run | 15 min 30 | | |
-| `front` | 2 min 15 (dont `npm test` 1 min 26, `npm ci` 12 s, `tsc -b` 10 s, build 12 s) | | |
-| `banc` | 10 min 39 (dont essais 9 min 14, navigateurs 46 s) | sauté | |
-| `lighthouse` | 1 min 27 (dont `lhci` 48 s) | dans `front`, sauté | |
-| `contrat` | 27 s (dont 3 s de contrôle) | dans `front` | |
-| `contrat-amont` | 28 s | sauté | |
-| `secrets` | 11 s | | |
-| Attente d'une place, par job | 11 min 22 | | |
+| Minutes-jobs par run | 15 min 30 | **2 min 28** | 14 min 41 |
+| `front` | 2 min 15 (dont `npm test` 1 min 26, `npm ci` 12 s, `tsc -b` 10 s, build 12 s) | 2 min 17 | 3 min 41 (dont Lighthouse 48 s, `npm test` 1 min 53) |
+| `banc` | 10 min 39 (dont essais 9 min 14, navigateurs 46 s) | sauté | 10 min 04 (dont essais 8 min 21, navigateurs 56 s) |
+| `lighthouse` | 1 min 27 (dont `lhci` 48 s) | dans `front`, sauté | dans `front` |
+| `contrat` | 27 s (dont 3 s de contrôle) | dans `front` | dans `front` |
+| `contrat-amont` | 28 s | sauté | 34 s |
+| `secrets` | 11 s | 11 s | 17 s |
+| `resultat` | 4 s | sauté | 5 s |
+
+L'attente d'une place (11 min 22 par job avant, en médiane) dépend de la file du compte, pas de ce dépôt : les runs ci-dessus ont attendu
+de 20 à 47 min derrière plus de 100 runs de `popote-api`. C'est elle que la CI légère réduit : 13 minutes-jobs de moins par envoi sur un
+brouillon, soit l'essentiel des envois. Revers mesuré : `resultat` (5 s de travail) attend sa place après le banc, 26 min dans ce run.
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
