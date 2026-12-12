@@ -41,6 +41,7 @@ export type DonneesErreurApi = {
   instance?: string
   errors?: readonly ErreurDeChamp[]
   retryApresS?: number
+  hostFirstName?: string
 }
 
 /**
@@ -57,6 +58,8 @@ export class ErreurApi extends Error {
   readonly instance?: string
   readonly errors?: readonly ErreurDeChamp[]
   readonly retryApresS?: number
+  /** Le prénom de l'hôte, que l'API joint au `410 invitation_expiree` d'un lien d'invitation : la personne sait qui prévenir. */
+  readonly hostFirstName?: string
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -68,6 +71,7 @@ export class ErreurApi extends Error {
     this.instance = donnees.instance
     this.errors = donnees.errors
     this.retryApresS = donnees.retryApresS
+    this.hostFirstName = donnees.hostFirstName
   }
 }
 
@@ -148,6 +152,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     instance: motif(probleme?.instance, REFERENCE) ?? motif(response.headers.get('X-Request-Id'), REFERENCE),
     errors: lisErreursDeChamp(probleme?.errors),
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
+    hostFirstName: texteBorne(probleme?.host_first_name),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)
