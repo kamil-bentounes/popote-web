@@ -11,6 +11,7 @@ import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
+import { BudgetColumn } from '../BudgetColumn'
 import { StrongPhrase } from '../StrongPhrase'
 import { BankSetting } from './BankSetting'
 import { PersonalChargesSetting, SharedChargesSetting } from './ChargesSetting'
@@ -34,28 +35,30 @@ export function SettingsScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun />
       <Ground className="top-57.5" />
-      <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
-        <Link to="/budget" aria-label={texts.backToBudget} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
-          <Fleche className="size-5 rotate-180" />
-        </Link>
-        <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
-      </header>
-      <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
-        <Pot etat="repos" className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
-          <StrongPhrase phrase={texts.bubble} />
-        </Bubble>
-      </div>
-      <div className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
-        {setup === undefined || current === undefined ? (
-          <div aria-hidden="true" className="squelette h-48" />
-        ) : (
-          <>
-            <ProposalNote setup={setup} current={current} partner={partner} />
-            <Settings setup={setup} current={current} partner={partner} />
-          </>
-        )}
-      </div>
+      <BudgetColumn>
+        <header className="flex items-center gap-2 px-4 pt-4">
+          <Link to="/budget" aria-label={texts.backToBudget} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+            <Fleche className="size-5 rotate-180" />
+          </Link>
+          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
+        </header>
+        <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
+          <Pot etat="repos" className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            <StrongPhrase phrase={texts.bubble} />
+          </Bubble>
+        </div>
+        <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
+          {setup === undefined || current === undefined ? (
+            <div aria-hidden="true" className="squelette h-48" />
+          ) : (
+            <>
+              <ProposalNote setup={setup} current={current} partner={partner} />
+              <Settings setup={setup} current={current} partner={partner} />
+            </>
+          )}
+        </div>
+      </BudgetColumn>
     </Screen>
   )
 }
