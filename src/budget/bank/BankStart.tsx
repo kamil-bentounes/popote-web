@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
-import { startAuthorization, type BankChosen, type BankProposal } from '../../api/ressources/budget-bank'
+import { startAuthorization, type AuthorizationPurpose, type BankChosen, type BankProposal } from '../../api/ressources/budget-bank'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
@@ -51,7 +51,7 @@ export function BankStart() {
     case 'promises':
       return (
         <BankLayout bubble={texts.promises.bubble} onBack={() => go(step.from)}>
-          <Promises key={step.aspsp.name} aspsp={step.aspsp} focus={moved} />
+          <Promises key={step.aspsp.name} purpose={{ purpose: 'new', aspsp: step.aspsp }} focus={moved} />
         </BankLayout>
       )
   }
@@ -66,11 +66,11 @@ function Later() {
 }
 
 /** Les quatre promesses, puis le départ. Une demande qui échoue se rejoue avec le même identifiant et la même clé. */
-function Promises({ aspsp, focus }: { aspsp: Aspsp; focus: boolean }) {
+export function Promises({ purpose, focus }: { purpose: AuthorizationPurpose; focus: boolean }) {
   const [attempt] = useState(() => ({ id: crypto.randomUUID(), key: nouvelleCle() }))
   const [unsafe, setUnsafe] = useState(false)
   const start = useMutation({
-    mutationFn: () => startAuthorization({ id: attempt.id, aspsp }, attempt.key),
+    mutationFn: () => startAuthorization(attempt.id, purpose, attempt.key),
     onSuccess: (started) => setUnsafe(!goToBank(started.url)),
   })
   const failure = unsafe ? texts.promises.unsafe : start.isError ? phraseDErreur(start.error).phrase : null

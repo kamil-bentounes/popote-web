@@ -28,6 +28,9 @@ seront plus petites). Les budgets du plan (200, 30, 80, 150 et 450 ko) étaient 
 Le démarrage tient en **un seul morceau** (`vite.config.ts`, groupe `demarrage` ; les entrées et le banc en restent dehors). Sans ce groupe, chaque module que le démarrage partage avec un écran
 chargé à la demande devient un petit fichier à part, chaque nouvel écran en ajoute, et chaque requête porte ses en-têtes (CSP comprise) : le
 11/12/2026, `main` mesurait 177 078 octets de JavaScript en 13 fichiers, l'écran Budget les poussait au-delà du budget ; regroupé, 174 291 en 10.
+Ce qu'une route garde hors de son composant (`head`, `beforeLoad`, `validateSearch`) y entre aussi : le titre d'une page importé du catalogue de
+son écran y emportait toutes les phrases du monde Budget (181 214 octets à la mesure locale, sous le relais) ; les titres à part
+(`src/textes/navigation.ts`), 176 541.
 
 La feuille de styles est **une seule** (Tailwind) : `/entrer` charge aussi les classes des écrans chargés à la demande. Le 11/12/2026, `main`
 en était à 9 149 octets compressés (avant en-têtes) et le monde Budget en ajoutait 150 : 10 051 au compte de Lighthouse pour 10 000 permis. Le

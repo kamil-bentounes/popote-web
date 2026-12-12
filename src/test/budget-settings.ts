@@ -1,9 +1,12 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
+import type { BudgetState } from '../api/ressources/budget'
+import type { BankConnection } from '../api/ressources/budget-bank'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
 import type { Setup, ShareRule } from '../api/ressources/budget-setup'
 import { budgetState, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from './budget'
+import { connection } from './budget-bank'
 import { API, problem, shareOptions, type Sent } from './budget-setup'
 
 // Le foyer de Sam (2 600 €) et Léa (1 400 €), budget posé à la version 7 : trois charges à deux, 1 070 € par mois, et une à Sam.
@@ -71,10 +74,17 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
  * un revenu ou une règle de partage changés ouvrent une proposition pour l'autre si elle a déjà dit « D'accord » (sinon, accord
  * d'office), une seule à la fois (`409 proposition_en_cours`) ; la retirer rend le dernier budget accepté. `effectiveMonth` : le
  * premier virement pas encore préparé, que l'API choisit. `labelRules` : ce que le classement a retenu, la plus récente d'abord.
+ * `bank` : la banque du foyer et l'état du budget (`fakeBank`).
  */
 export function fakeSettings(
   serveur: SetupServer,
-  { setup = posedSetup(), current = { proposal: null, last_answered: null } as CurrentProposal, effectiveMonth = '2026-12-01', labelRules = [] as LabelRule[] } = {},
+  {
+    setup = posedSetup(),
+    current = { proposal: null, last_answered: null } as CurrentProposal,
+    effectiveMonth = '2026-12-01',
+    labelRules = [] as LabelRule[],
+    bank = {} as Parameters<typeof fakeBank>[1],
+  } = {},
 ) {
   const api = { setup: structuredClone(setup), current: structuredClone(current), labelRules: structuredClone(labelRules), sent: [] as Sent[] }
   // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte.
@@ -115,7 +125,6 @@ export function fakeSettings(
   serveur.use(
     http.get(`${API}/budget/setup`, () => HttpResponse.json(api.setup)),
     http.get(`${API}/budget/proposals/current`, () => HttpResponse.json(api.current)),
-    http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())),
     http.put(`${API}/budget/seats/:seatId/income`, async ({ request, params }) => {
       await note(request)
       if (request.headers.get('If-Match') !== `"v${api.setup.plan_version}"`) return problem(409, 'plan_perime', { draft: api.setup })
@@ -165,7 +174,9 @@ export function fakeSettings(
       return HttpResponse.json({ state: 'withdrawn' }, { status: 201 })
     }),
   )
+  const bankApi = fakeBank(serveur, bank)
   return {
+    bank: bankApi,
     get setup() {
       return api.setup
     },
@@ -180,6 +191,113 @@ export function fakeSettings(
     },
     set labelRules(labelRules: LabelRule[]) {
       api.labelRules = labelRules
+    },
+    sent: api.sent,
+  }
+}
+
+export const BANK_URL = 'https://banque.exemple/autoriser?demande=1'
+export const PERSONAL_CONNECTION = '00000000-0000-4000-8000-0000000000e6'
+
+/** Le compte joint branché par Sam (capture du § 12) : ce que l'état du budget en dit. */
+export function jointBank(overrides: Partial<BudgetState['bank']> = {}): BudgetState['bank'] {
+  return {
+    state: 'connected',
+    bank_name: 'Caisse d’Épargne Bretagne Pays de Loire',
+    granted_by: { first_name: 'Sam', is_me: true },
+    valid_until: '2027-05-12T00:00:00Z',
+    access_days_left: 180,
+    can_take_over: false,
+    unreachable_since: null,
+    consents: [],
+    ...overrides,
+  }
+}
+
+const NO_BANK: BudgetState['bank'] = {
+  state: 'none',
+  bank_name: null,
+  granted_by: null,
+  valid_until: null,
+  access_days_left: null,
+  can_take_over: false,
+  unreachable_since: null,
+  consents: [],
+}
+
+/** Le consentement du compte joint, branché et lu, à Sam. */
+export const jointConnection = (overrides: Partial<BankConnection> = {}) =>
+  connection({ state: 'connected', read_state: 'ok', accounts: [{ id: '00000000-0000-4000-8000-0000000000b1', last4: '4821', kind: 'CACC', chosen: true }], ...overrides })
+
+/** Un compte perso de Sam, branché et lu. */
+export const personalConnection = (overrides: Partial<BankConnection> = {}) =>
+  connection({
+    id: PERSONAL_CONNECTION,
+    account_use: 'personal',
+    state: 'connected',
+    read_state: 'ok',
+    valid_until: '2027-03-03T00:00:00Z',
+    version: 2,
+    accounts: [{ id: '00000000-0000-4000-8000-0000000000b3', last4: '1234', kind: 'CACC', chosen: true }],
+    ...overrides,
+  })
+
+/**
+ * La banque du foyer, côté API : l'état du budget en dit la banque et les comptes perso ; les consentements (`GET`, le joint
+ * d'abord) se débranchent par leur donneur seul (`403 compte_d_un_autre`), à leur version (`412` avec `current`), et un
+ * débranchement rejoué rend `204`. Une demande d'accord rend l'adresse de la banque.
+ */
+export function fakeBank(
+  serveur: SetupServer,
+  { connections = [jointConnection()], state = budgetState({ bank: jointBank() }) }: { connections?: BankConnection[]; state?: BudgetState } = {},
+) {
+  const api = { connections: structuredClone(connections), state: structuredClone(state), revoked: [] as string[], sent: [] as Sent[] }
+  const note = async (request: Request) => {
+    const text = await request.clone().text()
+    api.sent.push({
+      method: request.method,
+      path: new URL(request.url).pathname.replace('/api/v1', ''),
+      ifMatch: request.headers.get('If-Match'),
+      key: request.headers.get('Idempotency-Key'),
+      body: text === '' ? null : JSON.parse(text),
+    })
+  }
+  serveur.use(
+    http.get(`${API}/me/budget`, () => HttpResponse.json(api.state)),
+    http.get(`${API}/budget/bank-connections`, () => HttpResponse.json({ items: api.connections, next_cursor: null })),
+    http.delete(`${API}/budget/bank-connections/:id`, async ({ request, params }) => {
+      await note(request)
+      const id = String(params.id)
+      if (api.revoked.includes(id)) return new HttpResponse(null, { status: 204 })
+      const current = api.connections.find((item) => item.id === id)
+      if (!current) return problem(404, 'connexion_introuvable')
+      if (!current.can_manage) return problem(403, 'compte_d_un_autre')
+      if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'connexion_perimee', { current })
+      api.connections = api.connections.filter((item) => item.id !== id)
+      api.revoked.push(id)
+      if (current.account_use === 'joint') api.state = { ...api.state, bank: NO_BANK }
+      else {
+        const mine = api.connections.some((item) => item.account_use === 'personal' && item.owner.is_me)
+        const personal = api.state.personal
+        api.state = { ...api.state, personal: { ...personal, any_connected: mine || personal.partner.connected, mine: { ...personal.mine, connected: mine } } }
+      }
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(`${API}/budget/bank-authorizations`, async ({ request }) => {
+      await note(request)
+      const { id } = (await request.json()) as { id: string }
+      return HttpResponse.json({ id, url: BANK_URL, expires_at: '2026-11-13T09:15:00Z', disclosure: {} }, { status: 201 })
+    }),
+  )
+  return {
+    get connections() {
+      return api.connections
+    },
+    set connections(connections: BankConnection[]) {
+      api.connections = connections
+    },
+    get state() {
+      return api.state
     },
     sent: api.sent,
   }

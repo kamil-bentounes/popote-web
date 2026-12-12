@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { deleteLabelRule, fetchFreshLabelRules, labelRulesOptions, type LabelRule, type LabelRuleTarget } from '../../api/ressources/budget-label-rules'
 import { budgetSettings } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
+import { ReadFailure } from './ReadFailure'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useSettingsWrite } from './useSettingsWrite'
 
@@ -41,14 +42,7 @@ export function LearnedSetting() {
   }
 
   if (query.data === undefined) {
-    return query.isError ? (
-      <div className="flex flex-wrap items-center gap-2">
-        <p>{texts.failed}</p>
-        <Button variant="jaune" size="petit" onClick={() => void query.refetch()}>
-          {texts.retry}
-        </Button>
-      </div>
-    ) : null
+    return query.isError ? <ReadFailure text={texts.failed} onRetry={() => void query.refetch()} /> : null
   }
 
   const rules = query.data.pages.flatMap((page) => page.items)
