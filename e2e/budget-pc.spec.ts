@@ -1,0 +1,211 @@
+import AxeBuilder from '@axe-core/playwright'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { test, expect } from './garde.ts'
+
+// Sur PC (spec du monde Budget, § 14) : l'écran Budget en deux colonnes à partir de 900 px ; la mise en place, la banque et les
+// réglages gardent leur colonne unique, centrée.
+
+const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const SAM = '00000000-0000-4000-8000-0000000000b1'
+const LEA = '00000000-0000-4000-8000-0000000000b2'
+const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' })
+const place = (id: string, slot: number, display_name: string, is_me: boolean) => ({
+  id,
+  slot,
+  display_name,
+  is_me,
+  linked: true,
+  income: euros(is_me ? 260_000 : 140_000),
+  income_confirmed: true,
+  share_accepted: true,
+})
+const mise = (state: 'drafting' | 'posed') => ({
+  state,
+  plan_version: 3,
+  step: state === 'drafting' ? 'incomes' : null,
+  theme: null,
+  share_rule: state === 'drafting' ? null : 'income',
+  places: [place(SAM, 1, 'Sam', true), place(LEA, 2, 'Léa', false)],
+  charges: [],
+  forgotten: [],
+  totals: { shared: euros(0), seats: [] },
+})
+const virement = (id: string, first_name: string, is_me: boolean, cents: number) => ({
+  id,
+  version: 1,
+  forecast: false,
+  calendar: 'open',
+  month: '2026-11',
+  person: { first_name, is_me },
+  amount: euros(cents),
+  state: 'received',
+  announced_at: null,
+  announced_source: null,
+  received: euros(cents),
+  received_on: '2026-11-02',
+})
+const poste = (id: string, label: string, spent: number, planned: number) => ({ charge_id: id, label, spent: euros(spent), planned: euros(planned), over_by: null })
+
+// L'état de la capture 50 : vendredi 13 novembre, tout est rangé, 299 € pour finir le mois.
+const ETAT = {
+  today: '2026-11-13',
+  month: '2026-11',
+  days_left: 18,
+  currency: 'EUR',
+  setup: { state: 'posed', started: true, step: null, theme: null, tracking_from: '2026-10-01', transfers_from: '2026-11-01' },
+  partner: { joined: true, first_name: 'Léa' },
+  my_share: { state: 'accepted', amount: euros(69_100) },
+  pending_for_me: { proposal: null, advances_to_confirm: [] },
+  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null },
+  to_finish: {
+    mode: 'finish',
+    state: 'ok',
+    note: null,
+    starts_on: null,
+    amount: euros(29_900),
+    per_day: euros(1_600),
+    balance: euros(37_930),
+    balance_kind: 'closingBooked',
+    pending_debit: euros(0),
+    reserved: { total: euros(8_000), items: [{ charge_id: '00000000-0000-4000-8000-0000000000f4', label: 'Copropriété', due_month: '2027-01', amount: euros(8_000) }] },
+    cushion: euros(0),
+    shortfalls: [],
+    partial: false,
+    read_at: '2026-11-13T20:00:00Z',
+    read_state: 'fresh',
+  },
+  transfers: [virement('00000000-0000-4000-8000-0000000000a1', 'Sam', true, 69_100), virement('00000000-0000-4000-8000-0000000000a2', 'Léa', false, 37_200)],
+  next_transfers: [],
+  transfers_focus: 'current',
+  calendar: { state: 'open', prepared_on: '2026-10-29', next_prepare_on: '2026-11-29' },
+  month_paid: true,
+  advances: [],
+  double_payments: [],
+  posts: [
+    poste('00000000-0000-4000-8000-0000000000c1', 'Courses', 32_500, 50_000),
+    poste('00000000-0000-4000-8000-0000000000c2', 'Restaurants', 11_800, 20_000),
+    poste('00000000-0000-4000-8000-0000000000c3', 'Sorties et culture', 8_500, 10_000),
+    poste('00000000-0000-4000-8000-0000000000c4', 'Fast-food à emporter', 5_300, 8_000),
+  ],
+  fixed: { passed: 3, total: 3, items: [] },
+  to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
+  set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
+  leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
+  personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
+  review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
+  bank: {
+    state: 'connected',
+    bank_name: 'Banque d’essai',
+    granted_by: { first_name: 'Sam', is_me: true },
+    valid_until: '2027-05-01T00:00:00Z',
+    access_days_left: 169,
+    can_take_over: false,
+    unreachable_since: null,
+    consents: [],
+  },
+  tile: { state: 'remaining', remaining_cents: 29_900, month: '2026-11' },
+}
+
+// Les charges à deux sont vides : chaque règle de partage rend deux parts nulles.
+const partage = (rule: 'income' | 'half') => ({
+  rule,
+  available: true,
+  sum: euros(0),
+  parts: [
+    { seat_id: SAM, slot: 1, share: euros(0), effort_percent: 0 },
+    { seat_id: LEA, slot: 2, share: euros(0), effort_percent: 0 },
+  ],
+})
+const PARTAGES = { total: euros(0), custom_bps: null, rules: [partage('income'), partage('half')] }
+
+const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
+
+async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
+  await context.route('**/api/**', async (route) => {
+    const reponses: Record<string, unknown> = {
+      '/api/v1/me': MOI,
+      '/api/v1/me/budget': ETAT,
+      '/api/v1/budget/setup': mise(setup),
+      '/api/v1/budget/catalog': { themes: [] },
+      '/api/v1/budget/proposals/current': { proposal: null, last_answered: null },
+      '/api/v1/budget/bank-connections': { items: [] },
+      '/api/v1/budget/label-rules': { items: [] },
+      '/api/v1/budget/banks': BANQUES,
+      '/api/v1/budget/share-options': PARTAGES,
+    }
+    const reponse = reponses[new URL(route.request().url()).pathname]
+    // Toute autre adresse est une lecture que ce test ne prévoit pas : la garde relèvera l'erreur de console.
+    return reponse === undefined ? route.abort() : route.fulfill({ json: reponse })
+  })
+}
+
+const boite = async (locator: Locator) => {
+  const box = await locator.boundingBox()
+  if (box === null) throw new Error('élément invisible')
+  return box
+}
+const bloc = (page: Page, texte: string) => page.locator('.bloc', { hasText: texte }).first()
+
+/** La colonne est centrée : autant de marge à gauche qu'à droite, au pixel près. */
+async function centree(page: Page, locator: Locator) {
+  const { x, width } = await boite(locator)
+  const largeur = page.viewportSize()!.width
+  expect(Math.abs(x - (largeur - x - width)), 'marges gauche et droite').toBeLessThanOrEqual(1)
+  return width
+}
+
+test.use({ serviceWorkers: 'block' })
+
+const HORS_PC = 'la mise en page du PC se mesure au projet pc ; le téléphone garde sa colonne'
+
+test('l’écran Budget : à gauche le bloc du haut et les virements, à droite les postes ; aucune violation axe', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(context, 'posed')
+  await page.goto('/budget')
+  const haut = bloc(page, 'Pour finir novembre')
+  const virements = bloc(page, 'Ton virement')
+  const postes = bloc(page, 'Courses')
+  await expect(postes).toBeVisible()
+  await expect(page.locator('[data-entree="en-cours"]')).toHaveCount(0)
+
+  const [h, v, p] = [await boite(haut), await boite(virements), await boite(postes)]
+  expect(p.x, 'les postes à droite du bloc du haut').toBeGreaterThan(h.x + h.width)
+  expect(Math.abs(p.y - h.y), 'les deux colonnes commencent à la même hauteur').toBeLessThanOrEqual(1)
+  expect(v.x, 'les virements sous le bloc du haut').toBe(h.x)
+  expect(v.y).toBeGreaterThan(h.y + h.height)
+  expect(Math.abs(h.width - p.width), 'deux colonnes égales').toBeLessThanOrEqual(1)
+  const colonnes = page.locator('.bloc').first().locator('xpath=ancestor::div[contains(@class, "grid")][1]')
+  await centree(page, colonnes)
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('à 899 px, l’écran Budget garde sa colonne de téléphone', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(context, 'posed')
+  await page.setViewportSize({ width: 899, height: 900 })
+  await page.goto('/budget')
+  const postes = bloc(page, 'Courses')
+  await expect(postes).toBeVisible()
+  await expect(page.locator('[data-entree="en-cours"]')).toHaveCount(0)
+  const [h, v, p] = [await boite(bloc(page, 'Pour finir novembre')), await boite(bloc(page, 'Ton virement')), await boite(postes)]
+  expect(p.x).toBe(h.x)
+  expect(p.y, 'les postes sous les virements').toBeGreaterThan(v.y + v.height)
+})
+
+for (const [ecran, adresse, setup, texte] of [
+  ['la mise en place', '/budget/poser', 'drafting', 'Sam gagne'],
+  ['la banque', '/budget/banque', 'posed', 'La Banque Postale'],
+  ['les réglages', '/budget/reglages', 'posed', 'Ce que j’ai retenu'],
+] as const) {
+  test(`${ecran} garde sa colonne unique, centrée ; aucune violation axe`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'pc', HORS_PC)
+    await simuleLApi(context, setup)
+    await page.goto(adresse)
+    const contenu = bloc(page, texte)
+    await expect(contenu).toBeVisible()
+    expect(await centree(page, contenu)).toBeLessThanOrEqual(480)
+    expect(await centree(page, page.locator('header'))).toBeLessThanOrEqual(480)
+    expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  })
+}
