@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 
@@ -82,7 +82,7 @@ interface Reply {
 
 const problem = (status: number, code: string, extra: object = {}): Reply => ({ status, json: { title: code, code, ...extra } })
 const now = () => new Date().toISOString()
-const sixDigits = () => String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')
+const sixDigits = () => String(randomInt(1_000_000)).padStart(6, '0')
 
 export class World {
   readonly mails: Mail[] = []
