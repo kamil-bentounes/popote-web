@@ -13,7 +13,7 @@ import { invitation as textes } from '../textes/invitation'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
-import { oublieLeJeton } from './jeton-d-invitation'
+import { jetonDInvitation, oublieLeJeton } from './jeton-d-invitation'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
 const serveur = setupServer()
@@ -389,7 +389,6 @@ describe('le lien copié par l’hôte (avec code)', () => {
 describe('les liens qui ne mènent plus au foyer', () => {
   it.each([
     [404, 'invitation_inconnue'],
-    [410, 'invitation_expiree'],
     [410, 'invitation_utilisee'],
     [410, 'invitation_revoquee'],
   ])('%i %s : « Ce lien ne marche plus », et seul « J’ai déjà un compte », vers la porte', async (statut, code) => {
@@ -406,6 +405,13 @@ describe('les liens qui ne mènent plus au foyer', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.dejaUnCompte }))
     await waitFor(() => expect(history.location.pathname).toBe('/entrer'))
+  })
+
+  it('échu sans prénom d’hôte (l’hôte est parti) : personne à prévenir, le lien ne marche plus', async () => {
+    serveur.use(http.post(`${API}/invitations/inspections`, () => refuse(410, 'invitation_expiree')))
+    monte()
+    expect(await screen.findByRole('heading', { name: textes.lienMortTitre, level: 1 })).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('le lien utilisé dans un autre onglet entre l’ouverture et l’appui : le lien ne marche plus', async () => {
@@ -432,6 +438,95 @@ describe('les liens qui ne mènent plus au foyer', () => {
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(await screen.findByRole('heading', { name: textes.salut('Léa') })).toBeInTheDocument()
     expect(releve.inspections).toEqual([{ token: JETON }, { token: JETON }])
+  })
+})
+
+describe('le lien échu', () => {
+  /** L'inspection dit le lien échu, avec le prénom de l'hôte ; la demande d'un nouveau lien rend toujours `202`. */
+  function apiDuLienEchu(): unknown[] {
+    const demandes: unknown[] = []
+    serveur.use(
+      http.post(`${API}/invitations/inspections`, () => refuse(410, 'invitation_expiree', {}, { host_first_name: 'Sam' })),
+      http.post(`${API}/invitations/renewal-requests`, async ({ request }) => {
+        demandes.push(await request.json())
+        return HttpResponse.json({ message: 'Si ce lien existe, la personne qui t’a invité le sait.' }, { status: 202 })
+      }),
+      http.get(`${API}/me`, () => refuse(401, 'non_authentifie')),
+    )
+    return demandes
+  }
+
+  const demander = () => screen.getByRole('button', { name: textes.demanderUnNouveauLien })
+
+  it('dit qu’il a expiré et qui peut le renvoyer, sans violation axe ; « J’ai déjà un compte » mène à la porte', async () => {
+    const user = userEvent.setup()
+    apiDuLienEchu()
+    const { history, container } = monte()
+    expect(await screen.findByRole('heading', { name: textes.lienEchuTitre, level: 1 })).toBeInTheDocument()
+    expect(screen.getByText(textes.lienEchuTexte('Sam'))).toBeInTheDocument()
+    expect(demander()).toBeInTheDocument()
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(screen.getByRole('link', { name: textes.dejaUnCompte }))
+    await waitFor(() => expect(history.location.pathname).toBe('/entrer'))
+  })
+
+  it('« Demander un nouveau lien » envoie le jeton une seule fois, même appuyé deux fois ; puis « Demande envoyée à Sam » prend le focus, et le jeton est oublié', async () => {
+    const user = userEvent.setup()
+    const demandes = apiDuLienEchu()
+    monte()
+    await screen.findByRole('heading', { name: textes.lienEchuTitre })
+    await user.dblClick(demander())
+    const envoyee = await screen.findByText(textes.demandeEnvoyee('Sam'))
+    await waitFor(() => expect(envoyee).toHaveFocus())
+    expect(screen.queryByRole('button', { name: textes.demanderUnNouveauLien })).toBeNull()
+    expect(demandes).toEqual([{ token: JETON }])
+    expect(jetonDInvitation()).toBeUndefined()
+  })
+
+  it('« trop de demandes » : le temps à attendre, et le bouton reste', async () => {
+    const user = userEvent.setup()
+    apiDuLienEchu()
+    serveur.use(http.post(`${API}/invitations/renewal-requests`, () => refuse(429, 'trop_de_requetes', { 'Retry-After': '900' })))
+    monte()
+    await screen.findByRole('heading', { name: textes.lienEchuTitre })
+    await user.click(demander())
+    expect(await screen.findByRole('alert')).toHaveTextContent(entrer.tropDeDemandes('15 minutes'))
+    expect(demander()).toHaveFocus()
+  })
+
+  it('une panne : la phrase commune, et un nouvel appui redemande avec le même jeton', async () => {
+    const user = userEvent.setup()
+    const demandes = apiDuLienEchu()
+    let pannes = 1
+    serveur.use(
+      http.post(`${API}/invitations/renewal-requests`, async ({ request }) => {
+        demandes.push(await request.json())
+        return pannes-- > 0 ? refuse(500, 'erreur_interne') : HttpResponse.json({ message: 'x' }, { status: 202 })
+      }),
+    )
+    monte()
+    await screen.findByRole('heading', { name: textes.lienEchuTitre })
+    await user.click(demander())
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.serveur)
+    await user.click(demander())
+    expect(await screen.findByText(textes.demandeEnvoyee('Sam'))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(demandes).toEqual([{ token: JETON }, { token: JETON }])
+  })
+
+  it('échu entre l’ouverture et l’appui sur « Rejoindre » : l’écran du lien échu, son titre prend le focus, et la demande part avec le jeton', async () => {
+    const user = userEvent.setup()
+    const demandes = apiDuLienEchu()
+    apiDuLien()
+    serveur.use(http.post(`${API}/invitations/acceptances`, () => refuse(410, 'invitation_expiree', {}, { host_first_name: 'Sam' })))
+    monte()
+    await screen.findByRole('heading', { name: textes.salut('Léa') })
+    await user.click(rejoindre())
+    const titre = await screen.findByRole('heading', { name: textes.lienEchuTitre, level: 1 })
+    expect(titre).toHaveFocus()
+    await user.click(demander())
+    await screen.findByText(textes.demandeEnvoyee('Sam'))
+    expect(demandes).toEqual([{ token: JETON }])
   })
 })
 
