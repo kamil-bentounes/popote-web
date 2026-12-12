@@ -18,6 +18,8 @@ export const navigation = {
   titreCompte: 'Mon compte · Popote',
   titreBudget: 'Budget · Popote',
   titreBanque: 'Brancher le compte joint · Popote',
+  titreRenouvelerBanque: 'Renouveler l’accès à la banque · Popote',
+  titreReprendreBanque: 'Reprendre le compte joint · Popote',
   titrePoserBudget: 'Poser le budget · Popote',
   titreARanger: 'À ranger · Popote',
   titrePoint: 'Le point · Popote',
