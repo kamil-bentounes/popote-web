@@ -63,6 +63,7 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
   return {
     id: '00000000-0000-4000-8000-0000000000f1',
     pattern: 'edf',
+    scope: 'household',
     target: { kind: 'fixed', charge_id: '00000000-0000-4000-8000-0000000000e2', charge_label: 'Électricité', seat_id: null, seat_name: null },
     source: 'correction',
     created_at: '2026-11-10T09:00:00Z',

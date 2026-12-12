@@ -1,9 +1,7 @@
 import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { paths as PrenomPaths } from '../prenom-schema'
 import { optionsEcriture } from '../reprises'
 
 /**
@@ -30,13 +28,8 @@ export function useMoi() {
  */
 export const useSuppressionDuCompte = () => useMutation({ mutationFn: () => litVide(client.DELETE('/api/v1/me')) })
 
-/**
- * Changer son prénom (`PATCH /api/v1/me`) n'est pas encore dans le contrat épinglé : ses types viennent de `prenom-schema.d.ts`, et ce
- * transtypage disparaît au `contrat:sync` qui l'apporte. L'API rend la fiche de `GET /me`.
- */
-const prenomClient = client as unknown as Client<PrenomPaths>
-
+/** Changer son prénom (`PATCH /api/v1/me`) : l'API rend la fiche de `GET /me`. */
 const changeMonPrenom = ({ cle, prenom }: { cle: CleIdempotence; prenom: string }) =>
-  lit(prenomClient.PATCH('/api/v1/me', { body: { display_name: prenom }, params: { header: { 'Idempotency-Key': cle } } }))
+  lit(client.PATCH('/api/v1/me', { body: { display_name: prenom }, params: { header: { 'Idempotency-Key': cle } } }))
 
 export const useChangementDePrenom = () => useMutation(optionsEcriture(changeMonPrenom))

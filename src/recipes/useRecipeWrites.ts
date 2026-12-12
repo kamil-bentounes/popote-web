@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
+import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import {
   deleteRecipe,
@@ -19,8 +20,8 @@ export type PreferenceOutcome = { kind: 'said'; preference: Preference } | { kin
 
 /**
  * « On aime », « Plus jamais » et les défaire. Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant l'envoi
- * ne part pas. Rejouer après une réponse perdue est sans danger (l'API rend `200` au goût déjà posé) ; une autre panne fait relire
- * la fiche, qui montre ce que l'API garde.
+ * ne part pas. Une reprise après une réponse perdue garde la clé de l'appui ; une autre panne fait relire la fiche, qui montre ce
+ * que l'API garde.
  */
 export function usePreference(id: string) {
   const queryClient = useQueryClient()
@@ -28,11 +29,11 @@ export function usePreference(id: string) {
   // Posé au premier appui, avant tout rendu : un second appui aussitôt après ne part pas.
   const sending = useRef(false)
 
-  const mutation = useMutation<Preference, Error, { kind: PreferenceKind; version: number }>({
+  const mutation = useMutation<Preference, Error, { kind: PreferenceKind; version: number; key: CleIdempotence }>({
     scope: { id: `recette-gout-${id}` },
     retry: reessaie,
     retryDelay: delaiDeReprise,
-    mutationFn: ({ kind, version }) => putPreference(id, kind, version),
+    mutationFn: ({ kind, version, key }) => putPreference(id, kind, version, key),
     onSettled: () => {
       sending.current = false
     },
@@ -57,7 +58,7 @@ export function usePreference(id: string) {
       if (sending.current) return
       sending.current = true
       setOutcome(null)
-      mutation.mutate({ kind, version })
+      mutation.mutate({ kind, version, key: nouvelleCle() })
     },
     busy: mutation.isPending,
     outcome,

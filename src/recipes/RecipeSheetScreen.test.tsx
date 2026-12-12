@@ -102,9 +102,13 @@ const problem = (status: number, code: string, extra: object = {}) =>
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 
+// Une clé d'idempotence par envoi voulu, entre guillemets (RFC 9651) : l'API l'exige sur un `PUT`.
+const KEY = expect.stringMatching(/^"[^"]+"$/) as string
+
 interface Write {
   method: 'PUT' | 'DELETE'
   ifMatch: string | null
+  key?: string | null
   body?: unknown
 }
 
@@ -134,7 +138,7 @@ function fakeApi(start: RecipeSheet = BASQUAISE) {
     }),
     http.put(`${API}/recipes/${start.id}/preference`, async ({ request }) => {
       const body = (await request.json()) as { kind: Preference['kind'] }
-      writes.push({ method: 'PUT', ifMatch: request.headers.get('If-Match'), body })
+      writes.push({ method: 'PUT', ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body })
       if (body.kind !== preference.kind) preference = { kind: body.kind, version: preference.version + 1 }
       return HttpResponse.json(preference)
     }),
@@ -393,12 +397,13 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(never).toHaveAttribute('aria-pressed', 'false')
     await user.click(never)
     await waitFor(() => expect(never).toHaveAttribute('aria-pressed', 'true'))
-    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'never' } }])
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', key: KEY, body: { kind: 'never' } }])
     expect(screen.getByText('Elle n’est plus proposée ni listée, sauf par « Mes recettes ».')).toBeInTheDocument()
 
     await user.click(never)
     await waitFor(() => expect(never).toHaveAttribute('aria-pressed', 'false'))
-    expect(writes.at(-1)).toEqual({ method: 'PUT', ifMatch: '"v1"', body: { kind: null } })
+    expect(writes.at(-1)).toEqual({ method: 'PUT', ifMatch: '"v1"', key: KEY, body: { kind: null } })
+    expect(writes[0]?.key).not.toBe(writes[1]?.key)
     expect(screen.getByText('C’est défait.')).toBeInTheDocument()
   })
 
@@ -409,9 +414,28 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     await user.click(button('On aime'))
     await waitFor(() => expect(button('On aime')).toHaveAttribute('aria-pressed', 'true'))
     expect(button('Plus jamais')).toHaveAttribute('aria-pressed', 'false')
-    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'like' } }])
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', key: KEY, body: { kind: 'like' } }])
     expect(screen.getByText('Popote la reproposera.')).toBeInTheDocument()
     expect(queryClient.getQueryState(['recettes', 'liste', { q: '', filters: [] }])?.isInvalidated).toBe(true)
+  })
+
+  it('un envoi repris après une panne de l’amont garde sa clé : l’API ne pose le goût qu’une fois', async () => {
+    const { writes } = fakeApi()
+    let failures = 1
+    serveur.use(
+      http.put(`${API}/recipes/${ID}/preference`, ({ request }) => {
+        if (failures === 0) return undefined
+        failures -= 1
+        writes.push({ method: 'PUT', ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body: null })
+        return problem(503, 'indisponible')
+      }),
+    )
+    const { user } = await opens()
+    await user.click(button('On aime'))
+    await waitFor(() => expect(button('On aime')).toHaveAttribute('aria-pressed', 'true'), { timeout: 4000 })
+    expect(writes).toHaveLength(2)
+    expect(writes[1]?.key).toEqual(KEY)
+    expect(writes[1]?.key).toBe(writes[0]?.key)
   })
 
   it('deux appuis rapides n’écrivent qu’une fois', async () => {
@@ -483,7 +507,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
     await user.click(within(dialog).getByRole('button', { name: 'Plus jamais' }))
     await waitFor(() => expect(button('Plus jamais')).toHaveAttribute('aria-pressed', 'true'))
-    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', body: { kind: 'never' } }])
+    expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', key: KEY, body: { kind: 'never' } }])
   })
 
   it('une recette changée entre-temps n’est pas supprimée : la fiche se relit', async () => {
