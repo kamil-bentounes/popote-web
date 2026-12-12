@@ -11,7 +11,7 @@ construite seulement en mode `banc` ; `scripts/verifie-build.mjs` refuse un `ban
   (l'hébergement des fichiers redirige `/banc.html` vers `/banc`). `?fige` met les animations de Motion à leur état final.
 - Avec Vite, sans CSP : `npm run dev`, page `/banc.html`.
 
-## Les contrôles (`npm run e2e`, job `banc` de la CI)
+## Les contrôles (`npm run e2e`, job `banc` de la CI complète : PR prête, `main`)
 Trois projets : `telephone` (Chromium 390 × 844), `pc` (Chromium 1440 × 900), `iphone` (WebKit). WebKit exige des
 bibliothèques système (`npx playwright install-deps`) : sans elles, `--project=telephone --project=pc`.
 - `garde.spec.ts` : aucune violation de CSP, aucune erreur de console ni exception ; la garde relève bien un style injecté
