@@ -8,9 +8,9 @@ import type { components, paths } from '../fridge-schema'
 
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
- * parts qu'un geste prendrait ; jeter, sortir, congeler et annuler. Les routes ne sont pas encore dans le contrat épinglé : leurs types
- * viennent de `fridge-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus
- * dans `routes-protegees.ts` : une 401 n'ouvre pas « session expirée ».
+ * parts qu'un geste prendrait ; jeter, sortir, congeler, annuler, corriger et retirer. Les routes ne sont pas encore dans le contrat
+ * épinglé : leurs types viennent de `fridge-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles
+ * ne sont pas non plus dans `routes-protegees.ts` : une 401 n'ouvre pas « session expirée ».
  */
 const dishClient = client as unknown as Client<paths>
 
@@ -20,22 +20,31 @@ export type ChosenPortion = components['schemas']['SelectedPortion']
 export type GestureCancelled = components['schemas']['GestureCancelled']
 type Problem = components['schemas']['ProblemeDuGeste']
 
-/** Les gestes de la fiche qui ont leur route : jeter, sortir, congeler (§ 9, § 10). */
-export type Gesture = 'discard' | 'take_out' | 'freeze'
+/** Les gestes de la fiche qui ont leur route : jeter, sortir, congeler, corriger et retirer (« Il y en a moins ») (§ 9, § 10). */
+export type Gesture = 'discard' | 'take_out' | 'freeze' | 'correct' | 'remove'
 
-/** Un geste : son identifiant naît au toucher et se garde d'un essai à l'autre ; « Annuler » le désigne. */
-export interface GestureWrite {
-  id: string
-  dishId: string
-  gesture: Gesture
-  parts: readonly ChosenPortion[]
-  /** « Congeler » seulement : « Oui » à « Je les retire de lundi soir ? » vide les repas prévus de ces parts. */
-  releasePlanned: boolean
-}
+/** Ce que « Corriger » change : le vrai jour de cuisson, ou pour qui sont les parts (`null` : pour tout le foyer). */
+export type Correction = { cooked_on: string } | { for_person_id: string | null }
 
-/** Ce qu'un geste fait rend : la fiche relue (nulle si le plat n'a plus de part) et les repas qu'il a vidés. */
+/** Un geste sur des parts choisies, et ce que chacun demande de plus. */
+export type GestureRequest = { parts: readonly ChosenPortion[] } & (
+  | { gesture: 'discard' }
+  | { gesture: 'take_out' }
+  | { gesture: 'remove' }
+  /** « Oui » à « Je les retire de lundi soir ? » vide les repas prévus de ces parts. */
+  | { gesture: 'freeze'; releasePlanned: boolean }
+  | { gesture: 'correct'; correction: Correction }
+)
+
+/**
+ * Un geste : son identifiant naît au toucher et se garde d'un essai à l'autre ; « Annuler » le désigne. Corriger et retirer ne
+ * s'annulent pas : le serveur ne leur donne pas d'identifiant, la clé d'idempotence seule les rejoue.
+ */
+export type GestureWrite = GestureRequest & { id: string; dishId: string }
+
+/** Ce qu'un geste fait rend : la fiche relue (nulle si le plat n'a plus de part), son identifiant s'il s'annule, et les repas qu'il a vidés. */
 export interface GestureDone {
-  gestureId: string
+  gestureId: string | null
   dish: DishDetail | null
   releasedMeals: number
 }
@@ -93,7 +102,16 @@ function refusalOf<Data>(result: Result<Data>): Result<Data> {
 /** Le geste, tout ou rien, sur les parts montrées à leur version lue ; `write.id` et la clé se rejouent à l'identique. */
 export async function writeGesture(write: GestureWrite, key: CleIdempotence): Promise<GestureDone> {
   const params = { path: { dish_id: write.dishId }, header: { 'Idempotency-Key': key } }
-  const body = { id: write.id, parts: [...write.parts] }
+  const parts = [...write.parts]
+  if (write.gesture === 'correct') {
+    const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/corrections', { params, body: { parts, ...write.correction } }).then(refusalOf))
+    return { gestureId: null, dish: done.dish, releasedMeals: 0 }
+  }
+  if (write.gesture === 'remove') {
+    const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/removals', { params, body: { parts, reason: 'fewer' } }).then(refusalOf))
+    return { gestureId: null, dish: done.dish, releasedMeals: done.released_meals.length }
+  }
+  const body = { id: write.id, parts }
   if (write.gesture === 'take_out') {
     const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/take-outs', { params, body }).then(refusalOf))
     return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: 0 }

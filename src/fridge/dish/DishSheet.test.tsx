@@ -386,11 +386,12 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
   }
 
   it.each([
-    ['des parts bonnes au frigo', [MINE, EXPIRED], ['Congeler', 'Jeter']],
+    ['des parts bonnes au frigo', [MINE, EXPIRED], ['Congeler', 'Jeter', 'Corriger']],
     ['une part sortie : « Congeler » n’est pas offert', [dishPortion({ state: 'taken_out', allowed: { ...NONE, eat: true, discard: true } })], ['Jeter']],
     ['des parts au congélateur', [frozen()], ['Sortir', 'Jeter']],
-    ['une recette dont on ne sait pas si elle se congèle', [dishPortion({ allowed: { ...MINE.allowed, freeze: 'check' } })], ['Congeler à vérifier', 'Jeter']],
-    ['seulement des parts à jeter', [EXPIRED], ['Jeter']],
+    ['une recette dont on ne sait pas si elle se congèle', [dishPortion({ allowed: { ...MINE.allowed, freeze: 'check' } })], ['Congeler à vérifier', 'Jeter', 'Corriger']],
+    ['seulement des parts à jeter : rien à corriger', [EXPIRED], ['Jeter']],
+    ['une part qui ne peut que se retirer', [dishPortion({ allowed: { ...NONE, remove: true } })], ['Corriger']],
     ['une part qui ne se touche plus d’ici', [dishPortion({ allowed: { ...NONE, eat: true } })], []],
   ] as const)('%s : les gestes que les parts permettent, ni plus ni moins', async (_case, portions, offered) => {
     await opensWith(...portions)
@@ -805,5 +806,220 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     await within(sheet()).findByRole('button', { name: 'Jeter 1 part' })
 
     expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  describe('« Corriger » : le jour de cuisson, pour qui, « Il y en a moins » (§ 9)', () => {
+    /** Corriger et retirer ne s'annulent pas : leur réponse ne porte aucun identifiant de geste. */
+    const fixed = (after: DishDetail | null) => HttpResponse.json({ dish: after, week_patch: {}, released_meals: [] })
+    const correctionApi = (options: Parameters<typeof gestureApi>[0] = {}) => gestureApi({ gesture: () => fixed(curryDetail({ portions: [HERS] })), ...options })
+    const CAN_ONLY_REMOVE = { ...NONE, remove: true }
+    const CAN_ONLY_CORRECT = { ...NONE, correct: true }
+    const corrections = () => within(sheet()).getAllByRole('button').map((shown) => plain(shown.textContent))
+    const chips = (name: string) =>
+      within(within(sheet()).getByRole('group', { name }))
+        .getAllByRole('button')
+        .map((chip) => `${plain(chip.textContent)}${chip.getAttribute('aria-pressed') === 'true' ? ' ✓' : ''}`)
+    async function corrects(user: ReturnType<typeof userEvent.setup>, option: string) {
+      await user.click(button('Corriger'))
+      await user.click(button(option))
+    }
+
+    it('« Corriger » demande « Corriger quoi ? » ; « Retour » revient aux gestes, le focus sur « Corriger », sans rien demander au serveur', async () => {
+      const api = correctionApi()
+      const { user } = await opensWith(MINE, HERS)
+
+      await user.click(button('Corriger'))
+
+      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi ?' })).toHaveFocus()
+      expect(corrections()).toEqual(['Le jour de cuisson', 'Pour qui', 'Il y en a moins', gestures.back, texts.dish.close])
+      await user.click(button(gestures.back))
+      expect(button('Corriger')).toHaveFocus()
+      expect(api.selections).toEqual([])
+    })
+
+    it.each([
+      ['un plat acheté n’a pas de jour de cuisson à corriger', { bought: true }, [MINE], ['Pour qui', 'Il y en a moins']],
+      ['un plat sans jour de cuisson non plus', { cooked_on: null }, [MINE], ['Pour qui', 'Il y en a moins']],
+      ['des parts qui ne se corrigent pas : seulement « Il y en a moins »', {}, [dishPortion({ allowed: CAN_ONLY_REMOVE })], ['Il y en a moins']],
+      ['des parts qui ne se retirent pas : pas d’« Il y en a moins »', {}, [dishPortion({ allowed: CAN_ONLY_CORRECT })], ['Le jour de cuisson', 'Pour qui']],
+    ] as const)('%s', async (_case, dishFields, portions, offered) => {
+      const { user } = await opensCurry('/frigo', curryDetail({ dish: dishFields, portions }))
+      await within(sheet()).findByRole('list', { name: texts.dish.portions })
+
+      await user.click(button('Corriger'))
+
+      expect(corrections()).toEqual([...offered, gestures.back, texts.dish.close])
+    })
+
+    it('un foyer d’une seule personne : « Pour qui » n’est pas offert', async () => {
+      serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ ...HOUSEHOLD, members: HOUSEHOLD.members.slice(0, 1) })))
+      const { user } = await opensWith(MINE)
+
+      await user.click(button('Corriger'))
+
+      expect(corrections()).toEqual(['Le jour de cuisson', 'Il y en a moins', gestures.back, texts.dish.close])
+    })
+
+    it('« Le jour de cuisson » prend toutes les parts qui se corrigent, propose les six jours d’avant, et envoie le jour choisi sans identifiant à annuler', async () => {
+      const api = correctionApi({ selection: (count) => [MINE, HERS].slice(0, count) })
+      const { user } = await opensWith(MINE, HERS, EXPIRED)
+
+      await corrects(user, 'Le jour de cuisson')
+
+      expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus()
+      expect(await within(sheet()).findByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
+      expect(api.selections).toEqual(['correct 2'])
+      expect(chips('Cuisinées quel jour ?')).toEqual(['samedi 14', 'vendredi 13', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
+      // Rien ne part tant qu'aucun jour n'est choisi.
+      await user.click(button('Corriger 2 parts'))
+      expect(api.sent).toEqual([])
+
+      await user.click(button('vendredi 13'))
+      expect(chips('Cuisinées quel jour ?')).toEqual(['samedi 14', 'vendredi 13 ✓', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
+      // Changer le nombre garde le jour choisi.
+      await user.click(button(gestures.less))
+      await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
+      await user.click(button(gestures.more))
+      await user.click(await within(sheet()).findByRole('button', { name: 'Corriger 2 parts' }))
+
+      await waitFor(() => expect(said()).toBe('C’est corrigé.'))
+      expect(api.sent).toEqual([{ route: 'corrections', key: expect.stringMatching(KEY), body: { parts: chosen(MINE, HERS), cooked_on: '2026-11-13' } }])
+      expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+      expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull()
+      expect(tokenOf(0)).toHaveFocus()
+
+      // « Corriger » de nouveau efface la phrase du geste d'avant.
+      await user.click(button('Corriger'))
+      expect(said()).toBe('')
+    })
+
+    it.each([
+      ['Vous deux', null],
+      ['Léa', LEA],
+    ])('« Pour qui » : « %s » part pour la part que le serveur choisit', async (whom, person) => {
+      const api = correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE, HERS)
+
+      await corrects(user, 'Pour qui')
+
+      await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
+      expect(api.selections).toEqual(['correct 1'])
+      expect(chips('Pour qui ?')).toEqual(['Vous deux', 'Sam', 'Léa'])
+      await user.click(button(whom))
+      expect(chips('Pour qui ?').filter((chip) => chip.endsWith('✓'))).toEqual([`${whom} ✓`])
+      await user.click(button('Corriger 1 part'))
+
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]!.route).toBe('corrections')
+      expect(api.sent[0]!.body).toEqual({ parts: chosen(MINE), for_person_id: person })
+    })
+
+    it('« Pour qui » nomme un membre sans prénom sans initiale inventée', async () => {
+      serveur.use(
+        http.get(`${API}/household`, () => HttpResponse.json({ ...HOUSEHOLD, members: [HOUSEHOLD.members[0], { ...HOUSEHOLD.members[1], first_name: null }] })),
+      )
+      correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE)
+
+      await corrects(user, 'Pour qui')
+
+      await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
+      expect(chips('Pour qui ?')).toEqual(['Vous deux', 'Sam', 'Un membre sans prénom'])
+    })
+
+    it('« Il y en a moins » dit avant les repas que les parts quittent, retire sans compter comme jeté, sans « Annuler »', async () => {
+      const api = correctionApi({ selection: (count) => [PLANNED, MINE].slice(0, count) })
+      const { user } = await opensWith(PLANNED, MINE, HERS)
+
+      await corrects(user, 'Il y en a moins')
+
+      expect(await within(sheet()).findByText('Je la retire de mardi soir.')).toBeInTheDocument()
+      expect(api.selections).toEqual(['remove 1'])
+      await user.click(button(gestures.more))
+
+      await user.dblClick(await within(sheet()).findByRole('button', { name: 'Retirer 2 parts' }))
+
+      await waitFor(() => expect(said()).toBe('2 parts retirées.'))
+      expect(api.sent).toEqual([{ route: 'removals', key: expect.stringMatching(KEY), body: { parts: chosen(PLANNED, MINE), reason: 'fewer' } }])
+      expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+    })
+
+    it('« Retirer 1 part » : « Une part retirée. »', async () => {
+      correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE, HERS)
+      await corrects(user, 'Il y en a moins')
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'Retirer 1 part' }))
+
+      await waitFor(() => expect(said()).toBe('Une part retirée.'))
+    })
+
+    it.each([
+      ['Le jour de cuisson', 'Corriger 1 part'],
+      ['Il y en a moins', 'Retirer 1 part'],
+    ])('« Retour » de « Combien ? » revient à « Corriger quoi ? », le focus sur « %s »', async (option, confirm) => {
+      const api = correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE)
+      await corrects(user, option)
+      await within(sheet()).findByRole('button', { name: confirm })
+
+      await user.click(button(gestures.back))
+
+      expect(button(option)).toHaveFocus()
+      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi ?' })).toBeInTheDocument()
+      expect(api.sent).toEqual([])
+    })
+
+    it('rouvert après « Retour », « Le jour de cuisson » a oublié le jour choisi', async () => {
+      correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE)
+      await corrects(user, 'Le jour de cuisson')
+      await user.click(await within(sheet()).findByRole('button', { name: 'samedi 14' }))
+      await user.click(button(gestures.back))
+
+      await user.click(button('Le jour de cuisson'))
+
+      await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
+      expect(chips('Cuisinées quel jour ?')).not.toContain('samedi 14 ✓')
+      expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('une correction refusée (un jour plus tard que la cuisson d’une part) : « Pas noté. », « Combien ? » et le jour choisi restent', async () => {
+      const api = correctionApi({ selection: () => [MINE], gesture: () => HttpResponse.json({ title: 'x', status: 422, code: 'correction_non_prudente' }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } }) })
+      const { user } = await opensWith(MINE)
+      await corrects(user, 'Le jour de cuisson')
+      await user.click(button('jeudi 12'))
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'Corriger 1 part' }))
+
+      expect(await within(sheet()).findByText(gestures.write.refused)).toBeInTheDocument()
+      expect(chips('Cuisinées quel jour ?').filter((chip) => chip.endsWith('✓'))).toEqual(['jeudi 12 ✓'])
+      expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'false')
+      expect(api.sent).toHaveLength(1)
+    })
+
+    it('les parts ont changé entre-temps : rien n’est retiré, la fiche se met à jour et le dit', async () => {
+      correctionApi({ selection: () => [MINE], gesture: () => refusal('part_non_eligible', { dish: curryDetail({ portions: [HERS] }), parts: [{ portion_id: MINE.portion_id, reason: 'eaten' }] }) })
+      const { user } = await opensWith(MINE, HERS)
+      await corrects(user, 'Il y en a moins')
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'Retirer 1 part' }))
+
+      await waitFor(() => expect(said()).toBe('Les parts ont changé. Rien n’est fait : voici la fiche à jour.'))
+      expect(tokens()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines'])
+      expect(within(sheet()).queryByRole('heading', { name: 'Corriger quoi ?' })).toBeNull()
+    })
+
+    it('n’a aucune violation axe, « Corriger quoi ? » puis le choix du jour ouverts', async () => {
+      correctionApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE, HERS)
+      await user.click(button('Corriger'))
+      expect(await verifieAxe(document.body)).toEqual([])
+
+      await user.click(button('Le jour de cuisson'))
+      await user.click(await within(sheet()).findByRole('button', { name: 'mardi 10' }))
+
+      expect(await verifieAxe(document.body)).toEqual([])
+    })
   })
 })

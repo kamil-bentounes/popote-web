@@ -87,10 +87,25 @@ export const fridge = {
 
   /**
    * Les gestes de la fiche (§ 9, § 10). « Moins », « Plus », « Retour », les singuliers, « Je la retire de mardi soir. » (ce qu'un
-   * geste vide, dit avant), ce que dit « Annuler » et le refus d'un geste dont les parts ont changé sont proposés.
+   * geste vide, dit avant), ce que dit « Annuler », le refus d'un geste dont les parts ont changé, et tous les mots de « Corriger » sauf
+   * « Corriger », « Il y en a moins » et « Vous deux » sont proposés.
    */
   gestures: {
-    name: { take_out: 'Sortir', freeze: 'Congeler', discard: 'Jeter' },
+    /** Le nom du bouton qui ouvre chaque étape : un geste, puis ce que « Corriger quoi ? » offre. */
+    name: {
+      take_out: 'Sortir',
+      freeze: 'Congeler',
+      discard: 'Jeter',
+      correct: 'Corriger',
+      cooked_on: 'Le jour de cuisson',
+      for_person_id: 'Pour qui',
+      remove: 'Il y en a moins',
+    },
+    correctWhat: 'Corriger quoi ?',
+    /** La question de chaque correction, au-dessus de ses réponses. */
+    target: { cooked_on: 'Cuisinées quel jour ?', for_person_id: 'Pour qui ?' },
+    forEveryone: 'Vous deux',
+    forUnnamed: 'Un membre sans prénom',
     howMany: 'Combien ?',
     /** Proposé : « Combien ? » n'a pas pu lire les parts que le geste prendrait. */
     unread: 'Je n’ai pas pu choisir les parts.',
@@ -103,6 +118,8 @@ export const fridge = {
       take_out: (count: number) => `Sortir ${parts(count)}`,
       freeze: (count: number) => `Congeler ${parts(count)}`,
       discard: (count: number) => `Jeter ${parts(count)}`,
+      correct: (count: number) => `Corriger ${parts(count)}`,
+      remove: (count: number) => `Retirer ${parts(count)}`,
     },
     leaves: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals}.`,
     askRelease: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals} ?`,
@@ -116,6 +133,9 @@ export const fridge = {
         strong: `${partsInWords(count)} au congélateur.`,
         after: date === null ? '' : ` ${isOne(count) ? 'Bonne' : 'Bonnes'} avant le ${date}.`,
       }),
+      correct: { strong: 'C’est corrigé.' } satisfies Phrase,
+      /** Retirées, les parts ne sont pas comptées comme jetées : la phrase ne dit pas « Merci ! Frigo propre. ». */
+      remove: (count: number): Phrase => ({ strong: `${partsInWords(count)} ${isOne(count) ? 'retirée' : 'retirées'}.` }),
     },
     undo: 'Annuler',
     /** Les repas qu'un geste a vidés ne reviennent pas : la part revient libre, et l'écran le dit (§ 10). */

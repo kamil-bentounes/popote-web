@@ -18,6 +18,9 @@ function civilDay(day: string): Date {
 /** Le nombre de jours de `today` à `day` : 1 pour demain, -1 pour hier. */
 export const offsetFrom = (today: string, day: string): number => Math.round((civilDay(day).getTime() - civilDay(today).getTime()) / DAY_MS)
 
+/** Le jour `offset` jours du calendrier après `day` (avant, si négatif). */
+export const shiftDay = (day: string, offset: number): string => new Date(civilDay(day).getTime() + offset * DAY_MS).toISOString().slice(0, 10)
+
 /** « mercredi 18 » */
 export const formatWeekdayNumber = (day: string): string => weekdayNumberFormat.format(civilDay(day))
 
