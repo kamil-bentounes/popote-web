@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
+import { virtualAuthenticator } from './aides/webauthn.ts'
 import { CONTROLES } from './banc.ts'
 import { test, expect } from './garde.ts'
 
@@ -57,16 +58,6 @@ async function simuleLApi(context: BrowserContext) {
   return envoyes
 }
 
-/** Un authentificateur de plateforme (l'empreinte du téléphone) : il vérifie la personne et répond seul. */
-async function authentificateur(page: Page) {
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('WebAuthn.enable', { enableUI: false })
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  })
-  return { cdp, authenticatorId }
-}
-
 /** Une clé de Sam déjà sur l'appareil, pour `localhost`. */
 async function poseUneCle(cdp: CDPSession, authenticatorId: string) {
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
@@ -94,7 +85,7 @@ async function sansRemplissage(page: Page) {
 
 test('activer : l’empreinte crée la clé de l’appareil, l’API la reçoit une fois, « C’est activé ! », puis l’adresse demandée', async ({ page, context }) => {
   const envoyes = await simuleLApi(context)
-  const { cdp, authenticatorId } = await authentificateur(page)
+  const { cdp, authenticatorId } = await virtualAuthenticator(page)
   await page.goto('/entrer/cle?retour=%2Faccueil%3Fmois%3D11')
   await page.getByRole('button', { name: 'Activer' }).click()
 
@@ -114,7 +105,7 @@ test('activer : l’empreinte crée la clé de l’appareil, l’API la reçoit 
 test('entrer avec l’empreinte : le bouton de la porte, la clé de l’appareil, puis l’adresse demandée', async ({ page, context }) => {
   const envoyes = await simuleLApi(context)
   await sansRemplissage(page)
-  const { cdp, authenticatorId } = await authentificateur(page)
+  const { cdp, authenticatorId } = await virtualAuthenticator(page)
   const cle = await poseUneCle(cdp, authenticatorId)
   await page.goto('/entrer?retour=%2Faccueil%3Fmois%3D11')
   await page.getByRole('button', { name: 'Entrer avec mon empreinte' }).click()
@@ -127,7 +118,7 @@ test('entrer avec l’empreinte : le bouton de la porte, la clé de l’appareil
 
 test('entrer par le remplissage : la clé proposée dans le champ e-mail suffit, sans bouton', async ({ page, context }) => {
   const envoyes = await simuleLApi(context)
-  const { cdp, authenticatorId } = await authentificateur(page)
+  const { cdp, authenticatorId } = await virtualAuthenticator(page)
   const cle = await poseUneCle(cdp, authenticatorId)
   // L'authentificateur virtuel choisit seul la clé dans la liste du champ, comme la personne l'aurait touchée.
   await page.goto('/entrer?retour=%2Faccueil%3Fmois%3D11')
@@ -140,7 +131,7 @@ test('entrer par le remplissage : la clé proposée dans le champ e-mail suffit,
 test('l’empreinte annulée : la marmite le dit, sans alerte, et le code reste là', async ({ page, context }) => {
   await simuleLApi(context)
   await sansRemplissage(page)
-  const { cdp, authenticatorId } = await authentificateur(page)
+  const { cdp, authenticatorId } = await virtualAuthenticator(page)
   await poseUneCle(cdp, authenticatorId)
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false })
   await page.goto('/entrer')
