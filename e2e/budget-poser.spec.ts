@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { CONTROLES } from './banc.ts'
-import { BROUILLON, charge, euros, simuleLApi } from './aides/budget-poser.ts'
+import { BROUILLON, LEA, PROBLEME, SAM, charge, euros, simuleLApi } from './aides/budget-poser.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
