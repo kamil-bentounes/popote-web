@@ -5,9 +5,10 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RetentionItem } from '../../api/ressources/data-retention'
 import { creeRouteur } from '../../router'
+import { compte } from '../../textes/compte'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -172,12 +173,12 @@ describe('« Mes données » (§ 11)', () => {
     expect(screen.queryByText(textes.readFailed)).toBeNull()
   })
 
-  it('« Supprimer mon compte » mène à la suppression du compte', async () => {
+  it('« Supprimer mon compte » mène à « Tu pars ? », où se choisit le départ', async () => {
     api()
     monte()
     await titre()
     const tout = screen.getByRole('region', { name: textes.eraseAll })
-    expect(within(tout).getByRole('link', { name: textes.deleteAccount })).toHaveAttribute('href', '/compte/supprimer')
+    expect(within(tout).getByRole('link', { name: textes.deleteAccount })).toHaveAttribute('href', '/compte/partir')
   })
 
   it('sans foyer, la page s’ouvre et lit le registre', async () => {
@@ -195,5 +196,72 @@ describe('« Mes données » (§ 11)', () => {
     await screen.findByRole('heading', { name: settings.title, level: 1 })
     await routeur.preloadRoute({ to: '/reglages/donnees' })
     await waitFor(() => expect(lectures.registre).toBe(1))
+  })
+})
+
+/** L'export d'une section en une page : le relevé garde l'adresse de chaque lecture. */
+function apiDeLExport() {
+  const lectures: string[] = []
+  serveur.use(
+    http.get(`${API}/me/export`, ({ request }) => {
+      lectures.push(new URL(request.url).pathname)
+      return HttpResponse.json({ exported_at: '2026-11-14T10:00:00Z', format_version: 1, sections: [{ name: 'compte', count: 1, href: '/api/v1/me/export/compte' }] })
+    }),
+    http.get(`${API}/me/export/compte`, ({ request }) => {
+      lectures.push(new URL(request.url).pathname)
+      return HttpResponse.json({ section: 'compte', items: [{ email: 'sam@exemple.fr' }], next_cursor: null })
+    }),
+  )
+  return lectures
+}
+
+/** Les noms des fichiers que la page fait télécharger (le navigateur de jsdom n'en télécharge aucun). */
+function surveilleLesTelechargements() {
+  const noms: string[] = []
+  Object.assign(URL, { createObjectURL: () => 'blob:essai/1', revokeObjectURL: () => undefined })
+  const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    noms.push(this.download)
+  })
+  onTestFinished(() => {
+    clic.mockRestore()
+    Reflect.deleteProperty(URL, 'createObjectURL')
+    Reflect.deleteProperty(URL, 'revokeObjectURL')
+  })
+  return noms
+}
+
+const telechargement = () => screen.getByRole('region', { name: textes.download.title })
+
+describe('« Télécharger mes données » (§ 11)', () => {
+  it('dit la liste fermée de ce que le fichier contient : à toi, ce que tu lis du foyer et de l’autre, jamais ce qui n’est qu’à l’autre', async () => {
+    api()
+    monte()
+    await titre()
+    const bloc = telechargement()
+    expect(within(bloc).getAllByRole('listitem').map((ligne) => ligne.textContent)).toEqual([
+      textes.download.contents.mine,
+      textes.download.contents.household,
+      textes.download.contents.never,
+    ])
+  })
+
+  it('sans foyer, le fichier n’a que ce qui est à toi', async () => {
+    api({ moi: { ...SAM, household: null } })
+    monte()
+    await titre()
+    expect(within(telechargement()).getAllByRole('listitem').map((ligne) => ligne.textContent)).toEqual([textes.download.contents.mine])
+  })
+
+  it('« Télécharger » est le bouton de « Mon compte » : il lit l’export, en fait un fichier et le dit', async () => {
+    api()
+    const lectures = apiDeLExport()
+    const noms = surveilleLesTelechargements()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(within(telechargement()).getByRole('button', { name: textes.download.button }))
+    expect(await within(telechargement()).findByText(compte.donneesTelechargees)).toHaveRole('status')
+    expect(lectures).toEqual(['/api/v1/me/export', '/api/v1/me/export/compte'])
+    expect(noms).toEqual(['popote-mes-donnees-2026-11-14.json'])
   })
 })

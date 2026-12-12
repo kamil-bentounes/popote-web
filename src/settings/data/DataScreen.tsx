@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useId } from 'react'
 import { dataRetentionOptions, type RetentionItem } from '../../api/ressources/data-retention'
+import { useMoi } from '../../api/ressources/moi'
+import { TelechargerMesDonnees } from '../../compte/TelechargerMesDonnees'
 import { settings } from '../../textes/settings'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
@@ -70,7 +72,31 @@ function Retention() {
   )
 }
 
-/** « Mes données » (spec § 11) : ce que Popote garde, d'après l'API, et le chemin vers la suppression du compte. */
+/** Le bouton de « Mon compte » (preuve récente, reprise), et ce que le fichier contient : sans foyer, l'archive de départ, à soi seul. */
+function Download() {
+  const headingId = useId()
+  const inHousehold = useMoi().data.household !== null
+  const { contents } = textes.download
+  return (
+    <section aria-labelledby={headingId} className="bloc flex flex-col gap-2 px-3 pt-2.5 pb-2">
+      <h2 id={headingId} className="titre text-titre-s">
+        {textes.download.title}
+      </h2>
+      <ul className="flex flex-col gap-1 text-note">
+        <li>{contents.mine}</li>
+        {inHousehold && (
+          <>
+            <li>{contents.household}</li>
+            <li>{contents.never}</li>
+          </>
+        )}
+      </ul>
+      <TelechargerMesDonnees variant="jaune">{textes.download.button}</TelechargerMesDonnees>
+    </section>
+  )
+}
+
+/** « Mes données » (spec § 11) : ce que Popote garde, d'après l'API, le téléchargement et le chemin vers le départ. */
 export function DataScreen() {
   const eraseId = useId()
   return (
@@ -83,11 +109,12 @@ export function DataScreen() {
         </Bubble>
       </div>
       <Retention />
+      <Download />
       <section aria-labelledby={eraseId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">
         <h2 id={eraseId} className="titre text-titre-s">
           {textes.eraseAll}
         </h2>
-        <Link to="/compte/supprimer" className="lien lien--danger inline-flex items-center">
+        <Link to="/compte/partir" className="lien lien--danger inline-flex items-center">
           {textes.deleteAccount}
         </Link>
       </section>

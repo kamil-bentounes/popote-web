@@ -146,6 +146,17 @@ export const settings = {
     notApplicable: 'sans objet',
     readFailed: 'Je n’arrive pas à relire ce que je garde.',
     retry: 'Réessayer',
+    download: {
+      title: 'Télécharger mes données',
+      button: 'Télécharger',
+      // La liste fermée de ce que le fichier contient (spec § 11) ; sans foyer, la première seule.
+      contents: {
+        mine: 'À toi : ton profil (prénom, adresse mail, couleur), tes objectifs et leur historique, tes repas notés, tes réglages, tes faits, tes habitudes et le fil de ta conversation avec Popote, tes signalements (texte, état, réponse).',
+        household:
+          'Ce que tu lis dans l’appli, du foyer et de l’autre : les recettes, le frigo, les sessions de cuisine, le budget commun et tout ce qui y est lisible (revenus, charges, avances, parts, saisies), la semaine, ses repas et ses objectifs.',
+        never: 'Jamais ce qui n’est lisible que par l’autre : ses signalements, son adresse, ses faits, ses habitudes et le fil de sa conversation avec Popote.',
+      },
+    },
     eraseAll: 'Tout effacer',
     deleteAccount: 'Supprimer mon compte',
   },
