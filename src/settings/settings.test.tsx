@@ -156,7 +156,7 @@ describe('/reglages sans foyer (spec § 3)', () => {
     expect(lus).toEqual([])
   })
 
-  it.each(['/reglages/objectifs', '/reglages/cuisine', '/reglages/foyer', '/reglages/popote'])('%s mène à « /sans-foyer »', async (adresse) => {
+  it.each(['/reglages/objectifs', '/reglages/cuisine', '/reglages/cuisine/retenu', '/reglages/foyer', '/reglages/popote'])('%s mène à « /sans-foyer »', async (adresse) => {
     api({ moi: SAM_SANS_FOYER })
     const { routeur } = monte(adresse)
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/sans-foyer'))

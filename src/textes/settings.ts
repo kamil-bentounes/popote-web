@@ -68,6 +68,37 @@ export const settings = {
     stale: { strong: 'La cuisine vient de changer.', after: 'Regarde, puis recommence.' },
   },
 
+  // « Ce que j'ai retenu » (§ 7), la partie du foyer. Ne sont pas dans la spec, à confirmer : les titres des genres, la forme des lignes
+  // (l'API rend les champs, pas la phrase), le retour, « Voir plus », « C'est remis. » et ce que disent les refus de l'oubli et de son
+  // annulation.
+  remembered: {
+    title: 'Ce que j’ai retenu',
+    count: (total: number) => (total === 1 ? '1 chose' : `${new Intl.NumberFormat('fr-FR').format(total)} choses`),
+    see: 'Voir',
+    seeAll: 'Voir ce que j’ai retenu',
+    back: 'Retour à la cuisine',
+    nothing: 'Je n’ai encore rien retenu.',
+    readFailed: 'Je n’arrive pas à relire ce que j’ai retenu.',
+    retry: 'Réessayer',
+    household: 'De vous',
+    intro: { strong: 'Voilà ce que j’ai appris de vous.', after: 'Retire ce qui est faux.' },
+    genres: { unit_weight: 'Les poids', aisle_order: 'L’ordre des rayons' },
+    unitWeight: (food: string, unit: string, grams: number) =>
+      `${food} : 1 ${unit}, c’est ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(grams)} g`,
+    aisleOrder: (store: string, aisles: readonly string[]) => (aisles.length === 0 ? store : `${store} : ${aisles.join(', puis ')}`),
+    stepDurations: 'Vos durées en cuisine',
+    forget: (line: string) => `Oublier « ${line} »`,
+    forgetAll: 'Tout oublier',
+    forgetAllOf: (what: string) => `Tout oublier : ${what}`,
+    more: 'Voir plus',
+    forgotten: { strong: 'Oublié.', after: 'Je te le redemanderai.' },
+    undone: 'C’est remis.',
+    alreadyForgotten: 'C’était déjà oublié.',
+    tooLate: 'Trop tard pour annuler : c’est oublié.',
+    relearned: 'Je l’ai déjà réappris entre-temps.',
+    gone: 'Ce que j’avais retenu n’existe plus.',
+  },
+
   // « Popote et moi » (§ 9). « Ma voix » est le titre du prototype ; « Bonjour ! », sans prénom, n'est pas dans la spec.
   popote: {
     voice: {
