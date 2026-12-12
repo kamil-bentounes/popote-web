@@ -1,9 +1,10 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
+import type { LabelRule } from '../api/ressources/budget-label-rules'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
-import type { Setup } from '../api/ressources/budget-setup'
+import type { Setup, ShareRule } from '../api/ressources/budget-setup'
 import { budgetState, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from './budget'
-import { API, problem, type Sent } from './budget-setup'
+import { API, problem, shareOptions, type Sent } from './budget-setup'
 
 // Le foyer de Sam (2 600 €) et Léa (1 400 €), budget posé à la version 7 : trois charges à deux, 1 070 € par mois, et une à Sam.
 export function posedSetup(overrides: Partial<Setup> = {}): Setup {
@@ -53,19 +54,54 @@ export function proposal(overrides: Partial<Proposal> = {}): Proposal {
   }
 }
 
+export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
+  return {
+    id: '00000000-0000-4000-8000-0000000000f1',
+    pattern: 'edf',
+    target: { kind: 'fixed', charge_id: '00000000-0000-4000-8000-0000000000e2', charge_label: 'Électricité', seat_id: null, seat_name: null },
+    source: 'correction',
+    created_at: '2026-11-10T09:00:00Z',
+    created_by: { first_name: 'Sam', is_me: true },
+    ...overrides,
+  }
+}
+
 /**
  * Les réglages d'un budget posé, côté API : le plan garde ce qu'on lui écrit et tient sa version (`If-Match`, `409 plan_perime`) ;
- * un revenu changé ouvre une proposition pour l'autre si elle a déjà dit « D'accord » (sinon, accord d'office), une seule à la fois
- * (`409 proposition_en_cours`) ; la retirer rend le dernier budget accepté. `effectiveMonth` : le premier virement pas encore préparé,
- * que l'API choisit.
+ * un revenu ou une règle de partage changés ouvrent une proposition pour l'autre si elle a déjà dit « D'accord » (sinon, accord
+ * d'office), une seule à la fois (`409 proposition_en_cours`) ; la retirer rend le dernier budget accepté. `effectiveMonth` : le
+ * premier virement pas encore préparé, que l'API choisit. `labelRules` : ce que le classement a retenu, la plus récente d'abord.
  */
-export function fakeSettings(serveur: SetupServer, { setup = posedSetup(), current = { proposal: null, last_answered: null } as CurrentProposal, effectiveMonth = '2026-12-01' } = {}) {
-  const api = { setup: structuredClone(setup), current: structuredClone(current), sent: [] as Sent[] }
-  // Le dernier budget accepté par les deux : le plan, sans les revenus que change la proposition ouverte.
-  let accepted = setup.places.map((place) => {
-    const change = current.proposal?.changes.find((other) => other.type === 'income' && other.seat_id === place.id)
-    return typeof change?.before_cents === 'number' ? { ...place, income: euros(change.before_cents) } : place
-  })
+export function fakeSettings(
+  serveur: SetupServer,
+  { setup = posedSetup(), current = { proposal: null, last_answered: null } as CurrentProposal, effectiveMonth = '2026-12-01', labelRules = [] as LabelRule[] } = {},
+) {
+  const api = { setup: structuredClone(setup), current: structuredClone(current), labelRules: structuredClone(labelRules), sent: [] as Sent[] }
+  // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte.
+  const changes = current.proposal?.changes ?? []
+  const ruleChange = changes.find((change) => change.type === 'share_rule')
+  let accepted: Pick<Setup, 'places' | 'share_rule'> = {
+    places: setup.places.map((place) => {
+      const change = changes.find((other) => other.type === 'income' && other.seat_id === place.id)
+      return typeof change?.before_cents === 'number' ? { ...place, income: euros(change.before_cents) } : place
+    }),
+    share_rule: ruleChange ? (ruleChange.before?.rule as ShareRule) : setup.share_rule,
+  }
+  // Un changement du plan, à la version suivante : une proposition si l'autre a déjà dit « D'accord », sinon le budget accepté.
+  const propose = (changed: Pick<Setup, 'places' | 'share_rule'>, change: Proposal['changes'][number], customBps: number | null) => {
+    const before = api.setup
+    api.setup = { ...api.setup, ...changed, plan_version: api.setup.plan_version + 1 }
+    const asked = api.setup.places.some((place) => !place.is_me && place.linked && place.share_accepted)
+    if (!asked) {
+      accepted = changed
+      return false
+    }
+    const partsOf = (plan: Setup, bps: number | null) =>
+      shareOptions(plan, bps).rules.find((option) => option.rule === plan.share_rule)?.parts.map((part) => ({ seat_id: part.seat_id, amount: part.share })) ?? []
+    const proposed = proposal({ changes: [change], effective_month: effectiveMonth, current_transfers: partsOf(before, null), new_transfers: partsOf(api.setup, customBps) })
+    api.current = { proposal: proposed, last_answered: api.current.last_answered }
+    return true
+  }
   const note = async (request: Request) => {
     const text = await request.clone().text()
     api.sent.push({
@@ -86,15 +122,36 @@ export function fakeSettings(serveur: SetupServer, { setup = posedSetup(), curre
       if (api.current.proposal) return problem(409, 'proposition_en_cours')
       const { amount } = (await request.json()) as { amount: { amount_cents: number } }
       const before = api.setup.places.find((place) => place.id === params.seatId)?.income?.amount_cents ?? 0
-      const plan_version = api.setup.plan_version + 1
       const places = api.setup.places.map((place) => (place.id === params.seatId ? { ...place, income: euros(amount.amount_cents) } : place))
-      api.setup = { ...api.setup, plan_version, places }
-      const asked = api.setup.places.some((place) => !place.is_me && place.linked && place.share_accepted)
-      if (asked) {
-        const changes = [{ type: 'income' as const, seat_id: String(params.seatId), before_cents: before, after_cents: amount.amount_cents }]
-        api.current = { proposal: proposal({ changes, effective_month: effectiveMonth }), last_answered: api.current.last_answered }
-      } else accepted = places
-      return HttpResponse.json({ seat_id: params.seatId, income: euros(amount.amount_cents), plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
+      const change = { type: 'income' as const, seat_id: String(params.seatId), before_cents: before, after_cents: amount.amount_cents }
+      const asked = propose({ places, share_rule: api.setup.share_rule }, change, null)
+      return HttpResponse.json({ seat_id: params.seatId, income: euros(amount.amount_cents), plan_version: api.setup.plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
+    }),
+    http.get(`${API}/budget/share-options`, ({ request }) => {
+      const custom = new URL(request.url).searchParams.get('custom_bps')
+      return HttpResponse.json(shareOptions(api.setup, custom === null ? null : Number(custom)))
+    }),
+    http.put(`${API}/budget/share`, async ({ request }) => {
+      await note(request)
+      if (request.headers.get('If-Match') !== `"v${api.setup.plan_version}"`) return problem(409, 'plan_perime', { draft: api.setup })
+      if (api.current.proposal) return problem(409, 'proposition_en_cours')
+      const { rule, custom_bps = null } = (await request.json()) as { rule: ShareRule; custom_bps?: number }
+      const change = { type: 'share_rule' as const, before: { rule: api.setup.share_rule, custom_bps: null }, after: { rule, custom_bps } }
+      const asked = propose({ places: api.setup.places, share_rule: rule }, change, custom_bps)
+      return HttpResponse.json({ share_rule: rule, plan_version: api.setup.plan_version, proposal_id: asked ? PROPOSAL : null, auto_accepted: !asked })
+    }),
+    // Comme l'API : des pages de `limit`, la suivante désignée par un curseur opaque (ici, la position de sa première règle).
+    http.get(`${API}/budget/label-rules`, ({ request }) => {
+      const query = new URL(request.url).searchParams
+      const start = Number(query.get('cursor') ?? 0)
+      const end = start + Number(query.get('limit') ?? 20)
+      return HttpResponse.json({ items: api.labelRules.slice(start, end), next_cursor: end < api.labelRules.length ? String(end) : null })
+    }),
+    http.delete(`${API}/budget/label-rules/:id`, async ({ request, params }) => {
+      await note(request)
+      if (!api.labelRules.some((rule) => rule.id === params.id)) return problem(404, 'regle_introuvable')
+      api.labelRules = api.labelRules.filter((rule) => rule.id !== params.id)
+      return new HttpResponse(null, { status: 204 })
     }),
     http.post(`${API}/budget/proposals/:id/withdrawals`, async ({ request, params }) => {
       await note(request)
@@ -103,7 +160,7 @@ export function fakeSettings(serveur: SetupServer, { setup = posedSetup(), curre
         return last_answered !== null && last_answered.id === params.id && last_answered.state === 'withdrawn' ? HttpResponse.json({ state: 'withdrawn' }) : problem(404, 'proposition_introuvable')
       }
       if (!open.i_am_author) return problem(403, 'seul_l_auteur_retire')
-      api.setup = { ...api.setup, plan_version: api.setup.plan_version + 1, places: accepted }
+      api.setup = { ...api.setup, ...accepted, plan_version: api.setup.plan_version + 1 }
       api.current = { proposal: null, last_answered: { ...open, state: 'withdrawn', answered_at: '2026-11-13T10:00:00Z', new_transfers: [] } }
       return HttpResponse.json({ state: 'withdrawn' }, { status: 201 })
     }),
@@ -117,6 +174,12 @@ export function fakeSettings(serveur: SetupServer, { setup = posedSetup(), curre
     },
     set current(current: CurrentProposal) {
       api.current = current
+    },
+    get labelRules() {
+      return api.labelRules
+    },
+    set labelRules(labelRules: LabelRule[]) {
+      api.labelRules = labelRules
     },
     sent: api.sent,
   }
