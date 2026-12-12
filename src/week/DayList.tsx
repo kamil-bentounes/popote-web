@@ -1,10 +1,14 @@
 import type { Week, WeekDay } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
+import { Enter } from '../ui/Enter'
 import { Coche } from '../ui/icones'
 import { classes } from '../ui/classes'
 import { dayHeadingId, dayNumber, formatShortWeekday, offsetFrom } from './days'
 import { mealEntries, type MealEntry, type MealView } from './entries'
+import { proposedKey } from './placement/plan'
+
+const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
 
 /**
  * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant. Un bloc par
@@ -15,13 +19,17 @@ export function DayList({
   shown,
   pastOpen,
   onTogglePast,
+  proposed = NOTHING_PROPOSED,
 }: {
   week: Week
   shown: ReadonlySet<string>
   pastOpen: boolean
   onTogglePast: () => void
+  /** Les cartes que Popote propose de poser (`proposedKey`), dans l'ordre où elles arrivent. */
+  proposed?: ReadonlySet<string>
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
+  const arrivals = [...proposed]
   return (
     <section aria-label={texts.days} className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
       <button type="button" aria-expanded={pastOpen} onClick={onTogglePast} className="bouton bouton--blanc bouton--petit self-start">
@@ -30,7 +38,7 @@ export function DayList({
       <ol className="bloc flex flex-col">
         {days.map((day) => (
           <li key={day.day} className="border-filet not-last:border-b-2">
-            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} />
+            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} arrivals={arrivals} />
           </li>
         ))}
       </ol>
@@ -38,7 +46,7 @@ export function DayList({
   )
 }
 
-function Day({ day, view }: { day: WeekDay; view: MealView }) {
+function Day({ day, view, arrivals }: { day: WeekDay; view: MealView; arrivals: readonly string[] }) {
   const offset = offsetFrom(view.today, day.day)
   const word = offset === 0 ? texts.today : offset === 1 ? texts.tomorrow : null
   const date = (
@@ -58,19 +66,33 @@ function Day({ day, view }: { day: WeekDay; view: MealView }) {
       </div>
       {day.meals.map((meal) => (
         <ul key={meal.meal} className="flex min-w-0 flex-col gap-1.5">
-          {mealEntries(meal, view).map((entry) => (
-            <li key={entry.key}>
-              <span className="sr-seul">{entry.sentence}</span>
-              <Entry entry={entry} meal={texts.meals[meal.meal]} />
-            </li>
-          ))}
+          {mealEntries(meal, view).map((entry) => {
+            const arrival = arrivals.indexOf(proposedKey(day.day, meal.meal, entry.key))
+            if (arrival === -1) {
+              return (
+                <li key={entry.key}>
+                  <span className="sr-seul">{entry.sentence}</span>
+                  <Entry entry={entry} meal={texts.meals[meal.meal]} />
+                </li>
+              )
+            }
+            // Une carte proposée arrive à son tour, dans l'ordre où on la mangera ; elle n'est pas encore écrite, et le dit.
+            return (
+              <li key={entry.key} data-proposee>
+                <span className="sr-seul">{`${entry.sentence}, ${texts.placement.proposed}`}</span>
+                <Enter rang={arrival}>
+                  <Entry entry={entry} meal={texts.meals[meal.meal]} proposed />
+                </Enter>
+              </li>
+            )
+          })}
         </ul>
       ))}
     </section>
   )
 }
 
-function Entry({ entry, meal }: { entry: MealEntry; meal: string }) {
+function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: string; proposed?: boolean }) {
   const people = entry.eaters.length > 0 && (
     <span className="flex -space-x-1.5">
       {entry.eaters.map((person) => (
@@ -88,10 +110,15 @@ function Entry({ entry, meal }: { entry: MealEntry; meal: string }) {
     return (
       <div
         aria-hidden="true"
-        className={classes('flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit', entry.notNoted ? 'bg-rose-pale' : 'bg-papier')}
+        className={classes(
+          'flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit',
+          entry.notNoted ? 'bg-rose-pale' : proposed ? 'bg-jaune-pale' : 'bg-papier',
+        )}
       >
         {/* Aucune photo de plat n'est encore servie par l'API : la vignette porte l'initiale du plat, et les initiales de ceux qui le mangent. */}
-        <span className={classes('relative grid size-10 shrink-0 place-items-center rounded-petit border-2 border-encre bg-jaune-pale font-extrabold', people && 'mb-1.5 pb-3')}>
+        <span
+          className={classes('relative grid size-10 shrink-0 place-items-center rounded-petit border-2 border-encre font-extrabold', proposed ? 'bg-papier' : 'bg-jaune-pale', people && 'mb-1.5 pb-3')}
+        >
           {entry.name.charAt(0).toUpperCase()}
           {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
         </span>

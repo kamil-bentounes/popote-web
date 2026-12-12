@@ -1,0 +1,93 @@
+import type { Week } from '../../api/ressources/week'
+import { week as texts } from '../../textes/week'
+import { Button } from '../../ui/Button'
+import { proposalNotes } from './phrases'
+import { hasChoices, type Placement, type PlacementFailure } from './usePlacement'
+
+const LINE_TEXTS = {
+  checking: texts.write.checking,
+  uncertain: texts.write.uncertain,
+  unverified: texts.write.uncertain,
+  refused: texts.write.refused,
+} satisfies Record<PlacementFailure['status'], string>
+
+/** Sous la bulle, ce que la proposition dit en plus, et la ligne de l'écriture, toujours posée pour que chaque changement s'annonce. */
+export function PlacementNotes({ placement }: { placement: Placement }) {
+  const { step } = placement
+  const notes = step.kind === 'proposing' || step.kind === 'empty' ? proposalNotes(step.proposal) : []
+  return (
+    <div className="relative z-10 flex flex-col gap-2 px-4 pt-2">
+      {notes.length > 0 && (
+        <ul data-notes className="bloc flex flex-col gap-1 px-3 py-2 text-note">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      <WriteLine placement={placement} />
+    </div>
+  )
+}
+
+/** Les choix du placement à chaque étape (§ 5.1), côte à côte, au-dessus de la barre « Parle-moi ». */
+export function PlacementChoices({ week, placement }: { week: Week; placement: Placement }) {
+  const { step, busy } = placement
+  const { bubble } = week
+  if (!hasChoices(step, week)) return null
+  return (
+    <div className="fixed inset-x-3.5 bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1">
+      {step.kind === 'idle' && bubble.kind === 'fresh_portions' && (
+        <>
+          <Button busy={busy} onClick={() => placement.place(null)}>
+            {texts.placement.placeThem}
+          </Button>
+          <Button variant="blanc" busy={busy} onClick={() => placement.answer('manual', week.fresh.cursor)}>
+            {texts.placement.myself}
+          </Button>
+        </>
+      )}
+      {step.kind === 'idle' && bubble.kind === 'unplaced_portions' && (
+        <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
+          {texts.placement.placeThese}
+        </Button>
+      )}
+      {step.kind === 'unread' && <Button onClick={() => placement.place(step.dishId)}>{texts.write.retry}</Button>}
+      {step.kind === 'proposing' && (
+        <>
+          <Button busy={busy} onClick={placement.accept}>
+            {texts.placement.fits}
+          </Button>
+          <Button variant="blanc" busy={busy} onClick={() => placement.answer('adjust', step.proposal.fresh_cursor)}>
+            {texts.placement.change}
+          </Button>
+        </>
+      )}
+      {step.kind === 'empty' && (
+        <Button busy={busy} onClick={() => placement.answer('manual', step.proposal.fresh_cursor)}>
+          {texts.placement.understood}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function WriteLine({ placement }: { placement: Placement }) {
+  // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
+  const shown = placement.pending ? null : placement.failure
+  const status = shown?.status
+  return (
+    <div data-ecriture className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+      <output className="text-note">{placement.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
+      {shown && (status === 'uncertain' || status === 'refused') && (
+        <Button variant="jaune" size="petit" onClick={() => placement.retry(shown)}>
+          {texts.write.retry}
+        </Button>
+      )}
+      {shown && status === 'unverified' && (
+        <Button variant="jaune" size="petit" onClick={() => placement.verify(shown)}>
+          {texts.write.verify}
+        </Button>
+      )}
+    </div>
+  )
+}
