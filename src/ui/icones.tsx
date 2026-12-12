@@ -3,7 +3,7 @@ import { classes } from './classes'
 import { sans, sansInteraction, type Interactif } from './nonInteractif'
 
 /**
- * Les signes du système en SVG : une coche, une croix, une flèche, un retour, un téléphone, un ordinateur, un micro. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas, un micro. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -26,6 +26,12 @@ export const Coche = (props: IconeProps) => <Icone {...props} trace="M5 12.5l4.5
 export const Croix = (props: IconeProps) => <Icone {...props} trace="M6 6l12 12M18 6L6 18" />
 /** Change, suite. */
 export const Fleche = (props: IconeProps) => <Icone {...props} trace="M5 12h14M13 6l6 6-6 6" />
+/** Relire, actualiser : la flèche qui revient sur elle-même (celle du prototype du Budget). */
+export const FlecheRonde = (props: IconeProps) => <Icone {...props} trace="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5" />
+/** Les réglages : une roue dentée, son moyeu et huit dents. */
+export const Roue = (props: IconeProps) => (
+  <Icone {...props} trace="M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9zM12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3zM12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2" />
+)
 /** Revenir à l'écran d'avant. */
 export const Retour = (props: IconeProps) => <Icone {...props} trace="M15 5l-7 7 7 7" />
 /** Un téléphone (la liste des appareils). */
@@ -34,3 +40,5 @@ export const Telephone = (props: IconeProps) => <Icone {...props} trace="M8 3h8a
 export const Ordinateur = (props: IconeProps) => <Icone {...props} trace="M5 5h14v10H5zM3 19h18" />
 /** Parler à Popote, à la voix (le micro de la barre « Parle-moi » et du mode vocal). */
 export const Micro = (props: IconeProps) => <Icone {...props} trace="M12 4a3 3 0 013 3v4a3 3 0 01-6 0V7a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v3" />
+/** Un geste qui demande une preuve d'identité. */
+export const Cadenas = (props: IconeProps) => <Icone {...props} trace="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z" />

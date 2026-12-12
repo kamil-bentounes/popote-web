@@ -50,7 +50,7 @@ beforeEach(() => {
       returns.push(await request.json())
       return HttpResponse.json({ outcome: 'received' })
     }),
-    http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections }))),
+    http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections, next_cursor: null }))),
     http.get(`${API}/budget/banks`, withSession(() => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))),
   )
 })
@@ -146,12 +146,45 @@ describe('brancher le compte joint : le retour de la banque', () => {
     await user.click(connectButton())
     await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
     expect(await screen.findByText('212 opérations lues')).toBeTruthy()
-    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirm_joint: true } })
+    expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirmation: 'confirm_joint' } })
     expect(posts[1]?.body).toMatchObject({ connection_id: CONNECTION, account_id: JOINT_ACCOUNT })
     expect(posts[1]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
     expect(screen.getByRole('progressbar', { name: '212 opérations lues' }).getAttribute('aria-valuenow')).toBe('100')
     expect(screen.getByRole('link', { name: 'Voir mon budget' }).getAttribute('href')).toBe('/budget')
+  })
+
+  // Renouveler (§ 11.4) : la nouvelle connexion se choisit pendant que l'ancienne, de la même personne, est encore en place.
+  const REPLACED = '00000000-0000-4000-8000-0000000000e9'
+  const chooseAndConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('212 opérations lues')).toBeTruthy()
+  }
+
+  it('après Renouveler, la lecture finie dit « C’est reparti ! » et la nouvelle date de fin', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    connections = [
+      connection({ valid_until: '2027-11-01T00:00:00Z' }),
+      connection({ id: REPLACED, state: 'expired', valid_until: '2026-11-18T00:00:00Z', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
+    ]
+    mount()
+    await chooseAndConfirm(user)
+    expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 1er novembre 2027.')
+  })
+
+  it('après Reprendre le joint de l’autre, la lecture finie dit ce qu’elle a lu', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    connections = [
+      connection(),
+      connection({ id: REPLACED, owner: { first_name: 'Léa', is_me: false }, can_manage: false, state: 'connected', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
+    ]
+    mount()
+    await chooseAndConfirm(user)
+    expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
   })
 
   it('montre l’avancement de la première lecture tant qu’elle tourne', async () => {
@@ -313,7 +346,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
       http.post(`${API}/budget/bank-readings`, () => problem(409, 'lecture_en_cours')),
       http.get(`${API}/budget/bank-connections`, () => {
         polls += 1
-        return HttpResponse.json({ items: polls > 2 ? [connection({ state: 'connected' })] : connections })
+        return HttpResponse.json({ items: polls > 2 ? [connection({ state: 'connected' })] : connections, next_cursor: null })
       }),
     )
     mount([`${RETURN}?issue=received`])
