@@ -683,6 +683,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/household/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retirer l'autre personne du foyer
+         * @description Réservé au responsable (`403 reserve_au_responsable`, vérifié avant la preuve), puis une réauthentification de moins de 5 minutes (`403 reauthentification_requise`). La personne retirée sort du foyer comme si elle le quittait (copie de ses données, liens révoqués, compte et clés gardés 30 jours) ; toutes ses sessions et ses codes de connexion en attente sont fermés, et elle est prévenue par mail après la réponse. Se viser soi-même : `409 retrait_de_soi`. Un identifiant inconnu et celui d'un autre foyer rendent le même `404 membre_introuvable`. Sans `Idempotency-Key` : rejouer rend `404 membre_introuvable`.
+         */
+        delete: operations["remove_household_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/acceptances": {
         parameters: {
             query?: never;
@@ -798,6 +818,26 @@ export interface paths {
         get: operations["get_my_budget"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/household-departure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitter mon foyer
+         * @description Exige un foyer (`403 aucun_foyer`, vérifié avant la preuve), puis une réauthentification de moins de 5 minutes (`403 reauthentification_requise`). La personne sort du foyer : ses liens d'invitation sont révoqués, une copie de ses données est gardée, le rôle de responsable passe à la personne restée, prévenue par mail après la réponse. Son compte, ses sessions et ses clés restent 30 jours, puis s'effacent (`scheduled_deletion_at`) ; `GET /me` montre alors la sortie. Seule dans le foyer : `409 seule_dans_le_foyer`, rien ne change (elle supprime son compte). Sans `Idempotency-Key` : rejouer rend `403 aucun_foyer`.
+         */
+        post: operations["leave_my_household"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2243,6 +2283,24 @@ export interface components {
              */
             purpose: "registration" | "reauthentication";
         };
+        /**
+         * DepartDuFoyer
+         * @description Le départ de la personne : son compte reste 30 jours, puis s'efface.
+         */
+        DepartDuFoyer: {
+            /**
+             * Left At
+             * Format: date-time
+             * @description L'instant du départ.
+             */
+            left_at: string;
+            /**
+             * Scheduled Deletion At
+             * Format: date-time
+             * @description L'effacement prévu du compte : 720 heures après le départ.
+             */
+            scheduled_deletion_at: string;
+        };
         /** EnregistrementDeCle */
         EnregistrementDeCle: {
             /**
@@ -2764,19 +2822,19 @@ export interface components {
             id: string;
             /**
              * Left Household At
-             * @description Réservé : rempli quand la sortie du foyer existe (0.4ter F3) ; absent d'ici là.
+             * @description Après un départ du foyer : son instant ; absent dans un foyer.
              */
-            left_household_at?: string | null;
+            left_household_at: string | null;
             /**
              * Left Reason
-             * @description Réservé : rempli quand la sortie du foyer existe (0.4ter F3) ; absent d'ici là.
+             * @description Après un départ du foyer : `left` (partie d'elle-même) ou `removed` (retirée) ; absent dans un foyer.
              */
-            left_reason?: string | null;
+            left_reason: ("left" | "removed") | null;
             /**
              * Other Member First Name
-             * @description Réservé : rempli quand la sortie du foyer existe (0.4ter F3) ; absent d'ici là.
+             * @description Après un départ du foyer : le prénom de la personne restée, lu à la volée ; absent dans un foyer, si elle a quitté Popote depuis, ou si son prénom est vide.
              */
-            other_member_first_name?: string | null;
+            other_member_first_name: string | null;
             /**
              * Role
              * @description Le rôle dans le foyer ; absent sans profil.
@@ -2784,9 +2842,9 @@ export interface components {
             role: ("owner" | "member") | null;
             /**
              * Scheduled Deletion At
-             * @description Réservé : rempli quand la sortie du foyer existe (0.4ter F3) ; absent d'ici là.
+             * @description Après un départ du foyer : l'effacement prévu du compte ; absent dans un foyer.
              */
-            scheduled_deletion_at?: string | null;
+            scheduled_deletion_at: string | null;
         };
         /**
          * Montant
@@ -9369,6 +9427,127 @@ export interface operations {
             };
         };
     };
+    remove_household_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID de la personne à retirer. */
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La personne est retirée du foyer. */
+            204: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     accept_invitation: {
         parameters: {
             query?: never;
@@ -9972,7 +10151,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description La personne, son adresse et son foyer. */
+            /** @description La personne, son adresse, son foyer, et sa sortie du foyer si elle en est partie. */
             200: {
                 headers: {
                     /** @description Empreinte du contenu (fort). */
@@ -10297,6 +10476,137 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    leave_my_household: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartDuFoyer"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;

@@ -20,7 +20,7 @@ const URL_MOI = 'http://localhost:3000/api/v1/me'
 const URL_FOYER = 'http://localhost:3000/api/v1/me/invitations'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const AVEC_FOYER = { id: 'p1', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' }, role: 'member' as const }
-const SANS_FOYER = { ...AVEC_FOYER, household: null }
+const SANS_FOYER = { ...AVEC_FOYER, household: null, role: null }
 
 const refuse = (code: string) => () => HttpResponse.json({ title: 'Interdit', code }, { status: 403, headers: PROBLEME })
 
