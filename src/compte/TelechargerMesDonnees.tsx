@@ -4,15 +4,17 @@ import { phraseDErreur } from '../etats/phrase-erreur'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
 import { Button } from '../ui/Button'
+import { LinkButton } from '../ui/LinkButton'
 import { telecharge } from './telechargement'
 import { preuveRequise, usePreuveAuBesoin } from './usePreuveAuBesoin'
 
 /**
  * « Télécharger mes données » (spec « Entrer », § 4.9) : le droit d'accès, en un fichier JSON. L'export demande une preuve récente : refusé
  * en chemin, « Prouve que c'est toi » paraît, et l'appui suivant reprend la lecture où elle s'est arrêtée. Une lecture finie est oubliée :
- * le téléchargement suivant relit tout. Quitter la page arrête la lecture.
+ * le téléchargement suivant relit tout. Quitter la page arrête la lecture. Un bouton blanc dans « Mon compte », jaune sur « Sans foyer », un
+ * lien sur « Tu pars ? ».
  */
-export function TelechargerMesDonnees() {
+export function TelechargerMesDonnees({ variant = 'blanc', children = textes.telechargerMesDonnees }: { variant?: 'blanc' | 'jaune' | 'lien'; children?: string }) {
   const preuve = usePreuveAuBesoin()
   const [occupe, setOccupe] = useState(false)
   const [alerte, setAlerte] = useState<string>()
@@ -46,9 +48,15 @@ export function TelechargerMesDonnees() {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="blanc" busy={occupe} onClick={() => void telechargeMesDonnees()}>
-        {textes.telechargerMesDonnees}
-      </Button>
+      {variant === 'lien' ? (
+        <LinkButton aria-busy={occupe} className="self-center" onClick={() => void telechargeMesDonnees()}>
+          {children}
+        </LinkButton>
+      ) : (
+        <Button variant={variant} busy={occupe} onClick={() => void telechargeMesDonnees()}>
+          {children}
+        </Button>
+      )}
       {alerte && (
         <p role="alert" className="text-center text-erreur">
           {alerte}

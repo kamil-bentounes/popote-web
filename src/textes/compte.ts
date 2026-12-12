@@ -1,5 +1,7 @@
 // Les phrases de « Mon compte » (spec « Entrer », § 4.9 ; prototype pour les noms d'appareils et les dates), au mot près.
 // La spec ne donne que deux noms d'exemple (« Ce téléphone », « Chrome sur Windows ») : les autres en suivent la forme. À confirmer.
+const pluriels = new Intl.PluralRules('fr')
+
 export const compte = {
   titre: 'Mon compte',
   retour: 'Retour à l’accueil',
@@ -84,4 +86,39 @@ export const compte = {
   cEstSupprime: 'C’est supprimé',
   merci: 'Merci d’avoir cuisiné avec moi. Si tu reviens un jour, il te faudra une nouvelle invitation.',
   fermer: 'Fermer',
+  // Le retour des écrans de départ (prototype) : il mène tantôt à « Mon compte », tantôt à « Tu pars ? ».
+  retourEnArriere: 'Retour',
+
+  // Partir, quitter le foyer, puis « sans foyer » (spec § 4.10). Sans prénom (l'API le dit nul quand il est vide), « l'autre personne ».
+  quitterPopote: 'Quitter Popote',
+  tuPars: 'Tu pars ?',
+  dansLesDeuxCas: (autre: string | null) => `Dans les deux cas, ${autre ?? 'l’autre personne'} garde le foyer, le frigo et les recettes.`,
+  seuleDansLeFoyer: 'Tu es seule dans le foyer : il disparaît avec toi.',
+  quitterLeFoyer: 'Quitter le foyer',
+  quitterLeFoyerDetail: 'Ton compte reste 30 jours, le temps de télécharger tes données ou de rejoindre un autre foyer. Puis il s’efface.',
+  supprimerMonCompteDetail: 'Tout ce qui est à toi disparaît tout de suite. Pas de retour possible.',
+  telechargerDAbord: 'Télécharger mes données d’abord',
+  tuNeVoisPlus: ['Tu ', 'ne vois plus', ' le frigo, les recettes ni le budget.'],
+  tonCompteReste: ['Ton compte reste ', '30 jours', ', puis s’efface.'],
+  // La spec écrit pour la personne responsable : si c'est l'autre, elle l'est déjà, et « en devient responsable » tombe. À confirmer.
+  autreGardeTout: (autre: string | null, devientResponsable: boolean) =>
+    [`${autre ?? 'L’autre personne'} `, 'garde', devientResponsable ? ' tout le foyer et en devient responsable.' : ' tout le foyer.'] as const,
+  ellePaie: ['Elle paie en entier les charges communes ', 'encore à régler', '.'],
+  maintiensPourQuitter: 'Maintiens pour quitter',
+  tuAsQuitteLeFoyer: 'Tu as quitté le foyer',
+  tuNEsPlusDansLeFoyer: 'Tu n’es plus dans le foyer',
+  // Sans départ connu (l'API ne dit ni quand ni pourquoi), la page n'a que son titre. Pas dans la spec. À confirmer.
+  tuNAsPasDeFoyer: 'Tu n’as pas de foyer',
+  encoreNJours: (jours: number) => `Encore ${jours} ${pluriels.select(jours) === 'one' ? 'jour' : 'jours'}`,
+  depuisRetiree: (depuis: string, autre: string | null, efface: string) =>
+    autre === null
+      ? `Depuis le ${depuis}. Ton compte s’efface tout seul le ${efface}.`
+      : `Depuis le ${depuis}, à la demande de ${autre}. Ton compte s’efface tout seul le ${efface}.`,
+  depuisPartie: (depuis: string, autre: string | null, efface: string) =>
+    autre === null
+      ? `Depuis le ${depuis}. Ton compte s’efface tout seul le ${efface}.`
+      : `Depuis le ${depuis}. ${autre} le garde. Ton compte s’efface tout seul le ${efface}.`,
+  nouvelleInvitation: 'J’ai une nouvelle invitation',
+  ouvreLeLien: 'Ouvre le lien reçu par mail, sur cet appareil.',
+  supprimerMaintenant: 'Supprimer mon compte maintenant',
 } as const

@@ -57,12 +57,20 @@ export function PageCompte() {
           <MeDeconnecter />
         </Enter>
         <Enter rang={9} className="mt-2 flex flex-col items-center">
-          <Link to="/compte/supprimer" className="lien lien--danger">
-            {textes.supprimerMonCompte}
-          </Link>
+          <QuitterPopote />
         </Enter>
       </div>
     </Screen>
+  )
+}
+
+/** Dans un foyer, partir se choisit d'abord (quitter le foyer, ou tout supprimer) ; sans foyer, il ne reste qu'à supprimer son compte. */
+function QuitterPopote() {
+  const { data: moi } = useMoi()
+  return (
+    <Link to={moi.household === null ? '/compte/supprimer' : '/compte/partir'} className="lien lien--danger">
+      {textes.quitterPopote}
+    </Link>
   )
 }
 
