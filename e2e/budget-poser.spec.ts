@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { CONTROLES } from './banc.ts'
-import { BROUILLON, charge, euros, simuleLApi } from './aides/budget-poser.ts'
+import { BROUILLON, LEA, PROBLEME, SAM, charge, euros, simuleLApi } from './aides/budget-poser.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -73,4 +73,80 @@ test('une charge déjà dite ailleurs : la pastille en pointillés fait 44 px, s
   await pasDeDebordement(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+// Au partage (§ 5.4), 90 € par mois à deux. Les parts, comme l'API les rend : la première place d'abord.
+const AU_PARTAGE = { ...BROUILLON, plan_version: 7, step: 'share', theme: null }
+const TOTAL = 9_000
+function parts(firstCents: number) {
+  const [sam, lea] = [firstCents, TOTAL - firstCents]
+  return [
+    { seat_id: SAM, slot: 1, share: euros(sam), effort_percent: Math.round((sam * 100) / 260_000) },
+    { seat_id: LEA, slot: 2, share: euros(lea), effort_percent: Math.round((lea * 100) / 140_000) },
+  ]
+}
+
+test('« Autre » au clavier : les flèches font bouger les deux curseurs liés, « C’est bon » attend le calcul ; 44 px et axe', async ({ page, context }) => {
+  const writes: string[] = []
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await simuleLApi(context, AU_PARTAGE)
+  await context.route('**/api/v1/budget/share**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/budget/share') {
+      writes.push(route.request().method())
+      return route.fulfill({ status: 500, contentType: PROBLEME, json: { title: 'x' } })
+    }
+    const bps = url.searchParams.get('custom_bps')
+    // Le calcul de 53 % tarde : « C'est bon » doit rester en pause jusqu'à sa réponse.
+    if (bps === '5300') await held
+    const custom = bps === null ? [] : [{ rule: 'custom', available: true, sum: euros(TOTAL), parts: parts((TOTAL * Number(bps)) / 10_000) }]
+    return route.fulfill({
+      json: {
+        total: euros(TOTAL),
+        custom_bps: bps === null ? null : Number(bps),
+        rules: [
+          { rule: 'income', available: true, sum: euros(TOTAL), parts: parts(5_850) },
+          { rule: 'half', available: true, sum: euros(TOTAL), parts: parts(4_500) },
+          ...custom,
+        ],
+      },
+    })
+  })
+  await page.goto('/budget/poser')
+  const carte = page.getByRole('region', { name: 'Le partage' })
+  await expect(carte.getByRole('list', { name: 'Les parts' })).toBeVisible()
+  await carte.getByText('Autre', { exact: true }).click()
+  const mine = carte.getByRole('slider', { name: 'Ta part' })
+  const theirs = carte.getByRole('slider', { name: 'La part de Léa' })
+  await expect(carte.getByRole('list', { name: 'Les parts' })).toBeVisible()
+
+  await mine.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(mine).toHaveValue('53')
+  await expect(theirs).toHaveValue('47')
+  await expect(theirs).toHaveAttribute('aria-valuetext', '47 %')
+  await expect(carte.getByText('Je calcule…')).toBeVisible()
+  const confirm = carte.getByRole('button', { name: 'C’est bon' })
+  await confirm.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+  expect(writes).toEqual([])
+
+  answer()
+  await expect(carte.getByRole('listitem').first()).toContainText(/47,70\s€/)
+  await expect(confirm).not.toHaveAttribute('aria-disabled')
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  await pasDeDebordement(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+
+  await theirs.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(theirs).toHaveValue('46')
+  await expect(mine).toHaveValue('54')
 })

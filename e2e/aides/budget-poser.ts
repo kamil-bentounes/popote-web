@@ -2,10 +2,10 @@ import type { BrowserContext } from '@playwright/test'
 
 // L'API simulée du parcours « Poser le budget » : la personne connectée, le brouillon de la capture 04 et le catalogue.
 
-const PROBLEME = 'application/problem+json'
+export const PROBLEME = 'application/problem+json'
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
-const SAM = '00000000-0000-4000-8000-0000000000b1'
-const LEA = '00000000-0000-4000-8000-0000000000b2'
+export const SAM = '00000000-0000-4000-8000-0000000000b1'
+export const LEA = '00000000-0000-4000-8000-0000000000b2'
 export const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' })
 const place = (id: string, slot: number, display_name: string, is_me: boolean, cents: number) => ({
   id,

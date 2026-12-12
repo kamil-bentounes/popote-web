@@ -15,6 +15,9 @@ export type Catalog = components['schemas']['Catalogue']
 export type CatalogTheme = components['schemas']['ThemeDuCatalogue']
 export type CatalogPill = components['schemas']['PastilleDuCatalogue']
 export type Forgotten = components['schemas']['Oubli']
+export type ShareRule = components['schemas']['RegleDePartage']['rule']
+export type ShareOptions = components['schemas']['OptionsDePartage']
+export type ShareOption = components['schemas']['RegleDePartage']
 
 /**
  * Le brouillon du budget (B2) : les places et leurs revenus, les charges, l'étape et le thème où le foyer en est. Il se reprend sur
@@ -140,6 +143,30 @@ export const patchCharge = (id: string, change: ChargeChange, version: number, k
 
 export const deleteCharge = (id: string, version: number) =>
   litVide(writesCharge(id, client.DELETE('/api/v1/budget/charges/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } })))
+
+/**
+ * Les règles de partage et leurs parts (B4), calculées par l'API pour le brouillon à cette version : la version est dans la clé, pour
+ * que « C'est bon » parte avec celle des montants affichés. « Autre » n'y est que si `customBps` (la part de la première place) est
+ * donné. Une clé par demande : une réponse lente ne prend jamais la place d'une plus récente.
+ */
+export const shareOptionsOf = (planVersion: number, customBps: number | null) =>
+  queryOptions({
+    queryKey: ['budget', 'share-options', planVersion, customBps],
+    queryFn: ({ signal }) =>
+      lit(client.GET('/api/v1/budget/share-options', { params: { query: customBps === null ? {} : { custom_bps: customBps } }, signal })),
+  })
+
+export const putShare = (rule: ShareRule, customBps: number | null, planVersion: number) =>
+  writesDraft(
+    client.PUT('/api/v1/budget/share', {
+      params: { header: { 'If-Match': ifMatch(planVersion) } },
+      body: rule === 'custom' ? { rule, custom_bps: customBps } : { rule },
+    }),
+  )
+
+/** Pose le budget (« C'est bon »), à la version des montants affichés : périmée, l'API rend le brouillon à jour. */
+export const postValidation = (planVersion: number, key: CleIdempotence) =>
+  writesDraft(client.POST('/api/v1/budget/plan-validations', { params: { header: { 'Idempotency-Key': key } }, body: { plan_version: planVersion } }))
 
 /** Relit le brouillon sans se fier au cache : après une écriture sans réponse, c'est lui qui dit ce qui est noté. */
 export const fetchFreshSetup = (queryClient: QueryClient) => queryClient.fetchQuery({ ...setupOptions, staleTime: 0 })

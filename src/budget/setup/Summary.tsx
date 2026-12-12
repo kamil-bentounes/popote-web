@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import type { Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
@@ -11,6 +11,9 @@ import { formatAmount } from '../amount'
 import { send, type DraftWrites } from './send'
 import { STEP } from './useDraftWrites'
 import { WriteLine } from './WriteLine'
+
+// Le temps de lire le tampon posé avant que le partage prenne sa place.
+const CELEBRATION_MS = 1200
 
 /**
  * Le récapitulatif en ticket (spec du monde Budget, § 5.3) : « À deux », son total par mois et ses charges, chacune avec sa
@@ -97,21 +100,32 @@ export function SummaryCheck({ setup, writes, onChange }: { setup: Setup; writes
 }
 
 /**
- * Le récapitulatif validé, tamponné « Validé ». Juste après « C'est tout bon » (`celebrate`), le focus y va et des confettis partent
- * quand le tampon s'est posé (aucun en mouvement réduit) ; un brouillon repris au partage le montre sans fête.
+ * Le récapitulatif validé, juste après « C'est tout bon » : le focus y va, le tampon « Validé » s'y pose, des confettis partent (aucun en
+ * mouvement réduit), puis le partage prend sa place (`onDone`). La pause laisse lire le tampon, mouvement réduit compris : sans
+ * elle, la carte changerait sous les yeux à l'instant du geste.
  */
-export function Validated({ setup, celebrate }: { setup: Setup; celebrate: boolean }) {
+export function Validated({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   const columnRef = useRef<HTMLDivElement>(null)
   const [burst, setBurst] = useState({ count: 0, origin: { x: 0, y: 0 } })
-  const fire = () => setBurst(({ count }) => ({ count: count + 1, origin: { x: (columnRef.current?.offsetWidth ?? 0) / 2, y: 0 } }))
+  const [arrived, setArrived] = useState(false)
+  const done = useEffectEvent(onDone)
+  useEffect(() => {
+    if (!arrived) return
+    const timer = setTimeout(done, CELEBRATION_MS)
+    return () => clearTimeout(timer)
+  }, [arrived])
+  const arrive = () => {
+    setBurst(({ count }) => ({ count: count + 1, origin: { x: (columnRef.current?.offsetWidth ?? 0) / 2, y: 0 } }))
+    setArrived(true)
+  }
   return (
     // Le jet part du haut du ticket : son origine se mesure dans cette colonne, le parent positionné du calque.
     <div ref={columnRef} className="relative flex flex-col gap-2.25">
       <Ticket
         setup={setup}
-        focus={celebrate}
+        focus
         stamp={
-          <Stamp className="absolute top-2 right-3" onArrive={celebrate ? fire : undefined}>
+          <Stamp className="absolute top-2 right-3" onArrive={arrive}>
             {texts.summary.stamp}
           </Stamp>
         }
