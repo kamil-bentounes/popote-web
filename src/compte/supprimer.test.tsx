@@ -10,6 +10,7 @@ import { cleConnueIci, oublieLaCle, retiensLaCle } from '../entrer/empreinte'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
 import { erreurs } from '../textes/erreurs'
+import { etatsVisuels } from '../textes/etats-visuels'
 import { maintien } from '../textes/maintien'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
@@ -30,17 +31,28 @@ afterAll(() => serveur.close())
 
 const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
-const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' } }
+const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' }, role: 'owner' }
+const SAM_MEMBRE = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }
+const LEA_MEMBRE = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false }
+const invitation = (status: string) => ({ id: 'i1', first_name: 'Léa', email: 'lea@exemple.fr', status, expires_at: '2026-11-20T10:00:00Z' })
 const refuse = (statut: number, code: string) => HttpResponse.json({ title: 'x', code }, { status: statut, headers: PROBLEME })
 
 /**
- * L'API d'une personne qui prouve par sa clé ; le relevé compte les suppressions demandées. `suppression` remplace la réponse du `DELETE`.
- * Le compte supprimé (`204`, ou `503 suppression_incomplete`), le cookie est vidé : `/me` rend `401`.
+ * L'API d'une personne qui prouve par sa clé, dans le foyer de `membres` (Sam et Léa par défaut) qui attend `invitations` ; le relevé
+ * compte les suppressions demandées. `suppression` remplace la réponse du `DELETE`. Le compte supprimé (`204`, ou `503
+ * suppression_incomplete`), le cookie est vidé : `/me` rend `401`.
  */
-function apiDeLaSuppression({ moi = SAM as object, suppression = (): Response | Promise<Response> => new HttpResponse(null, { status: 204 }) } = {}) {
+function apiDeLaSuppression({
+  moi = SAM as object,
+  membres = [SAM_MEMBRE, LEA_MEMBRE] as object[],
+  invitations = [] as object[],
+  suppression = (): Response | Promise<Response> => new HttpResponse(null, { status: 204 }),
+} = {}) {
   const vu = { suppressions: 0, supprime: false }
   serveur.use(
     http.get(`${API}/me`, () => (vu.supprime ? refuse(401, 'non_authentifie') : HttpResponse.json(moi))),
+    http.get(`${API}/household`, () => HttpResponse.json({ id: 'f1', name: 'Foyer de Sam', seats: 2, members: membres })),
+    http.get(`${API}/me/invitations`, () => HttpResponse.json({ items: invitations, next_cursor: null })),
     http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.post(`${API}/me/passkey-challenges`, () => HttpResponse.json({ options: OPTIONS_DE_CONNEXION })),
@@ -75,6 +87,9 @@ function monte(adresse = '/compte/supprimer') {
 const titre = () => screen.findByRole('heading', { name: textes.supprimerTonCompte, level: 1 })
 const effets = () => within(screen.getByRole('list')).getAllByRole('listitem')
 const lu = (ligne: readonly string[]) => ligne.join('')
+type Sens = keyof typeof etatsVisuels.effet
+/** Les lignes d'effet telles qu'un lecteur d'écran les dit : le sens, puis la phrase. */
+const dites = (...lignes: [Sens, readonly string[]][]) => lignes.map(([sens, ligne]) => etatsVisuels.effet[sens] + lu(ligne))
 const maintenir = () => screen.getByRole('button', { name: textes.maintiensPourSupprimer })
 
 async function prouve(user: ReturnType<typeof userEvent.setup>) {
@@ -90,34 +105,74 @@ async function confirme(bouton: HTMLElement) {
 }
 
 describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
-  it('« Tu pars ? » y mène, et son retour y ramène ; les lignes d’effet disent ce qui disparaît, et le foyer dans les deux cas', async () => {
+  it('« Tu pars ? » y mène, et son retour y ramène ; avec Léa, elle garde le foyer, en devient responsable et en est prévenue', async () => {
     apiDeLaSuppression()
-    serveur.use(http.get(`${API}/household`, () => HttpResponse.json({ id: 'f1', name: 'Foyer de Sam', seats: 2, members: [{ id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }] })))
     const user = userEvent.setup()
     const { routeur, container } = monte('/compte/partir')
     await user.click(await screen.findByRole('link', { name: new RegExp(textes.supprimerMonCompte) }))
     await titre()
     expect(routeur.state.location.pathname).toBe('/compte/supprimer')
     await waitFor(() => expect(document.title).toBe(navigation.titreSupprimer))
-    expect(effets().map((ligne) => ligne.textContent)).toEqual([
-      expect.stringContaining(lu(textes.tesDonnees)),
-      expect.stringContaining(lu(textes.tesCharges)),
-      expect.stringContaining(lu(textes.siTuEsSeule)),
-      expect.stringContaining(lu(textes.sinonLAutre)),
-    ])
-    expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual([textes.tesDonnees[1], textes.tesCharges[1], textes.siTuEsSeule[1], textes.sinonLAutre[1]])
+    const lignes: [Sens, readonly string[]][] = [
+      ['perd', textes.tesDonnees],
+      ['perd', textes.tesCharges],
+      ['reste', textes.autreGarde('Léa')],
+      ['change', textes.autrePaie('Léa', true)],
+      ['change', textes.elleEstPrevenue],
+    ]
+    expect(effets().map((ligne) => ligne.textContent)).toEqual(dites(...lignes))
+    expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual(lignes.map(([, [, gras]]) => gras))
     expect(screen.getByText(textes.gardeLeDoigt)).toBeInTheDocument()
     await verifieAxe(container)
     await user.click(screen.getByRole('link', { name: textes.retourEnArriere }))
     await screen.findByRole('heading', { name: textes.tuPars, level: 1 })
   })
 
-  it('sans foyer, seules les lignes de la personne restent, et le retour mène à « Mon compte »', async () => {
-    apiDeLaSuppression({ moi: { ...SAM, household: null } })
+  it('membre, l’autre est déjà responsable : elle paie les charges communes, sans le devenir ; sans prénom, « l’autre personne »', async () => {
+    apiDeLaSuppression({ moi: { ...SAM, role: 'member' }, membres: [{ ...LEA_MEMBRE, role: 'owner', first_name: null }, { ...SAM_MEMBRE, role: 'member' }] })
     monte()
     await titre()
-    expect(effets().map((ligne) => ligne.textContent)).toEqual([expect.stringContaining(lu(textes.tesDonnees)), expect.stringContaining(lu(textes.tesCharges))])
-    expect(screen.getByRole('link', { name: textes.retourEnArriere })).toHaveAttribute('href', '/compte')
+    expect(effets().map((ligne) => ligne.textContent)).toEqual(
+      dites(['perd', textes.tesDonnees], ['perd', textes.tesCharges], ['reste', textes.autreGarde(null)], ['change', textes.autrePaie(null, false)], [
+        'change',
+        textes.elleEstPrevenue,
+      ]),
+    )
+    expect(effets()[2]).toHaveTextContent('L’autre personne garde le frigo')
+    expect(effets()[3]).toHaveTextContent('L’autre personne paie les charges communes encore à régler en entier.')
+  })
+
+  it('sans foyer : rien n’est dit d’un foyer, ni lu, et le retour mène à « Mon compte »', async () => {
+    const lus = { foyer: 0 }
+    apiDeLaSuppression({ moi: { ...SAM, household: null, role: null } })
+    serveur.use(
+      http.get(`${API}/household`, () => {
+        lus.foyer += 1
+        return refuse(403, 'aucun_foyer')
+      }),
+    )
+    const user = userEvent.setup()
+    const { routeur } = monte()
+    await titre()
+    expect(effets().map((ligne) => ligne.textContent)).toEqual(dites(['perd', textes.tesDonnees], ['perd', textes.tesCharges]))
+    expect(lus.foyer).toBe(0)
+    await user.click(screen.getByRole('link', { name: textes.retourEnArriere }))
+    await screen.findByRole('heading', { name: textes.titre, level: 1 })
+    expect(routeur.state.location.pathname).toBe('/compte')
+  })
+
+  it.each([
+    ['sent', true],
+    ['opened', true],
+    ['expired', false],
+    ['accepted', false],
+  ])('seule dans le foyer, il disparaît ; une invitation « %s » s’éteint avec lui : %s', async (statut, sEteint) => {
+    apiDeLaSuppression({ membres: [SAM_MEMBRE], invitations: [invitation(statut)] })
+    monte()
+    await titre()
+    expect(effets().map((ligne) => ligne.textContent)).toEqual(
+      dites(['perd', textes.tesDonnees], ['perd', textes.tesCharges], ['perd', textes.leFoyerDisparait], ...(sEteint ? [['perd', textes.lInvitationSEteint] as [Sens, readonly string[]]] : [])),
+    )
   })
 
   it('avant la preuve, le bouton à maintenir est en pause : deux appuis ne suppriment rien', async () => {
