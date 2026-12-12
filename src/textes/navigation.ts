@@ -39,6 +39,7 @@ export const navigation = {
   titreQuitter: 'Quitter le foyer · Popote',
   titreReglages: 'Réglages · Popote',
   titreCuisine: 'La cuisine · Popote',
+  titreRetenu: 'Ce que j’ai retenu · Popote',
   titreReglagesFoyer: 'Notre foyer · Popote',
   titrePopote: 'Popote et moi · Popote',
   titreAide: 'Aide et bugs · Popote',
