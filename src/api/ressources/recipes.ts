@@ -1,18 +1,26 @@
-import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
 import type { Client } from 'openapi-fetch'
-import { lit } from '../appel'
+import { lit, litVide } from '../appel'
 import { client } from '../client'
+import { ErreurApi } from '../erreurs'
 import type { components, paths } from '../recipes-schema'
 
 /*
- * Les recettes du foyer (spec du monde Cuisiner, § 7). La route n'est pas encore dans le contrat épinglé : ses types viennent de
- * `recipes-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui l'apporte. D'ici là, elle n'est pas non plus dans
- * `routes-protegees.ts` : une 401 sur elle n'ouvre pas « session expirée ».
+ * Les recettes du foyer (spec du monde Cuisiner, § 7). Leurs routes ne sont pas encore dans le contrat épinglé : leurs types viennent
+ * de `recipes-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans
+ * `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
  */
 const recipesClient = client as unknown as Client<paths>
 
 export type RecipeItem = components['schemas']['RecipeItem']
 export type RecipeFilter = components['schemas']['Filter']
+export type RecipeSheet = components['schemas']['RecipeSheet']
+export type Preference = components['schemas']['Preference']
+export type PreferenceKind = Preference['kind']
+export type Amount = components['schemas']['Amount']
+export type LineState = components['schemas']['LineState']
+export type StepNature = components['schemas']['StepNature']
+export type ValuesUnknownReason = components['schemas']['ValuesUnknown']['reason']
 
 /** Les filtres, dans l'ordre de l'écran (§ 7.1). */
 export const RECIPE_FILTERS = [
@@ -76,3 +84,91 @@ export function useRecipes(search: RecipeSearch) {
  * § 6.2) ; d'ici là l'image ne charge pas, et la vignette montre son carré de couleur.
  */
 export const recipeImageUrl = (imageId: string) => `/api/v1/images/${encodeURIComponent(imageId)}`
+
+/** Les parts qu'on peut demander à la fiche. */
+export const SERVINGS_MIN = 1
+export const SERVINGS_MAX = 20
+
+/** Toutes les lectures d'une fiche, quelles que soient les parts : une écriture les met à jour ou les oublie ensemble. */
+const sheetKey = (id: string) => ['recettes', 'fiche', id] as const
+
+function readSheet(id: string, servings: number | undefined, signal: AbortSignal) {
+  return lit(
+    recipesClient.GET('/api/v1/recipes/{id}', { params: { path: { id }, query: servings === undefined ? {} : { servings } }, signal }),
+  )
+}
+
+/**
+ * La fiche, ses ingrédients et ses étapes à l'échelle de `servings` parts (absentes : celles de la recette). Une adresse gardée avec
+ * des parts, pour une recette qui ne les écrit plus (`422 recette_sans_parts`), montre la fiche telle qu'elle est.
+ */
+export const recipeSheetOptions = (id: string, servings: number | undefined) =>
+  queryOptions({
+    queryKey: [...sheetKey(id), servings ?? null],
+    queryFn: async ({ signal }) => {
+      try {
+        return await readSheet(id, servings, signal)
+      } catch (error) {
+        if (servings !== undefined && error instanceof ErreurApi && error.code === 'recette_sans_parts')
+          return readSheet(id, undefined, signal)
+        throw error
+      }
+    },
+  })
+
+/**
+ * Sans suspendre : pendant que d'autres parts se lisent, la fiche d'avant reste à l'écran. La première lecture en panne remonte à la
+ * frontière d'erreur de la route.
+ */
+export function useRecipeSheet(id: string, servings: number | undefined) {
+  return useQuery({
+    ...recipeSheetOptions(id, servings),
+    // Les parts changées gardent la fiche d'avant à l'écran ; une autre recette, jamais (l'écran reste monté d'une fiche à l'autre).
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === id ? previous : undefined),
+    throwOnError: (_error, query) => query.state.data === undefined,
+  })
+}
+
+/** Le goût posé, dans chaque lecture de la fiche : il ne dépend pas des parts. */
+export function placePreference(queryClient: QueryClient, id: string, preference: Preference) {
+  queryClient.setQueriesData<RecipeSheet>({ queryKey: sheetKey(id) }, (sheet) => sheet && { ...sheet, preference })
+}
+
+export const rereadSheet = (queryClient: QueryClient, id: string) => queryClient.invalidateQueries({ queryKey: sheetKey(id) })
+export const forgetSheet = (queryClient: QueryClient, id: string) => queryClient.removeQueries({ queryKey: sheetKey(id) })
+export const rereadRecipes = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: ['recettes', 'liste'] })
+
+/** Le `412` d'un goût : un autre l'a changé depuis la lecture de la fiche, et l'API rend celui qui est posé. */
+export class StalePreference extends Error {
+  override readonly name = 'StalePreference'
+  readonly current: Preference
+
+  constructor(current: Preference) {
+    super('goût périmé')
+    this.current = current
+  }
+}
+
+const ifMatch = (version: number) => `"v${version}"`
+
+const currentOf = (error: unknown): Preference | undefined =>
+  typeof error === 'object' && error !== null && 'current' in error ? (error.current as Preference) : undefined
+
+/**
+ * Pose « On aime » (`like`), « Plus jamais » (`never`), ou défait ce qui est posé (`null`). Sans clé d'idempotence : redemander le
+ * goût déjà posé rend `200` quelle que soit la version, donc rejouer un envoi dont la réponse s'est perdue est sans danger.
+ */
+export const putPreference = (id: string, kind: PreferenceKind, version: number) =>
+  lit(
+    recipesClient
+      .PUT('/api/v1/recipes/{id}/preference', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } }, body: { kind } })
+      .then((result) => {
+        const current = result.response.status === 412 ? currentOf(result.error) : undefined
+        if (current) throw new StalePreference(current)
+        return result
+      }),
+  )
+
+/** Supprime une recette du foyer que rien n'a cuisinée, à la version lue. Rejouer rend `404`. */
+export const deleteRecipe = (id: string, version: number) =>
+  litVide(recipesClient.DELETE('/api/v1/recipes/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } }))

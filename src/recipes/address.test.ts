@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readRecipesAddress } from './address'
+import { readRecipesAddress, readSheetAddress } from './address'
 
 describe('readRecipesAddress', () => {
   it('garde la recherche sans ses espaces autour, et les filtres dans l’ordre de l’écran, sans doublon', () => {
@@ -21,5 +21,17 @@ describe('readRecipesAddress', () => {
 
   it('borne la recherche à 100 caractères, comme l’API', () => {
     expect(readRecipesAddress({ q: 'a'.repeat(150) }).q).toHaveLength(100)
+  })
+})
+
+describe('readSheetAddress', () => {
+  it('garde des parts de 1 à 20', () => {
+    expect(readSheetAddress({ servings: 1 })).toEqual({ servings: 1 })
+    expect(readSheetAddress({ servings: 20 })).toEqual({ servings: 20 })
+  })
+
+  // La clé reste écrite, vide : le routeur garderait sinon la valeur brute de l'adresse.
+  it.each([0, 21, 2.5, -3, '4', null, Number.NaN])('ignore %s, que l’API refuserait', (servings) => {
+    expect(readSheetAddress({ servings })).toStrictEqual({ servings: undefined })
   })
 })
