@@ -12,7 +12,7 @@ export const Route = createFileRoute('/_connecte/sans-foyer')({
   loader: async ({ context }) => {
     if (!(await context.queryClient.ensureQueryData(moiOptions)).household) return
     const relue = await context.queryClient.fetchQuery({ ...moiOptions, staleTime: 0 })
-    if (relue.household) throw redirect({ to: '/accueil', replace: true })
+    if (relue.household) throw redirect({ to: '/', replace: true })
   },
   component: PageSansFoyer,
   head: () => ({ meta: [{ title: navigation.titreSansFoyer }] }),

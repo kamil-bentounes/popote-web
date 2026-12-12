@@ -3,8 +3,9 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { postWithdrawal, proposalOptions, type CurrentProposal, type Proposal } from '../../api/ressources/budget-proposals'
-import type { Setup } from '../../api/ressources/budget-setup'
+import type { Setup, ShareRule } from '../../api/ressources/budget-setup'
 import { budgetSettings as texts } from '../../textes/budget-settings'
+import { budgetSetup } from '../../textes/budget-setup'
 import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
@@ -89,10 +90,20 @@ function transfersOf(proposal: Proposal, setup: Setup, partner: string): string 
   return written.length === 0 ? null : written.join(', ')
 }
 
-/** Ce que disait la proposition refusée, quand c'est un seul revenu, le sien : « ton revenu à 2 800 € ». */
+const isShareRule = (value: unknown): value is ShareRule => value === 'income' || value === 'half' || value === 'custom'
+
+/**
+ * Ce que disait la proposition refusée, quand c'est un seul changement : son revenu (« ton revenu à 2 800 € ») ou la règle de
+ * partage (« le partage « Moitié-moitié » »).
+ */
 function refusedChange(proposal: Proposal, setup: Setup): string | null {
   const [change, ...others] = proposal.changes
-  if (others.length > 0 || change?.type !== 'income' || typeof change.after_cents !== 'number') return null
+  if (change === undefined || others.length > 0) return null
+  if (change.type === 'share_rule') {
+    const rule = change.after?.rule
+    return isShareRule(rule) ? texts.proposal.shareRule(budgetSetup.share.rules[rule]) : null
+  }
+  if (change.type !== 'income' || typeof change.after_cents !== 'number') return null
   const mine = setup.places.find((place) => place.id === change.seat_id)?.is_me
   return mine ? texts.proposal.myIncome(formatAmount(change.after_cents)) : null
 }
