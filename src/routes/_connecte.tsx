@@ -1,15 +1,21 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useRouterState } from '@tanstack/react-router'
+import { useState } from 'react'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { exigeUneSession } from '../etats/garde-session'
 import { usePushReconciliation } from '../push/reconcile'
 import { navigation } from '../textes/navigation'
+import { showsTalkBar } from '../today/talk-bar-paths'
+import { TALK_BAR_CLEARANCE, TalkBar } from '../today/TalkBar'
+import { TalkBarHiders } from '../today/talk-bar-visibility'
 
 /**
  * La porte des écrans connectés : une route sans chemin dont toute route enfant a besoin d'une session (`exigeUneSession`). Elle
- * réenregistre l'abonnement push de l'appareil (`usePushReconciliation`).
+ * réenregistre l'abonnement push de l'appareil (`usePushReconciliation`). Elle pose la barre « Parle-moi » sous l'écran d'une
+ * personne qui a un foyer, sauf sur les routes de `talk-bar-paths.ts` et sous un écran d'erreur (`useHidesTalkBar`).
  */
 export const Route = createFileRoute('/_connecte')({
-  beforeLoad: ({ context, location }) => exigeUneSession(context.queryClient, location),
+  // Le foyer passe aux écrans par le contexte de la route, lu à chaque navigation : un abonnement à `moi` la relirait de l'API (`moi.ts`).
+  beforeLoad: async ({ context, location }) => ({ inHousehold: (await exigeUneSession(context.queryClient, location)).household !== null }),
   component: ConnectedShell,
   head: () => ({ meta: [{ title: navigation.titreAccueil }] }),
   errorComponent: ErreurRoute,
@@ -17,5 +23,17 @@ export const Route = createFileRoute('/_connecte')({
 
 function ConnectedShell() {
   usePushReconciliation()
-  return <Outlet />
+  const { inHousehold } = Route.useRouteContext()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const [hiders, setHiders] = useState(0)
+  const withTalkBar = inHousehold && hiders === 0 && showsTalkBar(pathname)
+  // Le même arbre avec ou sans la barre : le contenu ne se remonte pas quand elle part ou revient.
+  return (
+    <TalkBarHiders value={setHiders}>
+      <div className={withTalkBar ? TALK_BAR_CLEARANCE : undefined}>
+        <Outlet />
+      </div>
+      {withTalkBar && <TalkBar />}
+    </TalkBarHiders>
+  )
 }
