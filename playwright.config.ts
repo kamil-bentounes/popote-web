@@ -26,8 +26,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0, // un test instable se corrige, il ne se rejoue pas
-  // Le runner de la CI a 4 cœurs ; le défaut de Playwright (la moitié) en laissait deux à l'arrêt sur le job le plus long (docs/ci.md).
-  workers: process.env.CI ? 4 : undefined,
+  // Le runner de la CI a 4 cœurs ; le défaut de Playwright en prend la moitié. Mesures dans docs/ci.md.
+  workers: process.env.CI ? 3 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
