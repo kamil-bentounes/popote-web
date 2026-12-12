@@ -11,6 +11,9 @@ export interface Phrase {
 }
 
 export const budget = {
+  // Les boutons de l'accès qui s'arrête : la bulle (§ 11.4) et les réglages (§ 12) disent les mêmes mots.
+  renew: 'Renouveler',
+  takeOver: 'Reprendre',
   heading: 'Budget',
   backToHome: 'Retour à l’accueil',
   settings: 'Réglages du budget',
@@ -96,6 +99,15 @@ export const budget = {
     readToday: (time: string) => `Lu à ${time}`,
     readYesterday: (time: string) => `Lu hier, ${time}`,
     readOn: (day: string, time: string) => `Lu le ${day}, ${time}`,
+    // « Actualiser » (§ 11.3) : son nom garde l'heure qu'il montre. Les phrases de la ligne sont hors spec.
+    refresh: {
+      name: (read: string) => `${read}. Actualiser`,
+      reading: 'Je lis ta banque…',
+      read: 'C’est relu.',
+      already: 'Je lis déjà ta banque.',
+      waiting: (duration: string) => `Je pourrai relire dans ${duration}.`,
+      failed: 'Ta banque n’a rien donné. Tes chiffres restent ceux de la dernière lecture.',
+    },
   },
 
   transfers: {
