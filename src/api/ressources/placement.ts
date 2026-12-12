@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
@@ -58,6 +59,16 @@ export const writePlacement = (placement: NewPlacement, key: CleIdempotence) =>
 /** « Je change » (`adjust`) ou « Je le fais » (`manual`) : les parts neuves vues ne reviennent plus dans la bulle. */
 export const answerPlacement = (answer: { id: string; choice: PlacementChoice; fresh_cursor: string | null }, key: CleIdempotence) =>
   lit(placementClient.POST('/api/v1/me/placement-answers', { params: { header: { 'Idempotency-Key': key } }, body: answer }))
+
+/**
+ * Le choix noté de la personne, nul tant qu'elle n'a pas répondu. Relu à chaque ouverture de « Les repas à remplir » (rien n'est gardé
+ * une fois la feuille fermée) : un choix fait depuis un autre appareil ne s'y montre pas sous l'ancien.
+ */
+export const fillMealsOptions = queryOptions({
+  queryKey: ['placement-settings'],
+  queryFn: ({ signal }) => lit(placementClient.GET('/api/v1/me/placement-settings', { signal })),
+  gcTime: 0,
+})
 
 /** « Je remplis quels repas ? » : le choix de la personne, que la proposition suit ensuite. Rejouer le même choix ne change rien. */
 export const saveFillMeals = (fill_meals: FillMeals) => lit(placementClient.PUT('/api/v1/me/placement-settings', { body: { fill_meals } }))

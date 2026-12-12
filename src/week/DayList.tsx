@@ -11,20 +11,25 @@ import { proposedKey } from './placement/plan'
 const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
 
 /**
- * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant. Un bloc par
- * jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16), et ce qu'elle montre est caché du lecteur d'écran.
+ * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant ; à deux,
+ * « Moi seulement » ne garde que mes repas. Un bloc par jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16),
+ * et ce qu'elle montre est caché du lecteur d'écran.
  */
 export function DayList({
   week,
   shown,
   pastOpen,
   onTogglePast,
+  onlyMe,
+  onToggleOnlyMe,
   proposed = NOTHING_PROPOSED,
 }: {
   week: Week
   shown: ReadonlySet<string>
   pastOpen: boolean
   onTogglePast: () => void
+  onlyMe: boolean
+  onToggleOnlyMe: () => void
   /** Les cartes que Popote propose de poser (`proposedKey`), dans l'ordre où elles arrivent. */
   proposed?: ReadonlySet<string>
 }) {
@@ -32,9 +37,21 @@ export function DayList({
   const arrivals = [...proposed]
   return (
     <section aria-label={texts.days} className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
-      <button type="button" aria-expanded={pastOpen} onClick={onTogglePast} className="bouton bouton--blanc bouton--petit self-start">
-        {texts.daysBefore}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-expanded={pastOpen} onClick={onTogglePast} className="bouton bouton--blanc bouton--petit">
+          {texts.daysBefore}
+        </button>
+        {week.people.length > 1 && (
+          <button
+            type="button"
+            aria-pressed={onlyMe}
+            onClick={onToggleOnlyMe}
+            className={classes('bouton bouton--petit ml-auto', onlyMe ? 'bouton--jaune' : 'bouton--blanc')}
+          >
+            {texts.onlyMe}
+          </button>
+        )}
+      </div>
       <ol className="bloc flex flex-col">
         {days.map((day) => (
           <li key={day.day} className="border-filet not-last:border-b-2">
