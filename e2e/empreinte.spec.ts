@@ -52,8 +52,6 @@ async function simuleLApi(context: BrowserContext) {
     if (chemin === '/api/v1/sessions') return route.fulfill({ status: 201, json: { id: 's1' } })
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: AUJOURDHUI })
-    // La tuile Budget de l'accueil ne lit que `tile` de l'état du budget.
-    if (chemin === '/api/v1/me/budget') return route.fulfill({ json: { tile: { state: 'not_set' } } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes

@@ -25,8 +25,12 @@ export const navigation = {
   titreReglagesBudget: 'Réglages du budget · Popote',
   titreSemaine: 'Semaine · Popote',
   titreNotifications: 'Notifications · Popote',
+  titreFrigo: 'Frigo · Popote',
+  titreCuisiner: 'Cuisiner · Popote',
+  titreObjectifs: 'Mes objectifs · Popote',
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',
   titrePartir: 'Tu pars ? · Popote',
   titreQuitter: 'Quitter le foyer · Popote',
+  titreRetirer: 'Retirer du foyer · Popote',
 } as const

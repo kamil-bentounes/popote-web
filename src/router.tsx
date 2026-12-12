@@ -43,5 +43,7 @@ declare module '@tanstack/history' {
   interface HistoryState {
     /** « Tout valider » vient de ranger les opérations du soir : l'écran Budget le fête (spec du monde Budget, § 8). */
     sorted?: boolean
+    /** Le responsable vient de retirer l'autre personne : la bulle du foyer le dit (spec « Entrer », § 4.10). */
+    removedMember?: { firstName: string | null }
   }
 }

@@ -358,8 +358,7 @@ describe('/sans-foyer : le décompte, puis ce qui reste à faire', () => {
 
   it('dans un foyer, l’adresse tapée mène à l’accueil', async () => {
     apiDuDepart()
-    // L'accueil lit son état du jour et sa tuile du budget : le budget indisponible ne compte pas ici.
-    serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState())), http.get(`${API}/me/budget`, () => refuse(503, 'indisponible')))
+    serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState())))
     const { routeur } = monte('/sans-foyer')
     await screen.findByRole('heading', { name: today.heading, level: 1 })
     expect(routeur.state.location.pathname).toBe('/')

@@ -1,31 +1,20 @@
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { act, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MealRow, Today } from '../api/ressources/today'
-import { creeRouteur } from '../router'
-import { budgetState } from '../test/budget'
 import { verifieAxe } from '../test/axe'
+import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
-import { MotionProvider } from '../ui/MotionProvider'
 
-// L'accueil sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
-const API = 'http://localhost:3000/api/v1'
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const LASAGNES = { name: 'Lasagnes aux légumes', short_name: 'lasagnes', image_id: null, portion_id: '00000000-0000-4000-8000-0000000000d1' }
 const ENTRY = { id: '00000000-0000-4000-8000-0000000000e1', version: 1, kind: 'meal' as const, estimated: false }
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-beforeEach(() =>
-  server.use(
-    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
-    http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())),
-  ),
-)
+beforeEach(() => server.use(http.get(`${API}/me`, () => HttpResponse.json(SAM))))
 afterEach(() => {
   server.resetHandlers()
   vi.useRealTimers()
@@ -35,39 +24,14 @@ afterAll(() => server.close())
 const answers = (state: Today) => server.use(http.get(`${API}/me/today`, () => HttpResponse.json(state)))
 const mealRow = (row: Partial<MealRow>): Partial<Today> => ({ meal_row: { ...todayState().meal_row, ...row } })
 
-function mount(address = '/') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [address] }) })
-  const rendu = render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <MotionProvider>
-          <RouterProvider router={routeur} />
-        </MotionProvider>
-      </QueryClientProvider>
-    </StrictMode>,
-  )
-  return { routeur, queryClient, ...rendu }
-}
-
-const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
-const bubble = () => {
-  const region = screen.queryAllByRole('status').find((candidate) => candidate.closest('.bulle') !== null)
-  if (region === undefined) throw new Error('la bulle n’est pas encore là')
-  return region
-}
-const bubbleText = () => plain(bubble().textContent)
-const row = () => {
-  const element = document.querySelector<HTMLElement>('[data-meal-row]')
-  if (element === null) throw new Error('la ligne du repas n’est pas encore là')
-  return element
-}
-const rowText = () => plain(row().textContent)
+const journey = () => document.querySelector<HTMLElement>('[data-journey]')!
+const worlds = () => document.querySelector<HTMLElement>('[data-worlds]')!
+const tile = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name} : `) })
+const tileName = (name: string) => plain(tile(name).textContent)
 
 async function shows(state: Today, address = '/') {
   answers(state)
-  const rendu = mount(address)
+  const rendu = mountHome({ address })
   await waitFor(() => expect(bubbleText()).not.toBe(''))
   return rendu
 }
@@ -82,17 +46,22 @@ describe('l’accueil', () => {
         return HttpResponse.json(todayState())
       }),
     )
-    const { container } = mount()
+    const { container } = mountHome()
     expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Mon compte' })).toBeTruthy()
     expect(container.querySelector('.marmite')).not.toBeNull()
     expect(bubbleText()).toBe('')
     expect(row().querySelectorAll('.squelette').length).toBeGreaterThan(0)
     expect(rowText()).toBe('')
-    expect(container.textContent).not.toMatch(/lasagnes|jours/i)
+    for (const region of [journey(), worlds()]) {
+      expect(region.querySelectorAll('.squelette').length).toBeGreaterThan(0)
+      expect(plain(region.textContent)).toBe('')
+    }
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(container.textContent).not.toMatch(/lasagnes|jours|Semaine|Frigo|Budget|Cuisiner/i)
     answer()
     await waitFor(() => expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.'))
-    expect(row().querySelectorAll('.squelette')).toHaveLength(0)
+    for (const region of [row(), journey(), worlds()]) expect(region.querySelectorAll('.squelette')).toHaveLength(0)
   })
 
   it('montre le soir de Sam (capture 08) : la série, la salutation, le plat prévu', async () => {
@@ -101,8 +70,24 @@ describe('l’accueil', () => {
     expect(plain(screen.getByText('7 jours').closest('p')!.textContent)).toBe('Série : 7 jours')
     expect(screen.getByRole('link', { name: 'Mon compte' }).getAttribute('href')).toBe('/compte')
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
-    expect(rowText()).toBe('LCe soirLasagnes aux légumes')
-    await verifieAxe(container)
+    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(screen.getAllByRole('progressbar').map((gauge) => plain(gauge.getAttribute('aria-label')))).toEqual(['Énergie : 1 240 sur 2 000 kcal', 'Protéines : 68 sur 120 g'])
+    expect(['Semaine', 'Frigo', 'Budget', 'Cuisiner'].map(tileName)).toEqual([
+      'Semaine : Demain : chili, puis curry',
+      'Frigo : 18 parts, 2 à sortir',
+      'Budget : 1 150 € pour finir novembre',
+      'Cuisiner : Nouvelle session',
+    ])
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('lit tout l’écran en une requête : ni le budget ni rien d’autre', async () => {
+    const paths: string[] = []
+    const record = ({ request }: { request: Request }) => void paths.push(new URL(request.url).pathname)
+    server.events.on('request:start', record)
+    await shows(todayState())
+    server.events.removeListener('request:start', record)
+    expect(paths.filter((path) => path !== '/api/v1/me')).toEqual(['/api/v1/me/today'])
   })
 
   it('l’avatar porte le prénom que dit P1, pas le nom du compte', async () => {
@@ -131,11 +116,11 @@ describe('l’accueil', () => {
 
   describe('la ligne du repas (§ 4.3), dans ses états de lecture', () => {
     it.each<[string, Partial<MealRow>, string]>([
-      ['un plat est prévu', {}, 'LCe soirLasagnes aux légumes'],
-      ['mangé', { state: 'eaten', last_entry: ENTRY }, 'LMangé !Mangé.Lasagnes aux légumes'],
-      ['autre chose, estimé', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: { ...ENTRY, estimated: true } }, '≈Estimé.Kebab-frites'],
-      ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté.Kebab-frites'],
-      ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté.Lasagnes aux légumes'],
+      ['un plat est prévu', {}, 'LCe soirLasagnes aux légumesMangé'],
+      ['mangé', { state: 'eaten', last_entry: ENTRY }, 'LMangé !Mangé.Lasagnes aux légumes+ Dessert'],
+      ['autre chose, estimé', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: { ...ENTRY, estimated: true } }, '≈Estimé.Kebab-frites+ Dessert'],
+      ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté.Kebab-frites+ Dessert'],
+      ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté.Lasagnes aux légumes+ Dessert'],
       ['rien de prévu', { state: 'nothing_planned', dish: null }, '?Ce soirRien de prévu'],
     ])('%s', async (_case, overrides, text) => {
       await shows(todayState(mealRow(overrides)))
@@ -188,17 +173,113 @@ describe('l’accueil', () => {
     })
   })
 
+  describe('la journée (§ 4.4, § 4.7)', () => {
+    it('deux jauges : la valeur du jour sur l’objectif, à l’œil et en mots', async () => {
+      await shows(todayState())
+      const [energy, protein] = screen.getAllByRole('progressbar') as [HTMLElement, HTMLElement]
+      expect(energy.getAttribute('aria-valuenow')).toBe('62')
+      expect(protein.getAttribute('aria-valuenow')).toBe('56.67')
+      expect(plain(journey().textContent)).toBe('Énergie1 240 / 2 000Protéines68 / 120 g')
+    })
+
+    it('au-delà de l’objectif, la jauge reste pleine, l’énergie se hachure en rouge et le chiffre dit la vraie valeur', async () => {
+      await shows(todayState({ journey: { goals_set: true, energy: { value: 2190, goal: 2000 }, protein: { value: 130, goal: 120 } } }))
+      const energy = screen.getByRole('progressbar', { name: /^Énergie/ })
+      const protein = screen.getByRole('progressbar', { name: /^Protéines/ })
+      expect(plain(energy.getAttribute('aria-label'))).toBe('Énergie : 2 190 sur 2 000 kcal')
+      expect([energy.getAttribute('aria-valuenow'), protein.getAttribute('aria-valuenow')]).toEqual(['100', '100'])
+      expect(energy.classList.contains('jauge--trop')).toBe(true)
+      expect(protein.classList.contains('jauge--trop')).toBe(false)
+      expect(plain(journey().textContent)).toContain('2 190 / 2 000')
+    })
+
+    it('sans objectifs, une bande remplace les jauges, « Régler » mène aux objectifs, et le reste de l’accueil est là', async () => {
+      const { container } = await shows(
+        todayState({ person: { first_name: 'Léa', color_slot: 2 }, journey: { goals_set: false, energy: { value: 640, goal: null }, protein: { value: 21, goal: null } } }),
+      )
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(plain(journey().textContent)).toBe('Tes objectifs ? Je doserai tes parts pour toi.Régler')
+      expect(screen.getByRole('link', { name: 'Régler' }).getAttribute('href')).toBe('/reglages/objectifs')
+      expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+      expect(tileName('Frigo')).toBe('Frigo : 18 parts, 2 à sortir')
+      expect(await verifieAxe(container)).toEqual([])
+    })
+  })
+
+  describe('les quatre tuiles (§ 4.5)', () => {
+    it.each([
+      ['Semaine', '/semaine'],
+      ['Frigo', '/frigo'],
+      ['Budget', '/budget'],
+      ['Cuisiner', '/cuisiner'],
+    ])('la tuile %s mène à %s', async (name, path) => {
+      await shows(todayState())
+      expect(tile(name).getAttribute('href')).toBe(path)
+    })
+
+    // La phrase est celle de la tuile du budget (spec « Budget », § 13), qui ordonne tous ses états ; « Aujourd'hui » (§ 4.5) n'en
+    // cite que deux, et l'écrit « restent en novembre » : une seule tournure tient pour la tuile, celle du budget.
+    it.each<[string, Today['worlds']['budget'], string]>([
+      ['le mois est commencé', { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }, 'Budget : 1 150 € pour finir novembre'],
+      ['pas commencé', { state: 'not_set' }, 'Budget : À régler ensemble'],
+      ['une lecture qui date, sans montant', { state: 'bank_stale' }, 'Budget : Banque pas à jour'],
+    ])('la tuile Budget écrit la phrase du budget à partir de P1 : %s', async (_case, budget, name) => {
+      await shows(todayState({ worlds: { ...todayState().worlds, budget } }))
+      expect(tileName('Budget')).toBe(name)
+    })
+
+    it('plus rien de prévu (§ 4.8) : Semaine « Rien de prévu », seule Cuisiner est mise en avant', async () => {
+      const { container } = await shows(
+        todayState({
+          ...mealRow({ state: 'nothing_planned', dish: null }),
+          worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day: '2026-11-15' } },
+        }),
+      )
+      expect(tileName('Semaine')).toBe('Semaine : Rien de prévu')
+      expect(tileName('Cuisiner')).toBe('Cuisiner : On cuisine dimanche ?')
+      expect(['Semaine', 'Frigo', 'Budget', 'Cuisiner'].filter((name) => tile(name).hasAttribute('data-highlight'))).toEqual(['Cuisiner'])
+      expect(await verifieAxe(container)).toEqual([])
+    })
+
+    it('rien ce soir mais des repas ensuite : seule la ligne du repas change', async () => {
+      await shows(todayState(mealRow({ state: 'nothing_planned', dish: null })))
+      expect(rowText()).toBe('?Ce soirRien de prévu')
+      expect(tileName('Semaine')).toBe('Semaine : Demain : chili, puis curry')
+      expect(tileName('Cuisiner')).toBe('Cuisiner : Nouvelle session')
+      expect(tile('Cuisiner').hasAttribute('data-highlight')).toBe(false)
+      expect(bubbleText()).toBe('Bonsoir Sam ! Rien au menu ce soir.')
+    })
+
+    it('le nom du lien est le texte vu, nom et phrase, séparés pour l’oreille seule (WCAG 2.5.3)', async () => {
+      await shows(todayState())
+      const frigo = tile('Frigo')
+      const seen = [...frigo.children].filter((child) => !child.classList.contains('sr-seul'))
+      expect(plain(seen.map((child) => child.textContent).join(''))).toBe('Frigo18 parts, 2 à sortir')
+      expect(frigo.hasAttribute('aria-label')).toBe(false)
+    })
+  })
+
   describe('le moment change pendant que l’écran est ouvert', () => {
     it('au retour sur la fenêtre, l’écran relit P1 : nouveau jour, nouveau repas, nouvelle salutation', async () => {
       await shows(todayState())
-      answers(todayState({ day: '2026-11-14', meal: 'lunch', greeting: 'daytime', streak: { days: 0, counts_today: false }, ...mealRow({ dish: { ...LASAGNES, name: 'Chili sin carne', short_name: 'chili' } }) }))
+      answers(
+        todayState({
+          day: '2026-11-14',
+          meal: 'lunch',
+          greeting: 'daytime',
+          streak: { days: 0, counts_today: false },
+          ...mealRow({ dish: { ...LASAGNES, name: 'Chili sin carne', short_name: 'chili' } }),
+          worlds: { ...todayState().worlds, week: { state: 'upcoming', next: [{ day: '2026-11-15', meal: 'lunch', short_name: 'curry' }] }, fridge: { state: 'empty', portions: 0, dishes: 0, to_take_out: 0, to_discard: 0, single_dish: null } },
+        }),
+      )
       act(() => {
         focusManager.setFocused(false)
         focusManager.setFocused(true)
       })
       await waitFor(() => expect(bubbleText()).toBe('Bonjour Sam ! Ce midi, c’est chili.'))
-      expect(rowText()).toBe('CCe midiChili sin carne')
+      expect(rowText()).toBe('CCe midiChili sin carneMangé')
       expect(screen.getByText('Samedi 14 nov.')).toBeTruthy()
+      expect([tileName('Semaine'), tileName('Frigo')]).toEqual(['Semaine : Demain : curry', 'Frigo : Vide'])
       focusManager.setFocused(undefined)
     })
 
@@ -223,7 +304,7 @@ describe('l’accueil', () => {
           : HttpResponse.json(todayState())
       }),
     )
-    mount()
+    mountHome()
     const retry = await screen.findByRole('button', { name: 'Réessayer' })
     await act(() => retry.click())
     await waitFor(() => expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.'))
@@ -245,7 +326,7 @@ describe('l’accueil', () => {
 describe('l’adresse de l’accueil', () => {
   it('est `/`, et un ancien lien `/accueil` y mène', async () => {
     answers(todayState())
-    const { routeur } = mount('/accueil')
+    const { routeur } = mountHome({ address: '/accueil' })
     await waitFor(() => expect(bubbleText()).not.toBe(''))
     expect(routeur.state.location.href).toBe('/')
   })
