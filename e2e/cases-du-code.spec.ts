@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { ouvreLeBanc } from './banc.ts'
+import { avance, figeLHorloge, installeLHorloge } from './horloge.ts'
 
 const SECTION = '[data-section="Code qui juge"]'
 const CHAMP = `${SECTION} input`
@@ -9,38 +10,47 @@ const CASES = `${SECTION} .cases`
 /** Ce que les six cases montrent, dans l'ordre (une case vide vaut ''). */
 const chiffres = (page: Page) => page.locator(`${CASES} > i`).evaluateAll((cases) => cases.map((c) => c.textContent))
 
+/** Un tremblement des cases dure 420 ms (`variantesTremblement`). */
+const DUREE_TREMBLEMENT = 420
+/** Les cases sont relevées toutes les deux images (32 ms) : assez serré pour voir chaque aller-retour de 84 ms, sans multiplier les échanges avec la page. */
+const PAS = 32
+
+/** Où sont les cases (leur décalage) et ce que touche un doigt posé à leur centre. */
+const releve = (page: Page) =>
+  page.locator(CASES).evaluate((cases) => {
+    const boite = cases.getBoundingClientRect()
+    return {
+      x: new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41,
+      sous: document.elementFromPoint(boite.x + boite.width / 2, boite.y + boite.height / 2)?.tagName,
+    }
+  })
+
 /**
- * Relève, image par image, le décalage horizontal des cases (le `translateX` que Motion pose) et si `data-tremble` est posé : jusqu'à trois images
- * après la fin d'un tremblement vu, ou au plus `duree` ms (un navigateur chargé peut tarder à le commencer ; sans tremblement, c'est la fenêtre entière).
+ * Attend que les cases commencent à trembler, puis les regarde trembler jusqu'au bout : ce qu'on en a relevé à chaque pas.
+ * React donne la main à Motion par l'ordonnanceur du navigateur, non par l'horloge de la page : on attend donc l'état (`data-tremble`) avant de faire
+ * avancer le temps, jamais l'inverse.
  */
-function releve(page: Page, duree: number) {
-  return page.evaluate(
-    ({ selecteur, duree: ms }) =>
-      new Promise<Array<{ x: number; tremble: boolean }>>((fini) => {
-        const images: Array<{ x: number; tremble: boolean }> = []
-        const fin = performance.now() + ms
-        let vu = false
-        let apres = 0
-        // Relue à chaque image : un code faux remplacé par un autre remonte les cases.
-        const lit = () => {
-          const cases = document.querySelector(selecteur)!
-          const tremble = cases.hasAttribute('data-tremble')
-          images.push({ x: new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41, tremble })
-          // Un tremblement « vu » est un vrai décalage : un remontage des cases pose et retire `data-tremble` sans rien bouger (WebKit le fait après le relevé).
-          vu ||= tremble && Math.abs(images.at(-1)!.x) > 1
-          if (vu && !tremble) apres += 1
-          if (performance.now() < fin && apres < 3) requestAnimationFrame(lit)
-          else fini(images)
-        }
-        requestAnimationFrame(lit)
-      }),
-    { selecteur: CASES, duree },
-  )
+async function regardeTrembler(page: Page) {
+  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
+  const vues = [await releve(page)]
+  for (let ecoule = 0; ecoule < DUREE_TREMBLEMENT; ecoule += PAS) {
+    await avance(page, PAS)
+    vues.push(await releve(page))
+  }
+  // Motion signale la fin du mouvement à React, qui lève `data-tremble` un peu plus tard : le temps de la page n'attend pas ce relais, on lui laisse des images.
+  await expect.poll(async () => {
+    await avance(page, PAS)
+    return page.locator(CASES).evaluate((cases) => cases.hasAttribute('data-tremble'))
+  }).toBe(false)
+  vues.push(await releve(page))
+  return vues
 }
 
 test.beforeEach(async ({ page }) => {
+  await installeLHorloge(page)
   await ouvreLeBanc(page)
   await page.locator(SECTION).scrollIntoViewIfNeeded()
+  await figeLHorloge(page)
 })
 
 test('un toucher sur une case prend le focus du champ réel, qui les recouvre, et la saisie y suit', async ({ page }) => {
@@ -81,19 +91,19 @@ test('le focus cerne les cases d’un anneau d’encre de 4 px et d’un halo ja
   expect(anneau.ombre, 'le halo jaune de 11 px').toContain('11px')
 })
 
+/** Le décalage des cases au repos, hors de toute animation. */
+const decalageAuRepos = (page: Page) => page.locator(CASES).evaluate((cases) => new DOMMatrixReadOnly(getComputedStyle(cases).transform).m41)
+
 test('un code faux fait trembler les cases une fois, de 10 px de part et d’autre, puis elles se posent', async ({ page }) => {
   await page.locator(CHAMP).focus()
-  await page.keyboard.type('13579')
-  const images = releve(page, 4000)
-  await page.keyboard.type('0')
-  const vues = await images
-  const xs = vues.map((i) => i.x)
+  await page.keyboard.type('135790')
+  const xs = (await regardeTrembler(page)).map((vue) => vue.x)
   expect(Math.min(...xs), 'les cases vont à gauche').toBeLessThanOrEqual(-3)
   expect(Math.max(...xs), 'et à droite').toBeGreaterThanOrEqual(3)
   expect(Math.min(...xs), 'sans dépasser 10 px').toBeGreaterThanOrEqual(-10.5)
   expect(Math.max(...xs)).toBeLessThanOrEqual(10.5)
-  expect(vues.some((i) => i.tremble), '`data-tremble` est posé pendant le mouvement').toBe(true)
-  expect(vues.at(-1), 'puis plus rien ne bouge').toEqual({ x: 0, tremble: false })
+  expect(await decalageAuRepos(page), 'puis plus rien ne bouge').toBe(0)
+  expect(await page.locator(CASES).evaluate((cases) => cases.getAnimations().length)).toBe(0)
   await expect(page.locator(CHAMP)).toHaveAttribute('aria-invalid', 'true')
   await expect(page.locator(`${SECTION} output`)).toHaveText("Ce code n'est pas le bon")
   await expect(page.locator(`${SECTION} output svg`)).toBeVisible()
@@ -102,30 +112,22 @@ test('un code faux fait trembler les cases une fois, de 10 px de part et d’aut
 test('un second code faux fait trembler de nouveau', async ({ page }) => {
   await page.locator(CHAMP).focus()
   await page.keyboard.type('135790')
-  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
-  await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
+  await regardeTrembler(page)
   await page.keyboard.press('Backspace')
-  const images = releve(page, 4000)
   await page.keyboard.type('1')
-  const xs = (await images).map((i) => i.x)
+  const xs = (await regardeTrembler(page)).map((vue) => vue.x)
   expect(Math.max(...xs)).toBeGreaterThanOrEqual(3)
 })
 
 test('un autre code faux, collé à la place du premier, fait trembler de nouveau, et un toucher en plein tremblement atteint le champ', async ({ page }) => {
   await page.locator(CHAMP).focus()
   await page.keyboard.type('135790')
-  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
-  await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
+  await regardeTrembler(page)
   await page.keyboard.press('ControlOrMeta+A')
-  const images = releve(page, 4000)
   await page.keyboard.insertText('246801')
-  await expect(page.locator(CASES)).toHaveAttribute('data-tremble')
-  const centre = await page.locator(CASES).evaluate((cases) => {
-    const boite = cases.getBoundingClientRect()
-    return document.elementFromPoint(boite.x + boite.width / 2, boite.y + boite.height / 2)?.tagName
-  })
-  expect(centre, 'pendant le tremblement, le champ reste sous le doigt').toBe('INPUT')
-  expect(Math.max(...(await images).map((i) => i.x))).toBeGreaterThanOrEqual(3)
+  const vues = await regardeTrembler(page)
+  expect(Math.max(...vues.map((vue) => vue.x))).toBeGreaterThanOrEqual(3)
+  expect(vues.every((vue) => vue.sous === 'INPUT'), 'pendant le tremblement, le champ reste sous le doigt').toBe(true)
 })
 
 test.describe('mouvement réduit', () => {
@@ -133,13 +135,13 @@ test.describe('mouvement réduit', () => {
 
   test('un code faux ne fait pas trembler les cases, mais la croix et le message le disent', async ({ page }) => {
     await page.locator(CHAMP).focus()
-    await page.keyboard.type('13579')
-    const images = releve(page, 800)
-    await page.keyboard.type('0')
-    const vues = await images
-    expect(vues.map((i) => i.x).every((x) => x === 0), 'aucun décalage').toBe(true)
+    await page.keyboard.type('135790')
     await expect(page.locator(`${SECTION} output`)).toHaveText("Ce code n'est pas le bon")
     await expect(page.locator(CHAMP)).toHaveAttribute('aria-invalid', 'true')
+    await avance(page, 500)
+    expect(await decalageAuRepos(page), 'aucun décalage').toBe(0)
+    expect(await page.locator(CASES).evaluate((cases) => cases.getAnimations().length), 'aucune animation').toBe(0)
+    await expect(page.locator(CASES)).not.toHaveAttribute('data-tremble')
   })
 })
 
