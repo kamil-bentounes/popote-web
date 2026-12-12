@@ -8,10 +8,36 @@ const DANS_SEPT_JOURS = new Date(Date.now() + 7 * 86_400_000).toISOString()
 const SAM_MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' }, role: 'owner' }
 const SAM = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }
 const LEA = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false }
+const PROBLEME = 'application/problem+json'
+const LIEN = 'https://notre-popote.fr/invitation#jeton-de-secours'
+const maintenant = () => new Date().toISOString()
+const invitationDeLea = (autres: object = {}) => ({
+  id: 'i1',
+  first_name: 'Léa',
+  email: 'lea@exemple.fr',
+  status: 'sent',
+  mail: { state: 'accepted_by_provider' },
+  created_at: maintenant(),
+  expires_at: DANS_SEPT_JOURS,
+  last_sent_at: maintenant(),
+  resend_count: 0,
+  renewal_requested_at: null,
+  ...autres,
+})
 
-/** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. Une invitation créée entre dans la liste. */
-async function simuleLApi(page: Page, membres: object[] = [SAM]) {
-  const invitations: object[] = []
+interface Simulation {
+  membres?: object[]
+  invitations?: object[]
+  /** Le renvoi répond `429 renvoi_trop_proche`, à attendre 481 s (9 min entamées). */
+  renvoiTropProche?: boolean
+}
+
+/**
+ * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. Une invitation créée entre dans la liste, une retirée
+ * en sort ; le lien de secours est rendu.
+ */
+async function simuleLApi(page: Page, { membres = [SAM], invitations: depart = [], renvoiTropProche = false }: Simulation = {}) {
+  let invitations = [...depart]
   await page.route('**/api/**', async (route) => {
     const requete = route.request()
     const { pathname } = new URL(requete.url())
@@ -21,11 +47,18 @@ async function simuleLApi(page: Page, membres: object[] = [SAM]) {
     if (pathname === '/api/v1/me/invitations' && requete.method() === 'POST') {
       const { first_name, email } = requete.postDataJSON() as { first_name: string; email: string }
       const creee = { id: 'i1', first_name, email, status: 'sent', mail: { state: 'queued' }, expires_at: DANS_SEPT_JOURS }
-      const maintenant = new Date().toISOString()
-      invitations.unshift({ ...creee, created_at: maintenant, last_sent_at: maintenant, resend_count: 0, renewal_requested_at: null })
+      invitations.unshift(invitationDeLea(creee))
       return route.fulfill({ status: 201, json: creee })
     }
-    return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
+    if (pathname === '/api/v1/me/invitations/i1/deliveries' && renvoiTropProche) {
+      return route.fulfill({ status: 429, contentType: PROBLEME, headers: { 'Retry-After': '481' }, json: { title: 'x', code: 'renvoi_trop_proche' } })
+    }
+    if (pathname === '/api/v1/me/invitations/i1/links') return route.fulfill({ status: 201, json: { link: LIEN, expires_at: DANS_SEPT_JOURS } })
+    if (pathname === '/api/v1/me/invitations/i1' && requete.method() === 'DELETE') {
+      invitations = []
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
 
@@ -79,8 +112,62 @@ test('« Notre foyer » seul, feuille ouverte, puis au complet : aucune violatio
   await verifieLaPage(page)
 
   await page.unrouteAll()
-  await simuleLApi(page, [SAM, LEA])
+  await simuleLApi(page, { membres: [SAM, LEA] })
   await page.goto('/foyer')
   await expect(page.getByText('Le foyer est au complet.')).toBeVisible()
   await verifieLaPage(page)
+})
+
+test('le suivi lancé, expiré avec une demande de nouveau lien, puis la confirmation d’annuler : aucune violation, des zones de 44 px', async ({ page }) => {
+  await simuleLApi(page, { invitations: [invitationDeLea()] })
+  await page.goto('/foyer')
+  await expect(page.getByRole('list', { name: 'Suivi de l’invitation' })).toBeVisible()
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await expect(page.getByRole('group', { name: 'Annuler l’invitation de Léa ?' })).toBeVisible()
+  await verifieLaPage(page)
+
+  await page.unrouteAll()
+  await simuleLApi(page, { invitations: [invitationDeLea({ status: 'expired', renewal_requested_at: maintenant() })] })
+  await page.goto('/foyer')
+  await expect(page.getByText('Léa demande un nouveau lien')).toBeVisible()
+  await verifieLaPage(page)
+})
+
+test('annuler au clavier : « Non » d’abord, puis « Oui » ; la place redevient libre et le focus va à « Inviter »', async ({ page }) => {
+  await simuleLApi(page, { invitations: [invitationDeLea()] })
+  await page.goto('/foyer')
+  await page.getByRole('button', { name: 'Annuler' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Non' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Annuler' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Oui' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Deux places en cuisine. Une est libre.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Inviter' })).toBeFocused()
+})
+
+test('renvoyer trop tôt : « Renvoyer dans 9 min », le bouton garde le focus', async ({ page, problemes }) => {
+  await simuleLApi(page, { invitations: [invitationDeLea()], renvoiTropProche: true })
+  await page.goto('/foyer')
+  await page.getByRole('button', { name: 'Renvoyer' }).click()
+  const enPause = page.getByRole('button', { name: 'Renvoyer dans 9 min' })
+  await expect(enPause).toBeFocused()
+  await expect(enPause).toHaveAttribute('aria-disabled', 'true')
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 429/)])
+})
+
+test('copier le lien : le presse-papiers le reçoit et la marmite le dit', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'seul Chromium laisse un essai lire le presse-papiers')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await simuleLApi(page, { invitations: [invitationDeLea()] })
+  await page.goto('/foyer')
+  const copier = page.getByRole('button', { name: 'Copier le lien' })
+  await copier.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Elle devra taper un code reçu par mail.' })).toBeVisible()
+  await expect(copier).toBeFocused()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LIEN)
 })
