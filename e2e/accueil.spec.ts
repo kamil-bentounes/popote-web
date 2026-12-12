@@ -18,7 +18,7 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     const chemin = new URL(route.request().url()).pathname
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
-    if (chemin === '/api/v1/me/meal-entries' && route.request().method() === 'POST' && ecrit) return ecrit(route)
+    if (chemin.startsWith('/api/v1/me/meal-entries') && route.request().method() === 'POST' && ecrit) return ecrit(route)
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -101,4 +101,73 @@ test('« Mangé » note le plat prévu : une requête avec sa clé, le tampon, l
   expect(envois[0].cle).toMatch(/^"[0-9a-f-]{36}"$/)
   expect(envois[0].corps).toMatchObject({ day: '2026-11-13', meal: 'dinner', items: [{ type: 'planned_dish', portion_id: AUJOURDHUI.meal_row.dish.portion_id }] })
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('« Annuler » défait la saisie montrée : une requête sur son identifiant, « C’est annulé. », la ligne et le Frigo d’avant, le focus sur « Mangé »', async ({ page, context }) => {
+  const saisie = '00000000-0000-4000-8000-0000000000e1'
+  const mange = {
+    ...structuredClone(AUJOURDHUI),
+    meal_row: { ...AUJOURDHUI.meal_row, state: 'eaten', last_entry: { id: saisie, version: 1, kind: 'meal', estimated: false } },
+    worlds: { ...AUJOURDHUI.worlds, fridge: { ...AUJOURDHUI.worlds.fridge, portions: 17 } },
+  }
+  const envois: { chemin: string; cle: string | null; corps: unknown }[] = []
+  await simuleLApi(context, mange, async (route) => {
+    envois.push({ chemin: new URL(route.request().url()).pathname, cle: await route.request().headerValue('Idempotency-Key'), corps: route.request().postDataJSON() })
+    // Le serveur rétablit l'état d'avant la saisie : la relecture qui suit la réponse le rend aussi.
+    Object.assign(mange, structuredClone(AUJOURDHUI))
+    const { meal_row, journey, streak, chore, worlds } = AUJOURDHUI
+    await route.fulfill({
+      json: {
+        entry: { id: saisie, version: 2, kind: 'meal', day: '2026-11-13', meal: 'dinner', cancelled: true },
+        restored_planned: true,
+        patch: { meal_row, journey, streak, chore, worlds: { week: worlds.week, fridge: worlds.fridge }, server_now: '2026-11-13T19:30:00Z' },
+      },
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Annuler le repas' }).click()
+
+  await expect(page.locator('.bulle')).toHaveText('C’est annulé.')
+  await expect(page.getByRole('button', { name: 'Mangé' })).toBeFocused()
+  await expect(page.getByText('Mangé !')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /^Frigo : 18 parts/ })).toBeVisible()
+  expect(envois).toEqual([{ chemin: `/api/v1/me/meal-entries/${saisie}/cancellations`, cle: expect.stringMatching(/^"[0-9a-f-]{36}"$/), corps: { entry_version: 1 } }])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Bientôt », Échap rend le focus à « Autre chose ? », « Fermer » rend la salutation', async ({ page, context, problemes }) => {
+  const etat = structuredClone(AUJOURDHUI)
+  await simuleLApi(context, etat, async (route) => {
+    Object.assign(etat, { meal_row: { ...AUJOURDHUI.meal_row, other_ate_planned: { first_name: 'Léa' } } })
+    const { meal_row, journey, streak, chore, worlds } = etat
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      json: {
+        type: 'https://notre-popote.fr/problemes/part_plus_disponible',
+        title: 'Refusé',
+        status: 409,
+        code: 'part_plus_disponible',
+        today: { meal_row, journey, streak, chore, worlds: { week: worlds.week, fridge: worlds.fridge }, server_now: '2026-11-13T19:30:00Z' },
+      },
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Mangé' }).click()
+  await expect(page.locator('.bulle')).toHaveText('Léa vient de prendre la dernière part.')
+
+  const autre = page.getByRole('button', { name: 'Autre chose ?' })
+  await autre.click()
+  await expect(page.getByRole('dialog', { name: 'Bientôt' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(autre).toBeFocused()
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+
+  await page.getByRole('button', { name: 'Fermer' }).click()
+  await expect(page.locator('.bulle')).toHaveText('Bonsoir Sam ! Lasagnes ce soir. Léa a déjà mangé sa part.')
+
+  // Le navigateur journalise lui-même la `409` du refus : c'est le seul message admis ici.
+  expect(problemes).toEqual([expect.stringMatching(/status of 409/)])
+  problemes.length = 0
 })
