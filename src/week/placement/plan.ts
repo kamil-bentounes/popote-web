@@ -1,6 +1,7 @@
 import type { PlacementProposal, PlacementWritten, ProposedAssignment } from '../../api/ressources/placement'
 import type { MealCard, MealPlan, Week, WeekMeal } from '../../api/ressources/week'
 import { cardKey } from '../entries'
+import { mergePatch } from '../patch'
 
 type PortionCard = Extract<MealCard, { kind: 'portion' }>
 
@@ -73,22 +74,10 @@ export function previewWeek(week: Week, proposal: PlacementProposal): { week: We
   return { week: { ...week, days }, proposed }
 }
 
-/**
- * La semaine après une écriture : les jours que l'API rend (aujourd'hui et les six suivants) remplacent les nôtres, les jours d'avant
- * restent. `null` quand le jour a tourné entre la lecture et l'écriture : les quatorze jours ne sont plus les mêmes, la semaine se relit.
- */
+/** La semaine après un placement (`mergePatch`), avec les parts neuves qu'il rend. */
 export function mergeWritten(week: Week, { week_patch: patch, fresh }: Pick<PlacementWritten, 'week_patch' | 'fresh'>): Week | null {
-  if (patch.today !== week.today) return null
-  const returned = new Map(patch.days.map((weekDay) => [weekDay.day, weekDay]))
-  return {
-    ...week,
-    server_now: patch.server_now,
-    valid_until: patch.valid_until,
-    people: patch.people,
-    bubble: patch.bubble,
-    fresh,
-    days: week.days.map((weekDay) => returned.get(weekDay.day) ?? weekDay),
-  }
+  const merged = mergePatch(week, patch)
+  return merged === null ? null : { ...merged, fresh }
 }
 
 /** Un placement resté sans réponse est fait si chaque case visée porte sa part (il s'écrit en entier ou pas du tout). */
