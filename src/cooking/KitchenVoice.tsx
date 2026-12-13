@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { nouvelleCle } from '../api/idempotence'
 import type { CookingSession } from '../api/ressources/cooking'
@@ -44,6 +45,7 @@ interface KitchenTalkBarProps {
  */
 export function KitchenTalkBar({ read, gestures, recipes, nothing, titleOf }: KitchenTalkBarProps) {
   useHidesTalkBar()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const asked = useRef(0)
@@ -157,6 +159,7 @@ export function KitchenTalkBar({ read, gestures, recipes, nothing, titleOf }: Ki
 
   return (
     <TalkBar
+      pathname={pathname}
       microphone={
         handsFree.listening ? (
           <OpenMicrophone />

@@ -55,6 +55,18 @@ export const PROOF_CODE = '482913'
 const SERVICES = [
   { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
 ]
+/** La limite de Popote, celle du foyer : la même pour Sam et Léa. Le retour du jour, 6 h à Paris, est 5 h UTC en hiver. */
+const ASSISTANT_LIMIT = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 62,
+  remaining_month_pct: 18,
+  day_back_at: '2026-11-21T05:00:00Z',
+  month_back_at: '2026-12-01T05:00:00Z',
+  warn_below_pct: 20,
+} satisfies Schemas['AssistantLimit']
 const REPORTS_PER_DAY = 10
 const OPEN_REPORTS = 5
 const WORDS_PER_REPORT = 20
@@ -79,6 +91,13 @@ const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWei
   grams,
   kind,
   in_use: false,
+})
+const habit = (name: string, foodName: string): Schemas['Habit'] => ({
+  id: randomUUID(),
+  version: 1,
+  name,
+  last_used_at: null,
+  items: [{ food_id: randomUUID(), name: foodName, unit: 'g', step: 5, usual_quantity: 150, available: true }],
 })
 
 interface Person {
@@ -165,12 +184,19 @@ export class SettingsWorld {
   /** Ce que Popote a retenu du foyer, et ce que chaque oubli a retiré, le temps d'« Annuler ». */
   private remembered = [unitWeight('Yaourt nature', 'pot', 125, 'container'), unitWeight('Banane', 'pièce', 120, 'piece')]
   private readonly forgettings = new Map<string, UnitWeight[]>()
+  /** « De toi » : chacun ses habitudes, que l'autre ne lit pas. */
+  private habits: { ownerId: string; habit: Schemas['Habit'] }[] = []
   private readonly reports: Report[] = []
 
   /** Sam, propriétaire, et Léa, membre : le foyer de deux de la spec. `goals: false` les laisse sans objectifs. */
   constructor({ goals = true }: { goals?: boolean } = {}) {
     this.addPerson('Sam', 'sam@exemple.fr', 'owner', 1, goals ? { energy_kcal: 2400, protein_g: 160, effective_from: '2026-11-01' } : null)
     this.addPerson('Léa', 'lea@exemple.fr', 'member', 2, goals ? { energy_kcal: 2000, protein_g: 110, effective_from: '2026-11-01' } : null)
+    const [sam, lea] = this.people as [Person, Person]
+    this.habits = [
+      { ownerId: sam.id, habit: habit('Mon dessert', 'Skyr') },
+      { ownerId: lea.id, habit: habit('Petit-déjeuner de Léa', 'Flocons d’avoine') },
+    ]
   }
 
   get sam() {
@@ -262,6 +288,7 @@ export class SettingsWorld {
     const [, forgettingId] = /^\/me\/forgettings\/([^/]+)$/.exec(path) ?? []
     const [, foodId] = /^\/foods\/([^/]+)$/.exec(path) ?? []
     const [, reportId] = /^\/me\/bug-reports\/([^/]+)/.exec(path) ?? []
+    const [, habitId] = /^\/me\/habits\/([^/]+)$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
     if (route === 'GET /me/today') return { status: 200, json: this.today(me) }
@@ -282,6 +309,8 @@ export class SettingsWorld {
     if (route === 'GET /me/preferences') return { status: 200, json: { device: { hands_free: false }, person: { speak_replies: me.speaksReplies } } satisfies Schemas['Preferences'] }
     if (route === 'PUT /me/preferences/speak_replies') return this.setSpeakReplies(me, body)
     if (route === 'GET /assistant/services') return { status: 200, json: { services: SERVICES } }
+    if (route === 'GET /me/habits') return { status: 200, json: { items: this.habits.filter(({ ownerId }) => ownerId === me.id).map(({ habit }) => habit), next_cursor: null } }
+    if (route === `DELETE /me/habits/${habitId}`) return this.forgetHabit(me, request, habitId!)
     if (route === 'POST /me/passkey-challenges') return problem(409, 'aucune_cle', 'Pas de clé sur ce compte.')
     if (route === 'POST /me/reauthentication-codes') return { status: 202, json: { code_request_id: 'preuve-1', resend_after_s: 60 } }
     if (route === 'POST /me/reauthentication') return this.prove(me, body)
@@ -295,6 +324,7 @@ export class SettingsWorld {
     if (route === `PUT /me/bug-reports/${reportId}/image`) return this.attachImage(me, reportId!, request)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
+    if (route === 'GET /assistant/limite') return { status: 200, json: ASSISTANT_LIMIT }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
@@ -655,6 +685,15 @@ export class SettingsWorld {
     if (!forgotten) return problem(404, 'oubli_introuvable', 'Trop tard pour annuler.')
     this.forgettings.delete(forgettingId)
     this.remembered.push(...forgotten)
+    return { status: 204 }
+  }
+
+  /** L'habitude d'un autre est introuvable, comme une inconnue. */
+  private forgetHabit(me: Person, request: Request, id: string): Reply {
+    const forgotten = this.habits.find(({ ownerId, habit }) => ownerId === me.id && habit.id === id)
+    if (!forgotten) return problem(404, 'habitude_introuvable', 'Cette habitude n’existe pas.')
+    if (request.headers()['if-match'] !== `"v${forgotten.habit.version}"`) return problem(412, 'precondition_echouee', 'Cette habitude vient de changer.')
+    this.habits = this.habits.filter((known) => known !== forgotten)
     return { status: 204 }
   }
 

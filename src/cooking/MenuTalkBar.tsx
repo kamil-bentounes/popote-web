@@ -1,3 +1,4 @@
+import { useRouterState } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { cooking } from '../textes/cooking'
 import { TalkBar } from '../today/TalkBar'
@@ -27,9 +28,11 @@ export function MenuTalkBar({ say, heard }: MenuTalkBarProps) {
   // Chaque ouverture repart d'une phrase vide.
   const [opening, setOpening] = useState(0)
   const hold = useHoldToTalk(heard)
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   return (
     <>
       <TalkBar
+        pathname={pathname}
         prompt={() => setOpen(true)}
         microphone={hold.supported ? <HoldMicrophone listening={hold.listening} press={hold.press} release={hold.release} /> : null}
       />

@@ -73,9 +73,8 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     const summary = screen.getByRole('list', { name: 'Le menu en bref' })
     expect(summaryOf(summary)).toEqual(['10 parts', `1${NBSP}h${NBSP}50`, `≈ 62${NBSP}€`])
     await waitFor(() => expect(bubble()).toHaveTextContent('Voilà un menu. Ça te va ?'))
-    expect(proposalsSent(api)).toEqual([
-      expect.objectContaining({ key: null, body: { mode: 'propose' } }),
-    ])
+    // Rien n'est retenu d'un menu : le contrat ne prend pas de clé d'idempotence.
+    expect(proposalsSent(api)).toEqual([expect.objectContaining({ key: null, body: { mode: 'propose' } })])
     await verifieAxe(container)
   })
 
