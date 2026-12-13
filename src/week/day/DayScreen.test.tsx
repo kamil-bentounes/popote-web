@@ -633,7 +633,7 @@ describe('Sur PC, le jour s’ouvre en panneau (§ 12)', () => {
   it('« Retour à la semaine » le referme en revenant en arrière : « Précédent » ne le rouvre pas, et le focus revient au jour', async () => {
     const { user, router, sheet } = await opensFromWeek()
 
-    await user.click(within(sheet).getByRole('button', { name: texts.day.back }))
+    await user.click(within(sheet).getByRole('button', { name: texts.backToWeek }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(router.state.location.pathname).toBe('/semaine')
@@ -658,7 +658,7 @@ describe('Sur PC, le jour s’ouvre en panneau (§ 12)', () => {
     const sheet = await panel('Samedi 14 novembre')
     expect(await screen.findByRole('region', { name: texts.days, hidden: true })).toBeInTheDocument()
 
-    await user.click(within(sheet).getByRole('button', { name: texts.day.back }))
+    await user.click(within(sheet).getByRole('button', { name: texts.backToWeek }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/semaine'))
     expect(router.history.canGoBack()).toBe(false)

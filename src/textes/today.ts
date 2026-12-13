@@ -184,10 +184,31 @@ export const today = {
     /** Le micro de la barre : le nom du micro du prototype. */
     microphone: 'Parler',
   },
+  /** § 6 et § 8 : la feuille de Popote, ouverte par la barre. */
+  popote: {
+    title: 'Dis-moi',
+    line: 'Je réponds, et je fais.',
+    shortcuts: ['Ce soir, on mange quoi\u202f?', 'Lance une session', 'Reste quoi au congélateur\u202f?', 'Le budget\u202f?'],
+    /** Le nom du champ, celui du prototype ; « Écris, ou parle » en est l'indication. */
+    request: 'Ta demande',
+    placeholder: 'Écris, ou parle',
+    close: 'Fermer',
+    failed: { strong: 'Je n’ai pas réussi à répondre.', after: ' Réessaie.' } satisfies Phrase,
+    retry: 'Réessayer',
+    resting: {
+      title: 'Je me repose',
+      /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API. */
+      backTomorrow: (time: string) => `De retour demain à ${time}.`,
+      tomorrow: { before: 'J’ai beaucoup parlé aujourd’hui\u202f: je ne réponds plus jusqu’à demain matin. ', strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
+      /** Un retour qui n'est pas demain (la limite du mois, l'assistant coupé) : la spec n'en dit que ce qui reste vrai. */
+      later: { strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
+      /** L'annonce de la marmite endormie, à la place de celle du réveil. */
+      announce: 'Popote se repose jusqu’à demain.',
+    },
+  },
   /**
-   * La feuille d'attente de ce qui n'existe pas encore : la barre et le micro l'ouvrent tant que la feuille de Popote et le mode
-   * vocal n'existent pas (plan, H1), « + Dessert » et « Autre chose ? » tant que le dessert et la feuille « Qu'as-tu mangé ? »
-   * n'existent pas (H6).
+   * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « + Dessert »
+   * et « Autre chose ? » tant que le dessert et la feuille « Qu'as-tu mangé ? » n'existent pas (H6).
    */
   soon: {
     title: 'Bientôt',
