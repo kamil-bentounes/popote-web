@@ -422,7 +422,7 @@ describe('« Mangé » refusé ou périmé', () => {
 
   it('un état affiché périmé : le serveur rend P1 à jour, l’écran se met à jour sans rien noter', async () => {
     const { api, user } = await opens(before({ meal: 'lunch', greeting: 'daytime' }))
-    const dinner = before({ meal_row: { state: 'planned', dish: { name: 'Curry de pois chiches', short_name: 'curry', image_id: null, portion_id: '00000000-0000-4000-8000-0000000000d2' }, last_entry: null, other_ate_planned: null } })
+    const dinner = before({ meal_row: { state: 'planned', dish: { name: 'Curry de pois chiches', short_name: 'curry', image_id: null, portion_id: '00000000-0000-4000-8000-0000000000d2' }, label: null, last_entry: null, other_ate_planned: null } })
     api.answer = () => {
       api.state = dinner
       return problem(409, 'repas_change', patchOf(dinner))
@@ -524,7 +524,7 @@ describe('« Annuler » la saisie montrée', () => {
   })
 
   it('le plat d’avant n’est plus là : la ligne revient sans plat ni bouton, et le focus va à la bulle', async () => {
-    const { user } = await opensEaten(before({ meal_row: { state: 'nothing_planned', dish: null, last_entry: null, other_ate_planned: null } }))
+    const { user } = await opensEaten(before({ meal_row: { state: 'nothing_planned', dish: null, label: null, last_entry: null, other_ate_planned: null } }))
     await user.click(undo())
     await cancelled()
     expect(rowText()).toBe('?Ce soirRien de prévu')

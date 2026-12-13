@@ -133,17 +133,17 @@ export function fakePlan(
       if (refusal !== undefined) return refusal()
       if (current === versionOf(inputs())) return HttpResponse.json({ plan_version: current })
       jobs.set(body.job_id, { reads: 0, inputs: inputs() })
-      return HttpResponse.json({ id: body.job_id, state: 'queued', plan_version: null, error_code: null } satisfies PlanJob, { status: 202 })
+      return HttpResponse.json({ id: body.job_id, state: 'queued', plan_version: null, error_code: null, minutes_two: null } satisfies PlanJob, { status: 202 })
     }),
     http.get(`${API}/cooking-sessions/:id/plan-jobs/:job`, ({ params }) => {
       const job = jobs.get(String(params.job))
       if (job === undefined) return problem(404, 'travail_introuvable')
       job.reads += 1
       const id = String(params.job)
-      if (job.reads <= runs) return HttpResponse.json({ id, state: 'running', plan_version: null, error_code: null } satisfies PlanJob)
+      if (job.reads <= runs) return HttpResponse.json({ id, state: 'running', plan_version: null, error_code: null, minutes_two: null } satisfies PlanJob)
       const end = next.end
       next.end = undefined
-      if (end !== undefined) return HttpResponse.json({ id, state: 'failed', plan_version: null, error_code: null, ...end } satisfies PlanJob)
+      if (end !== undefined) return HttpResponse.json({ id, state: 'failed', plan_version: null, error_code: null, minutes_two: null, ...end } satisfies PlanJob)
       const planVersion = versionOf(job.inputs)
       const plan = timelineFor(job.inputs)
       computed.set(
@@ -153,7 +153,7 @@ export function fakePlan(
           : { version: planVersion, plan, no_plan_reason: null, exits: [] },
       )
       current = planVersion
-      return HttpResponse.json({ id, state: 'done', plan_version: planVersion, error_code: null } satisfies PlanJob)
+      return HttpResponse.json({ id, state: 'done', plan_version: planVersion, error_code: null, minutes_two: null } satisfies PlanJob)
     }),
     http.get(`${API}/cooking-sessions/:id/plans/current`, () => {
       reads.push('plan')
