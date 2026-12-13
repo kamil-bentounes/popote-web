@@ -1,19 +1,26 @@
-import { useId, type Ref } from 'react'
-import type { PushWorld } from '../api/ressources/push'
+import type { ReactNode, Ref } from 'react'
 import type { NotificationState } from '../push/state'
 import { notifications as textes } from '../textes/notifications'
 import { Block } from '../ui/Block'
+import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
-import { Coche } from '../ui/icones'
+import { Switch } from '../ui/Switch'
 
 export type NotificationGesture = 'enable' | 'test' | 'disable'
 
-const SENTENCES: Record<Exclude<NotificationState, 'denied'>, string> = {
+const emphasised = ({ strong, rest }: { strong: string; rest: string }) => (
+  <>
+    <strong>{strong}</strong>
+    {rest}
+  </>
+)
+
+const SENTENCES: Record<Exclude<NotificationState, 'active-here'>, ReactNode> = {
   'install-first': textes.installFirst,
   unsupported: textes.unsupported,
   unavailable: textes.unavailable,
-  ask: textes.ask,
-  'active-here': textes.activeHere,
+  ask: emphasised(textes.ask),
+  denied: textes.denied,
   repair: textes.repair,
 }
 
@@ -23,96 +30,75 @@ const MAIN_GESTURES: Partial<Record<NotificationState, { gesture: NotificationGe
   'active-here': { gesture: 'test', label: textes.test },
 }
 
-// Un monde que l'API ajouterait sans libellé ici ne compile pas
-const WORLD_LABELS: Record<PushWorld, string> = textes.worldLabels
+/** Les états où l'appareil ne peut rien sans la personne : « Comment faire » lui dit quoi faire ailleurs. */
+export const NEEDS_HOW_TO: ReadonlySet<NotificationState> = new Set(['denied', 'install-first'])
 
 export interface NotificationsPanelProps {
   /** L'id du titre de l'écran, qui fait du bloc une région nommée ; le banc, sans titre d'écran, n'en passe pas. */
   labelledBy?: string
   state: NotificationState
-  ios: boolean
   /** Le geste en cours : son bouton tourne, les autres attendent. */
   pending?: NotificationGesture
-  testSent: boolean
+  /** Plus aucun appareil de la personne ne reçoit, alors qu'elle avait accepté : ses rappels ne partent plus nulle part. */
+  noDeviceLeft: boolean
+  /** Un essai vient de partir : Popote demande s'il est arrivé. */
+  askReceived: boolean
   onGesture: (gesture: NotificationGesture) => void
+  onHowTo: () => void
+  onReceived: (received: boolean) => void
   /** Le bouton du geste principal : le focus y revient quand le bouton qui l'avait disparaît. */
   mainButton?: Ref<HTMLButtonElement>
+  /** « Comment faire » : le focus y va quand un refus fait disparaître « Activer ». */
+  howToButton?: Ref<HTMLButtonElement>
 }
 
 /**
- * Ce que l'on voit des notifications de cet appareil, dans un état donné. Le bouton du geste principal reste le même élément d'un
- * état à l'autre : après « Activer », le focus reste dessus et il devient « Envoyer une notification d'essai ».
+ * La carte de cet appareil (spec § 6). Le bouton du geste principal reste le même élément d'un état à l'autre : après « Activer », le
+ * focus reste dessus et il devient « Envoyer un essai ».
  */
-export function NotificationsPanel({ labelledBy, state, ios, pending, testSent, onGesture, mainButton }: NotificationsPanelProps) {
+export function NotificationsPanel({
+  labelledBy,
+  state,
+  pending,
+  noDeviceLeft,
+  askReceived,
+  onGesture,
+  onHowTo,
+  onReceived,
+  mainButton,
+  howToButton,
+}: NotificationsPanelProps) {
   const main = MAIN_GESTURES[state]
   const hold = (gesture: NotificationGesture) => ({ busy: pending === gesture, pause: pending !== undefined && pending !== gesture })
   return (
-    <Block as="section" aria-labelledby={labelledBy} className="flex flex-col gap-4 px-6 py-5">
-      <p>{state === 'denied' ? (ios ? textes.deniedIos : textes.denied) : SENTENCES[state]}</p>
-      {state === 'install-first' && (
-        <ol className="flex list-decimal flex-col gap-1 pl-6">
-          {textes.installSteps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
+    <Block as="section" aria-labelledby={labelledBy} className="flex flex-col gap-3 px-4 py-3">
+      {state === 'active-here' ? (
+        // Couper ici désabonne le navigateur : rien ne se reprend en route, d'où une attente sans « Annuler »
+        <Switch label={textes.activeHere} checked pending={pending === 'disable'} onToggle={() => onGesture('disable')} />
+      ) : (
+        <p>{SENTENCES[state]}</p>
       )}
+      {noDeviceLeft && <p>{emphasised(textes.noDeviceLeft)}</p>}
       {main && (
-        <Button ref={mainButton} {...hold(main.gesture)} onClick={() => onGesture(main.gesture)}>
+        <Button ref={mainButton} variant={state === 'active-here' ? 'jaune' : 'principal'} {...hold(main.gesture)} onClick={() => onGesture(main.gesture)}>
           {main.label}
         </Button>
       )}
-      {state === 'active-here' && testSent && <p className="text-gris">{textes.testNothing}</p>}
-      {state === 'active-here' && (
-        <Button variant="blanc" {...hold('disable')} onClick={() => onGesture('disable')}>
-          {textes.disable}
+      {NEEDS_HOW_TO.has(state) && (
+        <Button ref={howToButton} variant="blanc" onClick={onHowTo}>
+          {textes.howTo}
         </Button>
       )}
-    </Block>
-  )
-}
-
-export interface WorldSetting {
-  world: PushWorld
-  enabled: boolean
-}
-
-export interface WorldSwitchesProps {
-  settings: readonly WorldSetting[]
-  /** Le monde dont le réglage part. */
-  pending?: PushWorld
-  onToggle: (setting: WorldSetting) => void
-}
-
-/** Un interrupteur par monde réglable ; l'écran définitif de ces réglages appartient au monde « Foyer et réglages ». */
-export function WorldSwitches({ settings, pending, onToggle }: WorldSwitchesProps) {
-  const headingId = useId()
-  return (
-    <Block as="section" aria-labelledby={headingId} className="flex flex-col gap-4 px-6 py-5">
-      <h2 id={headingId} className="titre text-titre-s">
-        {textes.worldsHeading}
-      </h2>
-      {settings.length === 0 ? (
-        <p>{textes.nothingToSet}</p>
-      ) : (
-        <ul className="flex flex-wrap gap-3">
-          {settings.map((setting) => (
-            <li key={setting.world}>
-              {/* La coche dit l'état autant que la couleur (WCAG 1.4.1) */}
-              <Button
-                role="switch"
-                aria-checked={setting.enabled}
-                size="petit"
-                variant={setting.enabled ? 'principal' : 'blanc'}
-                busy={pending === setting.world}
-                pause={pending !== undefined && pending !== setting.world}
-                onClick={() => onToggle(setting)}
-              >
-                {setting.enabled && <Coche />}
-                {WORLD_LABELS[setting.world]}
-              </Button>
-            </li>
-          ))}
-        </ul>
+      {state === 'active-here' && askReceived && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Bubble className="mr-auto">{textes.received}</Bubble>
+          <Button size="petit" onClick={() => onReceived(true)}>
+            {textes.receivedYes}
+          </Button>
+          <Button size="petit" variant="blanc" onClick={() => onReceived(false)}>
+            {textes.receivedNo}
+          </Button>
+        </div>
       )}
     </Block>
   )
