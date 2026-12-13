@@ -154,6 +154,8 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
     },
     skipDay: (day: string) => start({ kind: 'skip', day, key: nouvelleCle() }),
     unskipDay: (day: string) => start({ kind: 'unskip', day }),
+    /** Ce que Popote dit d'une écriture faite par-dessus le jour (« Manger en plus »), qui relit elle-même ce qu'elle touche. */
+    tell: settle,
     /** La feuille d'une ligne s'ouvre sans ce qu'on a dit de la précédente. */
     forget: () => {
       setDiscard(null)

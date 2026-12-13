@@ -6,11 +6,13 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CatchUpCard } from '../../api/ressources/catch-up'
 import type { Day, DayLine, LineChanged, LineRemoved, MealPatch } from '../../api/ressources/day'
+import type { NewMealEntry } from '../../api/ressources/today'
 import { estCleIdempotence } from '../../api/idempotence'
 import { etats } from '../../textes/etats'
 import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
+import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
 import { refusal } from '../../test/meals'
 import { todayState } from '../../test/today'
 import { API, ME, mountWeek, plain } from '../../test/week-screen'
@@ -169,6 +171,25 @@ function dayApi(
     http.get(`${API}/me/catch-up`, () => HttpResponse.json({ meals: options.cards ?? [] })),
   )
   return { reads, sent }
+}
+
+const GRATIN = '00000000-0000-4000-8000-0000000000d2'
+const GRATIN_PART = '00000000-0000-4000-8000-0000000000e2'
+
+/** Le frigo de « Manger en plus » : une part de gratin, libre ; les saisies reçues, dans l'ordre. */
+function eatMoreApi() {
+  const entries: NewMealEntry[] = []
+  const detail = dishDetail('gratin', { dish: { dish_id: GRATIN }, portions: [dishPortion({ portion_id: GRATIN_PART })] })
+  serveur.use(
+    http.get(`${API}/me/fridge`, () => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('gratin', { dish_id: GRATIN, portions: 1 })] } }))),
+    http.get(`${API}/dishes/:id`, () => HttpResponse.json(detail)),
+    http.get(`${API}/dishes/:id/selections`, () => HttpResponse.json({ portions: [{ portion_id: GRATIN_PART, version: 1 }] })),
+    http.post(`${API}/me/meal-entries`, async ({ request }) => {
+      entries.push((await request.json()) as NewMealEntry)
+      return HttpResponse.json({ entry: null, lines: [], lost_meals: [], patch: {}, release_offer: null, replacement_offers: [] }, { status: 201 })
+    }),
+  )
+  return entries
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -514,6 +535,48 @@ describe('Ce que le jour offre encore', () => {
     await user.click(within(block(texts.day.blocks.rest)).getByRole('button', { name: texts.day.add }))
 
     expect(await screen.findByRole('dialog', { name: todayTexts.soon.title })).toBeVisible()
+  })
+
+  it('« + Manger autre chose en plus » note une part sur ce repas d’hier, puis le jour se relit', async () => {
+    const api = dayApi({ days: { [SAM]: [dayRead(), dayRead({ gauges: { energy_kcal: 2450, protein_g: 128, goal: { energy_kcal: 2400, protein_g: 160 } } })] } })
+    const entries = eatMoreApi()
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.eatMore.open }))
+    const sheet = await screen.findByRole('dialog', { name: 'Hier soir' })
+    await user.click(await within(sheet).findByRole('button', { name: texts.eatMore.more('gratin') }))
+    await tap(user, sheet, texts.eatMore.done)
+    await tap(user, sheet, texts.eatMore.note)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(entries).toEqual([
+      { id: expect.any(String), day: YESTERDAY, meal: 'dinner', items: [{ type: 'chosen_portion', portion_id: GRATIN_PART, portion_version: 1, expired_ok: false }] },
+    ])
+    expect(plain(screen.getByText(texts.eatMore.noted.strong).textContent)).toBe('C’est noté.')
+    await waitFor(() => expect(gaugeNames()).toEqual(['Énergie : 2 450 sur 2 400 kcal', 'Protéines : 128 sur 160 g']))
+    expect(api.reads.length).toBe(2)
+  })
+
+  it('« + Manger autre chose en plus » : à chacun de mes repas notables, sauf ceux où je n’étais pas là, et pas pour l’autre', async () => {
+    const away = dayRead({ blocks: { ...dayRead().blocks, dinner: { meal: slot({ state: 'away', needs_noting: true }), lines: [] } } })
+    dayApi({ days: { [SAM]: [away], [LEA]: [dayRead({ person_id: LEA })] } })
+    const { user } = await opens()
+    expect(within(block('Midi')).getByRole('button', { name: texts.eatMore.open })).toBeVisible()
+    expect(within(block('Soir')).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
+    expect(within(block(texts.day.blocks.rest)).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+    await screen.findAllByRole('button', { name: texts.day.addFor('Léa') })
+    expect(screen.queryByRole('button', { name: texts.eatMore.open })).toBeNull()
+  })
+
+  it.each([
+    ['à venir', dayRead({ day: day(1), future: true }), 'Lundi 16 novembre'],
+    ['de plus de 7 jours', dayRead({ day: day(-8), editable: false }), 'Samedi 7 novembre'],
+  ])('un jour %s ne prend pas de « + Manger autre chose en plus »', async (_case, read, title) => {
+    dayApi({ days: { [SAM]: [read] } })
+    await opens(read.day, title)
+    expect(screen.queryByRole('button', { name: texts.eatMore.open })).toBeNull()
   })
 
   it('« Je ne note pas ce jour », puis « Je le note finalement » quand il est marqué', async () => {

@@ -15,6 +15,8 @@ import { Sheet } from '../../ui/Sheet'
 import { CatchUpSheet } from '../catch-up/CatchUpSheet'
 import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
+import { EatMore } from '../eat-more/EatMore'
+import { momentIn } from '../meal/phrases'
 import { PersonToggle } from '../Toggle'
 import { WriteLine } from '../meal/WriteLine'
 import { isEditable, LineSheet } from './LineSheet'
@@ -52,6 +54,8 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   const [estimateOpen, setEstimateOpen] = useState(false)
   const [soonOpen, setSoonOpen] = useState(false)
   const [catchUp, setCatchUp] = useState<{ meal: CatchUpMeal; open: boolean } | null>(null)
+  // Fermée, la feuille « Manger en plus » ne garde rien : rouverte, elle relit le frigo et repart de zéro.
+  const [eatMore, setEatMore] = useState<{ meal: Meal; open: boolean } | null>(null)
   const writes = useDayWrites({ dayKey: options.queryKey, close: () => setLineOpen(false) })
   const reread = read === undefined || opened === null ? undefined : linesOf(read).find((line) => line.line_id === opened.line_id)
   const line = reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : opened
@@ -66,7 +70,9 @@ function DayOf({ week, date }: { week: Week; date: string }) {
     openEstimate: () => setEstimateOpen(true),
     soon: () => setSoonOpen(true),
     catchUp: (meal) => setCatchUp({ meal, open: true }),
+    eatMore: (meal) => setEatMore({ meal, open: true }),
   }
+  const closeEatMore = () => setEatMore((current) => current && { ...current, open: false })
 
   return (
     <>
@@ -98,6 +104,18 @@ function DayOf({ week, date }: { week: Week; date: string }) {
       {catchUp !== null && (
         <CatchUpSheet week={week} personId={personId} only={catchUp.meal} open={catchUp.open} onClose={() => setCatchUp({ ...catchUp, open: false })} />
       )}
+      {eatMore !== null && read !== undefined && (
+        <Sheet open={eatMore.open} onClose={closeEatMore} afterClose={() => setEatMore(null)} title={texts.capitalized(momentIn(week.today, read.day, eatMore.meal))}>
+          <EatMore
+            target={{ today: week.today, me: week.me, people: week.people, day: read.day, meal: eatMore.meal }}
+            onBack={closeEatMore}
+            onDone={(phrase) => {
+              writes.tell(phrase)
+              closeEatMore()
+            }}
+          />
+        </Sheet>
+      )}
     </>
   )
 }
@@ -107,6 +125,7 @@ interface DayActions {
   openEstimate: () => void
   soon: () => void
   catchUp: (meal: CatchUpMeal) => void
+  eatMore: (meal: Meal) => void
 }
 
 const linesOf = (read: Day): DayLine[] => [...read.blocks.lunch.lines, ...read.blocks.dinner.lines, ...read.blocks.rest.lines]
@@ -185,6 +204,12 @@ function BlockView({ block, read, name, writable, actions }: { block: Block; rea
       )}
       <div className="flex flex-wrap gap-2">
         {block !== 'rest' && <MealAction meal={block} read={read} name={name} writable={writable} actions={actions} />}
+        {/* § 6.1 : des parts en plus, sur un repas de moi prévu, noté ou vide ; celui où je n'étais pas là se dit d'abord. */}
+        {block !== 'rest' && writable && name === null && read.blocks[block].meal.state !== 'away' && (
+          <Button variant="blanc" size="petit" onClick={() => actions.eatMore(block)}>
+            {texts.eatMore.open}
+          </Button>
+        )}
         {writable && (
           <Button variant="blanc" size="petit" onClick={actions.soon}>
             {name === null ? texts.day.add : texts.day.addFor(name)}
