@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { nettoieAncienFrontDe } from './ancien-front'
 import { creeQueryClient } from './api/query-client'
+import { watchKeptKitchens } from './cooking/kept-kitchen'
 import { demarreReseau } from './etats/reseau'
 import { FiletDeDernierRecours } from './etats/FiletDeDernierRecours'
 import { reveil } from './etats/reveil'
@@ -23,6 +24,7 @@ const queryClient = creeQueryClient()
 const routeur = creeRouteur({ queryClient })
 suitLaSession({ queryClient, routeur })
 suitLeFoyer({ queryClient, routeur })
+watchKeptKitchens({ queryClient })
 
 const racine = document.getElementById('root')
 if (!racine) throw new Error('#root introuvable dans index.html')

@@ -9,7 +9,10 @@ export type CorrectedField = 'cooked_on' | 'for_person_id'
 export type CorrectionOption = { gesture: 'correct'; field: CorrectedField } | { gesture: 'remove' }
 
 /** Ce qui ouvre « Combien ? » : un geste de la grille, ou une option de « Corriger quoi ? ». */
-export type Opening = { gesture: 'take_out' | 'freeze' | 'discard' } | CorrectionOption
+export type CountedOpening = { gesture: 'eat' | 'take_out' | 'freeze' | 'discard' } | CorrectionOption
+
+/** Ce qui ouvre une étape : « Combien ? », ou « Je l'ai mangée », qui demande quand pour une part à la fois. */
+export type Opening = CountedOpening | { gesture: 'ate_expired' }
 
 /** Le bouton qui ouvre une étape, que le focus retrouve au retour : un geste, ou ce que « Corriger » change. */
 export type GestureButton = Gesture | CorrectedField
@@ -35,7 +38,8 @@ export function useGestureChoice(detail: DishDetail) {
   const [asking, setAsking] = useState(false)
   const [correction, setCorrection] = useState<Correction | null>(null)
   const dishId = detail.dish.dish_id
-  const selection = useQuery({ ...selectionOptions(dishId, choice?.gesture ?? 'discard', choice?.count ?? 1), enabled: choice !== null })
+  const counted = choice?.gesture === 'ate_expired' ? null : choice
+  const selection = useQuery({ ...selectionOptions(dishId, counted?.gesture ?? 'discard', counted?.count ?? 1), enabled: counted !== null })
   // Le serveur ne prendrait plus aucune part : la fiche lue est en retard sur lui, elle se relit.
   const queryClient = useQueryClient()
   const noneLeft = selection.data?.portions.length === 0
@@ -76,7 +80,9 @@ export function useGestureChoice(detail: DishDetail) {
       // Le jour de cuisson est celui du plat : la correction prend d'abord toutes les parts qui se corrigent.
       const all = opening.gesture === 'correct' && opening.field === 'cooked_on'
       setChoice({ ...opening, count: all ? eligibleTo('correct').length : 1 })
-      setOverride(null)
+      // « Je l'ai mangée » ne demande pas au serveur quelle part prendre : la première à jeter de la fiche, qu'un jeton change.
+      const first = opening.gesture === 'ate_expired' ? eligibleTo('ate_expired')[0] : undefined
+      setOverride(first === undefined ? null : [{ portion_id: first.portion_id, version: first.version }])
       setAsking(false)
       setCorrection(null)
     },
@@ -89,8 +95,12 @@ export function useGestureChoice(detail: DishDetail) {
     },
     less: () => recount(count - 1),
     more: () => recount(count + 1),
-    /** Un geste prend au moins une part : la dernière choisie le reste. */
+    /** Un geste prend au moins une part : la dernière choisie le reste. « Je l'ai mangée » n'en prend qu'une : le jeton touché. */
     toggle: (portion: DishPortion) => {
+      if (choice?.gesture === 'ate_expired') {
+        setOverride([{ portion_id: portion.portion_id, version: portion.version }])
+        return
+      }
       if (chosen === undefined || (chosenIds.has(portion.portion_id) && chosenIds.size === 1)) return
       const next = new Set(chosenIds)
       if (!next.delete(portion.portion_id)) next.add(portion.portion_id)
