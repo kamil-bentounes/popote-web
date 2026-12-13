@@ -32,7 +32,7 @@ import { cookName, gestureOf, noCardPhrase, titleIn, waitingPhrase } from './kit
 import { KitchenAlarms } from './KitchenAlarms'
 import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
-import { KitchenTalkBar } from './KitchenVoice'
+import { HandsFreeSwitch, KitchenTalkBar } from './KitchenVoice'
 import { formatTime } from './phrases'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
@@ -57,8 +57,8 @@ const MORE =
  * demande (§ 11.3). « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la session » et
  * « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que l'API a donné
  * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau. Ce que
- * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro pour dire un geste
- * ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les
+ * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou mains libres
+ * (allumé dans « … »), pour dire un geste ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les
  * minuteurs à droite.
  */
 export function KitchenScreen() {
@@ -199,6 +199,7 @@ export function KitchenScreen() {
         }}
         title={texts.actions}
       >
+        <HandsFreeSwitch />
         {gestures.lastDone !== null && (
           <Button
             variant="blanc"

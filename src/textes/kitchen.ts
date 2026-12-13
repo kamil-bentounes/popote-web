@@ -349,6 +349,11 @@ export const kitchen = {
    */
   voice: {
     hold: 'Maintenir pour parler',
+    handsFree: 'Mains libres',
+    /** Ce qu'implique le micro ouvert, sans rien promettre de faux (§ 11.5) : le service de dictée du navigateur entend tout. */
+    handsFreeConsent:
+      'Ton appareil écoute tant que cet écran est ouvert, et son service de dictée peut recevoir ce qu’il entend. Popote, elle, n’en garde rien.',
+    open: 'Micro ouvert',
     notUnderstood: {
       strong: 'Je n’ai pas compris.',
       after: ` Dis par exemple ${quoted('c’est fait')}, ${quoted('répète')} ou ${quoted('pause')}.`,
