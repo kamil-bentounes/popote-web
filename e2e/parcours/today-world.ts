@@ -211,6 +211,7 @@ export class TodayWorld {
       lost_meals: [],
       release_offer: null,
       replacement_offers: [],
+      pantry: { outcome: 'none', lines: [] },
       patch: { ...this.mealPatch(me), outcome },
     }
     return { status, json }
@@ -361,9 +362,17 @@ export class TodayWorld {
   /** La chose à faire : une part à jeter d'abord, toujours (spec § 4.2), puis les parts à sortir, puis celle d'un autre monde. */
   private chore(me: Person): Chore | null {
     const discard = this.toDiscard()
-    if (discard.length > 0) return { kind: 'discard_thawed', dish_short_name: 'chili', portion_ids: discard.map(({ id }) => id), thawed_on: '2026-11-05' }
+    if (discard.length > 0) return {
+        kind: 'discard',
+        dish_id: CHILI_ID,
+        dish_short_name: 'chili',
+        portion_ids: discard.map(({ id }) => id),
+        origin: 'taken_out',
+        due_on: '2026-11-07',
+        taken_out_on: '2026-11-05',
+      }
     if (!this.takenOut && this.toTakeOut.length > 0) {
-      return { kind: 'take_out', dish_short_name: 'chili', portion_ids: this.toTakeOut.map(({ id }) => id), for: { day: TOMORROW, meal: 'lunch' } }
+      return { kind: 'take_out', dish_id: CHILI_ID, dish_short_name: 'chili', portion_ids: this.toTakeOut.map(({ id }) => id), for: { day: TOMORROW, meal: 'lunch' } }
     }
     if (this.askEaten !== null && me === this.people[0]) {
       return {
