@@ -1,12 +1,13 @@
 import { onlineManager } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
-import { API, mount, problem, SAM } from '../test/cooking'
-import { bubbleText, plain } from '../test/home'
+import { API, fakeCooking, mount, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
+import { bubbleText, mountHome, plain } from '../test/home'
 import { fakeShopping, LEA, line, quantity, shoppingList } from '../test/shopping'
 
 // La liste de courses sur le VRAI arbre de routes et le vrai client : seule l'API est simulée.
@@ -144,7 +145,7 @@ describe('la liste de courses (/courses)', () => {
     await user.click(checkbox('Riz'))
     await waitFor(() => expect(bubbleText()).toBe('Léa vient de la changer.'))
     expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true')
-    expect(lineText('Riz')).toBe('Riz 500 g pris lasagnes')
+    expect(lineText('Riz')).toBe('LRiz 500 g pris lasagnes · coché par Léa')
   })
 
   it('une ligne périmée par un menu, sans personne derrière : la phrase ne nomme personne', async () => {
@@ -334,5 +335,304 @@ describe('« Déjà chez toi »', () => {
     await waitFor(() => expect(bubbleText()).toBe('Cette ligne vient de changer. Regarde, et réessaie.'))
     expect(screen.queryByText(/déjà chez toi/)).toBeNull()
     expect(shop.writes).toEqual([])
+  })
+})
+
+describe('ajouter, retirer, ranger (§ 9.3)', () => {
+  const PAPER = line('Essuie-tout', { line_key: 'label:essuie-tout', to_buy: [], for: { manual: true, recipes: [] }, version: 1 })
+  const SPINACH = line('Épinards', { line_key: 'food:epinards', for: { manual: false, recipes: [{ recipe_id: recipeId(1), title: 'Lasagnes' }] }, version: 6 })
+
+  const addButton = () => screen.getByRole('button', { name: 'Ajouter un article' })
+  const more = (name: string) => screen.getByRole('button', { name: `Plus d’actions pour ${name}` })
+  /** Le doigt pose, glisse de `dx` et `dy`, puis se lève. */
+  function swipe(target: Element, dx: number, dy = 0) {
+    fireEvent.pointerDown(target, { pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 100 })
+    fireEvent.pointerMove(target, { pointerId: 1, pointerType: 'touch', clientX: 20 + dx / 2, clientY: 100 + dy / 2 })
+    fireEvent.pointerMove(target, { pointerId: 1, pointerType: 'touch', clientX: 20 + dx, clientY: 100 + dy })
+    fireEvent.pointerUp(target, { pointerId: 1, pointerType: 'touch', clientX: 20 + dx, clientY: 100 + dy })
+  }
+
+  it('« Ajouter un article » : le nom seul ; l’API range la ligne, la liste relue la montre, Popote le dit', async () => {
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+    const { user, container } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    expect(sheet.getByRole('textbox', { name: 'L’article' })).toHaveAttribute('maxLength', '80')
+    expect(await verifieAxe(container)).toEqual([])
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), '  Sopalin ')
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté à la main'))
+    expect(aisle('Autre').getByRole('checkbox', { name: 'Sopalin' })).toBeInTheDocument()
+    expect(bubbleText()).toBe('Sopalin est sur la liste.')
+    expect(shop.writes).toEqual([
+      { method: 'POST', path: 'shopping-lines', ifMatch: null, key: expect.stringMatching(/^"[\w-]+"$/), body: { id: expect.stringMatching(/^[\da-f-]{36}$/), name: 'Sopalin', quantity: null } },
+    ])
+  })
+
+  it('avec une quantité, virgule comprise, dans l’unité choisie', async () => {
+    const shop = fakeShopping(server, shoppingList({}), { addTo: 'chilled' })
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Crème')
+    await user.type(sheet.getByRole('textbox', { name: 'Combien ? (facultatif)' }), '20,5')
+    await user.click(sheet.getByRole('radio', { name: 'cl' }))
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(lineText('Crème')).toBe('Crème 20,5 cl ajouté à la main'))
+    expect(shop.writes[0]?.body).toEqual({ id: expect.any(String), name: 'Crème', quantity: { amount: 20.5, unit: 'cl' } })
+  })
+
+  it.each([
+    ['un nom vide', '   ', '', 'Dis-moi quoi acheter.'],
+    ['une quantité qui n’est pas un nombre', 'Riz', 'beaucoup', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+    ['une quantité nulle', 'Riz', '0', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+  ])('%s : le champ dit quoi faire, rien ne part', async (_case, name, amount, error) => {
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    if (name !== '') await user.type(sheet.getByRole('textbox', { name: 'L’article' }), name)
+    if (amount !== '') await user.type(sheet.getByRole('textbox', { name: 'Combien ? (facultatif)' }), amount)
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    expect(await sheet.findByRole('alert')).toHaveTextContent(error)
+    expect(shop.writes).toEqual([])
+  })
+
+  it('un article déjà à acheter : « C’est déjà sur la liste. », sans ligne de plus', async () => {
+    fakeShopping(server, shoppingList({ cleaning: [PAPER] }))
+    const { user } = await opens()
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'essuie-tout')
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    await waitFor(() => expect(bubbleText()).toBe('C’est déjà sur la liste.'))
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  it('ajouter sans réseau : la page le garde et l’envoie au retour du réseau', async () => {
+    const shop = fakeShopping(server, shoppingList({}))
+    const { user } = await opens()
+    onlineManager.setOnline(false)
+    await user.click(addButton())
+    const sheet = within(await screen.findByRole('dialog', { name: 'Ajouter un article' }))
+    await user.type(sheet.getByRole('textbox', { name: 'L’article' }), 'Sopalin')
+    await user.click(sheet.getByRole('button', { name: 'Ajouter' }))
+    expect(await screen.findByText('Reste sur cette page jusqu’au retour du réseau.')).toBeInTheDocument()
+    expect(shop.writes).toEqual([])
+    onlineManager.setOnline(true)
+    await waitFor(() => expect(lineText('Sopalin')).toBe('Sopalin ajouté à la main'))
+    expect(shop.writes).toHaveLength(1)
+  })
+
+  it('le « … » d’une ligne : retirer, changer de rayon, « Pas trouvé » bientôt ; « Le remettre à chaque fois » pour un article ajouté à la main seulement', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE], cleaning: [PAPER] }))
+    const { user, container } = await opens()
+    await user.click(more('Riz'))
+    let sheet = within(await screen.findByRole('dialog', { name: 'Riz' }))
+    expect(sheet.getAllByRole('button').map((button) => plain(button.textContent))).toEqual(['Retirer', 'Changer de rayon', 'Pas trouvéBientôt', 'Fermer'])
+    expect(sheet.getByRole('button', { name: /Pas trouvé/ })).toBeDisabled()
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(sheet.getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(more('Essuie-tout'))
+    sheet = within(await screen.findByRole('dialog', { name: 'Essuie-tout' }))
+    expect(sheet.getByRole('button', { name: 'Le remettre à chaque fois' })).toBeInTheDocument()
+  })
+
+  it('« Retirer » à la version vue : la ligne s’en va, et le focus va à « Ajouter un article »', async () => {
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE], cleaning: [PAPER] }))
+    const { user } = await opens()
+    await user.click(more('Essuie-tout'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Essuie-tout' })).getByRole('button', { name: 'Retirer' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Essuie-tout' })).toBeNull())
+    expect(screen.queryByRole('region', { name: 'Entretien' })).toBeNull()
+    expect(shop.writes).toEqual([{ method: 'DELETE', path: 'label:essuie-tout', ifMatch: '"v1"', key: null, body: undefined }])
+    await waitFor(() => expect(addButton()).toHaveFocus())
+  })
+
+  it('retirer une ligne que l’autre vient de changer : rien n’est retiré, la phrase et la liste à jour', async () => {
+    const shop = fakeShopping(server, shoppingList({ cleaning: [PAPER] }))
+    const { user } = await opens()
+    shop.change('label:essuie-tout', { to_buy: [quantity(2, 'piece')] })
+    await user.click(more('Essuie-tout'))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Retirer' }))
+    await waitFor(() => expect(bubbleText()).toBe('Cette ligne vient de changer. Regarde, et réessaie.'))
+    expect(lineText('Essuie-tout')).toBe('Essuie-tout 2 ajouté à la main')
+  })
+
+  it('un ingrédient qui compte : « Sans épinards, pas de lasagnes. » ; « Oui » enlève la recette du menu, à la version de la session, et relit la liste', async () => {
+    const shop = fakeShopping(server, shoppingList({ produce: [SPINACH] }), { menu: sessionId(1) })
+    const cooking = fakeCooking(server, [session(1, { recipes: [{ recipe_id: recipeId(1), title: 'Lasagnes', image_id: null, servings: 4, recipe_servings: 4 }] })])
+    const { user, container } = await opens()
+    await user.click(more('Épinards'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Épinards' })).getByRole('button', { name: 'Retirer' }))
+    const question = within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' }))
+    expect(question.getByText('Je les enlève du menu ?')).toBeInTheDocument()
+    expect(await verifieAxe(container)).toEqual([])
+    const reads = shop.reads()
+    await user.click(question.getByRole('button', { name: 'Oui' }))
+    await waitFor(() => expect(cooking.writes).toEqual([{ method: 'DELETE', path: `recipes/${recipeId(1)}`, key: null, ifMatch: '"v3"' }]))
+    await waitFor(() => expect(shop.reads()).toBeGreaterThan(reads))
+    expect(shop.writes).toEqual([{ method: 'DELETE', path: 'food:epinards', ifMatch: '"v6"', key: null, body: undefined }])
+  })
+
+  it('deux recettes, dont une sans titre : la question les nomme ; « Non, j’en ai » ne touche à rien', async () => {
+    const both = line('Oignons', {
+      line_key: 'food:oignons',
+      for: { manual: false, recipes: [{ recipe_id: recipeId(1), title: 'Omelette' }, { recipe_id: recipeId(2), title: null }] },
+    })
+    fakeShopping(server, shoppingList({ produce: [both] }))
+    const cooking = fakeCooking(server, [session(1)])
+    const { user } = await opens()
+    await user.click(more('Oignons'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Oignons' })).getByRole('button', { name: 'Retirer' }))
+    const question = within(await screen.findByRole('dialog', { name: 'Sans oignons, pas d’omelette ni de cette recette.' }))
+    await user.click(question.getByRole('button', { name: 'Non, j’en ai' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(cooking.writes).toEqual([])
+    expect(lineText('Oignons')).toBe('Oignons 300 g Omelette')
+  })
+
+  it('la cuisine a commencé entre-temps : le menu ne change pas, « Oups, ça n’a pas marché. »', async () => {
+    fakeShopping(server, shoppingList({ produce: [SPINACH] }))
+    fakeCooking(server, [session(1, { state: 'cooking' })])
+    server.use(http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, () => problem(409, 'session_etat_incompatible', { state: 'cooking' })))
+    const { user } = await opens()
+    await user.click(more('Épinards'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Épinards' })).getByRole('button', { name: 'Retirer' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' })).getByRole('button', { name: 'Oui' }))
+    await waitFor(() => expect(bubbleText()).toBe('Oups, ça n’a pas marché. Réessaie.'))
+  })
+
+  it('« Changer de rayon » : les autres rayons ; la ligne y passe, à la version vue', async () => {
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE, MILK] }))
+    const { user } = await opens()
+    await user.click(more('Lait'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Lait' })).getByRole('button', { name: 'Changer de rayon' }))
+    const aisles = within(await screen.findByRole('dialog', { name: 'Dans quel rayon ?' }))
+    expect(aisles.getAllByRole('button').map((button) => button.textContent)).not.toContain('Épicerie salée')
+    expect(aisles.getAllByRole('button')[0]).toHaveFocus()
+    await user.click(aisles.getByRole('button', { name: 'Frais' }))
+    await waitFor(() => expect(aisle('Frais').getByRole('checkbox', { name: 'Lait' })).toBeInTheDocument())
+    expect(aisle('Épicerie salée').queryByRole('checkbox', { name: 'Lait' })).toBeNull()
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:lait/aisle', ifMatch: '"v0"', key: expect.stringMatching(/^"[\w-]+"$/), body: { aisle: 'chilled' } }])
+  })
+
+  it('« Le remettre à chaque fois », puis « Ne plus le remettre »', async () => {
+    const shop = fakeShopping(server, shoppingList({ cleaning: [PAPER] }))
+    const { user } = await opens()
+    await user.click(more('Essuie-tout'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Essuie-tout' })).getByRole('button', { name: 'Le remettre à chaque fois' }))
+    await waitFor(() => expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main · à chaque fois'))
+    await user.click(more('Essuie-tout'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Essuie-tout' })).getByRole('button', { name: 'Ne plus le remettre' }))
+    await waitFor(() => expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main'))
+    expect(shop.writes.map((write) => [write.path, write.ifMatch, write.body])).toEqual([
+      ['label:essuie-tout/recurring', '"v1"', { recurring: true }],
+      ['label:essuie-tout/recurring', '"v2"', { recurring: false }],
+    ])
+    const [on, off] = shop.writes.map((write) => write.key)
+    expect(on).toMatch(/^"[\w-]+"$/)
+    expect(off).toMatch(/^"[\w-]+"$/)
+    expect(off).not.toBe(on)
+  })
+
+  it('glisser une ligne vers la droite la retire ; un petit glissé ou un défilement ne font rien, et ne cochent pas', async () => {
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE], cleaning: [PAPER] }))
+    const { user } = await opens()
+    const row = checkbox('Riz').closest('li')!
+    swipe(checkbox('Riz'), 40)
+    fireEvent.click(checkbox('Riz'))
+    swipe(row, 150, 300)
+    await user.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes.map((write) => write.path)).toEqual(['food:riz/taken'])
+
+    swipe(checkbox('Essuie-tout'), 150)
+    fireEvent.click(checkbox('Essuie-tout'))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Essuie-tout' })).toBeNull())
+    expect(shop.writes.map((write) => write.path)).toEqual(['food:riz/taken', 'label:essuie-tout'])
+  })
+})
+
+describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const row = (name: string) => within(checkbox(name).closest('li')!)
+
+  it('une ligne cochée par Léa porte son initiale, et le lecteur d’écran entend qui l’a cochée ; la mienne non', async () => {
+    const byLea = line('Riz', { line_key: 'food:riz', state: 'checked', to_buy: [], taken: [quantity(300)], checked_by: LEA.id, version: 3 })
+    fakeShopping(server, shoppingList({ dry_savory: [PASTA, byLea] }))
+    const { container } = await opens()
+    expect(row('Riz').getByText('L')).toHaveAttribute('aria-hidden', 'true')
+    expect(checkbox('Riz')).toHaveAccessibleDescription('lasagnes · coché par Léa')
+    expect(row('Pâtes').queryByText('S')).toBeNull()
+    expect(checkbox('Pâtes')).toHaveAccessibleDescription('lasagnes')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each([
+    ['butcher_fish', 2, 'Léa est à la boucherie'],
+    ['other', 14, 'Léa est dans les autres rayons'],
+  ] as const)('le bandeau dit où est Léa, au rayon de son dernier cochage (%s, il y a %i min)', async (where, minutes, said) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: where, checked_at: minutesAgo(minutes) } }))
+    const { container } = await opens()
+    expect(screen.getByText(said)).toBeInTheDocument()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it.each([
+    ['un cochage de plus d’un quart d’heure', LEA.id, 16],
+    ['une personne que la liste ne nomme pas', 'p9', 1],
+  ])('pas de bandeau pour %s', async (_case, person, minutes) => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: person, aisle: 'butcher_fish', checked_at: minutesAgo(minutes) } }))
+    await opens()
+    expect(screen.queryByText(/ est (à|au|aux|dans) /)).toBeNull()
+  })
+
+  it('le bandeau s’en va seul, sans nouvelle lecture, quand le cochage de Léa a un quart d’heure', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: 'butcher_fish', checked_at: minutesAgo(14) } }))
+      await opens()
+      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(55_000))
+      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(screen.queryByText('Léa est à la boucherie')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('le cochage qui rend une session prête : « Tout est là ! », Popote en joie, des confettis, et la session relue', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }), { ready: [sessionId(1)] })
+    const { queryClient } = mountHome({ address: '/courses', reduced: false })
+    await waitFor(() => expect(bubbleText()).not.toBe('Je regarde la liste…'))
+    queryClient.setQueryData(sessionOptions(sessionId(1)).queryKey, session(1))
+    let flew = false
+    const watch = new MutationObserver(() => (flew ||= document.querySelector('[data-confettis]') !== null))
+    watch.observe(document.body, { childList: true, subtree: true })
+    fireEvent.click(checkbox('Riz'))
+    await waitFor(() => expect(bubbleText()).toBe('Tout est là ! On cuisine quand tu veux.'))
+    await waitFor(() => expect(flew).toBe(true))
+    watch.disconnect()
+    expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'joie')
+    expect(queryClient.getQueryState(sessionOptions(sessionId(1)).queryKey)?.isInvalidated).toBe(true)
+  })
+
+  it('un cochage qui ne rend rien prêt : ni fête ni confettis', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE, MILK] }))
+    mountHome({ address: '/courses', reduced: false })
+    await waitFor(() => expect(bubbleText()).not.toBe('Je regarde la liste…'))
+    let flew = false
+    const watch = new MutationObserver(() => (flew ||= document.querySelector('[data-confettis]') !== null))
+    watch.observe(document.body, { childList: true, subtree: true })
+    fireEvent.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    watch.disconnect()
+    expect(flew).toBe(false)
+    expect(bubbleText()).not.toMatch(/Tout est là/)
+    expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'repos')
   })
 })
