@@ -1,5 +1,4 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { subscriptionBody } from '../../push/subscription-body'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
@@ -88,33 +87,9 @@ export const sendTestNotification = ({ cle, id }: { cle: CleIdempotence; id: str
 
 export const useSendTestNotification = () => useMutation(optionsEcriture(sendTestNotification))
 
-/* « Les derniers envois » : la route est dans la PR #639 de popote-api (G11), absente du contrat épinglé ; sa forme est écrite ici
- * d'après l'OpenAPI de cette branche, et `MissingPaths` s'efface quand le contrat la porte. */
-
-export type DeliverySubject = PushWorld | 'kitchen' | 'test'
-
-export interface PushDelivery {
-  sent_at: string
-  subject: DeliverySubject
-}
-
-type Json<T> = { content: { 'application/json': T } }
-type Fail = { content: { 'application/problem+json': components['schemas']['ProblemDetails'] } }
-
-interface MissingPaths {
-  '/api/v1/me/push-subscriptions/{id}/deliveries': {
-    get: {
-      parameters: { path: { id: string } }
-      responses: { 200: Json<{ items: PushDelivery[] }>; 401: Fail; 404: Fail }
-    }
-  }
-}
-
-const api = client as unknown as Client<MissingPaths>
-
 /** Les envois réussis de ces trois derniers jours sur un appareil, le plus récent d'abord : le jour, l'heure et le sujet, jamais le texte. */
 export const pushDeliveriesOptions = (id: string) =>
   queryOptions({
     queryKey: ['push', 'deliveries', id],
-    queryFn: ({ signal }) => lit(api.GET('/api/v1/me/push-subscriptions/{id}/deliveries', { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/me/push-subscriptions/{id}/deliveries', { params: { path: { id } }, signal })),
   })
