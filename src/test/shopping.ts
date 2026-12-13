@@ -1,7 +1,10 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
-import type { Aisle, NewItem, Quantity, ShoppingLine, ShoppingList } from '../api/ressources/shopping'
-import { API, problem, SAM, sessionId } from './cooking'
+import { expect } from 'vitest'
+import type { Aisle, CompletionMode, NewItem, NotFoundChoice, Proposal, Quantity, ShoppingLine, ShoppingList } from '../api/ressources/shopping'
+import { API, mount, problem, SAM, sessionId } from './cooking'
+import { bubbleText } from './home'
 
 // La liste de courses simulée comme l'API la tient : une version par ligne, cocher et décocher à la version vue, et chaque écriture
 // notée telle qu'elle part.
@@ -9,6 +12,24 @@ import { API, problem, SAM, sessionId } from './cooking'
 export const LEA = { id: 'p2', name: 'Léa' }
 
 export const quantity = (amount: number, unit: Quantity['unit'] = 'g'): Quantity => ({ amount, unit })
+
+/** La liste sur le VRAI arbre de routes et le vrai client, sa première lecture faite. */
+export async function opens() {
+  const mounted = mount('/courses')
+  await waitFor(() => expect(bubbleText()).not.toBe('Je regarde la liste…'))
+  return mounted
+}
+
+/** Le « … » d'une ligne. */
+export const more = (name: string) => screen.getByRole('button', { name: `Plus d’actions pour ${name}` })
+
+/** Le doigt pose, glisse de `dx` et `dy`, puis se lève. */
+export function swipe(target: Element, dx: number, dy = 0) {
+  fireEvent.pointerDown(target, { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
+  fireEvent.pointerMove(target, { pointerId: 1, pointerType: 'touch', clientX: 200 + dx / 2, clientY: 100 + dy / 2 })
+  fireEvent.pointerMove(target, { pointerId: 1, pointerType: 'touch', clientX: 200 + dx, clientY: 100 + dy })
+  fireEvent.pointerUp(target, { pointerId: 1, pointerType: 'touch', clientX: 200 + dx, clientY: 100 + dy })
+}
 
 export function line(name: string, overrides: Partial<ShoppingLine> = {}): ShoppingLine {
   return {
@@ -65,8 +86,12 @@ const sameQuantities = (left: Quantity[] | null, right: Quantity[]) => JSON.stri
  * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main ;
  * déjà à acheter, il rend `already_on_list`, et son `id` renvoyé ne l'ajoute pas deux fois. Une ligne qu'une recette demande ne se
  * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
- * fois (`409 pas_a_la_main`). `hold` retient les réponses des écritures. `Cache-Control: no-store`, comme l'API : sans lui, happy-dom
- * servirait de son cache la réponse d'un test précédent.
+ * fois (`409 pas_a_la_main`). « Pas trouvé » propose le remplaçant de `proposals` (sous `allergiesKnown`), que « D'accord » met dans
+ * son rayon ; « Je repasserai » marque la ligne « à reprendre » ; « On fait sans » retire la ligne, sauf un ingrédient de `matters`, qui
+ * compte : `remove_recipe`. « Non, j'en ai » passe une ligne de recette dans « Déjà chez toi ». « J'ai fini » règle les lignes qui
+ * nomment la session dans `needs`, sauf une session de `cooking` (`409`) ; un ingrédient de `matters`, ou pour `keep_them` une ligne
+ * prise en partie, la retient (`blocking`). Les sessions de `ready` sont celles qu'un geste rend prêtes. `hold` retient les réponses
+ * des écritures. `Cache-Control: no-store`, comme l'API : sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
  */
 export function fakeShopping(
   server: SetupServer,
@@ -77,7 +102,21 @@ export function fakeShopping(
     outTo = 'produce',
     addTo = 'other',
     menu = sessionId(1),
-  }: { ready?: string[]; used?: Quantity[]; outTo?: Aisle; addTo?: Aisle; menu?: string } = {},
+    proposals = {},
+    allergiesKnown = true,
+    matters = [],
+    cooking = [],
+  }: {
+    ready?: string[]
+    used?: Quantity[]
+    outTo?: Aisle
+    addTo?: Aisle
+    menu?: string
+    proposals?: Record<string, Proposal | null>
+    allergiesKnown?: boolean
+    matters?: string[]
+    cooking?: string[]
+  } = {},
 ) {
   let list = structuredClone(start)
   const writes: ShoppingWrite[] = []
@@ -190,6 +229,70 @@ export function fakeShopping(
       list = without(key)
       place(aisle, { ...found, version: found.version + 1 })
       return HttpResponse.json({ outcome: 'moved', shopping_list: list })
+    }),
+    http.post(`${API}/shopping-lines/:key/not-found`, async ({ request, params }) => {
+      const key = String(params.key)
+      const { choice } = (await request.json()) as { choice: NotFoundChoice }
+      await note(request, 'POST', `${key}/not-found`, { choice })
+      const answer = (outcome: string, extra: object = {}) =>
+        HttpResponse.json({ outcome, proposal: null, allergies_known: null, recipes: [], ready_sessions: [], ...extra })
+      const found = find(key)
+      if (found === undefined) return choice === 'replace' ? stale() : answer('already_done')
+      if (choice === 'later' && found.state === 'to_resume') return answer('already_done')
+      if (found.state === 'checked' || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      if (choice === 'replace') return answer('proposed', { proposal: proposals[key] ?? null, allergies_known: allergiesKnown })
+      if (choice === 'later') {
+        replace(key, (each) => ({ ...each, state: 'to_resume', version: each.version + 1 }), false)
+        return answer('resume_later')
+      }
+      if (matters.includes(key)) return answer('remove_recipe', { recipes: found.for.recipes.map(({ recipe_id, title }) => ({ session_id: menu, recipe_id, title })) })
+      list = without(key)
+      return answer('removed', { ready_sessions: ready })
+    }),
+    http.post(`${API}/shopping-lines/:key/substitutions`, async ({ request, params }) => {
+      const key = String(params.key)
+      const { food_id: food } = (await request.json()) as { food_id: string }
+      await note(request, 'POST', `${key}/substitutions`, { food_id: food })
+      const found = find(key)
+      if (found === undefined || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      const proposal = proposals[key]
+      if (proposal == null || proposal.food_id !== food) return problem(409, 'remplacant_refuse', { shopping_list: list })
+      list = without(key)
+      const replacement = `food:${food}`
+      place(proposal.aisle, line(proposal.name, { line_key: replacement, to_buy: proposal.quantities, for: found.for, needs: found.needs }))
+      return HttpResponse.json({ outcome: 'replaced', line_key: replacement, ready_sessions: ready })
+    }),
+    http.put(`${API}/shopping-lines/:key/at-home`, async ({ request, params }) => {
+      const key = String(params.key)
+      await note(request, 'PUT', `${key}/at-home`)
+      if (list.at_home.some((each) => each.line_key === key)) return HttpResponse.json({ outcome: 'already_done', ready_sessions: [], shopping_list: list })
+      const found = find(key)
+      if (found === undefined || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      if (found.for.recipes.length === 0) return problem(409, 'pas_une_recette', { shopping_list: list })
+      list = without(key)
+      list = { ...list, at_home: [...list.at_home, { ...found, state: 'at_home', at_home: found.to_buy, to_buy: [], version: found.version + 1 }] }
+      return HttpResponse.json({ outcome: 'at_home', ready_sessions: ready, shopping_list: list })
+    }),
+    http.post(`${API}/cooking-sessions/:id/shopping-completions`, async ({ request, params }) => {
+      const id = String(params.id)
+      const { mode } = (await request.json()) as { mode: CompletionMode }
+      await note(request, 'POST', `${id}/shopping-completions`, { mode })
+      if (cooking.includes(id)) return problem(409, 'session_etat_incompatible', { state: 'cooking' })
+      const left = list.aisles.flatMap((aisle) => aisle.lines).filter((each) => each.state !== 'checked' && each.needs.some((need) => need.session_id === id))
+      const blocks = (each: ShoppingLine) => mode !== 'have_them' && (matters.includes(each.line_key) || (mode === 'keep_them' && each.state === 'partly'))
+      for (const each of left) {
+        const key = each.line_key
+        if (blocks(each)) {
+          if (mode === 'keep_them') replace(key, (kept) => ({ ...kept, state: 'to_resume', version: kept.version + 1 }), false)
+        } else if (mode === 'keep_them') {
+          replace(key, (kept) => ({ ...kept, state: 'to_resume', needs: [], for: { manual: true, recipes: [] }, version: kept.version + 1 }), false)
+        } else {
+          list = without(key)
+          if (mode === 'have_them') list = { ...list, at_home: [...list.at_home, { ...each, state: 'at_home', at_home: [], to_buy: [], version: each.version + 1 }] }
+        }
+      }
+      const blocking = left.filter(blocks).map((each) => each.line_key)
+      return HttpResponse.json({ state: blocking.length === 0 ? 'ready' : 'shopping', blocking })
     }),
   )
 

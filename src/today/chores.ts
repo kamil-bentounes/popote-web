@@ -1,5 +1,6 @@
-import type { Chore, Today } from '../api/ressources/today'
+import type { Chore, ResolvableChore, Today } from '../api/ressources/today'
 import { daysBetween, formatFirstDay, formatWeekday, formatWeekdayName } from '../budget/calendar'
+import { portionChorePhrase } from '../fridge/phrases'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import type { EtatMarmite } from '../ui/etatsMarmite'
@@ -21,12 +22,18 @@ function whenFor({ day, meal }: TakeOut['for'], today: string): string {
 
 export function chorePhrase(chore: Chore, today: string): Phrase {
   const count = chore.portion_ids.length
-  if (chore.kind === 'discard_thawed') return texts.chore.discard(count, chore.dish_short_name, formatFirstDay(chore.thawed_on))
-  return texts.chore.takeOut(count, chore.dish_short_name, whenFor(chore.for, today))
+  switch (chore.kind) {
+    case 'discard_thawed':
+      return texts.chore.discard(count, chore.dish_short_name, formatFirstDay(chore.thawed_on))
+    case 'take_out':
+      return texts.chore.takeOut(count, chore.dish_short_name, whenFor(chore.for, today))
+    default:
+      return portionChorePhrase(chore, today)
+  }
 }
 
 /** La confirmation, au compte des parts que le serveur a réglées : l'autre membre a pu en régler une partie. */
-export function resolvedPhrase(chore: Chore, count: number, today: string): Phrase {
+export function resolvedPhrase(chore: ResolvableChore, count: number, today: string): Phrase {
   return chore.kind === 'discard_thawed' ? texts.chore.discarded : texts.chore.takenOut(count, whenFor(chore.for, today))
 }
 
