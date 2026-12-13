@@ -156,6 +156,38 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   expect(unexpected).toEqual([])
 })
 
+test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvelle carte de cuisine est annoncée, et l’alarme d’un minuteur aussitôt', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
+  let skipped = 0
+  const cooking = kitchen(
+    sessionId(1),
+    { [COOK.sam]: [STEPS.bake, STEPS.parmesan], [COOK.lea]: [STEPS.onions] },
+    { now: () => Date.now() + skipped },
+  )
+  await connect(page, SAM, [...api.handlers, ...plan(api, sessionId(1)).handlers, ...cooking.handlers], unexpected)
+  await page.clock.install()
+  await page.goto(planOf(sessionId(1)))
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+  await expect(page.getByRole('list', { name: 'Les étapes, dans l’ordre' }).getByRole('listitem')).toHaveCount(Object.keys(STEPS).length)
+
+  await page.getByRole('button', { name: 'C’est parti !' }).click()
+  const said = page.getByRole('status').filter({ hasText: 'À toi :' })
+  await expect(said).toHaveText(`À toi : ${STEPS.bake.text}`)
+  await done(page)
+  await expect(said).toHaveText(`À toi : ${STEPS.parmesan.text}`)
+
+  skipped += 35 * 60_000
+  await page.clock.fastForward(35 * 60_000)
+  await expect(alarm(page).getByRole('alert')).toHaveText(`Dring ! Sors « ${titleOf(1)} » du four.`)
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
+})
+
 test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étape qui en dépendait donnée à Léa, « Annuler » n’est plus offert, ni dans « … »', async ({
   page,
   browser,
