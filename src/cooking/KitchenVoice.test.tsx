@@ -1,10 +1,11 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
+import { LEA_ID, SAM_ID } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, sheet, timer } from '../test/kitchen'
 import { ringAlarm } from './alarmSound'
 
@@ -13,14 +14,26 @@ import { ringAlarm } from './alarmSound'
 vi.mock('./alarmSound', () => ({ ringAlarm: vi.fn<() => void>(), unlockAlarmSound: vi.fn<() => void>() }))
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+/** Ce que la fausse API a répondu à l'écoute mains libres, dans l'ordre. */
+let leaseAnswers: string[] = []
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   onlineManager.setOnline(true)
   FakeRecognition.all = []
   vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
   server.use(http.get(`${API}/me`, () => HttpResponse.json(ME)))
+  leaseAnswers = []
+  server.events.on('response:mocked', ({ request }) => {
+    if (new URL(request.url).pathname.endsWith('/hands-free')) leaseAnswers.push(request.method)
+  })
 })
-afterEach(() => {
+afterEach(async () => {
+  // Quitter l'écran rend l'écoute après coup : sa libération finit dans son test, et non sous les fausses réponses du suivant.
+  cleanup()
+  await vi.waitFor(() => {
+    if (leaseAnswers.at(-1) === 'POST') throw new Error('L’écoute n’est pas encore rendue.')
+  })
+  server.events.removeAllListeners()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -460,9 +473,10 @@ describe('mains libres', () => {
   const shown = () => screen.findByRole('img', { name: OPEN })
 
   it('éteint au départ ; un appui l’allume, avec ce qu’il implique écrit une fois : le micro reste ouvert, le point rouge le dit', async () => {
-    const { user, handsFreeWrites } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    const { api, user, handsFreeWrites } = open({ screens: { me: kitchen({ current: card('c1') }) } })
     await screen.findByRole('button', { name: HOLD })
     expect(FakeRecognition.all).toEqual([])
+    expect(api.handsFree).toEqual([])
     expect(screen.queryByRole('img', { name: OPEN })).not.toBeInTheDocument()
 
     const handsFree = within(await actions(user)).getByRole('switch', { name: 'Mains libres' })
@@ -484,6 +498,7 @@ describe('mains libres', () => {
     expect(await screen.findByRole('button', { name: HOLD })).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: OPEN })).not.toBeInTheDocument()
     expect(FakeRecognition.all).toHaveLength(1)
+    expect(api.handsFree).toEqual(['POST', 'DELETE'])
   })
 
   it('l’API qui refuse de l’allumer : la feuille le dit, et rien n’écoute', async () => {
@@ -561,6 +576,7 @@ describe('mains libres', () => {
     )
     await screen.findByRole('dialog', { name: 'Un minuteur sonne' })
     expect(ringAlarm).toHaveBeenCalled()
+    await shown()
     listening().hear('Popote, c’est fait')
     await expect.poll(() => api.gestures).toEqual([expect.objectContaining({ kind: 'done', target_id: 'c1' })])
     expect(screen.getByRole('dialog', { name: 'Un minuteur sonne' })).toBeInTheDocument()
@@ -610,7 +626,7 @@ describe('mains libres', () => {
     expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
   })
 
-  it('l’appli derrière une autre coupe le micro, rouvert à son retour ; quitter l’écran le coupe : ce qu’il entend ensuite ne fait rien', async () => {
+  it('l’appli derrière une autre coupe le micro et rend l’écoute, reprise à son retour ; quitter l’écran le coupe : ce qu’il entend ensuite ne fait rien', async () => {
     const { api, routeur } = open({ screens: { me: kitchen({ current: card('c1') }) } }, { handsFree: true })
     await shown()
     const first = listening()
@@ -620,11 +636,14 @@ describe('mains libres', () => {
     first.hear('Popote, c’est fait')
     first.end()
     expect(FakeRecognition.all).toHaveLength(1)
+    await waitFor(() => expect(api.handsFree).toEqual(['POST', 'DELETE']))
 
     visibility.mockReturnValue('visible')
     act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await shown()
     const second = listening()
     expect(second).not.toBe(first)
+    expect(api.handsFree).toEqual(['POST', 'DELETE', 'POST'])
 
     await act(() => routeur.navigate({ to: '/cuisiner' }))
     expect(second.state).toBe('aborted')
@@ -656,6 +675,127 @@ describe('mains libres', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('img', { name: OPEN })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: HOLD })).not.toBeInTheDocument()
+  })
+
+  it('cet appareil prend l’écoute de la session avant d’ouvrir le micro, la reprend toutes les 20 s, et la rend en quittant l’écran', async () => {
+    let grant = () => {}
+    const granted = new Promise<void>((resolve) => {
+      grant = resolve
+    })
+    const { api, routeur } = open(
+      { screens: { me: kitchen({ current: card('c1') }) }, onHandsFree: async (method) => void (method === 'POST' && (await granted)) },
+      { handsFree: true },
+    )
+    await waitFor(() => expect(api.handsFree).toEqual(['POST']))
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(FakeRecognition.all).toEqual([])
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+
+    grant()
+    await shown()
+    const recognition = listening()
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(api.handsFree).toEqual(['POST', 'POST'])
+    expect(recognition.state).toBe('listening')
+
+    await act(() => routeur.navigate({ to: '/cuisiner' }))
+    expect(recognition.state).toBe('aborted')
+    await waitFor(() => expect(api.handsFree).toEqual(['POST', 'POST', 'DELETE']))
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(api.handsFree).toEqual(['POST', 'POST', 'DELETE'])
+  })
+
+  it.each([
+    ['Léa, sur son téléphone,', LEA_ID, 'Léa écoute déjà sur son téléphone.'],
+    ['mon compte, sur un autre appareil,', SAM_ID, 'Tu écoutes déjà sur un autre appareil.'],
+  ])('%s écoute déjà : le micro reste fermé, la bulle le dit et « maintenir pour parler » reste ; libérée, l’écoute s’ouvre ici', async (_, listener, phrase) => {
+    let taken = true
+    const { api } = open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener }) : undefined),
+      },
+      { handsFree: true },
+    )
+    await expect.poll(said).toBe(phrase)
+    expect(FakeRecognition.all).toEqual([])
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: OPEN })).not.toBeInTheDocument()
+
+    taken = false
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await shown()
+    listening()
+    expect(api.handsFree).toEqual(['POST', 'POST'])
+  })
+
+  it('une reprise que Léa a prise entre-temps ferme le micro, et la bulle le dit', async () => {
+    let taken = false
+    open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener: LEA_ID }) : undefined),
+      },
+      { handsFree: true },
+    )
+    await shown()
+    const recognition = listening()
+    taken = true
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await expect.poll(said).toBe('Léa écoute déjà sur son téléphone.')
+    expect(recognition.state).toBe('aborted')
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+  })
+
+  it('une reprise sans réseau garde le micro ouvert ; deux de suite le ferment, jusqu’à la prochaine prise réussie', async () => {
+    let down = false
+    const { api } = open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: (method) => (method === 'POST' && down ? HttpResponse.error() : undefined),
+      },
+      { handsFree: true },
+    )
+    await shown()
+    const first = listening()
+    down = true
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(first.state).toBe('listening')
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await waitFor(() => expect(first.state).toBe('aborted'))
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+
+    down = false
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await shown()
+    expect(listening()).not.toBe(first)
+    expect(api.handsFree).toEqual(['POST', 'POST', 'POST', 'POST'])
+  })
+
+  it('quitter l’écran pendant une prise rend l’écoute après sa réponse, jamais avant : elle ne reste pas prise', async () => {
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const order: string[] = []
+    const { api, routeur } = open(
+      {
+        screens: { me: kitchen({ current: card('c1') }) },
+        onHandsFree: async (method) => {
+          if (method === 'POST') await answered
+          order.push(method)
+        },
+      },
+      { handsFree: true },
+    )
+    await waitFor(() => expect(api.handsFree).toEqual(['POST']))
+    await act(() => routeur.navigate({ to: '/cuisiner' }))
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(api.handsFree).toEqual(['POST'])
+
+    answer()
+    await waitFor(() => expect(order).toEqual(['POST', 'DELETE']))
+    expect(FakeRecognition.all).toEqual([])
   })
 
   it('micro ouvert, l’écran passe axe', async () => {

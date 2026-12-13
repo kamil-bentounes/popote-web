@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { nouvelleCle } from '../api/idempotence'
 import type { CookingSession } from '../api/ressources/cooking'
 import { CUSTOM_TIMER_MINUTES, type KitchenRead } from '../api/ressources/cooking-kitchen'
+import { foyerOptions, type MembreDuFoyer } from '../api/ressources/foyer'
 import { preferencesOptions, useHandsFreeWrite } from '../api/ressources/preferences'
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { phraseDErreur } from '../etats/phrase-erreur'
@@ -12,6 +13,7 @@ import { formatDuration, formatQuantity } from '../recipes/format'
 import { hasDeviceVoice, sayWithDeviceVoice } from '../settings/popote/deviceVoice'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
+import { plan as planTexts } from '../textes/plan'
 import { MICROPHONE, TalkBar } from '../today/TalkBar'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { classes } from '../ui/classes'
@@ -19,13 +21,16 @@ import { Micro } from '../ui/icones'
 import { Switch } from '../ui/Switch'
 import { gestureOf, noCardPhrase } from './kitchenPhrases'
 import { addressesPopote, lineFor, understood, type VoiceRequest } from './kitchenVoice'
+import { memberName } from './phrases'
 import { canListenHandsFree } from './speechRecognition'
 import type { useKitchenGestures } from './useKitchenGestures'
 import { useHandsFree } from './useHandsFree'
+import { useHandsFreeLease } from './useHandsFreeLease'
 import { useHoldToTalk, type Heard } from './useHoldToTalk'
 import { serverTime } from './useServerClock'
 
 interface KitchenTalkBarProps {
+  sessionId: string
   /** L'écran de qui tient le téléphone : c'est sa carte que la voix fait ou redit. */
   read: KitchenRead
   gestures: ReturnType<typeof useKitchenGestures>
@@ -42,9 +47,10 @@ interface KitchenTalkBarProps {
  * se répond dans la bulle. En mains libres, seule une phrase qui commence par « Popote » compte, les autres ne vont nulle part ; la
  * réponse est dite par la voix de l'appareil, et après « c'est fait », la carte suivante. En maintenant le micro, la réponse n'est dite
  * que quand « Popote parle ». Un montant ne se dit jamais : aucune phrase n'en demande, et une carte dit un geste. Seule compte la
- * réponse à la dernière demande.
+ * réponse à la dernière demande. Un seul appareil de la session écoute en mains libres (`useHandsFreeLease`) : ailleurs, la bulle dit qui
+ * écoute déjà, et le micro reste à maintenir.
  */
-export function KitchenTalkBar({ read, gestures, recipes, nothing, titleOf }: KitchenTalkBarProps) {
+export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, titleOf }: KitchenTalkBarProps) {
   useHidesTalkBar()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const queryClient = useQueryClient()
@@ -52,6 +58,8 @@ export function KitchenTalkBar({ read, gestures, recipes, nothing, titleOf }: Ki
   const asked = useRef(0)
   const [handsFreeHere] = useState(canListenHandsFree)
   const preferences = useQuery({ ...preferencesOptions, enabled: handsFreeHere }).data
+  const lease = useHandsFreeLease(sessionId, handsFreeHere && preferences?.device.hands_free === true)
+  const foyer = useQuery(foyerOptions)
   // Le « Fait » dit en mains libres : la carte qui remplace la sienne se lit à voix haute.
   const announcing = useRef<{ request: number; after: string } | null>(null)
   const card = gestures.paused ? null : gestures.shownCard(null, read)
@@ -145,8 +153,16 @@ export function KitchenTalkBar({ read, gestures, recipes, nothing, titleOf }: Ki
     asked.current += 1
     void answer(heard, asked.current, false)
   })
+  // Dit une fois, quand un autre appareil prend l'écoute, et non à chaque reprise qui le redit ; avec le prénom, donc le foyer lu.
+  const listener = lease.kind === 'taken' ? lease.personId : null
+  const toldListener = useRef<string | null>(null)
+  useEffect(() => {
+    if (toldListener.current === listener || (listener !== null && foyer.isPending)) return
+    toldListener.current = listener
+    if (listener !== null) gestures.tell({ kind: 'voice', phrase: takenPhrase(foyer.data?.members.find(({ id }) => id === listener)) })
+  })
   const handsFree = useHandsFree(
-    handsFreeHere && preferences?.device.hands_free === true,
+    lease.kind === 'held',
     (transcript) => {
       if (!addressesPopote(transcript)) return
       asked.current += 1
@@ -215,6 +231,11 @@ export function HandsFreeSwitch() {
     </div>
   )
 }
+
+const takenPhrase = (listener: MembreDuFoyer | undefined): Phrase =>
+  listener?.is_me === true
+    ? texts.voice.takenByMe
+    : texts.voice.taken(listener === undefined ? planTexts.timeline.someone : memberName(listener))
 
 const textOf = ({ before = '', strong, after = '' }: Phrase) => before + strong + after
 
