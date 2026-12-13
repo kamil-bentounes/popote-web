@@ -162,8 +162,9 @@ export const settings = {
   },
 
   // « À propos » (§ 11). Ne sont pas dans la spec, à confirmer : « Rien de neuf pour l'instant. », ce que dit une lecture en échec et les
-  // phrases des licences. La version attend `version.json`, l'amendement de la fondation.
+  // phrases des licences, et « Version inconnue. ».
   about: {
+    version: (version: string | null) => (version === null ? 'Version inconnue.' : `Version ${version}`),
     news: 'Quoi de neuf',
     nothingNew: 'Rien de neuf pour l’instant.',
     readFailed: 'Je n’arrive pas à relire les nouveautés.',

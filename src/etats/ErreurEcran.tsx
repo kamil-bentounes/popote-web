@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useMatch } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { TropDeDemandes } from '../api/erreurs'
+import { isScreen, screenCode } from '../settings/help/screens'
 import { etats } from '../textes/etats'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { Button } from '../ui/Button'
@@ -14,6 +15,8 @@ interface ContenuProps {
   reessayer: () => void
   /** Le lien de retour : un `<Link>` du routeur dans l'appli, un simple geste au banc (qui n'a pas de routeur). */
   retour: ReactNode
+  /** « Signaler » : un `<Link>` dans l'appli, quand le parcours peut s'ouvrir ; absent au banc. */
+  signaler?: ReactNode
   className?: string
 }
 
@@ -23,7 +26,7 @@ interface ContenuProps {
  * s'annoncent pas avec elle). La phrase vient du catalogue (`phraseDErreur`), jamais de l'erreur. Ni Motion ni `Enter` : la frontière
  * d'erreur ne doit rien exiger de ce qui a peut-être justement échoué, ni un fournisseur de mouvement absent.
  */
-export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuProps) {
+export function ContenuErreur({ erreur, reessayer, retour, signaler, className }: ContenuProps) {
   const { phrase, aide, rejouable, reference } = phraseDErreur(erreur)
   return (
     <CadreEtat marmite="inquiet" className={className}>
@@ -40,6 +43,7 @@ export function ContenuErreur({ erreur, reessayer, retour, className }: ContenuP
       <div className="mt-5 flex flex-col items-center gap-3">
         {rejouable && <Button onClick={reessayer}>{etats.reessayer}</Button>}
         {retour}
+        {signaler}
       </div>
     </CadreEtat>
   )
@@ -56,6 +60,7 @@ export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer:
   useHidesTalkBar()
   const { reference } = phraseDErreur(erreur)
   const enVeille = useEnVeille()
+  const signaler = useLienSignaler()
   // Un tableau d'un élément : `undefined` (un `throw undefined`) est une erreur comme une autre, qu'une simple comparaison ne distinguerait pas de « rien journalisé ».
   const journalisee = useRef<readonly [unknown] | null>(null)
   useEffect(() => {
@@ -68,5 +73,20 @@ export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer:
   const retour = <Link to="/" className="lien">{etats.retourAccueil}</Link>
   // Une limite n'est pas une panne : son écran a ses phrases et son décompte (`limite.ts`), et « Réessayer » attend la fin de l'attente.
   if (erreur instanceof TropDeDemandes) return <EcranLimite secondes={erreur.retryApresS} cle={erreur} reessayer={reessayer} retour={retour} />
-  return <ContenuErreur erreur={erreur} reessayer={reessayer} retour={retour} />
+  return <ContenuErreur erreur={erreur} reessayer={reessayer} retour={retour} signaler={signaler} />
+}
+
+/**
+ * « Signaler » depuis l'écran en panne (spec « Foyer et réglages », § 10.1) : le parcours reçoit le code de l'écran, et joint seul le numéro
+ * de l'erreur. Seulement sous une session lue : sans elle (la porte des écrans connectés elle-même en échec), le parcours ne s'ouvrirait pas.
+ */
+function useLienSignaler() {
+  const sessionLue = useMatch({ from: '/_connecte', shouldThrow: false })?.status === 'success'
+  const code = screenCode(useMatch({ strict: false }).fullPath)
+  if (!sessionLue) return undefined
+  return (
+    <Link to="/reglages/aide/signaler" search={{ ecran: isScreen(code) ? code : 'reglages/aide' }} className="lien">
+      {etats.signaler}
+    </Link>
+  )
 }

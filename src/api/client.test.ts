@@ -308,4 +308,24 @@ describe('événements', () => {
     expect(donnees('limite')).toEqual({ methode: 'GET', chemin: '/api/v1/me', retryApresS: 10 })
     expect(donnees('non-authentifie')).toEqual({ methode: 'GET', chemin: '/api/v1/me/sessions' })
   })
+
+  it('émet reponse:echec, avec le numéro de requête de l’API, pour toute réponse en échec et pour elle seule', async () => {
+    const NUMERO = '0f1e2d3c4b5a69788796a5b4c3d2e1f0'
+    serveur.use(
+      http.get(URL_MOI, () => HttpResponse.json(MOI, { headers: { 'X-Request-Id': '00000000000000000000000000000001' } })),
+      http.get('http://localhost:3000/api/v1/me/sessions', () => new HttpResponse(null, { status: 500, headers: { 'X-Request-Id': NUMERO } })),
+      http.delete('http://localhost:3000/api/v1/me/invitations/:id', () => new HttpResponse(null, { status: 404 })),
+    )
+    const emetteur = creeEmetteur()
+    const echecs: Evenements['reponse:echec'][] = []
+    emetteur.sur('reponse:echec', (donnees) => echecs.push(donnees))
+    const client = creeClient({ emetteur })
+    await client.GET('/api/v1/me')
+    await client.GET('/api/v1/me/sessions')
+    await client.DELETE('/api/v1/me/invitations/{id}', { params: { path: { id: '7' } } })
+    expect(echecs).toEqual([
+      { methode: 'GET', chemin: '/api/v1/me/sessions', statut: 500, reference: NUMERO },
+      { methode: 'DELETE', chemin: '/api/v1/me/invitations/{id}', statut: 404, reference: null },
+    ])
+  })
 })

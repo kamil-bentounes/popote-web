@@ -1,0 +1,51 @@
+import { navigation } from '../../textes/navigation'
+
+// Les écrans d'où un signalement peut partir, par leur code : ce que l'API reçoit (« son nom, jamais son contenu », spec § 10.1). Le
+// ticket montre leur nom, le titre de la page sans « · Popote » : une seule source, que `screens.test.ts` compare au `head` de chaque route.
+const SCREENS = {
+  accueil: 'titreAujourdhui',
+  bienvenue: 'titreBienvenue',
+  budget: 'titreBudget',
+  'budget/banque': 'titreBanque',
+  'budget/banque/perso': 'titreBanquePerso',
+  'budget/banque/renouveler': 'titreRenouvelerBanque',
+  'budget/banque/reprendre': 'titreReprendreBanque',
+  'budget/operations': 'titreARanger',
+  'budget/point': 'titrePoint',
+  'budget/poser': 'titrePoserBudget',
+  'budget/reglages': 'titreReglagesBudget',
+  compte: 'titreCompte',
+  'compte/partir': 'titrePartir',
+  'compte/quitter': 'titreQuitter',
+  'compte/supprimer': 'titreSupprimer',
+  cuisiner: 'titreCuisiner',
+  foyer: 'titreFoyer',
+  'foyer/retirer/id': 'titreRetirer',
+  frigo: 'titreFrigo',
+  recettes: 'titreRecettes',
+  'recettes/id': 'titreRecette',
+  reglages: 'titreReglages',
+  'reglages/a-propos': 'titreAPropos',
+  'reglages/aide': 'titreAide',
+  'reglages/aide/signaler': 'titreSignaler',
+  'reglages/cuisine': 'titreCuisine',
+  'reglages/cuisine/retenu': 'titreRetenu',
+  'reglages/donnees': 'titreDonnees',
+  'reglages/foyer': 'titreReglagesFoyer',
+  'reglages/notifications': 'titreNotifications',
+  'reglages/objectifs': 'titreObjectifs',
+  'reglages/popote': 'titrePopote',
+  'sans-foyer': 'titreSansFoyer',
+  semaine: 'titreSemaine',
+} as const satisfies Record<string, keyof typeof navigation>
+
+export type ScreenCode = keyof typeof SCREENS
+
+export const SCREEN_CODES = Object.keys(SCREENS) as ScreenCode[]
+
+export const isScreen = (code: string): code is ScreenCode => Object.hasOwn(SCREENS, code)
+
+/** Le code de l'écran d'une route : son adresse sans `/` autour ni `$` devant ses paramètres (`/recettes/$id` : `recettes/id`). */
+export const screenCode = (fullPath: string) => fullPath.replaceAll('$', '').replace(/^\/|\/$/g, '') || 'accueil'
+
+export const screenName = (code: ScreenCode) => navigation[SCREENS[code]].replace(/ · Popote$/, '')

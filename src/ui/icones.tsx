@@ -61,6 +61,8 @@ export const House = (props: IconeProps) => <Icone {...props} trace="M4 11l8-7 8
 export const Sparkle = (props: IconeProps) => <Icone {...props} trace="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
 /** L'aide : un point d'interrogation cerclé. */
 export const Help = (props: IconeProps) => <Icone {...props} trace="M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 115 0c0 1.5-2.5 2-2.5 4M12 17h.01" />
+/** Une petite bête (« Signaler un bug »). */
+export const Bug = (props: IconeProps) => <Icone {...props} trace="M8 9h8v6a4 4 0 01-8 0zM12 5v4M8 12H4M16 12h4M8 16l-3 2M16 16l3 2M9 5l1.5 2M15 5l-1.5 2" />
 /** Un four (les appareils d'une recette). */
 export const Oven = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM4 9h16M7.5 6.5h1M11 6.5h1M8 12h8v5H8z" />
 /** Des plaques de cuisson, quatre feux (les appareils d'une recette). */

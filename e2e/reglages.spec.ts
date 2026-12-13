@@ -374,3 +374,47 @@ test('à propos : « Quoi de neuf » daté, et les licences des polices servies 
     expect(await reponse.text()).toContain('SIL OPEN FONT LICENSE')
   }
 })
+
+// Une vraie image de 1 × 1 : l'aperçu se décode, et passe la CSP (`img-src blob:`).
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+
+test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choisie, envoyer ; rien sous la barre', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  const envoyes: { report: unknown; image: { type: string | undefined; octets: number } | null } = { report: null, image: null }
+  await page.route('**/api/v1/me/sessions?*', (route) => route.fulfill({ json: { items: [{ id: 's1', browser: 'safari', os: 'ios', current: true, created_at: '2026-12-01T10:00:00+01:00', last_seen_at: '2026-12-13T10:00:00+01:00', opened_with: 'code', seat_id: null, cancelled_at: null }], next_cursor: null } }))
+  await page.route('**/api/v1/me/bug-reports', async (route) => {
+    envoyes.report = route.request().postDataJSON()
+    const { id, text } = envoyes.report as { id: string; text: string }
+    const ligne = { id, text_start: text, state: 'received', created_at: '2026-12-13T10:00:00+01:00', state_at: '2026-12-13T10:00:00+01:00', fixed_unseen: false }
+    await route.fulfill({ status: 201, json: { outcome: 'done', report: ligne, patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } } })
+  })
+  await page.route('**/api/v1/me/bug-reports/*/image', async (route) => {
+    envoyes.image = { type: await route.request().headerValue('Content-Type') ?? undefined, octets: route.request().postDataBuffer()?.length ?? 0 }
+    await route.fulfill({ status: 201, json: { outcome: 'done' } })
+  })
+  await page.goto('/reglages/aide')
+  await expect(page.getByRole('list', { name: 'Comment je t’aide' }).getByRole('listitem')).toHaveCount(2)
+  await verifieLaPage(page)
+  await page.getByRole('link', { name: 'Signaler un bug' }).click()
+  await expect(page.getByText('Mince ! Raconte-moi.')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill('Le minuteur des lasagnes n’a pas sonné')
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  const ticket = page.getByRole('region', { name: 'Signalement' })
+  await expect(ticket).toContainText('Safari sur iPhone')
+  await page.locator('input[type="file"]').setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: PNG })
+  await expect(ticket.getByRole('img', { name: 'L’image que tu joins' })).toHaveJSProperty('naturalWidth', 1)
+  await verifieLaPage(page)
+  await photographie(page, 'signaler.png', { fullPage: true })
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
+  const envoyer = (await page.getByRole('button', { name: 'Envoyer' }).boundingBox())!
+  expect(envoyer.y + envoyer.height).toBeLessThanOrEqual(barre.y)
+  await page.getByRole('button', { name: 'Envoyer' }).click()
+  await expect(page.getByText('Envoyé', { exact: true })).toBeVisible()
+  await expect(page.getByText('Merci !')).toBeVisible()
+  await verifieLaPage(page)
+  expect(envoyes.report).toMatchObject({ text: 'Le minuteur des lasagnes n’a pas sonné', screen: 'reglages/aide', error_refs: [] })
+  expect(envoyes.image).toEqual({ type: 'image/png', octets: PNG.length })
+})
