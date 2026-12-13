@@ -1,17 +1,11 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { ErreurApi, estRefus } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../plan-schema'
+import type { components } from '../schema'
 
-/*
- * Le plan d'une session (spec du monde Cuisiner, § 10) : qui cuisine avec quoi, le calcul du plan et le plan rendu. Ces routes ne
- * sont pas encore dans le contrat épinglé : leurs types viennent de `plan-schema.d.ts`, et ce transtypage disparaît au
- * `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts`.
- */
-const planClient = client as unknown as Client<paths>
+/* Le plan d'une session (spec du monde Cuisiner, § 10) : qui cuisine avec quoi, le calcul du plan et le plan rendu. */
 
 type Schemas = components['schemas']
 export type Crew = Schemas['Crew']
@@ -28,7 +22,7 @@ const sessionKey = (id: string) => ['cuisiner', 'session', id] as const
 export const crewOptions = (id: string) =>
   queryOptions({
     queryKey: [...sessionKey(id), 'equipage'],
-    queryFn: ({ signal }) => lit(planClient.GET('/api/v1/cooking-sessions/{id}/crew', { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/cooking-sessions/{id}/crew', { params: { path: { id } }, signal })),
     staleTime: 0,
   })
 
@@ -38,7 +32,7 @@ export const currentPlanOptions = (id: string) =>
     queryKey: [...sessionKey(id), 'plan'],
     queryFn: async ({ signal }) => {
       try {
-        return await lit(planClient.GET('/api/v1/cooking-sessions/{id}/plans/current', { params: { path: { id } }, signal }))
+        return await lit(client.GET('/api/v1/cooking-sessions/{id}/plans/current', { params: { path: { id } }, signal }))
       } catch (error) {
         if (estRefus(error, 404, 'plan_introuvable')) return null
         throw error
@@ -49,7 +43,7 @@ export const currentPlanOptions = (id: string) =>
 
 /** Un calcul de plan, où il en est. */
 export const readPlanJob = (id: string, jobId: string) =>
-  lit(planClient.GET('/api/v1/cooking-sessions/{id}/plan-jobs/{job_id}', { params: { path: { id, job_id: jobId } } }))
+  lit(client.GET('/api/v1/cooking-sessions/{id}/plan-jobs/{job_id}', { params: { path: { id, job_id: jobId } } }))
 
 /** L'équipage et le plan relus : un équipage posé oublie le plan, et la session change de version. */
 export const rereadPlan = (queryClient: QueryClient, id: string) => queryClient.invalidateQueries({ queryKey: sessionKey(id) })
@@ -57,7 +51,7 @@ export const rereadPlan = (queryClient: QueryClient, id: string) => queryClient.
 /** Poser l'équipage, à la version lue ; reposer celui qui est posé ne change rien. */
 export const putCrew = (id: string, change: CrewChange, version: number, key: CleIdempotence) =>
   lit(
-    planClient.PUT('/api/v1/cooking-sessions/{id}/crew', {
+    client.PUT('/api/v1/cooking-sessions/{id}/crew', {
       params: { path: { id }, header: { 'If-Match': `"v${version}"`, 'Idempotency-Key': key } },
       body: change,
     }),
@@ -77,7 +71,7 @@ export type PlanAnswer = { kind: 'current'; planVersion: string } | { kind: 'job
 
 /** Demander le plan des entrées actuelles. `jobId`, tiré par l'écran, désigne le calcul ; la clé rejoue la même demande. */
 export async function requestPlan(id: string, jobId: string, key: CleIdempotence): Promise<PlanAnswer> {
-  const answer = planClient.POST('/api/v1/cooking-sessions/{id}/plans', {
+  const answer = client.POST('/api/v1/cooking-sessions/{id}/plans', {
     params: { path: { id }, header: { 'Idempotency-Key': key } },
     body: { job_id: jobId },
   })
