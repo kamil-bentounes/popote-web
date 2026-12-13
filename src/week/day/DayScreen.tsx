@@ -44,6 +44,23 @@ export function DayScreen({ date }: { date: string }) {
   )
 }
 
+/**
+ * Le même détail sur PC (§ 12), en panneau collé à droite par-dessus la grille, qui reste à sa place. `onLeave` part une fois le panneau
+ * refermé (son bouton, Échap ou le fond) : c'est la route qui dit où revenir.
+ */
+export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void }) {
+  const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
+  const [open, setOpen] = useState(true)
+  return (
+    <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.day.title(formatLongDay(date))}>
+      <div className="mt-4 flex flex-col gap-4">{week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}</div>
+      <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
+        {texts.backToWeek}
+      </button>
+    </Sheet>
+  )
+}
+
 function DayOf({ week, date }: { week: Week; date: string }) {
   const [personId, setPersonId] = useState(week.me)
   const options = dayOptions(date, personId)

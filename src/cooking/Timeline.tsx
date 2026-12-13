@@ -7,12 +7,12 @@ import { classes } from '../ui/classes'
 import { variantesBrique, type PlaceDeBrique } from '../ui/mouvement'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { recipeColor } from './recipeColor'
 
 const words = texts.timeline
 // La hauteur d'une ligne de la frise, en rem.
 const LINE = 3
-// Une couleur par recette, dans l'ordre du menu ; une étape fusionnée prend la sienne.
-const RECIPE_COLORS = ['bg-jaune-pale', 'bg-menthe-pale', 'bg-rose-pale', 'bg-lilas-pale', 'bg-ciel-clair'] as const
+// Une étape fusionnée prend sa couleur, hors de celles des recettes.
 const MERGED_COLOR = 'bg-jaune'
 
 interface TimelineProps {
@@ -55,7 +55,7 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
   const brickClass = (step: TimelineStep) =>
     classes(
       'size-full truncate rounded-petit border-[length:var(--trait-fin)] border-encre px-1 text-left text-note',
-      step.recipe_ids.length > 1 ? MERGED_COLOR : RECIPE_COLORS[Math.max(0, recipeIds.indexOf(step.recipe_ids[0] ?? '')) % RECIPE_COLORS.length],
+      step.recipe_ids.length > 1 ? MERGED_COLOR : recipeColor(recipeIds, step.recipe_ids[0] ?? ''),
       step.nature === 'alone' && 'border-dashed',
     )
 
