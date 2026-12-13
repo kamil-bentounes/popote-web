@@ -86,6 +86,70 @@ export const settings = {
     },
   },
 
+  /**
+   * « Ce que je mange » : décision du propriétaire du 14/11 (amendement 14), absente de la spec. Choix par défaut, révisables : la page
+   * s'ouvre depuis « Mes objectifs » ; le régime est « Végétarien » ; les allergies sont les quatorze allergènes à déclarer, que le filtre
+   * de « Cuisiner » sait vérifier ; tous les textes ci-dessous.
+   */
+  food: {
+    title: 'Ce que je mange',
+    open: 'Ce que je mange',
+    back: 'Retour à « Mes objectifs »',
+    bubble: { strong: 'Ce que tu me dis ici, je m’en sers pour choisir les recettes.', after: 'L’autre le voit aussi, pour cuisiner pour vous deux.' },
+    tastes: {
+      title: 'Mes goûts',
+      vegetarian: 'Végétarien',
+      vegetarianHint: 'Ni viande ni poisson dans ce que je te propose.',
+      moreProtein: 'Plus protéiné',
+      moreProteinHint: 'Je mets en avant les recettes riches en protéines.',
+    },
+    allergies: {
+      title: 'Mes allergies',
+      unknown: 'Je ne connais pas tes allergies.',
+      tell: 'Dire mes allergies',
+      consent: {
+        strong: 'Tes allergies sont une donnée de santé.',
+        after:
+          'Je m’en sers pour écarter des recettes, et elles partent au service qui me fait réfléchir quand il choisit pour toi. Tu peux les retirer quand tu veux : elles sont alors effacées.',
+        accept: 'J’accepte',
+        decline: 'Pas maintenant',
+      },
+      pick: 'Ce qui m’est interdit',
+      none: 'Aucune allergie',
+      save: 'Enregistrer',
+      saved: 'C’est noté.',
+      withdraw: 'Retirer mes allergies',
+      withdrawQuestion: 'Retirer et effacer tes allergies ? Je ne pourrai plus les écarter de ce que je propose.',
+      withdrawYes: 'Retirer',
+      withdrawNo: 'Garder',
+      withdrawn: 'Tes allergies sont effacées.',
+    },
+    allergens: {
+      peanut: 'Arachides',
+      tree_nut: 'Fruits à coque',
+      milk: 'Lait',
+      egg: 'Œufs',
+      gluten: 'Gluten',
+      fish: 'Poisson',
+      shellfish: 'Crustacés',
+      soy: 'Soja',
+      sesame: 'Sésame',
+      mustard: 'Moutarde',
+      celery: 'Céleri',
+      lupin: 'Lupin',
+      mollusc: 'Mollusques',
+      sulphite: 'Sulfites',
+    },
+    other: {
+      title: (name: string) => `Ce que mange ${name}`,
+      vegetarian: 'Végétarien',
+      moreProtein: 'Plus protéiné',
+      allergies: (names: string) => `Allergies : ${names}.`,
+      noAllergy: 'Aucune allergie.',
+      unknownAllergies: 'Allergies pas encore dites.',
+    },
+  },
+
   // « La cuisine » (§ 7). Ne sont pas dans la spec, à confirmer : ce qui est annoncé après une écriture (`on`, `off`, `chosen…`), la
   // question de « … », le refus du nombre, « C'est bon », la feuille du complément sans produit, et la cuisine changée entre-temps
   // (reprise du § 8).
