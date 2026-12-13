@@ -57,6 +57,34 @@ export const fridge = {
     toTakeOut: (count: number, when: string) => `${count} à sortir ${when}`,
   },
 
+  /**
+   * La fiche d'un plat (§ 9) : « Cuisinées dimanche 15 », « À manger avant jeudi », puis un jeton par part. Le nom de la liste,
+   * le titre d'attente, « Fermer » et les phrases d'un plat illisible ou disparu sont proposés.
+   */
+  dish: {
+    untitled: 'Un plat',
+    close: 'Fermer',
+    portions: 'Les parts',
+    cooked: (day: string) => `Cuisinées ${day}`,
+    bought: (date: string) => `Achetées le ${date}`,
+    eatBefore: (weekday: string) => `À manger avant ${weekday}`,
+    eatBeforeDate: (date: string) => `À manger avant le ${date}`,
+    /** Ce qu'un lecteur d'écran lit d'un jeton : « Une part dressée pour Léa, 255 g, 380 kcal, 22 g de protéines, sortie ». */
+    forMember: (name: string) => `Une part dressée pour ${name}`,
+    forAnyone: 'Une part',
+    forUnnamed: 'Une part dressée pour un membre sans prénom',
+    grams: (grams: string) => `${grams} g`,
+    kcal: (kcal: string) => `${kcal} kcal`,
+    protein: (grams: string) => `${grams} g de protéines`,
+    /** Les valeurs en petit, sur le jeton : « 480 kcal, 28 g ». */
+    values: (kcal: string, protein: string) => `${kcal} kcal, ${protein} g`,
+    state: { freezer: 'au congélateur', taken_out: 'sortie', to_discard: 'à jeter' },
+    planned: (meal: string) => `prévue ${meal}`,
+    gone: 'Ce plat n’est plus là.',
+    unread: 'Je n’ai pas pu lire ce plat.',
+    retry: 'Réessayer',
+  },
+
   /** Le repas d'une question, toujours avec le nom du jour : « mercredi soir », même pour hier (§ 4.4, règle 3). */
   mealOn: (weekday: string, meal: 'lunch' | 'dinner') => `${weekday} ${meal === 'lunch' ? 'midi' : 'soir'}`,
 
