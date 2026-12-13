@@ -10,11 +10,13 @@ const counted = (count: number, one: string, many: string) => `${count} ${isOne(
 /** Un titre de recette dans une phrase. Proposé : les guillemets le détachent, quel que soit son genre ou son nombre. */
 const quoted = (title: string) => `« ${title} »`
 
-/** « « Curry » », « « Curry » et « Gratin » », « « Curry », « Gratin » et « Tarte » ». */
-function quotedList(titles: readonly string[]): string {
-  const all = titles.map(quoted)
+/** « a », « a et b », « a, b et c ». */
+export function listed(all: readonly string[]): string {
   return all.length <= 1 ? all.join('') : `${all.slice(0, -1).join(', ')} et ${all.at(-1)}`
 }
+
+/** « « Curry » », « « Curry » et « Gratin » », « « Curry », « Gratin » et « Tarte » ». */
+const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 
 interface ApplianceName {
   /** Sur sa pastille. */
@@ -41,9 +43,9 @@ const APPLIANCES: Readonly<Record<string, ApplianceName>> = {
 // Un appareil qu'un catalogue plus récent apporterait : nommé sans être deviné.
 const UNKNOWN_APPLIANCE: ApplianceName = { name: 'Appareil', the: 'l’appareil' }
 
-const applianceName = (code: string): ApplianceName => APPLIANCES[code] ?? UNKNOWN_APPLIANCE
+export const applianceName = (code: string): ApplianceName => APPLIANCES[code] ?? UNKNOWN_APPLIANCE
 
-const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
+export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const placesOf = (code: string, count: number) => {
   const [one, many] = applianceName(code).unit ?? ['place', 'places']
   return counted(count, one, many)

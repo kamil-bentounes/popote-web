@@ -8,6 +8,9 @@ import { useEnVeille } from '../etats/useEnVeille'
 import { Transverses } from '../etats/Transverses'
 import { navigation } from '../textes/navigation'
 
+/** L'écran de cuisine continue sans réseau : le bandeau y dit ce qui marche encore (spec du monde Cuisiner, § 19). */
+const KITCHEN_ROUTE = '/_connecte/cuisiner/session/$id/cuisine'
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Le titre par défaut, pour toute page sans titre propre (la page « introuvable ») : `index.html` n'en a plus.
   head: () => ({ meta: [{ title: navigation.titreAccueil }] }),
@@ -53,6 +56,7 @@ function Racine() {
   const chemin = useRouterState({ select: (etat) => etat.resolvedLocation?.pathname })
   // Tant que l'écran de réveil est là, rien de la coque (lien d'évitement compris) ne reçoit ni focus ni clic : il est hors de `#coque`.
   const enVeille = useEnVeille()
+  const inKitchen = useRouterState({ select: (etat) => etat.matches.some((match) => match.routeId === KITCHEN_ROUTE) })
   useFocusAuChangementDeChemin(chemin, enVeille)
   return (
     <>
@@ -68,7 +72,7 @@ function Racine() {
         >
           {navigation.allerAuContenu}
         </a>
-        <BandeauReseau />
+        <BandeauReseau enCuisine={inKitchen} />
         <main id="contenu" tabIndex={-1}>
           <Outlet />
         </main>

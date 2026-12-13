@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type Ref } from 'react'
 import type { CookingSession } from '../api/ressources/cooking'
-import type { CurrentCard, OtherCookCard } from '../api/ressources/cooking-kitchen'
+import type { CardAhead, CurrentCard, OtherCard } from '../api/ressources/cooking-kitchen'
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatDuration, formatQuantity } from '../recipes/format'
@@ -21,7 +21,8 @@ const PILL = 'pastille titre text-tampon whitespace-normal break-words'
 const OWNER = `${PILL} bg-ciel-pale`
 
 interface KitchenCardProps {
-  card: CurrentCard
+  /** La carte en cours, ou sans réseau une carte donnée d'avance (§ 19). */
+  card: CurrentCard | CardAhead
   /** `null` : la carte de qui tient le téléphone (« À toi »). */
   owner: string | null
   recipes: readonly SessionRecipe[]
@@ -114,7 +115,7 @@ function Ingredients({ recipeId, title, servings }: { recipeId: string; title: s
 }
 
 /** La carte d'un autre sur un écran partagé : à qui elle est et son geste, ou qu'il n'a rien pour l'instant. */
-export function SharedCard({ owner, card }: { owner: string; card: OtherCookCard | null }) {
+export function SharedCard({ owner, card }: { owner: string; card: OtherCard | null }) {
   return (
     <article className={CARD}>
       <span className={classes(OWNER, 'self-start')}>{texts.theirs(owner)}</span>
