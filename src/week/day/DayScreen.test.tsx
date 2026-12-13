@@ -270,6 +270,24 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(screen.getAllByRole('button', { name: texts.day.addFor('Léa') })).toHaveLength(3)
   })
 
+  it('sous l’objectif de protéines, la jauge dit ce qu’il manque (153 sur 160 g : « encore 7 g », cas 34) ; atteint, elle ne dit rien de plus', async () => {
+    dayApi({
+      days: {
+        [SAM]: [dayRead({ gauges: { energy_kcal: 2300, protein_g: 153, goal: { energy_kcal: 2400, protein_g: 160 } } })],
+        [LEA]: [dayRead({ person_id: LEA, gauges: { energy_kcal: 2000, protein_g: 160, goal: { energy_kcal: 2000, protein_g: 160 } } })],
+      },
+    })
+    const { user } = await opens()
+
+    expect(screen.getByText('encore 7 g')).toBeVisible()
+    expect(gaugeNames()).toEqual(['Énergie : 2 300 sur 2 400 kcal', 'Protéines : 153 sur 160 g'])
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    expect(await screen.findByRole('progressbar', { name: 'Protéines : 160 sur 160 g' })).toBeVisible()
+    expect(screen.queryByText(/^encore/)).toBeNull()
+  })
+
   it('sans mes objectifs : « Tes objectifs ? » et « Régler », comme l’accueil', async () => {
     dayApi({ days: { [SAM]: [dayRead({ gauges: { energy_kcal: 1850, protein_g: 96, goal: null } })] } })
     await opens()
