@@ -1,4 +1,5 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useId, useRef } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import { useMoi } from '../../api/ressources/moi'
@@ -15,7 +16,7 @@ import { hasDeviceVoice, sayWithDeviceVoice } from './deviceVoice'
 const textes = settings.popote.voice
 
 /**
- * « Popote et moi » (spec § 9), sa voix. Le compteur de ce qu'on lui a demandé et « Ce que je sais de toi » attendent l'API (R7) ;
+ * « Popote et moi » (spec § 9) : sa voix et « Ce que je sais de toi ». Le compteur de ce qu'on lui a demandé attend l'API (R7) ;
  * « Mains libres en cuisine » reste masqué tant que l'essai sur de vrais téléphones n'a pas réussi (« Cuisiner », K-C6).
  */
 export function PopoteScreen() {
@@ -26,7 +27,22 @@ export function PopoteScreen() {
       <h1 className="titre text-titre-m">{settings.cards.popote}</h1>
       <Pot etat="repos" className="size-21 shrink-0" />
       <VoiceCard speaksReplies={preferences.person.speak_replies} name={me.display_name} />
+      <KnowledgeCard />
     </Screen>
+  )
+}
+
+function KnowledgeCard() {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="bloc flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5 pb-3">
+      <h2 id={headingId} className="titre text-titre-s">
+        {settings.popote.knowledge.title}
+      </h2>
+      <Link to="/reglages/popote/savoir" className="bouton bouton--blanc bouton--petit">
+        {settings.popote.knowledge.see}
+      </Link>
+    </section>
   )
 }
 

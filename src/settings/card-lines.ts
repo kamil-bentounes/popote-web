@@ -1,0 +1,50 @@
+import type { CardName, SettingsCards } from '../api/ressources/settings-state'
+import { settings } from '../textes/settings'
+import { applianceName, applianceRank } from './kitchen/appliance-names'
+
+const textes = settings.states
+
+/** « Four, plaques » : les appareils dans l'ordre de « Mes appareils », le premier seul avec sa majuscule. */
+function appliancesLine(codes: readonly string[]): string {
+  if (codes.length === 0) return textes.noAppliance
+  const names = [...codes].sort((first, second) => applianceRank(first) - applianceRank(second)).map(applianceName)
+  const [first = '', ...others] = names
+  return [first, ...others.map((name) => name.toLocaleLowerCase('fr'))].join(', ')
+}
+
+function goalsLine(goals: NonNullable<SettingsCards['goals']>): string {
+  const { energy_kcal: energy, protein_g: protein, pending } = goals
+  if (goals.state === 'to_set' || energy === null || protein === null) return textes.toSet
+  return pending === null ? textes.goals(energy, protein) : textes.goalsPending(energy, protein)
+}
+
+function kitchenLine(kitchen: NonNullable<SettingsCards['kitchen']>): string {
+  if (kitchen.state === 'to_set') return textes.toSet
+  const appliances = appliancesLine(kitchen.appliances)
+  return kitchen.supplement === null ? appliances : textes.kitchen(appliances, kitchen.supplement.name)
+}
+
+function popoteLine(popote: NonNullable<SettingsCards['popote']>): string {
+  if (popote.state !== 'full') return textes.popote.remaining(popote.remaining_pct)
+  return popote.blocking === 'day' || popote.blocking === 'month' ? textes.popote.full[popote.blocking] : textes.popote.full.other
+}
+
+function helpLine({ open_reports: open, fixed_unseen: fixed }: SettingsCards['help']): string {
+  if (open > 0 && fixed > 0) return textes.help.both(textes.help.open(open), textes.help.fixed(fixed))
+  if (open > 0) return textes.help.open(open)
+  if (fixed > 0) return textes.help.fixed(fixed)
+  return textes.help.fine
+}
+
+/** La ligne d'état de chaque carte (§ 4), écrite d'après ce que rend l'API ; une carte nulle n'en a pas. */
+export function cardLines(cards: SettingsCards): Partial<Record<CardName, string>> {
+  const { goals, notifications, kitchen, household, popote, help } = cards
+  return {
+    ...(goals !== null && { goals: goalsLine(goals) }),
+    notifications: textes.notifications[notifications.state],
+    ...(kitchen !== null && { kitchen: kitchenLine(kitchen) }),
+    ...(household !== null && { household: textes.household[household.state] }),
+    ...(popote !== null && { popote: popoteLine(popote) }),
+    help: helpLine(help),
+  }
+}

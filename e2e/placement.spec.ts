@@ -92,7 +92,7 @@ test('« … » : les repas à remplir se relisent et se changent, le focus revi
 
   await expect(feuille).toBeHidden()
   await expect(plus).toBeFocused()
-  expect(envois).toEqual([{ chemin: '/me/placement-settings', cle: null, corps: { fill_meals: { lunch: true, dinner: true } } }])
+  expect(envois).toEqual([{ chemin: '/me/placement-settings', cle: expect.stringMatching(/^"[0-9a-f-]{36}"$/), corps: { fill_meals: { lunch: true, dinner: true } } }])
 
   await plus.click()
   await menu.getByRole('button', { name: 'Les repas à remplir' }).click()

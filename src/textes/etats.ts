@@ -11,6 +11,8 @@ export const etats = {
   introuvableTitre: 'Page introuvable',
   introuvableAide: 'L’adresse demandée n’existe pas.',
   reference: 'Si ça continue, donne cette référence :',
+  /** Ouvre « Signaler un bug » depuis l'écran en panne (spec « Foyer et réglages », § 10.1). */
+  signaler: 'Signaler',
 } as const
 
 export interface Probleme {
