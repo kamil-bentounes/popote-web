@@ -122,7 +122,7 @@ describe('/foyer : les deux places', () => {
     const { user, routeur } = monte()
     await titre()
     await user.click(screen.getByRole('link', { name: textes.retour }))
-    await waitFor(() => expect(routeur.state.location.pathname).toBe('/accueil'))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/'))
   })
 })
 

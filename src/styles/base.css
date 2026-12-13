@@ -24,6 +24,9 @@
     color: var(--color-encre);
   }
 
+  /* L'écran de cuisine est sur la nuit : la page autour aussi (la marge de la barre « Parle-moi », le rebond du défilement). */
+  html:has(.ecran-nuit), html:has(.ecran-nuit) body { background: var(--color-nuit); }
+
   /* Du texte pour les lecteurs d'écran seulement. */
   .sr-seul {
     position: absolute;

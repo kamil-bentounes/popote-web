@@ -33,6 +33,7 @@ describe('le texte tient 4,5:1 (WCAG 1.4.3)', () => {
     ['papier', 'tomate-fonce'], ['papier', 'ciel-fonce'],
     ['erreur', 'creme'], ['erreur', 'papier'],
     ['gris', 'creme'], ['gris', 'papier'], ['gris', 'lilas-pale'], ['gris', 'menthe-pale'],
+    ['papier', 'nuit'], ['nuit-texte', 'nuit'], ['nuit-discret', 'nuit'], ['encre', 'ciel-pale'],
   ])('%s sur %s', (texte, fond) => {
     expect(rapport(texte, fond)).toBeGreaterThanOrEqual(4.5)
   })
@@ -54,12 +55,12 @@ describe('le texte tient 4,5:1 (WCAG 1.4.3)', () => {
   })
 })
 
-// Les paires sont LUES dans composants.css, règle par règle : `color` et `background` d'une même règle ; le texte d'une règle qui n'en
+// Les paires sont LUES dans composants.css et ajouts.css, règle par règle : `color` et `background` d'une même règle ; le texte d'une règle qui n'en
 // pose pas est l'encre du corps (héritée) ; une règle sans fond pose son texte sur le crème de la page ou le papier d'un bloc. Une
 // règle qui sépare le texte et le fond (deux règles) n'est pas vue ici : le banc la mesure dans Chromium avec axe (F8).
-describe('les paires de composants.css, dérivées de ses règles, tiennent 4,5:1', () => {
+describe('les paires de composants.css et d’ajouts.css, dérivées de leurs règles, tiennent 4,5:1', () => {
   const jeton = (valeur: string | undefined) => /^var\(--color-([a-z-]+)\)$/.exec(valeur ?? '')?.[1]
-  const racine = postcss.parse(readFileSync(resolve(process.cwd(), 'src/styles/composants.css'), 'utf8'))
+  const racine = postcss.parse(['composants.css', 'ajouts.css'].map((nom) => readFileSync(resolve(process.cwd(), 'src/styles', nom), 'utf8')).join('\n'))
   const paires: Array<{ regle: string; texte: string; fond: string }> = []
   racine.walkRules((regle) => {
     if (regle.parent?.type === 'atrule' && (regle.parent as { name?: string }).name === 'keyframes') return
@@ -76,7 +77,7 @@ describe('les paires de composants.css, dérivées de ses règles, tiennent 4,5:
 
   it('en trouve (le test ne lit pas dans le vide)', () => {
     expect(paires.length).toBeGreaterThan(15)
-    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille']))
+    expect(paires.map((p) => p.regle)).toEqual(expect.arrayContaining(['.bouton--danger', '.bouton:disabled', '.tampon', '.pastille', '.curseur-valeur input', '.curseur > small', '.carte-reglage--ciel', '.carte-reglage--lilas', '.liens-reglages a']))
   })
 
   it('aucune paire sous 4,5:1', () => {
@@ -94,6 +95,17 @@ describe('les paires de composants.css, dérivées de ses règles, tiennent 4,5:
 describe('les composants tiennent 3:1 (WCAG 1.4.11) : l’anneau de focus d’encre sur chaque fond du système', () => {
   it.each(['creme', 'papier', 'menthe', 'jaune', 'ciel', 'rose', 'tomate'])('encre contre %s', (fond) => {
     expect(rapport('encre', fond)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('sur la nuit de l’écran de cuisine, ce qui se distingue tient 3:1 (WCAG 1.4.11)', () => {
+  it('le focus s’y voit par son halo jaune : l’anneau d’encre, lui, s’y perd', () => {
+    expect(rapport('jaune', 'nuit')).toBeGreaterThanOrEqual(3)
+    expect(rapport('encre', 'nuit')).toBeLessThan(3)
+  })
+
+  it('l’avancée d’un anneau, menthe sur sa piste', () => {
+    expect(rapport('menthe', 'nuit-piste')).toBeGreaterThanOrEqual(3)
   })
 })
 

@@ -56,7 +56,7 @@ export function useEntreeParEmpreinte({ retour, remplissage }: Options): EntreeP
     cache.clear()
     oublieLaDemande()
     retiensLaCle()
-    void routeur.history.replace(retour ?? '/accueil')
+    void routeur.history.replace(retour ?? '/')
   }
 
   function traite(cause: unknown) {
