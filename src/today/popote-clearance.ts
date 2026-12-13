@@ -1,6 +1,6 @@
 /**
  * La place que Popote (`TalkBar`) prend à côté du contenu des écrans connectés, à lui réserver : la barre en bas sur un téléphone,
- * la colonne à droite sur PC. Les `min-[900px]:` de ce fichier sont le seuil de `WIDE_SCREEN`.
+ * la colonne à droite sur PC. Les `min-[900px]:` de ce fichier sont le seuil de `useWideScreen`.
  */
 export const POPOTE_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))] min-[900px]:pr-90 min-[900px]:pb-0'
 

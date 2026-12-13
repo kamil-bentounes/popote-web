@@ -48,6 +48,9 @@ tient alors à la relecture.
   (`src/test/axe.ts`) sur chaque composant** : relecture, puis le banc le parcourt (`e2e/banc.axe.spec.ts`). `verifieAxe` est une garde partielle :
   il ne mesure ni le contraste, ni la taille des cibles, ni les zones défilantes (happy-dom n'a pas de mise en page), qui se
   vérifient dans Chromium sur le banc.
+- **Les tests se jouent sur un téléphone** (390 px, `src/test/setup.ts`) : la fenêtre de 1024 px de happy-dom serait déjà celle du PC.
+  Un écran qui change de structure sur PC (`useWideScreen`) se teste en appelant `setViewport(DESKTOP)` (`src/test/viewport.ts`)
+  avant de le monter ; une simple mise en page `min-[900px]:` se mesure dans Chromium, au projet `pc` du banc.
 - **Aucune donnée personnelle** dans les fixtures, le banc, les captures : prénom d'exemple « Léa », adresses `@exemple.fr`.
 - **Pas de barrel `index.ts`** : on importe par chemin (relecture).
 - **TypeScript strict** (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`) : garde en place, les tests sont compilés par

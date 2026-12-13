@@ -3,39 +3,43 @@ import type { Client } from 'openapi-fetch'
 import { erreurs as textes } from '../../textes/erreurs'
 import { parisDay } from '../../week/days'
 import { lit } from '../appel'
-import type { components, paths } from '../assistant-schema'
+import type { components as pendingComponents, paths as pendingPaths } from '../assistant-schema'
+import type { components } from '../schema'
 import { client, clientReveilGere, creeClient } from '../client'
 import { depuisReponse, ErreurApi, ErreurReseau } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
 
 /*
- * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. Ces routes ont leurs types dans
- * `assistant-schema.d.ts` et passent par le vrai client ; au `contrat:sync` qui les apporte, ce transtypage s'efface. D'ici là,
- * `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
+ * Popote, l'assistant (plan socle 0.5 IA, P5, P8 et P9) : ses fils, un tour en flux, ses blocs, la dictée, sa limite. Les blocs et la
+ * dictée ne sont pas encore sur main de popote-api : leurs types sont dans `assistant-schema.d.ts`, et `pending` s'efface au
+ * `contrat:sync` qui les apporte. D'ici là, `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
  */
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
-export type Thread = Schemas['Thread']
+// Le fil de main n'a pas encore `last_block` : il vient avec les routes des blocs.
+export type Thread = pendingComponents['schemas']['Thread']
 export type ScreenId = Schemas['ScreenId']
 export type TurnTarget = Schemas['TurnTarget']
 export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-export type Block = Schemas['Block']
-export type LineCorrection = Schemas['LineCorrection']
+export type Block = pendingComponents['schemas']['Block']
+export type LineCorrection = pendingComponents['schemas']['LineCorrection']
 
 /** Qui attend la réponse : l'appli, sous l'écran de réveil, ou le mode vocal, qui dit lui-même le réveil de l'API (spec § 7). */
 export type Asker = 'app' | 'voice'
 
-const api = client as unknown as Client<paths>
+type Api = typeof client
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
-const streamingApi = creeClient({ enFlux: true }) as unknown as Client<paths>
-const voiceApi = clientReveilGere as unknown as Client<paths>
-const voiceStreamingApi = creeClient({ enFlux: true, reveilGere: true }) as unknown as Client<paths>
-const clientOf = (asker: Asker) => (asker === 'voice' ? voiceApi : api)
+const streamingApi = creeClient({ enFlux: true })
+const voiceApi = clientReveilGere
+const voiceStreamingApi = creeClient({ enFlux: true, reveilGere: true })
+const clientOf = (asker: Asker): Api => (asker === 'voice' ? voiceApi : client)
+// Les routes pas encore sur main de popote-api, et le fil avec `last_block`.
+const pending = (source: Api) => source as unknown as Client<pendingPaths>
 
 // L'API envoie un battement toutes les 15 s : deux de manqués, la connexion est morte.
 const SILENCE_MS = 40_000
@@ -46,24 +50,24 @@ const SILENCE_MS = 40_000
  */
 export const todayThreadOptions = queryOptions({
   queryKey: ['popote', 'thread'],
-  queryFn: ({ signal }) => readTodayThread(api, signal),
+  queryFn: ({ signal }) => readTodayThread(client, signal),
   staleTime: 0,
 })
 
 /** Le même fil, lu pour le mode vocal (`Asker`). */
 export const voiceTodayThreadOptions = queryOptions({ ...todayThreadOptions, queryFn: ({ signal }) => readTodayThread(voiceApi, signal) })
 
-async function readTodayThread(source: Client<paths>, signal: AbortSignal): Promise<Thread | null> {
+async function readTodayThread(source: Api, signal: AbortSignal): Promise<Thread | null> {
   const { items } = await lit(source.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
   const latest = items[0]
   if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
-  return lit(source.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
+  return lit(pending(source).GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
 }
 
 /** La limite de Popote pour le foyer (P9) : `rest`, elle ne répond plus jusqu'à `back_at`. */
 export const assistantLimitOptions = queryOptions({
   queryKey: ['popote', 'limit'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/assistant/limite', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/assistant/limite', { signal })),
   staleTime: 0,
 })
 
@@ -81,7 +85,7 @@ export function createThread(key: CleIdempotence, asker: Asker = 'app'): Promise
  */
 export async function transcribe(audio: Blob, key: CleIdempotence, signal?: AbortSignal): Promise<string> {
   const { text } = await lit(
-    voiceApi.POST('/api/v1/assistant/transcriptions', {
+    pending(voiceApi).POST('/api/v1/assistant/transcriptions', {
       params: { header: { 'Idempotency-Key': key } },
       // Le son part tel quel, en corps brut : le contrat type ce corps binaire en chaîne.
       body: audio as unknown as string,
@@ -242,7 +246,7 @@ const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, b
  */
 export async function validateBlock(threadId: string, block: Block, asker: Asker = 'app'): Promise<Block> {
   const body = { action: 'valider' as const, version: block.version }
-  const validated = await lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  const validated = await lit(pending(clientOf(asker)).POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
   return validated.block
 }
 
@@ -254,5 +258,5 @@ export function modifyBlock(
   asker: Asker = 'app',
 ): Promise<Block> {
   const body = { version: block.version, lines, meal }
-  return lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  return lit(pending(clientOf(asker)).POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }

@@ -3,10 +3,17 @@ import { cleanup } from '@testing-library/react'
 import type { Window as HappyDomWindow } from 'happy-dom'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach } from 'vitest'
+import { PHONE, setViewport } from './viewport'
+
+// happy-dom ouvre une fenêtre de 1024 px, déjà celle du PC (`min-width: 900px`) : les tests jouent le téléphone, cible première des
+// specs, et un test du PC élargit la fenêtre le temps d'un test. Les fichiers en environnement `node` n'ont pas de fenêtre.
+const hasWindow = typeof window !== 'undefined'
+if (hasWindow) setViewport(PHONE)
 
 // Vitest n'expose pas `afterEach` globalement : Testing Library ne nettoie donc pas seul le document.
 afterEach(() => {
   cleanup()
+  if (hasWindow) setViewport(PHONE)
 })
 
 // L'appli se lit d'abord sur un téléphone : la fenêtre de happy-dom (1024 px) aurait la mise en page du PC (`useWideScreen`).
