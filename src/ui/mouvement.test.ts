@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement, variantesBrique, RANG_MAX_FRISE, chiffreDescendu, FIN_DU_CHIFFRE } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -326,5 +326,55 @@ describe('variantesEnvol', () => {
     expect(animate).toEqual({ x: 240, y: -730, rotate: 30, scale: 0.5 })
     expect(transition).toEqual({ duration: DUREES.envol / 1000, ease: 'easeIn' })
     expect(DUREES.envol).toBe(1100)
+  })
+})
+
+describe('variantesBrique', () => {
+  const depart = { top: '3rem', left: '25%' }
+  const arrivee = { top: '9rem', left: '40%' }
+
+  it('la brique vole de sa recette à sa ligne en 0,9 s, 0,3 s après le plan puis 45 ms par rang (prototype « Cuisiner »)', () => {
+    const { initial, animate, transition } = variantesBrique(depart, arrivee, 3, false)
+    expect(initial).toEqual(depart)
+    expect(animate).toEqual(arrivee)
+    expect(transition).toEqual({ duration: 0.9, delay: 0.435, ease: COURBES.sortie })
+  })
+
+  it('au-delà du rang maximal, les briques partent ensemble : la plus grande frise est posée avant 5 s (WCAG 2.2.2)', () => {
+    const derniere = variantesBrique(depart, arrivee, RANG_MAX_FRISE, false).transition
+    expect(variantesBrique(depart, arrivee, RANG_MAX_FRISE + 60, false).transition.delay).toBe(derniere.delay)
+    expect(derniere.delay + derniere.duration).toBeLessThan(5)
+  })
+
+  it('en mouvement réduit, la brique est à sa place dans la frise dès le début', () => {
+    const { initial, animate, transition } = variantesBrique(depart, arrivee, 3, true)
+    expect(initial).toBe(false)
+    expect(animate).toEqual(arrivee)
+    expect(transition.duration).toBe(0.001)
+    expect(transition.delay).toBe(0)
+  })
+
+  it.each([-1, 0.5, Number.NaN])('refuse le rang %s', (rang) => {
+    expect(() => variantesBrique(depart, arrivee, rang, false)).toThrow(RangeError)
+  })
+})
+
+describe('chiffreDescendu', () => {
+  it('reste au temps « l’une après l’autre » tant que les briques ne sont pas parties', () => {
+    expect(chiffreDescendu(185, 110, 0)).toBe(185)
+    expect(chiffreDescendu(185, 110, DUREES.departFrise)).toBe(185)
+  })
+
+  it('descend sans jamais remonter, en minutes entières, jusqu’au temps du plan', () => {
+    const suite = Array.from({ length: 41 }, (_, pas) => chiffreDescendu(185, 110, (pas * FIN_DU_CHIFFRE) / 40))
+    expect(suite.every(Number.isInteger)).toBe(true)
+    expect(suite).toEqual(suite.toSorted((one, other) => other - one))
+    expect(suite.at(-1)).toBe(110)
+  })
+
+  it('est au temps du plan à la fin de la descente, en 3,1 s, et y reste', () => {
+    expect(FIN_DU_CHIFFRE).toBe(3100)
+    expect(chiffreDescendu(185, 110, FIN_DU_CHIFFRE)).toBe(110)
+    expect(chiffreDescendu(185, 110, FIN_DU_CHIFFRE + 5000)).toBe(110)
   })
 })
