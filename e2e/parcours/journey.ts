@@ -74,6 +74,18 @@ export function capturesOf(world: string, desktop: Record<string, string>) {
   }
 }
 
+/** Rien ne reste dans le navigateur hors les trois exceptions de la spec (cookie de session, précache, abonnement) : ce banc n'en a aucune. */
+export async function expectNothingStored(page: Page) {
+  if (!page.url().startsWith('http')) return
+  const stored = await page.evaluate(async () => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    databases: (await indexedDB.databases()).length,
+    caches: (await caches.keys()).length,
+  }))
+  expect(stored, 'rien dans le stockage du navigateur').toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
+}
+
 export const capture = capturesOf('entrer', { '01-porte': '34-pc-porte', '07-foyer': '35-pc-foyer' })
 
 /** Un code de six chiffres qui n'est pas `code`. */
