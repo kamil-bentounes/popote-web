@@ -128,6 +128,10 @@
      plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */
   .bouton--eteint { background: var(--color-lilas-pale); color: var(--color-gris); border-style: dashed; box-shadow: none; }
 
+  /* Le compteur de Popote (« Popote et moi », § 9.1) : la jauge passe au jaune sous le seuil de l'API, au rose quand elle est pleine. */
+  .jauge--jaune > i { background-image: repeating-linear-gradient(-55deg, var(--color-jaune) 0 10px, var(--color-jaune-pale) 10px 20px); }
+  .jauge--rose > i { background-image: repeating-linear-gradient(-55deg, var(--color-rose) 0 10px, var(--color-rose-pale) 10px 20px); }
+
   @media (prefers-reduced-motion: reduce) {
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
     .interrupteur::before, .carte-reglage { transition: none !important; }

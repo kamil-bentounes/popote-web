@@ -27,7 +27,7 @@ export const settings = {
   },
   /**
    * § 4 : la ligne d'état de chaque carte, d'après ce que rend l'API (R1). Choix par défaut, révisables, que la spec ne donne pas :
-   * « Sans appareil », les phrases de « Popote et moi » (son compteur n'existe pas encore, R7) et le pluriel d'« Aide et bugs ».
+   * « Sans appareil », les phrases de « Popote et moi » et le pluriel d'« Aide et bugs ».
    */
   states: {
     toSet: 'À régler',
@@ -366,6 +366,32 @@ export const settings = {
 
   // « Popote et moi » (§ 9). « Ma voix » est le titre du prototype ; « Bonjour ! », sans prénom, n'est pas dans la spec.
   popote: {
+    /**
+     * § 9.1 : aucun chiffre ici, tous viennent de l'API. Choix par défaut, révisables, que la spec ne donne pas : le titre du bloc, le nom
+     * lu des jauges, « Ça repart à 6 h. » tant que le jour n'est pas plein, les deux phrases du partage, celle d'un compteur vide et
+     * celle du repos pour une autre cause que le jour ou le mois.
+     */
+    usage: {
+      title: 'Ce qu’on m’a demandé',
+      bubble: 'Voilà ce que tu m’as demandé.',
+      day: 'Aujourd’hui',
+      month: 'Ce mois-ci',
+      used: { day: 'Pris aujourd’hui', month: 'Pris ce mois-ci' },
+      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      reached: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte' },
+      dayBack: { open: (time: string) => `Ça repart à ${time}.`, full: (time: string) => `Je reviens à ${time}.` },
+      monthBack: (day: number) => `Ça repart le ${day === 1 ? '1er' : day}.`,
+      shared: 'Vous le partagez à deux : c’est le compteur du foyer.',
+      alone: 'Ce compteur est à toi seul.',
+      uncounted: 'Je ne compte rien pour l’instant.',
+      resting: {
+        day: 'J’ai atteint ma limite pour aujourd’hui.',
+        month: 'J’ai atteint ma limite du mois.',
+        other: 'Je ne peux plus répondre pour l’instant.',
+        after: 'Les réglages restent à l’écran.',
+      },
+      readFailed: 'Je n’arrive pas à lire mon compteur.',
+    },
     voice: {
       title: 'Ma voix',
       speaks: 'Popote parle',
