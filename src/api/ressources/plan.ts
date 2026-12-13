@@ -95,7 +95,7 @@ export type StartAnswer = { kind: 'started' } | { kind: 'elsewhere'; sessionId: 
 
 /** Lancer la session sur le plan lu ; la clé rejoue le même lancement, et un second lancement rend la session lancée. */
 export async function startCooking(id: string, planVersion: string, key: CleIdempotence): Promise<StartAnswer> {
-  const answer = planClient.POST('/api/v1/cooking-sessions/{id}/starts', {
+  const answer = client.POST('/api/v1/cooking-sessions/{id}/starts', {
     params: { path: { id }, header: { 'Idempotency-Key': key } },
     body: { plan_version: planVersion },
   })
