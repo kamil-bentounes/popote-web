@@ -24,22 +24,25 @@ export function JourneyView({ journey }: { journey: Journey | undefined }) {
     )
   }
   const { energy, protein } = journey
-  if (!journey.goals_set || energy.goal === null || protein.goal === null) {
-    return (
-      <div data-journey className="bloc flex items-center gap-3 py-2.25 pr-3 pl-3.5">
-        <p className="min-w-0 flex-auto">
-          <StrongPhrase phrase={texts.journey.noGoals} />
-        </p>
-        <Link to="/reglages/objectifs" className="bouton bouton--jaune bouton--petit shrink-0">
-          {texts.journey.setGoals}
-        </Link>
-      </div>
-    )
-  }
+  if (!journey.goals_set || energy.goal === null || protein.goal === null) return <NoGoals />
   return (
     <div data-journey className="grid grid-cols-2 gap-3.5">
       <MeasureGauge words={texts.journey.energy} value={energy.value} goal={energy.goal} tone={energy.value > energy.goal ? 'trop' : 'tomate'} />
       <MeasureGauge words={texts.journey.protein} value={protein.value} goal={protein.goal} tone="ciel" />
+    </div>
+  )
+}
+
+/** Sans objectifs, pas de jauge : l'invitation à les régler (l'accueil, le jour, le bilan). */
+export function NoGoals() {
+  return (
+    <div data-journey className="bloc flex items-center gap-3 py-2.25 pr-3 pl-3.5">
+      <p className="min-w-0 flex-auto">
+        <StrongPhrase phrase={texts.journey.noGoals} />
+      </p>
+      <Link to="/reglages/objectifs" className="bouton bouton--jaune bouton--petit shrink-0">
+        {texts.journey.setGoals}
+      </Link>
     </div>
   )
 }
