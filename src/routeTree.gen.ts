@@ -60,7 +60,7 @@ import { Route as ConnecteCuisinerSessionIdRouteImport } from './routes/_connect
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
 import { Route as ConnecteFrigoPlatDishIdRouteImport } from './routes/_connecte.frigo.plat.$dishId'
 import { Route as ConnecteReglagesAideIdRouteImport } from './routes/_connecte.reglages.aide_.$id'
-import { Route as ConnecteReglagesAideSignalerRouteImport } from './routes/_connecte.reglages.aide_.signaler'
+import { Route as ConnecteReglagesAideBugRouteImport } from './routes/_connecte.reglages.aide_.bug'
 import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
 import { Route as ConnecteReglagesObjectifsMemberIdRouteImport } from './routes/_connecte.reglages.objectifs_.$memberId'
 import { Route as ConnecteReglagesObjectifsCeQueJeMangeRouteImport } from './routes/_connecte.reglages.objectifs_.ce-que-je-mange'
@@ -334,12 +334,11 @@ const ConnecteReglagesAideIdRoute = ConnecteReglagesAideIdRouteImport.update({
   path: '/aide/$id',
   getParentRoute: () => ConnecteReglagesRoute,
 } as any)
-const ConnecteReglagesAideSignalerRoute =
-  ConnecteReglagesAideSignalerRouteImport.update({
-    id: '/aide_/signaler',
-    path: '/aide/signaler',
-    getParentRoute: () => ConnecteReglagesRoute,
-  } as any)
+const ConnecteReglagesAideBugRoute = ConnecteReglagesAideBugRouteImport.update({
+  id: '/aide_/bug',
+  path: '/aide/bug',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
 const ConnecteReglagesCuisineRetenuRoute =
   ConnecteReglagesCuisineRetenuRouteImport.update({
     id: '/cuisine_/retenu',
@@ -444,7 +443,7 @@ export interface FileRoutesByFullPath {
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
-  '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
+  '/reglages/aide/bug': typeof ConnecteReglagesAideBugRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/reglages/objectifs/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
@@ -503,7 +502,7 @@ export interface FileRoutesByTo {
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
-  '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
+  '/reglages/aide/bug': typeof ConnecteReglagesAideBugRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/reglages/objectifs/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
@@ -567,7 +566,7 @@ export interface FileRoutesById {
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/_connecte/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
   '/_connecte/reglages/aide_/$id': typeof ConnecteReglagesAideIdRoute
-  '/_connecte/reglages/aide_/signaler': typeof ConnecteReglagesAideSignalerRoute
+  '/_connecte/reglages/aide_/bug': typeof ConnecteReglagesAideBugRoute
   '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/_connecte/reglages/objectifs_/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
   '/_connecte/reglages/objectifs_/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
@@ -631,7 +630,7 @@ export interface FileRouteTypes {
     | '/foyer/retirer/$id'
     | '/frigo/plat/$dishId'
     | '/reglages/aide/$id'
-    | '/reglages/aide/signaler'
+    | '/reglages/aide/bug'
     | '/reglages/cuisine/retenu'
     | '/reglages/objectifs/$memberId'
     | '/reglages/objectifs/ce-que-je-mange'
@@ -690,7 +689,7 @@ export interface FileRouteTypes {
     | '/foyer/retirer/$id'
     | '/frigo/plat/$dishId'
     | '/reglages/aide/$id'
-    | '/reglages/aide/signaler'
+    | '/reglages/aide/bug'
     | '/reglages/cuisine/retenu'
     | '/reglages/objectifs/$memberId'
     | '/reglages/objectifs/ce-que-je-mange'
@@ -753,7 +752,7 @@ export interface FileRouteTypes {
     | '/_connecte/foyer_/retirer/$id'
     | '/_connecte/frigo/plat/$dishId'
     | '/_connecte/reglages/aide_/$id'
-    | '/_connecte/reglages/aide_/signaler'
+    | '/_connecte/reglages/aide_/bug'
     | '/_connecte/reglages/cuisine_/retenu'
     | '/_connecte/reglages/objectifs_/$memberId'
     | '/_connecte/reglages/objectifs_/ce-que-je-mange'
@@ -1135,11 +1134,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteReglagesAideIdRouteImport
       parentRoute: typeof ConnecteReglagesRoute
     }
-    '/_connecte/reglages/aide_/signaler': {
-      id: '/_connecte/reglages/aide_/signaler'
-      path: '/aide/signaler'
-      fullPath: '/reglages/aide/signaler'
-      preLoaderRoute: typeof ConnecteReglagesAideSignalerRouteImport
+    '/_connecte/reglages/aide_/bug': {
+      id: '/_connecte/reglages/aide_/bug'
+      path: '/aide/bug'
+      fullPath: '/reglages/aide/bug'
+      preLoaderRoute: typeof ConnecteReglagesAideBugRouteImport
       parentRoute: typeof ConnecteReglagesRoute
     }
     '/_connecte/reglages/cuisine_/retenu': {
@@ -1231,7 +1230,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
   ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
   ConnecteReglagesAideIdRoute: typeof ConnecteReglagesAideIdRoute
-  ConnecteReglagesAideSignalerRoute: typeof ConnecteReglagesAideSignalerRoute
+  ConnecteReglagesAideBugRoute: typeof ConnecteReglagesAideBugRoute
   ConnecteReglagesCuisineRetenuRoute: typeof ConnecteReglagesCuisineRetenuRoute
   ConnecteReglagesObjectifsMemberIdRoute: typeof ConnecteReglagesObjectifsMemberIdRoute
   ConnecteReglagesObjectifsCeQueJeMangeRoute: typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
@@ -1249,7 +1248,7 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
   ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
   ConnecteReglagesAideIdRoute: ConnecteReglagesAideIdRoute,
-  ConnecteReglagesAideSignalerRoute: ConnecteReglagesAideSignalerRoute,
+  ConnecteReglagesAideBugRoute: ConnecteReglagesAideBugRoute,
   ConnecteReglagesCuisineRetenuRoute: ConnecteReglagesCuisineRetenuRoute,
   ConnecteReglagesObjectifsMemberIdRoute:
     ConnecteReglagesObjectifsMemberIdRoute,
