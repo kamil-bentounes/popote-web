@@ -2,7 +2,9 @@ import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import type { RecipeSheet } from '../api/ressources/recipes'
+import type { components as kitchenComponents } from '../api/cooking-kitchen-schema'
 import type { components } from '../api/schema'
+import type { KeptKitchen, Owner } from '../cooking/kitchen-store'
 import { API, problem } from './cooking'
 import { foyerDe, LEA, SAM } from './foyer'
 
@@ -13,6 +15,8 @@ export const CURRY = '00000000-0000-4000-8000-0000000c0001'
 export const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
 export const TOM = '00000000-0000-4000-8000-0000000d0003'
 export const LEA_COOK = '00000000-0000-4000-8000-0000000d0002'
+/** Le jeton de synchro que rend la fausse API ; un geste fait sans réseau le renvoie. */
+export const SYNC_TOKEN = 'jeton-de-synchro'
 
 /** Un écran sans l'heure du serveur, que la fausse API pose à chaque lecture, ni l'échéance de ses minuteurs : `timersIn` la dit en durée. */
 type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
@@ -27,7 +31,20 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   others: [],
   others_todo: [],
   timers: [],
+  finished: null,
+  forced_finish: null,
+  sync_token: SYNC_TOKEN,
   ...overrides,
+})
+
+/** Une cuisine gardée sur l'appareil, sans geste en attente ; Sam la garde, sauf autre `owner`. */
+export const keptKitchen = (session: string, owner: Owner = { household: 'f1', person: 'p1' }, savedOn = Date.now()): KeptKitchen => ({
+  ...owner,
+  session,
+  kitchen: { ...kitchen({ current: card('c1') }), server_now: '2026-11-14T10:00:00Z' },
+  readOn: savedOn,
+  pending: [],
+  savedOn,
 })
 
 export const card = (step_id: string, overrides: Partial<CurrentCard> = {}): CurrentCard => ({
@@ -76,7 +93,8 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 })
 
 type Schemas = components['schemas']
-type GestureSent = Schemas['Gesture']
+// Les gestes d'une étape (« Fait », « Passer ») : les seuls que l'écran envoie.
+type GestureSent = kitchenComponents['schemas']['StepGesture']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
 /** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */

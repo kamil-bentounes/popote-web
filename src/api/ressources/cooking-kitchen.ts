@@ -1,22 +1,29 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import type { Client } from 'openapi-fetch'
 import { lit, litSiChangee } from '../appel'
 import { client } from '../client'
+import type { components as kitchenComponents, paths as kitchenPaths } from '../cooking-kitchen-schema'
 import { ErreurApi } from '../erreurs'
-import type { CleIdempotence } from '../idempotence'
-import type { components } from '../schema'
+import { nouvelleCle, type CleIdempotence } from '../idempotence'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs.
+ * autres, les minuteurs. L'écran et ses gestes ont leurs types dans `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le
+ * jeton de synchro d'un geste fait sans réseau (§ 19) n'est pas encore dans le contrat épinglé ; ce transtypage disparaît au
+ * `contrat:sync` qui l'apporte.
  */
+const pendingClient = client as unknown as Client<kitchenPaths>
 
-type Schemas = components['schemas']
-export type Kitchen = Schemas['CookingKitchen']
+type Schemas = kitchenComponents['schemas']
+export type Kitchen = Schemas['Kitchen']
 export type CurrentCard = Schemas['CurrentCard']
+export type CardAhead = Schemas['CardAhead']
 export type OtherCook = Schemas['OtherCook']
-export type OtherCookCard = Schemas['OtherCookCard']
+export type OtherCard = Schemas['OtherCard']
 export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
+/** Un geste tel que l'API le prend : « Fait » ou « Passer » d'une étape, « Sorti » ou « + 5 min » d'un minuteur, « Pause ». */
+export type KitchenGesture = Schemas['StepGesture'] | Schemas['TimerGesture'] | Schemas['PauseGesture']
 
 const kitchenKey = (id: string) => ['cuisiner', 'session', id, 'cuisine'] as const
 
@@ -27,13 +34,20 @@ export interface KitchenRead {
   kitchen: Kitchen
   /** L'`ETag` de cette version, renvoyé en `If-None-Match` : tant qu'elle ne change pas, l'API répond `304` sans corps. */
   etag: string | null
-  /** L'avance de l'horloge du serveur sur celle de l'appareil : les minuteurs se décomptent à l'heure du serveur (§ 11.3). */
-  clockOffsetMs: number
+  /**
+   * L'instant de la lecture de `kitchen` sur l'horloge monotone (`performance.now()`) : l'heure du serveur est son `server_now` plus le
+   * temps écoulé depuis, qui ne saute pas si l'on change l'heure du téléphone (§ 11.3, § 19).
+   */
+  readAt: number
 }
+
+/** Le temps qu'un geste fait sans réseau peut dire écoulé depuis la lecture de son jeton : 12 heures (le contrat). */
+const MAX_ELAPSED_MS = 43_200_000
 
 /**
  * L'écran d'un cuisinier : le sien (`cookId` nul), ou celui d'un cuisinier sans compte qu'on a ajouté. Chaque relecture renvoie l'étiquette
- * de la version gardée : une `304` la garde telle quelle, avec l'avance d'horloge lue avec elle (l'étiquette ne dépend pas de `server_now`).
+ * de la version gardée : une `304` la garde telle quelle, avec l'instant de sa lecture (l'étiquette ne dépend pas de `server_now`, et le
+ * jeton de synchro signe l'heure de cette lecture-là).
  */
 export const kitchenOptions = (id: string, cookId: string | null) =>
   queryOptions({
@@ -41,7 +55,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
     queryFn: async ({ client: queryClient, queryKey, signal }): Promise<KitchenRead> => {
       const kept = queryClient.getQueryData<KitchenRead>(queryKey)
       const read = await litSiChangee(
-        client.GET('/api/v1/cooking-sessions/{id}/kitchen', {
+        pendingClient.GET('/api/v1/cooking-sessions/{id}/kitchen', {
           params: {
             path: { id },
             query: cookId === null ? {} : { cook_id: cookId },
@@ -54,7 +68,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
         if (kept === undefined) throw new Error('Une 304 sans version gardée : l’étiquette envoyée n’était pas la nôtre.')
         return kept
       }
-      return { kitchen: read.data, etag: read.etag, clockOffsetMs: Date.parse(read.data.server_now) - Date.now() }
+      return { kitchen: read.data, etag: read.etag, readAt: performance.now() }
     },
     staleTime: 0,
     refetchInterval: KITCHEN_POLL_MS,
@@ -87,19 +101,47 @@ async function answerOf(write: Promise<unknown>): Promise<GestureAnswer> {
 }
 
 /**
- * « Fait » sur la carte en cours d'un cuisinier : la sienne (`cookId` nul) ou celle d'un cuisinier sans compte qu'on a ajouté. Le geste
- * vise l'étape, pas une version du plan. `gestureKey`, tirée à l'appui, le nomme pour toujours (« Annuler » la rejoue) ;
- * `key` rejoue l'envoi sans le refaire.
+ * Un geste qui attend son envoi, dans l'ordre des appuis : son corps tel qu'il part, et la clé d'idempotence de son envoi. Sa clé de
+ * geste (`gesture.key`), tirée à l'appui, le nomme pour toujours : l'API ne l'écrit qu'une fois, même renvoyé (« Annuler » la rejoue).
  */
-export const markDone = (id: string, cookId: string | null, stepId: string, gestureKey: string, key: CleIdempotence) =>
-  answerOf(
-    lit(
-      client.POST('/api/v1/cooking-sessions/{id}/gestures', {
-        params: { path: { id }, header: { 'Idempotency-Key': key } },
-        body: { key: gestureKey, kind: 'done', target_id: stepId, cook_id: cookId },
-      }),
-    ),
+export interface PendingGesture {
+  gesture: KitchenGesture
+  idempotencyKey: CleIdempotence
+}
+
+/**
+ * Un geste fait sans réseau porte le jeton de la dernière lecture de l'écran et le temps écoulé depuis, sur l'horloge monotone : l'API en
+ * tire l'heure de l'appui (§ 19). Sans jeton (l'API n'en signe pas) ou trop tard pour en avoir un, il partira à l'heure de sa réception.
+ */
+export function timed(gesture: KitchenGesture, read: KitchenRead): KitchenGesture {
+  const elapsed = Math.round(performance.now() - read.readAt)
+  if (read.kitchen.sync_token === null || elapsed > MAX_ELAPSED_MS) return gesture
+  return { ...gesture, sync_token: read.kitchen.sync_token, elapsed_ms: Math.max(0, elapsed) }
+}
+
+const postGesture = (id: string, gesture: KitchenGesture, key: CleIdempotence) =>
+  lit(
+    pendingClient.POST('/api/v1/cooking-sessions/{id}/gestures', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: gesture,
+    }),
   )
+
+/**
+ * Envoyer un geste. Le geste vise l'étape (ou le minuteur), pas une version du plan. Une heure hors des bornes de l'API ne perd pas le
+ * geste : il repart sans elle, à l'heure de sa réception, sous une nouvelle clé d'envoi (le corps a changé) ; sa clé de geste le garde
+ * de tout doublon. Un jeton qui n'est pas celui du compte connecté pour cette session (`jeton_de_synchro_invalide`) est un refus : le
+ * geste a été posé sous un autre compte et ne se rejoue pas (§ 19).
+ */
+export async function sendGesture(id: string, { gesture, idempotencyKey }: PendingGesture): Promise<GestureAnswer> {
+  try {
+    return await answerOf(postGesture(id, gesture, idempotencyKey))
+  } catch (error) {
+    if (gesture.sync_token == null || !(error instanceof ErreurApi && error.status === 422 && error.code === 'geste_hors_bornes')) throw error
+    const { sync_token: _token, elapsed_ms: _elapsed, ...untimed } = gesture
+    return answerOf(postGesture(id, untimed, nouvelleCle()))
+  }
+}
 
 /** Prendre pour un cuisinier une étape faisable d'un autre (`others_todo`). De deux prises ensemble, une seule l'obtient. */
 export const claimStep = (id: string, cookId: string | null, step: OtherTodo, key: CleIdempotence) =>

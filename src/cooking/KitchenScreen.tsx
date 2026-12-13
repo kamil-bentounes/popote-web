@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { rereadCooking, useSession, type CookingSession } from '../api/ressources/cooking'
-import { isMyGuest, kitchenOptions, type CurrentCard, type OtherCook } from '../api/ressources/cooking-kitchen'
-import { useFoyer } from '../api/ressources/foyer'
+import { rereadCooking, sessionOptions, type CookingSession } from '../api/ressources/cooking'
+import { isMyGuest, kitchenOptions, type KitchenRead, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { foyerOptions } from '../api/ressources/foyer'
+import { useEnLigne } from '../etats/reseau'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
@@ -15,7 +16,7 @@ import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
 import { cookName, gestureOf, titleIn, waitingPhrase } from './kitchenPhrases'
 import { KitchenTimers } from './KitchenTimers'
 import { formatTime } from './phrases'
-import { useKitchenGestures, type KitchenNotice } from './useKitchenGestures'
+import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/cuisine')
@@ -27,27 +28,31 @@ const MORE =
  * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que font
  * les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes les 3 s
  * et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre une pour
- * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone).
+ * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). Sans réseau, il continue sur ce que l'API a donné
+ * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
-  const session = useSession(id)
-  const { data: foyer } = useFoyer()
-  const { kitchen, clockOffsetMs } = useSuspenseQuery(kitchenOptions(id, null)).data
+  const owner = route.useRouteContext({ select: (context) => context.owner })
+  const session = useQuery(sessionOptions(id)).data
+  const foyer = useQuery(foyerOptions).data
+  const read = useSuspenseQuery(kitchenOptions(id, null)).data
+  const { kitchen } = read
   const [shared, setShared] = useState(false)
   const [actions, setActions] = useState(false)
   const [helping, setHelping] = useState(false)
   const [helped, setHelped] = useState<OtherCook | null>(null)
-  const gestures = useKitchenGestures(id, kitchen.finish_at)
+  const gestures = useKitchenGestures(id, owner, read)
   const queryClient = useQueryClient()
   useWakeLock()
-  const titleOf = titleIn(session.recipes)
+  const recipes = session?.recipes ?? []
+  const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
 
   // L'écran sait avant la session qu'elle a changé d'étape (finie sur l'autre téléphone) : la relire emmène à la bonne page.
   useEffect(() => {
-    if (kitchen.session_state !== session.state) void rereadCooking(queryClient, id)
-  }, [kitchen.session_state, session.state, queryClient, id])
+    if (session !== undefined && kitchen.session_state !== session.state) void rereadCooking(queryClient, id)
+  }, [kitchen.session_state, session, queryClient, id])
 
   const guests = kitchen.others.filter(isMyGuest)
   const shownAsCards = shared ? kitchen.others.filter((cook) => !isMyGuest(cook)) : []
@@ -75,9 +80,9 @@ export function KitchenScreen() {
       <CookSlot
         cookId={null}
         owner={null}
-        card={kitchen.current}
+        read={read}
         nothing={waitingPhrase(kitchen, titleOf, nameOf)}
-        recipes={session.recipes}
+        recipes={recipes}
         gestures={gestures}
       />
       {helpable.length > 0 && (
@@ -99,13 +104,13 @@ export function KitchenScreen() {
         </div>
       )}
       {guests.map((cook) => (
-        <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={session.recipes} gestures={gestures} />
+        <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
       ))}
       {shownAsCards.map((cook) => (
         <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
       ))}
 
-      <KitchenTimers timers={kitchen.timers} clockOffsetMs={clockOffsetMs} titleOf={titleOf} />
+      <KitchenTimers timers={kitchen.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
       <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
@@ -162,33 +167,45 @@ interface CookSlotProps {
   cookId: string | null
   /** `null` : qui tient le téléphone. */
   owner: string | null
-  card: CurrentCard | null
+  /** L'écran de ce cuisinier : sa carte, et sans réseau celles qu'il a d'avance. */
+  read: KitchenRead
   nothing: Phrase
   recipes: CookingSession['recipes']
   gestures: KitchenGestures
 }
 
 /**
- * La place d'un cuisinier : sa carte et son « Fait », ou ce qu'il attend, puis « Annuler » 10 secondes après son « Fait ». Sa région
- * `status` annonce la carte qui arrive, sans qu'on la cherche.
+ * La place d'un cuisinier : sa carte et son « Fait », ou ce qu'il attend, puis « Annuler » 10 secondes après son « Fait », et « En
+ * attente. » tant que ses gestes attendent le réseau. Sa région `status` annonce la carte qui arrive, sans qu'on la cherche. Sans réseau
+ * et sans plus aucune carte d'avance, elle le dit (§ 19).
  */
-function CookSlot({ cookId, owner, card, nothing, recipes, gestures }: CookSlotProps) {
+function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotProps) {
+  const online = useEnLigne()
   const gestureRef = useRef<HTMLHeadingElement>(null)
   const nothingRef = useRef<HTMLParagraphElement>(null)
+  const focused = useRef<KitchenFocus | null>(null)
+  const card = gestures.shownCard(cookId, read)
+  const noCard = !online && read.kitchen.current !== null ? texts.noCardOffline : nothing
   // Sur un écran à plusieurs cartes, le nom dit pour qui ; il commence par le mot affiché (WCAG 2.5.3).
   const forOwner = (label: string) => (owner === null ? undefined : label + texts.forCook(owner))
 
+  // Une fois par carte qui arrive : après un « Fait » sans réseau, quand la carte faite a laissé la place.
+  const shown = card?.step_id
+  const { focus } = gestures
   useEffect(() => {
-    if (gestures.focus?.cookId === cookId) (gestureRef.current ?? nothingRef.current)?.focus()
-  }, [gestures.focus, cookId])
+    if (focus === null || focus === focused.current || focus.cookId !== cookId || (focus.leaving !== undefined && focus.leaving === shown))
+      return
+    focused.current = focus
+    ;(gestureRef.current ?? nothingRef.current)?.focus()
+  }, [focus, cookId, shown])
 
   return (
     <>
       <output className="sr-seul">
-        {card === null ? nothing.strong : texts.announced(owner === null ? texts.yours : texts.theirs(owner), gestureOf(card))}
+        {card === null ? noCard.strong : texts.announced(owner === null ? texts.yours : texts.theirs(owner), gestureOf(card))}
       </output>
       {card === null ? (
-        <NoCard ref={nothingRef} phrase={nothing} />
+        <NoCard ref={nothingRef} phrase={noCard} />
       ) : (
         <>
           <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
@@ -215,6 +232,7 @@ function CookSlot({ cookId, owner, card, nothing, recipes, gestures }: CookSlotP
           {texts.undo}
         </Button>
       )}
+      {gestures.waits(cookId) && <p className="self-center text-nuit-texte">{texts.queued}</p>}
     </>
   )
 }
@@ -233,7 +251,7 @@ function GuestSlot({
     <CookSlot
       cookId={cook.cook_id}
       owner={name}
-      card={own.data.kitchen.current}
+      read={own.data}
       nothing={{ strong: texts.nothingFor(name) }}
       recipes={recipes}
       gestures={gestures}

@@ -16,6 +16,8 @@ export const kitchen = {
   /** Ce que fait l'autre : « Léa : rince le riz ». Proposé : quand il n'a pas de carte. */
   other: (name: string, gesture: string) => `${name} : ${gesture}`,
   otherWaiting: (name: string) => `${name} : rien pour l’instant`,
+  /** Un autre cuisinier, dans la cuisine rouverte sans réseau : aucun prénom n'est gardé sur l'appareil (§ 19). */
+  otherCook: 'L’autre cuisinier',
 
   yours: 'À toi',
   /** Proposé : la carte d'un autre cuisinier, sur cet écran. */
@@ -36,6 +38,10 @@ export const kitchen = {
 
   nothing: NOTHING,
   nothingFor,
+  /** Sans réseau, plus aucune carte donnée d'avance (§ 19). */
+  noCardOffline: { strong: 'Pas d’autre carte sans réseau.', after: ' Garde l’écran allumé.' } satisfies Phrase,
+  /** Un geste en file, sous la carte de son cuisinier (§ 19). */
+  queued: 'En attente.',
   /** Ce que la prochaine étape attend encore (proposé : la spec dit « Le curry mijote encore 6 min. », un verbe que l'API ne donne pas). */
   waiting: {
     timer: (title: string, minutes: string): Phrase => ({ strong: NOTHING, after: ` Encore ${minutes} pour ${quoted(title)}.` }),

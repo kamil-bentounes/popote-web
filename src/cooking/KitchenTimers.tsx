@@ -19,12 +19,14 @@ function formatRemaining(endsAt: string, now: number): { shown: string; iso: str
 
 interface KitchenTimersProps {
   timers: readonly KitchenTimer[]
-  clockOffsetMs: number
+  /** L'heure du serveur à la dernière lecture de l'écran, et l'instant de cette lecture sur l'horloge monotone (`useServerClock`). */
+  serverNow: string
+  readAt: number
   titleOf: (recipeId: string) => string
 }
 
 /** « Pendant ce temps » (§ 11.1) : les minuteurs en cours, le premier à finir d'abord ; sans minuteur, la place où ils viendront. */
-export function KitchenTimers({ timers, clockOffsetMs, titleOf }: KitchenTimersProps) {
+export function KitchenTimers({ timers, serverNow, readAt, titleOf }: KitchenTimersProps) {
   const headingId = useId()
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -36,14 +38,14 @@ export function KitchenTimers({ timers, clockOffsetMs, titleOf }: KitchenTimersP
           {texts.noTimer}
         </p>
       ) : (
-        <TimerList timers={timers} clockOffsetMs={clockOffsetMs} titleOf={titleOf} headingId={headingId} />
+        <TimerList timers={timers} serverNow={serverNow} readAt={readAt} titleOf={titleOf} headingId={headingId} />
       )}
     </section>
   )
 }
 
-function TimerList({ timers, clockOffsetMs, titleOf, headingId }: KitchenTimersProps & { headingId: string }) {
-  const now = useServerClock(clockOffsetMs)
+function TimerList({ timers, serverNow, readAt, titleOf, headingId }: KitchenTimersProps & { headingId: string }) {
+  const now = useServerClock(serverNow, readAt)
   return (
     // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde
     <ul role="list" aria-labelledby={headingId} className="flex flex-wrap gap-2.5">

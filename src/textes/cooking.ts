@@ -98,4 +98,6 @@ export const cooking = {
   backToWorld: 'Retour à Cuisiner',
   /** Une étape dont l'écran n'est pas encore construit. */
   stepSoon: 'Cet écran arrive bientôt.',
+  /** Le nom de la session dans la cuisine rouverte sans réseau, avant que la session se lise. */
+  kitchenOffline: 'Session en cuisine',
 } as const

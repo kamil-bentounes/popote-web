@@ -33,8 +33,10 @@ tient alors à la relecture.
   **Pas de `<div onClick>`**, d'`<img>` sans `alt`, de `<label>` orphelin : garde en place (oxlint `jsx-a11y`).
 - **Un formulaire modifié appelle `useSaisieEnCours(modifie)`** (`src/pwa/saisie-en-cours.ts`) : tant que l'un l'est, la mise à jour de l'appli
   n'est pas proposée (recharger perdrait la saisie). Le compteur est **en mémoire seulement** : aucune donnée n'est écrite dans le navigateur,
-  et `src/architecture.test.ts` refuse `localStorage` et `sessionStorage` partout dans `src/` (sauf `ancien-front.ts`, qui efface les jetons de
-  l'ancien front). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
+  et `src/architecture.test.ts` refuse `localStorage`, `sessionStorage`, `indexedDB` et les cookies partout dans `src/`, sauf `ancien-front.ts`, qui
+  efface les jetons de l'ancien front, et `cooking/kitchen-store.ts`, la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14) : une liste blanche
+  de l'écran de cuisine, sous le foyer et la personne qui la gardent, oubliée à la déconnexion, à un `401`, à un autre compte, quand la
+  session quitte la cuisine et après 24 heures (`cooking/kept-kitchen.ts`). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.

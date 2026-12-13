@@ -187,18 +187,22 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     expect(await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })).toHaveTextContent('sel')
   })
 
-  it('pendant ce temps : un minuteur se décompte à l’heure du serveur, même quand l’appareil a 10 min de retard', async () => {
+  it('pendant ce temps : un minuteur se décompte à l’heure du serveur, même quand l’appareil a 10 min de retard ou change d’heure', async () => {
     vi.useRealTimers()
-    // Seule l'horloge est simulée, figée à une demi-seconde : la réponse et sa lecture sont au même instant.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-14T10:00:00.500Z') })
+    // Seules les horloges sont simulées, figées à une demi-seconde : la réponse et sa lecture sont au même instant.
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: new Date('2026-11-14T10:00:00.500Z') })
     open({ screens: { me: kitchen({ current: card('c1'), timersIn: [timer('t1', (24 * 60 + 10) * 1000), timer('t2', -5_000, { appliance: null, recipe_ids: [], step_id: null, state: 'ringing' })] }) }, clockAheadMs: 10 * 60_000 })
     const meanwhile = await screen.findByRole('list', { name: 'Pendant ce temps' })
     const [lasagnes, onDemand] = within(meanwhile).getAllByRole('listitem')
     expect(lasagnes).toHaveTextContent('Four · Lasagnes24:10')
     expect(onDemand).toHaveTextContent('Minuteursonne')
 
-    vi.setSystemTime(Date.now() + 1_000)
+    vi.advanceTimersByTime(1_000)
     await waitFor(() => expect(lasagnes).toHaveTextContent('Four · Lasagnes24:09'))
+    // L'heure du téléphone avance de 10 minutes d'un coup : le décompte suit l'horloge monotone, pas elle (§ 19).
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    vi.advanceTimersByTime(1_000)
+    await waitFor(() => expect(lasagnes).toHaveTextContent('Four · Lasagnes24:08'))
   })
 
   it('pendant ce temps, sans minuteur : la place où ils s’afficheront', async () => {

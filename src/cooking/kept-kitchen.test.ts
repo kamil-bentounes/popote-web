@@ -1,0 +1,134 @@
+import 'fake-indexeddb/auto'
+import { QueryClient } from '@tanstack/react-query'
+import { IDBFactory } from 'fake-indexeddb'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ErreurApi } from '../api/erreurs'
+import { creeEmetteur } from '../api/evenements'
+import type { Kitchen } from '../api/ressources/cooking-kitchen'
+import { moiOptions } from '../api/ressources/moi'
+import { routesProtegees } from '../api/routes-protegees'
+import { card, keptKitchen, kitchen, LEA_COOK } from '../test/kitchen'
+import { keptKitchenOptions, watchKeptKitchens } from './kept-kitchen'
+import { forgetKitchens, KEPT_FOR_MS, keepKitchen, keptKitchenOf } from './kitchen-store'
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory()
+})
+
+const SAM = { household: 'f1', person: 'p1' }
+const LEA = { household: 'f1', person: 'p2' }
+const screenOf = (overrides: Partial<Kitchen> = {}): Kitchen => ({
+  ...kitchen({ current: card('c1') }),
+  server_now: '2026-11-14T10:00:00Z',
+  ...overrides,
+})
+
+/** Les sessions dont l'appareil garde encore une cuisine. */
+async function sessionsKept(...sessions: string[]) {
+  const found = await Promise.all(sessions.map((session) => keptKitchenOf(session)))
+  return sessions.filter((_, rank) => found[rank] !== null)
+}
+
+function watch() {
+  const queryClient = new QueryClient()
+  const emetteur = creeEmetteur()
+  const stop = watchKeptKitchens({ queryClient, emetteur })
+  return { queryClient, emetteur, stop }
+}
+
+describe('keepKitchen : la liste blanche (§ 19)', () => {
+  it('ne garde ni prénom, ni ce que les autres ont à faire, ni un champ que l’API ajouterait', async () => {
+    const screen = {
+      ...screenOf({
+        others: [{ cook_id: LEA_COOK, person_id: null, display_name: 'Tom', current: { step_id: 'l1', label_code: null, text: 'Rince.' } }],
+        others_todo: [{ step_id: 'l2', label_code: null, text: 'Lave.', cook_id: LEA_COOK }],
+      }),
+      goal_kcal: 2_000,
+    }
+    await keepKitchen({ ...keptKitchen('s1'), kitchen: screen })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.others).toEqual([
+      { cook_id: LEA_COOK, person_id: null, display_name: null, current: { step_id: 'l1', label_code: null, text: 'Rince.' } },
+    ])
+    expect(found?.kitchen.others_todo).toEqual([])
+    expect(found?.kitchen).not.toHaveProperty('goal_kcal')
+  })
+
+  it('de deux comptes qui gardent la même session, rend la plus récente', async () => {
+    await keepKitchen(keptKitchen('s1', SAM, 1_000))
+    await keepKitchen(keptKitchen('s1', LEA, 2_000))
+    expect(await keptKitchenOf('s1')).toMatchObject(LEA)
+  })
+})
+
+describe('watchKeptKitchens : la purge (§ 19)', () => {
+  it('au démarrage, oublie ce qui a plus de 24 heures, d’un côté ou de l’autre de l’horloge', async () => {
+    const now = Date.now()
+    await keepKitchen(keptKitchen('ancienne', SAM, now - KEPT_FOR_MS - 1_000))
+    await keepKitchen(keptKitchen('future', SAM, now + KEPT_FOR_MS + 1_000))
+    await keepKitchen(keptKitchen('recente', SAM, now - 60_000))
+    const { stop } = watch()
+
+    expect(await sessionsKept('ancienne', 'future', 'recente')).toEqual(['recente'])
+    stop()
+  })
+
+  it('à la réponse 401 d’une route protégée, oublie tout ; un 401 attendu (se connecter) ne touche à rien', async () => {
+    await keepKitchen(keptKitchen('s1'))
+    const { emetteur, stop } = watch()
+    emetteur.emet('non-authentifie', { methode: 'POST', chemin: '/api/v1/auth/login' })
+    expect(await sessionsKept('s1')).toEqual(['s1'])
+
+    const [methode, chemin] = routesProtegees[0].split(' ') as [string, string]
+    emetteur.emet('non-authentifie', { methode, chemin })
+    expect(await sessionsKept('s1')).toEqual([])
+    stop()
+  })
+
+  it('quand le foyer prend fin, oublie tout', async () => {
+    await keepKitchen(keptKitchen('s1'))
+    const { emetteur, stop } = watch()
+    emetteur.emet('aucun-foyer', { methode: 'GET', chemin: '/api/v1/cooking-sessions/{id}/kitchen' })
+    expect(await sessionsKept('s1')).toEqual([])
+    stop()
+  })
+
+  it('au changement de compte, oublie ce qu’un autre compte avait gardé', async () => {
+    await keepKitchen(keptKitchen('s1', SAM))
+    await keepKitchen(keptKitchen('s2', LEA))
+    const { queryClient, stop } = watch()
+    queryClient.setQueryData(moiOptions.queryKey, { id: LEA.person, household: { id: LEA.household } } as never)
+    expect(await sessionsKept('s1', 's2')).toEqual(['s2'])
+    stop()
+  })
+
+  it('quand la session quitte la cuisine, ou ne se lit plus, oublie ce qui était gardé d’elle', async () => {
+    await Promise.all(['s1', 's2', 's3'].map((session) => keepKitchen(keptKitchen(session))))
+    const { queryClient, stop } = watch()
+    queryClient.setQueryData(keptKitchenOptions('s1').queryKey, keptKitchen('s1'))
+    const read = (session: string) => ['cuisiner', 'session', session, 'cuisine', null] as const
+
+    queryClient.setQueryData(read('s1'), { kitchen: screenOf({ session_state: 'paused' }), etag: null, readAt: 0 })
+    expect(await sessionsKept('s1', 's2', 's3')).toEqual(['s1', 's2', 's3'])
+
+    queryClient.setQueryData(read('s1'), { kitchen: screenOf({ session_state: 'to_store' }), etag: null, readAt: 0 })
+    await queryClient
+      .fetchQuery({
+        queryKey: read('s2'),
+        queryFn: () => Promise.reject(new ErreurApi({ status: 404, title: 'Introuvable', code: 'session_introuvable' })),
+        retry: false,
+      })
+      .catch(() => undefined)
+    expect(await sessionsKept('s1', 's2', 's3')).toEqual(['s3'])
+    expect(queryClient.getQueryData(keptKitchenOptions('s1').queryKey)).toBeUndefined()
+    stop()
+  })
+})
+
+it('forgetKitchens passe après une écriture demandée avant elle', async () => {
+  const writing = keepKitchen(keptKitchen('s1'))
+  const forgetting = forgetKitchens(() => true)
+  await Promise.all([writing, forgetting])
+  expect(await keptKitchenOf('s1')).toBeNull()
+})
