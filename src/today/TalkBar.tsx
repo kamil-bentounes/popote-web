@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { today as texts } from '../textes/today'
 import { Micro } from '../ui/icones'
+import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { PopoteSheet } from './PopoteSheet'
 import { VoiceMode } from './VoiceMode'
@@ -9,12 +10,13 @@ import { VoiceMode } from './VoiceMode'
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvre la feuille de Popote, le micro le mode
  * vocal (§ 7). Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au clavier. La conversation vit dans la coque,
  * au-dessus de la feuille et du mode vocal : un tour continue l'un et l'autre fermés. La coque réserve sa hauteur sous le contenu
- * (`TALK_BAR_CLEARANCE`).
+ * (`TALK_BAR_CLEARANCE`). Un écran qui écoute autrement (la cuisine, « maintenir pour parler ») pose la barre lui-même avec son
+ * `microphone` ; `null` : aucun micro.
  */
-export function TalkBar() {
+export function TalkBar({ microphone }: { microphone?: ReactNode }) {
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
-  const microphone = useRef<HTMLButtonElement>(null)
+  const microphoneButton = useRef<HTMLButtonElement>(null)
   return (
     <>
       <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
@@ -26,15 +28,19 @@ export function TalkBar() {
           <Pot etat="repos" className="size-13.5 shrink-0" />
           <span className="truncate">{texts.talkBar.prompt}</span>
         </button>
-        <button
-          ref={microphone}
-          type="button"
-          aria-label={texts.talkBar.microphone}
-          onClick={() => setVoiceOpen(true)}
-          className="grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre bg-ciel p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
-        >
-          <Micro className="size-6.5" />
-        </button>
+        {microphone === undefined ? (
+          <button
+            ref={microphoneButton}
+            type="button"
+            aria-label={texts.talkBar.microphone}
+            onClick={() => setVoiceOpen(true)}
+            className={classes(MICROPHONE, 'bg-ciel')}
+          >
+            <Micro className="size-6.5" />
+          </button>
+        ) : (
+          microphone
+        )}
       </div>
       <PopoteSheet open={popoteOpen} onClose={() => setPopoteOpen(false)} />
       {voiceOpen && (
@@ -42,7 +48,7 @@ export function TalkBar() {
           onClose={() => {
             setVoiceOpen(false)
             // Le focus revient au micro qui l'a ouvert, que le navigateur le rende à la fermeture du dialogue ou non.
-            microphone.current?.focus()
+            microphoneButton.current?.focus()
           }}
           onWrite={() => {
             setVoiceOpen(false)
@@ -53,6 +59,10 @@ export function TalkBar() {
     </>
   )
 }
+
+/** Le gros micro de la barre, sans sa couleur. */
+export const MICROPHONE =
+  'grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre'
 
 /** La place que la barre prend en bas de l'écran, à réserver sous le contenu pour qu'elle ne couvre jamais son dernier élément. */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'
