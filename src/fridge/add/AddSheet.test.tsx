@@ -199,6 +199,7 @@ describe('Ajouter (§ 11)', () => {
 
   it.each([
     ['Popote se repose', () => problem(409, 'popote_au_repos', { back_at: null })],
+    ['la limite de Popote est atteinte', () => problem(429, 'limite_assistant')],
     ['la lecture est indisponible', () => problem(503, 'lecture_indisponible')],
   ])('%s : « Popote ne répond pas », avec « À la main » et « Réessayer »', async (_case, failure) => {
     let calls = 0

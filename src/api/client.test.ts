@@ -287,6 +287,37 @@ describe('échecs sans réponse', () => {
       expect(await appel).toMatchObject({ name: 'ErreurReseau', nature: 'delai' })
     })
   })
+
+  describe('en flux (`enFlux`)', () => {
+    /** Un corps qui n'arrive qu'après `apresMs`, et qui suit l'annulation de la requête comme un vrai `fetch`. */
+    const corpsTardif = (apresMs: number) => (requete: Request) =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(c) {
+              const minuteur = setTimeout(() => (c.enqueue(new TextEncoder().encode('event: fin\ndata: {}\n\n')), c.close()), apresMs)
+              requete.signal.addEventListener('abort', () => (clearTimeout(minuteur), c.error(requete.signal.reason)))
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+        ),
+      )
+
+    it('rend la réponse dès ses en-têtes : le délai ne borne pas un corps qui arrive après lui', async () => {
+      const { client } = creeEssai({ fetch: corpsTardif(60), delaiMs: 20, enFlux: true })
+      const { data } = await client.GET('/api/v1/me', { parseAs: 'stream' })
+      expect(await new Response(data).text()).toBe('event: fin\ndata: {}\n\n')
+    })
+
+    it('l’annulation de l’appelant coupe encore le corps, après les en-têtes', async () => {
+      const { client } = creeEssai({ fetch: corpsTardif(1_000), enFlux: true })
+      const controle = new AbortController()
+      const { data } = await client.GET('/api/v1/me', { parseAs: 'stream', signal: controle.signal })
+      const lecture = new Response(data).text()
+      controle.abort()
+      await expect(lecture).rejects.toMatchObject({ name: 'AbortError' })
+    })
+  })
 })
 
 describe('événements', () => {

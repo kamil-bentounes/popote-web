@@ -12,6 +12,7 @@ import { creeRouteur } from '../../router'
 import { fridge as texts } from '../../textes/fridge'
 import { verifieAxe } from '../../test/axe'
 import { door, fridgeView, HOUSEHOLD, product, SAM } from '../../test/fridge'
+import { DESKTOP, setViewport } from '../../test/viewport'
 import { MotionProvider } from '../../ui/MotionProvider'
 import { panelId } from '../PlaceTabs'
 
@@ -337,6 +338,20 @@ describe('La feuille d’un produit (§ 11.4)', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Café' })).toBeNull())
     expect(screen.getByRole('tab', { name: texts.place.pantry })).toHaveFocus()
+  })
+
+  it('sur PC, « Fini » puis « Fermer » : le focus revient au titre de la colonne du produit', async () => {
+    setViewport(DESKTOP)
+    answers()
+    const user = userEvent.setup()
+    mount()
+    await user.click(await within(await screen.findByRole('region', { name: texts.place.pantry })).findByRole('button', { name: /^Café/ }))
+    await user.click(await within(sheet()).findByRole('button', { name: texts.product.finish }))
+    await waitFor(() => expect(said()).toContain('Café : fini.'))
+    await user.click(button(texts.product.close))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Café' })).toBeNull())
+    expect(screen.getByRole('heading', { level: 2, name: texts.place.pantry })).toHaveFocus()
   })
 
   it('le produit ne se lit pas : Popote le dit, et « Réessayer » le relit', async () => {

@@ -436,6 +436,26 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
 
+  test('47. « De toi » : Sam lit, puis oublie, ses habitudes ; jamais celles de Léa, qui garde les siennes', async ({ page, lea }) => {
+    await page.goto('/reglages/cuisine/retenu')
+    const aboutSam = page.getByRole('region', { name: 'De toi' })
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toContainText('Skyr 150 g')
+    await expect(page.getByText('Petit-déjeuner de Léa')).toHaveCount(0)
+
+    await aboutSam.getByRole('button', { name: /^Mon dessert/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Mon dessert' })
+    await sheet.getByRole('button', { name: 'Oublier cette habitude' }).click()
+    await sheet.getByRole('button', { name: 'Oublier', exact: true }).click()
+    await expect(page.getByText('Mon dessert')).toHaveCount(0)
+    await expect(aboutSam.getByText('Rien d’appris pour l’instant.')).toBeVisible()
+    await expect(aboutSam.getByRole('heading', { name: 'De toi' })).toBeFocused()
+
+    await lea.page.goto('/reglages/cuisine/retenu')
+    const aboutLea = lea.page.getByRole('region', { name: 'De toi' })
+    await expect(aboutLea.getByRole('button', { name: /^Petit-déjeuner de Léa/ })).toBeVisible()
+    await expect(lea.page.getByText('Mon dessert')).toHaveCount(0)
+  })
+
   test('39. Léa prend le skyr comme complément pendant que Sam le retire : c’est refusé, « C’est ton complément. »', async ({ page, lea, world, problemes }) => {
     const refusal = 'C’est ton complément. Choisis-en un autre d’abord.'
     const supplementCard = (on: Page) => on.getByRole('region', { name: 'Le complément' })
@@ -477,6 +497,20 @@ test.describe('Popote et moi', () => {
     await expect(screen.getByText('Où il tourne : États-Unis.')).toBeVisible()
     const shown = await screen.innerText()
     for (const personal of [/Sam/, /Léa/, /exemple\.fr/, /2\s?400/, /2\s?000/, /\b110\b/, /\bkg\b/]) expect(shown).not.toMatch(personal)
+  })
+
+  test('14. « Popote et moi » montre le compteur du foyer tel que l’API le rend, sans plafond, et Léa voit les mêmes chiffres', async ({ page, lea }) => {
+    for (const person of [page, lea.page]) {
+      await person.goto('/reglages/popote')
+      const usage = person.getByRole('region', { name: 'Ce qu’on m’a demandé' })
+      await expect(usage).toContainText('Il reste 62 %')
+      await expect(usage).toContainText('Ça repart à 6 h.')
+      await expect(usage).toContainText('Il reste 18 %')
+      await expect(usage).toContainText('Ça repart le 1er.')
+      await expect(usage).toContainText('Vous le partagez à deux : c’est le compteur du foyer.')
+      await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveClass(/jauge--jaune/)
+      expect(new Set((await usage.textContent())?.match(/\d+/g))).toEqual(new Set(['62', '6', '18', '1']))
+    }
   })
 
   test('45. « Popote parle » s’allume pour Sam seul, « Écouter » prend la voix de l’appareil ; sans voix, la ligne est grisée', async ({ page, lea, world }) => {
@@ -600,10 +634,13 @@ test.describe('aide et bugs', () => {
     await page.getByRole('button', { name: 'Envoyer' }).click()
     await expect(page.getByText('Merci !')).toBeVisible()
     expect(world.reportsOf(world.sam).map(({ imageType }) => imageType)).toEqual(['image/png'])
+    // La ligne focalisée précharge son détail : recharger la page pendant ce préchargement le couperait, ce que WebKit lève en exception.
+    const detailPreloaded = page.waitForEvent('requestfinished', (request) => /\/me\/bug-reports\/[^/?]+$/.test(request.url()))
     await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
     const line = page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')
     await expect(line).toHaveText(/^Le minuteur des lasagnes n’a pas sonnéreçu/)
     await expect(line).toBeFocused()
+    await detailPreloaded
     await page.goto('/reglages')
     await expect(helpCard(page)).toContainText('1 signalement en cours')
   })
