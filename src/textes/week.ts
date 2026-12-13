@@ -5,7 +5,7 @@ import type { Phrase } from './budget'
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
-const number = new Intl.NumberFormat('fr-FR')
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 
 type Meal = 'lunch' | 'dinner'
 const MEAL = { lunch: 'midi', dinner: 'soir' } as const
@@ -304,6 +304,67 @@ export const week = {
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé !',
     close: 'Fermer',
+  },
+
+  /**
+   * Le détail d'un jour (§ 6) : ses jauges, ses trois blocs, la feuille d'une ligne. `name` est le prénom de l'autre membre, `null`
+   * pour moi.
+   */
+  day: {
+    title: (day: string) => capitalized(day),
+    back: 'Retour à la semaine',
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    loading: 'Je lis la journée…',
+    me: 'Moi',
+    /** Proposé : le nom du groupe de l'interrupteur. */
+    whose: 'La journée de',
+    blocks: { lunch: 'Midi', dinner: 'Soir', rest: 'Le reste de la journée' },
+    /** Proposé : un bloc sans ligne. */
+    nothing: 'Rien de noté.',
+    quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit}`,
+    values: (kcal: number, protein: number) => `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines`,
+    estimated: 'estimé',
+    /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
+    noGoals: (name: string) => `${name} n’a pas d’objectifs.`,
+    totals: (kcal: number, protein: number) => `Énergie : ${number.format(kcal)} kcal · Protéines : ${number.format(protein)} g`,
+    add: '+ Ajouter',
+    addFor: (name: string) => `Ajouter pour ${name}`,
+    noteMeal: 'Noter ce repas',
+    sayAway: (name: string | null) => (name === null ? 'Dire ce que tu as mangé' : `Dire ce qu’a mangé ${name}`),
+    planMeal: 'Prévoir ce repas',
+    /** La feuille d'une ligne. */
+    line: {
+      grams: 'Grammes',
+      /** Proposé. */
+      gramsInvalid: 'Entre 0,1 et 5 000 g.',
+      count: (unit: string) => `Combien (${unit}) ?`,
+      fewer: 'Un de moins',
+      more: 'Un de plus',
+      save: 'Enregistrer',
+      remove: 'Retirer',
+    },
+    /** Proposé : ce que dit l'écran d'une ligne retirée. */
+    removed: (label: string): Phrase => ({ strong: `${capitalized(label)} : retiré.` }),
+    restored: (label: string): Phrase => ({ strong: `${capitalized(label)} : retiré.`, after: ' La part revient où elle était.' }),
+    discarded: { strong: 'Tu l’as jetée ?' } satisfies Phrase,
+    discardedYes: 'Oui',
+    discardedNo: 'Non, je l’ai encore',
+    /** Proposé. */
+    thrown: { strong: 'Jetée.' } satisfies Phrase,
+    /** Proposé : la ligne a changé ailleurs ; la feuille montre la ligne à jour. */
+    stale: { strong: 'Cette ligne a changé entre-temps.', after: ' La voici à jour.' } satisfies Phrase,
+    /** Proposé : les refus d'une ligne. */
+    refusals: {
+      ligne_non_modifiable: { strong: 'Cette ligne ne se change pas.' },
+      saisie_non_derniere: { strong: 'Seule la dernière saisie du repas se retire.' },
+      part_plus_disponible: { strong: 'Cette part n’est plus là.' },
+    } satisfies Record<string, Phrase>,
+    estimate: {
+      title: 'C’est une estimation.',
+      question: 'Tu as les vraies valeurs ?',
+      fine: 'Non, ça ira',
+      give: 'Je les donne',
+    },
   },
 
   /**
