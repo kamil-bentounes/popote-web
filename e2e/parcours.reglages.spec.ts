@@ -600,10 +600,13 @@ test.describe('aide et bugs', () => {
     await page.getByRole('button', { name: 'Envoyer' }).click()
     await expect(page.getByText('Merci !')).toBeVisible()
     expect(world.reportsOf(world.sam).map(({ imageType }) => imageType)).toEqual(['image/png'])
+    // La ligne focalisée précharge son détail : recharger la page pendant ce préchargement le couperait, ce que WebKit lève en exception.
+    const detailPreloaded = page.waitForEvent('requestfinished', (request) => /\/me\/bug-reports\/[^/?]+$/.test(request.url()))
     await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
     const line = page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')
     await expect(line).toHaveText(/^Le minuteur des lasagnes n’a pas sonnéreçu/)
     await expect(line).toBeFocused()
+    await detailPreloaded
     await page.goto('/reglages')
     await expect(helpCard(page)).toContainText('1 signalement en cours')
   })
