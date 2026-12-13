@@ -85,6 +85,7 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     forced_finish: null,
     server_now: kitchen.server_now,
     sync_token: kitchen.sync_token,
+    my_cook_id: kitchen.my_cook_id,
   }
 }
 
