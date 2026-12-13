@@ -66,6 +66,8 @@ function api({ choses = TOUT, parPage = 100, genresEnPlus = [] as object[], resu
   const lectures = { resume: 0 }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/household/kitchen`, () => HttpResponse.json({ version: 1, configured: true, supplement: null, appliances: [] })),
     http.get(`${API}/me/placement-settings`, () => HttpResponse.json({ fill_meals: null })),
     http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),

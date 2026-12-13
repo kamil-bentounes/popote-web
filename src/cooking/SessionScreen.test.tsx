@@ -21,7 +21,6 @@ afterAll(() => server.close())
 const ID = sessionId(1)
 const at = (page: string) => `/cuisiner/session/${ID}${page}`
 const stages = () => within(screen.getByRole('navigation', { name: 'Les étapes de la session' })).getAllByRole('listitem')
-const soon = () => screen.findByText('Cet écran arrive bientôt.')
 const planStep = () => screen.findByRole('button', { name: 'Préparer le plan' })
 
 describe('une session (/cuisiner/session/:id)', () => {
@@ -50,7 +49,7 @@ describe('une session (/cuisiner/session/:id)', () => {
   it('montre son nom, le retour à Cuisiner et l’étape en cours ; une étape faite se touche avant la cuisine', async () => {
     fakeCooking(server, [session(1, { state: 'shopping', day: '2026-11-15' })])
     mount(at('/menu'))
-    await soon()
+    await screen.findByText('4 / 10 parts')
     expect(screen.getByRole('heading', { level: 1, name: 'Session de dimanche' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Retour à Cuisiner' }).getAttribute('href')).toBe('/cuisiner')
     const [menu, shopping, cooking, storing] = stages()
@@ -81,7 +80,7 @@ describe('une session (/cuisiner/session/:id)', () => {
   it('annulée sur l’autre téléphone, elle ramène à l’entrée du monde', async () => {
     const api = fakeCooking(server, [session(1, { state: 'menu' })])
     const { routeur, queryClient } = mount(at('/menu'))
-    await soon()
+    await screen.findByText('4 / 10 parts')
     api.change(ID, { state: 'cancelled' })
     await queryClient.invalidateQueries()
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner'))

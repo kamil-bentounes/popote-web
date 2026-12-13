@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useRef } from 'react'
+import { nouvelleCle } from '../../api/idempotence'
 import { placementOptions, usePlacementWrite, type FillMeals } from '../../api/ressources/kitchen'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
@@ -27,7 +28,7 @@ export function MealsToFill({ fillMeals, announce }: { fillMeals: FillMeals; ann
     attempt.current = controller
     const wanted = { ...current, [meal]: !current[meal] }
     write.mutate(
-      { fillMeals: wanted, signal: controller.signal },
+      { fillMeals: wanted, cle: nouvelleCle(), signal: controller.signal },
       {
         onSuccess: ({ fill_meals: written }) => announce(textes.chosen(written ?? UNANSWERED)),
         onSettled: () => {

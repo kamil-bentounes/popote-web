@@ -38,6 +38,8 @@ function api({ registre = (): Response => HttpResponse.json({ items: [REPAS, FIL
   const lectures = { registre: 0 }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/me/data-retention`, () => {
       lectures.registre += 1
       return registre()
