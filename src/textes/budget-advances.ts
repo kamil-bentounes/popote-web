@@ -59,6 +59,10 @@ export const advances = {
       strong: `${theCharge(label, lower)} est déjà passée`,
       after: ` sur le compte joint, le ${day === 1 ? '1er' : day}.`,
     }),
+    /** « Pas deux fois », la charge déjà avancée ce mois-ci (proposée) : « **L'électricité a déjà son avance** ce mois-ci. » */
+    alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci.' }),
+    /** Une avance sans virement d'où se retirer : ce que doit le compte joint, seul. */
+    owed: (amount: string): Phrase => ({ strong: `Le compte joint te doit ${amount}.` }),
     /** « **D'accord.** Vire-toi 102,40 € depuis le compte joint, je le verrai passer. » */
     reimburse: (amount: string): Phrase => ({ strong: 'D’accord.', after: ` Vire-toi ${amount} depuis le compte joint, je le verrai passer.` }),
   },

@@ -8,7 +8,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { AdvanceEntry, OperationWithConflict } from '../../api/ressources/budget-advances'
 import type { Label, Operation } from '../../api/ressources/budget-operations'
-import type { ChargeOfSuggestion, Suggestion } from '../../api/ressources/budget-personal'
+import type { ChargeOfSuggestion, HouseholdAdvance, Suggestion } from '../../api/ressources/budget-personal'
 import type { Charge } from '../../api/ressources/budget-setup'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
@@ -36,6 +36,8 @@ import { MotionProvider } from '../../ui/MotionProvider'
 // L'écran « À ranger » sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par une fausse API qui range comme
 // le ferait la vraie (B7, B14) et note tout ce qu'on lui envoie.
 const API = 'http://localhost:3000/api/v1'
+const ELECTRICITY = '00000000-0000-4000-8000-0000000000e1'
+const GYM = '00000000-0000-4000-8000-0000000000e9'
 const SAM = {
   id: 'p1',
   email: 'sam@exemple.fr',
@@ -107,6 +109,8 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
     existingCharge: null as Charge | null,
     /** La charge du foyer que le libellé d'une dépense « pour le foyer » évoque ; nulle : à choisir. */
     householdCharge: COURSES as string | null,
+    /** « Pas deux fois » : la charge choisie est déjà passée sur le compte joint ce mois-ci, ou déjà avancée. */
+    householdAdvanceRefusal: null as { code: 'deja_passee'; paid_on: string } | { code: 'deja_avancee' } | null,
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -172,7 +176,16 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
     }),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
     http.get(`${API}/budget/setup`, () =>
-      HttpResponse.json(setupDraft({ state: 'posed', charges: [charge({ id: COURSES, label: 'Courses', code: 'groceries', theme: 2, nature: 'post' })] })),
+      HttpResponse.json(
+        setupDraft({
+          state: 'posed',
+          charges: [
+            charge({ id: COURSES, label: 'Courses', code: 'groceries', theme: 2, nature: 'post' }),
+            charge({ id: ELECTRICITY }),
+            charge({ id: GYM, scope: 'seat', owner_seat_id: SAM_SEAT, label: 'Salle de sport', code: null, theme: 6 }),
+          ],
+        }),
+      ),
     ),
     http.post(`${API}/budget/operations/:id/household-answers`, async ({ request, params }) => {
       const { answer } = (await note(request)) as { answer: 'yes' | 'no' }
@@ -194,6 +207,31 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
       const sorted: Operation = { ...current, version: current.version + 1, label: unplanned, question: null, estimated: false }
       replace(sorted)
       return HttpResponse.json({ operation: sorted, advance_draft: null })
+    }),
+    http.post(`${API}/budget/operations/:id/household-advances`, async ({ request, params }) => {
+      const block = (await note(request)) as { charge_id: string; kind: 'fixed' | 'post'; amount: Operation['amount']; incurred_on: string }
+      const current = api.toSort.personal.find((one) => one.id === params.id)
+      if (current === undefined) return problem(404, 'introuvable')
+      if (api.householdAdvanceRefusal) return problem(409, api.householdAdvanceRefusal.code, api.householdAdvanceRefusal)
+      // L'avance notée range l'opération « pour le foyer » : elle quitte « À ranger ».
+      api.toSort = { ...api.toSort, personal: api.toSort.personal.filter((one) => one.id !== current.id) }
+      const advance: HouseholdAdvance['advance'] = {
+        id: '00000000-0000-4000-8000-000000000a51',
+        version: 1,
+        state: 'confirmed',
+        mode: 'deduct',
+        payer: { first_name: 'Sam', is_me: true },
+        said_by: null,
+        incurred_on: block.incurred_on,
+        counted_month: '2026-11',
+        deduct_month: '2026-12',
+        lines: [{ label: 'Courses', kind: block.kind, charge_id: block.charge_id, amount: block.amount }],
+        total: block.amount,
+        recurring: false,
+        double_payment: false,
+        cancelled_at: null,
+      }
+      return HttpResponse.json({ advance, operation: { ...current, version: current.version + 1 } }, { status: 201 })
     }),
     http.post(`${API}/budget/operations/:id/transfer-link-answers`, async ({ request, params }) => {
       const { answer } = (await note(request)) as { answer: 'yes' | 'no' }
@@ -1097,26 +1135,109 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     expect(api.budgetReads).toBeGreaterThan(budgetReads)
   })
 
+  const recapOf = async (bankLabel: string) =>
+    (await within(row(bankLabel)).findByText('Le compte joint te doit', { exact: false })).closest('[tabindex="-1"]')
+  const advances = (api: ReturnType<typeof fakeApi>) => api.sent.filter(({ path }) => path.endsWith('/household-advances'))
+
   it('« Oui, pour le foyer » ouvre le récapitulatif de l’avance, sans rien noter ; le focus y va', async () => {
-    const { api, user } = await opens(toAnswer([groceries]))
+    const { api, user, container } = await opens(toAnswer([groceries]))
     await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
-    const recap = await within(row('CB CARREFOUR MARKET')).findByText('Le compte joint te doit 41 €.', { exact: false })
-    expect(plain(recap.closest('[tabindex="-1"]')?.textContent)).toBe(
-      'Courses, 41 €. Payé par toi, de ton compte perso. Le compte joint te doit 41 €. Pour la noter, dis-le-moi.',
-    )
-    expect(document.activeElement).toBe(recap.closest('[tabindex="-1"]'))
+    const recap = await recapOf('CB CARREFOUR MARKET')
+    expect(plain(recap?.textContent)).toBe('Courses, 41 €. Payé par toi, de ton compte perso. Le compte joint te doit 41 €.')
+    expect(document.activeElement).toBe(recap)
+    expect(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' })).toBeTruthy()
+    expect(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Modifier' })).toBeTruthy()
     expect(answers(api).map(({ body }) => body)).toEqual([{ answer: 'yes' }])
-    expect(api.sent.filter(({ path }) => path.startsWith('/budget/advances'))).toEqual([])
-    expect(screen.getByText('CB CARREFOUR MARKET')).toBeTruthy()
+    expect(advances(api)).toEqual([])
+    await verifieAxe(container)
   })
 
-  it('« Oui » sans charge que le libellé évoque : le récapitulatif dit « Pour le foyer »', async () => {
+  it('« Valider » note l’avance une fois, même touché deux fois ; l’opération rangée s’en va et la bulle dit le virement allégé', async () => {
+    const { api, user } = await opens(toAnswer([groceries]))
+    await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
+    await recapOf('CB CARREFOUR MARKET')
+    const budgetReads = api.budgetReads
+    const validate = within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' })
+    fireEvent.click(validate)
+    fireEvent.click(validate)
+    await waitFor(() => expect(bubbleText()).toBe('Le compte joint te doit 41 €. Retirés de ton virement de décembre.'))
+    expect(document.activeElement).toBe(screen.getByText('Le compte joint te doit 41 €.').closest('.bulle'))
+    expect(advances(api)).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/operations/${groceries.id}/household-advances`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { charge_id: COURSES, kind: 'post', amount: { amount_cents: 4_100, currency: 'EUR' }, incurred_on: '2026-11-13' },
+      },
+    ])
+    await waitFor(() => expect(screen.queryByText('CB CARREFOUR MARKET')).toBeNull())
+    expect(api.budgetReads).toBeGreaterThan(budgetReads)
+  })
+
+  it('sans charge que le libellé évoque, la charge à deux se choisit avant « Valider » ; les charges « à moi » n’y sont pas', async () => {
     const api = fakeApi(toAnswer([groceries]))
     api.householdCharge = null
     const { user } = mount()
     await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
-    const recap = await within(row('CB CARREFOUR MARKET')).findByText('Le compte joint te doit 41 €.', { exact: false })
-    expect(plain(recap.closest('[tabindex="-1"]')?.textContent)).toMatch(/^Pour le foyer, 41 €\. Payé par toi/)
+    const recap = await recapOf('CB CARREFOUR MARKET')
+    expect(plain(recap?.textContent)).toBe('Pour le foyer, 41 €. Payé par toi, de ton compte perso. Le compte joint te doit 41 €.')
+    expect(document.activeElement).toBe(recap)
+    const choice = within(row('CB CARREFOUR MARKET')).getByRole('group', { name: 'Pour quelle charge ?' })
+    expect(within(choice).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Courses', 'Électricité'])
+
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    expect(within(choice).getByRole('alert').textContent).toBe('La charge, d’abord.')
+    expect(advances(api)).toEqual([])
+
+    await user.click(within(choice).getByRole('radio', { name: 'Électricité' }))
+    expect(plain(recap?.textContent)).toMatch(/^Électricité, 41 €\. Payé par toi/)
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    await waitFor(() => expect(advances(api)).toHaveLength(1))
+    expect(advances(api)[0]?.body).toEqual({ charge_id: ELECTRICITY, kind: 'fixed', amount: { amount_cents: 4_100, currency: 'EUR' }, incurred_on: '2026-11-13' })
+    expect(api.sent.some(({ body }) => JSON.stringify(body).includes(GYM))).toBe(false)
+  })
+
+  it('« Modifier » : une partie seulement de l’opération pour le foyer, jamais plus qu’elle', async () => {
+    const { api, user } = await opens(toAnswer([groceries]))
+    await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
+    const recap = await recapOf('CB CARREFOUR MARKET')
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Modifier' }))
+    const amount = within(row('CB CARREFOUR MARKET')).getByRole('textbox', { name: 'Pour le foyer, combien ?' })
+    expect(document.activeElement).toBe(amount)
+    expect(plain((amount as HTMLInputElement).value)).toBe('41 €')
+    expect(within(row('CB CARREFOUR MARKET')).queryByRole('button', { name: 'Modifier' })).toBeNull()
+
+    await user.clear(amount)
+    await user.type(amount, '50')
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    expect(within(row('CB CARREFOUR MARKET')).getByText('Un montant de 0,01 à 41 €.')).toBeTruthy()
+    expect(advances(api)).toEqual([])
+
+    await user.clear(amount)
+    await user.type(amount, '20')
+    expect(plain(recap?.textContent)).toBe('Courses, 20 €. Payé par toi, de ton compte perso. Le compte joint te doit 20 €.')
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    await waitFor(() => expect(advances(api)).toHaveLength(1))
+    expect(advances(api)[0]?.body).toMatchObject({ charge_id: COURSES, amount: { amount_cents: 2_000, currency: 'EUR' } })
+  })
+
+  it.each([
+    ['déjà passée sur le compte joint', { code: 'deja_passee', paid_on: '2026-11-10' } as const, 'L’électricité est déjà passée sur le compte joint, le 10.'],
+    ['déjà avancée', { code: 'deja_avancee' } as const, 'L’électricité a déjà son avance ce mois-ci.'],
+  ])('« Pas deux fois » : une charge %s, Popote ne note rien et le dit', async (_, refusal, said) => {
+    const api = fakeApi(toAnswer([groceries]))
+    api.householdCharge = null
+    api.householdAdvanceRefusal = refusal
+    const { user } = mount()
+    await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
+    await user.click(await within(row('CB CARREFOUR MARKET')).findByRole('radio', { name: 'Électricité' }))
+    await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
+    const told = await within(row('CB CARREFOUR MARKET')).findByText(said.split(' ').slice(0, 3).join(' '), { exact: false })
+    expect(plain(told.closest('[tabindex="-1"]')?.textContent)).toBe(said)
+    expect(document.activeElement).toBe(told.closest('[tabindex="-1"]'))
+    expect(within(row('CB CARREFOUR MARKET')).queryByRole('button', { name: 'Valider' })).toBeNull()
+    expect(within(row('CB CARREFOUR MARKET')).queryByRole('alert')).toBeNull()
   })
 
   it('« C’est ton virement vers le compte joint ? » : « Oui, c’est lui » le range en virement, le budget se relit', async () => {

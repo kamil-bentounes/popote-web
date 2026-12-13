@@ -10,7 +10,7 @@ import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
 import { formatOperationDay } from '../calendar'
 import { ChargeSuggestion } from './ChargeSuggestion'
-import { asksToAdd, fitsDirection, labelText, personalQuestionOf, sameLabel } from './labels'
+import { asksToAdd, fitsDirection, labelText, personalQuestionOf, sameLabel, type Said } from './labels'
 import { PersonalQuestion } from './PersonalQuestion'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
@@ -22,8 +22,8 @@ interface RowProps {
   /** « Tout valider » a rangé la liste : la ligne prend sa coche avant le retour à l'écran Budget. */
   celebrated?: boolean
   onOpen?: (operation: Operation) => void
-  /** « Je l'ajoute à tes charges ? » a ajouté la charge nommée : Popote le dit. */
-  onAdded?: (name: string) => void
+  /** Un geste de la ligne a rangé l'opération (la charge « à moi » ajoutée, l'avance notée) : Popote le dit, la ligne s'en va. */
+  onSay?: (said: Said) => void
 }
 
 /**
@@ -31,7 +31,7 @@ interface RowProps {
  * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
  * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onAdded }: RowProps) {
+export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onSay }: RowProps) {
   const [open, setOpen] = useState(false)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
@@ -123,9 +123,11 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         onRetry={() => failure && writes.retry(failure)}
         onVerify={() => failure && writes.verify(failure)}
       />
-      {list === 'to_sort' && !celebrated && question && <PersonalQuestion operation={operation} question={question} labelRef={labelRef} />}
-      {onAdded && !celebrated && asksToAdd(operation) && (
-        <ChargeSuggestion operation={operation} onAdded={onAdded} onDismissed={() => labelRef.current?.focus()} />
+      {onSay && list === 'to_sort' && !celebrated && question && (
+        <PersonalQuestion operation={operation} question={question} labelRef={labelRef} onAdvanced={(advance) => onSay({ kind: 'advanced', advance })} />
+      )}
+      {onSay && !celebrated && asksToAdd(operation) && (
+        <ChargeSuggestion operation={operation} onAdded={(name) => onSay({ kind: 'added', name })} onDismissed={() => labelRef.current?.focus()} />
       )}
     </li>
   )
