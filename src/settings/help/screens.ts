@@ -43,6 +43,7 @@ const SCREENS = {
   'reglages/foyer': 'titreReglagesFoyer',
   'reglages/notifications': 'titreNotifications',
   'reglages/objectifs': 'titreObjectifs',
+  'reglages/objectifs/ce-que-je-mange': 'titreCeQueJeMange',
   'reglages/objectifs/memberid': 'titreObjectifsDuMembre',
   'reglages/popote': 'titrePopote',
   'reglages/popote/savoir': 'titreSavoir',
