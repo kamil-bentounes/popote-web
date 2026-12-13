@@ -349,8 +349,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
 })
 
 describe('La fin (§ 12.3, § 12.5)', () => {
-  const stored = async () => {
-    const opened = open()
+  const stored = async (options: Parameters<typeof open>[1] = {}) => {
+    const opened = open(undefined, options)
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
     await opened.user.click(storeButton())
     await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
@@ -391,6 +391,29 @@ describe('La fin (§ 12.3, § 12.5)', () => {
     expect(within(card).getAllByText('On refait ?')).toHaveLength(2)
     expect(within(card).getByRole('button', { name: 'Lasagnes : on aime' })).toHaveAttribute('aria-pressed', 'false')
     expect(within(card).getByRole('button', { name: 'Curry : pas pour nous' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('le coût connu par la banque : « 6,60 € de courses par part »', async () => {
+    await stored({ cost: { cents_per_part: 660, approximate: false } })
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    expect(await within(card).findByText('6,60 € de courses par part', { normalizer: plain })).toBeInTheDocument()
+  })
+
+  it('une sortie qui portait autre chose que la session : « environ »', async () => {
+    await stored({ cost: { cents_per_part: 660, approximate: true } })
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    expect(await within(card).findByText('Environ 6,60 € de courses par part', { normalizer: plain })).toBeInTheDocument()
+  })
+
+  it('sans coût réel, la carte ne montre pas de prix', async () => {
+    const { storing } = await stored()
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    await within(card).findByText('1 h 52 en cuisine', { normalizer: plain })
+    await waitFor(() => expect(storing.costReads()).toBe(1))
+    expect(within(card).queryByText(/€/)).toBeNull()
   })
 
   it('un pouce levé : « On aime », une écriture avec sa clé', async () => {
