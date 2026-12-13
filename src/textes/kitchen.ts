@@ -56,4 +56,29 @@ export const kitchen = {
   actions: 'En cuisine',
   share: 'On partage cet écran',
   unshare: 'Chacun son téléphone',
+
+  /** Les gestes (§ 11.2). Sur un écran à plusieurs cartes, un lecteur d'écran entend pour qui (proposé : « , pour Tom »). */
+  done: 'Fait',
+  undo: 'Annuler',
+  forCook: (name: string) => `, pour ${name}`,
+  undoLast: 'Annuler le dernier Fait',
+  help: (name: string) => `Aider ${name}`,
+
+  /** La bulle de Popote, région `status` (proposé : son nom). */
+  popote: 'Popote',
+  notices: {
+    stale: { strong: 'Le plan a changé.', after: ' Regarde ta nouvelle carte.' } satisfies Phrase,
+    taken: (name: string): Phrase => ({ strong: `${name} l’a déjà prise.` }),
+    /** Proposé : l'étape n'est plus dans ce que l'écran voit des autres. */
+    takenUnknown: { strong: 'Elle est déjà prise.' } satisfies Phrase,
+    finishMoved: (time: string): Phrase => ({ strong: `Fin vers ${time}`, after: ' maintenant.' }),
+    // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
+    undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
+    tooLate: { strong: 'Trop tard pour annuler :', after: ' la suite est déjà donnée.' } satisfies Phrase,
+    failed: {
+      done: { strong: `Ton ${quoted('Fait')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      undo: { strong: `${quoted('Annuler')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      claim: { strong: 'Cette étape ne t’est pas donnée.', after: ' Réessaie.' } satisfies Phrase,
+    },
+  },
 }

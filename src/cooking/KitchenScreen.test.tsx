@@ -45,7 +45,8 @@ const lea = (current: OtherCook['current']): OtherCook => ({ cook_id: LEA_COOK, 
 const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, person_id: null, display_name: 'Tom', current })
 const gesture = (name: string) => screen.findByRole('heading', { level: 2, name })
 const cardOf = async (name: string) => (await gesture(name)).closest('article') as HTMLElement
-const announced = () => within(screen.getByRole('main')).getAllByRole('status').map((region) => region.textContent)
+// Les régions qui annoncent les cartes, sans nom ; la bulle de Popote, elle, se nomme.
+const announced = () => within(screen.getByRole('main')).getAllByRole('status', { name: '' }).map((region) => region.textContent)
 const nextRead = () => act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
 // Le texte d'une place sans carte, gras compris ; les guillemets du catalogue sont suivis d'espaces insécables.
 const waitingSaid = async () => (await screen.findByText(NOTHING, { selector: 'strong' })).parentElement?.textContent?.replace(/\s+/g, ' ')

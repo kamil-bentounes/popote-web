@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useId, useState, type Ref } from 'react'
 import type { CookingSession } from '../api/ressources/cooking'
 import type { CurrentCard, OtherCookCard } from '../api/ressources/cooking-kitchen'
 import { recipeSheetOptions } from '../api/ressources/recipes'
@@ -25,13 +25,15 @@ interface KitchenCardProps {
   /** `null` : la carte de qui tient le téléphone (« À toi »). */
   owner: string | null
   recipes: readonly SessionRecipe[]
+  /** Le geste, focalisable : le focus y va après « Fait » (§ 19). */
+  gestureRef?: Ref<HTMLHeadingElement>
 }
 
 /**
  * La carte de l'étape (§ 11.1) : à qui elle est, l'appareil, le geste en très gros, ses recettes et sa durée. Toucher la carte la
  * retourne : le texte entier de l'étape (le recto peut le couper) et les ingrédients de ses recettes, aux parts de la session.
  */
-export function KitchenCard({ card, owner, recipes }: KitchenCardProps) {
+export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)
   const titleOf = titleIn(recipes)
   const gesture = gestureOf(card)
@@ -45,7 +47,13 @@ export function KitchenCard({ card, owner, recipes }: KitchenCardProps) {
         <span className={OWNER}>{owner === null ? texts.yours : texts.theirs(owner)}</span>
         {appliance !== null && <span className={classes(PILL, 'ms-auto')}>{appliance}</span>}
       </div>
-      <h2 className={classes('titre break-words', flipped ? 'text-titre-s' : 'line-clamp-4 text-geste leading-[1.02]')}>{gesture}</h2>
+      <h2
+        ref={gestureRef}
+        tabIndex={-1}
+        className={classes('titre break-words', flipped ? 'text-titre-s' : 'line-clamp-4 text-geste leading-[1.02]')}
+      >
+        {gesture}
+      </h2>
       {flipped ? (
         <div className="flex flex-col gap-3">
           {card.recipe_ids.map((recipeId) => {
@@ -115,10 +123,14 @@ export function SharedCard({ owner, card }: { owner: string; card: OtherCookCard
   )
 }
 
-/** Sans carte : ce que la prochaine étape attend encore, dans la place de la carte. */
-export function NoCard({ phrase }: { phrase: Phrase }) {
+/** Sans carte : ce que la prochaine étape attend encore, dans la place de la carte ; le focus y va quand « Fait » n'en donne pas d'autre. */
+export function NoCard({ phrase, ref }: { phrase: Phrase; ref?: Ref<HTMLParagraphElement> }) {
   return (
-    <p className="grid min-h-40 place-items-center rounded-feuille border-[3px] border-dashed border-nuit-trait px-6 py-8 text-center text-titre-s text-papier">
+    <p
+      ref={ref}
+      tabIndex={-1}
+      className="grid min-h-40 place-items-center rounded-feuille border-[3px] border-dashed border-nuit-trait px-6 py-8 text-center text-titre-s text-papier"
+    >
       <span>
         <StrongPhrase phrase={phrase} />
       </span>

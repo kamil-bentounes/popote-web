@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import type { RecipeSheet } from '../api/ressources/recipes'
+import type { components } from '../api/schema'
 import { API, problem } from './cooking'
 import { foyerDe, LEA, SAM } from './foyer'
 
@@ -74,11 +75,21 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
   values_unknown: null,
 })
 
+type Schemas = components['schemas']
+type GestureSent = Schemas['Gesture']
+type ClaimSent = Schemas['StepClaim'] & { stepId: string }
+type Change = (who: string, overrides: Partial<KitchenShown>) => void
+/** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */
+type Answer<Sent> = (sent: Sent, change: Change) => Response | void
+
 interface KitchenScript {
   /** L'écran de chaque cuisinier lu : `me` pour le sien, l'identifiant d'un cuisinier sans compte pour le sien. */
   screens: Record<string, KitchenShown>
   clockAheadMs?: number
   sheets?: RecipeSheet[]
+  onGesture?: Answer<GestureSent>
+  onCancellation?: Answer<Schemas['GestureCancellation']>
+  onClaim?: Answer<ClaimSent>
 }
 
 export interface KitchenRead {
@@ -88,11 +99,23 @@ export interface KitchenRead {
 }
 
 /** La fausse API de l'écran : `change` fait ce qu'un autre téléphone ferait, et l'`ETag` de cet écran change avec lui. */
-export function fakeKitchen(server: SetupServer, { screens: start, clockAheadMs = 0, sheets = [] }: KitchenScript) {
+export function fakeKitchen(
+  server: SetupServer,
+  { screens: start, clockAheadMs = 0, sheets = [], onGesture, onCancellation, onClaim }: KitchenScript,
+) {
   const screens = new Map(Object.entries(start).map(([who, screen]) => [who, { screen, version: 1 }]))
   const reads: KitchenRead[] = []
   const sheetReads: string[] = []
+  const gestures: GestureSent[] = []
+  const cancellations: string[] = []
+  const claims: ClaimSent[] = []
   const serverNow = () => Date.now() + clockAheadMs
+  const at = () => new Date(serverNow()).toISOString()
+  const change: Change = (who, overrides) => {
+    const found = screens.get(who)
+    if (found === undefined) throw new Error(`écran inconnu : ${who}`)
+    screens.set(who, { screen: { ...found.screen, ...overrides }, version: found.version + 1 })
+  }
 
   server.use(
     http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM, LEA))),
@@ -118,15 +141,24 @@ export function fakeKitchen(server: SetupServer, { screens: start, clockAheadMs 
       const found = sheets.find((each) => each.id === params.id)
       return found === undefined ? problem(404, 'recette_introuvable') : HttpResponse.json(found)
     }),
+    http.post(`${API}/cooking-sessions/:id/gestures`, async ({ request }) => {
+      const gesture = (await request.json()) as GestureSent
+      gestures.push(gesture)
+      return onGesture?.(gesture, change) ?? HttpResponse.json({ step_id: gesture.target_id, done_at: at() })
+    }),
+    http.post(`${API}/cooking-sessions/:id/gesture-cancellations`, async ({ request }) => {
+      const cancellation = (await request.json()) as Schemas['GestureCancellation']
+      cancellations.push(cancellation.key)
+      const done = gestures.find((gesture) => gesture.key === cancellation.key)
+      if (done === undefined) return problem(404, 'geste_introuvable')
+      return onCancellation?.(cancellation, change) ?? HttpResponse.json({ step_id: done.target_id, cancelled_at: at() })
+    }),
+    http.post(`${API}/cooking-sessions/:id/steps/:stepId/claims`, async ({ params, request }) => {
+      const claim = { ...((await request.json()) as Schemas['StepClaim']), stepId: String(params.stepId) }
+      claims.push(claim)
+      return onClaim?.(claim, change) ?? HttpResponse.json({ step_id: claim.stepId })
+    }),
   )
 
-  return {
-    reads,
-    sheetReads,
-    change: (who: string, overrides: Partial<KitchenShown>) => {
-      const found = screens.get(who)
-      if (found === undefined) throw new Error(`écran inconnu : ${who}`)
-      screens.set(who, { screen: { ...found.screen, ...overrides }, version: found.version + 1 })
-    },
-  }
+  return { reads, sheetReads, gestures, cancellations, claims, change }
 }
