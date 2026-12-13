@@ -497,6 +497,7 @@ describe('Actualiser (§ 11.3)', () => {
     expect(refreshLine()).toBe('C’est relu.')
     expect(posts).toHaveLength(1)
     expect(posts[0]?.body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), connection_id: JOINT, account_id: null })
+    // L'`id` fait l'idempotence de la lecture : aucune clé ne part.
     expect(posts[0]?.key).toBeNull()
   })
 

@@ -59,9 +59,9 @@ export const card = (step_id: string, overrides: Partial<CurrentCard> = {}): Cur
   appliance: null,
   temperature: null,
   recipe_ids: [CURRY],
+  ingredients: [],
   passable: true,
   given_at: '2026-11-14T10:00:00Z',
-  ingredients: [],
   ...overrides,
 })
 
@@ -98,8 +98,8 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 
 type Schemas = components['schemas']
 // Les gestes d'une étape (« Fait », « Passer ») et d'un minuteur (« Sorti », « + 5 min ») : ceux que l'écran envoie.
-type GestureSent = components['schemas']['StepGesture'] | components['schemas']['TimerGesture']
-type PauseSent = components['schemas']['PauseGesture']
+type GestureSent = Schemas['StepGesture'] | Schemas['TimerGesture']
+type PauseSent = Schemas['PauseGesture']
 type EndSchemas = components['schemas']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
 type ProblemSent = components['schemas']['FailedStep']
