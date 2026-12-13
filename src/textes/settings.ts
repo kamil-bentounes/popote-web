@@ -27,7 +27,7 @@ export const settings = {
   },
   /**
    * § 4 : la ligne d'état de chaque carte, d'après ce que rend l'API (R1). Choix par défaut, révisables, que la spec ne donne pas :
-   * « Sans appareil », les phrases de « Popote et moi » (son compteur n'existe pas encore, R7) et le pluriel d'« Aide et bugs ».
+   * « Sans appareil », les phrases de « Popote et moi » et le pluriel d'« Aide et bugs ».
    */
   states: {
     toSet: 'À régler',
@@ -290,6 +290,34 @@ export const settings = {
     tooLate: 'Trop tard pour annuler : c’est oublié.',
     relearned: 'Je l’ai déjà réappris entre-temps.',
     gone: 'Ce que j’avais retenu n’existe plus.',
+    // « De toi » (§ 7) : la bulle et le vide sont de la spec ; le reste est choisi par défaut, à relire.
+    aboutYou: {
+      title: 'De toi',
+      intro: { strong: 'Voilà ce que je sais de toi.', after: 'Corrige ou retire ce qui est faux.' },
+      empty: 'Rien d’appris pour l’instant.',
+      readFailed: 'Je n’arrive pas à relire ce que je sais de toi.',
+      habits: 'Tes habitudes',
+      habitItems: (items: readonly { name: string; usual_quantity: number; unit: string }[]) =>
+        items.map(({ name, usual_quantity: quantity, unit }) => `${name} ${quantity} ${unit}`).join(' · '),
+      name: 'Le nom',
+      nameInvalid: 'De 1 à 80 caractères.',
+      nameTaken: 'Tu as déjà une habitude de ce nom.',
+      quantity: (food: string, unit: string) => `${food}, en ${unit}`,
+      quantityRange: (step: number) => (step === 5 ? 'De 5 à 200, de 5 en 5.' : 'De 1 à 20.'),
+      outdated: 'Un aliment a changé depuis : seul le nom se corrige.',
+      stale: { strong: 'Ça vient de changer.', after: 'Regarde, puis recommence.' },
+      save: 'Enregistrer',
+      forgetHabit: 'Oublier cette habitude',
+      confirm: {
+        question: (line: string) => `Oublier « ${line} » ?`,
+        habit: 'Les repas déjà notés ne changent pas.',
+        yes: 'Oublier',
+        keep: 'Garder',
+      },
+      corrected: 'C’est corrigé.',
+      forgotten: 'Oublié.',
+      alreadyGone: 'C’était déjà oublié.',
+    },
   },
 
   // « Mes données » (§ 11). Les choses et les colonnes sont celles du tableau de la spec ; l'API rend des codes, l'écran n'écrit aucune
@@ -366,6 +394,32 @@ export const settings = {
 
   // « Popote et moi » (§ 9). « Ma voix » est le titre du prototype ; « Bonjour ! », sans prénom, n'est pas dans la spec.
   popote: {
+    /**
+     * § 9.1 : aucun chiffre ici, tous viennent de l'API. Choix par défaut, révisables, que la spec ne donne pas : le titre du bloc, le nom
+     * lu des jauges, « Ça repart à 6 h. » tant que le jour n'est pas plein, les deux phrases du partage, celle d'un compteur vide et
+     * celle du repos pour une autre cause que le jour ou le mois.
+     */
+    usage: {
+      title: 'Ce qu’on m’a demandé',
+      bubble: 'Voilà ce que tu m’as demandé.',
+      day: 'Aujourd’hui',
+      month: 'Ce mois-ci',
+      used: { day: 'Pris aujourd’hui', month: 'Pris ce mois-ci' },
+      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      reached: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte' },
+      dayBack: { open: (time: string) => `Ça repart à ${time}.`, full: (time: string) => `Je reviens à ${time}.` },
+      monthBack: (day: number) => `Ça repart le ${day === 1 ? '1er' : day}.`,
+      shared: 'Vous le partagez à deux : c’est le compteur du foyer.',
+      alone: 'Ce compteur est à toi seul.',
+      uncounted: 'Je ne compte rien pour l’instant.',
+      resting: {
+        day: 'J’ai atteint ma limite pour aujourd’hui.',
+        month: 'J’ai atteint ma limite du mois.',
+        other: 'Je ne peux plus répondre pour l’instant.',
+        after: 'Les réglages restent à l’écran.',
+      },
+      readFailed: 'Je n’arrive pas à lire mon compteur.',
+    },
     voice: {
       title: 'Ma voix',
       speaks: 'Popote parle',
