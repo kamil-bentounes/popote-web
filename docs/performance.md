@@ -19,7 +19,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | CSS | ≤ 16 900 octets | 14 699 ; 14 699 ; 14 691 (le 12/12/2026, réglages, Q1) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, au frigo (N6), puis aux réglages (Q1), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
-| Total | ≤ 345 000 octets | 300 343 ; 300 336 ; 300 351 (le 13/12/2026, réglages, l'aide) | mesure + 15 % (arrondi) ; relevé à l'aide (Q8), voir plus bas |
+| Total | ≤ 310 000 octets | 300 041 ; 300 041 ; 300 041 (le 13/12/2026, frigo, N7c) | mesure + 3 % : les budgets par type (JavaScript, CSS, polices) se somment à 307 900, le total ne les contredit plus |
 | Requêtes tierces | = 0 | 0 | |
 
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
@@ -66,12 +66,6 @@ ne sont pas celles des jetons (`--shadow-dur-petit` fait 5 px) : les y ramener c
 **CSS, relevé le 12/12/2026 (Q1, la page des réglages)** : 14 600 → 16 900 octets. Les cartes des sujets (six couleurs, l'état enfoncé, le signe dans
 son carré, la variante en colonne des grands écrans) et les liens sous elles s'ajoutent aux écrans arrivés sur `main` (le Budget sur deux colonnes,
 la bulle du frigo) : `/entrer` lit la feuille à 14 699 octets, 99 de trop. Chaque règle sert un écran livré : rien n'y est à retirer.
-
-**Total, relevé le 13/12/2026 (Q8, « Aide et bugs »)** : 300 000 → 345 000 octets. Le total n'avait pas suivi les relèvements de ses parties
-(JavaScript, CSS) : `main` le lisait à 299 973 octets, 27 sous le budget. Les écrans de l'aide ajoutent 335 octets de CSS (les tuiles, le ticket,
-l'aperçu de l'image) et 41 de JavaScript, le lien « Signaler » de l'écran d'erreur : 300 336. Ce que l'aide pouvait garder hors du
-démarrage l'est : la liste des écrans d'où l'on signale n'est lue que par la page du signalement (`screens.ts`), l'écran d'erreur n'emporte que le
-calcul du code (`screen-code.ts`), 113 octets de moins.
 
 ## Le lancer en local
 
