@@ -1,6 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { http, HttpResponse } from 'msw'
-import type { components as kitchenComponents } from '../../src/api/cooking-kitchen-schema.d.ts'
 import type { components } from '../../src/api/schema.d.ts'
 import { API, fresh, type household, LEA, problem, recipeId, SAM, whoSent } from './cuisiner.ts'
 
@@ -10,10 +9,9 @@ type CrewChange = Schemas['CrewChange']
 type CookingPlan = Schemas['CookingPlan']
 type PlanJob = Schemas['PlanJob']
 type PlanTimeline = Schemas['PlanTimeline']
-type KitchenSchemas = kitchenComponents['schemas']
-type Kitchen = KitchenSchemas['Kitchen']
-type KitchenTimer = KitchenSchemas['KitchenTimer']
-type GestureSent = KitchenSchemas['StepGesture'] | KitchenSchemas['TimerGesture'] | KitchenSchemas['PauseGesture']
+type Kitchen = Schemas['CookingKitchen']
+type KitchenTimer = Schemas['KitchenTimer']
+type GestureSent = Schemas['StepGesture'] | Schemas['TimerGesture'] | Schemas['PauseGesture']
 
 // Le plan et la cuisine de l'exemple du monde Cuisiner (spec § 20), pour Sam et Léa : des lasagnes et un curry. La fausse API tient les
 // files des cuisiniers, les « Fait », les minuteurs et les présents ; chaque téléphone relit ce qu'un autre a changé.
@@ -165,18 +163,18 @@ export function plan(api: Household, id: string) {
       const { job_id } = (await request.json()) as { job_id: string }
       if (current === versionOf(inputs())) return fresh({ plan_version: current })
       jobs.set(job_id, { reads: 0, inputs: inputs() })
-      return fresh({ id: job_id, state: 'queued', plan_version: null, error_code: null } satisfies PlanJob, { status: 202 })
+      return fresh({ id: job_id, state: 'queued', plan_version: null, error_code: null, minutes_two: null } satisfies PlanJob, { status: 202 })
     }),
     http.get(`${API}/cooking-sessions/${id}/plan-jobs/:job`, ({ params }) => {
       const jobId = String(params.job)
       const job = jobs.get(jobId)
       if (job === undefined) return problem(404, 'travail_introuvable')
       job.reads += 1
-      if (job.reads === 1) return fresh({ id: jobId, state: 'running', plan_version: null, error_code: null } satisfies PlanJob)
+      if (job.reads === 1) return fresh({ id: jobId, state: 'running', plan_version: null, error_code: null, minutes_two: null } satisfies PlanJob)
       const planVersion = versionOf(job.inputs)
       computed.set(planVersion, { version: planVersion, plan: timelineOf(job.inputs), no_plan_reason: null, exits: [] })
       current = planVersion
-      return fresh({ id: jobId, state: 'done', plan_version: planVersion, error_code: null } satisfies PlanJob)
+      return fresh({ id: jobId, state: 'done', plan_version: planVersion, error_code: null, minutes_two: null } satisfies PlanJob)
     }),
     http.get(`${API}/cooking-sessions/${id}/plans/current`, () => {
       const found = current === null ? undefined : computed.get(current)
@@ -239,6 +237,7 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
       appliance,
       temperature,
       recipe_ids: [recipeId(recipe)],
+      ingredients: [],
       passable: true,
     }
   }
@@ -248,6 +247,7 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
     const others = [...present].filter((cook) => cook !== me)
     return {
       session_state: present.size === 0 ? 'paused' : 'cooking',
+      my_cook_id: present.has(me) ? me : null,
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
