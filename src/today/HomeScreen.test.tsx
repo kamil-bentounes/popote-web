@@ -48,7 +48,7 @@ describe('l’accueil', () => {
     )
     const { container } = mountHome()
     expect(await screen.findByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Mon compte' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Réglages' })).toBeTruthy()
     expect(container.querySelector('.marmite')).not.toBeNull()
     expect(bubbleText()).toBe('')
     expect(row().querySelectorAll('.squelette').length).toBeGreaterThan(0)
@@ -68,7 +68,7 @@ describe('l’accueil', () => {
     const { container } = await shows(todayState())
     expect(document.title).toBe('Aujourd’hui · Popote')
     expect(plain(screen.getByText('7 jours').closest('p')!.textContent)).toBe('Série : 7 jours')
-    expect(screen.getByRole('link', { name: 'Mon compte' }).getAttribute('href')).toBe('/compte')
+    expect(screen.getByRole('link', { name: 'Réglages' }).getAttribute('href')).toBe('/reglages')
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
     expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
     expect(screen.getAllByRole('progressbar').map((gauge) => plain(gauge.getAttribute('aria-label')))).toEqual(['Énergie : 1 240 sur 2 000 kcal', 'Protéines : 68 sur 120 g'])
@@ -94,7 +94,7 @@ describe('l’accueil', () => {
     await shows(todayState({ person: { first_name: 'léa', color_slot: 1 } }))
     const avatar = screen.getByRole('img', { name: 'léa' })
     expect(avatar.textContent).toBe('L')
-    expect(screen.getByRole('link', { name: 'Mon compte' }).contains(avatar)).toBe(true)
+    expect(screen.getByRole('link', { name: 'Réglages' }).contains(avatar)).toBe(true)
   })
 
   describe('la salutation (§ 4.2) vient du moment que dit P1', () => {

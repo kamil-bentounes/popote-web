@@ -16,6 +16,7 @@ import { classes } from '../ui/classes'
 import { dayHeadingId, offsetFrom } from './days'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
+import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
 import { FillMealsSheet } from './placement/FillMealsSheet'
 import { PlacementChoices, PlacementNotes } from './placement/PlacementActions'
@@ -70,16 +71,9 @@ export function WeekScreen() {
             <Fleche className="size-5 rotate-180" />
           </Link>
           <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.heading}</h1>
-          {week !== undefined && week.people.length > 1 && (
-            <button
-              type="button"
-              aria-pressed={onlyMe}
-              onClick={() => setOnlyMe((value) => !value)}
-              className={classes('bouton bouton--petit ml-auto', onlyMe ? 'bouton--jaune' : 'bouton--blanc')}
-            >
-              {texts.onlyMe}
-            </button>
-          )}
+          <div className="ml-auto">
+            <WeekMenu placement={placement} />
+          </div>
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat={step.kind === 'done' ? 'joie' : 'repos'} className="size-24 shrink-0" />
@@ -96,7 +90,15 @@ export function WeekScreen() {
               <DayStrip week={week} shown={shown} onPick={pick} />
             </Enter>
             <Enter rang={1}>
-              <DayList week={week} shown={shown} pastOpen={pastOpen} onTogglePast={() => setPastOpen((open) => !open)} proposed={preview?.proposed} />
+              <DayList
+                week={week}
+                shown={shown}
+                pastOpen={pastOpen}
+                onTogglePast={() => setPastOpen((open) => !open)}
+                onlyMe={onlyMe}
+                onToggleOnlyMe={() => setOnlyMe((value) => !value)}
+                proposed={preview?.proposed}
+              />
             </Enter>
           </>
         )}

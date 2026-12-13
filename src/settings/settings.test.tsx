@@ -48,6 +48,16 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
   )
   return lus
 }
+const OBJECTIFS = {
+  bounds: { energy_kcal: { min: 1200, max: 4000, step: 50 }, protein_g: { min: 40, max: 250, step: 5 } },
+  current: null,
+  pending: null,
+  latest: null,
+  per_meal: null,
+  first_time: true,
+  effective_from_next: '2026-11-20',
+  version: 'v1',
+}
 const foyerLu = (foyer: object) => () => HttpResponse.json(foyer)
 
 function monte(adresse = '/reglages') {
@@ -188,6 +198,8 @@ describe('les sujets des réglages (§ 3)', () => {
     ['/reglages/a-propos', textes.lines.about, navigation.titreAPropos],
   ])('%s : son titre, son retour aux réglages et la liste des sujets, le sien marqué', async (adresse, nom, titreDeLaPage) => {
     api()
+    // Ce que lit « Mes objectifs » ; les autres sujets ne le demandent pas.
+    serveur.use(http.get(`${API}/me/goals`, () => HttpResponse.json(OBJECTIFS)))
     const user = userEvent.setup()
     const { routeur, container } = monte(adresse)
     expect(await screen.findByRole('heading', { name: nom, level: 1 })).toBeInTheDocument()
