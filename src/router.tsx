@@ -45,5 +45,7 @@ declare module '@tanstack/history' {
     sorted?: boolean
     /** Le responsable vient de retirer l'autre personne : la bulle du foyer le dit (spec « Entrer », § 4.10). */
     removedMember?: { firstName: string | null }
+    /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
+    fromFridge?: boolean
   }
 }

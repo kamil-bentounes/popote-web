@@ -106,7 +106,7 @@ describe('la liste de courses (/courses)', () => {
     await user.click(checkbox('Riz'))
     expect(checkbox('Lait')).toHaveFocus()
     await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
-    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:riz/taken', ifMatch: '"v2"', key: null, body: { taken: [quantity(300)] } }])
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:riz/taken', ifMatch: '"v2"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [quantity(300)] } }])
     expect(lineText('Riz')).toBe('Riz 300 g pris lasagnes')
     expect(aisle('Épicerie salée').getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['Lait 100 cl lasagnes', 'Riz 300 g pris lasagnes'])
     expect(counter()).toEqual(['1 / 2', '1 article pris sur 2'])
@@ -185,6 +185,26 @@ describe('la liste de courses (/courses)', () => {
     expect(screen.queryByText('Reste sur cette page jusqu’au retour du réseau.')).toBeNull()
     expect(screen.queryByText('La liste affichée est celle de la dernière lecture.')).toBeNull()
   })
+
+  it('cocher, repris après une panne de l’amont, repart avec la même clé : l’API ne prend l’article qu’une fois', async () => {
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+    const { user } = await opens()
+    const failedKeys: (string | null)[] = []
+    server.use(
+      http.put(
+        `${API}/shopping-lines/:key/taken`,
+        ({ request }) => {
+          failedKeys.push(request.headers.get('Idempotency-Key'))
+          return problem(503, 'base_indisponible')
+        },
+        { once: true },
+      ),
+    )
+    await user.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'), { timeout: 10_000 })
+    expect(failedKeys).toEqual([expect.stringMatching(/^"[\w-]+"$/)])
+    expect(shop.writes.map((write) => write.key)).toEqual(failedKeys)
+  }, 15_000)
 
   it('sans réponse, mais la liste relue montre la ligne cochée : rien à dire', async () => {
     const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE] }))

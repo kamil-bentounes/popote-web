@@ -35,7 +35,7 @@ import { isUncertain } from '../today/uncertain'
  * ou un article ajouté, que son `id` identifie.
  */
 type Gesture =
-  | { kind: 'check'; line: ShoppingLine; taken: Quantity[] }
+  | { kind: 'check'; line: ShoppingLine; taken: Quantity[]; key: CleIdempotence }
   | { kind: 'uncheck'; line: ShoppingLine }
   | { kind: 'out'; line: ShoppingLine; key: CleIdempotence }
   | { kind: 'remove'; line: ShoppingLine }
@@ -98,7 +98,7 @@ type Written = CheckedLine | UncheckedLine | AtHomeOut | RemovedLine | Recurring
 function write(gesture: Gesture): Promise<Written> {
   switch (gesture.kind) {
     case 'check':
-      return checkLine(gesture.line, gesture.taken)
+      return checkLine(gesture.line, gesture.taken, gesture.key)
     case 'uncheck':
       return uncheckLine(gesture.line)
     case 'out':
@@ -236,7 +236,7 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt }: ShoppingW
     /** Sans réseau, un geste au moins attend son retour dans la page. */
     waiting: (online: boolean) => !online && [...progress.values()].some((paused) => paused),
     /** Rend vrai si le geste part : faux pendant celui de la même ligne. */
-    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy }),
+    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy, key: nouvelleCle() }),
     uncheck: (line: ShoppingLine) => start({ kind: 'uncheck', line }),
     takeOut: (line: ShoppingLine) => start({ kind: 'out', line, key: nouvelleCle() }),
     remove: (line: ShoppingLine) => start({ kind: 'remove', line }),

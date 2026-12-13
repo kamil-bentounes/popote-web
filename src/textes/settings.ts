@@ -27,8 +27,6 @@ export const settings = {
   more: 'Ton compte, tes données',
   lines: { account: 'Mon compte', data: 'Mes données', about: 'À propos' },
 
-  soon: 'Bientôt ici.',
-
   /** § 5. Choix par défaut : la première fois, la bulle ne dit pas « Les jours passés gardent l'ancien objectif. » (il n'y en a pas). */
   goals: {
     bubble: { strong: 'Tes objectifs.', after: 'Rien d’autre à suivre : l’énergie et les protéines.' },
@@ -223,8 +221,9 @@ export const settings = {
   },
 
   // « À propos » (§ 11). Ne sont pas dans la spec, à confirmer : « Rien de neuf pour l'instant. », ce que dit une lecture en échec et les
-  // phrases des licences. La version attend `version.json`, l'amendement de la fondation.
+  // phrases des licences, et « Version inconnue. ».
   about: {
+    version: (version: string | null) => (version === null ? 'Version inconnue.' : `Version ${version}`),
     news: 'Quoi de neuf',
     nothingNew: 'Rien de neuf pour l’instant.',
     readFailed: 'Je n’arrive pas à relire les nouveautés.',
@@ -243,6 +242,52 @@ export const settings = {
       listen: 'Écouter',
       hello: (name: string | null) => (name === null ? 'Bonjour !' : `Bonjour ${name} !`),
       unavailable: 'Pas disponible sur cet appareil.',
+    },
+    /**
+     * § 9.3, les deux listes de la spec, sans élément commun. Choix par défaut, révisables : le service est dit avec ce que l'API en
+     * rend (son nom, où il tourne, ce qu'il garde, l'entraînement et la relecture humaine), et la voix, celle de l'appareil (R-A1).
+     */
+    knowledge: {
+      title: 'Ce que je sais de toi',
+      see: 'Voir',
+      back: 'Retour à « Popote et moi »',
+      read: {
+        title: 'Ce que je lis dans l’appli pour te répondre',
+        items: [
+          'Ton prénom',
+          'Tes objectifs, pas ceux de l’autre',
+          'Ce que tu notes avoir mangé',
+          'Tes faits et tes habitudes',
+          'Le frigo et la semaine du foyer',
+          'Vos recettes et vos sessions de cuisine',
+          'Le budget du foyer',
+        ],
+      },
+      sent: {
+        title: 'Ce qui part au service qui me fait réfléchir',
+        items: [
+          'Ta question',
+          'Toute phrase que tu m’écris ou me dis, telle quelle',
+          'Des repas notés',
+          'Tes objectifs, en chiffres',
+          'Le frigo',
+          'Des recettes',
+          'Du budget, seulement ce que le Budget permet d’envoyer',
+        ],
+        never:
+          'Jamais : ton prénom, ton adresse mail, le nom du foyer, les objectifs ni les jauges de l’autre, ni ton poids (il ne quitte pas ton téléphone ; si tu me l’écris, c’est une phrase comme une autre).',
+      },
+      services: {
+        title: (count: number) => (count > 1 ? 'Ces services sont extérieurs à Popote.' : 'Ce service est extérieur à Popote.'),
+        where: (location: string) => `Où il tourne : ${location}.`,
+        kept: (kept: string) => `Ce qu’il en garde : ${kept}.`,
+        trains: 'Il peut s’en servir pour entraîner ses modèles.',
+        humanReview: 'Une personne peut les relire.',
+        readFailed: 'Je n’arrive pas à lire le nom du service.',
+      },
+      voice: 'Ma voix est celle de ton appareil : rien ne part pour me faire parler.',
+      remembered: 'Ce que j’ai retenu',
+      data: 'Mes données',
     },
   },
 

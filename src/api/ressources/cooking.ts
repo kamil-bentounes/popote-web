@@ -1,18 +1,13 @@
 import { queryOptions, useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { paths as cookingPaths } from '../cooking-schema'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
  * Le monde Cuisiner (spec du monde Cuisiner, § 3 à § 5) : son état (les sessions ouvertes, la bulle, les minuteurs qui sonnent) et ses
- * sessions. Les recettes d'une session, encore absentes du contrat épinglé, ont leurs types dans `cooking-schema.d.ts` et passent par
- * `pendingClient` : ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans
- * `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
+ * sessions.
  */
-const pendingClient = client as unknown as Client<cookingPaths>
 
 export type CookingState = components['schemas']['CookingState']
 export type CookingBubble = CookingState['bubble']
@@ -93,7 +88,7 @@ export const createSession = (id: string, target: number, reuse: boolean, key: C
 /** Retenir une recette au menu, au bout de la liste, avec ses parts. */
 export const retainRecipe = (id: string, recipeId: string, servings: number, key: CleIdempotence) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/recipes', {
+    client.POST('/api/v1/cooking-sessions/{id}/recipes', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: { recipe_id: recipeId, servings },
     }),
@@ -102,7 +97,7 @@ export const retainRecipe = (id: string, recipeId: string, servings: number, key
 /** Les parts d'une recette retenue, à la version lue de la session. */
 export const changeRecipeServings = (id: string, recipeId: string, servings: number, version: number, key: CleIdempotence) =>
   lit(
-    pendingClient.PATCH('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
+    client.PATCH('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
       params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
       body: { servings },
     }),
@@ -111,7 +106,7 @@ export const changeRecipeServings = (id: string, recipeId: string, servings: num
 /** Retirer une recette du menu, à la version lue de la session. */
 export const removeRecipe = (id: string, recipeId: string, version: number) =>
   lit(
-    pendingClient.DELETE('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
+    client.DELETE('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
       params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version) } },
     }),
   )
