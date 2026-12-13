@@ -269,8 +269,8 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     const api = eatMoreApi({
       answer: () =>
         noted([
-          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 },
-          { day: day(1), meal: 'dinner', person_id: LEA, portion_id: part(3), slot_version: 4 },
+          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' },
+          { day: day(1), meal: 'dinner', person_id: LEA, portion_id: part(3), slot_version: 4, dish_id: GRATIN, short_name: 'gratin' },
         ]),
     })
     const { user, sheet } = await eatsMore()
@@ -299,8 +299,8 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     const api = eatMoreApi({
       answer: () =>
         noted([
-          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 },
-          { day: day(2), meal: 'dinner', person_id: SAM, portion_id: part(1), slot_version: 1 },
+          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' },
+          { day: day(2), meal: 'dinner', person_id: SAM, portion_id: part(1), slot_version: 1, dish_id: GRATIN, short_name: 'gratin' },
         ]),
       changed: () => refusal(422, 'cible_impossible'),
     })
@@ -322,7 +322,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
   })
 
   it('« Je verrai » : rien n’est posé, c’est noté', async () => {
-    const api = eatMoreApi({ answer: () => noted([{ day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 }]) })
+    const api = eatMoreApi({ answer: () => noted([{ day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' }]) })
     const { user, sheet } = await eatsMore()
     await add(user, sheet, texts.eatMore.freezer, 'chili')
     await recap(user, sheet)
