@@ -14,7 +14,7 @@ const produit = (...classes: string[]) => compilateur.build(classes)
 const contient = (css: string, classe: string) => css.includes(`.${classe.replaceAll(':', '\\:')}`)
 
 describe('les classes du système sont produites', () => {
-  it.each(['bg-menthe', 'text-encre', 'text-titre-m', 'rounded-bloc', 'shadow-dur', 'shadow-dur-petit', 'ease-rebond', 'font-titre', 'font-texte'])(
+  it.each(['bg-menthe', 'text-encre', 'text-titre-m', 'rounded-bloc', 'shadow-dur', 'shadow-dur-petit', 'ease-rebond', 'font-titre', 'font-texte', 'bg-nuit', 'text-nuit-texte', 'text-geste', 'shadow-nuit'])(
     '%s',
     (classe) => {
       expect(contient(produit(classe), classe)).toBe(true)
