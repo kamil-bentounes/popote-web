@@ -20,6 +20,8 @@ export function line(name: string, overrides: Partial<ShoppingLine> = {}): Shopp
     at_home: [],
     at_home_unknown: false,
     checked_by: null,
+    added_by: null,
+    last_price_age_days: null,
     for: { manual: false, recipes: [{ recipe_id: 'r1', title: 'lasagnes' }] },
     needs: [],
     recurring: false,
@@ -36,6 +38,7 @@ export function shoppingList(
   return withCounts({
     aisles: Object.entries(aisles).map(([aisle, lines]) => ({ aisle: aisle as Aisle, lines })),
     at_home: [],
+    added_by: {},
     checked_by: { [SAM.id]: { name: SAM.display_name }, [LEA.id]: { name: LEA.name } },
     counts: { done: 0, total: 0 },
     estimate_cents: null,

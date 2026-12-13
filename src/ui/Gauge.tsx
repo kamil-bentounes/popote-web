@@ -15,8 +15,11 @@ export type GaugeProps = Omit<HTMLAttributes<HTMLDivElement>, Interactif | `aria
   name: string
   /** De 0 à 100 ; au-delà ou en deçà, elle est bornée, et `NaN` vaut 0. */
   value: number
-  /** `trop` : au-delà de l'objectif, la jauge pleine se hachure en rouge (spec « Aujourd'hui », § 4.4) ; le texte dit la vraie valeur. */
-  tone?: 'tomate' | 'ciel' | 'trop'
+  /**
+   * `trop` : au-delà de l'objectif, la jauge pleine se hachure en rouge (spec « Aujourd'hui », § 4.4) ; le texte dit la vraie valeur.
+   * `jaune` et `rose` : le compteur de Popote, sous le seuil de l'API puis plein (spec « Foyer et réglages », § 9.1).
+   */
+  tone?: 'tomate' | 'ciel' | 'trop' | 'jaune' | 'rose'
   'aria-describedby'?: string
 }
 

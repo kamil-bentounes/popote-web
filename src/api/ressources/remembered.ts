@@ -1,90 +1,19 @@
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import { optionsEcriture, reessaie } from '../reprises'
 import type { components } from '../schema'
 
-/*
- * Ce que Popote a retenu du foyer, et son oubli (popote-api #517) : routes ABSENTES DU CONTRAT ÉPINGLÉ au moment d'écrire l'écran,
- * encore en demande de fusion. Leurs formes sont recopiées de ce contrat et passent par le vrai client : au `contrat:sync` qui les apporte,
- * `MissingPaths` s'efface au profit de `paths`. D'ici là, `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène
- * pas à « Session expirée ».
- */
+type Schemas = components['schemas']
 
-export type RememberedGenre = 'unit_weight' | 'step_duration' | 'aisle_order'
+export type RememberedGenre = Schemas['RememberedGenre']['genre']
+/** Un poids d'unité, les durées des gestes (une seule ligne) ou l'ordre des rayons d'un magasin ; les noms sont écrits par le foyer : du
+ * texte, jamais du HTML. */
+export type RememberedItem = Schemas['RememberedPage']['items'][number]
 
-export interface RememberedSummary {
-  total: number
-  /** Les genres non vides, dans l'ordre d'affichage. L'API peut en apprendre d'autres avant l'écran : il les laisse de côté. */
-  genres: { genre: string; scope: 'household'; count: number; can_forget_all: boolean }[]
-}
-
-/** « Un pot de yaourt, c'est 125 g ». `food_name` est écrit par le foyer : du texte, jamais du HTML. */
-export interface UnitWeight {
-  id: string
-  genre: 'unit_weight'
-  scope: 'household'
-  food_id: string
-  food_name: string
-  unit: string
-  grams: number
-  kind: 'piece' | 'container'
-  in_use: boolean
-}
-/** Les durées des gestes : une seule ligne, qui s'oublie d'un coup. */
-export interface StepDurations {
-  id: string
-  genre: 'step_duration'
-  scope: 'household'
-  observations: number
-}
-/** L'ordre des rayons d'un magasin ; `id` est le magasin. */
-export interface AisleOrder {
-  id: string
-  genre: 'aisle_order'
-  scope: 'household'
-  store_name: string
-  aisles: string[]
-}
-export type RememberedItem = UnitWeight | StepDurations | AisleOrder
-
-interface RememberedPage {
-  items: RememberedItem[]
-  next_cursor: string | null
-}
-interface Forgetting {
-  id: string
-  count: number
-  undo_until: string
-}
-
-type Fail = { content: { 'application/problem+json': components['schemas']['ProblemDetails'] } }
-type Fails = { 400: Fail; 401: Fail; 403: Fail; 404: Fail; 409: Fail; 422: Fail }
-
-interface MissingPaths {
-  '/api/v1/me/remembered': { get: { responses: { 200: { content: { 'application/json': RememberedSummary } } } & Fails } }
-  '/api/v1/me/remembered/{genre}': {
-    get: {
-      parameters: { path: { genre: RememberedGenre }; query: { limit: number; cursor?: string } }
-      responses: { 200: { content: { 'application/json': RememberedPage } } } & Fails
-    }
-  }
-  '/api/v1/me/forgettings': {
-    post: {
-      parameters: { header: { 'Idempotency-Key': string } }
-      requestBody: { content: { 'application/json': { id: string; genre: RememberedGenre; item_id: string | null } } }
-      responses: { 201: { content: { 'application/json': Forgetting } } } & Fails
-    }
-  }
-  '/api/v1/me/forgettings/{forgetting_id}': {
-    delete: { parameters: { path: { forgetting_id: string } }; responses: { 204: { content?: never } } & Fails }
-  }
-}
-
-const api = client as unknown as Client<MissingPaths>
-
+// L'API peut apprendre un genre avant l'écran (une énumération qui s'élargit ne casse pas le contrat) : l'écran laisse de côté ceux qu'il
+// ne sait pas montrer.
 const KNOWN_GENRES: ReadonlySet<string> = new Set<RememberedGenre>(['unit_weight', 'step_duration', 'aisle_order'])
 export const isKnownGenre = (genre: string): genre is RememberedGenre => KNOWN_GENRES.has(genre)
 
@@ -94,7 +23,7 @@ const PAGE_SIZE = 100
 /** Le nombre de choses retenues et leurs genres. Sous `['moi', 'retenu']` : un oubli relit le résumé et chaque genre. */
 export const rememberedOptions = queryOptions({
   queryKey: ['moi', 'retenu'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/me/remembered', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/me/remembered', { signal })),
 })
 
 /** Les choses d'un genre, dans l'ordre de l'API. */
@@ -103,7 +32,7 @@ export const rememberedGenreOptions = (genre: RememberedGenre) =>
     queryKey: ['moi', 'retenu', genre],
     queryFn: ({ pageParam, signal }) =>
       lit(
-        api.GET('/api/v1/me/remembered/{genre}', {
+        client.GET('/api/v1/me/remembered/{genre}', {
           params: { path: { genre }, query: pageParam === null ? { limit: PAGE_SIZE } : { limit: PAGE_SIZE, cursor: pageParam } },
           signal,
         }),
@@ -132,7 +61,7 @@ export function useForget() {
   const queryClient = useQueryClient()
   return useMutation({
     ...optionsEcriture(({ id, genre, itemId, cle }: ForgetVariables) =>
-      lit(api.POST('/api/v1/me/forgettings', { params: { header: { 'Idempotency-Key': cle } }, body: { id, genre, item_id: itemId } })),
+      lit(client.POST('/api/v1/me/forgettings', { params: { header: { 'Idempotency-Key': cle } }, body: { id, genre, item_id: itemId } })),
     ),
     onSettled: () => reread(queryClient),
   })
@@ -142,7 +71,7 @@ export function useForget() {
 export function useUndoForget() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (forgettingId: string) => litVide(api.DELETE('/api/v1/me/forgettings/{forgetting_id}', { params: { path: { forgetting_id: forgettingId } } })),
+    mutationFn: (forgettingId: string) => litVide(client.DELETE('/api/v1/me/forgettings/{forgetting_id}', { params: { path: { forgetting_id: forgettingId } } })),
     retry: reessaie,
     onSettled: () => reread(queryClient),
   })
