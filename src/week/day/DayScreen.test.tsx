@@ -97,7 +97,7 @@ function dayRead(overrides: Partial<Day> = {}): Day {
 // La réponse décrit aussi l'accueil d'aujourd'hui ; l'écran du jour ne la lit pas (il relit l'accueil).
 const today = todayState()
 const patch: MealPatch = {
-  meal_row: { state: 'planned', dish: null, last_entry: null, other_ate_planned: null },
+  meal_row: { state: 'planned', dish: null, label: null, last_entry: null, other_ate_planned: null },
   journey: today.journey,
   streak: today.streak,
   chore: null,
