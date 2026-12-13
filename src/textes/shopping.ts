@@ -47,6 +47,13 @@ export const shopping = {
     alreadyOnList: { strong: 'C’est déjà sur la liste.' } satisfies Phrase,
     /** § 9.5 : une session est prête. */
     ready: { strong: 'Tout est là !', after: ' On cuisine quand tu veux.' } satisfies Phrase,
+    /** § 9.5 : « On peut cuisiner ! La muscade reste sur ta liste. » ; la liste ne donne pas l'article du nom : le compte est proposé. */
+    finished: (left: number): Phrase => ({
+      strong: 'On peut cuisiner !',
+      after: left === 0 ? '' : ` ${left} ${isOne(left) ? 'article reste' : 'articles restent'} sur ta liste.`,
+    }),
+    /** Proposé, sur le modèle de « Cette ligne vient de changer. » : le remplaçant n'est plus sûr (une allergie dite entre-temps). */
+    substituteRefused: { strong: 'Ce remplaçant ne va plus.', after: ' Regarde, et réessaie.' } satisfies Phrase,
   },
 
   /** § 9.2 : « Léa est à la boucherie », le rayon de son dernier cochage. Hors la boucherie, les rayons sont proposés. */
@@ -90,6 +97,8 @@ export const shopping = {
     more: (name: string) => `Plus d’actions pour ${name}`,
     /** Sous la ligne qu'on glisse vers la droite (§ 9.3). */
     swipeRemove: 'Retirer',
+    /** Sous la ligne qu'on glisse vers la gauche (§ 9.4). */
+    swipeNotFound: 'Pas trouvé',
     /** § 19 : « En attente. » sur la ligne, avec son icône. */
     pending: 'En attente.',
   },
@@ -131,6 +140,35 @@ export const shopping = {
     recurringOff: 'Ne plus le remettre',
     close: 'Fermer',
     whichAisle: 'Dans quel rayon ?',
+  },
+
+  /**
+   * § 9.4 : « Pas d'épinards frais ? » et ses trois choix. La spec dit le remplaçant avec son article (« Des épinards surgelés ») : la
+   * liste ne le donne pas, le nom est écrit tel quel.
+   */
+  notFound: {
+    title: (name: string) => `Pas ${ofName(name)} ?`,
+    replace: 'Remplacer',
+    later: 'Je repasserai',
+    without: 'On fait sans',
+    proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`} : ça marche pareil.`,
+    accept: 'D’accord',
+    noProposal: 'Je n’ai pas de remplaçant sûr.',
+    /** Proposé : le foyer n'a pas dit ses allergies (§ 9.4, « Pas d'allergie connue »). */
+    allergiesUnknown: 'Je ne connais pas tes allergies : ce remplaçant n’en tient pas compte.',
+  },
+
+  /** § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas). */
+  finish: {
+    open: 'J’ai fini',
+    title: (names: string[]) => {
+      const [only] = names
+      return names.length === 1 && only !== undefined ? `Il en reste 1 : ${lowerFirst(only)}.` : `Il en reste ${names.length}.`
+    },
+    question: 'On en fait quoi ?',
+    haveThem: 'Je les ai déjà',
+    keepThem: 'Je repasserai',
+    remove: 'Enlève-les',
   },
 
   /** § 9.3 : retirer un ingrédient qui compte demande pour ses recettes. « cette recette » (titre inconnu) est proposé. */
