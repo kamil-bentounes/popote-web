@@ -1,4 +1,4 @@
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { isTooMany, SERVINGS_MAX, type RecipeItem } from '../api/ressources/recipes'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -13,6 +13,7 @@ import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
+import { ProposedMenu } from './ProposedMenu'
 import { RECIPES_MAX, useMenuWrites, type MenuOutcome } from './useMenuWrites'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/menu')
@@ -21,12 +22,22 @@ const GRID = 'grid grid-cols-2 gap-3 min-[600px]:grid-cols-3'
 const STEP = 'w-11.5 px-0'
 
 /**
- * Le menu « Je choisis » (spec du monde Cuisiner, § 6.3 et § 4.3) : le compteur des parts retenues sur la cible, ce que Popote en
- * dit, les recettes retenues et leurs parts, puis la liste des recettes à retenir d'un « + ». Tout vient de la session que rend
- * l'API : rien ne change à l'écran avant sa réponse.
+ * Le menu d'une session : celui que Popote propose (§ 6.2), ou celui qu'on choisit (§ 6.3). Validé, le menu ne se propose plus.
+ * Chacun relit la session lui-même : un rendu qu'il se donne (la fin d'un envoi) voit la session que l'envoi a posée.
  */
 export function MenuStep() {
   const { id } = route.useParams()
+  const { state } = useSession(id)
+  const { propose } = route.useSearch()
+  return propose === true && state === 'menu' ? <ProposedMenu id={id} /> : <ChosenMenu id={id} />
+}
+
+/**
+ * Le menu « Je choisis » (spec du monde Cuisiner, § 6.3 et § 4.3) : le compteur des parts retenues sur la cible, ce que Popote en
+ * dit, sous la cible ce qu'il propose, les recettes retenues et leurs parts, puis la liste des recettes à retenir d'un « + ». Tout
+ * vient de la session que rend l'API : rien ne change à l'écran avant sa réponse.
+ */
+function ChosenMenu({ id }: { id: string }) {
   const session = useSession(id)
   const address = route.useSearch()
   const navigate = route.useNavigate()
@@ -66,6 +77,11 @@ export function MenuStep() {
           {said}
         </Bubble>
       </div>
+      {session.state === 'menu' && session.retained_servings < session.target_servings && (
+        <Link from="/cuisiner/session/$id/menu" to="." search={{ propose: true }} className="bouton bouton--blanc">
+          {session.recipes.length === 0 ? texts.menu.propose : texts.menu.complete}
+        </Link>
+      )}
       <Button disabled className="relative">
         {texts.menu.toShopping}
         <SoonMark />
