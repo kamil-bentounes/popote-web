@@ -2,8 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { capture, expect, test } from './garde.ts'
 
-// Sur PC (spec du monde Cuisiner, § 15) : à partir de 900 px, le menu à gauche et les recettes en grille au centre ; le menu à
-// gauche et la frise en grand au centre ; la cuisine sur toute la largeur, une colonne par cuisinier, les minuteurs à droite ;
+// Sur PC (spec du monde Cuisiner, § 15) : à partir de 900 px, le menu à gauche et les recettes en grille au centre (le menu
+// proposé, sans grille, garde sa colonne) ; le menu à gauche et la frise en grand au centre ; la cuisine sur toute la largeur, une colonne par cuisinier, les minuteurs à droite ;
 // le rangement garde sa colonne unique, centrée.
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -62,6 +62,16 @@ const recette = (rang: number) => ({
   missing_count: 0,
   provenance: 'catalogue',
 })
+
+const PROPOSITION = {
+  menu_hash: '0'.repeat(64),
+  rank: 0,
+  menu: RECETTES.map(({ recipe_id, title, servings }) => ({ recipe_id, title, image_id: null, servings, reason: { code: 'liked' } })),
+  summary: { servings: 10, minutes_two: 110, minutes_job_id: null, estimate_cents: 6200 },
+  reduced_to: null,
+  all_freeze: false,
+  allergy_notice: null,
+}
 
 const EQUIPAGE = {
   version: 3,
@@ -180,6 +190,7 @@ async function simuleLApi(page: Page, state: string) {
     if (pathname === '/api/v1/household') return route.fulfill({ json: FOYER })
     if (pathname === '/api/v1/cooking/state') return route.fulfill({ json: bulle(state) })
     if (pathname === `/api/v1/cooking-sessions/${ID}`) return route.fulfill({ json: session(state) })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/menu-proposals`) return route.fulfill({ json: PROPOSITION })
     if (pathname === '/api/v1/recipes') return route.fulfill({ json: { items: TITRES.map((_, rang) => recette(rang)), next_cursor: null } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
     if (pathname === `/api/v1/cooking-sessions/${ID}/plans/current`) return route.fulfill({ json: PLAN, headers: { ETag: '"plan-1"' } })
@@ -241,6 +252,27 @@ test('le menu : la session et Popote à gauche, les recettes au centre en cinq c
   expect(coupes, 'chaque titre du menu tient sur sa ligne').toEqual([])
   expect((await boite(page.getByRole('status').filter({ hasText: 'On passe aux courses' }))).droite, 'Popote parle à gauche').toBeLessThanOrEqual(auCentre.gauche)
   await capture(page, info, 'cuisiner-menu-pc.png')
+})
+
+test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(page, 'menu')
+  await page.goto(`/cuisiner/session/${ID}/menu?propose=true`)
+  const propose = page.getByRole('list', { name: 'Le menu proposé' })
+  await expect(propose.getByRole('listitem')).toHaveCount(RECETTES.length)
+  await verifieLaPage(page)
+
+  const colonne = await boite(propose)
+  expect(colonne.largeur, 'une colonne').toBeLessThanOrEqual(720)
+  expect(Math.abs(colonne.gauche - (1440 - colonne.droite)), 'centrée').toBeLessThan(2)
+  expect((await boite(page.getByRole('button', { name: 'Ça me va' }))).largeur, 'le bouton à la largeur de la colonne').toBeLessThanOrEqual(720)
+  for (const carte of await propose.getByRole('listitem').all()) {
+    const cadre = await boite(carte)
+    expect((await boite(carte.locator('[data-recipe-initial]'))).largeur, 'la photo garde son carré').toBeLessThanOrEqual(64)
+    expect((await boite(carte.getByRole('link'))).droite, 'le titre tient dans sa carte').toBeLessThanOrEqual(cadre.droite)
+    expect((await boite(carte.getByRole('button', { name: /^Changer/ }))).droite, '« Changer » tient dans sa carte').toBeLessThanOrEqual(cadre.droite)
+  }
+  await capture(page, info, 'cuisiner-menu-propose-pc.png')
 })
 
 test('le plan : le menu à gauche, la frise en grand au centre, chaque étape lisible', async ({ page }, info) => {
