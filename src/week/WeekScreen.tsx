@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useWeek } from '../api/ressources/week'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -17,21 +17,40 @@ import { dayHeadingId, offsetFrom } from './days'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
 import { bubblePhrase } from './phrases'
+import { FillMealsSheet } from './placement/FillMealsSheet'
+import { PlacementChoices, PlacementNotes } from './placement/PlacementActions'
+import { WeekReady } from './placement/WeekReady'
+import { placementPhrase } from './placement/phrases'
+import { previewWeek } from './placement/plan'
+import { hasChoices, usePlacement } from './placement/usePlacement'
 
 /**
- * La semaine, en lecture (spec du monde Semaine et Frigo, § 5) : Popote et sa bulle, le bandeau des jours, la liste des repas. Tout
- * vient de l'état que rend l'API, jusqu'au jour d'aujourd'hui et aux repas passés : l'écran ne compte rien. Avant la réponse, il pose
- * son décor et des formes vides, sans un repas.
+ * La semaine (spec du monde Semaine et Frigo, § 5) : Popote et sa bulle, le bandeau des jours, la liste des repas. Tout vient de l'état
+ * que rend l'API, jusqu'au jour d'aujourd'hui et aux repas passés : l'écran ne compte rien. Avant la réponse, il pose son décor et des
+ * formes vides, sans un repas. À la demande, Popote y place les parts (§ 5.1, `usePlacement`).
  */
 export function WeekScreen() {
-  const { data: week } = useWeek()
+  const { data: read } = useWeek()
   const reducedMotion = useMouvementReduit()
+  const placement = usePlacement()
+  const { step, landing, landed } = placement
+  const bubbleRef = useRef<HTMLParagraphElement>(null)
   const [onlyMe, setOnlyMe] = useState(false)
   const [pastOpen, setPastOpen] = useState(false)
+  // Pendant la proposition, l'écran montre la semaine telle qu'elle serait : rien n'est écrit avant « Ça me va ».
+  const preview = useMemo(() => (read !== undefined && step.kind === 'proposing' ? previewWeek(read, step.proposal) : undefined), [read, step])
+  const week = preview?.week ?? read
   const shown = useMemo<ReadonlySet<string>>(
     () => new Set(week === undefined ? [] : onlyMe ? [week.me] : week.people.map((person) => person.person_id)),
     [week, onlyMe],
   )
+
+  useEffect(() => {
+    if (landing === null) return
+    if (landing.kind === 'day') document.getElementById(dayHeadingId(landing.day))?.focus()
+    else bubbleRef.current?.focus()
+    landed()
+  }, [landing, landed])
 
   const pick = (day: string) => {
     // Un jour d'avant doit être dans la liste avant qu'on l'y amène.
@@ -63,28 +82,39 @@ export function WeekScreen() {
           )}
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
-          <Pot etat="repos" className="size-24 shrink-0" />
-          <Bubble announce className="min-w-0 flex-auto text-texte">
-            {week === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(week)} />}
+          <Pot etat={step.kind === 'done' ? 'joie' : 'repos'} className="size-24 shrink-0" />
+          <Bubble announce ref={bubbleRef} tabIndex={-1} className="min-w-0 flex-auto text-texte">
+            {week === undefined ? texts.loading : <StrongPhrase phrase={placementPhrase(step, week) ?? bubblePhrase(week)} />}
           </Bubble>
         </div>
         {week === undefined ? (
           <EmptyWeek />
         ) : (
           <>
+            <PlacementNotes placement={placement} />
             <Enter rang={0}>
               <DayStrip week={week} shown={shown} onPick={pick} />
             </Enter>
             <Enter rang={1}>
-              <DayList week={week} shown={shown} pastOpen={pastOpen} onTogglePast={() => setPastOpen((open) => !open)} />
+              <DayList week={week} shown={shown} pastOpen={pastOpen} onTogglePast={() => setPastOpen((open) => !open)} proposed={preview?.proposed} />
             </Enter>
           </>
         )}
-        <p className="relative z-10 flex justify-center px-4 py-6">
+        <FillMealsSheet
+          open={step.kind === 'asking'}
+          busy={placement.choosing}
+          failed={placement.chooseFailed}
+          onChoose={placement.chooseMeals}
+          onClose={placement.dismiss}
+        />
+        {/* Les choix posés au-dessus de la barre « Parle-moi » ne doivent rien cacher du bas de la page. */}
+        <p className={classes('relative z-10 flex justify-center px-4 pt-6', week !== undefined && hasChoices(step, week) ? 'pb-24' : 'pb-6')}>
           <Link to="/frigo" className="bouton bouton--blanc">
             {texts.seeFridge}
           </Link>
         </p>
+        {week !== undefined && <PlacementChoices week={week} placement={placement} />}
+        {step.kind === 'done' && <WeekReady key={placement.celebrations} />}
       </div>
     </Screen>
   )
