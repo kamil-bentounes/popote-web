@@ -157,6 +157,17 @@ describe('« Un souci » : c’est raté (§ 11.2)', () => {
     await waitFor(() => expect(said()).toBe('« C’est raté » n’est pas parti. Réessaie.'))
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
   })
+
+  it('un « C’est raté » auquel l’API répond comme à « Il me manque un ingrédient » ne passe pas pour fait', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onProblem: (sent) => HttpResponse.json({ step_id: sent.step_id, outcome: 'noted', state: 'cooking', finished: null }),
+    })
+    await failed(user, 'Je la refais')
+
+    await waitFor(() => expect(said()).toBe('« C’est raté » n’est pas parti. Réessaie.'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+  })
 })
 
 describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () => {

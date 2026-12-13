@@ -55,7 +55,7 @@ export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void 
     <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.day.title(formatLongDay(date))}>
       <div className="mt-4 flex flex-col gap-4">{week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}</div>
       <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
-        {texts.day.back}
+        {texts.backToWeek}
       </button>
     </Sheet>
   )
@@ -199,7 +199,7 @@ function Gauges({ gauges, name }: { gauges: DayGauges; name: string | null }) {
     energy: { value: gauges.energy_kcal, goal: goal?.energy_kcal ?? null },
     protein: { value: gauges.protein_g, goal: goal?.protein_g ?? null },
   }
-  return <JourneyView journey={journey} />
+  return <JourneyView journey={journey} showsProteinLeft />
 }
 
 function BlockView({ block, read, name, writable, actions }: { block: Block; read: Day; name: string | null; writable: boolean; actions: DayActions }) {

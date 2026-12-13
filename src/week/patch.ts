@@ -1,4 +1,5 @@
-import type { Week } from '../api/ressources/week'
+import type { QueryClient } from '@tanstack/react-query'
+import { weekOptions, type Week } from '../api/ressources/week'
 
 /** Ce qu'une écriture de la semaine rend : aujourd'hui et les six jours suivants, relus après elle. */
 export type WeekPatch = Pick<Week, 'today' | 'server_now' | 'valid_until' | 'people' | 'days' | 'bubble'>
@@ -18,4 +19,14 @@ export function mergePatch(week: Week, patch: WeekPatch): Week | null {
     bubble: patch.bubble,
     days: week.days.map((weekDay) => returned.get(weekDay.day) ?? weekDay),
   }
+}
+
+/** Montre la semaine que rend une écriture, sans relire ; la relit si le jour a tourné entre-temps. */
+export async function applyWeekPatch(queryClient: QueryClient, patch: WeekPatch) {
+  // Une lecture partie avant l'écriture ne doit pas remettre l'ancienne semaine par-dessus celle que le serveur vient de rendre.
+  await queryClient.cancelQueries({ queryKey: weekOptions.queryKey })
+  const current = queryClient.getQueryData<Week>(weekOptions.queryKey)
+  const merged = current === undefined ? null : mergePatch(current, patch)
+  if (merged === null) await queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
+  else queryClient.setQueryData(weekOptions.queryKey, merged)
 }

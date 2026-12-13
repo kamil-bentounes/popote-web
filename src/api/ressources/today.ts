@@ -15,6 +15,7 @@ export type MealPatch = components['schemas']['MealPatch']
 export type NewMealEntry = components['schemas']['NewMealEntry']
 export type StockDishChoice = components['schemas']['StockDishChoice']
 export type MealEntryNoted = components['schemas']['MealEntryNoted']
+export type ReplacementOffer = components['schemas']['ReplacementOffer']
 export type EntryCancellation = components['schemas']['EntryCancellation']
 export type MealEntryCancelled = components['schemas']['MealEntryCancelled']
 export type Chore = NonNullable<Today['chore']>

@@ -269,8 +269,8 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     const api = eatMoreApi({
       answer: () =>
         noted([
-          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 },
-          { day: day(1), meal: 'dinner', person_id: LEA, portion_id: part(3), slot_version: 4 },
+          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' },
+          { day: day(1), meal: 'dinner', person_id: LEA, portion_id: part(3), slot_version: 4, dish_id: GRATIN, short_name: 'gratin' },
         ]),
     })
     const { user, sheet } = await eatsMore()
@@ -295,12 +295,29 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     ])
   })
 
+  it('un remplacement d’un plat que la feuille n’a pas lu se propose sous son nom court', async () => {
+    const LASAGNES = '00000000-0000-4000-8000-0000000000d4'
+    const offer = { day: day(1), meal: 'lunch' as const, person_id: SAM, portion_id: part(9), slot_version: 2, dish_id: LASAGNES, short_name: 'lasagnes' }
+    const api = eatMoreApi({ answer: () => noted([offer]) })
+    const { user, sheet } = await eatsMore()
+    await add(user, sheet, texts.eatMore.fridge, 'gratin')
+    await recap(user, sheet)
+    await tap(user, sheet, texts.eatMore.note)
+
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de lasagnes demain midi ?' })
+    await tap(user, sheet, texts.eatMore.yes)
+
+    await closed()
+    await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain midi.'))
+    expect(api.changes[0]!.persons).toEqual([{ person_id: SAM, slot_version: 2, plan: { kind: 'portion', dish_id: LASAGNES, portion_id: part(9) } }])
+  })
+
   it('un remplacement refusé : Popote dit pourquoi, et propose le suivant', async () => {
     const api = eatMoreApi({
       answer: () =>
         noted([
-          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 },
-          { day: day(2), meal: 'dinner', person_id: SAM, portion_id: part(1), slot_version: 1 },
+          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' },
+          { day: day(2), meal: 'dinner', person_id: SAM, portion_id: part(1), slot_version: 1, dish_id: GRATIN, short_name: 'gratin' },
         ]),
       changed: () => refusal(422, 'cible_impossible'),
     })
@@ -322,7 +339,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
   })
 
   it('« Je verrai » : rien n’est posé, c’est noté', async () => {
-    const api = eatMoreApi({ answer: () => noted([{ day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 }]) })
+    const api = eatMoreApi({ answer: () => noted([{ day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2, dish_id: CHILI, short_name: 'chili' }]) })
     const { user, sheet } = await eatsMore()
     await add(user, sheet, texts.eatMore.freezer, 'chili')
     await recap(user, sheet)

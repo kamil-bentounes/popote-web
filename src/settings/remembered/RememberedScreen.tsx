@@ -1,5 +1,6 @@
-import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { useId } from 'react'
+import { useQuery, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { allHabitsOptions } from '../../api/ressources/all-habits'
 import { isKnownGenre, rememberedGenreOptions, rememberedOptions, type RememberedGenre, type RememberedItem } from '../../api/ressources/remembered'
 import { useAnnonce } from '../../etats/useAnnonce'
 import { composants } from '../../textes/composants'
@@ -11,6 +12,8 @@ import { Croix } from '../../ui/icones'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
+import { AboutYou } from './AboutYou'
+import { useAboutYouWriter } from './useAboutYouWriter'
 import { lineKey, useForgetting, type ForgetRequest, type Line } from './useForgetting'
 
 const textes = settings.remembered
@@ -30,14 +33,18 @@ function lineOf(item: RememberedItem): string {
 type Forgetting = ReturnType<typeof useForgetting>
 
 /**
- * « Ce que j'ai retenu » (spec § 7), la partie du foyer : ce que Popote a appris de vous, genre par genre, chaque ligne avec sa croix.
- * La partie de la personne (« De toi ») attend ses routes dans l'API.
+ * « Ce que j'ai retenu » (spec § 7) : ce que Popote a appris de vous, genre par genre, chaque ligne avec sa croix ; puis « De toi », ce
+ * qu'il sait de la personne seule, qui se lit sans retenir l'écran.
  */
 export function RememberedScreen() {
   const { data: summary } = useSuspenseQuery(rememberedOptions)
+  const habits = useQuery(allHabitsOptions)
   const forgetting = useForgetting()
+  const writer = useAboutYouWriter()
+  const [said, setSaid] = useState('')
   const { title, refusal, offer, undo, undoing, undoButton } = forgetting
   const announcement = useAnnonce(forgetting.spoken)
+  const aboutYouAnnouncement = useAnnonce(said)
   const householdId = useId()
   const genres = summary.genres.filter((one): one is typeof one & { genre: RememberedGenre } => isKnownGenre(one.genre))
 
@@ -49,11 +56,15 @@ export function RememberedScreen() {
       <div className="flex items-center gap-2">
         <Pot etat="repos" className="size-21 shrink-0" />
         <Bubble className="min-w-0 flex-auto text-texte">
-          {genres.length === 0 ? (
+          {genres.length > 0 ? (
+            <>
+              <strong>{textes.intro.strong}</strong> {textes.intro.after}
+            </>
+          ) : habits.data?.length === 0 ? (
             <strong>{textes.nothing}</strong>
           ) : (
             <>
-              <strong>{textes.intro.strong}</strong> {textes.intro.after}
+              <strong>{textes.aboutYou.intro.strong}</strong> {textes.aboutYou.intro.after}
             </>
           )}
         </Bubble>
@@ -72,6 +83,7 @@ export function RememberedScreen() {
           )}
         </section>
       )}
+      <AboutYou habits={habits} withIntro={genres.length > 0} writer={writer} announce={setSaid} />
       {/* Au-dessus de la barre de Popote : sur une longue liste, « Annuler » reste sous les yeux. */}
       <div className={`sticky ${ABOVE_POPOTE} flex flex-col gap-2 empty:hidden`}>
         {refusal !== null && (
@@ -91,6 +103,7 @@ export function RememberedScreen() {
         )}
       </div>
       <output className="sr-seul">{announcement}</output>
+      <output className="sr-seul">{aboutYouAnnouncement}</output>
     </Screen>
   )
 }
