@@ -166,20 +166,17 @@ function AllergiesCard({ me }: { me: MemberFood }) {
   const erase = () => {
     if (writing.current) return
     writing.current = true
-    withdraw.mutate(
-      { cle: nouvelleCle() },
-      {
-        onSuccess: () => {
-          setConfirming(false)
-          setChoice([])
-          go('unknown', 'tell')
-          setSpoken(textes.allergies.withdrawn)
-        },
-        onSettled: () => {
-          writing.current = false
-        },
+    withdraw.mutate(undefined, {
+      onSuccess: () => {
+        setConfirming(false)
+        setChoice([])
+        go('unknown', 'tell')
+        setSpoken(textes.allergies.withdrawn)
       },
-    )
+      onSettled: () => {
+        writing.current = false
+      },
+    })
   }
   const failure = save.error ?? withdraw.error
 

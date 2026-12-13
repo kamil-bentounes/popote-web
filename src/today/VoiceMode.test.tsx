@@ -156,7 +156,7 @@ function assistant({
   )
   return { transcriptions, turns, validations }
 }
-const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null })
+const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
 
 const NOTED_DAY = { goals_set: true, energy: { value: 1980, goal: 2000 }, protein: { value: 111, goal: 120 } }
 const recapLine = (id: string, label: string, more: object = {}) => ({

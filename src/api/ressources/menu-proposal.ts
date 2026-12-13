@@ -20,11 +20,11 @@ export type ConfirmedMenu = Schemas['ConfirmedMenu']
 /** Le temps d'un menu se relit toutes les 1 à 2 secondes (contrat de `GET …/plan-jobs/{job_id}`), comme le calcul d'un plan. */
 export const MINUTES_POLL_MS = 1500
 
-/** Un menu de l'API : les mêmes entrées redonnent le même menu, chaque demande a sa clé. */
+/** Un menu de l'API : les mêmes entrées redonnent le même menu, sans clé d'idempotence (rien n'est retenu). */
 export const proposeMenu = (id: string, demand: MenuDemand) =>
   lit(
     client.POST('/api/v1/cooking-sessions/{id}/menu-proposals', {
-      params: { path: { id }, header: { 'Idempotency-Key': nouvelleCle() } },
+      params: { path: { id } },
       body: demand,
     }),
   )
