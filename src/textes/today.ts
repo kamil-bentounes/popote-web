@@ -24,6 +24,10 @@ const of = (name: string) => {
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
 const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
 
+/** « 160 kcal, 2 g prot. », sans ce qui n'est pas connu ; vide si rien ne l'est. */
+const nutrients = (kcal: number | null, protein: number | null) =>
+  [kcal === null ? null : `${tenth.format(kcal)} kcal`, protein === null ? null : `${tenth.format(protein)} g prot.`].filter((part) => part !== null).join(', ')
+
 const MISSING: Readonly<Record<number, string>> = { 1: 'une chose', 2: 'deux choses', 3: 'trois choses' }
 const UNITS = { piece: ['pièce', 'pièces'], portion: ['portion', 'portions'] } as const
 
@@ -272,8 +276,8 @@ export const today = {
       unit: (unit: 'g' | 'piece' | 'portion') => (unit === 'g' ? 'g' : UNITS[unit][1]),
       /** Les valeurs d'une ligne (« environ 160 kcal, 2 g prot. ») ; `null` si elle n'en a pas encore. */
       values: (kcal: number | null, protein: number | null, estimated: boolean) => {
-        const parts = [kcal === null ? null : `${tenth.format(kcal)} kcal`, protein === null ? null : `${tenth.format(protein)} g prot.`].filter((part) => part !== null)
-        return parts.length === 0 ? null : `${estimated ? 'environ ' : ''}${parts.join(', ')}`
+        const known = nutrients(kcal, protein)
+        return known === '' ? null : `${estimated ? 'environ ' : ''}${known}`
       },
       total: (kcal: number, protein: number) => `En tout\u202f: + ${tenth.format(kcal)} kcal, + ${tenth.format(protein)} g prot.`,
       validate: 'Tout valider',
@@ -294,6 +298,34 @@ export const today = {
       },
       failed: didNotWork,
       unreadable: { strong: 'Je n’arrive pas à le montrer.', after: ' Redis-le-moi.' } satisfies Phrase,
+      /** § 5.4, § 5.6 et § 8 : l'étiquette d'un produit, lue sur une photo, remplace une estimation ou donne les valeurs qui manquent. */
+      label: {
+        take: 'Photo de l’étiquette',
+        say: 'Les dire',
+        retake: 'Reprendre la photo',
+        reading: 'Je lis l’étiquette…',
+        /** La colonne lue : « aux 100 g », « par pot », « par portion » (sans unité imprimée). */
+        per: (basis: 'per_100g' | 'per_portion', unit: string | null) => (basis === 'per_100g' ? 'aux 100 g' : `par ${unit ?? 'portion'}`),
+        /**
+         * « **80 kcal, 8 g prot. par pot**, lu sur l'étiquette. » La spec dit « le pot » : le genre d'une unité lue sur l'emballage ne
+         * se devine pas, la phrase prend celle des habitudes (« 8 g prot. par pot »). Une valeur illisible n'y est pas.
+         */
+        read: (kcal: number | null, protein: number | null, per: string): Phrase => ({
+          strong: `${nutrients(kcal, protein)} ${per}`,
+          after: ', lu sur l’étiquette.',
+        }),
+        kcal: (food: string, per: string) => `Calories ${per} ${of(food)}`,
+        protein: (food: string, per: string) => `Protéines ${per} ${of(food)}, en g`,
+        portion: (food: string, per: string) => `Grammes ${per} ${of(food)}`,
+        save: 'Enregistrer',
+        unreadable: { strong: 'Je n’arrive pas à lire cette étiquette.' } satisfies Phrase,
+        tooMany: { strong: 'Trois photos au plus', after: '\u202f: le devant et le dos du même produit.' } satisfies Phrase,
+        /** `wait` vient de `dureeLisible` (« 1 minute »). */
+        tooFast: (wait: string): Phrase => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` }),
+        resting: { strong: 'Je me repose.', after: ' Dis-moi ses valeurs.' } satisfies Phrase,
+        implausible: { strong: 'Ces valeurs ne tiennent pas.', after: ' Vérifie-les.' } satisfies Phrase,
+        failed: didNotWork,
+      },
     },
   },
   /** § 5.3 : « + Dessert », une habitude dosée au reste du jour. */

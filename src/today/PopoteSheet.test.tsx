@@ -433,7 +433,14 @@ describe('la feuille de Popote', () => {
       const { threads } = assistant({ thread: withBlock(recapBlock()) })
       const sent = blockRoutes(threads, {})
       const { user, sheet } = await openPopote()
-      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.', '✓ Yaourt, 100 kcal, 10 g prot.', '? Chips, 30 g, estimé, environ 160 kcal, 2 g prot.']))
+      // La ligne estimée propose la photo de l'étiquette (H6c, détaillée dans LabelReader.test).
+      await waitFor(() =>
+        expect(recapLines()).toEqual([
+          '✓ Lasagnes aux légumes, 480 kcal, 31 g prot.',
+          '✓ Yaourt, 100 kcal, 10 g prot.',
+          `? Chips, 30 g, estimé, environ 160 kcal, 2 g prot.${words.label.take}`,
+        ]),
+      )
       expect(plain(recap().textContent)).toMatch(/^Ton dîner, si j’ai bien compris :/)
       expect(within(recap()).getByText('Ton dîner').tagName).toBe('STRONG')
       expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.estime])

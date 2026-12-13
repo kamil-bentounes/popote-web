@@ -8,7 +8,7 @@ import { depuisReponse, ErreurApi, ErreurReseau } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
 
-/* Popote, l'assistant (plan socle 0.5 IA, P5, P8 et P9) : ses fils, un tour en flux, ses blocs, la dictée, sa limite. */
+/* Popote, l'assistant (plan socle 0.5 IA, P5, P7, P8 et P9) : ses fils, un tour en flux, ses blocs, l'étiquette, la dictée, sa limite. */
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
@@ -21,6 +21,7 @@ export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
 export type Block = Schemas['Block']
 export type LineCorrection = Schemas['LineCorrection']
+export type LabelReading = Schemas['LabelReading']
 
 /** Qui attend la réponse : l'appli, sous l'écran de réveil, ou le mode vocal, qui dit lui-même le réveil de l'API (spec § 7). */
 export type Asker = 'app' | 'voice'
@@ -261,4 +262,21 @@ export function modifyBlock(
 ): Promise<Block> {
   const body = { version: block.version, lines, meal }
   return lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+}
+
+/**
+ * Lit l'étiquette d'un produit (P7), d'une à trois photos du même emballage. Rend des valeurs à relire, jamais enregistrées ; une valeur
+ * illisible est nulle. Rien ne garde les photos. Sans clé d'idempotence : l'API sert dix minutes la lecture des mêmes photos.
+ */
+export function readLabel(photos: Blob[], signal?: AbortSignal): Promise<LabelReading> {
+  const form = new FormData()
+  for (const photo of photos) form.append('photo', photo)
+  return lit(
+    client.POST('/api/v1/assistant/etiquettes', {
+      // Les photos partent telles quelles, en multipart : le contrat type ces parties binaires en chaînes.
+      body: form as unknown as { photo: string[] },
+      bodySerializer: (body) => body,
+      signal,
+    }),
+  )
 }

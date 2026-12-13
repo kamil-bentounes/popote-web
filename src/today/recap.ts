@@ -49,6 +49,12 @@ export const MEAL_ANSWERS: ReadonlyMap<string, Meal> = new Map([
 /** Popote attend une réponse (le repas, ou une ligne à préciser) : le récapitulatif ne se valide pas encore (spec § 7). */
 export const asksSomething = (recap: Recap) => recap.question !== null || recap.lines.some((line) => line.question !== null)
 
+/**
+ * Une ligne que l'étiquette du produit rend exacte (spec § 5.4, § 5.6) : estimée, ou dont Popote demande les valeurs, sans réponse à
+ * proposer. Une quantité à préciser en propose toujours : l'étiquette n'y répond pas.
+ */
+export const learnsFromLabel = (line: RecapLine) => line.mark === 'estime' || (line.question !== null && line.question.answers.length === 0)
+
 /** Un récapitulatif qu'un « oui » peut valider (spec § 7) : en attente, validable, lisible, et qui ne demande plus rien. */
 export function awaitsValidation(block: Block): boolean {
   if (block.kind !== 'recapitulatif' || block.state !== 'pending' || !block.can_validate) return false

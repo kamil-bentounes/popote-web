@@ -4,7 +4,9 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
-import { asksSomething, MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
+import { LabelReader } from './LabelReader'
+import { NumberField } from './NumberField'
+import { asksSomething, learnsFromLabel, MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
 import { useRecap, type Correction } from './useRecap'
 
 const words = texts.popote.recap
@@ -50,7 +52,7 @@ export function RecapBlock({ block, ...props }: RecapProps) {
 function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, ref }: RecapProps & { recap: Recap }) {
   const { validate, modify, busy, notice, lost } = useRecap(threadId, block, { asker, onValidation })
   // La correction ouverte vaut pour la version vue : le bloc recomposé (ou refusé) la referme.
-  const [editing, setEditing] = useState<{ version: number; focus: string } | null>(null)
+  const [editing, setEditing] = useState<{ version: number; focus: Focus } | null>(null)
   const pending = block.state === 'pending' && !lost
   const openEdit = pending && editing?.version === block.version ? editing : null
   const isEditing = openEdit !== null
@@ -75,7 +77,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
   }, [isEditing])
 
   const correct = (correction: Correction) => modify(block, correction)
-  const edit = (focus: string) => setEditing({ version: block.version, focus })
+  const edit = (line: string, field: Focus['field'] = 'quantity') => setEditing({ version: block.version, focus: { line, field } })
 
   function answerLine(line: RecapLine, answer: string) {
     const grams = GRAMS.exec(answer)?.[1]
@@ -100,8 +102,18 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
           {recap.lines.map((line) => (
             <li key={line.id}>
               <Mark mark={line.mark} /> <LineText line={line} />
-              {pending && line.question !== null && (
+              {pending && line.question !== null && line.question.answers.length > 0 && (
                 <Answers answers={line.question.answers} busy={busy} onAnswer={(answer) => answerLine(line, answer)} />
+              )}
+              {pending && asker === 'app' && learnsFromLabel(line) && (
+                <LabelReader
+                  food={line.label}
+                  asksValues={line.question !== null}
+                  paused={busy}
+                  onSay={() => edit(line.id, 'kcal')}
+                  // Le produit appris, le serveur recompose la ligne d'après lui : la correction n'a rien d'autre à dire.
+                  onLearned={() => correct({ meal: null, lines: [{ id: line.id, remove: false }] })}
+                />
               )}
             </li>
           ))}
@@ -237,11 +249,17 @@ function changed(text: string, known: number | null): number | null {
   return value === known ? null : value
 }
 
+/** Le champ que « Modifier » (la quantité) ou « Les dire » (les calories) ouvre prêt à taper. */
+interface Focus {
+  line: string
+  field: 'quantity' | 'kcal'
+}
+
 /**
  * « Modifier » (§ 5.7) : chaque ligne avec sa quantité, ses valeurs et « Retirer ». Seules les corrections partent ; le serveur
  * recompose le récapitulatif. La dernière ligne ne se retire pas : un récapitulatif vide ne se valide pas.
  */
-function RecapEdit({ lines, focus, busy, onSave, onKeep }: { lines: RecapLine[]; focus: string; busy: boolean; onSave: (lines: LineCorrection[]) => void; onKeep: () => void }) {
+function RecapEdit({ lines, focus, busy, onSave, onKeep }: { lines: RecapLine[]; focus: Focus; busy: boolean; onSave: (lines: LineCorrection[]) => void; onKeep: () => void }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(lines.map((line) => [line.id, draftOf(line)])))
   const focused = useRef<HTMLInputElement>(null)
   const kept = lines.filter((line) => !drafts[line.id]!.removed).length
@@ -274,9 +292,18 @@ function RecapEdit({ lines, focus, busy, onSave, onKeep }: { lines: RecapLine[];
                   required={line.quantity !== null}
                   disabled={draft.removed}
                   onChange={(quantity) => update(line.id, { quantity })}
-                  ref={line.id === focus ? focused : undefined}
+                  ref={line.id === focus.line && focus.field === 'quantity' ? focused : undefined}
                 />
-                <NumberField label={words.edit.kcal(line.label)} unit="kcal" value={draft.kcal} min="0" required={line.kcal !== null} disabled={draft.removed} onChange={(kcal) => update(line.id, { kcal })} />
+                <NumberField
+                  label={words.edit.kcal(line.label)}
+                  unit="kcal"
+                  value={draft.kcal}
+                  min="0"
+                  required={line.kcal !== null}
+                  disabled={draft.removed}
+                  onChange={(kcal) => update(line.id, { kcal })}
+                  ref={line.id === focus.line && focus.field === 'kcal' ? focused : undefined}
+                />
                 <NumberField
                   label={words.edit.protein(line.label)}
                   unit="g prot."
@@ -309,29 +336,5 @@ function RecapEdit({ lines, focus, busy, onSave, onKeep }: { lines: RecapLine[];
         </Button>
       </div>
     </form>
-  )
-}
-
-function NumberField({
-  label,
-  unit,
-  ref,
-  onChange,
-  ...input
-}: {
-  label: string
-  unit: string
-  value: string
-  min: string
-  required: boolean
-  disabled: boolean
-  onChange: (value: string) => void
-  ref?: Ref<HTMLInputElement>
-}) {
-  return (
-    <span className="champ inline-flex w-auto items-center gap-1.5">
-      <input {...input} ref={ref} type="number" inputMode="decimal" step="any" aria-label={label} className="w-20" onChange={(event) => onChange(event.target.value)} />
-      <span>{unit}</span>
-    </span>
   )
 }
