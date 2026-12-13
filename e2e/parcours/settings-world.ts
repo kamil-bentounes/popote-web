@@ -6,18 +6,36 @@ import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 /*
  * Le monde des scénarios « Foyer et réglages » (spec § 16) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et
  * de Léa ; ce que l'un écrit, l'autre le lit à sa requête suivante. Le service de notifications est celui de ce monde : un essai arrive dans
- * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; `GET /me/settings` (popote-api #770), « Les derniers
- * envois » (#639) et ce que mange chacun, encore hors du contrat, suivent les formes que le front a recopiées de leurs branches. Le
- * monde garde chaque requête reçue (`requests`) : le critère 27 y cherche le poids.
+ * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; les routes encore hors du contrat (l'état des cartes,
+ * popote-api #770, « Les derniers envois », la cuisine, ce que Popote a retenu, ses services, ce que mange chacun) suivent les formes que le
+ * front a recopiées de leurs branches (`src/api/ressources/`), reprises ici. Le monde garde chaque requête reçue (`requests`) : le critère 27
+ * y cherche le poids.
  */
 
 type Schemas = components['schemas']
 type DatedGoal = Schemas['DatedGoal']
 type PushWorld = Schemas['Monde']
+interface Appliance {
+  code: string
+  owned: boolean
+  capacity: number | null
+  default_capacity: number
+}
+interface UnitWeight {
+  id: string
+  genre: 'unit_weight'
+  scope: 'household'
+  food_id: string
+  food_name: string
+  unit: string
+  grams: number
+  kind: 'piece' | 'container'
+  in_use: boolean
+}
 
-/** Le jour du monde (Paris) et le lendemain, où vaut un objectif changé après le premier. */
+/** Le premier jour du monde (Paris) ; un objectif changé après le premier vaut le lendemain. */
 export const TODAY = '2026-11-20'
-const TOMORROW = '2026-11-21'
+const nextDay = (day: string) => new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 const BOUNDS: Schemas['GoalBounds'] = { energy_kcal: { min: 1200, max: 4000, step: 50 }, protein_g: { min: 40, max: 250, step: 5 } }
 /** Une clé publique de serveur bien formée (65 octets, base64url) : le faux service de push n'en vérifie que la forme. */
 export const PUSH_PUBLIC_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url')
@@ -26,8 +44,29 @@ const TEST_NOTIFICATION = 'Notification d’essai : Popote peut te prévenir sur
 const WORLDS: readonly PushWorld[] = ['fridge', 'week', 'budget', 'household']
 const PROBLEM = 'application/problem+json'
 const RETENTION: Schemas['DataRetention'] = {
-  items: [{ thing: 'bank_operations', duration: { unit: 'months', value: 12 }, on_account_deletion: 'stays_with_household', in_backups_days: null }],
+  items: [
+    { thing: 'meals_and_settings', duration: { unit: 'until_account_deletion', value: null }, on_account_deletion: 'erased_now', in_backups_days: 30 },
+    { thing: 'bank_operations', duration: { unit: 'months', value: 12 }, on_account_deletion: 'stays_with_household', in_backups_days: null },
+    { thing: 'sent_notifications', duration: { unit: 'days', value: 30 }, on_account_deletion: 'erased_now', in_backups_days: null },
+  ],
 }
+/** Le code de preuve que reçoit la personne par mail : ce monde n'en envoie qu'un. */
+export const PROOF_CODE = '482913'
+const SERVICES = [
+  { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
+]
+const appliance = (code: string, capacity: number | null, defaultCapacity = 1): Appliance => ({ code, owned: capacity !== null, capacity, default_capacity: defaultCapacity })
+const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWeight['kind']): UnitWeight => ({
+  id: randomUUID(),
+  genre: 'unit_weight',
+  scope: 'household',
+  food_id: randomUUID(),
+  food_name: foodName,
+  unit,
+  grams,
+  kind,
+  in_use: false,
+})
 
 interface Person {
   id: string
@@ -40,6 +79,9 @@ interface Person {
   pending: DatedGoal | null
   pushSettings: Map<PushWorld, boolean>
   testsSentAt: number[]
+  speaksReplies: boolean
+  /** Une preuve récente, que demande la lecture de ses données. */
+  proved: boolean
 }
 
 interface Subscription {
@@ -79,6 +121,16 @@ export class SettingsWorld {
   private readonly subscriptions: Subscription[] = []
   private readonly inboxes = new Map<Device, string[]>()
   private household = { id: randomUUID(), customName: null as string | null, nameVersion: 0 }
+  private day = TODAY
+  private kitchen = {
+    version: 1,
+    configured: true,
+    appliances: [appliance('four', 2, 2), appliance('plaques', 4, 4), appliance('micro_ondes', null)],
+    supplement: null as null,
+  }
+  /** Ce que Popote a retenu du foyer, et ce que chaque oubli a retiré, le temps d'« Annuler ». */
+  private remembered = [unitWeight('Yaourt nature', 'pot', 125, 'container'), unitWeight('Banane', 'pièce', 120, 'piece')]
+  private readonly forgettings = new Map<string, UnitWeight[]>()
 
   /** Sam, propriétaire, et Léa, membre : le foyer de deux de la spec. `goals: false` les laisse sans objectifs. */
   constructor({ goals = true }: { goals?: boolean } = {}) {
@@ -104,6 +156,27 @@ export class SettingsWorld {
     return { current, pending }
   }
 
+  /** Les codes des appareils que le foyer a, dans l'ordre du catalogue. */
+  ownedAppliances() {
+    return this.kitchen.appliances.filter(({ owned }) => owned).map(({ code }) => code)
+  }
+
+  /** Minuit passe à Paris : l'objectif qui attendait ce jour devient celui du jour. */
+  passMidnight() {
+    this.day = nextDay(this.day)
+    for (const person of this.people) {
+      if (person.pending?.effective_from !== this.day) continue
+      person.current = person.pending
+      person.pending = null
+    }
+  }
+
+  /** Le service de notifications répond 404 ou 410 à un envoi vers ce navigateur : l'API retire son abonnement, sans rien envoyer d'autre. */
+  refuseDeliveriesTo(device: Device) {
+    const index = this.subscriptions.findIndex((subscription) => subscription.device === device)
+    if (index >= 0) this.subscriptions.splice(index, 1)
+  }
+
   /** Léa quitte le foyer : sa place se libère. */
   leave(personId: string) {
     this.person(personId).inHousehold = false
@@ -126,6 +199,9 @@ export class SettingsWorld {
     const [, memberId] = /^\/household\/members\/([^/]+)\//.exec(path) ?? []
     const [, subscriptionId] = /^\/me\/push-subscriptions\/([^/]+)/.exec(path) ?? []
     const [, world] = /^\/me\/push-settings\/([^/]+)$/.exec(path) ?? []
+    const [, appliance] = /^\/household\/kitchen\/appliances\/([^/]+)$/.exec(path) ?? []
+    const [, genre] = /^\/me\/remembered\/([^/]+)$/.exec(path) ?? []
+    const [, forgettingId] = /^\/me\/forgettings\/([^/]+)$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
     if (route === 'GET /me/today') return { status: 200, json: this.today(me) }
@@ -143,12 +219,27 @@ export class SettingsWorld {
     if (path.endsWith('/test-notifications') && subscriptionId) return this.sendTest(me, subscriptionId)
     if (path.endsWith('/deliveries') && subscriptionId) return { status: 200, json: { items: this.deliveries(subscriptionId) } }
     if (route === 'GET /me/data-retention') return { status: 200, json: RETENTION }
+    if (route === 'GET /me/preferences') return { status: 200, json: { device: { hands_free: false }, person: { speak_replies: me.speaksReplies } } satisfies Schemas['Preferences'] }
+    if (route === 'PUT /me/preferences/speak_replies') return this.setSpeakReplies(me, body)
+    if (route === 'GET /assistant/services') return { status: 200, json: { services: SERVICES } }
+    if (route === 'POST /me/passkey-challenges') return problem(409, 'aucune_cle', 'Pas de clé sur ce compte.')
+    if (route === 'POST /me/reauthentication-codes') return { status: 202, json: { code_request_id: 'preuve-1', resend_after_s: 60 } }
+    if (route === 'POST /me/reauthentication') return this.prove(me, body)
+    if (path.startsWith('/me/export')) return this.exportOf(me, path)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
     if (route === `PUT /household/members/${memberId}/color`) return this.setColor(memberId!, body)
+    if (route === 'GET /household/kitchen') return { status: 200, json: this.kitchen }
+    if (route === `PUT /household/kitchen/appliances/${appliance}`) return this.setAppliance(request, appliance!, body)
+    if (route === 'GET /me/placement-settings') return { status: 200, json: { fill_meals: { dinner: true, lunch: false } } satisfies Schemas['PlacementSettings'] }
+    if (route === 'GET /foods') return { status: 200, json: { items: [], next_cursor: null } }
+    if (route === 'GET /me/remembered') return { status: 200, json: this.rememberedSummary() }
+    if (route === `GET /me/remembered/${genre}`) return { status: 200, json: { items: genre === 'unit_weight' ? this.remembered : [], next_cursor: null } }
+    if (route === 'POST /me/forgettings') return this.forget(body)
+    if (route === `DELETE /me/forgettings/${forgettingId}`) return this.undoForgetting(forgettingId!)
     return problem(404, 'introuvable', `${route} n’existe pas dans ce monde.`)
   }
 
@@ -164,6 +255,8 @@ export class SettingsWorld {
       pending: null,
       pushSettings: new Map(WORLDS.map((name) => [name, true])),
       testsSentAt: [],
+      speaksReplies: false,
+      proved: false,
     })
   }
 
@@ -189,7 +282,7 @@ export class SettingsWorld {
       display_name: me.firstName,
       household: me.inHousehold ? { id: this.household.id, name: this.householdName() } : null,
       role: me.inHousehold ? me.role : null,
-      left_household_at: me.inHousehold ? null : `${TODAY}T09:00:00Z`,
+      left_household_at: me.inHousehold ? null : `${this.day}T09:00:00Z`,
       left_reason: me.inHousehold ? null : 'left',
       other_member_first_name: other?.firstName ?? null,
       scheduled_deletion_at: null,
@@ -223,7 +316,7 @@ export class SettingsWorld {
     const { current } = me
     return {
       ...AUJOURDHUI,
-      day: TODAY,
+      day: this.day,
       person: { first_name: me.firstName, color_slot: me.colorSlot },
       journey: { goals_set: current !== null, energy: { value: 1240, goal: current?.energy_kcal ?? null }, protein: { value: 68, goal: current?.protein_g ?? null } },
     }
@@ -238,7 +331,7 @@ export class SettingsWorld {
       latest,
       per_meal: latest && perMeal(latest.energy_kcal, latest.protein_g),
       first_time: me.current === null,
-      effective_from_next: me.current === null ? TODAY : TOMORROW,
+      effective_from_next: me.current === null ? this.day : nextDay(this.day),
       version: 'v1',
     }
   }
@@ -253,18 +346,18 @@ export class SettingsWorld {
     const protein = Number(body.protein_g)
     if (!inBounds(BOUNDS.energy_kcal, energy)) return problem(422, 'objectif_hors_bornes', 'Entre 1 200 et 4 000 kcal.', { errors: [{ pointer: '/energy_kcal' }] })
     if (!inBounds(BOUNDS.protein_g, protein)) return problem(422, 'objectif_hors_bornes', 'Entre 40 et 250 g.', { errors: [{ pointer: '/protein_g' }] })
-    const effectiveFrom = me.current === null ? TODAY : TOMORROW
+    const effectiveFrom = me.current === null ? this.day : nextDay(this.day)
     if (body.effective_from !== effectiveFrom) return problem(409, 'date_d_effet_changee', 'Le jour d’effet a changé.')
     const goal = { energy_kcal: energy, protein_g: protein, effective_from: effectiveFrom }
     if (me.current === null) me.current = goal
     else me.pending = goal
-    return { status: 200, json: { outcome: 'done', effective_from: effectiveFrom, patch: { cards: { goals: this.goalsCard(me) }, server_now: `${TODAY}T10:00:00Z` } } }
+    return { status: 200, json: { outcome: 'done', effective_from: effectiveFrom, patch: { cards: { goals: this.goalsCard(me) }, server_now: this.now } } }
   }
 
   private memberGoals(memberId: string): Reply {
     const member = this.person(memberId)
     const today: Schemas['MemberDay'] = {
-      day: TODAY,
+      day: this.day,
       energy: { value: 980, goal: member.current?.energy_kcal ?? null },
       protein: { value: 52, goal: member.current?.protein_g ?? null },
     }
@@ -290,7 +383,7 @@ export class SettingsWorld {
       cards: {
         goals,
         notifications: { state: notifications, devices_activated: mine.length },
-        kitchen: me.inHousehold ? { state: 'set', appliances: ['four', 'plaques'], supplement: null } : null,
+        kitchen: me.inHousehold ? { state: 'set', appliances: this.ownedAppliances(), supplement: null } : null,
         household: me.inHousehold ? { state: this.members().length === 2 ? 'two' : 'alone' } : null,
         popote: null,
         help: { open_reports: 0, fixed_unseen: 0 },
@@ -310,7 +403,7 @@ export class SettingsWorld {
   private subscribe(device: Device): Reply {
     const existing = this.subscriptions.find((subscription) => subscription.device === device)
     if (existing) return { status: 201, json: { id: existing.id } }
-    const subscription = { id: randomUUID(), personId: device.personId, device, createdAt: `${TODAY}T10:00:00Z` }
+    const subscription = { id: randomUUID(), personId: device.personId, device, createdAt: this.now }
     this.subscriptions.push(subscription)
     return { status: 201, json: { id: subscription.id } }
   }
@@ -341,7 +434,11 @@ export class SettingsWorld {
 
   private deliveries(subscriptionId: string) {
     const subscription = this.subscriptions.find((candidate) => candidate.id === subscriptionId)
-    return subscription ? this.inbox(subscription.device).map(() => ({ sent_at: `${TODAY}T10:00:00Z`, subject: 'test' })) : []
+    return subscription ? this.inbox(subscription.device).map(() => ({ sent_at: this.now, subject: 'test' })) : []
+  }
+
+  private get now() {
+    return `${this.day}T10:00:00Z`
   }
 
   private rename(request: Request, body: Record<string, unknown>): Reply {
@@ -351,7 +448,7 @@ export class SettingsWorld {
     }
     this.household = { ...this.household, customName: typeof body.custom_name === 'string' ? body.custom_name : null, nameVersion: nameVersion + 1 }
     const renamed: Omit<Schemas['HouseholdRenamed'], 'patch'> = { custom_name: this.household.customName, name_version: this.household.nameVersion }
-    return { status: 200, json: { ...renamed, patch: { cards: {}, server_now: `${TODAY}T10:00:00Z` } } }
+    return { status: 200, json: { ...renamed, patch: { cards: {}, server_now: this.now } } }
   }
 
   /** Une place prise par l'autre membre est refusée, avec les couleurs du moment : l'écran se met à jour. */
@@ -362,6 +459,72 @@ export class SettingsWorld {
     const holder = this.members().find((person) => person !== member && person.colorSlot === slot)
     if (holder) return problem(409, 'couleur_prise', `${holder.firstName} a déjà cette couleur.`, { colors: colors() })
     member.colorSlot = slot
-    return { status: 200, json: { colors: colors(), patch: { cards: {}, server_now: `${TODAY}T10:00:00Z` } } satisfies Schemas['ColorsSet'] }
+    return { status: 200, json: { colors: colors(), patch: { cards: {}, server_now: this.now } } satisfies Schemas['ColorsSet'] }
+  }
+
+  /** La cuisine est celle du foyer : une écriture sur une version périmée est refusée avec la cuisine à jour. */
+  private setAppliance(request: Request, code: string, body: Record<string, unknown>): Reply {
+    const { version, appliances } = this.kitchen
+    if (request.headers()['if-match'] !== `"v${version}"`) return problem(412, 'precondition_echouee', 'La cuisine vient de changer.', { current: this.kitchen })
+    const target = appliances.find((candidate) => candidate.code === code)
+    if (!target || typeof body.owned !== 'boolean') return problem(422, 'appareil_inconnu', 'Cet appareil n’existe pas.')
+    const capacity = body.owned ? (typeof body.capacity === 'number' ? body.capacity : (target.capacity ?? target.default_capacity)) : null
+    this.kitchen = {
+      ...this.kitchen,
+      version: version + 1,
+      appliances: appliances.map((candidate) => (candidate === target ? { ...candidate, owned: body.owned as boolean, capacity } : candidate)),
+    }
+    return { status: 200, json: { ...this.kitchen, patch: { cards: {}, server_now: this.now } } }
+  }
+
+  private rememberedSummary() {
+    const count = this.remembered.length
+    return { total: count, genres: count === 0 ? [] : [{ genre: 'unit_weight', scope: 'household', count, can_forget_all: true }] }
+  }
+
+  /** Un oubli retire une chose, ou tout son genre ; l'identifiant de l'oubli est celui que donne le front, son annulation le rend. */
+  private forget(body: Record<string, unknown>): Reply {
+    if (typeof body.id !== 'string' || body.genre !== 'unit_weight') return problem(422, 'oubli_invalide', 'Rien à oublier.')
+    const forgotten = this.remembered.filter(({ id }) => body.item_id === null || id === body.item_id)
+    if (forgotten.length === 0) return problem(404, 'introuvable', 'C’était déjà oublié.')
+    this.remembered = this.remembered.filter((item) => !forgotten.includes(item))
+    this.forgettings.set(body.id, forgotten)
+    return { status: 201, json: { id: body.id, count: forgotten.length, undo_until: `${this.day}T10:00:10Z` } }
+  }
+
+  private undoForgetting(forgettingId: string): Reply {
+    const forgotten = this.forgettings.get(forgettingId)
+    if (!forgotten) return problem(404, 'oubli_introuvable', 'Trop tard pour annuler.')
+    this.forgettings.delete(forgettingId)
+    this.remembered.push(...forgotten)
+    return { status: 204 }
+  }
+
+  /** « Popote parle » est un réglage de la personne : celui de l'autre ne bouge pas. */
+  private setSpeakReplies(me: Person, body: Record<string, unknown>): Reply {
+    if (typeof body.enabled !== 'boolean') return problem(422, 'reglage_invalide', 'Ce réglage n’existe pas.')
+    me.speaksReplies = body.enabled
+    return { status: 200, json: { key: 'speak_replies', enabled: body.enabled, patch: { cards: {}, server_now: this.now } } satisfies Schemas['PreferenceSet'] }
+  }
+
+  /** Sans clé d'accès, la preuve passe par le code reçu par mail. */
+  private prove(me: Person, body: Record<string, unknown>): Reply {
+    if (body.method !== 'email_code' || body.code !== PROOF_CODE) return problem(422, 'code_invalide', 'Ce code ne va pas.')
+    me.proved = true
+    return { status: 204 }
+  }
+
+  /** Les données de la personne, lisibles après une preuve récente : un index, puis une section d'une page. */
+  private exportOf(me: Person, path: string): Reply {
+    if (!me.proved) return problem(403, 'reauthentification_requise', 'Prouve d’abord que c’est toi.')
+    if (path === '/me/export') {
+      const index: Schemas['IndexDExport'] = { exported_at: this.now, format_version: 1, sections: [{ name: 'profil', count: 1, href: '/api/v1/me/export/profil' }] }
+      return { status: 200, json: index }
+    }
+    if (path === '/me/export/profil') {
+      const page: Schemas['PageDExport'] = { section: 'profil', items: [{ first_name: me.firstName, email: me.email }], next_cursor: null }
+      return { status: 200, json: page }
+    }
+    return problem(404, 'introuvable', 'Cette section n’existe pas.')
   }
 }

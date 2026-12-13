@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
-import { TODAY } from './parcours/settings-world.ts'
+import { PROOF_CODE, TODAY } from './parcours/settings-world.ts'
 
 /*
  * Les critères d'acceptation de « Foyer et réglages » (spec § 16) que le front prouve : au clic, contre le monde simulé de
@@ -40,7 +41,8 @@ async function askForHelp(page: Page, aim: string, activity: string, weight: num
   await page.getByRole('button', { name: 'Proposer' }).click()
 }
 
-const goalWrites = (requests: { method: string; url: string }[]) => requests.filter(({ method, url }) => method === 'POST' && url.endsWith('/me/goal-changes'))
+const goalWrites = <Seen extends { method: string; url: string }>(requests: Seen[]) =>
+  requests.filter(({ method, url }) => method === 'POST' && url.endsWith('/me/goal-changes'))
 
 test.describe('les réglages et les objectifs', () => {
   test('1. L’avatar de l’accueil ouvre les réglages, et chaque carte dit son état', async ({ page }) => {
@@ -343,5 +345,179 @@ test.describe('notre foyer', () => {
       await expect(page.getByRole('alert')).toHaveText('Un nom de 1 à 40 caractères, sans lien ni caractère invisible.')
     }
     expect(world.requests.filter(({ method }) => method === 'PATCH')).toEqual([])
+  })
+})
+
+test.describe('un téléphone loin de Paris', () => {
+  test.use({ timezoneId: 'Pacific/Kiritimati' })
+
+  test('23. 2 200 enregistré avant minuit, 2 000 juste après : chacun vaut au jour que dit Paris, pas le téléphone', async ({ page, world, problemes }) => {
+    await page.goto('/reglages/objectifs')
+    await type(energyField(page), '2200')
+    await saveGoals(page, '2 200 kcal et 160 g, à partir de demain ?')
+    world.passMidnight()
+
+    await type(energyField(page), '2000')
+    await page.getByRole('button', { name: 'Enregistrer' }).click()
+    await expect(bubble(page)).toContainText(spaced('2 000 kcal et 160 g, à partir de demain ?'))
+    await page.getByRole('button', { name: 'Oui' }).click()
+    // Le jour lu avant minuit n'est plus « demain » : l'API le refuse, l'écran relit le sien et redemande.
+    await expect.poll(() => goalWrites(world.requests).length).toBe(2)
+    await expect(bubble(page)).toContainText(spaced('2 000 kcal et 160 g, à partir de demain ?'))
+    await page.getByRole('button', { name: 'Oui' }).click()
+    await expect(bubble(page)).toHaveText('Réglé !')
+
+    const dayAfter = '2026-11-22'
+    expect(goalWrites(world.requests).map(({ body }) => (JSON.parse(body!) as { effective_from: string }).effective_from)).toEqual([TOMORROW, TOMORROW, dayAfter])
+    expect(world.goalsOf(world.sam)).toEqual({
+      current: { energy_kcal: 2200, protein_g: 160, effective_from: TOMORROW },
+      pending: { energy_kcal: 2000, protein_g: 160, effective_from: dayAfter },
+    })
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+  })
+})
+
+test.describe('les notifications refusées', () => {
+  test('28. Le service de notifications refuse le seul appareil de Sam : la carte demande de réactiver, et dit que plus rien ne reçoit', async ({ page, world, sam, browserName }) => {
+    test.skip(browserName !== 'chromium', 'le faux service de push est celui de Chromium')
+    await page.clock.install()
+    await page.goto('/reglages/notifications')
+    await enableNotifications(page)
+    world.refuseDeliveriesTo(sam)
+
+    // Sam revient à Popote une minute plus tard, sans recharger (l'abonnement du faux service ne vit que dans la page) : ce que l'écran
+    // avait lu a vieilli, le retour au premier plan le relit.
+    await page.clock.fastForward('01:00')
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+    await expect(page.getByText('Les notifications doivent être réactivées sur cet appareil.')).toBeVisible()
+    await expect(page.getByText('Plus d’appareil activé. Tu ne reçois plus de rappel.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Réactiver' }).click()
+    await expect(page.getByRole('switch', { name: 'Sur cet appareil : activées' })).toBeChecked()
+    await expect(page.getByText('Plus d’appareil activé.', { exact: false })).toHaveCount(0)
+  })
+})
+
+test.describe('la cuisine', () => {
+  test('11. Sam éteint le four : la cuisine du foyer est sans four, chez Léa aussi', async ({ page, lea, world }) => {
+    await page.goto('/reglages')
+    await page.getByRole('link', { name: /^La cuisine/ }).click()
+    await page.getByRole('button', { name: 'Four · 2 plats' }).click()
+    await expect(page.getByRole('button', { name: 'Four', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    expect(world.ownedAppliances()).toEqual(['plaques'])
+    const writes = world.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/household/kitchen/'))
+    expect(writes.map(({ url, headers, body }) => [new URL(url).pathname, headers['if-match'], body])).toEqual([
+      ['/api/v1/household/kitchen/appliances/four', '"v1"', '{"owned":false}'],
+    ])
+
+    await page.goto('/reglages')
+    await expect(page.getByRole('link', { name: /^La cuisine/ })).toContainText('Plaques')
+    await expect(page.getByRole('link', { name: /^La cuisine/ })).not.toContainText('Four')
+    await lea.page.goto('/reglages/cuisine')
+    await expect(lea.page.getByRole('button', { name: 'Four', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('12. Sam fait oublier « 1 pot, c’est 125 g » : Popote ne le sait plus, pour le foyer entier', async ({ page, lea }) => {
+    const potLine = 'Yaourt nature : 1 pot, c’est 125 g'
+    await page.goto('/reglages/cuisine')
+    await expect(page.getByText('2 choses')).toBeVisible()
+    await page.getByRole('link', { name: 'Voir ce que j’ai retenu' }).click()
+    await expect(page.getByText(potLine)).toBeVisible()
+    await page.getByRole('button', { name: `Oublier « ${potLine} »` }).click()
+    await expect(page.getByRole('paragraph').filter({ hasText: 'Oublié. Je te le redemanderai.' })).toBeVisible()
+    await expect(page.getByText(potLine)).toHaveCount(0)
+    await expect(page.getByText('Banane : 1 pièce, c’est 120 g')).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByText('Banane : 1 pièce, c’est 120 g')).toBeVisible()
+    await expect(page.getByText(potLine)).toHaveCount(0)
+    await lea.page.goto('/reglages/cuisine/retenu')
+    await expect(lea.page.getByText('Banane : 1 pièce, c’est 120 g')).toBeVisible()
+    await expect(lea.page.getByText(potLine)).toHaveCount(0)
+  })
+})
+
+test.describe('Popote et moi', () => {
+  test('40. « Ce que je sais de toi » sépare ce que Popote lit de ce qui part, dit où tourne le service, et ne nomme personne', async ({ page }) => {
+    await page.goto('/reglages')
+    await page.getByRole('link', { name: /^Popote et moi/ }).click()
+    await page.getByRole('link', { name: 'Voir', exact: true }).click()
+    const title = page.getByRole('heading', { name: 'Ce que je sais de toi', level: 1 })
+    await expect(title).toBeVisible()
+    const screen = title.locator('..')
+    await expect(screen.getByRole('heading', { name: 'Ce que je lis dans l’appli pour te répondre', level: 2 })).toBeVisible()
+    await expect(screen.getByRole('heading', { name: 'Ce qui part au service qui me fait réfléchir', level: 2 })).toBeVisible()
+    await expect(screen.getByText('Où il tourne : États-Unis.')).toBeVisible()
+    const shown = await screen.innerText()
+    for (const personal of [/Sam/, /Léa/, /exemple\.fr/, /2\s?400/, /2\s?000/, /\b110\b/, /\bkg\b/]) expect(shown).not.toMatch(personal)
+  })
+
+  test('45. « Popote parle » s’allume pour Sam seul, « Écouter » prend la voix de l’appareil ; sans voix, la ligne est grisée', async ({ page, lea, world }) => {
+    await page.addInitScript(() => {
+      // La voix de l'appareil, simulée : ce qu'elle dit s'écrit dans `spoken`, avec la langue de la voix prise.
+      const spoken: string[] = []
+      const voices = [{ lang: 'en-US', name: 'Samantha' }, { lang: 'fr-FR', name: 'Amélie' }]
+      class Utterance {
+        lang = ''
+        voice: { lang: string } | null = null
+        readonly text: string
+        constructor(text: string) {
+          this.text = text
+        }
+      }
+      Object.assign(globalThis, { spoken, SpeechSynthesisUtterance: Utterance })
+      Object.defineProperty(globalThis, 'speechSynthesis', {
+        value: { getVoices: () => voices, cancel() {}, speak: (utterance: Utterance) => spoken.push(`${utterance.voice?.lang} ${utterance.text}`) },
+      })
+    })
+    await page.goto('/reglages')
+    await page.getByRole('link', { name: /^Popote et moi/ }).click()
+    const speaks = page.getByRole('switch', { name: 'Popote parle' })
+    await speaks.click()
+    await expect(speaks).toBeChecked()
+    await page.getByRole('button', { name: 'Écouter' }).click()
+    expect(await page.evaluate(() => (globalThis as unknown as { spoken: string[] }).spoken)).toEqual(['fr-FR Bonjour Sam !'])
+    await page.reload()
+    await expect(page.getByRole('switch', { name: 'Popote parle' })).toBeChecked()
+
+    await lea.page.addInitScript(() => {
+      Reflect.deleteProperty(globalThis, 'speechSynthesis')
+      Reflect.deleteProperty(globalThis, 'SpeechSynthesisUtterance')
+    })
+    await lea.page.goto('/reglages/popote')
+    const leaSpeaks = lea.page.getByRole('switch', { name: 'Popote parle' })
+    await expect(leaSpeaks).not.toBeChecked()
+    await expect(leaSpeaks).toBeDisabled()
+    await expect(leaSpeaks).toHaveAccessibleDescription('Pas disponible sur cet appareil.')
+    await expect(lea.page.getByRole('button', { name: 'Écouter' })).toHaveCount(0)
+    expect(world.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/me/preferences/'))).toHaveLength(1)
+  })
+})
+
+test.describe('mes données', () => {
+  test('19. « Mes données » montre ce que l’API dit garder, et le fichier se télécharge après une preuve récente', async ({ page, problemes }) => {
+    await page.goto('/reglages')
+    await page.getByRole('link', { name: 'Mes données' }).click()
+    const kept = page.getByRole('table', { name: 'Ce que Popote garde' }).locator('tbody').getByRole('row')
+    await expect(kept).toHaveText([
+      /^Tes repas notés, tes réglages.*jusqu’à la suppression de ton compte.*effacés tout de suite, puis des sauvegardes sous 30 jours$/,
+      /^Les opérations de la banque.*1 an.*restent au foyer$/,
+      /^Les notifications envoyées.*30 jours.*effacées tout de suite$/,
+    ])
+
+    const download = page.getByRole('button', { name: 'Télécharger' })
+    await download.click()
+    await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
+    await page.getByRole('dialog').getByRole('textbox').first().pressSequentially(PROOF_CODE)
+    await expect(page.getByRole('dialog')).toBeHidden()
+    const [file] = await Promise.all([page.waitForEvent('download'), download.click()])
+    expect(file.suggestedFilename()).toBe(`popote-mes-donnees-${TODAY}.json`)
+    expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual({
+      format_version: 1,
+      exported_at: `${TODAY}T10:00:00Z`,
+      sections: { profil: [{ first_name: 'Sam', email: 'sam@exemple.fr' }] },
+    })
+    // Le navigateur journalise lui-même le `403` qui demande la preuve et le `409 aucune_cle` qui mène au code.
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 403/), expect.stringMatching(/status of 409/)])
   })
 })
