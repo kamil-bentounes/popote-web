@@ -44,6 +44,7 @@
   .curseur-piste > i { display: block; height: 100%; width: calc(20px + (100% - 40px) * var(--part, 0)); border-right: 3px solid var(--color-encre);
     background: repeating-linear-gradient(-55deg, var(--color-tomate) 0 10px, var(--color-tomate-clair) 10px 20px); }
   .curseur--ciel .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-ciel) 0 10px, var(--color-ciel-clair) 10px 20px); }
+  .curseur--gris .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-filet) 0 10px, var(--color-lilas-pale) 10px 20px); }
   .curseur-glissiere > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer; border-radius: var(--radius-pastille); }
   .curseur-glissiere > input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
   .curseur-glissiere > input::-moz-range-track { height: 100%; background: transparent; }

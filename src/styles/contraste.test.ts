@@ -33,6 +33,7 @@ describe('le texte tient 4,5:1 (WCAG 1.4.3)', () => {
     ['papier', 'tomate-fonce'], ['papier', 'ciel-fonce'],
     ['erreur', 'creme'], ['erreur', 'papier'],
     ['gris', 'creme'], ['gris', 'papier'], ['gris', 'lilas-pale'], ['gris', 'menthe-pale'],
+    ['papier', 'nuit'], ['nuit-texte', 'nuit'], ['nuit-discret', 'nuit'], ['encre', 'ciel-pale'],
   ])('%s sur %s', (texte, fond) => {
     expect(rapport(texte, fond)).toBeGreaterThanOrEqual(4.5)
   })
@@ -94,6 +95,17 @@ describe('les paires de composants.css et d’ajouts.css, dérivées de leurs r�
 describe('les composants tiennent 3:1 (WCAG 1.4.11) : l’anneau de focus d’encre sur chaque fond du système', () => {
   it.each(['creme', 'papier', 'menthe', 'jaune', 'ciel', 'rose', 'tomate'])('encre contre %s', (fond) => {
     expect(rapport('encre', fond)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('sur la nuit de l’écran de cuisine, ce qui se distingue tient 3:1 (WCAG 1.4.11)', () => {
+  it('le focus s’y voit par son halo jaune : l’anneau d’encre, lui, s’y perd', () => {
+    expect(rapport('jaune', 'nuit')).toBeGreaterThanOrEqual(3)
+    expect(rapport('encre', 'nuit')).toBeLessThan(3)
+  })
+
+  it('l’avancée d’un anneau, menthe sur sa piste', () => {
+    expect(rapport('menthe', 'nuit-piste')).toBeGreaterThanOrEqual(3)
   })
 })
 
