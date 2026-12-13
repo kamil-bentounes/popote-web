@@ -1,0 +1,58 @@
+import { navigation } from '../../textes/navigation'
+
+// Les écrans d'où un signalement peut partir, par leur code : ce que l'API reçoit (« son nom, jamais son contenu », spec § 10.1). Le
+// ticket montre leur nom, le titre de la page sans « · Popote » : une seule source, que `screens.test.ts` compare au `head` de chaque route.
+const SCREENS = {
+  accueil: 'titreAujourdhui',
+  bienvenue: 'titreBienvenue',
+  budget: 'titreBudget',
+  'budget/banque': 'titreBanque',
+  'budget/banque/perso': 'titreBanquePerso',
+  'budget/banque/renouveler': 'titreRenouvelerBanque',
+  'budget/banque/reprendre': 'titreReprendreBanque',
+  'budget/operations': 'titreARanger',
+  'budget/point': 'titrePoint',
+  'budget/poser': 'titrePoserBudget',
+  'budget/reglages': 'titreReglagesBudget',
+  compte: 'titreCompte',
+  'compte/partir': 'titrePartir',
+  'compte/quitter': 'titreQuitter',
+  'compte/supprimer': 'titreSupprimer',
+  courses: 'titreCourses',
+  cuisiner: 'titreCuisiner',
+  'cuisiner/nouvelle': 'titreNouvelleSession',
+  'cuisiner/session/id': 'titreSession',
+  'cuisiner/session/id/cuisine': 'titreEnCuisine',
+  'cuisiner/session/id/menu': 'titreMenu',
+  'cuisiner/session/id/plan': 'titrePlan',
+  'cuisiner/session/id/ranger': 'titreRanger',
+  foyer: 'titreFoyer',
+  'foyer/retirer/id': 'titreRetirer',
+  frigo: 'titreFrigo',
+  'frigo/plat/dishid': 'titreFrigo',
+  recettes: 'titreRecettes',
+  'recettes/id': 'titreRecette',
+  reglages: 'titreReglages',
+  'reglages/a-propos': 'titreAPropos',
+  'reglages/aide': 'titreAide',
+  'reglages/aide/signaler': 'titreSignaler',
+  'reglages/cuisine': 'titreCuisine',
+  'reglages/cuisine/retenu': 'titreRetenu',
+  'reglages/donnees': 'titreDonnees',
+  'reglages/foyer': 'titreReglagesFoyer',
+  'reglages/notifications': 'titreNotifications',
+  'reglages/objectifs': 'titreObjectifs',
+  'reglages/objectifs/memberid': 'titreObjectifsDuMembre',
+  'reglages/popote': 'titrePopote',
+  'reglages/popote/savoir': 'titreSavoir',
+  'sans-foyer': 'titreSansFoyer',
+  semaine: 'titreSemaine',
+} as const satisfies Record<string, keyof typeof navigation>
+
+export type ScreenCode = keyof typeof SCREENS
+
+export const SCREEN_CODES = Object.keys(SCREENS) as ScreenCode[]
+
+export const isScreen = (code: string): code is ScreenCode => Object.hasOwn(SCREENS, code)
+
+export const screenName = (code: ScreenCode) => navigation[SCREENS[code]].replace(/ · Popote$/, '')
