@@ -16,19 +16,16 @@ export const operations = {
   /** Ce que dit la bulle avant la réponse (comme « Je lis le budget… »). */
   loading: 'Je lis les opérations…',
   listHeading: 'Les opérations à ranger',
+  /** Le compte perso (§ 8.1), sous le joint : seul son titulaire le voit. */
+  myAccount: 'Mon compte',
+  myAccountList: 'Mon compte : les opérations à ranger',
 
   bubble: {
     look: { before: 'Regarde si j’ai bon. Touche une étiquette pour la corriger.', strong: '' } satisfies Phrase,
-    understood: (who: string, label: string): Phrase => ({ strong: 'Compris.', after: ` ${who}, c’est ${label} : je m’en souviens.` }),
-    /** La spec nomme toujours le tiers ; sans lui, la phrase s'en passe. */
-    understoodWithoutName: { strong: 'Compris.', after: ' Je m’en souviens.' } satisfies Phrase,
-    /** « Un virement à M. Martin : je ne devine pas. » (§ 8) ; sans tiers connu, « Je ne devine pas. ». */
-    question: (about: string | null): Phrase => ({
-      before: about === null ? 'Je ne devine pas. ' : `${about} : je ne devine pas. `,
-      strong: 'C’était pour quoi ?',
-    }),
-    transferTo: (who: string) => `Un virement à ${who}`,
-    transferFrom: (who: string) => `Un virement ${of(who)}`,
+    /** La règle se nomme par le libellé qu'elle reconnaît, comme dans les réglages (« « burger express », c'est fast-food »). */
+    understood: (pattern: string, label: string): Phrase => ({ strong: 'Compris.', after: ` « ${pattern} », c’est ${label} : je m’en souviens.` }),
+    /** Le libellé de la banque, tel quel : l'API ne nomme pas le tiers. */
+    question: (bankLabel: string): Phrase => ({ before: `« ${bankLabel} » : je ne devine pas. `, strong: 'C’était pour quoi ?' }),
     ready: { strong: 'Tout a son étiquette.', after: ' Tu valides ?' } satisfies Phrase,
     /** Plus rien à ranger : la phrase de l'écran Budget (§ 6). */
     nothing: { strong: 'Tout est rangé.' } satisfies Phrase,

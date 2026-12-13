@@ -1,22 +1,22 @@
-import type { Label, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
-import type { components } from '../../api/schema'
+import type { Label, LabelChange, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
 import type { Phrase } from '../../textes/budget'
 import { operations as texts } from '../../textes/budget-operations'
 import { inSentence } from '../words'
 
-// Ce qui ne vaut que d'un sens (spec du monde Budget, § 8) : un virement sortant ne compte jamais comme le virement de quelqu'un.
-const DEBIT_ONLY: ReadonlySet<LabelKind> = new Set(['post', 'fixed', 'advance_refund', 'leftover_take'])
+// Ce qui ne vaut que d'un sens (spec du monde Budget, § 8 et § 8.1) : un virement sortant ne compte jamais comme le virement de
+// quelqu'un, ni un crédit comme un virement vers le joint. L'API filtre déjà ; l'écran ne se fie pas qu'à elle.
+const DEBIT_ONLY: ReadonlySet<LabelKind> = new Set(['post', 'fixed', 'advance_refund', 'leftover_take', 'transfer_to_joint'])
 const CREDIT_ONLY: ReadonlySet<LabelKind> = new Set(['transfer'])
 
-/** Les étiquettes du foyer valent pour tout le foyer ; une opération ne montre que celles de son sens. */
+/** Une opération ne montre que les étiquettes de son sens. */
 export const fitsDirection = (kind: LabelKind, direction: Operation['direction']): boolean =>
   !(direction === 'debit' ? CREDIT_ONLY : DEBIT_ONLY).has(kind)
 
 export const sameLabel = (first: Label, second: Label): boolean =>
   first.kind === second.kind && first.charge_id === second.charge_id && first.seat_id === second.seat_id
 
-/** Une étiquette, en mots : celle du joint (`Label`) comme celle d'un compte perso, que le contrat dit déjà. */
-export function labelText(label: components['schemas']['Etiquette']): string {
+/** Une étiquette, en mots, celle du joint comme celle d'un compte perso. */
+export function labelText(label: Label): string {
   switch (label.kind) {
     case 'post':
     case 'fixed':
@@ -44,14 +44,15 @@ export const toSay = (list: OperationList): number => [...list.household, ...lis
  * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon »), la question d'une opération qu'elle ne devine pas, la règle
  * qu'elle retient d'une correction, ou que tout a son étiquette.
  */
-export type Said = { kind: 'look' } | { kind: 'question'; operation: Operation } | { kind: 'understood'; operation: Operation } | { kind: 'ready' }
+export type Said =
+  | { kind: 'look' }
+  | { kind: 'question'; operation: Operation }
+  | { kind: 'understood'; pattern: string; label: Label }
+  | { kind: 'ready' }
 
-function about(operation: Operation): string | null {
-  const who = operation.counterparty
-  if (who === null) return null
-  if (operation.method !== 'transfer') return who
-  return operation.direction === 'debit' ? texts.bubble.transferTo(who) : texts.bubble.transferFrom(who)
-}
+/** La règle qu'une correction a fait retenir, s'il y en a une. */
+export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
+  rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
 export function bubblePhrase(list: OperationList, said: Said): Phrase {
   if (list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
@@ -59,11 +60,9 @@ export function bubblePhrase(list: OperationList, said: Said): Phrase {
     case 'look':
       return texts.bubble.look
     case 'question':
-      return texts.bubble.question(about(said.operation))
-    case 'understood': {
-      const { counterparty, label } = said.operation
-      return counterparty === null || label === null ? texts.bubble.understoodWithoutName : texts.bubble.understood(counterparty, inSentence(labelText(label)))
-    }
+      return texts.bubble.question(said.operation.bank_label)
+    case 'understood':
+      return texts.bubble.understood(said.pattern, inSentence(labelText(said.label)))
     case 'ready':
       return texts.bubble.ready
   }
