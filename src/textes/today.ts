@@ -71,6 +71,9 @@ export const today = {
     unknownMark: '?',
     eat: 'Mangé',
     dessert: '+ Dessert',
+    /** Le lien de la petite ligne d'un plat prévu, et le bouton d'un repas sans rien de prévu : tous deux ouvrent « Qu'as-tu mangé ? ». */
+    other: 'Autre chose ?',
+    note: 'Noter',
     /** Le bouton pendant l'envoi et pendant la vérification. */
     waiting: '…',
     /** § 5 : les trois cas d'échec, jamais confondus. */
@@ -303,10 +306,30 @@ export const today = {
     exact: (goal: number, meal: Meal): Phrase => ({ strong: `Pile ${number.format(goal)} !`, after: ` Dessert noté avec ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}.` }),
     noted: { strong: 'Noté.' } satisfies Phrase,
   },
-  /**
-   * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « Autre chose ? »
-   * tant que la feuille « Qu'as-tu mangé ? » n'existe pas (H6b).
-   */
+  /** § 5.5 : la feuille « Qu'as-tu mangé ? », un autre plat du frigo noté à la place du plat prévu. */
+  other: {
+    title: 'Qu’as-tu mangé ?',
+    line: 'Un plat du frigo, ou dis-le-moi.',
+    /** Le nom court d'un plat sur son raccourci et dans la bulle de la personne : « Chili ». */
+    dish: capitalized,
+    /** Proposé, sur le modèle de l'estimation (« **Kebab-frites :** environ 950 kcal… ») : les valeurs d'un plat du stock sont connues. */
+    recap: (dish: string, kcal: number, protein: number, meal: Meal): Phrase => ({
+      strong: `${capitalized(dish)}\u202f:`,
+      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${moment[meal]} ?`,
+    }),
+    note: 'Noter',
+    correct: 'Corriger',
+    failed: didNotWork,
+    /**
+     * « **C'est noté.** 190 kcal de trop, rien de grave. Ta part de lasagnes reste au frigo. » La spec dit « Les lasagnes restent… » ;
+     * la part laissée se dit ici comme dans la semaine (« Sa part de gratin reste au frigo. ») : l'article d'un nom de plat ne se devine pas.
+     */
+    noted: (over: number | null, kept: string | null): Phrase => ({
+      strong: 'C’est noté.',
+      after: `${over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`}${kept === null ? '' : ` Ta part ${of(kept)} reste au frigo.`}`,
+    }),
+  },
+  /** La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7). */
   soon: {
     title: 'Bientôt',
     listening: 'Popote apprend à t’écouter : ce sera là très vite.',

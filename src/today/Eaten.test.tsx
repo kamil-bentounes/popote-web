@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { EntryCancellation, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
-import { API, bubble, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
+import { API, bubbleText, mountHome, plain, potState, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Mangé » et « Annuler », de l'appui à la réponse (spec, § 5, § 5.1 et § 5.2 ; plan, H4) : sur le vrai arbre de routes, contre une
@@ -320,7 +320,7 @@ describe('« Mangé » hors ligne', () => {
     onlineManager.setOnline(false)
     await user.click(eat())
     await user.click(await within(row()).findByRole('button', { name: 'Annuler le repas' }))
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
     const reads = api.reads
     act(() => onlineManager.setOnline(true))
@@ -328,7 +328,7 @@ describe('« Mangé » hors ligne', () => {
     await waitFor(() => expect(api.reads).toBeGreaterThan(reads))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(api.posts).toHaveLength(0)
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
   })
 })
 
@@ -417,7 +417,7 @@ describe('« Mangé » refusé ou périmé', () => {
     // La relecture de la minute : le midi est passé.
     api.state = before()
     await act(() => queryClient.refetchQueries({ queryKey: ['today'] }))
-    await waitFor(() => expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé'))
+    await waitFor(() => expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé'))
   })
 
   it('un état affiché périmé : le serveur rend P1 à jour, l’écran se met à jour sans rien noter', async () => {
@@ -429,7 +429,7 @@ describe('« Mangé » refusé ou périmé', () => {
     }
     await user.click(eat())
     await waitFor(() => expect(bubbleText()).toBe('Le repas a changé. Regarde, et réessaie.'))
-    await waitFor(() => expect(rowText()).toBe('CCe soirCurry de pois chichesMangé'))
+    await waitFor(() => expect(rowText()).toBe('CCe soir Autre chose ?Curry de pois chichesMangé'))
     expect(stamp()).toBeNull()
     expect(api.noted.size).toBe(0)
   })
@@ -446,9 +446,14 @@ describe('« Mangé » refusé ou périmé', () => {
     expect(potState()).toBe('inquiet')
     expect(stamp()).toBeNull()
     expect(fridgeTile()).toBe('Frigo : 17 parts, 2 à sortir')
-    // « Autre chose ? » ouvre la feuille « Bientôt » tant que la feuille « Qu'as-tu mangé ? » n'existe pas (H6).
-    await user.click(screen.getByRole('button', { name: 'Autre chose ?' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Bientôt' })
+    server.use(
+      http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/assistant/limite`, () => HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: 80, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 })),
+      http.get(`${API}/meal-choices`, () => HttpResponse.json({ choices: [] })),
+    )
+    // Le bouton de la bulle, et non le lien de la ligne : tous deux ouvrent la même feuille.
+    await user.click(screen.getAllByRole('button', { name: 'Autre chose ?' }).find((button) => !row().contains(button))!)
+    const sheet = await screen.findByRole('dialog', { name: 'Qu’as-tu mangé ?' })
     await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(bubbleText()).toBe('Léa vient de prendre la dernière part.')
@@ -474,7 +479,7 @@ describe('« Annuler » la saisie montrée', () => {
     release()
     await cancelled()
     expect(api.cancels).toEqual([{ id: api.posts[0]!.body.id, key: expect.stringMatching(/^".{1,255}"$/), body: { entry_version: 1 } }])
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
     expect(gaugeNames()).toEqual(['Énergie : 1 240 sur 2 000 kcal', 'Protéines : 68 sur 120 g'])
     expect(fridgeTile()).toBe('Frigo : 18 parts, 2 à sortir')
     expect(streak()).toBe('Série : 6 jours')
@@ -498,7 +503,7 @@ describe('« Annuler » la saisie montrée', () => {
     expect(document.activeElement).toBe(rowButton('+ Dessert'))
 
     await user.click(undo('Annuler le repas'))
-    await waitFor(() => expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé'))
+    await waitFor(() => expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé'))
     expect(api.cancels.map((cancel) => [cancel.id, cancel.body.entry_version])).toEqual([[DESSERT, 1], [MEAL, 1]])
   })
 
@@ -520,15 +525,15 @@ describe('« Annuler » la saisie montrée', () => {
     api.state = before()
     await user.click(undo())
     await cancelled()
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
   })
 
-  it('le plat d’avant n’est plus là : la ligne revient sans plat ni bouton, et le focus va à la bulle', async () => {
+  it('le plat d’avant n’est plus là : la ligne revient sans plat, et le focus va à son « Noter »', async () => {
     const { user } = await opensEaten(before({ meal_row: { state: 'nothing_planned', dish: null, last_entry: null, other_ate_planned: null } }))
     await user.click(undo())
     await cancelled()
-    expect(rowText()).toBe('?Ce soirRien de prévu')
-    expect(document.activeElement).toBe(bubble())
+    expect(rowText()).toBe('?Ce soirRien de prévuNoter')
+    expect(document.activeElement).toBe(within(row()).getByRole('button', { name: 'Noter' }))
   })
 
   it('hors ligne : « En attente. », rien ne part ; au retour du réseau, l’annulation part seule, une seule fois', async () => {
@@ -543,7 +548,7 @@ describe('« Annuler » la saisie montrée', () => {
     act(() => onlineManager.setOnline(true))
     await cancelled()
     expect(api.cancels).toHaveLength(1)
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
   })
 
   it('la réponse perdue alors que le serveur a annulé : reprises avec la même clé, puis P1 relue dit « C’est annulé. »', async () => {
@@ -558,7 +563,7 @@ describe('« Annuler » la saisie montrée', () => {
     release()
     api.holdReads = undefined
     await cancelled()
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
   }, SLOW)
 
   it('sans réponse, et P1 montre encore la saisie : « Oups, ça n’a pas marché. », le lien reste, et un nouvel appui annule', async () => {

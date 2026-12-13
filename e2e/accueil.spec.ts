@@ -11,6 +11,29 @@ const RIEN_DE_PREVU = {
   worlds: { ...AUJOURDHUI.worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day: '2026-11-15' } },
 }
 
+const LIMITE = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 80,
+  remaining_month_pct: 90,
+  day_back_at: null,
+  month_back_at: null,
+  warn_below_pct: 20,
+}
+// Un autre plat du frigo, que « Qu’as-tu mangé ? » propose.
+const CHILI = {
+  dish: { dish_id: '00000000-0000-4000-8000-0000000000c2', short_name: 'chili', image_id: null },
+  place: 'fridge',
+  portions: 2,
+  urgency: { code: 'days_left', days: 2 },
+  portion_id: '00000000-0000-4000-8000-0000000000d2',
+  due_on: '2026-11-15',
+  take_out_on: null,
+  still_frozen: false,
+}
+
 test.use({ serviceWorkers: 'block' })
 
 async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, ecrit?: (route: Route) => Promise<void>) {
@@ -19,6 +42,9 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
     if (chemin === '/api/v1/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    if (chemin === '/api/v1/threads') return route.fulfill({ json: { items: [], next_cursor: null } })
+    if (chemin === '/api/v1/assistant/limite') return route.fulfill({ json: LIMITE })
+    if (chemin === '/api/v1/meal-choices') return route.fulfill({ json: { choices: [CHILI] } })
     const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')
     if (ecriture && route.request().method() === 'POST' && ecrit) return ecrit(route)
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
@@ -138,7 +164,18 @@ test('« Annuler » défait la saisie montrée : une requête sur son identifian
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
-test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Bientôt », Échap rend le focus à « Autre chose ? », « Fermer » rend la salutation', async ({ page, context, problemes }) => {
+test('toute la zone du texte de la ligne ouvre « Qu’as-tu mangé ? », avec les autres plats du frigo', async ({ page, context }) => {
+  await simuleLApi(context)
+  await page.goto('/')
+  // Un clic au milieu du nom, que le lien couvre : Playwright refuserait de cliquer le nom lui-même, caché par lui.
+  const nom = (await page.getByText('Lasagnes aux légumes', { exact: true }).boundingBox())!
+  await page.mouse.click(nom.x + nom.width / 2, nom.y + nom.height / 2)
+  const feuille = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+  await expect(feuille.getByRole('button', { name: 'Chili' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+})
+
+test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Qu’as-tu mangé ? », Échap lui rend le focus, « Fermer » rend la salutation', async ({ page, context, problemes }) => {
   const etat = structuredClone(AUJOURDHUI)
   await simuleLApi(context, etat, async (route) => {
     Object.assign(etat, { meal_row: { ...AUJOURDHUI.meal_row, other_ate_planned: { first_name: 'Léa' } } })
@@ -159,9 +196,10 @@ test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Bient
   await page.getByRole('button', { name: 'Mangé' }).click()
   await expect(page.locator('.bulle')).toHaveText('Léa vient de prendre la dernière part.')
 
-  const autre = page.getByRole('button', { name: 'Autre chose ?' })
+  // Celui de la bulle : la ligne garde aussi le sien.
+  const autre = page.locator('button:not([data-meal-row] button)', { hasText: 'Autre chose ?' })
   await autre.click()
-  await expect(page.getByRole('dialog', { name: 'Bientôt' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' }).getByRole('button', { name: 'Chili' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(autre).toBeFocused()
