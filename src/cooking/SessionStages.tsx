@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { cooking as texts } from '../textes/cooking'
 import { classes } from '../ui/classes'
-import { stagesOf, type OpenState, type StageView } from './places'
+import { stagesOf, type StagedState, type StageView } from './places'
 
 const STAGE = 'titre grid h-10 min-w-0 flex-1 place-items-center rounded-petit border-[length:var(--trait)] border-encre px-1 text-pastille text-encre'
 const TONE: Record<StageView['status'], string> = {
@@ -15,7 +15,7 @@ const TONE: Record<StageView['status'], string> = {
  * couleur seule). Une étape faite se touche pour y revenir tant que la cuisine n'a pas commencé. Quand la ligne est trop étroite pour
  * « Rangement » (un petit écran, le texte agrandi), elles passent sur deux rangs : la largeur se mesure en rem, qui suit le texte.
  */
-export function SessionStages({ id, state }: { id: string; state: OpenState }) {
+export function SessionStages({ id, state }: { id: string; state: StagedState }) {
   return (
     <nav aria-label={texts.stages} className="@container min-w-0 flex-auto">
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde */}

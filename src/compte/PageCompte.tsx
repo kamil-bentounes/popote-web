@@ -7,6 +7,7 @@ import { ErreurApi } from '../api/erreurs'
 import { appareilsOptions, useAppareils, useDeconnexion, useDeconnexionDesAutres, useDeconnexionDUnAppareil, type Appareil } from '../api/ressources/appareils'
 import { nouvelleCle } from '../api/idempotence'
 import { moiOptions, useChangementDePrenom, useMoi } from '../api/ressources/moi'
+import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useAnnonce } from '../etats/useAnnonce'
 import { compte as textes } from '../textes/compte'
@@ -345,6 +346,7 @@ function MeDeconnecter() {
         return
       }
     }
+    await forgetEveryKitchen()
     await navigate({ to: '/entrer', replace: true })
     queryClient.clear()
   }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement, variantesBrique, variantesPoint, RANG_MAX_FRISE, chiffreDescendu, FIN_DU_CHIFFRE } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement, variantesBrique, variantesPoint, RANG_MAX_FRISE, chiffreDescendu, FIN_DU_CHIFFRE, variantesCloche, variantesSecousse } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -337,6 +337,34 @@ describe('variantesAgitation', () => {
     expect(animate).toEqual({ rotate: 0, scale: 1 })
     })
   })
+
+describe('variantesCloche et variantesSecousse : l’alarme (§ 11.3)', () => {
+  const fin = ({ transition }: { transition: { duration: number; repeat: number } }) => (transition.repeat + 1) * transition.duration
+
+  it('la cloche balance de −22° à 22° autour de son anneau, puis revient droite (prototype « Cuisiner », scène de l’alarme)', () => {
+    const { animate, transition } = variantesCloche(false)
+    expect(animate.rotate).toEqual([0, -22, 22, 0])
+    expect(transition.duration).toBe(DUREES.cloche / 1000)
+  })
+
+  it('la marmite secoue de 6 px de chaque côté, puis revient en place', () => {
+    const { animate, transition } = variantesSecousse(false)
+    expect(animate.x).toEqual([0, -6, 6, 0])
+    expect(transition.duration).toBe(DUREES.secousse / 1000)
+  })
+
+  it('l’une et l’autre s’arrêtent avant 5 s (WCAG 2.2.2) : le rappel de chaque minute les relance', () => {
+    for (const mouvement of [variantesCloche(false), variantesSecousse(false)]) {
+      expect(mouvement.transition.repeat).toBeGreaterThan(0)
+      expect(fin(mouvement)).toBeLessThan(5)
+    }
+  })
+
+  it('en mouvement réduit, ni la cloche ni la marmite ne bougent : le plein écran jaune et le son suffisent', () => {
+    expect(variantesCloche(true).animate).toEqual({ rotate: 0 })
+    expect(variantesSecousse(true).animate).toEqual({ x: 0 })
+  })
+})
 
 describe('variantesEnvol', () => {
   it('l’enveloppe part du bas vers le haut à droite en tournant de 30 degrés et en rapetissant, en 1,1 s (spec « Entrer », § 10 ; prototype)', () => {

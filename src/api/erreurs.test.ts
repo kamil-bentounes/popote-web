@@ -63,6 +63,14 @@ describe('depuisReponse, corps problem+json', () => {
     expect(echu('x'.repeat(500)).hostFirstName).toBeUndefined()
   })
 
+  it('garde les recettes des étapes qui attendent une étape refusée à « Passer », une fois chacune, et seulement des textes', () => {
+    const refus = (attente: unknown) =>
+      depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'etape_non_passable', needed_by: attente })
+    expect(refus([{ recipe_ids: ['r1'] }, { recipe_ids: ['r2', 'r1'] }]).neededByRecipes).toEqual(['r1', 'r2'])
+    expect(refus([{ recipe_ids: [42, '', 'r1'] }, { recipe_ids: 'r3' }, 'x', null]).neededByRecipes).toEqual(['r1'])
+    expect(refus('x').neededByRecipes).toBeUndefined()
+  })
+
   it('garde l’identifiant de ce qui existe déjà qu’un 409 joint (le menu déjà ouvert), et seulement un UUID', () => {
     const existe = (id: unknown) => depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'session_au_menu_existe', id })
     expect(existe('00000000-0000-4000-8000-000000000001').existingId).toBe('00000000-0000-4000-8000-000000000001')

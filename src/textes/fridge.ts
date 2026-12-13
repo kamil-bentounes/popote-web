@@ -93,9 +93,11 @@ export const fridge = {
   gestures: {
     /** Le nom du bouton qui ouvre chaque étape : un geste, puis ce que « Corriger quoi ? » offre. */
     name: {
+      eat: 'En manger une',
       take_out: 'Sortir',
       freeze: 'Congeler',
       discard: 'Jeter',
+      ate_expired: 'Je l’ai mangée',
       correct: 'Corriger',
       cooked_on: 'Le jour de cuisson',
       for_person_id: 'Pour qui',
@@ -115,6 +117,8 @@ export const fridge = {
     more: 'Plus',
     back: 'Retour',
     confirm: {
+      /** Proposé : le repas visé se dit sur le bouton, « Manger 2 parts ce soir ». */
+      eat: (count: number, meal: 'lunch' | 'dinner') => `Manger ${parts(count)} ${meal === 'lunch' ? 'ce midi' : 'ce soir'}`,
       take_out: (count: number) => `Sortir ${parts(count)}`,
       freeze: (count: number) => `Congeler ${parts(count)}`,
       discard: (count: number) => `Jeter ${parts(count)}`,
@@ -124,8 +128,24 @@ export const fridge = {
     leaves: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals}.`,
     askRelease: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals} ?`,
     release: 'Oui',
+    /** « Je l'ai mangée » d'une part liée à un repas passé pas noté : la question de la bulle (§ 4.4, règle 3). */
+    ateOn: (meal: string) => `Tu l’as mangée ${meal} ?`,
+    ateYes: 'Oui',
+    /**
+     * Proposés : une part à jeter liée à aucun repas se note sur l'un des repas pas notés des 7 derniers jours, les plus récents
+     * d'abord ; à jeter depuis 7 jours ou plus, « Il y a plus longtemps » la retire sans repas.
+     */
+    ateWhen: 'Tu l’as mangée quand ?',
+    ateEarlier: 'Il y a plus longtemps',
+    allNoted: 'Tous tes repas de la semaine sont notés.',
+    /** Proposé : le repas où noter les parts (celui d'« Aujourd'hui », ou les repas pas notés) n'a pas pu se lire. */
+    unreadMeals: 'Je n’ai pas pu lire tes repas.',
     keep: (count: number) => `Non, je ${isOne(count) ? 'la' : 'les'} ressortirai`,
     done: {
+      /** Le mot de « Mangé » sur l'accueil. */
+      eat: { strong: 'Bon appétit !' } satisfies Phrase,
+      /** Proposé : notée sur un repas passé, la part n'est pas comptée comme jetée. */
+      ate_expired: { strong: 'C’est noté.' } satisfies Phrase,
       discard: (): Phrase => ({ strong: 'Merci !', after: ' Frigo propre.' }),
       take_out: (count: number): Phrase => ({ strong: isOne(count) ? 'Une part sortie !' : `${count} parts sorties !` }),
       /** `date` nulle : la fiche relue ne montre plus ces parts (l'autre membre les a déjà touchées), la date ne se dit pas. */
@@ -147,6 +167,9 @@ export const fridge = {
     }),
     tooLate: { strong: 'Trop tard pour annuler.' } satisfies Phrase,
     changed: { strong: 'Les parts ont changé.', after: ' Rien n’est fait : voici la fiche à jour.' } satisfies Phrase,
+    /** Proposés : le repas visé a changé depuis la lecture, ou il est déjà noté « rien ». */
+    mealChanged: { strong: 'Le repas a changé.', after: ' Rien n’est fait : voici la fiche à jour.' } satisfies Phrase,
+    mealNoted: { strong: 'Ce repas est déjà noté.', after: ' Rien n’est fait.' } satisfies Phrase,
     /** Les trois cas d'une écriture, avec les textes d'« Aujourd'hui » (§ 16). */
     write: { pending: 'En attente.', uncertain: 'Pas sûr que ce soit noté.', refused: 'Pas noté.', retry: 'Réessayer' },
   },
