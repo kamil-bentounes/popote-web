@@ -6,6 +6,7 @@ import { Coche } from '../ui/icones'
 import { classes } from '../ui/classes'
 import { dayHeadingId, dayNumber, formatShortWeekday, offsetFrom } from './days'
 import { mealEntries, type MealEntry, type MealView } from './entries'
+import type { MealTarget } from './meal/useMealChange'
 import { proposedKey } from './placement/plan'
 
 const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
@@ -13,7 +14,7 @@ const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
 /**
  * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant ; à deux,
  * « Moi seulement » ne garde que mes repas. Un bloc par jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16),
- * et ce qu'elle montre est caché du lecteur d'écran.
+ * et ce qu'elle montre est caché du lecteur d'écran. Une ligne d'un repas à venir, pas encore mangé, ouvre sa feuille (§ 5.2).
  */
 export function DayList({
   week,
@@ -23,6 +24,7 @@ export function DayList({
   onlyMe,
   onToggleOnlyMe,
   proposed = NOTHING_PROPOSED,
+  onOpenMeal,
 }: {
   week: Week
   shown: ReadonlySet<string>
@@ -32,6 +34,8 @@ export function DayList({
   onToggleOnlyMe: () => void
   /** Les cartes que Popote propose de poser (`proposedKey`), dans l'ordre où elles arrivent. */
   proposed?: ReadonlySet<string>
+  /** Ouvre la feuille d'un repas ; absent, aucune ligne ne s'ouvre (l'aperçu du placement n'est pas encore écrit). */
+  onOpenMeal?: (target: MealTarget) => void
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
   const arrivals = [...proposed]
@@ -55,7 +59,7 @@ export function DayList({
       <ol className="bloc flex flex-col">
         {days.map((day) => (
           <li key={day.day} className="border-filet not-last:border-b-2">
-            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} arrivals={arrivals} />
+            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} arrivals={arrivals} onOpenMeal={onOpenMeal} />
           </li>
         ))}
       </ol>
@@ -63,7 +67,7 @@ export function DayList({
   )
 }
 
-function Day({ day, view, arrivals }: { day: WeekDay; view: MealView; arrivals: readonly string[] }) {
+function Day({ day, view, arrivals, onOpenMeal }: { day: WeekDay; view: MealView; arrivals: readonly string[]; onOpenMeal?: (target: MealTarget) => void }) {
   const offset = offsetFrom(view.today, day.day)
   const word = offset === 0 ? texts.today : offset === 1 ? texts.tomorrow : null
   const date = (
@@ -86,10 +90,23 @@ function Day({ day, view, arrivals }: { day: WeekDay; view: MealView; arrivals: 
           {mealEntries(meal, view).map((entry) => {
             const arrival = arrivals.indexOf(proposedKey(day.day, meal.meal, entry.key))
             if (arrival === -1) {
-              return (
-                <li key={entry.key}>
+              // Un repas passé se note (« Noter ce repas ») et un repas mangé s'annule : ni l'un ni l'autre ne se change ici.
+              const open = onOpenMeal && !meal.passed && !entry.eaten ? onOpenMeal : undefined
+              const line = (
+                <>
                   <span className="sr-seul">{entry.sentence}</span>
                   <Entry entry={entry} meal={texts.meals[meal.meal]} />
+                </>
+              )
+              return (
+                <li key={entry.key}>
+                  {open ? (
+                    <button type="button" onClick={() => open({ day: day.day, meal, entry, together: view.shown.size > 1 })} className="block w-full rounded-petit text-left">
+                      {line}
+                    </button>
+                  ) : (
+                    line
+                  )}
                 </li>
               )
             }
@@ -125,7 +142,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
   )
   if (entry.kind === 'dish') {
     return (
-      <div
+      <span
         aria-hidden="true"
         className={classes(
           'flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit',
@@ -150,11 +167,11 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
             </span>
           ))}
         </span>
-      </div>
+      </span>
     )
   }
   return (
-    <div
+    <span
       aria-hidden="true"
       className={classes(
         'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold',
@@ -169,6 +186,6 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
       {entry.details.map((detail) => (
         <span key={detail}>· {detail}</span>
       ))}
-    </div>
+    </span>
   )
 }

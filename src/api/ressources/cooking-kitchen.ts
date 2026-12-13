@@ -1,15 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { litSiChangee } from '../appel'
 import { client } from '../client'
-import type { components, paths } from '../cooking-kitchen-schema'
+import type { components } from '../schema'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs. Cette route n'est pas encore dans le contrat épinglé : ses types viennent de `cooking-kitchen-schema.d.ts`, et ce
- * transtypage disparaît au `contrat:sync` qui l'apporte. D'ici là, elle n'est pas non plus dans `routes-protegees.ts`.
+ * autres, les minuteurs.
  */
-const kitchenClient = client as unknown as Client<paths>
 
 type Schemas = components['schemas']
 export type Kitchen = Schemas['CookingKitchen']
@@ -39,7 +36,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
     queryFn: async ({ client: queryClient, queryKey, signal }): Promise<KitchenRead> => {
       const kept = queryClient.getQueryData<KitchenRead>(queryKey)
       const read = await litSiChangee(
-        kitchenClient.GET('/api/v1/cooking-sessions/{id}/kitchen', {
+        client.GET('/api/v1/cooking-sessions/{id}/kitchen', {
           params: {
             path: { id },
             query: cookId === null ? {} : { cook_id: cookId },
