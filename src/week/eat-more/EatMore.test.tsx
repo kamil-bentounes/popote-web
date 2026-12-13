@@ -71,9 +71,10 @@ type Sent = { key: string | null; body: NewMealEntry }
 
 /**
  * La semaine, le frigo, les fiches et leurs parts à manger (dans l'ordre des fiches, à jeter exclues), et les saisies : `fridge` à
- * chaque lecture du frigo (la dernière ensuite), `answer` à chaque saisie (par défaut : notée, sans proposition).
+ * chaque lecture du frigo (la dernière ensuite), `answer` à chaque saisie (par défaut : notée, sans proposition), `changed` à chaque
+ * remplacement posé (par défaut : fait).
  */
-function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answer?: () => Response } = {}) {
+function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answer?: () => Response; changed?: () => Response } = {}) {
   const { before = week(), fridge = [() => HttpResponse.json(FRIDGE)] } = options
   const details = new Map(DETAILS.map((detail) => [detail.dish.dish_id, detail]))
   const entries: Sent[] = []
@@ -103,6 +104,7 @@ function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answe
     http.post(`${API}/meal-changes`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       changes.push(body)
+      if (options.changed !== undefined) return options.changed()
       return HttpResponse.json({ outcome: 'done', meals: [{ day: body.day, meal: body.meal }], consequences: [], week_patch: weekPatchOf(before) }, { status: 201 })
     }),
   )
@@ -291,6 +293,32 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
         persons: [{ person_id: SAM, slot_version: 2, plan: { kind: 'portion', dish_id: CHILI, portion_id: part(7) } }],
       },
     ])
+  })
+
+  it('un remplacement refusé : Popote dit pourquoi, et propose le suivant', async () => {
+    const api = eatMoreApi({
+      answer: () =>
+        noted([
+          { day: day(1), meal: 'lunch', person_id: SAM, portion_id: part(7), slot_version: 2 },
+          { day: day(2), meal: 'dinner', person_id: SAM, portion_id: part(1), slot_version: 1 },
+        ]),
+      changed: () => refusal(422, 'cible_impossible'),
+    })
+    const { user, sheet } = await eatsMore()
+    await add(user, sheet, texts.eatMore.freezer, 'chili')
+    await add(user, sheet, texts.eatMore.fridge, 'gratin')
+    await recap(user, sheet)
+    await tap(user, sheet, texts.eatMore.note)
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de chili demain midi ?' })
+    await tap(user, sheet, texts.eatMore.yes)
+
+    expect(await within(sheet).findByRole('heading', { level: 3, name: /^Je te mets une part de gratin .* soir \?$/ })).toBeVisible()
+    expect(within(sheet).getByText('Pas possible pour ce repas.')).toBeVisible()
+    expect(api.changes).toHaveLength(1)
+    await tap(user, sheet, texts.eatMore.later)
+
+    await closed()
+    expect(api.changes).toHaveLength(1)
   })
 
   it('« Je verrai » : rien n’est posé, c’est noté', async () => {
