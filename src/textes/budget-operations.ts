@@ -42,6 +42,8 @@ export const operations = {
     advanceRefund: 'Remboursement d’avance',
     leftoverTake: 'Reprise du reste',
     notShared: 'Pas une dépense à deux',
+    /** Le virement d'un compte perso vers le joint (§ 7), dit tel quel sous les deux onglets de « Mon compte ». */
+    transferToJoint: 'Virement vers le compte joint',
     unplanned: 'Pas prévu',
     other: 'Autre',
     /** Le nom d'un poste ou d'une charge manque (une charge retirée depuis) : l'étiquette se dit quand même. */

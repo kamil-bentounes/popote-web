@@ -11,6 +11,7 @@ const SCREENS = {
   'budget/banque/renouveler': 'titreRenouvelerBanque',
   'budget/banque/reprendre': 'titreReprendreBanque',
   'budget/operations': 'titreARanger',
+  'budget/perso': 'titreMonCompte',
   'budget/point': 'titrePoint',
   'budget/poser': 'titrePoserBudget',
   'budget/reglages': 'titreReglagesBudget',

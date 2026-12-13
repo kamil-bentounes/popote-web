@@ -31,6 +31,7 @@ import { Route as ConnecteBudgetIndexRouteImport } from './routes/_connecte.budg
 import { Route as ConnecteBudgetOperationsRouteImport } from './routes/_connecte.budget.operations'
 import { Route as ConnecteBudgetPointRouteImport } from './routes/_connecte.budget.point'
 import { Route as ConnecteBudgetPoserRouteImport } from './routes/_connecte.budget.poser'
+import { Route as ConnecteBudgetPersoRouteImport } from './routes/_connecte.budget.perso'
 import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.budget.reglages'
 import { Route as ConnecteComptePartirRouteImport } from './routes/_connecte.compte_.partir'
 import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.compte_.quitter'
@@ -178,6 +179,11 @@ const ConnecteBudgetPointRoute = ConnecteBudgetPointRouteImport.update({
 const ConnecteBudgetPoserRoute = ConnecteBudgetPoserRouteImport.update({
   id: '/budget/poser',
   path: '/budget/poser',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteBudgetPersoRoute = ConnecteBudgetPersoRouteImport.update({
+  id: '/budget/perso',
+  path: '/budget/perso',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteBudgetReglagesRoute = ConnecteBudgetReglagesRouteImport.update({
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/perso': typeof ConnecteBudgetPersoRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
@@ -467,6 +474,7 @@ export interface FileRoutesByTo {
   '/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/budget/point': typeof ConnecteBudgetPointRoute
   '/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/budget/perso': typeof ConnecteBudgetPersoRoute
   '/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
@@ -530,6 +538,7 @@ export interface FileRoutesById {
   '/_connecte/budget/operations': typeof ConnecteBudgetOperationsRoute
   '/_connecte/budget/point': typeof ConnecteBudgetPointRoute
   '/_connecte/budget/poser': typeof ConnecteBudgetPoserRoute
+  '/_connecte/budget/perso': typeof ConnecteBudgetPersoRoute
   '/_connecte/budget/reglages': typeof ConnecteBudgetReglagesRoute
   '/_connecte/compte_/partir': typeof ConnecteComptePartirRoute
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
@@ -593,6 +602,7 @@ export interface FileRouteTypes {
     | '/budget/operations'
     | '/budget/point'
     | '/budget/poser'
+    | '/budget/perso'
     | '/budget/reglages'
     | '/compte/partir'
     | '/compte/quitter'
@@ -651,6 +661,7 @@ export interface FileRouteTypes {
     | '/budget/operations'
     | '/budget/point'
     | '/budget/poser'
+    | '/budget/perso'
     | '/budget/reglages'
     | '/compte/partir'
     | '/compte/quitter'
@@ -713,6 +724,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/operations'
     | '/_connecte/budget/point'
     | '/_connecte/budget/poser'
+    | '/_connecte/budget/perso'
     | '/_connecte/budget/reglages'
     | '/_connecte/compte_/partir'
     | '/_connecte/compte_/quitter'
@@ -918,6 +930,13 @@ declare module '@tanstack/react-router' {
       path: '/budget/poser'
       fullPath: '/budget/poser'
       preLoaderRoute: typeof ConnecteBudgetPoserRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/budget/perso': {
+      id: '/_connecte/budget/perso'
+      path: '/budget/perso'
+      fullPath: '/budget/perso'
+      preLoaderRoute: typeof ConnecteBudgetPersoRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/budget/reglages': {
@@ -1290,6 +1309,7 @@ interface ConnecteRouteChildren {
   ConnecteBudgetOperationsRoute: typeof ConnecteBudgetOperationsRoute
   ConnecteBudgetPointRoute: typeof ConnecteBudgetPointRoute
   ConnecteBudgetPoserRoute: typeof ConnecteBudgetPoserRoute
+  ConnecteBudgetPersoRoute: typeof ConnecteBudgetPersoRoute
   ConnecteBudgetReglagesRoute: typeof ConnecteBudgetReglagesRoute
   ConnecteComptePartirRoute: typeof ConnecteComptePartirRoute
   ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
@@ -1321,6 +1341,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBudgetOperationsRoute: ConnecteBudgetOperationsRoute,
   ConnecteBudgetPointRoute: ConnecteBudgetPointRoute,
   ConnecteBudgetPoserRoute: ConnecteBudgetPoserRoute,
+  ConnecteBudgetPersoRoute: ConnecteBudgetPersoRoute,
   ConnecteBudgetReglagesRoute: ConnecteBudgetReglagesRoute,
   ConnecteComptePartirRoute: ConnecteComptePartirRoute,
   ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,

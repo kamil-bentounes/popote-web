@@ -8,7 +8,7 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
-import { formatWeekday, formatWeekdayMonth } from '../calendar'
+import { formatOperationDay } from '../calendar'
 import { fitsDirection, labelText, sameLabel } from './labels'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
@@ -82,10 +82,10 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         <span id={bankId} className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">
           {operation.bank_label}
         </span>{' '}
-        <Amount operation={operation} />
+        <SignedAmount cents={operation.amount.amount_cents} direction={operation.direction} />
       </div>{' '}
       <div className="mt-1.25 flex items-center gap-1.5">
-        <span className="mr-auto text-pastille texte-doux">{operation.counted_month !== undefined && operation.counted_month !== operation.date.slice(0, 7) ? formatWeekdayMonth(operation.date) : formatWeekday(operation.date)}</span>{' '}
+        <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
         {operation.proposed_as !== null && (
           <Badge tone={operation.proposed_as === 'estimated' ? 'lilas' : 'menthe'} className="px-2 py-0.5">
             {operation.proposed_as === 'estimated' ? texts.label.estimated : texts.label.fixedCharge}
@@ -121,10 +121,13 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   )
 }
 
-/** « −63,40 € » ; un crédit, « +691,00 € » à l'œil, « reçu : 691,00 € » au lecteur d'écran (§ 8). */
-function Amount({ operation }: { operation: Operation }) {
-  const written = formatSignedAmount(operation.amount.amount_cents, operation.direction)
-  if (operation.direction === 'debit') return <span className="titre shrink-0 text-champ font-semibold">{written}</span>
+/**
+ * « −63,40 € » ; un crédit, « +691,00 € » à l'œil, « reçu : 691,00 € » au lecteur d'écran (§ 8). Le montant se donne sans signe :
+ * le sens le dit.
+ */
+export function SignedAmount({ cents, direction }: { cents: number; direction: 'debit' | 'credit' }) {
+  const written = formatSignedAmount(cents, direction)
+  if (direction === 'debit') return <span className="titre shrink-0 text-champ font-semibold">{written}</span>
   return (
     <span className="titre shrink-0 text-champ font-semibold">
       <span aria-hidden="true">{written}</span> <span className="sr-seul">{texts.received(written.slice(1))}</span>

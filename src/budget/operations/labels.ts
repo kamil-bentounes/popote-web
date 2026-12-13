@@ -1,4 +1,5 @@
 import type { Label, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
+import type { components } from '../../api/schema'
 import type { Phrase } from '../../textes/budget'
 import { operations as texts } from '../../textes/budget-operations'
 import { inSentence } from '../words'
@@ -14,7 +15,8 @@ export const fitsDirection = (kind: LabelKind, direction: Operation['direction']
 export const sameLabel = (first: Label, second: Label): boolean =>
   first.kind === second.kind && first.charge_id === second.charge_id && first.seat_id === second.seat_id
 
-export function labelText(label: Label): string {
+/** Une étiquette, en mots : celle du joint (`Label`) comme celle d'un compte perso, que le contrat dit déjà. */
+export function labelText(label: components['schemas']['Etiquette']): string {
   switch (label.kind) {
     case 'post':
     case 'fixed':
@@ -27,6 +29,8 @@ export function labelText(label: Label): string {
       return texts.label.leftoverTake
     case 'not_shared':
       return texts.label.notShared
+    case 'transfer_to_joint':
+      return texts.label.transferToJoint
     case 'unplanned':
       return texts.label.unplanned
     case 'other':
