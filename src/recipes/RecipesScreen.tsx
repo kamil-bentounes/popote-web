@@ -59,8 +59,8 @@ export function RecipesScreen() {
         <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-3 px-4 pt-4 pb-7">
           <header className="flex items-center gap-2">
             <Link
-              to="/accueil"
-              aria-label={texts.backHome}
+              to="/cuisiner"
+              aria-label={texts.backToWorld}
               className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit"
             >
               <Fleche className="size-5 rotate-180" />

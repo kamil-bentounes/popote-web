@@ -18,6 +18,7 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     const chemin = new URL(route.request().url()).pathname
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
+    if (chemin === '/api/v1/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
     const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')
     if (ecriture && route.request().method() === 'POST' && ecrit) return ecrit(route)
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
@@ -57,12 +58,13 @@ test('l’icône de la tuile mise en avant s’agite, puis s’arrête avant 5 s
   expect(await icon.evaluate((element) => getComputedStyle(element).transform)).toBe(rest)
 })
 
-test('une tuile d’un monde pas encore construit mène à « Bientôt », qui ramène à l’accueil', async ({ page, context }) => {
+test('la tuile Cuisiner mène à l’entrée du monde, qui ramène à l’accueil', async ({ page, context }) => {
   await simuleLApi(context)
   await page.goto('/')
   await page.getByRole('link', { name: /^Cuisiner : / }).click()
   await expect(page).toHaveURL(/\/cuisiner$/)
-  await expect(page.getByRole('heading', { name: 'Bientôt', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cuisiner', level: 1 })).toBeVisible()
+  await expect(page.getByText('On cuisine quoi ?')).toBeVisible()
   await expect(page).toHaveTitle('Cuisiner · Popote')
   await page.getByRole('link', { name: 'Retour à l’accueil' }).click()
   await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
