@@ -18,7 +18,8 @@ import { readServerSentEvents } from '../sse'
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
-export type Thread = Schemas['Thread']
+// Le fil de main n'a pas encore `last_block` : il vient avec les routes des blocs.
+export type Thread = blockComponents['schemas']['Thread']
 export type ScreenId = Schemas['ScreenId']
 export type TurnTarget = Schemas['TurnTarget']
 export type TurnRequest = Schemas['TurnRequest']
@@ -45,7 +46,7 @@ export const todayThreadOptions = queryOptions({
     const { items } = await lit(client.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
     const latest = items[0]
     if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
-    return lit(client.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
+    return lit(blocksApi.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
   },
   staleTime: 0,
 })

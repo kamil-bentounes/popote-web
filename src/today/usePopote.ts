@@ -54,7 +54,7 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     threadKey.current ??= nouvelleCle()
     const { id } = await createThread(threadKey.current)
     threadKey.current = null
-    const created: Thread = { id, messages: [], pending_block: null, last_turn: null }
+    const created: Thread = { id, messages: [], pending_block: null, last_block: null, last_turn: null }
     queryClient.setQueryData(THREAD, created)
     return id
   }
