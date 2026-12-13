@@ -6,6 +6,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Avatar } from '../ui/Avatar'
+import { memberTone } from '../ui/memberTone'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import type { EtatMarmite } from '../ui/etatsMarmite'
@@ -26,8 +27,8 @@ import { useChoreFocus } from './useChoreFocus'
 import { useEaten, type EatenStep } from './useEaten'
 import { WorldsView } from './Worlds'
 
-// Le système n'a que deux teintes de personne : la première place du foyer garde le jaune, la deuxième prend le rose et la menthe
-// (captures 08 et 34). Au-delà, les places alternent (QUESTION posée au propriétaire).
+// Le soleil n'a que deux teintes : la couleur 1 garde le jaune, la 2 prend le rose (captures 08 et 34), les suivantes alternent. L'avatar,
+// lui, prend la couleur choisie dans « Notre foyer ».
 const isSecondColor = (state: Today | undefined) => state !== undefined && state.person.color_slot % 2 === 0
 
 /** § 5.1 : la bulle d'un repas noté, selon la journée après lui. Un objectif est atteint à sa valeur. */
@@ -148,7 +149,7 @@ export function HomeScreen() {
               <Avatar
                 name={state.person.first_name}
                 letter={state.person.first_name.charAt(0).toLocaleUpperCase('fr')}
-                tone={second ? 'menthe' : 'jaune'}
+                tone={memberTone(state.person.color_slot)}
                 className="size-11.5 rounded-petit text-bouton"
               />
             )}
