@@ -10,11 +10,7 @@ import type { components } from '../schema'
  * autres, les minuteurs ; ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande.
  */
 type Schemas = components['schemas']
-/**
- * Provisoire, jusqu'à popote-api #883 sur main : `my_cook_id`, le cuisinier de qui tient le téléphone (« Je m'en vais »), nul hors de
- * l'équipage ou une fois parti. Le prochain `contrat:sync` le porte : ce type redevient `Schemas['CookingKitchen']`.
- */
-export type Kitchen = Schemas['CookingKitchen'] & { my_cook_id: string | null }
+export type Kitchen = Schemas['CookingKitchen']
 export type CurrentCard = Schemas['CurrentCard']
 export type CardAhead = Schemas['CardAhead']
 export type CardIngredient = Schemas['CardIngredient']
