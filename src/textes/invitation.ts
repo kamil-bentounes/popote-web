@@ -17,6 +17,10 @@ export const invitation = {
 
   lienMortTitre: 'Ce lien ne marche plus',
   lienMortTexte: 'Rouvre-le depuis ton mail, ou demande à la personne qui t’a invitée de t’en renvoyer un.',
+  lienEchuTitre: 'Ce lien a expiré',
+  lienEchuTexte: (hote: string) => `Il marchait 7 jours. Demande-en un neuf : ${hote} reçoit ta demande et te le renvoie d’un geste.`,
+  demanderUnNouveauLien: 'Demander un nouveau lien',
+  demandeEnvoyee: (hote: string) => `Demande envoyée à ${hote}`,
   dejaUnCompte: 'J’ai déjà un compte',
   compteExistantTitre: 'Tu as déjà un compte',
   compteExistantTexte: 'Avec cette adresse. Entre, puis rouvre ce lien.',
