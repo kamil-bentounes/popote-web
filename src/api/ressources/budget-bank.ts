@@ -102,8 +102,9 @@ export const chooseAccounts = (connection: Pick<BankConnection, 'id' | 'version'
     }),
   )
 
-export const startReading = (body: { id: string; connection_id: string; account_id: string | null }, key: CleIdempotence) =>
-  lit(client.POST('/api/v1/budget/bank-readings', { params: { header: { 'Idempotency-Key': key } }, body }))
+/** `id`, tiré par l'appelant, fait l'idempotence : le même `id` rend la même lecture. */
+export const startReading = (body: { id: string; connection_id: string; account_id: string | null }) =>
+  lit(client.POST('/api/v1/budget/bank-readings', { body }))
 
 export const readingOptions = (id: string) =>
   queryOptions({

@@ -55,6 +55,18 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     expect(found?.kitchen).not.toHaveProperty('goal_kcal')
   })
 
+  it('garde le dos de la carte, ligne par ligne, sans un champ que l’API ajouterait', async () => {
+    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'oignon, cru' } }
+    const widened = { ...line, food: { ...line.food, kcal: 40 }, stock: 2 }
+    const { given_at: _givenAt, ...ahead } = card('c2', { ingredients: [widened] })
+    const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null }] })
+    await keepKitchen({ ...keptKitchen('s1'), kitchen: screen })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.current?.ingredients).toEqual([line])
+    expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
+  })
+
   it('de deux comptes qui gardent la même session, rend la plus récente', async () => {
     await keepKitchen(keptKitchen('s1', SAM, 1_000))
     await keepKitchen(keptKitchen('s1', LEA, 2_000))

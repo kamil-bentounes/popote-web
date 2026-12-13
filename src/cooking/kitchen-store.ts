@@ -1,4 +1,4 @@
-import type { CardAhead, CurrentCard, Kitchen, KitchenTimer, OtherCook, PendingGesture } from '../api/ressources/cooking-kitchen'
+import type { CardAhead, CardIngredient, CurrentCard, Kitchen, KitchenTimer, OtherCook, PendingGesture } from '../api/ressources/cooking-kitchen'
 
 /*
  * Ce que l'écran de cuisine garde sur l'appareil (spec du monde Cuisiner, § 19 ; K-C14), pour qu'un onglet rechargé ou un téléphone
@@ -95,6 +95,7 @@ const currentCard = (card: CurrentCard): CurrentCard => ({
   recipe_ids: [...card.recipe_ids],
   passable: card.passable,
   given_at: card.given_at,
+  ingredients: card.ingredients.map(ingredient),
 })
 
 const cardAhead = (card: CardAhead): CardAhead => ({
@@ -108,6 +109,15 @@ const cardAhead = (card: CardAhead): CardAhead => ({
   recipe_ids: [...card.recipe_ids],
   passable: card.passable,
   not_before: card.not_before,
+  ingredients: card.ingredients.map(ingredient),
+})
+
+const ingredient = ({ recipe_id, text, quantity, unit, food }: CardIngredient): CardIngredient => ({
+  recipe_id,
+  text,
+  quantity,
+  unit,
+  food: food === null ? null : { id: food.id, name: food.name },
 })
 
 const otherCook = (cook: OtherCook): OtherCook => ({

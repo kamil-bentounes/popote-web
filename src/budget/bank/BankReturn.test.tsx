@@ -148,7 +148,8 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(await screen.findByText('212 opérations lues')).toBeTruthy()
     expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [JOINT_ACCOUNT], confirmation: 'confirm_joint' } })
     expect(posts[1]?.body).toMatchObject({ connection_id: CONNECTION, account_id: JOINT_ACCOUNT })
-    expect(posts[1]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
+    // L'identifiant tiré par l'écran fait l'idempotence de la lecture : aucune clé à part.
+    expect(posts[1]?.key).toBeNull()
     expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
     expect(screen.getByRole('progressbar', { name: '212 opérations lues' }).getAttribute('aria-valuenow')).toBe('100')
     expect(screen.getByRole('link', { name: 'Voir mon budget' }).getAttribute('href')).toBe('/budget')

@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { ErreurApi } from '../../api/erreurs'
-import { nouvelleCle } from '../../api/idempotence'
 import { bankConnectionsOptions, readingOptions, startReading, type Reading } from '../../api/ressources/budget-bank'
 import type { Phrase } from '../../textes/budget'
 import { budgetBank as texts } from '../../textes/budget-bank'
@@ -25,9 +24,9 @@ type Phase = { kind: 'reading' } | { kind: 'read'; count: number } | { kind: 'co
  */
 export function FirstReading({ target, focus, renewedUntil }: { target: ReadingTarget; focus: boolean; renewedUntil: string | null }) {
   const queryClient = useQueryClient()
-  const [attempt] = useState(() => ({ id: crypto.randomUUID(), key: nouvelleCle() }))
+  const [attemptId] = useState(() => crypto.randomUUID())
   const start = useMutation({
-    mutationFn: () => startReading({ id: attempt.id, connection_id: target.connectionId, account_id: target.accountId }, attempt.key),
+    mutationFn: () => startReading({ id: attemptId, connection_id: target.connectionId, account_id: target.accountId }),
   })
   const { mutate } = start
   // Une seule demande, même quand React monte l'écran deux fois (mode strict).
@@ -40,7 +39,7 @@ export function FirstReading({ target, focus, renewedUntil }: { target: ReadingT
 
   const running = start.data?.outcome === 'running'
   const polled = useQuery({
-    ...readingOptions(attempt.id),
+    ...readingOptions(attemptId),
     enabled: running,
     refetchInterval: (query) => (query.state.data === undefined || query.state.data.outcome === 'running' ? POLL_MS : false),
   })
