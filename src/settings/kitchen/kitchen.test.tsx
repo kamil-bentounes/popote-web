@@ -102,6 +102,8 @@ function api({ cuisine = CUISINE, placement = { fill_meals: null } as object, pr
   const lectures = { cuisine: 0 }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/household/kitchen`, () => {
       lectures.cuisine += 1
       return HttpResponse.json(cuisine)
