@@ -13,6 +13,8 @@ export type ReturnOutcome = components['schemas']['RetourRendu']['outcome']
 export type BankAccount = components['schemas']['CompteDuConsentement']
 export type BankConnection = components['schemas']['ConnexionBancaire']
 export type Reading = components['schemas']['LectureRendue']
+/** Le compte joint du foyer, ou un compte perso de son titulaire (§ 11.6). */
+export type AccountUse = BankConnection['account_use']
 
 /** Combien de banques montre la première liste, avant « Toutes les banques » (capture 16). */
 export const COMMON_BANKS = 4
@@ -41,16 +43,16 @@ export const banksOptions = ({ query, group, all }: { query: string; group: stri
 }
 
 /**
- * Pourquoi aller chez la banque : brancher une banque choisie (`new`), ou remplacer un consentement du compte joint (`supersedes`),
- * le sien (`renew`) ou celui de l'autre membre (`take_over`) ; la banque est alors celle du consentement remplacé.
+ * Pourquoi aller chez la banque : brancher une banque choisie (`new`), ou remplacer un consentement (`supersedes`), le sien
+ * (`renew`) ou le joint de l'autre membre (`take_over`) ; la banque est alors celle du consentement remplacé.
  */
 export type AuthorizationPurpose = { purpose: 'new'; aspsp: BankChosen } | { purpose: 'renew' | 'take_over'; supersedes: string }
 
-export const startAuthorization = (id: string, purpose: AuthorizationPurpose, key: CleIdempotence) =>
+export const startAuthorization = (id: string, use: AccountUse, purpose: AuthorizationPurpose, key: CleIdempotence) =>
   lit(
     client.POST('/api/v1/budget/bank-authorizations', {
       params: { header: { 'Idempotency-Key': key } },
-      body: { id, account_use: 'joint', ...purpose },
+      body: { id, account_use: use, ...purpose },
     }),
   )
 
@@ -86,12 +88,17 @@ export const disconnect = (connection: Pick<BankConnection, 'id' | 'version'>) =
     }),
   )
 
-/** Le compte joint choisi, confirmé par la personne (« C'est bien votre compte joint ? ») : `confirmation` le dit à l'API. */
-export const chooseJointAccount = (connection: Pick<BankConnection, 'id' | 'version'>, accountId: string) =>
+const CONFIRMATION = { joint: 'confirm_joint', personal: 'confirm_personal' } as const
+
+/**
+ * Les comptes choisis, confirmés par la personne (« C'est bien votre compte joint ? », « C'est bien ton compte perso ? ») :
+ * `confirmation` dit à l'API laquelle elle a vue. Un seul pour le joint, un ou plusieurs pour un perso.
+ */
+export const chooseAccounts = (connection: Pick<BankConnection, 'id' | 'version' | 'account_use'>, accountIds: readonly string[]) =>
   lit(
     client.PUT('/api/v1/budget/bank-connections/{id}/accounts', {
       params: { path: { id: connection.id }, header: { 'If-Match': `"v${connection.version}"` } },
-      body: { account_ids: [accountId], confirmation: 'confirm_joint' },
+      body: { account_ids: [...accountIds], confirmation: CONFIRMATION[connection.account_use] },
     }),
   )
 

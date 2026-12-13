@@ -10,7 +10,7 @@ export const Route = createFileRoute('/entrer/cle')({
   // Écran sauté (spec « Entrer », § 4.3) quand le navigateur ne sait pas les clés d'accès, ou qu'une clé a déjà été créée ou a servi ici.
   // Sans session (la page ouverte telle quelle), rien à enregistrer : la porte.
   beforeLoad: async ({ context, search }) => {
-    if (context.capacite === 'aucune' || cleConnueIci()) throw redirect({ href: search.retour ?? '/accueil', replace: true })
+    if (context.capacite === 'aucune' || cleConnueIci()) throw redirect({ href: search.retour ?? '/', replace: true })
     try {
       await context.queryClient.ensureQueryData(moiOptions)
     } catch (erreur) {
