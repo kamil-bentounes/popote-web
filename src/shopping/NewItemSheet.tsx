@@ -1,0 +1,83 @@
+import { useState, type FormEvent } from 'react'
+import type { Quantity } from '../api/ressources/shopping'
+import { Choices } from '../budget/setup/Choices'
+import { shopping as texts } from '../textes/shopping'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Sheet } from '../ui/Sheet'
+
+/** Les 80 caractères d'un nom d'article, que l'API compte après avoir resserré ses espaces. */
+const NAME_MAX = 80
+
+const UNITS = (Object.keys(texts.add.units) as Quantity['unit'][]).map((unit) => ({ value: unit, text: texts.add.units[unit] }))
+
+/** « 20,5 » ou « 20.5 » ; rien de dit, pas de quantité ; ce qui n'est pas un nombre plus grand que zéro, `undefined`. */
+function amountOf(typed: string): number | null | undefined {
+  const trimmed = typed.trim()
+  if (trimmed === '') return null
+  const amount = Number(trimmed.replace(',', '.'))
+  return Number.isFinite(amount) && amount > 0 ? amount : undefined
+}
+
+interface NewItemSheetProps {
+  open: boolean
+  onClose: () => void
+  onAdd: (name: string, quantity: Quantity | null) => void
+}
+
+/** « Ajouter un article » (§ 9.3) : un nom, une quantité facultative. Le rayon, l'API le devine ; il se change ensuite sur la ligne. */
+export function NewItemSheet({ open, onClose, onAdd }: NewItemSheetProps) {
+  // Chaque ouverture repart d'un formulaire vide.
+  const [opening, setOpening] = useState(0)
+  return (
+    <Sheet open={open} onClose={onClose} afterClose={() => setOpening((count) => count + 1)} title={texts.add.open}>
+      <NewItemForm
+        key={opening}
+        onAdd={(name, quantity) => {
+          onClose()
+          onAdd(name, quantity)
+        }}
+      />
+    </Sheet>
+  )
+}
+
+function NewItemForm({ onAdd }: Pick<NewItemSheetProps, 'onAdd'>) {
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [unit, setUnit] = useState<Quantity['unit']>('piece')
+  const [errors, setErrors] = useState<{ name?: string; amount?: string }>({})
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const said = name.trim().replace(/\s+/g, ' ')
+    const parsed = amountOf(amount)
+    const found = { name: said === '' ? texts.add.noName : undefined, amount: parsed === undefined ? texts.add.badQuantity : undefined }
+    setErrors(found)
+    if (found.name !== undefined || parsed === undefined) return
+    onAdd(said, parsed === null ? null : { amount: parsed, unit })
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field
+        label={texts.add.name}
+        autoComplete="off"
+        maxLength={NAME_MAX}
+        value={name}
+        erreur={errors.name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Field
+        label={texts.add.quantity}
+        autoComplete="off"
+        inputMode="decimal"
+        value={amount}
+        erreur={errors.amount}
+        onChange={(event) => setAmount(event.target.value)}
+      />
+      <Choices legend={texts.add.unit} name="unit" options={UNITS} value={unit} onChange={setUnit} />
+      <Button type="submit">{texts.add.submit}</Button>
+    </form>
+  )
+}
