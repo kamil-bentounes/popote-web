@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useId, type ReactNode } from 'react'
 import type { ColdPlace, FridgeDish, Product } from '../api/ressources/fridge'
 import { fridge as texts, type Place } from '../textes/fridge'
@@ -8,44 +9,63 @@ import { dishTags, productText, urgencyTone, urgencyWord } from './phrases'
 const TONE = { discard: 'bg-rose-pale', last_day: 'bg-jaune-pale' } as const
 const TAG_TONE = { discard: 'bg-rose-pale', take_out: 'bg-lilas-pale' } as const
 
+/** Les cartes d'un coin s'ouvrent sur la fiche du plat ; celle qui l'a ouverte reprend le focus quand la fiche se ferme. */
+export interface DishOpening {
+  /** Le plat dont la fiche s'est ouverte depuis ce coin, s'il y en a un. */
+  openedDishId: string | null
+  onOpen: (dishId: string) => void
+}
+
 /**
- * Un plat : un lecteur d'écran lit sa phrase (« curry, 4 parts, avant le 13 février, 2 à sortir demain soir ») ; le dessin, une
- * vignette, le nom, les parts, le mot d'urgence et les étiquettes, lui est caché. Sans route d'image, la vignette porte l'initiale.
+ * Un plat : un lien vers sa fiche, dont un lecteur d'écran lit la phrase (« curry, 4 parts, avant le 13 février, 2 à sortir demain
+ * soir ») ; le dessin, une vignette, le nom, les parts, le mot d'urgence et les étiquettes, lui est caché. Sans route d'image, la
+ * vignette porte l'initiale.
  */
-function DishCard({ dish, today, layout }: { dish: FridgeDish; today: string; layout: 'tile' | 'row' }) {
+function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: string; layout: 'tile' | 'row'; opening: DishOpening }) {
   const urgency = urgencyWord(dish.urgency)
   const tone = urgencyTone(dish.urgency)
   const tags = dishTags(dish, today)
   return (
-    <li className="rounded-champ border-[length:var(--trait-fin)] border-encre bg-papier shadow-[0_4px_0_var(--color-encre)]">
-      <span className="sr-seul">{[dish.short_name, texts.card.portions(dish.portions), urgency, ...tags.map((tag) => tag.text)].join(', ')}</span>
-      <div aria-hidden="true" className={classes('flex', layout === 'tile' ? 'flex-col' : 'items-center gap-2.5 p-2')}>
-        <span
-          className={classes(
-            'grid shrink-0 place-items-center border-encre bg-jaune-pale font-titre text-titre-m uppercase',
-            layout === 'tile' ? 'h-17 rounded-t-[13px] border-b-[length:var(--trait-fin)]' : 'size-17 rounded-[14px] border-[length:var(--trait-fin)]',
-          )}
-        >
-          {dish.short_name.charAt(0)}
-        </span>
-        <span className={classes('flex min-w-0 flex-col gap-0.5 text-pastille font-extrabold text-gris', layout === 'tile' && 'px-2 pt-1 pb-2')}>
-          <span className="truncate font-titre text-tampon text-encre first-letter:uppercase">{dish.short_name}</span>
-          <span>{texts.card.portions(dish.portions)}</span>
-          {/* Une pastille qui passe à la ligne garde ses bords arrondis sur chaque ligne. */}
-          <span>
-            <span className={classes(tone !== null && `rounded-pastille px-1.5 text-encre box-decoration-clone ${TONE[tone]}`)}>{urgency}</span>
+    <li>
+      <Link
+        to="/frigo/plat/$dishId"
+        params={{ dishId: dish.dish_id }}
+        search={true}
+        state={{ fromFridge: true }}
+        onClick={() => opening.onOpen(dish.dish_id)}
+        // Au retour de la fiche, la coque pose le focus sur la carte qui l'a ouverte, et non en haut du contenu.
+        data-focus-arrivee={opening.openedDishId === dish.dish_id || undefined}
+        className="lien block rounded-champ border-[length:var(--trait-fin)] border-encre bg-papier p-0 text-encre no-underline shadow-[0_4px_0_var(--color-encre)]"
+      >
+        <span className="sr-seul">{[dish.short_name, texts.card.portions(dish.portions), urgency, ...tags.map((tag) => tag.text)].join(', ')}</span>
+        <div aria-hidden="true" className={classes('flex', layout === 'tile' ? 'flex-col' : 'items-center gap-2.5 p-2')}>
+          <span
+            className={classes(
+              'grid shrink-0 place-items-center border-encre bg-jaune-pale font-titre text-titre-m uppercase',
+              layout === 'tile' ? 'h-17 rounded-t-[13px] border-b-[length:var(--trait-fin)]' : 'size-17 rounded-[14px] border-[length:var(--trait-fin)]',
+            )}
+          >
+            {dish.short_name.charAt(0)}
           </span>
-          {tags.length > 0 && (
-            <span className="flex flex-wrap gap-1">
-              {tags.map((tag) => (
-                <span key={tag.kind} className={classes('pastille py-0 text-pastille text-encre', TAG_TONE[tag.kind])}>
-                  {tag.text}
-                </span>
-              ))}
+          <span className={classes('flex min-w-0 flex-col gap-0.5 text-pastille font-extrabold text-gris', layout === 'tile' && 'px-2 pt-1 pb-2')}>
+            <span className="truncate font-titre text-tampon text-encre first-letter:uppercase">{dish.short_name}</span>
+            <span>{texts.card.portions(dish.portions)}</span>
+            {/* Une pastille qui passe à la ligne garde ses bords arrondis sur chaque ligne. */}
+            <span>
+              <span className={classes(tone !== null && `rounded-pastille px-1.5 text-encre box-decoration-clone ${TONE[tone]}`)}>{urgency}</span>
             </span>
-          )}
-        </span>
-      </div>
+            {tags.length > 0 && (
+              <span className="flex flex-wrap gap-1">
+                {tags.map((tag) => (
+                  <span key={tag.kind} className={classes('pastille py-0 text-pastille text-encre', TAG_TONE[tag.kind])}>
+                    {tag.text}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        </div>
+      </Link>
     </li>
   )
 }
@@ -88,7 +108,7 @@ function EmptyPlace({ place }: { place: Place }) {
 }
 
 /** Le frigo ouvert (capture 34) : les plats en vignettes, une clayette de verre, les produits en étiquettes, puis le bac. */
-export function FridgeShelves({ place, today }: { place: ColdPlace; today: string }) {
+export function FridgeShelves({ place, today, opening }: { place: ColdPlace; today: string; opening: DishOpening }) {
   const empty = place.dishes.length === 0 && place.products.length === 0
   return (
     <div className="flex flex-col gap-2 rounded-[22px] border-[length:var(--trait-fin)] border-encre bg-[radial-gradient(ellipse_at_50%_-8%,var(--color-papier),var(--color-creme)_48%,var(--color-jaune-pale))] p-3">
@@ -99,7 +119,7 @@ export function FridgeShelves({ place, today }: { place: ColdPlace; today: strin
           {place.dishes.length > 0 && (
             <Shelf title={texts.dishes} className="grid grid-cols-2 gap-2.5">
               {place.dishes.map((dish) => (
-                <DishCard key={dish.dish_id} dish={dish} today={today} layout="tile" />
+                <DishCard key={dish.dish_id} dish={dish} today={today} layout="tile" opening={opening} />
               ))}
             </Shelf>
           )}
@@ -133,7 +153,7 @@ function Glass() {
 const FROST = 'bg-[radial-gradient(circle_at_11px_0,var(--color-papier)_0_10px,transparent_10.5px)] bg-size-[22px_24px] bg-repeat-x'
 
 /** Le congélateur (capture 35) : un tiroir givré, son nom sur la façade, une carte par plat. */
-export function FreezerDrawer({ place, today }: { place: ColdPlace; today: string }) {
+export function FreezerDrawer({ place, today, opening }: { place: ColdPlace; today: string; opening: DishOpening }) {
   return (
     <div className="relative overflow-hidden rounded-bloc border-[length:var(--trait)] border-encre bg-lilas-pale shadow-dur">
       <p aria-hidden="true" className="flex h-12 items-center justify-center border-b-[length:var(--trait)] border-encre bg-ciel-clair font-titre text-titre-s">
@@ -148,7 +168,7 @@ export function FreezerDrawer({ place, today }: { place: ColdPlace; today: strin
             {place.dishes.length > 0 && (
               <Shelf title={texts.dishes} className="flex flex-col gap-2.5">
                 {place.dishes.map((dish) => (
-                  <DishCard key={dish.dish_id} dish={dish} today={today} layout="row" />
+                  <DishCard key={dish.dish_id} dish={dish} today={today} layout="row" opening={opening} />
                 ))}
               </Shelf>
             )}

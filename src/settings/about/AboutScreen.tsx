@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
 import { aboutOptions } from '../../api/ressources/about'
+import { frontVersionOptions } from '../../api/ressources/version'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Screen } from '../../ui/Screen'
@@ -51,12 +52,20 @@ function News() {
   )
 }
 
-/** « À propos » (spec § 11) : « Quoi de neuf », que rend l'API, et les licences de ce que l'appli sert. */
+/** La version du front qui tourne ; rien tant qu'elle se lit, « inconnue » si elle est illisible. */
+function Version() {
+  const { data, isError } = useQuery(frontVersionOptions)
+  if (data === undefined && !isError) return null
+  return <p className="text-note text-gris">{textes.version(data ?? null)}</p>
+}
+
+/** « À propos » (spec § 11) : la version du front, « Quoi de neuf », que rend l'API, et les licences de ce que l'appli sert. */
 export function AboutScreen() {
   const licencesId = useId()
   return (
     <Screen className={SUBJECT_SCREEN}>
       <h1 className="titre text-titre-m">{settings.lines.about}</h1>
+      <Version />
       <News />
       <section aria-labelledby={licencesId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">
         <h2 id={licencesId} className="titre text-titre-s">

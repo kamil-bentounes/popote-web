@@ -17,8 +17,10 @@ import { dayHeadingId, offsetFrom } from './days'
 import { entryId } from './entries'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
+import { CarriedCard } from './meal/CarriedCard'
 import { MealSheet } from './meal/MealSheet'
 import { MoveBar } from './meal/MoveBar'
+import { useCardDrag } from './meal/useCardDrag'
 import { useMealChange } from './meal/useMealChange'
 import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
@@ -33,7 +35,7 @@ import { hasChoices, usePlacement } from './placement/usePlacement'
  * La semaine (spec du monde Semaine et Frigo, § 5) : Popote et sa bulle, le bandeau des jours, la liste des repas. Tout vient de l'état
  * que rend l'API, jusqu'au jour d'aujourd'hui et aux repas passés : l'écran ne compte rien. Avant la réponse, il pose son décor et des
  * formes vides, sans un repas. À la demande, Popote y place les parts (§ 5.1, `usePlacement`) ; toucher un repas ouvre sa feuille
- * (§ 5.2, `useMealChange`), d'où l'on peut aussi déplacer sa carte.
+ * (§ 5.2, `useMealChange`), d'où l'on peut aussi déplacer sa carte ; elle se glisse aussi au pointeur (`useCardDrag`).
  */
 export function WeekScreen() {
   const { data: read } = useWeek()
@@ -67,6 +69,7 @@ export function WeekScreen() {
     flushSync(stopMove)
     document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entryId(moving.day, moving.meal.meal, moving.entry.key))}"]`)?.focus()
   }, [moving, stopMove])
+  const { grab, carrying, over, carriedCardRef } = useCardDrag({ moving: moving !== null, pickUp: mealChange.pickUp, putBack: cancelMove })
 
   const pick = (day: string) => {
     // Un jour d'avant doit être dans la liste avant qu'on l'y amène.
@@ -114,7 +117,8 @@ export function WeekScreen() {
                 onToggleOnlyMe={() => setOnlyMe((value) => !value)}
                 proposed={preview?.proposed}
                 onOpenMeal={preview === undefined ? mealChange.show : undefined}
-                picking={moving && { from: { day: moving.day, meal: moving.meal.meal }, onPick: (day, meal) => mealChange.moveTo(week, day, meal) }}
+                onGrab={grab}
+                picking={moving && { from: { day: moving.day, meal: moving.meal.meal }, onPick: (day, meal) => mealChange.moveTo(week, day, meal), over }}
               />
             </Enter>
           </>
@@ -135,6 +139,7 @@ export function WeekScreen() {
         </p>
         {moving !== null ? <MoveBar change={mealChange} onCancel={cancelMove} /> : week !== undefined && <PlacementChoices week={week} placement={placement} />}
         {step.kind === 'done' && <WeekReady key={placement.celebrations} />}
+        {carrying !== null && moving !== null && <CarriedCard ref={carriedCardRef} name={moving.entry.name} lifted={carrying === 'finger'} />}
       </div>
     </Screen>
   )

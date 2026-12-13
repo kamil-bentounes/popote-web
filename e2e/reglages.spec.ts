@@ -190,6 +190,28 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
 })
 
+test('de 899 à 900 px : le sujet ouvert reste le même, et la colonne des sujets n’apparaît qu’à 900 px', async ({ page }) => {
+  await simuleLApi(page)
+  await page.setViewportSize({ width: 899, height: 800 })
+  await page.goto('/reglages/cuisine')
+  const titre = page.getByRole('heading', { name: 'La cuisine', level: 1 })
+  const sujets = page.getByRole('navigation', { name: 'Réglages' })
+  await expect(titre).toBeVisible()
+  await expect(sujets).toBeHidden()
+
+  await page.setViewportSize({ width: 900, height: 800 })
+  await expect(sujets).toBeVisible()
+  await expect(sujets.getByRole('link', { name: 'La cuisine' })).toHaveAttribute('aria-current', 'page')
+  await expect(titre).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+  await verifieLaPage(page)
+
+  await page.setViewportSize({ width: 899, height: 800 })
+  await expect(sujets).toBeHidden()
+  await expect(titre).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
 test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }) => {
   await simuleLApi(page)
   let cuisine = CUISINE
@@ -401,6 +423,26 @@ test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Me
   await expect(page).toHaveURL(/\/reglages\/donnees$/)
 })
 
+test('les notifications : la carte, les quatre sujets et la cuisine sans interrupteur, la plage et le tableau rappel par rappel', async ({ page }) => {
+  await simuleLApi(page)
+  const sujets = ['budget', 'fridge', 'week', 'household'].map((world) => ({ world, enabled: true }))
+  await page.route('**/api/v1/me/push-settings', (route) => route.fulfill({ json: { items: sujets } }))
+  await page.route('**/api/v1/me/push-settings/budget', (route) => route.fulfill({ json: { world: 'budget', enabled: false, patch: { cards: [] } } }))
+  await page.goto('/reglages/notifications')
+  const region = page.getByRole('region', { name: 'Ce que je t’envoie' })
+  await expect(region.getByRole('switch')).toHaveCount(4)
+  await page.getByText('Rappel par rappel').click()
+  await expect(page.getByRole('table', { name: 'Rappel par rappel' }).getByRole('row')).toHaveCount(11)
+  await verifieLaPage(page)
+
+  const budget = region.getByRole('switch', { name: 'Budget' })
+  await budget.click()
+  await expect(budget).toHaveAttribute('aria-checked', 'false')
+  await expect(region.getByText('L’accès à ta banque te préviendra quand même', { exact: false })).toBeVisible()
+  await expect(budget).toBeFocused()
+  await photographie(page, 'notifications.png', { fullPage: true })
+})
+
 test('notre foyer : le nom, les deux avatars, la palette ouverte, à 320 px comme ailleurs ; la couleur choisie revient sur l’avatar', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await simuleLApi(page)
@@ -458,4 +500,50 @@ test('à propos : « Quoi de neuf » daté, et les licences des polices servies 
     expect(reponse.status()).toBe(200)
     expect(await reponse.text()).toContain('SIL OPEN FONT LICENSE')
   }
+})
+
+// Une vraie image de 1 × 1 : l'aperçu se décode, et passe la CSP (`img-src blob:`).
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+
+test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choisie, envoyer ; rien sous la barre', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  const envoyes: { report: unknown; image: { type: string | undefined; octets: number } | null } = { report: null, image: null }
+  await page.route('**/api/v1/me/sessions?*', (route) => route.fulfill({ json: { items: [{ id: 's1', browser: 'safari', os: 'ios', current: true, created_at: '2026-12-01T10:00:00+01:00', last_seen_at: '2026-12-13T10:00:00+01:00', opened_with: 'code', seat_id: null, cancelled_at: null }], next_cursor: null } }))
+  await page.route('**/api/v1/me/bug-reports', async (route) => {
+    envoyes.report = route.request().postDataJSON()
+    const { id, text } = envoyes.report as { id: string; text: string }
+    const ligne = { id, text_start: text, state: 'received', created_at: '2026-12-13T10:00:00+01:00', state_at: '2026-12-13T10:00:00+01:00', fixed_unseen: false }
+    await route.fulfill({ status: 201, json: { outcome: 'done', report: ligne, patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } } })
+  })
+  await page.route('**/api/v1/me/bug-reports/*/image', async (route) => {
+    envoyes.image = { type: await route.request().headerValue('Content-Type') ?? undefined, octets: route.request().postDataBuffer()?.length ?? 0 }
+    await route.fulfill({ status: 201, json: { outcome: 'done' } })
+  })
+  await page.goto('/reglages/aide')
+  await expect(page.getByRole('list', { name: 'Comment je t’aide' }).getByRole('listitem')).toHaveCount(2)
+  await verifieLaPage(page)
+  await page.getByRole('link', { name: 'Signaler un bug' }).click()
+  await expect(page.getByText('Mince ! Raconte-moi.')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill('Le minuteur des lasagnes n’a pas sonné')
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  const ticket = page.getByRole('region', { name: 'Signalement' })
+  await expect(ticket).toContainText('Safari sur iPhone')
+  await page.locator('input[type="file"]').setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: PNG })
+  // L'aperçu prend la taille de l'image décodée (1 × 1) : il a bien été dessiné.
+  await expect(ticket.getByRole('img', { name: 'L’image que tu joins' })).toHaveJSProperty('width', 1)
+  await verifieLaPage(page)
+  await photographie(page, 'signaler.png', { fullPage: true })
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
+  const envoyer = (await page.getByRole('button', { name: 'Envoyer' }).boundingBox())!
+  expect(envoyer.y + envoyer.height).toBeLessThanOrEqual(barre.y)
+  await page.getByRole('button', { name: 'Envoyer' }).click()
+  await expect(page.getByText('Envoyé', { exact: true })).toBeVisible()
+  await expect(page.getByText('Merci !')).toBeVisible()
+  await verifieLaPage(page)
+  expect(envoyes.report).toMatchObject({ text: 'Le minuteur des lasagnes n’a pas sonné', screen: 'reglages/aide', error_refs: [] })
+  // WebKit ne rend pas à Playwright le corps d'une requête faite d'un fichier (il reste vide) : les octets se comptent sous Chromium.
+  expect(envoyes.image).toEqual({ type: 'image/png', octets: browserName === 'webkit' ? 0 : PNG.length })
 })

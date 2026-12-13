@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { lit, litVide } from './appel'
+import { lit, litSiChangee, litVide } from './appel'
 import { creeClient } from './client'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from './erreurs'
 import { creeEmetteur, type Evenements } from './evenements'
@@ -101,6 +101,32 @@ describe('en-têtes et réglages de toute requête', () => {
     // @ts-expect-error la route exige l'en-tête : l'oublier ne compile pas
     const sansCle = client.POST('/api/v1/me/invitations', { params: { header: {} }, body: INVITEE })
     await expect(lit(sansCle)).rejects.toMatchObject({ status: 400, code: 'cle_idempotence_manquante' })
+  })
+})
+
+describe('litSiChangee, la relecture conditionnelle', () => {
+  const entetes = { ETag: '"e1"' }
+
+  it('rend les données et leur étiquette ; une 304 rend null ; un refus reste une erreur', async () => {
+    const etiquettes: (string | null)[] = []
+    serveur.use(
+      http.get(URL_MOI, ({ request }) => {
+        etiquettes.push(request.headers.get('If-None-Match'))
+        return request.headers.get('If-None-Match') === '"e1"' ? new HttpResponse(null, { status: 304, headers: entetes }) : HttpResponse.json(MOI, { headers: entetes })
+      }),
+    )
+    const { client } = creeEssai()
+    expect(await litSiChangee(client.GET('/api/v1/me'))).toEqual({ data: MOI, etag: '"e1"' })
+    expect(await litSiChangee(client.GET('/api/v1/me', { headers: { 'If-None-Match': '"e1"' } }))).toBeNull()
+    expect(etiquettes).toEqual([null, '"e1"'])
+
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'Introuvable', status: 404, code: 'introuvable' }, { status: 404, headers: PROBLEME })))
+    await expect(litSiChangee(client.GET('/api/v1/me'))).rejects.toMatchObject({ status: 404, code: 'introuvable' })
+  })
+
+  it('une 200 sans ETag rend une étiquette nulle : la relecture suivante redemande tout', async () => {
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json(MOI)))
+    expect(await litSiChangee(creeEssai().client.GET('/api/v1/me'))).toEqual({ data: MOI, etag: null })
   })
 })
 
@@ -307,5 +333,25 @@ describe('événements', () => {
     const donnees = (nom: string) => vus.find((v) => v.nom === nom)?.donnees
     expect(donnees('limite')).toEqual({ methode: 'GET', chemin: '/api/v1/me', retryApresS: 10 })
     expect(donnees('non-authentifie')).toEqual({ methode: 'GET', chemin: '/api/v1/me/sessions' })
+  })
+
+  it('émet reponse:echec, avec le numéro de requête de l’API, pour toute réponse en échec et pour elle seule', async () => {
+    const NUMERO = '0f1e2d3c4b5a69788796a5b4c3d2e1f0'
+    serveur.use(
+      http.get(URL_MOI, () => HttpResponse.json(MOI, { headers: { 'X-Request-Id': '00000000000000000000000000000001' } })),
+      http.get('http://localhost:3000/api/v1/me/sessions', () => new HttpResponse(null, { status: 500, headers: { 'X-Request-Id': NUMERO } })),
+      http.delete('http://localhost:3000/api/v1/me/invitations/:id', () => new HttpResponse(null, { status: 404 })),
+    )
+    const emetteur = creeEmetteur()
+    const echecs: Evenements['reponse:echec'][] = []
+    emetteur.sur('reponse:echec', (donnees) => echecs.push(donnees))
+    const client = creeClient({ emetteur })
+    await client.GET('/api/v1/me')
+    await client.GET('/api/v1/me/sessions')
+    await client.DELETE('/api/v1/me/invitations/{id}', { params: { path: { id: '7' } } })
+    expect(echecs).toEqual([
+      { methode: 'GET', chemin: '/api/v1/me/sessions', statut: 500, reference: NUMERO },
+      { methode: 'DELETE', chemin: '/api/v1/me/invitations/{id}', statut: 404, reference: null },
+    ])
   })
 })

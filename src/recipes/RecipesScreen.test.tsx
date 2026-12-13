@@ -97,6 +97,7 @@ describe('La liste des recettes (/recettes)', () => {
     ])
     await opens()
     expect(screen.getByRole('heading', { level: 1, name: 'Les recettes' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Retour à Cuisiner' }).getAttribute('href')).toBe('/cuisiner')
     const curry = tiles()[0]!
     expect(within(curry).getByRole('heading', { name: 'Curry de poulet' })).toBeInTheDocument()
     expect(within(curry).getByText('1 h 10 pour toi')).toBeInTheDocument()
