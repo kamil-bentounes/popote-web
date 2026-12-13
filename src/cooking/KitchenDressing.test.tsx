@@ -1,0 +1,317 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DRESSING_POLL_MS } from '../api/ressources/cooking-dressing'
+import { verifieAxe } from '../test/axe'
+import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
+import { fakeDressing, recipe } from '../test/dressing'
+import { foyerDe, LEA, LEA_ID, SAM, SAM_ID } from '../test/foyer'
+import { bubbleText as said, plain } from '../test/home'
+import { CURRY, LASAGNES } from '../test/kitchen'
+
+// Dresser (§ 12.1), sur le VRAI arbre de routes : seule l'API est simulée.
+const server = setupServer()
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  server.use(http.get(`${API}/me`, () => HttpResponse.json(ME)))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  server.resetHandlers()
+})
+afterAll(() => server.close())
+
+const ID = sessionId(1)
+/** La clé d'idempotence telle qu'elle part : un UUID v4 entre guillemets. */
+const KEY = /^"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"$/
+/** Le repas visé de Sam et de Léa : une barquette de Sam pèse 310 g quand celle de Léa en pèse 255. */
+const APPETITE = { [SAM_ID]: 310, [LEA_ID]: 255 }
+const LASAGNES_4 = recipe(LASAGNES)
+const CURRY_6 = recipe(CURRY, { title: 'Curry', containers: 6, estimated_g: 1695 })
+
+function open(recipes = [LASAGNES_4], { household = [SAM, LEA] } = {}) {
+  fakeCooking(server, [session(1, { state: 'to_store' })])
+  server.use(http.get(`${API}/household`, () => HttpResponse.json(foyerDe(...household))))
+  const api = fakeDressing(server, ID, recipes, { appetite: APPETITE, household: household.map(({ id }) => id) })
+  return { api, ...mount(`/cuisiner/session/${ID}/ranger`) }
+}
+
+/** Une phrase entière, gras compris (« **Pesé !** Les poids… »), espaces insécables ramenés à des espaces. */
+const phrase = (text: string) => (_: string, element: Element | null) =>
+  element instanceof HTMLParagraphElement && plain(element.textContent) === text
+const card = (name: string) => screen.findByRole('region', { name })
+const weigh = async (user: ReturnType<typeof open>['user'], recipeCard: HTMLElement, grams: string) => {
+  await user.click(within(recipeCard).getByRole('button', { name: 'Peser le plat' }))
+  const field = within(recipeCard).getByLabelText('Le plat cuit, sans son récipient')
+  await user.clear(field)
+  await user.type(field, grams)
+  await user.click(within(recipeCard).getByRole('button', { name: 'C’est pesé' }))
+}
+
+describe('Dresser (§ 12.1)', () => {
+  it('une carte par recette cuite, et les barquettes de chacun, sans jamais un objectif', async () => {
+    const { container } = open([LASAGNES_4, CURRY_6])
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 2 × 310 g · Léa : 2 × 255 g · selon vos objectifs · estimé'))).toBeInTheDocument()
+    expect(
+      within(await card('Curry · 6 barquettes')).getByText(phrase('Sam : 3 × 310 g · Léa : 3 × 255 g · selon vos objectifs · estimé')),
+    ).toBeInTheDocument()
+    expect(said()).toBe('On dresse ! 10 barquettes.')
+    expect(container.textContent).not.toMatch(/%|kcal|repas visé/)
+  })
+
+  it('un foyer d’une personne : tout est pour elle, et la carte en change le nombre', async () => {
+    const { user } = open([recipe(LASAGNES, { estimated_g: 1200 })], { household: [SAM] })
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 4 × 300 g · selon vos objectifs · estimé'))).toBeInTheDocument()
+    expect(within(lasagnes).queryByRole('button', { name: 'Changer le partage' })).not.toBeInTheDocument()
+    await user.click(within(lasagnes).getByRole('button', { name: 'Changer le nombre' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Combien de barquettes ?' })
+    expect(within(sheet).queryByRole('button', { name: 'Parts égales' })).not.toBeInTheDocument()
+  })
+
+  it('une recette sans valeurs connues se dresse à poids égaux, et le dit', async () => {
+    open([recipe(LASAGNES, { values_unknown: true, estimated_g: 1200 })])
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 2 × 300 g · Léa : 2 × 300 g · estimé'))).toBeInTheDocument()
+    expect(within(lasagnes).getByText('Valeurs inconnues : parts égales.')).toBeInTheDocument()
+    expect(lasagnes.textContent).not.toContain('selon vos objectifs')
+  })
+
+  it('le complément de l’appelant : une information, rien n’est créé', async () => {
+    const { api } = open([recipe(LASAGNES, { complement: { food: 'skyr', grams: 100 } })])
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText(phrase('Pour toi : + 100 g de skyr, il manque des protéines.'))).toBeInTheDocument()
+    expect(api.writes).toEqual([])
+  })
+})
+
+describe('Peser le plat (§ 12.1)', () => {
+  it('pesé : les poids changent, leur somme fait le poids pesé, et l’étiquette dit « pesé »', async () => {
+    const { api, user } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, '1180')
+
+    const line = await within(lasagnes).findByText(phrase('Sam : 2 × 324 g · Léa : 2 × 266 g · selon vos objectifs · pesé'))
+    const weights = [...plain(line.textContent).matchAll(/(\d+) × (\d+) g/g)].map(([, count, grams]) => Number(count) * Number(grams))
+    expect(weights.reduce((sum, grams) => sum + grams, 0)).toBe(1180)
+    expect(said()).toBe('Pesé ! Les poids sont justes maintenant.')
+    expect(api.writes).toEqual([
+      {
+        method: 'POST',
+        path: 'dressing/weighings',
+        key: expect.stringMatching(KEY),
+        body: { recipe_id: LASAGNES, grams: 1180, confirm: false },
+      },
+    ])
+  })
+
+  it('un poids hors de la moitié au double de l’estimation se confirme : « Oui » le pose', async () => {
+    const { api, user } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, '3000')
+    await within(lasagnes).findByText(phrase('3 000 g, sans le récipient ?'))
+    await user.click(within(lasagnes).getByRole('button', { name: 'Oui' }))
+
+    await within(lasagnes).findByText(phrase('Sam : 2 × 823 g · Léa : 2 × 677 g · selon vos objectifs · pesé'))
+    expect(api.writes.map(({ body }) => body)).toEqual([
+      { recipe_id: LASAGNES, grams: 3000, confirm: false },
+      { recipe_id: LASAGNES, grams: 3000, confirm: true },
+    ])
+  })
+
+  it('« Je corrige » rend le champ, sans rien poser', async () => {
+    const { api, user } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, '300')
+    await within(lasagnes).findByText(phrase('300 g, sans le récipient ?'))
+    await user.click(within(lasagnes).getByRole('button', { name: 'Je corrige' }))
+
+    expect(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient')).toHaveFocus()
+    expect(within(lasagnes).getByText(phrase('Sam : 2 × 310 g · Léa : 2 × 255 g · selon vos objectifs · estimé'))).toBeInTheDocument()
+    expect(api.writes).toHaveLength(1)
+  })
+
+  it.each(['0', '12,5', '50001'])('« %s » n’est pas un poids : le champ le dit, rien ne part', async (typed) => {
+    const { api, user } = open()
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, typed)
+
+    expect(within(lasagnes).getByRole('alert')).toHaveTextContent('Un nombre entier de grammes, de 1 à 50 000.')
+    expect(api.writes).toEqual([])
+  })
+
+  it('une pesée refusée : la bulle le dit ; la renvoyer garde sa clé, un autre poids en prend une autre', async () => {
+    const { user } = open()
+    const keys: (string | null)[] = []
+    server.use(
+      http.post(`${API}/cooking-sessions/${ID}/dressing/weighings`, ({ request }) => {
+        keys.push(request.headers.get('Idempotency-Key'))
+        return keys.length <= 2 ? problem(409, 'session_etat_incompatible') : undefined
+      }),
+    )
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await weigh(user, lasagnes, '1180')
+    await waitFor(() => expect(said()).toBe('Ce n’est pas parti. Réessaie.'))
+    await user.click(within(lasagnes).getByRole('button', { name: 'C’est pesé' }))
+    await waitFor(() => expect(keys).toHaveLength(2))
+    await user.clear(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient'))
+    await user.type(within(lasagnes).getByLabelText('Le plat cuit, sans son récipient'), '1190')
+    await user.click(within(lasagnes).getByRole('button', { name: 'C’est pesé' }))
+
+    await waitFor(() => expect(said()).toBe('Pesé ! Les poids sont justes maintenant.'))
+    expect(keys[0]).toMatch(KEY)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).toMatch(KEY)
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it('un plat sans poids estimé attend la balance, puis se partage', async () => {
+    const { user } = open([recipe(LASAGNES, { estimated_g: null })])
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText('Je ne sais pas ce que pèse ce plat : pèse-le, je partage ensuite.')).toBeInTheDocument()
+
+    await weigh(user, lasagnes, '1130')
+
+    await within(lasagnes).findByText(phrase('Sam : 2 × 310 g · Léa : 2 × 255 g · selon vos objectifs · pesé'))
+  })
+})
+
+describe('Léger, copieux (§ 12.1)', () => {
+  it.each([
+    [
+      { kind: 'light' as const, proposed_count: 3 },
+      'C’est léger. J’en fais 3 au lieu de 4 ?',
+      'Lasagnes · 3 barquettes',
+      'On dresse ! 3 barquettes.',
+    ],
+    [{ kind: 'heavy' as const, proposed_count: 5 }, 'C’est copieux. J’en fais 5 ?', 'Lasagnes · 5 barquettes', 'On dresse ! 5 barquettes.'],
+  ])('« Oui » change le nombre de barquettes et refait le partage (%#)', async (diagnosis, question, changed, bubble) => {
+    const { api, user } = open([recipe(LASAGNES, { diagnosis, split: { [SAM_ID]: 3, [LEA_ID]: 1 } })])
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    expect(within(lasagnes).getByText(phrase(question))).toBeInTheDocument()
+    await user.click(within(lasagnes).getByRole('button', { name: 'Oui' }))
+
+    expect(await card(changed)).toBeInTheDocument()
+    expect(said()).toBe(bubble)
+    expect(api.writes).toEqual([
+      {
+        method: 'PUT',
+        path: 'dressing',
+        key: null,
+        ifMatch: '"v7"',
+        body: { recipes: [{ recipe_id: LASAGNES, containers: diagnosis.proposed_count, split: null }] },
+      },
+    ])
+  })
+})
+
+describe('Le partage (§ 12.1)', () => {
+  it('« 3 pour moi, 1 pour Léa » : la feuille pose le partage de la recette', async () => {
+    const { api, user } = open()
+    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun ?' })
+
+    await user.click(within(sheet).getByRole('button', { name: 'Une de plus pour Sam' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Une de moins pour Léa' }))
+    expect(within(sheet).getByRole('status')).toHaveTextContent('4 barquettes en tout.')
+    await user.click(within(sheet).getByRole('button', { name: 'C’est noté' }))
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    await within(lasagnes).findByText(phrase('Sam : 3 × 296 g · Léa : 242 g · selon vos objectifs · estimé'))
+    expect(api.writes.map(({ body }) => body)).toEqual([
+      { recipes: [{ recipe_id: LASAGNES, containers: 4, split: { [SAM_ID]: 3, [LEA_ID]: 1 } }] },
+    ])
+  })
+
+  it('le total suit les barquettes de chacun ; « Parts égales » les partage à égalité', async () => {
+    const { api, user } = open([recipe(LASAGNES, { split: { [SAM_ID]: 3, [LEA_ID]: 1 } })])
+    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun ?' })
+
+    await user.click(within(sheet).getByRole('button', { name: 'Une de plus pour Léa' }))
+    expect(within(sheet).getByRole('status')).toHaveTextContent('5 barquettes en tout.')
+    await user.click(within(sheet).getByRole('button', { name: 'Parts égales' }))
+
+    await card('Lasagnes · 5 barquettes')
+    expect(api.writes.map(({ body }) => body)).toEqual([{ recipes: [{ recipe_id: LASAGNES, containers: 5, split: null }] }])
+  })
+
+  it('jamais moins d’une barquette, ni plus de 40, ni moins de zéro pour quelqu’un', async () => {
+    const { user } = open([recipe(LASAGNES, { containers: 1 })])
+    await user.click(within(await card('Lasagnes · 1 barquette')).getByRole('button', { name: 'Changer le partage' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun ?' })
+
+    expect(within(sheet).getByRole('button', { name: 'Une de moins pour Sam' })).toBeDisabled()
+    expect(within(sheet).getByRole('button', { name: 'Une de moins pour Léa' })).toBeDisabled()
+    for (let added = 0; added < 39; added += 1) await user.click(within(sheet).getByRole('button', { name: 'Une de plus pour Léa' }))
+    expect(within(sheet).getByRole('status')).toHaveTextContent('40 barquettes en tout.')
+    expect(within(sheet).getByRole('button', { name: 'Une de plus pour Sam' })).toBeDisabled()
+  })
+})
+
+describe('Deux téléphones (§ 12.1)', () => {
+  it('l’autre a changé le dressage entre-temps : rien n’est écrit, l’écran se met à jour et le dit', async () => {
+    const { api, user } = open([recipe(LASAGNES, { diagnosis: { kind: 'light', proposed_count: 3 } })])
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    api.change(LASAGNES, { containers: 6, diagnosis: null })
+    await user.click(within(lasagnes).getByRole('button', { name: 'Oui' }))
+
+    expect(await card('Lasagnes · 6 barquettes')).toBeInTheDocument()
+    await waitFor(() => expect(said()).toBe('Le dressage vient de changer. Regarde, et recommence.'))
+    expect(api.writes).toHaveLength(1)
+  })
+
+  it('ce que fait l’autre se voit : le dressage se relit', async () => {
+    const { api } = open()
+    await card('Lasagnes · 4 barquettes')
+    const before = api.reads()
+
+    api.change(LASAGNES, { weighed_g: 1180 })
+    await act(() => vi.advanceTimersByTimeAsync(DRESSING_POLL_MS))
+
+    await within(await card('Lasagnes · 4 barquettes')).findByText(phrase('Sam : 2 × 324 g · Léa : 2 × 266 g · selon vos objectifs · pesé'))
+    expect(api.reads()).toBeGreaterThan(before)
+  })
+})
+
+describe('Les pannes (§ 12.1)', () => {
+  it('un changement refusé : la bulle le dit, la carte ne bouge pas', async () => {
+    const { user } = open([recipe(LASAGNES, { diagnosis: { kind: 'heavy', proposed_count: 5 } })])
+    server.use(http.put(`${API}/cooking-sessions/${ID}/dressing`, () => problem(409, 'partage_hors_du_foyer')))
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+
+    await user.click(within(lasagnes).getByRole('button', { name: 'Oui' }))
+
+    await waitFor(() => expect(said()).toBe('Ce n’est pas parti. Réessaie.'))
+    expect(screen.getByRole('region', { name: 'Lasagnes · 4 barquettes' })).toBeInTheDocument()
+  })
+
+  it('le dressage ne se lit pas : l’écran le dit', async () => {
+    open()
+    server.use(http.get(`${API}/cooking-sessions/${ID}/dressing`, () => problem(409, 'session_etat_incompatible')))
+
+    expect(await screen.findByText('Le dressage ne se lit pas pour l’instant.')).toBeInTheDocument()
+  })
+
+  it('n’a aucune violation axe', async () => {
+    const { container } = open([
+      recipe(LASAGNES, { diagnosis: { kind: 'light', proposed_count: 3 }, complement: { food: 'skyr', grams: 100 } }),
+    ])
+    await card('Lasagnes · 4 barquettes')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})

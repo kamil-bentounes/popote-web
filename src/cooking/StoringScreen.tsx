@@ -6,7 +6,7 @@ import { formatDuration } from '../recipes/format'
 import { kitchen as kitchenTexts } from '../textes/kitchen'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
-import { StepSoon } from './SessionScreen'
+import { DressingStep } from './DressingStep'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/ranger')
 const texts = kitchenTexts.cooked
@@ -20,6 +20,7 @@ type CookingEnd = NonNullable<Kitchen['finished']>
 /**
  * Le rangement (spec du monde Cuisiner, § 12). Il s'ouvre sur « C'est cuit ! » quand l'écran de cuisine vient de voir la fin
  * (`finished`), une seule fois : l'écran gardé est oublié aussitôt, si bien qu'y revenir, ou recharger la page, ne le remontre pas.
+ * Vient ensuite le dressage.
  */
 export function StoringScreen() {
   const { id } = route.useParams()
@@ -30,7 +31,7 @@ export function StoringScreen() {
   })
   useEffect(() => queryClient.removeQueries({ queryKey: kitchenOptions(id, null).queryKey }), [queryClient, id])
 
-  if (finished === null) return <StepSoon />
+  if (finished === null) return <DressingStep id={id} />
   return <Cooked finished={finished} onNext={() => setFinished(null)} />
 }
 

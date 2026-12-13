@@ -7,6 +7,7 @@ const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
 const NOTHING = nothingFor('toi')
 const DRING = 'Dring !'
+const countOf = (containers: number) => `${containers} ${containers > 1 ? 'barquettes' : 'barquette'}`
 /** « du four », « des plaques », « de l'autocuiseur ». */
 const fromThe = (the: string) =>
   the.startsWith('le ') ? `du ${the.slice(3)}` : the.startsWith('les ') ? `des ${the.slice(4)}` : `de ${the}`
@@ -239,6 +240,50 @@ export const kitchen = {
     longer: (gap: string) => `${gap} de plus`,
     /** Proposé : la spec dit « puis le rangement ». */
     next: 'On range',
+  },
+  /**
+   * Dresser (§ 12.1) : les barquettes de chacun, jamais un objectif. Proposé : le plat sans poids estimé, la feuille du partage, le
+   * bouton qui pose le poids, l'erreur du champ, le dressage changé par l'autre et les pannes.
+   */
+  dressing: {
+    said: (containers: number): Phrase => ({ strong: 'On dresse !', after: ` ${countOf(containers)}.` }),
+    reading: 'Je regarde le dressage…',
+    readFailed: 'Le dressage ne se lit pas pour l’instant.',
+    card: (title: string, containers: number) => `${title} · ${countOf(containers)}`,
+    /** « Sam : 2 × 310 g », « Léa : 255 g », « Léa : 266 g + 268 g ». */
+    share: (name: string, weights: string) => `${name} : ${weights}`,
+    same: (count: number, weight: string) => (count > 1 ? `${count} × ${weight}` : weight),
+    byGoals: 'selon vos objectifs',
+    estimated: 'estimé',
+    weighed: 'pesé',
+    valuesUnknown: 'Valeurs inconnues : parts égales.',
+    toWeigh: 'Je ne sais pas ce que pèse ce plat : pèse-le, je partage ensuite.',
+    complement: (grams: string) => `Pour toi : + ${grams} de skyr, il manque des protéines.`,
+    light: (proposed: number, containers: number): Phrase => ({
+      strong: 'C’est léger.',
+      after: ` J’en fais ${proposed} au lieu de ${containers} ?`,
+    }),
+    heavy: (proposed: number): Phrase => ({ strong: 'C’est copieux.', after: ` J’en fais ${proposed} ?` }),
+    yes: 'Oui',
+    weigh: 'Peser le plat',
+    weight: 'Le plat cuit, sans son récipient',
+    weightHelp: 'En grammes.',
+    weightBounds: (max: string) => `Un nombre entier de grammes, de 1 à ${max}.`,
+    send: 'C’est pesé',
+    unlikely: (weight: string): Phrase => ({ strong: `${weight}, sans le récipient ?` }),
+    correct: 'Je corrige',
+    weighedSaid: { strong: 'Pesé !', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
+    changeSplit: 'Changer le partage',
+    changeCount: 'Changer le nombre',
+    splitTitle: 'Combien pour chacun ?',
+    countTitle: 'Combien de barquettes ?',
+    fewer: (name: string) => `Une de moins pour ${name}`,
+    more: (name: string) => `Une de plus pour ${name}`,
+    total: (containers: number) => `${countOf(containers)} en tout.`,
+    noted: 'C’est noté',
+    equal: 'Parts égales',
+    outdated: { strong: 'Le dressage vient de changer.', after: ' Regarde, et recommence.' } satisfies Phrase,
+    failed: { strong: 'Ce n’est pas parti.', after: ' Réessaie.' } satisfies Phrase,
   },
   /**
    * Parler à Popote en cuisine (§ 11.5). Proposé : tout, sauf la quantité (« **40 cl**, pour 4 parts. ») ; la spec ne dit ni le nom du

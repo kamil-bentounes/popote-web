@@ -8,7 +8,8 @@ import type { PantryCard } from '../api/ressources/cooking-end'
 import type { Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
-import { plain } from '../test/home'
+import { bubble, bubbleText, plain } from '../test/home'
+import { fakeDressing, recipe } from '../test/dressing'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, SYNC_TOKEN } from '../test/kitchen'
 
 // La pause, l'arrêt et la fin (§ 11.6), la carte du placard (§ 12.4), sur le VRAI arbre de routes : seule l'API est simulée.
@@ -47,6 +48,8 @@ const ENDED: NonNullable<Kitchen['finished']> = { real_min: 112, planned_min: 11
 function open(script: Parameters<typeof fakeKitchen>[1], bubble?: CookingBubble) {
   const cooking = fakeCooking(server, [session(1, { state: 'cooking', recipes: RECIPES })], { bubble })
   const api = fakeKitchen(server, script)
+  // Finie, la cuisine mène au dressage.
+  fakeDressing(server, ID, [recipe(LASAGNES)])
   return { api, cooking, ...mount(`/cuisiner/session/${ID}/cuisine`) }
 }
 
@@ -492,6 +495,8 @@ describe('« C’est cuit ! » (§ 11.6)', () => {
     await user.click(await screen.findByRole('button', { name: 'On range' }))
 
     expect(screen.queryByRole('heading', { name: 'C’est cuit !' })).not.toBeInTheDocument()
+    await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
+    expect(bubble()).toHaveFocus()
     await act(() => routeur.navigate({ to: '/cuisiner' }))
     await act(() => routeur.navigate({ to: '/cuisiner/session/$id/ranger', params: { id: ID } }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`))
