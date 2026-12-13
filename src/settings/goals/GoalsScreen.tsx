@@ -161,6 +161,9 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
                   {texts.seeOther(other.first_name ?? settings.unnamed)}
                 </Link>
               )}
+              <Link to="/reglages/objectifs/ce-que-je-mange" className={CHIP}>
+                {settings.food.open}
+              </Link>
             </div>
             <div ref={save} className="relative">
               <Button ref={saveButton} className="w-full" onClick={() => change.ask(values)}>

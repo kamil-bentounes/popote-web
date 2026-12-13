@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { nouvelleCle } from '../../api/idempotence'
 import { fillMealsOptions, type FillMeals } from '../../api/ressources/placement'
 import { etats } from '../../textes/etats'
 import { week as texts } from '../../textes/week'
@@ -63,7 +64,7 @@ function FillMealsSetting({ onSaved }: { onSaved: () => void }) {
       initial={noted.data.fill_meals ?? UNANSWERED}
       busy={save.isPending}
       failed={save.isError}
-      onChoose={(fillMeals) => save.mutate(fillMeals, { onSuccess: onSaved })}
+      onChoose={(fillMeals) => save.mutate({ fillMeals, cle: nouvelleCle() }, { onSuccess: onSaved })}
     />
   )
 }
