@@ -44,6 +44,7 @@ const SCREENS = {
   'reglages/objectifs': 'titreObjectifs',
   'reglages/objectifs/memberid': 'titreObjectifsDuMembre',
   'reglages/popote': 'titrePopote',
+  'reglages/popote/savoir': 'titreSavoir',
   'sans-foyer': 'titreSansFoyer',
   semaine: 'titreSemaine',
 } as const satisfies Record<string, keyof typeof navigation>
