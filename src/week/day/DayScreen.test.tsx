@@ -235,7 +235,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
     expect(screen.getByRole('link', { name: texts.day.back })).not.toHaveAttribute('aria-current')
-    await verifieAxe(document.body)
+    expect(await verifieAxe(document.body)).toEqual([])
   })
 
   it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
@@ -387,7 +387,7 @@ describe('La feuille d’une ligne', () => {
 
     expect(within(sheet).queryByRole('button', { name: texts.day.line.save })).toBeNull()
     expect(within(sheet).getByRole('button', { name: texts.day.line.remove })).toBeVisible()
-    await verifieAxe(sheet)
+    expect(await verifieAxe(sheet)).toEqual([])
   })
 
   it('« Retirer » une part mangée la rend à son état d’avant : la journée se relit sans elle', async () => {
