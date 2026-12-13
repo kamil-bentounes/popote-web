@@ -5,7 +5,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { fridge as texts, type Place } from '../textes/fridge'
 import { Bubble } from '../ui/Bubble'
 import { Ground } from '../ui/Ground'
-import { Fleche } from '../ui/icones'
+import { Fleche, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
@@ -40,6 +40,15 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
           </Link>
           <h1 className="sr-seul">{texts.heading}</h1>
           <PlaceTabs selected={selected} onSelect={setSelected} />
+          <Link
+            to="/frigo/ajouter"
+            search={true}
+            state={{ fromFridge: true }}
+            aria-label={texts.add.open}
+            className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-jaune p-0 shadow-dur-petit"
+          >
+            <Plus className="size-5" />
+          </Link>
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />

@@ -29,6 +29,7 @@ const SCREENS = {
   foyer: 'titreFoyer',
   'foyer/retirer/id': 'titreRetirer',
   frigo: 'titreFrigo',
+  'frigo/ajouter': 'titreFrigo',
   'frigo/plat/dishid': 'titreFrigo',
   recettes: 'titreRecettes',
   'recettes/id': 'titreRecette',
