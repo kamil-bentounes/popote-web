@@ -1,7 +1,9 @@
 import type { CookingBubble, OpenSession } from '../api/ressources/cooking'
+import type { MembreDuFoyer } from '../api/ressources/foyer'
 import { formatWeekdayName } from '../budget/calendar'
 import type { Phrase } from '../textes/budget'
 import { cooking as texts } from '../textes/cooking'
+import { plan as planTexts } from '../textes/plan'
 
 // Les phrases de l'entrée du monde, écrites à partir de l'état que rend l'API : elle ne rend aucun texte.
 // Un jour de l'API est un jour civil (écrit en UTC, qu'aucun fuseau ne décale) ; un instant s'écrit à l'heure de Paris, celle du foyer.
@@ -72,3 +74,6 @@ export function bubbleAction(bubble: CookingBubble): BubbleAction {
       return { label: texts.newSession, to: 'new' }
   }
 }
+
+/** Un membre du foyer par son prénom ; sans prénom, « Moi » ou « L’autre personne » selon qui regarde. */
+export const memberName = (member: MembreDuFoyer) => member.first_name ?? (member.is_me ? planTexts.me : planTexts.otherPerson)

@@ -29,6 +29,7 @@ import {
   setAppliance,
   toggleMember,
 } from './crew'
+import { memberName } from './phrases'
 import { gainedPhrases, headlineOf } from './planPhrases'
 import { Bottleneck, Gained, Summary } from './PlanShown'
 import { Timeline } from './Timeline'
@@ -75,7 +76,7 @@ export function PlanStep() {
   }
   const cookNameOf = (ref: number) => {
     const member = memberOf(ref)
-    return member === undefined ? (timeline?.cooks.find((cook) => cook.ref === ref)?.name ?? texts.timeline.someone) : nameOf(member)
+    return member === undefined ? (timeline?.cooks.find((cook) => cook.ref === ref)?.name ?? texts.timeline.someone) : memberName(member)
   }
 
   // L'équipage posé sur la session ne se repose pas : il est déjà celui du plan demandé.
@@ -159,8 +160,6 @@ export function PlanStep() {
     </>
   )
 }
-
-const nameOf = (member: MembreDuFoyer) => member.first_name ?? (member.is_me ? texts.me : texts.otherPerson)
 
 function Said({ outcome, titleOf }: { outcome: PlanOutcome; titleOf: (recipeId: string) => string }) {
   switch (outcome.kind) {
@@ -287,7 +286,7 @@ function Cooks({ members, memberIds, change, busy, onChange, adding, setAdding }
                 pause={busy || (!on && full)}
                 onClick={() => onChange(toggleMember(change, member.id, memberIds))}
               >
-                {nameOf(member)}
+                {memberName(member)}
               </Button>
             </li>
           )

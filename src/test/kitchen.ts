@@ -1,0 +1,132 @@
+import { http, HttpResponse } from 'msw'
+import type { SetupServer } from 'msw/node'
+import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
+import type { RecipeSheet } from '../api/ressources/recipes'
+import { API, problem } from './cooking'
+import { foyerDe, LEA, SAM } from './foyer'
+
+// L'écran de cuisine simulé comme l'API le rend : un écran par cuisinier, son `ETag` (qui ne dépend pas de l'heure du serveur), une
+// `304` quand rien n'a changé, et l'heure du serveur, que `clockAheadMs` met en avance sur celle de l'appareil.
+
+export const CURRY = '00000000-0000-4000-8000-0000000c0001'
+export const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
+export const TOM = '00000000-0000-4000-8000-0000000d0003'
+export const LEA_COOK = '00000000-0000-4000-8000-0000000d0002'
+
+/** Un écran sans l'heure du serveur, que la fausse API pose à chaque lecture, ni l'échéance de ses minuteurs : `timersIn` la dit en durée. */
+type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
+
+export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => ({
+  session_state: 'cooking',
+  current: null,
+  waiting_for: [],
+  ahead: [],
+  progress: { done: 7, total: 31 },
+  finish_at: '2026-11-14T11:20:00Z',
+  others: [],
+  others_todo: [],
+  timers: [],
+  ...overrides,
+})
+
+export const card = (step_id: string, overrides: Partial<CurrentCard> = {}): CurrentCard => ({
+  step_id,
+  nature: 'hands',
+  label_code: null,
+  text: 'Émince 3 oignons.',
+  duration_min: 4,
+  appliance: null,
+  temperature: null,
+  recipe_ids: [CURRY],
+  passable: true,
+  given_at: '2026-11-14T10:00:00Z',
+  ...overrides,
+})
+
+export const timer = (id: string, endsInMs: number, overrides: Partial<Omit<KitchenTimer, 'ends_at'>> = {}) => ({
+  id,
+  step_id: `${CURRY}:3`,
+  label_code: null,
+  appliance: 'four',
+  recipe_ids: [LASAGNES],
+  state: 'running' as const,
+  endsInMs,
+  ...overrides,
+})
+type TimerShown = ReturnType<typeof timer>
+
+/** Une fiche aux parts de la session (4), avec ses seuls ingrédients : ce que montre le dos d'une carte. */
+export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingredients']): RecipeSheet => ({
+  id,
+  title,
+  image_id: null,
+  provenance: 'added',
+  version: 1,
+  servings: 4,
+  recipe_servings: 4,
+  servings_origin: 'written',
+  freezable: null,
+  preference: { kind: null, version: 0 },
+  times: { for_you: null, in_all: null },
+  ingredients,
+  steps: [],
+  values: null,
+  values_unknown: null,
+})
+
+interface KitchenScript {
+  /** L'écran de chaque cuisinier lu : `me` pour le sien, l'identifiant d'un cuisinier sans compte pour le sien. */
+  screens: Record<string, KitchenShown>
+  clockAheadMs?: number
+  sheets?: RecipeSheet[]
+}
+
+export interface KitchenRead {
+  cookId: string | null
+  ifNoneMatch: string | null
+  status: number
+}
+
+/** La fausse API de l'écran : `change` fait ce qu'un autre téléphone ferait, et l'`ETag` de cet écran change avec lui. */
+export function fakeKitchen(server: SetupServer, { screens: start, clockAheadMs = 0, sheets = [] }: KitchenScript) {
+  const screens = new Map(Object.entries(start).map(([who, screen]) => [who, { screen, version: 1 }]))
+  const reads: KitchenRead[] = []
+  const sheetReads: string[] = []
+  const serverNow = () => Date.now() + clockAheadMs
+
+  server.use(
+    http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM, LEA))),
+    http.get(`${API}/cooking-sessions/:id/kitchen`, ({ request }) => {
+      const cookId = new URL(request.url).searchParams.get('cook_id')
+      const ifNoneMatch = request.headers.get('If-None-Match')
+      const found = screens.get(cookId ?? 'me')
+      const status = found === undefined ? 403 : ifNoneMatch === `"k${found.version}"` ? 304 : 200
+      reads.push({ cookId, ifNoneMatch, status })
+      if (found === undefined) return problem(403, 'geste_d_un_autre_compte')
+      const headers = { ETag: `"k${found.version}"` }
+      if (status === 304) return new HttpResponse(null, { status, headers })
+      const { timersIn = [], ...screen } = found.screen
+      const now = serverNow()
+      const timers = [
+        ...screen.timers,
+        ...timersIn.map(({ endsInMs, ...each }) => ({ ...each, ends_at: new Date(now + endsInMs).toISOString() })),
+      ]
+      return HttpResponse.json({ ...screen, timers, server_now: new Date(now).toISOString() } satisfies Kitchen, { headers })
+    }),
+    http.get(`${API}/recipes/:id`, ({ params, request }) => {
+      sheetReads.push(`${String(params.id)}?${new URL(request.url).searchParams.toString()}`)
+      const found = sheets.find((each) => each.id === params.id)
+      return found === undefined ? problem(404, 'recette_introuvable') : HttpResponse.json(found)
+    }),
+  )
+
+  return {
+    reads,
+    sheetReads,
+    change: (who: string, overrides: Partial<KitchenShown>) => {
+      const found = screens.get(who)
+      if (found === undefined) throw new Error(`écran inconnu : ${who}`)
+      screens.set(who, { screen: { ...found.screen, ...overrides }, version: found.version + 1 })
+    },
+  }
+}

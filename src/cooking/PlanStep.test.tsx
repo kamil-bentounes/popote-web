@@ -9,6 +9,7 @@ import { verifieAxe } from '../test/axe'
 import { titreDeStatut } from '../textes/erreurs'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type Write } from '../test/cooking'
 import { LEA, SAM } from '../test/foyer'
+import { fakeKitchen, kitchen } from '../test/kitchen'
 import { crew, fakePlan, planStep, timeline } from '../test/plan'
 import { POLL_MS } from './usePlanRequests'
 
@@ -34,6 +35,8 @@ const ready = () => session(1, { state: 'ready', recipes: [recipe(CURRY, 'Curry'
 
 function open(script?: Parameters<typeof fakePlan>[1], options?: Parameters<typeof mount>[1]) {
   const cooking = fakeCooking(server, [ready()])
+  // « C'est parti ! » mène à la cuisine ; le foyer du plan, posé après, passe devant le sien.
+  fakeKitchen(server, { screens: { me: kitchen() } })
   const api = fakePlan(server, { onStart: () => cooking.change(ID, { state: 'cooking' }), ...script })
   return { api, ...mount(`/cuisiner/session/${ID}/plan`, options) }
 }
@@ -511,6 +514,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     await act(() => vi.advanceTimersByTimeAsync(1000))
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/cuisine`))
+    expect(await screen.findByRole('heading', { name: 'Pendant ce temps' })).toBeVisible()
     expect(startsOf(api.writes)).toEqual([
       { method: 'POST', path: 'starts', key: expect.stringMatching(/^".+"$/) as unknown as string, body: { plan_version: api.versions()[0] } },
     ])
