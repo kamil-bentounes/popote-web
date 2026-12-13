@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useFridge, type Arrival, type FridgeView } from '../api/ressources/fridge'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { fridge as texts, type Place } from '../textes/fridge'
@@ -12,10 +12,12 @@ import { Sun } from '../ui/Sun'
 import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
 import { parisDay } from '../week/days'
+import { BubbleActions } from './BubbleActions'
 import { Door } from './Door'
-import { bubblePhrase, doorWord } from './phrases'
+import { bubblePhrase, doorWord, gesturePhrase } from './phrases'
 import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from './Places'
 import { panelId, PlaceName, PLACES, PlaceTabs, tabId } from './PlaceTabs'
+import { useBubbleGesture } from './useBubbleGesture'
 
 // Le soleil du frigo est menthe (§ 8) : le système n'a que ses soleils jaune, ciel et rose.
 const MINT_SUN = 'bg-[repeating-conic-gradient(var(--color-menthe)_0_12deg,var(--color-menthe-pale)_12deg_24deg)]'
@@ -23,9 +25,9 @@ const MINT_SUN = 'bg-[repeating-conic-gradient(var(--color-menthe)_0_12deg,var(-
 const columnHeadingId = (place: Place) => `place-heading-${place}`
 
 /**
- * Le frigo, en lecture (spec du monde Semaine et Frigo, § 8) : Popote et sa bulle, trois coins en onglets, la porte qui s'ouvre sur
- * le frigo ; sur PC, les trois coins ouverts côte à côte, chacun sous son titre (§ 12). Tout vient de l'état que rend l'API, jusqu'à la
- * date du jour : l'écran ne compte rien. Avant la réponse, il pose son décor et des formes vides, sans un plat.
+ * Le frigo (spec du monde Semaine et Frigo, § 8) : Popote, sa bulle et ses boutons, trois coins en onglets, la porte qui s'ouvre sur
+ * le frigo ; sur PC, les trois coins ouverts côte à côte, chacun sous son titre (§ 12). Tout vient de l'état que rend l'API, jusqu'à
+ * la date du jour : l'écran ne compte rien. Avant la réponse, il pose son décor et des formes vides, sans un plat.
  */
 export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const { data: view } = useFridge(arrival)
@@ -33,6 +35,9 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const [selected, setSelected] = useState<Place>('fridge')
   // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée reprend le focus.
   const [opened, setOpened] = useState<{ place: Place; dishId: string } | null>(null)
+  const bubble = useRef<HTMLParagraphElement>(null)
+  const gesture = useBubbleGesture(() => bubble.current?.focus())
+  const today = view === undefined ? null : parisDay(view.server_now)
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -48,9 +53,12 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />
-          <Bubble announce className="min-w-0 flex-auto text-texte">
-            {view === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(view)} />}
-          </Bubble>
+          <div className="min-w-0 flex-auto">
+            <Bubble ref={bubble} announce tabIndex={-1} className="text-texte">
+              {view === undefined || today === null ? texts.loading : <StrongPhrase phrase={gesturePhrase(gesture, today) ?? bubblePhrase(view)} />}
+            </Bubble>
+            {view !== undefined && today !== null && <BubbleActions bubble={view.bubble} today={today} gesture={gesture} />}
+          </div>
         </div>
         {/* Les trois coins restent montés, les autres cachés : la porte reste ouverte, et chaque onglet a son panneau. Sur PC, sans
             onglets, chaque coin est une région nommée par son titre ; d'une forme à l'autre, rien ne se remonte. */}
