@@ -75,22 +75,26 @@ function phraseOf(code: string): Phrase | null {
   return Object.hasOwn(texts.review.phrases, code) ? texts.review.phrases[code as keyof typeof texts.review.phrases] : null
 }
 
-/** Les deux mini-jauges de chaque jour, à l'échelle de son objectif ou, sans objectif, du plus haut de la période. */
+/**
+ * Les deux mini-jauges de chaque jour, à l'échelle de son objectif ou, sans objectif, du plus haut de la période. Sept colonnes, une
+ * par jour de la semaine ; sur un écran trop étroit pour sept cibles de 44 px, elles défilent.
+ */
 function Columns({ days }: { days: readonly ReviewedDay[] }) {
   const highest = {
     energy: Math.max(1, ...days.map((day) => day.energy_kcal)),
     protein: Math.max(1, ...days.map((day) => day.protein_g)),
   }
   return (
-    <ol className="bloc grid grid-cols-7 gap-1 p-2">
+    <ol className="bloc grid grid-cols-[repeat(7,minmax(var(--cible),1fr))] gap-1 overflow-x-auto p-2">
       {days.map((day) => (
         <li key={day.day}>
           <Link
             to="/semaine/jour/$date"
             params={{ date: day.day }}
-            className="lien flex min-h-cible flex-col items-center gap-1 rounded-petit px-0.5 py-1 text-note"
+            className="lien relative flex min-h-(--cible) flex-col items-center gap-1 rounded-petit px-0.5 py-1 text-note"
           >
-            {/* Le nom vient du contenu, pas d'un `aria-label` qui tairait le « mer. » qu'on voit (WCAG 2.5.3). */}
+            {/* Le nom vient du contenu, pas d'un `aria-label` qui tairait le « mer. » qu'on voit (WCAG 2.5.3). Le lien est `relative` : sans
+                lui, ce texte caché s'ancrerait hors des colonnes qui défilent et élargirait la page. */}
             <span className="sr-seul">{formatLongDay(day.day)}</span>
             <span aria-hidden="true" className="font-extrabold">
               {formatShortWeekday(day.day)}
@@ -157,31 +161,36 @@ function Dots({ days, name }: { days: readonly ReviewedDay[]; name: string | nul
   )
 }
 
-/** Ce que les colonnes et les points montrent, dit à un lecteur d'écran. */
+/**
+ * Ce que les colonnes et les points montrent, dit à un lecteur d'écran. Le bloc caché enveloppe la table : une table ne se
+ * réduit pas à 1 px et, posée seule, élargirait la page à 320 px.
+ */
 function DaysTable({ read, name }: { read: Review; name: string | null }) {
   const { table } = texts.review
   return (
-    <table className="sr-seul">
-      <caption>{table.caption(read.period)}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{table.day}</th>
-          <th scope="col">{table.energy}</th>
-          <th scope="col">{table.protein}</th>
-          <th scope="col">{table.state}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {read.days.map((day) => (
-          <tr key={day.day}>
-            <td>{formatLongDay(day.day)}</td>
-            <td>{table.kcal(day.energy_kcal)}</td>
-            <td>{table.grams(day.protein_g)}</td>
-            <td>{stateOf(day, name)}</td>
+    <div className="sr-seul">
+      <table>
+        <caption>{table.caption(read.period)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{table.day}</th>
+            <th scope="col">{table.energy}</th>
+            <th scope="col">{table.protein}</th>
+            <th scope="col">{table.state}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {read.days.map((day) => (
+            <tr key={day.day}>
+              <td>{formatLongDay(day.day)}</td>
+              <td>{table.kcal(day.energy_kcal)}</td>
+              <td>{table.grams(day.protein_g)}</td>
+              <td>{stateOf(day, name)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
