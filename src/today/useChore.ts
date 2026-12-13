@@ -55,7 +55,7 @@ const sameChore = (shown: Chore | null, chore: Chore) => shown !== null && shown
 
 function write(attempt: Attempt): Promise<ChoreResolved | DiscardCancelled> {
   return attempt.write === 'resolve'
-    ? postChoreResolution({ kind: attempt.chore.kind, portion_ids: attempt.chore.portion_ids }, attempt.cle)
+    ? postChoreResolution({ kind: attempt.chore.kind, portion_ids: attempt.chore.portion_ids, confirmed_not_eaten: false }, attempt.cle)
     : postChoreCancellation(attempt.resolutionId, attempt.cle)
 }
 
@@ -136,7 +136,12 @@ export function useChore() {
       onSuccess: (result) => {
         if (!('resolved' in result)) settle(attempt, { name: 'undone' })
         // Déjà réglée, par l'autre membre par exemple : rien à confirmer, la bulle passe à la suivante.
-        else settle(attempt, result.resolved === 0 ? null : { name: 'resolved', count: result.resolved, resolutionId: result.resolution_id })
+        else if (result.resolved === 0) settle(attempt, null)
+        else {
+          // P2 rend de quoi annuler une sortie aussi, mais l'accueil n'offre l'« Annuler » qu'à un « Jeté » (§ 4.2).
+          const resolutionId = attempt.chore.kind === 'discard' ? result.resolution_id : null
+          settle(attempt, { name: 'resolved', count: result.resolved, resolutionId })
+        }
       },
       onError: (error) => {
         if (error instanceof ChoreConflict) settle(attempt, { name: 'too-late' })

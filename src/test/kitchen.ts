@@ -27,6 +27,9 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   others: [],
   others_todo: [],
   timers: [],
+  sync_token: null,
+  finished: null,
+  forced_finish: null,
   ...overrides,
 })
 
@@ -41,6 +44,7 @@ export const card = (step_id: string, overrides: Partial<CurrentCard> = {}): Cur
   recipe_ids: [CURRY],
   passable: true,
   given_at: '2026-11-14T10:00:00Z',
+  ingredients: [],
   ...overrides,
 })
 
@@ -76,7 +80,8 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 })
 
 type Schemas = components['schemas']
-type GestureSent = Schemas['Gesture']
+// L'écran n'envoie que « Fait » : un geste d'étape.
+type GestureSent = Schemas['StepGesture']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
 /** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */

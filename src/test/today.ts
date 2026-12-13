@@ -13,6 +13,7 @@ export function todayState(overrides: Partial<Today> = {}): Today {
     meal_row: {
       state: 'planned',
       dish: { name: 'Lasagnes aux légumes', short_name: 'lasagnes', image_id: null, portion_id: '00000000-0000-4000-8000-0000000000d1' },
+      label: null,
       last_entry: null,
       other_ate_planned: null,
     },

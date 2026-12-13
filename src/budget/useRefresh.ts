@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
-import { nouvelleCle } from '../api/idempotence'
 import { budgetOptions } from '../api/ressources/budget'
 import { bankConnectionsOptions, fetchFreshBankConnections, startReading, type BankConnection } from '../api/ressources/budget-bank'
 
@@ -15,14 +14,14 @@ const isReadableJoint = (connection: BankConnection) => connection.account_use =
 
 /**
  * Lit le compte joint maintenant. La connexion est relue d'abord : `/me/budget` ne donne pas son identifiant, et un renouvellement
- * en change. Une lecture est une demande neuve : identifiant et clé sont tirés à chaque appui.
+ * en change. Une lecture est une demande neuve : son identifiant est tiré à chaque appui.
  */
 async function readJointNow(queryClient: QueryClient): Promise<RefreshOutcome> {
   try {
     const joint = (await fetchFreshBankConnections(queryClient)).items.find(isReadableJoint)
     // Débranché ou arrêté entre-temps : le budget relu le dit.
     if (joint === undefined) return { kind: 'failed' }
-    const reading = await startReading({ id: crypto.randomUUID(), connection_id: joint.id, account_id: null }, nouvelleCle())
+    const reading = await startReading({ id: crypto.randomUUID(), connection_id: joint.id, account_id: null })
     switch (reading.outcome) {
       case 'ok':
       case 'partial':
