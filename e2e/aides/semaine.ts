@@ -145,7 +145,8 @@ export async function simuleLApi(context: BrowserContext) {
 
 /**
  * L'API d'un repas changé (§ 5.2) : la semaine de référence, deux plats libres pour mardi soir (le gratin au frigo, le curry au
- * congélateur) ; poser le curry mardi soir rend la semaine relue, et ce qu'il entraîne. Rend les écritures reçues.
+ * congélateur) ; poser le curry mardi soir rend la semaine relue, et ce qu'il entraîne ; déplacer un repas pose le gratin de mardi
+ * soir mercredi midi. Rend les écritures reçues.
  */
 export async function simuleLesRepas(context: BrowserContext) {
   const envois: Envoi[] = []
@@ -182,6 +183,30 @@ export async function simuleLesRepas(context: BrowserContext) {
             { code: 'take_out_needed', dish_id: CURRY.dish.dish_id, day: day(2), meal: 'dinner', take_out_on: day(1) },
             ...[SAM, LEA].map((person_id) => ({ code: 'part_released', dish_id: GRATIN.dish.dish_id, person_id })),
           ],
+          week_patch: { today, server_now, valid_until, people, days, bubble },
+        },
+      })
+    }
+    if (chemin === '/meal-moves') {
+      const { today, server_now, valid_until, people, bubble } = SEMAINE
+      const days = SEMAINE.days
+        .filter((weekDay) => weekDay.day >= TODAY && weekDay.day <= day(6))
+        .map((weekDay) =>
+          weekDay.day === day(2)
+            ? { ...weekDay, meals: [weekDay.meals[0], meal('dinner', false)] }
+            : weekDay.day === day(3)
+              ? { ...weekDay, meals: [meal('lunch', false, GRATIN), weekDay.meals[1]] }
+              : weekDay,
+        )
+      return route.fulfill({
+        status: 201,
+        json: {
+          outcome: 'done',
+          meals: [
+            { day: day(2), meal: 'dinner' },
+            { day: day(3), meal: 'lunch' },
+          ],
+          consequences: [],
           week_patch: { today, server_now, valid_until, people, days, bubble },
         },
       })

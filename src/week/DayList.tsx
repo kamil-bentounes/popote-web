@@ -1,20 +1,27 @@
-import type { Week, WeekDay } from '../api/ressources/week'
+import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
 import { Enter } from '../ui/Enter'
 import { Coche } from '../ui/icones'
 import { classes } from '../ui/classes'
-import { dayHeadingId, dayNumber, formatShortWeekday, offsetFrom } from './days'
-import { mealEntries, type MealEntry, type MealView } from './entries'
+import { dayHeadingId, dayNumber, formatShortWeekday, formatWeekdayNumber, offsetFrom } from './days'
+import { entryId, mealEntries, type MealEntry, type MealView } from './entries'
 import type { MealTarget } from './meal/useMealChange'
 import { proposedKey } from './placement/plan'
 
 const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
 
+/** On déplace une carte : le repas d'où elle part, et ce que fait le toucher d'un repas visé. */
+export interface MealPicking {
+  from: { day: string; meal: WeekMeal['meal'] }
+  onPick: (day: string, meal: WeekMeal) => void
+}
+
 /**
  * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant ; à deux,
  * « Moi seulement » ne garde que mes repas. Un bloc par jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16),
- * et ce qu'elle montre est caché du lecteur d'écran. Une ligne d'un repas à venir, pas encore mangé, ouvre sa feuille (§ 5.2).
+ * et ce qu'elle montre est caché du lecteur d'écran. Une ligne d'un repas à venir, pas encore mangé, ouvre sa feuille (§ 5.2). Pendant
+ * qu'on déplace une carte, aucune ligne ne s'ouvre : chaque repas à venir, sauf celui d'où elle part, se touche en entier pour l'y mettre.
  */
 export function DayList({
   week,
@@ -25,6 +32,7 @@ export function DayList({
   onToggleOnlyMe,
   proposed = NOTHING_PROPOSED,
   onOpenMeal,
+  picking = null,
 }: {
   week: Week
   shown: ReadonlySet<string>
@@ -36,6 +44,7 @@ export function DayList({
   proposed?: ReadonlySet<string>
   /** Ouvre la feuille d'un repas ; absent, aucune ligne ne s'ouvre (l'aperçu du placement n'est pas encore écrit). */
   onOpenMeal?: (target: MealTarget) => void
+  picking?: MealPicking | null
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
   const arrivals = [...proposed]
@@ -59,7 +68,13 @@ export function DayList({
       <ol className="bloc flex flex-col">
         {days.map((day) => (
           <li key={day.day} className="border-filet not-last:border-b-2">
-            <Day day={day} view={{ today: week.today, day: day.day, people: week.people, shown }} arrivals={arrivals} onOpenMeal={onOpenMeal} />
+            <Day
+              day={day}
+              view={{ today: week.today, day: day.day, people: week.people, shown }}
+              arrivals={arrivals}
+              onOpenMeal={picking === null ? onOpenMeal : undefined}
+              picking={picking}
+            />
           </li>
         ))}
       </ol>
@@ -67,7 +82,19 @@ export function DayList({
   )
 }
 
-function Day({ day, view, arrivals, onOpenMeal }: { day: WeekDay; view: MealView; arrivals: readonly string[]; onOpenMeal?: (target: MealTarget) => void }) {
+function Day({
+  day,
+  view,
+  arrivals,
+  onOpenMeal,
+  picking,
+}: {
+  day: WeekDay
+  view: MealView
+  arrivals: readonly string[]
+  onOpenMeal?: (target: MealTarget) => void
+  picking: MealPicking | null
+}) {
   const offset = offsetFrom(view.today, day.day)
   const word = offset === 0 ? texts.today : offset === 1 ? texts.tomorrow : null
   const date = (
@@ -85,43 +112,64 @@ function Day({ day, view, arrivals, onOpenMeal }: { day: WeekDay; view: MealView
         {word !== null && <p aria-hidden="true">{date}</p>}
         {day.marked && <p className="pastille pastille--lilas px-1.5 py-0.5 text-center text-wrap">{texts.dayMarked}</p>}
       </div>
-      {day.meals.map((meal) => (
-        <ul key={meal.meal} className="flex min-w-0 flex-col gap-1.5">
-          {mealEntries(meal, view).map((entry) => {
-            const arrival = arrivals.indexOf(proposedKey(day.day, meal.meal, entry.key))
-            if (arrival === -1) {
-              // Un repas passé se note (« Noter ce repas ») et un repas mangé s'annule : ni l'un ni l'autre ne se change ici.
-              const open = onOpenMeal && !meal.passed && !entry.eaten ? onOpenMeal : undefined
-              const line = (
-                <>
-                  <span className="sr-seul">{entry.sentence}</span>
-                  <Entry entry={entry} meal={texts.meals[meal.meal]} />
-                </>
-              )
-              return (
-                <li key={entry.key}>
-                  {open ? (
-                    <button type="button" onClick={() => open({ day: day.day, meal, entry, together: view.shown.size > 1 })} className="block w-full rounded-petit text-left">
-                      {line}
-                    </button>
-                  ) : (
-                    line
-                  )}
-                </li>
-              )
-            }
-            // Une carte proposée arrive à son tour, dans l'ordre où on la mangera ; elle n'est pas encore écrite, et le dit.
-            return (
-              <li key={entry.key} data-proposee>
-                <span className="sr-seul">{`${entry.sentence}, ${texts.placement.proposed}`}</span>
-                <Enter rang={arrival}>
-                  <Entry entry={entry} meal={texts.meals[meal.meal]} proposed />
-                </Enter>
-              </li>
-            )
-          })}
-        </ul>
-      ))}
+      {day.meals.map((meal) => {
+        const pickable = picking !== null && !meal.passed && !(picking.from.day === day.day && picking.from.meal === meal.meal)
+        return (
+          <div key={meal.meal} className="relative min-w-0">
+            <ul className="flex flex-col gap-1.5">
+              {mealEntries(meal, view).map((entry) => {
+                const arrival = arrivals.indexOf(proposedKey(day.day, meal.meal, entry.key))
+                if (arrival === -1) {
+                  // Un repas passé se note (« Noter ce repas ») et un repas mangé s'annule : ni l'un ni l'autre ne se change ici.
+                  const open = onOpenMeal && !meal.passed && !entry.eaten ? onOpenMeal : undefined
+                  const line = (
+                    <>
+                      <span className="sr-seul">{entry.sentence}</span>
+                      <Entry entry={entry} meal={texts.meals[meal.meal]} />
+                    </>
+                  )
+                  return (
+                    <li key={entry.key}>
+                      {open ? (
+                        <button
+                          type="button"
+                          data-entry={entryId(day.day, meal.meal, entry.key)}
+                          onClick={() => open({ day: day.day, meal, entry, together: view.shown.size > 1 })}
+                          className="block w-full rounded-petit text-left"
+                        >
+                          {line}
+                        </button>
+                      ) : (
+                        line
+                      )}
+                    </li>
+                  )
+                }
+                // Une carte proposée arrive à son tour, dans l'ordre où on la mangera ; elle n'est pas encore écrite, et le dit.
+                return (
+                  <li key={entry.key} data-proposee>
+                    <span className="sr-seul">{`${entry.sentence}, ${texts.placement.proposed}`}</span>
+                    <Enter rang={arrival}>
+                      <Entry entry={entry} meal={texts.meals[meal.meal]} proposed />
+                    </Enter>
+                  </li>
+                )
+              })}
+            </ul>
+            {pickable && (
+              <button
+                type="button"
+                aria-label={texts.meal.moveHere(formatWeekdayNumber(day.day), meal.meal)}
+                onClick={() => picking.onPick(day.day, meal)}
+                className="absolute inset-0 cursor-pointer rounded-petit border-[length:var(--trait)] border-dashed border-encre bg-jaune/25 focus-visible:shadow-[0_0_0_11px_var(--color-jaune)] focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
+              >
+                {/* Ce qui est prévu reste lisible sous la cible : c'est avec lui que la carte s'échangera. */}
+                <span className="pastille absolute -top-3 right-1.5 z-10 bg-jaune px-2 py-0 text-pastille font-extrabold">{texts.meal.moveHereShort}</span>
+              </button>
+            )}
+          </div>
+        )
+      })}
     </section>
   )
 }
