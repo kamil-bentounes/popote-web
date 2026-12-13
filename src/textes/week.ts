@@ -87,11 +87,16 @@ export const week = {
   bubble: {
     /** Le prénom manque quand celui qui a mangé la part a quitté le foyer (proposé, comme « L’autre » du budget). */
     someone: 'L’autre',
-    /** `when` manque quand l'API ne dit aucun repas perdu : la phrase s'arrête au plat. */
-    partTaken: (taker: string, count: number, dish: string | null, when: string | null): Phrase =>
-      count <= 1
-        ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after: when === null ? '' : ` Ton repas de ${when} est à remplir.` }
-        : { strong: `${taker} a mangé ${count} parts prévues pour toi.` },
+    /**
+     * `when` manque quand l'API ne dit aucun repas perdu : la phrase s'arrête au plat. `offer`, le remplacement proposé (§ 6.1), prend la
+     * place de « est à remplir » (proposé).
+     */
+    partTaken: (taker: string, count: number, dish: string | null, when: string | null, offer: string | null): Phrase => {
+      const after = offer !== null ? ` ${offer}` : count <= 1 && when !== null ? ` Ton repas de ${when} est à remplir.` : ''
+      return count <= 1 ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after } : { strong: `${taker} a mangé ${count} parts prévues pour toi.`, after }
+    },
+    /** Le bouton de la bulle 1 sans remplacement : la bulle ne dit plus ces parts, l'écran va au repas perdu. */
+    look: 'Je regarde',
     /** « votre semaine » à deux, « ta semaine » seul (proposé). */
     freshPortions: (count: number, alone: boolean): Phrase => {
       const yours = alone ? 'ta semaine' : 'votre semaine'

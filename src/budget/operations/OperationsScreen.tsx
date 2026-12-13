@@ -1,9 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { budgetOptions } from '../../api/ressources/budget'
 import { useAdvances } from '../../api/ressources/budget-advances'
-import { toSortOptions, useToSort, useValidated, type Operation } from '../../api/ressources/budget-operations'
+import { toSortOptions, useToSort, useValidated, type Operation, type OperationList } from '../../api/ressources/budget-operations'
 import { advances as advanceTexts } from '../../textes/budget-advances'
 import { operations as texts } from '../../textes/budget-operations'
 import { Block } from '../../ui/Block'
@@ -18,7 +18,7 @@ import { Sun } from '../../ui/Sun'
 import { useMouvementReduit } from '../../ui/useMouvementReduit'
 import { AdvanceLine } from '../advances/AdvanceLine'
 import { StrongPhrase } from '../StrongPhrase'
-import { bubblePhrase, toSay, type Said } from './labels'
+import { bubblePhrase, toSay, understood, type Said } from './labels'
 import { OperationRow } from './OperationRow'
 import { useLabelWrites } from './useLabelWrites'
 import { useValidation } from './useValidation'
@@ -29,34 +29,38 @@ const CELEBRATION_MS = 1200
 
 /**
  * L'écran « À ranger » (spec du monde Budget, § 8) : les opérations du soir, chacune avec l'étiquette que Popote a trouvée ; on
- * corrige ce qui est faux, on dit ce qu'elle ne devine pas, puis « Tout valider ». Plus bas, les dernières opérations validées du
- * mois, qu'on corrige encore tant que le point du mois n'est pas validé. L'écran ne calcule rien : l'API range, il montre.
+ * corrige ce qui est faux, on dit ce qu'elle ne devine pas, puis « Tout valider ». Le compte joint d'abord, puis « Mon compte », mon
+ * compte perso (§ 8.1) ; « Tout valider » vaut pour les deux. Plus bas, les dernières opérations validées du mois ouvert, qu'on
+ * corrige encore tant que le point du mois n'est pas validé. L'écran ne calcule rien : l'API range, il montre.
  */
 export function OperationsScreen() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const reduced = useMouvementReduit()
   const { data: list } = useToSort()
+  // Une panne de l'état du budget ne prend pas l'écran : elle ne cache que « en attente chez ta banque » et les validées.
+  const { data: budget } = useQuery(budgetOptions)
   const [said, setSaid] = useState<Said>({ kind: 'look' })
-  const [celebrated, setCelebrated] = useState<readonly Operation[] | null>(null)
+  // La liste validée, gardée le temps de la fête : la relecture qui suit la viderait sous les coches.
+  const [celebrated, setCelebrated] = useState<OperationList | null>(null)
   const [confetti, setConfetti] = useState({
     count: 0,
     origin: { x: 0, y: 0 },
   })
   const bottomRef = useRef<HTMLButtonElement>(null)
+  const myAccountId = useId()
+  const ask = (operation: Operation) => operation.label === null && setSaid({ kind: 'question', operation })
 
-  const writes = useLabelWrites((before, change, write) => {
-    if (write.list !== 'to_sort') {
-      if (change.retained_rule) setSaid({ kind: 'understood', operation: change.operation })
-      return
-    }
+  const writes = useLabelWrites(budget?.month, (before, change, write) => {
     const after = queryClient.getQueryData(toSortOptions.queryKey)
-    if (before?.label === null && after && toSay(after) === 0) setSaid({ kind: 'ready' })
-    else if (change.retained_rule) setSaid({ kind: 'understood', operation: change.operation })
+    const lastAnswered = write.list === 'to_sort' && before?.label === null && after !== undefined && toSay(after) === 0
+    const learned = understood(change)
+    if (lastAnswered) setSaid({ kind: 'ready' })
+    else if (learned) setSaid(learned)
   })
 
   const celebrate = async () => {
-    setCelebrated(list?.household ?? [])
+    setCelebrated(list ?? null)
     const button = bottomRef.current
     setConfetti(({ count }) => ({
       count: count + 1,
@@ -73,8 +77,10 @@ export function OperationsScreen() {
   }
   const validation = useValidation(() => void celebrate())
 
-  const operations = celebrated ?? list?.household ?? []
+  const { household = [], personal = [] } = celebrated ?? list ?? {}
+  const count = household.length + personal.length
   const remaining = list ? toSay(list) : 0
+  const pendingAtBank = budget?.to_sort.pending_at_bank ?? 0
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -89,10 +95,10 @@ export function OperationsScreen() {
           <Fleche className="size-5 rotate-180" />
         </Link>
         <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
-        {list && operations.length > 0 && (
+        {list && count > 0 && (
           <p className="pastille grid size-11 place-items-center bg-jaune p-0 text-texte font-extrabold shadow-dur-petit">
-            {operations.length}
-            <span className="sr-seul"> {texts.countUnit(operations.length)}</span>
+            {count}
+            <span className="sr-seul"> {texts.countUnit(count)}</span>
           </p>
         )}
       </header>
@@ -106,14 +112,19 @@ export function OperationsScreen() {
         {list === undefined ? (
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
-          <ToSort
-            operations={operations}
-            celebrated={celebrated !== null}
-            writes={writes}
-            onOpen={(operation) => operation.label === null && setSaid({ kind: 'question', operation })}
-          />
+          <>
+            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} />
+            {personal.length > 0 && (
+              <section aria-labelledby={myAccountId} className="mt-3 flex flex-col gap-2">
+                <h2 id={myAccountId} className="text-libelle">
+                  {texts.myAccount}
+                </h2>
+                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} />
+              </section>
+            )}
+          </>
         )}
-        {list && list.pending_at_bank > 0 && <p className="text-pastille texte-doux">{texts.pendingAtBank(list.pending_at_bank)}</p>}
+        {list && pendingAtBank > 0 && <p className="text-pastille texte-doux">{texts.pendingAtBank(pendingAtBank)}</p>}
         {list && (
           <WriteLine
             name="validation"
@@ -123,18 +134,18 @@ export function OperationsScreen() {
             onVerify={() => validation.verify()}
           />
         )}
-        {list && operations.length > 0 && (
+        {list && count > 0 && (
           <Button
             ref={bottomRef}
             variant={remaining > 0 ? 'blanc' : 'principal'}
             pause={remaining > 0 || celebrated !== null}
             busy={validation.busy}
-            onClick={() => validation.validate(list.household)}
+            onClick={() => validation.validate([...list.household, ...list.personal])}
           >
             {remaining > 0 ? texts.stillToSay(remaining) : texts.validateAll}
           </Button>
         )}
-        {list && celebrated === null && <Latest writes={writes} />}
+        {list && celebrated === null && budget && <Latest month={budget.month} writes={writes} />}
         {/* Le jet part du bouton : son origine se mesure dans cette colonne, le parent positionné du calque. */}
         <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
@@ -143,11 +154,13 @@ export function OperationsScreen() {
 }
 
 function ToSort({
+  name,
   operations,
   celebrated,
   writes,
   onOpen,
 }: {
+  name: string
   operations: readonly Operation[]
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
@@ -155,7 +168,7 @@ function ToSort({
 }) {
   return (
     <Block className={operations.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
-      <ul aria-label={texts.listHeading}>
+      <ul aria-label={name}>
         {operations.map((operation) => (
           <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} />
         ))}
@@ -168,8 +181,8 @@ function ToSort({
  * Les dernières opérations validées du mois (B14), et les dépenses à la main et avances du mois, qui s'y annulent (§ 9) : une lecture
  * ratée ne cache que sa partie.
  */
-function Latest({ writes }: { writes: ReturnType<typeof useLabelWrites> }) {
-  const { data } = useValidated()
+function Latest({ month, writes }: { month: string; writes: ReturnType<typeof useLabelWrites> }) {
+  const { data } = useValidated(month)
   const { data: advanceList } = useAdvances()
   // Compter les annulations, et non s'en souvenir : chacune rend le focus au message, la ligne et son bouton étant partis.
   const [cancellations, setCancellations] = useState(0)
