@@ -280,7 +280,7 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawYes }))
     expect(await within(allergies()).findByText(textes.allergies.withdrawn)).toHaveRole('status')
     expect(allergies()).toHaveTextContent(textes.allergies.unknown)
-    expect(envois).toEqual([{ method: 'DELETE', url: '/api/v1/me/allergies', body: null, key: expect.stringMatching(CLE) }])
+    expect(envois).toEqual([{ method: 'DELETE', url: '/api/v1/me/allergies', body: null, key: null }])
   })
 
   it('les prénoms et ce que rend l’API restent du texte, jamais du HTML', async () => {
