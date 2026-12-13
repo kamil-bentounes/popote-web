@@ -1,8 +1,9 @@
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceKind, type RecipeSheet } from '../api/ressources/recipes'
+import { isTooMany, SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceKind, type RecipeSheet } from '../api/ressources/recipes'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
+import { SoonMark } from '../today/SoonMark'
 import { ABOVE_TALK_BAR } from '../today/TalkBar'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
@@ -16,9 +17,6 @@ import { RemovalSheet } from './RemovalSheet'
 import { usePreference, useRemoval, type PreferenceOutcome } from './useRecipeWrites'
 
 const route = getRouteApi('/_connecte/recettes/$id')
-
-// Au-delà, les quantités et les durées d'une simple règle de trois ne tiennent plus (spec § 4.4).
-const TOO_MANY_FACTOR = 3
 
 const ROUND =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
@@ -138,7 +136,7 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
             <Never className="size-5" /> {texts.never}
           </Button>
           <Button size="petit" variant="blanc" disabled className="relative pr-20">
-            {texts.fix} <Soon />
+            {texts.fix} <SoonMark />
           </Button>
           {sheet.provenance !== 'catalogue' && (
             <button
@@ -171,11 +169,6 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
       />
     </>
   )
-}
-
-/** L'autocollant d'un bouton dont l'écran n'existe pas encore. */
-function Soon() {
-  return <span className="pastille absolute -top-3 -right-3 rotate-6 bg-jaune text-encre shadow-dur-petit">{texts.soon}</span>
 }
 
 /** Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent pas dans l'adresse. */
@@ -218,10 +211,10 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
             </Button>
           </fieldset>
           <Button disabled className="relative min-w-0 flex-auto">
-            {texts.add(servings)} <Soon />
+            {texts.add(servings)} <SoonMark />
           </Button>
         </div>
-        <output className="block text-note font-extrabold">{servings > TOO_MANY_FACTOR * recipeServings ? texts.tooMany : ''}</output>
+        <output className="block text-note font-extrabold">{isTooMany(servings, recipeServings) ? texts.tooMany : ''}</output>
       </div>
     </div>
   )

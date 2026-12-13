@@ -1,20 +1,39 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { dishKey, selectionOptions, type ChosenPortion, type DishDetail, type DishPortion, type Gesture } from '../../api/ressources/dish'
+import { dishKey, selectionOptions, type ChosenPortion, type Correction, type DishDetail, type DishPortion, type Gesture } from '../../api/ressources/dish'
+
+/** Ce que « Corriger » change d'une part. */
+export type CorrectedField = 'cooked_on' | 'for_person_id'
+
+/** Ce que « Corriger quoi ? » offre : le jour de cuisson, pour qui, ou « Il y en a moins ». */
+export type CorrectionOption = { gesture: 'correct'; field: CorrectedField } | { gesture: 'remove' }
+
+/** Ce qui ouvre « Combien ? » : un geste de la grille, ou une option de « Corriger quoi ? ». */
+export type Opening = { gesture: 'take_out' | 'freeze' | 'discard' } | CorrectionOption
+
+/** Le bouton qui ouvre une étape, que le focus retrouve au retour : un geste, ou ce que « Corriger » change. */
+export type GestureButton = Gesture | CorrectedField
+
+export const buttonOf = (opening: Opening): GestureButton => (opening.gesture === 'correct' ? opening.field : opening.gesture)
 
 /** Ce que la part permet, tel que le serveur le dit : l'écran ne déduit rien de l'état ni de la date (§ 9). */
-export const allows = (portion: DishPortion, gesture: Gesture) =>
-  gesture === 'freeze' ? portion.allowed.freeze !== 'no' : gesture === 'take_out' ? portion.allowed.take_out : portion.allowed.discard
+export const allows = (portion: DishPortion, gesture: Gesture) => (gesture === 'freeze' ? portion.allowed.freeze !== 'no' : portion.allowed[gesture])
+
+const sameCorrection = (left: Correction, right: Correction) =>
+  'cooked_on' in left ? 'cooked_on' in right && left.cooked_on === right.cooked_on : 'for_person_id' in right && left.for_person_id === right.for_person_id
 
 /**
  * « Combien ? » (§ 9) : le nombre de parts, et les parts que le serveur prendrait pour ce nombre. Toucher un jeton change le choix ;
  * changer le nombre rend le choix au serveur. Les versions envoyées sont celles de la fiche : une part changée depuis fait refuser le geste.
+ * « Corriger » passe d'abord par « Corriger quoi ? », et ne part qu'une fois choisi ce qu'il change.
  */
 export function useGestureChoice(detail: DishDetail) {
-  const [choice, setChoice] = useState<{ gesture: Gesture; count: number } | null>(null)
+  const [correcting, setCorrecting] = useState(false)
+  const [choice, setChoice] = useState<(Opening & { count: number }) | null>(null)
   const [override, setOverride] = useState<readonly ChosenPortion[] | null>(null)
   // « Congeler » des parts prévues demande d'abord s'il faut vider leurs repas.
   const [asking, setAsking] = useState(false)
+  const [correction, setCorrection] = useState<Correction | null>(null)
   const dishId = detail.dish.dish_id
   const selection = useQuery({ ...selectionOptions(dishId, choice?.gesture ?? 'discard', choice?.count ?? 1), enabled: choice !== null })
   // Le serveur ne prendrait plus aucune part : la fiche lue est en retard sur lui, elle se relit.
@@ -24,7 +43,8 @@ export function useGestureChoice(detail: DishDetail) {
     if (noneLeft) void queryClient.invalidateQueries({ queryKey: dishKey(dishId), exact: true })
   }, [noneLeft, queryClient, dishId])
 
-  const eligible = choice === null ? [] : detail.portions.filter((portion) => allows(portion, choice.gesture))
+  const eligibleTo = (gesture: Gesture) => detail.portions.filter((portion) => allows(portion, gesture))
+  const eligible = choice === null ? [] : eligibleTo(choice.gesture)
   const chosen = override ?? selection.data?.portions
   const chosenIds = new Set(chosen?.map((portion) => portion.portion_id))
   const count = chosen?.length ?? choice?.count ?? 0
@@ -37,22 +57,36 @@ export function useGestureChoice(detail: DishDetail) {
   }
 
   return {
+    correcting,
     choice,
     selection,
     chosen,
     count,
     max: eligible.length,
     asking,
+    /** Ce que « Corriger » changera ; rien tant que la personne ne l'a pas choisi. */
+    correction,
+    isCorrection: (candidate: Correction) => correction !== null && sameCorrection(correction, candidate),
     /** Les parts choisies, telles que la fiche les montre : leurs repas prévus se disent avant le geste. */
     chosenPortions: detail.portions.filter((portion) => chosenIds.has(portion.portion_id)),
     isChosen: (portion: DishPortion) => chosenIds.has(portion.portion_id),
     isEligible: (portion: DishPortion) => choice !== null && allows(portion, choice.gesture),
-    open: (gesture: Gesture) => {
-      setChoice({ gesture, count: 1 })
+    correct: () => setCorrecting(true),
+    open: (opening: Opening) => {
+      // Le jour de cuisson est celui du plat : la correction prend d'abord toutes les parts qui se corrigent.
+      const all = opening.gesture === 'correct' && opening.field === 'cooked_on'
+      setChoice({ ...opening, count: all ? eligibleTo('correct').length : 1 })
       setOverride(null)
       setAsking(false)
+      setCorrection(null)
     },
-    close: () => setChoice(null),
+    /** Une étape en arrière : de « Combien ? » au choix d'avant, de « Corriger quoi ? » aux gestes. */
+    back: () => (choice === null ? setCorrecting(false) : setChoice(null)),
+    /** Le geste fait ou refusé : retour aux gestes. */
+    close: () => {
+      setChoice(null)
+      setCorrecting(false)
+    },
     less: () => recount(count - 1),
     more: () => recount(count + 1),
     /** Un geste prend au moins une part : la dernière choisie le reste. */
@@ -64,6 +98,7 @@ export function useGestureChoice(detail: DishDetail) {
       setAsking(false)
     },
     ask: () => setAsking(true),
+    choose: setCorrection,
   }
 }
 
