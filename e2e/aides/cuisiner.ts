@@ -25,7 +25,7 @@ type CompletionMode = notFoundComponents['schemas']['ShoppingCompletion']['mode'
 // tient l'état du foyer pour les deux téléphones : ce que Léa écrit, Sam le relit. Les réponses sont fixées par chaque scénario : le
 // front ne recalcule rien, il montre ce que l'API rend.
 
-const API = '*/api/v1'
+export const API = '*/api/v1'
 
 export const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Sam et Léa' } }
 export const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Sam et Léa' } }
@@ -49,9 +49,9 @@ export const loosely = (...parts: string[]) =>
   new RegExp(parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '\\s')).join('.*'))
 
 /** La personne dont le téléphone envoie la requête. */
-const whoSent = (request: Request) => (request.headers.get(WHO) === LEA.id ? LEA : SAM)
+export const whoSent = (request: Request) => (request.headers.get(WHO) === LEA.id ? LEA : SAM)
 
-const problem = (status: number, code: string, extra: object = {}) =>
+export const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json(
     { type: `https://notre-popote.fr/problemes/${code}`, title: 'Refus', status, code, ...extra },
     {
@@ -61,7 +61,7 @@ const problem = (status: number, code: string, extra: object = {}) =>
   )
 
 /** Une réponse que le navigateur ne garde pas : comme l'API, sans quoi une relecture servirait la réponse d'avant. */
-const fresh = (body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) =>
+export const fresh = (body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) =>
   HttpResponse.json(body as object, { ...init, headers: { 'Cache-Control': 'no-store', ...init.headers } })
 
 /** Ce que tout écran du monde lit, quel que soit le scénario : le compte, le foyer, ses préférences, les notifications. */

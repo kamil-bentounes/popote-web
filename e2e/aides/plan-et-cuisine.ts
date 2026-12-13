@@ -1,0 +1,374 @@
+import { http, HttpResponse } from 'msw'
+import type { components as kitchenComponents } from '../../src/api/cooking-kitchen-schema.d.ts'
+import type { components } from '../../src/api/schema.d.ts'
+import { API, fresh, type household, LEA, problem, recipeId, SAM, whoSent } from './cuisiner.ts'
+
+type Schemas = components['schemas']
+type Crew = Schemas['Crew']
+type CrewChange = Schemas['CrewChange']
+type CookingPlan = Schemas['CookingPlan']
+type PlanJob = Schemas['PlanJob']
+type PlanTimeline = Schemas['PlanTimeline']
+type KitchenSchemas = kitchenComponents['schemas']
+type Kitchen = KitchenSchemas['Kitchen']
+type KitchenTimer = KitchenSchemas['KitchenTimer']
+type GestureSent = KitchenSchemas['StepGesture'] | KitchenSchemas['TimerGesture'] | KitchenSchemas['PauseGesture']
+
+// Le plan et la cuisine de l'exemple du monde Cuisiner (spec § 20), pour Sam et Léa : des lasagnes et un curry. La fausse API tient les
+// files des cuisiniers, les « Fait », les minuteurs et les présents ; chaque téléphone relit ce qu'un autre a changé.
+
+type Household = ReturnType<typeof household>
+
+interface Step {
+  id: string
+  text: string
+  /** Le rang de sa recette dans `aides/cuisiner.ts`. */
+  recipe: number
+  minutes: number
+  nature: 'hands' | 'watch' | 'alone'
+  appliance: string | null
+  temperature: number | null
+  /** Les minutes du minuteur que son « Fait » démarre. */
+  timer?: number
+}
+
+const step = (id: string, text: string, recipe: number, minutes: number, overrides: Partial<Step> = {}): Step => ({
+  id,
+  text,
+  recipe,
+  minutes,
+  nature: 'hands',
+  appliance: null,
+  temperature: null,
+  ...overrides,
+})
+
+export const STEPS = {
+  onions: step('s-oignons', 'Émince 3 oignons.', 2, 15),
+  spices: step('s-epices', 'Fais revenir les oignons et les épices.', 2, 20, { appliance: 'plaques' }),
+  simmer: step('s-mijoter', 'Ajoute les pois chiches et laisse mijoter.', 2, 25, { nature: 'watch', appliance: 'plaques' }),
+  assemble: step('s-monter', 'Monte les lasagnes.', 1, 30),
+  bake: step('s-enfourner', 'Enfourne les lasagnes.', 1, 5, { appliance: 'four', temperature: 180, timer: 35 }),
+  baking: step('s-cuisson', 'Les lasagnes cuisent.', 1, 35, { nature: 'alone', appliance: 'four', temperature: 180 }),
+  parmesan: step('s-parmesan', 'Râpe le parmesan.', 1, 5),
+}
+
+/** Le début de la cuisine : 11 h à Paris. */
+const START = Date.parse('2026-11-14T10:00:00Z')
+
+const CREW: Crew = {
+  version: 3,
+  source: 'last_session',
+  cooks: [
+    { person_id: SAM.id, name: null },
+    { person_id: LEA.id, name: null },
+  ],
+  appliances: [
+    { code: 'four', places: 2, available: true },
+    { code: 'plaques', places: 4, available: true },
+  ],
+}
+
+/** Où le plan pose chaque étape, selon le nombre de cuisiniers : son cuisinier (`null` : sans personne) et sa minute de départ. */
+const PLACED: Record<number, [Step, number | null, number][]> = {
+  1: [
+    [STEPS.onions, 0, 0],
+    [STEPS.spices, 0, 15],
+    [STEPS.assemble, 0, 35],
+    [STEPS.bake, 0, 65],
+    [STEPS.baking, null, 70],
+    [STEPS.simmer, 0, 70],
+    [STEPS.parmesan, 0, 95],
+  ],
+  2: [
+    [STEPS.onions, 0, 0],
+    [STEPS.assemble, 1, 0],
+    [STEPS.spices, 0, 15],
+    [STEPS.bake, 1, 30],
+    [STEPS.baking, null, 35],
+    [STEPS.parmesan, 1, 35],
+    [STEPS.simmer, 0, 35],
+  ],
+}
+/** Les étapes l'une après l'autre : 2 h 15. */
+const SEQUENTIAL_MIN = Object.values(STEPS).reduce((sum, each) => sum + each.minutes, 0)
+
+function timelineOf({ cooks }: CrewChange): PlanTimeline {
+  const steps = PLACED[cooks.length]!.map(([placed, cookRef, start]) => ({
+    step_id: placed.id,
+    appliance: placed.appliance,
+    cook_ref: cookRef,
+    duration_min: placed.minutes,
+    label_code: null,
+    nature: placed.nature,
+    recipe_ids: [recipeId(placed.recipe)],
+    start_min: start,
+    temperature: placed.temperature,
+  }))
+  const leave = Math.max(...steps.map(({ start_min, duration_min }) => start_min + duration_min))
+  return {
+    bottleneck: null,
+    bounds: { gap: 0 },
+    cooks: cooks.map((cook, ref) => ({ ref, person_id: 'person_id' in cook ? cook.person_id : null, name: null })),
+    finish_at: new Date(START + (leave + 10) * 60_000).toISOString(),
+    finish_min: leave + 10,
+    leave_min: leave,
+    phrases: [],
+    sequential_min: SEQUENTIAL_MIN,
+    steps,
+  }
+}
+
+const changeOf = ({ cooks, appliances }: Crew): CrewChange => ({
+  cooks: cooks.map((cook) => (cook.person_id === null ? { name: cook.name ?? '' } : { person_id: cook.person_id })),
+  appliances: appliances.map(({ code, places, available }) => ({ code, places, available })),
+})
+
+/** La version d'un plan : l'empreinte de ses entrées, comme l'API ; les mêmes entrées donnent le même plan. */
+const versionOf = (inputs: CrewChange) =>
+  `plan-${[...JSON.stringify(inputs)].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7)}`
+
+/**
+ * Le plan de la session `id` : l'équipage posé remplace le précédent et avance sa version, demander le plan met un calcul en file (lu une
+ * fois en cours, puis fini) sauf si le plan à jour répond déjà aux entrées ; « C'est parti ! » passe la session en cuisine.
+ */
+export function plan(api: Household, id: string) {
+  let posed: CrewChange | null = null
+  let version = CREW.version
+  let current: string | null = null
+  const computed = new Map<string, CookingPlan>()
+  const jobs = new Map<string, { reads: number; inputs: CrewChange }>()
+  const inputs = () => posed ?? changeOf(CREW)
+  const crewNow = (): Crew =>
+    posed === null
+      ? { ...CREW, version }
+      : {
+          version,
+          source: 'session',
+          cooks: posed.cooks.map((cook) =>
+            'person_id' in cook ? { person_id: cook.person_id, name: null } : { person_id: null, name: cook.name },
+          ),
+          appliances: posed.appliances,
+        }
+
+  const handlers = [
+    http.get(`${API}/cooking-sessions/${id}/crew`, () => fresh(crewNow())),
+    http.put(`${API}/cooking-sessions/${id}/crew`, async ({ request }) => {
+      if (request.headers.get('If-Match') !== `"v${version}"`) return problem(412, 'precondition_echouee')
+      posed = (await request.json()) as CrewChange
+      version += 1
+      current = null
+      return fresh(crewNow())
+    }),
+    http.post(`${API}/cooking-sessions/${id}/plans`, async ({ request }) => {
+      const { job_id } = (await request.json()) as { job_id: string }
+      if (current === versionOf(inputs())) return fresh({ plan_version: current })
+      jobs.set(job_id, { reads: 0, inputs: inputs() })
+      return fresh({ id: job_id, state: 'queued', plan_version: null, error_code: null } satisfies PlanJob, { status: 202 })
+    }),
+    http.get(`${API}/cooking-sessions/${id}/plan-jobs/:job`, ({ params }) => {
+      const jobId = String(params.job)
+      const job = jobs.get(jobId)
+      if (job === undefined) return problem(404, 'travail_introuvable')
+      job.reads += 1
+      if (job.reads === 1) return fresh({ id: jobId, state: 'running', plan_version: null, error_code: null } satisfies PlanJob)
+      const planVersion = versionOf(job.inputs)
+      computed.set(planVersion, { version: planVersion, plan: timelineOf(job.inputs), no_plan_reason: null, exits: [] })
+      current = planVersion
+      return fresh({ id: jobId, state: 'done', plan_version: planVersion, error_code: null } satisfies PlanJob)
+    }),
+    http.get(`${API}/cooking-sessions/${id}/plans/current`, () => {
+      const found = current === null ? undefined : computed.get(current)
+      if (found === undefined) return problem(404, 'plan_introuvable')
+      return fresh(found, { headers: { ETag: `"${found.version}"` } })
+    }),
+    http.post(`${API}/cooking-sessions/${id}/starts`, async ({ request }) => {
+      const { plan_version } = (await request.json()) as { plan_version: string }
+      if (plan_version !== current) return problem(409, 'plan_perime')
+      const started = api.change(id, { state: 'cooking' })
+      return fresh({ id, started_at: new Date().toISOString(), state: 'cooking', version: started.version })
+    }),
+  ]
+
+  return {
+    handlers,
+    /** Les versions des plans calculés, dans l'ordre de leur premier calcul. */
+    versions: () => [...computed.keys()],
+  }
+}
+
+export const COOK = { sam: '00000000-0000-4000-a000-000000000001', lea: '00000000-0000-4000-a000-000000000002' }
+const PERSON_OF: Record<string, string> = { [COOK.sam]: SAM.id, [COOK.lea]: LEA.id }
+const cookOf = (request: Request) => (whoSent(request).id === LEA.id ? COOK.lea : COOK.sam)
+
+/** Un geste reçu : l'heure de l'appui que l'API en tire (le jeton de la lecture, plus le temps écoulé depuis), et celle de sa réception. */
+export interface Received {
+  kind: GestureSent['kind']
+  target: string | null
+  pressedAt: number
+  receivedAt: number
+}
+
+/**
+ * La cuisine de la session `id` : la file de chaque cuisinier, dans l'ordre que le plan lui donne. Sa carte est la première étape pas
+ * faite ; les autres viennent d'avance. Un « Fait » d'une étape à minuteur le démarre ; « Annuler » remet l'étape ; une étape d'un autre
+ * se prend tant qu'elle ne lui est pas donnée ; un cuisinier qui s'en va laisse ses étapes au premier qui reste, après les siennes. Le
+ * jeton de synchro signe l'heure de la lecture : un geste fait sans réseau dit l'heure de son appui.
+ */
+export function kitchen(id: string, start: Record<string, Step[]>) {
+  const steps = new Map(Object.values(start).flatMap((queue) => queue.map((each) => [each.id, each])))
+  const queues = new Map(Object.entries(start).map(([cook, queue]) => [cook, queue.map((each) => each.id)]))
+  const present = new Set(queues.keys())
+  const done = new Map<string, string>()
+  const timers = new Map<string, { timer: Omit<KitchenTimer, 'ends_at' | 'state'>; endsAt: number }>()
+  const received: Received[] = []
+  let version = 1
+
+  const left = (cook: string) => queues.get(cook)!.filter((stepId) => !done.has(stepId))
+  const currentOf = (cook: string) => left(cook)[0] ?? null
+  const cardOf = (stepId: string) => {
+    const { text, minutes, nature, appliance, temperature, recipe } = steps.get(stepId)!
+    return {
+      step_id: stepId,
+      label_code: null,
+      text,
+      duration_min: minutes,
+      nature,
+      appliance,
+      temperature,
+      recipe_ids: [recipeId(recipe)],
+      passable: true,
+    }
+  }
+  const minutesOf = (cook: string) => queues.get(cook)!.reduce((sum, stepId) => sum + steps.get(stepId)!.minutes, 0)
+  const screenOf = (me: string, now: number): Kitchen => {
+    const [current = null, ...ahead] = left(me)
+    const others = [...present].filter((cook) => cook !== me)
+    return {
+      session_state: present.size === 0 ? 'paused' : 'cooking',
+      current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
+      waiting_for: [],
+      ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
+      progress: { done: done.size, total: steps.size },
+      finish_at: new Date(START + Math.max(...[...present].map(minutesOf)) * 60_000).toISOString(),
+      others: others.map((cook) => {
+        const theirs = currentOf(cook)
+        return {
+          cook_id: cook,
+          person_id: PERSON_OF[cook]!,
+          display_name: null,
+          current: theirs === null ? null : { step_id: theirs, label_code: null, text: steps.get(theirs)!.text },
+        }
+      }),
+      others_todo: others.flatMap((cook) =>
+        left(cook)
+          .slice(1)
+          .map((stepId) => ({ cook_id: cook, step_id: stepId, label_code: null, text: steps.get(stepId)!.text })),
+      ),
+      timers: [...timers.values()].map(({ timer, endsAt }) => ({
+        ...timer,
+        ends_at: new Date(endsAt).toISOString(),
+        state: endsAt <= now ? 'ringing' : 'running',
+      })),
+      finished: null,
+      forced_finish: null,
+      server_now: new Date(now).toISOString(),
+      sync_token: `jeton-${now}`,
+    }
+  }
+  const changed = <T>(answer: T) => {
+    version += 1
+    return fresh(answer)
+  }
+  const pressedAt = ({ sync_token, elapsed_ms }: GestureSent, now: number) =>
+    sync_token == null ? now : Number(sync_token.slice('jeton-'.length)) + (elapsed_ms ?? 0)
+
+  const handlers = [
+    http.get(`${API}/cooking-sessions/${id}/kitchen`, ({ request }) => {
+      const etag = `"k${version}"`
+      if (request.headers.get('If-None-Match') === etag) return new HttpResponse(null, { status: 304, headers: { ETag: etag } })
+      return fresh(screenOf(cookOf(request), Date.now()), { headers: { ETag: etag } })
+    }),
+    http.post(`${API}/cooking-sessions/${id}/gestures`, async ({ request }) => {
+      const gesture = (await request.json()) as GestureSent
+      const now = Date.now()
+      const at = pressedAt(gesture, now)
+      received.push({ kind: gesture.kind, target: 'target_id' in gesture ? gesture.target_id : null, pressedAt: at, receivedAt: now })
+      const doneAt = new Date(at).toISOString()
+      switch (gesture.kind) {
+        case 'done': {
+          const cook = gesture.cook_id ?? cookOf(request)
+          if (done.get(gesture.target_id) === gesture.key) return fresh({ step_id: gesture.target_id, done_at: doneAt })
+          if (currentOf(cook) !== gesture.target_id) return problem(409, 'plan_perime')
+          done.set(gesture.target_id, gesture.key)
+          const finished = steps.get(gesture.target_id)!
+          if (finished.timer !== undefined) {
+            const timer = {
+              id: `t-${finished.id}`,
+              step_id: finished.id,
+              label_code: null,
+              appliance: finished.appliance,
+              recipe_ids: [recipeId(finished.recipe)],
+            }
+            timers.set(timer.id, { timer, endsAt: at + finished.timer * 60_000 })
+          }
+          return changed({ step_id: gesture.target_id, done_at: doneAt })
+        }
+        case 'out': {
+          if (!timers.delete(gesture.target_id)) return problem(404, 'minuteur_introuvable')
+          return changed({ kind: 'out', timer_id: gesture.target_id, outcome: 'applied', step_id: null, done_at: doneAt, finished: null })
+        }
+        case 'plus5': {
+          const running = timers.get(gesture.target_id)
+          if (running === undefined) return problem(404, 'minuteur_introuvable')
+          running.endsAt = Math.max(running.endsAt, at) + 5 * 60_000
+          return changed({
+            kind: 'plus5',
+            timer_id: gesture.target_id,
+            outcome: 'applied',
+            ends_at: new Date(running.endsAt).toISOString(),
+          })
+        }
+        default:
+          return undefined
+      }
+    }),
+    http.post(`${API}/cooking-sessions/${id}/gesture-cancellations`, async ({ request }) => {
+      const { key } = (await request.json()) as Schemas['GestureCancellation']
+      const stepId = [...done].find(([, doneKey]) => doneKey === key)?.[0]
+      if (stepId === undefined) return problem(404, 'geste_introuvable')
+      done.delete(stepId)
+      timers.delete(`t-${stepId}`)
+      return changed({ step_id: stepId, cancelled_at: new Date().toISOString() })
+    }),
+    http.post(`${API}/cooking-sessions/${id}/steps/:stepId/claims`, async ({ request, params }) => {
+      const stepId = String(params.stepId)
+      const claim = (await request.json()) as Schemas['StepClaim']
+      const holder = [...queues].find(([, queue]) => queue.includes(stepId))![0]
+      if (done.has(stepId) || currentOf(holder) === stepId) return problem(409, 'etape_deja_prise')
+      queues.set(
+        holder,
+        queues.get(holder)!.filter((each) => each !== stepId),
+      )
+      const helper = claim.cook_id ?? cookOf(request)
+      queues.set(helper, [stepId, ...queues.get(helper)!])
+      return changed({ step_id: stepId })
+    }),
+    http.post(`${API}/cooking-sessions/${id}/cooks/:cookId/departures`, ({ params }) => {
+      const cook = String(params.cookId)
+      if (!present.delete(cook))
+        return fresh({ cook_id: cook, present: false, outcome: 'already_done', state: present.size === 0 ? 'paused' : 'cooking' })
+      const [heir] = present
+      if (heir !== undefined) {
+        queues.set(heir, [...queues.get(heir)!, ...left(cook)])
+        queues.set(
+          cook,
+          queues.get(cook)!.filter((stepId) => done.has(stepId)),
+        )
+      }
+      return changed({ cook_id: cook, present: false, outcome: 'applied', state: heir === undefined ? 'paused' : 'cooking' })
+    }),
+  ]
+
+  return { handlers, received }
+}

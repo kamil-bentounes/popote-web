@@ -15,6 +15,7 @@ import {
   shopping,
   titleOf,
 } from './aides/cuisiner.ts'
+import { COOK, kitchen, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { expect, surveille, test } from './garde.ts'
 
 // Les scénarios au clic du monde Cuisiner (spec § 20, critères 1 à 20), joués de bout en bout dans le navigateur contre la fausse API de
@@ -317,4 +318,159 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
   await expect(page.getByRole('region', { name: '2 ingrédients déjà chez toi' })).toBeVisible()
   await expectSessionState(page, 'Prête')
   expect(unexpected).toEqual([])
+})
+
+const EXAMPLE = [retained(1, 6), retained(2, 4)]
+const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
+
+test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
+  const planned = plan(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...planned.handlers], unexpected)
+  await page.goto(`/cuisiner/session/${sessionId(1)}/plan`)
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+
+  await expect(bubbleSaying(page, 'à deux')).toHaveText(loosely('1 h 10 à deux, au lieu de 2 h 15 l’une après l’autre.'))
+  await expect(page.getByRole('list', { name: 'Les étapes, dans l’ordre' }).getByRole('button')).toHaveCount(7)
+  const [together] = planned.versions()
+
+  await cooks(page).getByRole('button', { name: 'Léa' }).click()
+  await expect(bubbleSaying(page, 'Seul')).toHaveText(loosely('Seul : 1 h 45, au lieu de 2 h 15 l’une après l’autre.'))
+  await expect(cooks(page).getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'false')
+
+  await cooks(page).getByRole('button', { name: 'Léa' }).click()
+  await expect(bubbleSaying(page, 'à deux')).toHaveText(loosely('1 h 10 à deux, au lieu de 2 h 15 l’une après l’autre.'))
+  expect(planned.versions()).toEqual([together, expect.not.stringMatching(together!)])
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
+})
+
+const inKitchen = () => household([session(1, { state: 'cooking', recipes: EXAMPLE })])
+const kitchenOf = (id: string) => `/cuisiner/session/${id}/cuisine`
+const cardSaying = (page: Page, text: string) => page.getByRole('heading', { level: 2, name: text })
+const ring = (page: Page, done: number, total: number) =>
+  page.getByText(`${done} ${done > 1 ? 'étapes faites' : 'étape faite'} sur ${total}`, { exact: true })
+
+test('14. « Fait » : la carte suivante arrive et l’anneau avance ; « Annuler » dans les 10 secondes remet l’étape', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.onions, STEPS.spices], [COOK.lea]: [STEPS.assemble] })
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(ring(page, 0, 3)).toBeAttached()
+
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  await expect(cardSaying(page, STEPS.spices.text)).toBeVisible()
+  await expect(ring(page, 1, 3)).toBeAttached()
+
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(bubbleSaying(page, 'annulé')).toHaveText('Ton « Fait » est annulé.')
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(ring(page, 0, 3)).toBeAttached()
+  expect(unexpected).toEqual([])
+})
+
+const timers = (page: Page) => page.getByRole('list', { name: 'Pendant ce temps' }).getByRole('listitem')
+const alarm = (page: Page) => page.getByRole('dialog', { name: 'Un minuteur sonne' })
+const OVEN_TIMER = `Four · ${titleOf(1)}`
+
+test('15. Sam finit « Enfourne les lasagnes » : un minuteur de 35 minutes sur les deux téléphones ; à zéro il sonne sur les deux ; « Sorti » sur l’un l’arrête sur l’autre', async ({
+  page,
+  browser,
+}, info) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.bake, STEPS.onions], [COOK.lea]: [STEPS.assemble] })
+  const lea = await secondPhone(browser, info)
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
+  await connect(lea.page, LEA, [...api.handlers, ...cooking.handlers], unexpected)
+  // Les 35 minutes passent d'un coup sur l'horloge simulée des deux navigateurs.
+  await page.clock.install()
+  await lea.page.clock.install()
+  await page.goto(kitchenOf(sessionId(1)))
+  await lea.page.goto(kitchenOf(sessionId(1)))
+
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  for (const phone of [page, lea.page]) {
+    await expect(timers(phone)).toHaveCount(1)
+    await expect(timers(phone)).toContainText(OVEN_TIMER)
+    await expect(timers(phone)).toContainText(/3[45]:\d\d/)
+  }
+
+  await page.clock.fastForward('35:00')
+  await lea.page.clock.fastForward('35:00')
+  await expect(alarm(page)).toContainText(`Sors « ${titleOf(1)} » du four.`)
+  await expect(alarm(lea.page)).toContainText(`Sors « ${titleOf(1)} » du four.`)
+
+  await alarm(page)
+    .getByRole('button', { name: `Sorti, ${OVEN_TIMER}` })
+    .click()
+  await expect(alarm(page)).toBeHidden()
+  await expect(alarm(lea.page)).toBeHidden()
+  await expect(timers(lea.page)).toHaveCount(0)
+  await lea.context.close()
+  expect(lea.problems).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('16. Léa s’en va : le plan est refait pour Sam seul, l’heure de fin est redite, l’étape commencée ne bouge pas', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.onions, STEPS.spices], [COOK.lea]: [STEPS.assemble, STEPS.parmesan] })
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(page.getByText('Fin vers 11 h 35', { exact: true })).toBeVisible()
+  // Ce que fait Léa : une ligne au téléphone, sa carte sur un grand écran.
+  await expect(page.getByText(STEPS.assemble.text)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Plus d’actions' }).click()
+  await page.getByRole('dialog', { name: 'En cuisine' }).getByRole('button', { name: 'Léa s’en va' }).click()
+  await expect(bubbleSaying(page, 'Léa s’en va ?')).toHaveText('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 10.')
+  await expect(page.getByText('Fin vers 12 h 10', { exact: true })).toBeVisible()
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(page.getByText(STEPS.assemble.text)).toHaveCount(0)
+  expect(unexpected).toEqual([])
+})
+
+test('17. Sam et Léa touchent la même étape : Léa l’obtient, Sam lit « Léa l’a déjà prise. »', async ({
+  page,
+  browser,
+  problemes,
+}, info) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.onions], [COOK.lea]: [STEPS.assemble, STEPS.parmesan] })
+  const lea = await secondPhone(browser, info)
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
+  await connect(lea.page, LEA, [...api.handlers, ...cooking.handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await lea.page.goto(kitchenOf(sessionId(1)))
+  // La prise de Sam part au même instant que le « Fait » de Léa, et arrive après lui.
+  let arrive = () => {}
+  const arrived = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route('**/claims', async (route) => {
+    await arrived
+    await route.fallback()
+  })
+
+  await page.getByRole('button', { name: 'Aider Léa' }).click()
+  await page.getByRole('dialog', { name: 'Aider Léa' }).getByRole('button', { name: STEPS.parmesan.text }).click()
+  await lea.page.getByRole('button', { name: 'Fait', exact: true }).click()
+  await expect(cardSaying(lea.page, STEPS.parmesan.text)).toBeVisible()
+  arrive()
+
+  await expect(bubbleSaying(page, 'déjà prise')).toHaveText('Léa l’a déjà prise.')
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(cardSaying(lea.page, STEPS.parmesan.text)).toBeVisible()
+  await lea.context.close()
+  expect(lea.problems).toEqual([])
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `409 etape_deja_prise` de la prise arrivée trop tard : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
