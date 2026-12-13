@@ -130,9 +130,11 @@ function Blocks({ state, writes, focusOnArrival }: { state: BudgetState; writes:
         </Enter>
         {state.personal.any_connected && (
           <Enter rang={3}>
-            <Block className="flex items-center justify-between gap-2 px-3 py-2.25 text-libelle">
-              <span>{texts.posts.myAccount}</span>
-              {state.personal.mine.to_sort > 0 && <span className="pastille">{texts.posts.myAccountToSort(state.personal.mine.to_sort)}</span>}
+            <Block className="p-0">
+              <Link to="/budget/perso" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
+                <span>{texts.posts.myAccount}</span>
+                {state.personal.mine.to_sort > 0 && <span className="pastille">{texts.posts.myAccountToSort(state.personal.mine.to_sort)}</span>}
+              </Link>
             </Block>
           </Enter>
         )}

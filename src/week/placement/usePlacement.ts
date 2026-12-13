@@ -54,7 +54,8 @@ export const hasChoices = (step: PlacementStep, { bubble }: Week) =>
   step.kind === 'proposing' ||
   step.kind === 'empty' ||
   step.kind === 'unread' ||
-  (step.kind === 'idle' && (bubble.kind === 'fresh_portions' || bubble.kind === 'unplaced_portions' || bubble.kind === 'uncaught_meals'))
+  (step.kind === 'idle' &&
+    (bubble.kind === 'part_taken' || bubble.kind === 'fresh_portions' || bubble.kind === 'unplaced_portions' || bubble.kind === 'uncaught_meals'))
 
 // Le serveur traite encore la même clé : son issue n'est pas connue, elle se vérifie comme une réponse perdue.
 const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
