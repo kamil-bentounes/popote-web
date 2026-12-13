@@ -215,7 +215,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     [
       'un appareil trop petit',
       () => problem(422, 'appareil_trop_petit', { appliance: 'four', needed: 10, places: 8 }),
-      'Le four n’a que 8 plats, il en faut 10. Réduis les parts, ou ajoute un appareil.',
+      'Le four n’a que 8 places, il en faut 10. Réduis les parts, ou ajoute un appareil.',
       { name: 'Réduire les parts', href: `/cuisiner/session/${ID}/menu` },
     ],
     [
