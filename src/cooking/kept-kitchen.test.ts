@@ -6,6 +6,7 @@ import { ErreurApi } from '../api/erreurs'
 import { creeEmetteur } from '../api/evenements'
 import type { Kitchen } from '../api/ressources/cooking-kitchen'
 import { moiOptions } from '../api/ressources/moi'
+import { preferencesOptions } from '../api/ressources/preferences'
 import { routesProtegees } from '../api/routes-protegees'
 import { card, keptKitchen, kitchen, LEA_COOK } from '../test/kitchen'
 import { keptKitchenOptions, watchKeptKitchens } from './kept-kitchen'
@@ -100,6 +101,18 @@ describe('watchKeptKitchens : la purge (§ 19)', () => {
     const { queryClient, stop } = watch()
     queryClient.setQueryData(moiOptions.queryKey, { id: LEA.person, household: { id: LEA.household } } as never)
     expect(await sessionsKept('s1', 's2')).toEqual(['s2'])
+    stop()
+  })
+
+  it('une autre lecture sous « moi » se lit sans être prise pour le compte, et ne touche à rien', async () => {
+    await keepKitchen(keptKitchen('s1', SAM))
+    const { queryClient, stop } = watch()
+    const preferences = { person: { speak_replies: true }, device: { hands_free: false } }
+
+    await expect(queryClient.fetchQuery({ queryKey: preferencesOptions.queryKey, queryFn: () => preferences })).resolves.toEqual(
+      preferences,
+    )
+    expect(await sessionsKept('s1')).toEqual(['s1'])
     stop()
   })
 

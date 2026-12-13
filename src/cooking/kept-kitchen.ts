@@ -1,4 +1,4 @@
-import { onlineManager, queryOptions, type QueryClient } from '@tanstack/react-query'
+import { hashKey, onlineManager, queryOptions, type QueryClient } from '@tanstack/react-query'
 import { ErreurApi } from '../api/erreurs'
 import { evenements, type Emetteur } from '../api/evenements'
 import { routesProtegees } from '../api/routes-protegees'
@@ -35,6 +35,7 @@ export const ownerOf = (moi: Pick<components['schemas']['Moi'], 'id' | 'househol
   moi.household === null ? null : { household: moi.household.id, person: moi.id }
 
 const KITCHEN_PATH = /^\/cuisiner\/session\/([^/]+)\/cuisine\/?$/i
+const MOI_HASH = hashKey(moiOptions.queryKey)
 
 /**
  * L'appli rouverte sans réseau sur l'écran de cuisine d'une session gardée (§ 19) : `moi` ne se lit pas, et la garde de session
@@ -73,8 +74,9 @@ export function watchKeptKitchens({ queryClient, emetteur = evenements }: { quer
   const stopHouseholdEnd = emetteur.sur('aucun-foyer', () => void forgetEveryKitchen())
   const stopQueries = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated') return
-    const { queryKey, state } = event.query
-    if (queryKey[0] === moiOptions.queryKey[0] && event.action.type === 'success') {
+    const { queryKey, queryHash, state } = event.query
+    // Toute la clé : les préférences, les objectifs… se rangent aussi sous « moi », sans être le compte.
+    if (queryHash === MOI_HASH && event.action.type === 'success') {
       const owner = ownerOf(state.data as components['schemas']['Moi'])
       forget((kept) => owner === null || !sameOwner(kept, owner))
       return
