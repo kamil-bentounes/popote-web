@@ -1,7 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { getResponse, http, HttpResponse, type RequestHandler } from 'msw'
-import type { components as menuComponents } from '../../src/api/menu-proposal-schema.d.ts'
-import type { components as notFoundComponents } from '../../src/api/not-found-schema.d.ts'
 import type { components } from '../../src/api/schema.d.ts'
 
 type Schemas = components['schemas']
@@ -9,17 +7,17 @@ type CookingSession = Schemas['CookingSession']
 type SessionRecipe = CookingSession['recipes'][number]
 type RecipeItem = Schemas['RecipeItem']
 type RecipeSheet = Schemas['RecipeSheet']
-type MenuDemand = menuComponents['schemas']['MenuDemand']
-type MenuProposal = menuComponents['schemas']['MenuProposal']
-type MenuItem = menuComponents['schemas']['MenuItem']
+type MenuDemand = Schemas['MenuDemand']
+type MenuProposal = Schemas['MenuProposal']
+type MenuItem = Schemas['MenuItem']
 type MenuReason = MenuItem['reason']
 type ShoppingList = Schemas['ShoppingList']
 type ShoppingLine = Schemas['ShoppingLine']
 type Aisle = Schemas['AisleLines']['aisle']
 type Quantity = Schemas['Quantity-Output']
 type RecipeToRemove = Schemas['RecipeToRemove']
-type NotFoundChoice = notFoundComponents['schemas']['NotFoundChoice']['choice']
-type CompletionMode = notFoundComponents['schemas']['ShoppingCompletion']['mode']
+type NotFoundChoice = Schemas['NotFoundChoice']['choice']
+type CompletionMode = Schemas['ShoppingCompletion']['mode']
 
 // La fausse API des scénarios du monde Cuisiner (spec § 20) : des gestionnaires msw, joués ici dans Node, derrière `page.route`. Elle
 // tient l'état du foyer pour les deux téléphones : ce que Léa écrit, Sam le relit. Les réponses sont fixées par chaque scénario : le
@@ -166,6 +164,7 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
         appliance_type: null,
         temperature_c: null,
         needs_check: false,
+        learned_from: null,
       },
       {
         rank: 2,
@@ -176,6 +175,7 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
         appliance_type: null,
         temperature_c: null,
         needs_check: false,
+        learned_from: null,
       },
       {
         rank: 3,
@@ -186,6 +186,7 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
         appliance_type: 'four',
         temperature_c: 180,
         needs_check: false,
+        learned_from: null,
       },
     ],
     values: null,
@@ -322,6 +323,8 @@ export const proposal = (rank: number, menu: MenuItem[]): MenuProposal => ({
   reduced_to: null,
   all_freeze: false,
   allergy_notice: null,
+  filters: { exclude_dish_types: [], exclude_foods: [], max_minutes: null, want_appliance: null },
+  understood: null,
 })
 
 /**
@@ -434,9 +437,11 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       at_home: atHome ? wanted : [],
       at_home_unknown: false,
       checked_by: fate.taken?.by ?? null,
+      added_by: null,
       for: { manual: false, recipes: needing.map(({ recipe }) => ({ recipe_id: recipe.recipe_id, title: recipe.title })) },
       needs,
       recurring: false,
+      last_price_age_days: null,
       version: fate.version,
     }
   }
@@ -453,6 +458,7 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       ),
       at_home: all.filter(({ line }) => line.state === 'at_home').map(({ line }) => line),
       checked_by: { [SAM.id]: { name: 'Sam' }, [LEA.id]: { name: 'Léa' } },
+      added_by: {},
       counts: { done: inAisles.filter(({ line }) => line.state === 'checked').length, total: inAisles.length },
       estimate_cents: 4800,
       last_aisle_of_other: lastCheck?.person_id === person.id ? null : lastCheck,

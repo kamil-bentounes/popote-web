@@ -43,7 +43,7 @@ const PANTRY: PantryCard = {
   ],
   uncountable: 2,
 }
-const ENDED: NonNullable<Kitchen['finished']> = { real_min: 112, planned_min: 110, delta_min: 2 }
+const ENDED: NonNullable<Kitchen['finished']> = { real_min: 112, planned_min: 110, delta_min: 2, proposals: [] }
 
 function open(script: Parameters<typeof fakeKitchen>[1], bubble?: CookingBubble) {
   const cooking = fakeCooking(server, [session(1, { state: 'cooking', recipes: RECIPES })], { bubble })

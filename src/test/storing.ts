@@ -97,7 +97,7 @@ export function fakeStoring(
     }),
     http.get(`${API}/cooking-sessions/${session}/kitchen`, () =>
       HttpResponse.json({
-        ...kitchen({ session_state: 'stored', finished: { real_min: REAL_MIN, planned_min: 105, delta_min: REAL_MIN - 105 } }),
+        ...kitchen({ session_state: 'stored', finished: { real_min: REAL_MIN, planned_min: 105, delta_min: REAL_MIN - 105, proposals: [] } }),
         server_now: new Date().toISOString(),
       }),
     ),

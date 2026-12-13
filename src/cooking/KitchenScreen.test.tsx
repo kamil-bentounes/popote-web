@@ -9,7 +9,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, sheet, timer, TOM } from '../test/kitchen'
-import { PC, resizeWindow } from '../test/viewport'
+import { DESKTOP, setViewport } from '../test/viewport'
 
 // L'écran de cuisine (§ 11.1) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -245,7 +245,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
   })
 
   it('sur PC (900 px et plus), l’écran est partagé : une carte par cuisinier, et « … » ne propose pas de le partager', async () => {
-    resizeWindow(PC)
+    setViewport(DESKTOP)
     const { user } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })] }) } })
     await gesture('Émince 3 oignons.')
 

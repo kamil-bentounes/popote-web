@@ -13,6 +13,7 @@ import { forgetKitchens, isStale, keptKitchenOf, sameOwner, type KeptKitchen, ty
  */
 
 const PROTECTED: ReadonlySet<string> = new Set(routesProtegees)
+const MOI_HASH = hashKey(moiOptions.queryKey)
 
 /** Une session en cuisine, en cours ou en pause : hors de ces états, ce qui était gardé d'elle s'oublie. */
 export const IN_KITCHEN: ReadonlySet<string> = new Set(['cooking', 'paused'])
@@ -35,7 +36,6 @@ export const ownerOf = (moi: Pick<components['schemas']['Moi'], 'id' | 'househol
   moi.household === null ? null : { household: moi.household.id, person: moi.id }
 
 const KITCHEN_PATH = /^\/cuisiner\/session\/([^/]+)\/cuisine\/?$/i
-const MOI_HASH = hashKey(moiOptions.queryKey)
 
 /**
  * L'appli rouverte sans réseau sur l'écran de cuisine d'une session gardée (§ 19) : `moi` ne se lit pas, et la garde de session
@@ -75,7 +75,7 @@ export function watchKeptKitchens({ queryClient, emetteur = evenements }: { quer
   const stopQueries = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated') return
     const { queryKey, queryHash, state } = event.query
-    // Toute la clé : les préférences, les objectifs… se rangent aussi sous « moi », sans être le compte.
+    // `moi` elle-même : d'autres lectures (les objectifs, les préférences) se rangent sous la même racine.
     if (queryHash === MOI_HASH && event.action.type === 'success') {
       const owner = ownerOf(state.data as components['schemas']['Moi'])
       forget((kept) => owner === null || !sameOwner(kept, owner))

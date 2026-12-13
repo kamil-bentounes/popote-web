@@ -1,19 +1,15 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components as endComponents, paths as endPaths } from '../cooking-end-schema'
 import { ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
+import type { components } from '../schema'
 
 /*
  * La fin de la cuisine (spec du monde Cuisiner, § 11.6) : reprendre après la pause, arrêter la session, « Terminer quand même », et ce
- * que la session a pris au placard (§ 12.4). Ces routes ont leurs types dans `cooking-end-schema.d.ts` et passent par `pendingClient` :
- * elles ne sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
+ * que la session a pris au placard (§ 12.4).
  */
-const pendingClient = client as unknown as Client<endPaths>
-
-type Schemas = endComponents['schemas']
+type Schemas = components['schemas']
 type SessionEnded = Schemas['SessionEnded']
 export type PantryCard = Schemas['PantryCard']
 export type PantryItem = Schemas['PantryItem']
@@ -32,7 +28,7 @@ export const stopPreviewOptions = (id: string, notCooked: readonly string[]) =>
     queryKey: ['cuisiner', 'arret', id, notCooked],
     queryFn: ({ signal }) =>
       lit(
-        pendingClient.GET('/api/v1/cooking-sessions/{id}/stop-preview', {
+        client.GET('/api/v1/cooking-sessions/{id}/stop-preview', {
           params: { path: { id }, query: notCooked.length === 0 ? {} : { not_cooked: [...notCooked] } },
           signal,
         }),
@@ -43,7 +39,7 @@ export const stopPreviewOptions = (id: string, notCooked: readonly string[]) =>
 
 /** Reprendre après la pause, pour tout le monde ; si la dernière étape a fini pendant la pause, la cuisine est finie (`to_store`). */
 export const resumeSession = (id: string, key: CleIdempotence) =>
-  lit(pendingClient.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+  lit(client.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
 
 /**
  * Les réponses ne sont plus celles que l'API attend : une recette a commencé depuis la lecture, ou (« Terminer quand même ») ce n'est
@@ -77,7 +73,7 @@ export interface Stop {
 export const stopSession = (id: string, stop: Stop, key: CleIdempotence) =>
   endedOr(
     lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/stops', {
+      client.POST('/api/v1/cooking-sessions/{id}/stops', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { cooked: stop.cooked, pantry_corrections: [...stop.corrections], touch_pantry: stop.touchPantry },
       }),
@@ -88,7 +84,7 @@ export const stopSession = (id: string, stop: Stop, key: CleIdempotence) =>
 export const forceFinish = (id: string, cooked: Record<string, boolean>, key: CleIdempotence) =>
   endedOr(
     lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/forced-finishes', {
+      client.POST('/api/v1/cooking-sessions/{id}/forced-finishes', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { cooked },
       }),

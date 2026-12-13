@@ -1,20 +1,15 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit, litSiChangee } from '../appel'
 import { client } from '../client'
-import type { components as endComponents, paths as endPaths } from '../cooking-end-schema'
 import { estRefus } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
+import type { components } from '../schema'
 
 /*
  * Le dressage d'une session cuite (spec du monde Cuisiner, § 12.1) : les barquettes de chaque recette, leur partage et leur poids, un
- * état de la session avec sa version, que les deux téléphones changent. Ces routes ont leurs types dans `cooking-end-schema.d.ts` et
- * passent par `pendingClient` : elles ne sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les
- * apporte.
+ * état de la session avec sa version, que les deux téléphones changent.
  */
-const pendingClient = client as unknown as Client<endPaths>
-
-type Schemas = endComponents['schemas']
+type Schemas = components['schemas']
 export type Dressing = Schemas['Dressing']
 export type DressedRecipe = Schemas['DressedRecipe']
 /** Le nombre de barquettes d'une recette et leur partage : `split` nul les partage à égalité. */
@@ -40,7 +35,7 @@ export const dressingOptions = (id: string) =>
     queryFn: async ({ client: queryClient, queryKey, signal }): Promise<DressingRead> => {
       const kept = queryClient.getQueryData<DressingRead>(queryKey)
       const read = await litSiChangee(
-        pendingClient.GET('/api/v1/cooking-sessions/{id}/dressing', {
+        client.GET('/api/v1/cooking-sessions/{id}/dressing', {
           params: { path: { id } },
           // Le contrat ne déclare pas cet en-tête, que la route honore (« `304` si elle n'a pas bougé »).
           headers: kept?.etag ? { 'If-None-Match': kept.etag } : {},
@@ -65,11 +60,16 @@ export const OUTDATED = 'outdated'
  * Change le nombre de barquettes ou leur partage des recettes données, sur la version lue ; un partage nul les partage à égalité. Rend le
  * dressage à jour, ou `OUTDATED` quand l'autre l'a changé entre-temps.
  */
-export async function changeDressing(id: string, version: number, recipes: readonly DressingChange[]): Promise<Dressing | typeof OUTDATED> {
+export async function changeDressing(
+  id: string,
+  version: number,
+  recipes: readonly DressingChange[],
+  key: CleIdempotence,
+): Promise<Dressing | typeof OUTDATED> {
   try {
     return await lit(
-      pendingClient.PUT('/api/v1/cooking-sessions/{id}/dressing', {
-        params: { path: { id }, header: { 'If-Match': `"v${version}"` } },
+      client.PUT('/api/v1/cooking-sessions/{id}/dressing', {
+        params: { path: { id }, header: { 'If-Match': `"v${version}"`, 'Idempotency-Key': key } },
         body: { recipes: [...recipes] },
       }),
     )
@@ -86,7 +86,7 @@ export const CONFIRM = 'confirm'
 export async function weighDish(id: string, recipeId: string, grams: number, confirmed: boolean, key: CleIdempotence) {
   try {
     return await lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/dressing/weighings', {
+      client.POST('/api/v1/cooking-sessions/{id}/dressing/weighings', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { recipe_id: recipeId, grams, confirm: confirmed },
       }),

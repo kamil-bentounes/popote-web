@@ -1,9 +1,8 @@
 import { http, HttpResponse } from 'msw'
-import type { components as endComponents } from '../../src/api/cooking-end-schema.d.ts'
-import type { components as kitchenComponents } from '../../src/api/cooking-kitchen-schema.d.ts'
+import type { components } from '../../src/api/schema.d.ts'
 import { API, fresh, type household, LEA, problem, recipeId, SAM, titleOf } from './cuisiner.ts'
 
-type Schemas = endComponents['schemas']
+type Schemas = components['schemas']
 type DressedRecipe = Schemas['DressedRecipe']
 type Dressing = Schemas['Dressing']
 type PantryItem = Schemas['PantryItem']
@@ -11,7 +10,7 @@ type SessionStop = Schemas['SessionStop']
 type StopPreview = Schemas['StopPreview']
 type StoragePlacement = Schemas['StoragePlacement']
 type StoragePreview = Schemas['StoragePreview']
-type Kitchen = kitchenComponents['schemas']['Kitchen']
+type Kitchen = Schemas['CookingKitchen']
 
 // Le dressage et le rangement de l'exemple du monde Cuisiner (spec § 20) : les lasagnes et le curry cuits, pour Sam et Léa. La fausse
 // API partage le poids d'un plat entre ses barquettes selon l'appétit de chacun, et range une seule fois, quel que soit le téléphone.
@@ -93,6 +92,7 @@ export function dressingAndStoring(
     )
   const finished: Kitchen = {
     session_state: 'stored',
+    my_cook_id: null,
     current: null,
     waiting_for: [],
     ahead: [],
@@ -101,7 +101,7 @@ export function dressingAndStoring(
     others: [],
     others_todo: [],
     timers: [],
-    finished: { real_min: 112, planned_min: 105, delta_min: 7 },
+    finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals: [] },
     forced_finish: null,
     server_now: new Date().toISOString(),
     sync_token: null,
