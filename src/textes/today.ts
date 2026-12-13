@@ -8,11 +8,16 @@ const moment = { lunch: 'ce midi', dinner: 'ce soir' } as const satisfies Record
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const plurals = new Intl.PluralRules('fr')
 const number = new Intl.NumberFormat('fr-FR')
+// Les valeurs nutritives, au dixième comme l'API les donne.
+const tenth = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** « 1 part », « 1 200 parts » */
 const counted = (count: number, one: string, many: string) => `${number.format(count)} ${plurals.select(count) === 'one' ? one : many}`
 const single = (count: number) => plurals.select(count) === 'one'
 /** « une part », « 2 parts » : la bulle dit « une » en toutes lettres. */
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
+
+const MISSING: Readonly<Record<number, string>> = { 1: 'une chose', 2: 'deux choses', 3: 'trois choses' }
+const UNITS = { piece: ['pièce', 'pièces'], portion: ['portion', 'portions'] } as const
 
 // Ce que la bulle dit d'une écriture, la note d'un repas comme la chose à faire (§ 4.2 et § 5).
 const waitingForNetwork = { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase
@@ -208,6 +213,41 @@ export const today = {
       later: { strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
       /** L'annonce de la marmite endormie, à la place de celle du réveil. */
       announce: 'Popote se repose jusqu’à demain.',
+    },
+    /** § 5.6, § 5.7 et § 6 : le récapitulatif à lignes, ses marques, sa validation. */
+    recap: {
+      heading: (meal: Meal): Phrase => ({ strong: `Ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}`, after: ', si j’ai bien compris\u202f:' }),
+      missing: (count: number): Phrase => ({ strong: 'Voilà ce que j’ai compris.', after: ` Il me manque ${MISSING[count] ?? `${number.format(count)} choses`}.` }),
+      /** Le nom de chaque marque pour un lecteur d'écran : à l'œil, ✓ ou ?. */
+      marks: { compris: 'Compris', estime: 'Estimé', a_preciser: 'À préciser' },
+      estimated: 'estimé',
+      alreadyNoted: 'déjà noté',
+      quantity: (value: number, unit: 'g' | 'piece' | 'portion') => (unit === 'g' ? `${tenth.format(value)} g` : counted(value, UNITS[unit][0], UNITS[unit][1])),
+      unit: (unit: 'g' | 'piece' | 'portion') => (unit === 'g' ? 'g' : UNITS[unit][1]),
+      /** Les valeurs d'une ligne (« environ 160 kcal, 2 g prot. ») ; `null` si elle n'en a pas encore. */
+      values: (kcal: number | null, protein: number | null, estimated: boolean) => {
+        const parts = [kcal === null ? null : `${tenth.format(kcal)} kcal`, protein === null ? null : `${tenth.format(protein)} g prot.`].filter((part) => part !== null)
+        return parts.length === 0 ? null : `${estimated ? 'environ ' : ''}${parts.join(', ')}`
+      },
+      total: (kcal: number, protein: number) => `En tout\u202f: + ${tenth.format(kcal)} kcal, + ${tenth.format(protein)} g prot.`,
+      validate: 'Tout valider',
+      modify: 'Modifier',
+      edit: {
+        quantity: (label: string) => `Quantité de ${label}`,
+        kcal: (label: string) => `Calories de ${label}`,
+        protein: (label: string) => `Protéines de ${label}, en g`,
+        remove: (label: string) => `Retirer ${label}`,
+        save: 'Enregistrer',
+        keep: 'Ne rien changer',
+      },
+      /** Un refus du serveur : rien n'est écrit, le bloc à jour est montré. */
+      refused: {
+        changed: { strong: 'Il a changé.', after: ' Regarde, et valide de nouveau.' } satisfies Phrase,
+        done: { strong: 'C’est déjà fait.' } satisfies Phrase,
+        gone: { strong: 'Il n’est plus valable.', after: ' Redis-le-moi.' } satisfies Phrase,
+      },
+      failed: didNotWork,
+      unreadable: { strong: 'Je n’arrive pas à le montrer.', after: ' Redis-le-moi.' } satisfies Phrase,
     },
   },
   /**

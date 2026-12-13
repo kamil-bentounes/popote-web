@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
@@ -119,7 +119,7 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
       })
     }),
   )
-  return { created, turns }
+  return { created, turns, threads }
 }
 
 /** Répond tout de suite, en JSON (la réponse d'un tour déjà fini), et garde le tour. */
@@ -344,6 +344,245 @@ describe('la feuille de Popote', () => {
       await screen.findByRole('heading', { name: texts.popote.resting.title })
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('De retour demain à 6 h 30.'))
       expect(bubbles()).toContain('popote : Je file me reposer.')
+    })
+  })
+
+  describe('les blocs (H5b)', () => {
+    const words = texts.popote.recap
+    const RECAP_ID = '00000000-0000-4000-8000-0000000000b1'
+    const recapLine = (id: string, label: string, more: object = {}) => ({
+      id: `00000000-0000-4000-8000-0000000000${id}`,
+      mark: 'compris',
+      label,
+      quantity: null,
+      kcal: null,
+      protein_g: null,
+      source: 'dit',
+      food_id: null,
+      question: null,
+      already_noted: false,
+      ...more,
+    })
+    const LASAGNES = recapLine('c1', 'Lasagnes aux légumes', { quantity: { value: 1, unit: 'portion' }, kcal: 480, protein_g: 31, source: 'plat_prevu' })
+    const YAOURT = recapLine('c2', 'Yaourt', { kcal: 100, protein_g: 10 })
+    const CHIPS = recapLine('c3', 'Chips', { mark: 'estime', quantity: { value: 30, unit: 'g' }, kcal: 160, protein_g: 2, source: 'modele' })
+    const QUANTITY_QUESTION = { text: 'Quelle quantité, à peu près ?', answers: ['Une poignée, 30 g', 'Un paquet, 150 g', 'Autre'] }
+    const DINNER = { day: '2026-11-13', meal: 'dinner', portion_id: LASAGNES_PORTION }
+    const content = (lines: object[], more: object = {}) => ({ target: DINNER, lines, total: { kcal: 740, protein_g: 43, estimated: true }, missing: 0, can_validate: true, question: null, ...more })
+    const recapBlock = (more: Partial<Block> = {}): Block => ({
+      id: RECAP_ID,
+      version: 1,
+      kind: 'recapitulatif',
+      day: '2026-11-13',
+      expires_at: '2026-11-13T23:00:00Z',
+      state: 'pending',
+      can_validate: true,
+      recompose_reason: null,
+      content: content([LASAGNES, YAOURT, CHIPS]),
+      ...more,
+    })
+    const withBlock = (block: Block): Thread => ({
+      ...THREAD,
+      messages: [
+        ...THREAD.messages,
+        { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: 'J’ai mangé les lasagnes, un yaourt et 30 g de chips' }], block_ref: null },
+        { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: RECAP_ID, version: 1 } },
+      ],
+      pending_block: block.state === 'pending' ? block : null,
+      last_block: block,
+    })
+    const refusal = (status: number, code: string, block?: Block) =>
+      HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+
+    /** Les routes d'un bloc : elles gardent chaque corps reçu, et le fil garde le bloc qu'elles rendent, comme l'API. */
+    function blockRoutes(threads: Map<string, Thread>, { validate, modify }: { validate?: (body: unknown) => Response; modify?: (body: unknown) => Response }) {
+      const sent = { validations: [] as unknown[], modifications: [] as unknown[] }
+      const keep = async (response: Response) => {
+        const body: unknown = await response.clone().json()
+        const block = (response.ok ? ((body as { block?: Block }).block ?? body) : (body as { block?: Block }).block) as Block | undefined
+        const thread = threads.get(THREAD_ID)
+        if (thread && block) Object.assign(thread, { pending_block: block.state === 'pending' ? block : null, last_block: block })
+        return response
+      }
+      server.use(
+        http.post(`${API}/threads/:id/blocks/:block/validations`, async ({ request }) => {
+          const body = await request.json()
+          sent.validations.push(body)
+          return keep(validate?.(body) ?? HttpResponse.json({ block: recapBlock({ state: 'validated' }), meal_entry: null }))
+        }),
+        http.post(`${API}/threads/:id/blocks/:block/modifications`, async ({ request }) => {
+          const body = await request.json()
+          sent.modifications.push(body)
+          return keep(modify?.(body) ?? HttpResponse.json(recapBlock({ version: 2 })))
+        }),
+      )
+      return sent
+    }
+
+    const recap = () => {
+      const element = log().querySelector<HTMLElement>('[data-block]')
+      if (element === null) throw new Error('le récapitulatif n’est pas là')
+      return element
+    }
+    const recapLines = () => within(recap()).getAllByRole('listitem').map((item) => plain(item.textContent))
+    const validateButton = () => within(recap()).queryByRole('button', { name: words.validate })
+
+    it('retrouve à la réouverture le récapitulatif en attente : ses marques, son total, « Tout valider » et « Modifier » ; les raccourcis se replient', async () => {
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      const sent = blockRoutes(threads, {})
+      const { user, sheet } = await openPopote()
+      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.', '✓ Yaourt, 100 kcal, 10 g prot.', '? Chips, 30 g, estimé, environ 160 kcal, 2 g prot.']))
+      expect(plain(recap().textContent)).toMatch(/^Ton dîner, si j’ai bien compris :/)
+      expect(within(recap()).getByText('Ton dîner').tagName).toBe('STRONG')
+      expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.estime])
+      expect(plain(recap().textContent)).toContain('En tout : + 740 kcal, + 43 g prot.')
+      expect(validateButton()).toBeEnabled()
+      expect(within(recap()).getByRole('button', { name: words.modify })).toBeEnabled()
+      for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
+      expect(await verifieAxe(document.body)).toEqual([])
+      // Fermer la feuille n'écrit rien.
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(sent).toEqual({ validations: [], modifications: [] })
+    })
+
+    it('« Tout valider » envoie le bloc à sa version, une seule fois ; le bouton se désactive et l’accueil relit sa journée', async () => {
+      let todayReads = 0
+      server.use(
+        http.get(`${API}/me/today`, () => {
+          todayReads += 1
+          return HttpResponse.json(todayState())
+        }),
+      )
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      const sent = blockRoutes(threads, {})
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      const readsBefore = todayReads
+      await user.dblClick(validateButton()!)
+      await waitFor(() => expect(validateButton()).toBeDisabled())
+      expect(sent.validations).toEqual([{ action: 'valider', version: 1 }])
+      expect(within(recap()).queryByRole('button', { name: words.modify })).toBeNull()
+      await waitFor(() => expect(todayReads).toBeGreaterThan(readsBefore))
+    })
+
+    it.each([
+      [409, 'bloc_version_perimee', 'pending', words.refused.changed],
+      [409, 'moment_change', 'pending', words.refused.changed],
+      [422, 'bloc_incomplet', 'pending', words.refused.changed],
+      [409, 'bloc_deja_traite', 'validated', words.refused.done],
+      [410, 'bloc_expire', 'expired', words.refused.gone],
+    ] as const)('un refus %i %s recharge le bloc à jour et n’écrit rien', async (status, code, state, phrase) => {
+      let todayReads = 0
+      server.use(
+        http.get(`${API}/me/today`, () => {
+          todayReads += 1
+          return HttpResponse.json(todayState())
+        }),
+      )
+      const current = recapBlock({ version: 2, state, content: content([LASAGNES], { total: { kcal: 480, protein_g: 31, estimated: false } }) })
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      const sent = blockRoutes(threads, { validate: () => refusal(status, code, current) })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      const readsBefore = todayReads
+      await user.click(validateButton()!)
+      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.']))
+      expect(plain(recap().textContent)).toContain(plain(`${phrase.strong}${'after' in phrase ? phrase.after : ''}`))
+      expect(sent.validations).toHaveLength(1)
+      expect(validateButton()).toHaveProperty('disabled', state !== 'pending')
+      expect(todayReads).toBe(readsBefore)
+    })
+
+    it('un bloc introuvable n’agit plus : « Tout valider » se désactive', async () => {
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      blockRoutes(threads, { validate: () => refusal(404, 'bloc_introuvable') })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(plain(recap().textContent)).toContain(plain(`${words.refused.gone.strong}${words.refused.gone.after}`)))
+      expect(validateButton()).toBeDisabled()
+    })
+
+    it.each(['validated', 'abandoned', 'expired'] as const)('un récapitulatif %s a son bouton désactivé et ne se modifie plus', async (state) => {
+      assistant({ thread: withBlock(recapBlock({ state, can_validate: false })) })
+      await openPopote()
+      await waitFor(() => expect(validateButton()).toBeDisabled())
+      expect(within(recap()).queryByRole('button', { name: words.modify })).toBeNull()
+    })
+
+    it('une ligne à préciser retire « Tout valider » ; sa réponse corrige la quantité, et le bloc recomposé se valide', async () => {
+      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([LASAGNES, toSpecify], { missing: 1, can_validate: false }) })) })
+      const sent = blockRoutes(threads, {})
+      const { user } = await openPopote()
+      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.', '? Chips : Quelle quantité, à peu près ? Une poignée, 30 g Un paquet, 150 g Autre']))
+      expect(plain(recap().textContent)).toMatch(/^Voilà ce que j’ai compris\. Il me manque une chose\./)
+      expect(within(recap()).getByRole('img', { name: words.marks.a_preciser })).toBeTruthy()
+      expect(validateButton()).toBeNull()
+      await user.click(within(recap()).getByRole('button', { name: 'Une poignée, 30 g' }))
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      expect(sent.modifications).toEqual([{ version: 1, meal: null, lines: [{ id: CHIPS.id, remove: false, quantity: { value: 30, unit: 'g' } }] }])
+      expect(recapLines()).toHaveLength(3)
+    })
+
+    it('« Autre » ouvre la ligne à corriger, sa quantité prête', async () => {
+      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([toSpecify], { missing: 1, can_validate: false }) })) })
+      const sent = blockRoutes(threads, {})
+      const { user } = await openPopote()
+      await user.click(await within(log()).findByRole('button', { name: 'Autre' }))
+      expect(within(recap()).getByRole('spinbutton', { name: words.edit.quantity('Chips') })).toHaveFocus()
+      expect(sent.modifications).toEqual([])
+    })
+
+    it('le repas que le récapitulatif demande : « Dîner » le lui donne', async () => {
+      const mealQuestion = { text: 'C’était à quel repas ?', answers: ['Déjeuner', 'Dîner'] }
+      const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([YAOURT], { target: null, missing: 1, can_validate: false, question: mealQuestion }) })) })
+      const sent = blockRoutes(threads, {})
+      const { user } = await openPopote()
+      await waitFor(() => expect(plain(recap().textContent)).toContain('C’était à quel repas ?'))
+      expect(validateButton()).toBeNull()
+      await user.click(within(recap()).getByRole('button', { name: 'Dîner' }))
+      await waitFor(() => expect(sent.modifications).toEqual([{ version: 1, meal: 'dinner', lines: [] }]))
+    })
+
+    it('« Modifier » rend chaque ligne modifiable : seules les corrections partent, et le bloc recomposé revient', async () => {
+      const recomposed = recapBlock({ version: 2, content: content([LASAGNES, { ...YAOURT, kcal: 120 }], { total: { kcal: 600, protein_g: 41, estimated: false } }) })
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      const sent = blockRoutes(threads, { modify: () => HttpResponse.json(recomposed) })
+      const { user } = await openPopote()
+      await user.click(await within(log()).findByRole('button', { name: words.modify }))
+      expect(validateButton()).toBeNull()
+      const kcal = within(recap()).getByRole('spinbutton', { name: words.edit.kcal('Yaourt') })
+      expect(kcal).toHaveValue(100)
+      await user.clear(kcal)
+      await user.type(kcal, '120')
+      await user.clear(within(recap()).getByRole('spinbutton', { name: words.edit.quantity('Chips') }))
+      await user.type(within(recap()).getByRole('spinbutton', { name: words.edit.quantity('Chips') }), '45')
+      await user.click(within(recap()).getByRole('button', { name: words.edit.remove('Chips') }))
+      await user.click(within(recap()).getByRole('button', { name: words.edit.save }))
+      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.', '✓ Yaourt, 120 kcal, 10 g prot.']))
+      expect(sent.modifications).toEqual([{ version: 1, meal: null, lines: [{ id: YAOURT.id, remove: false, kcal: 120 }, { id: CHIPS.id, remove: true }] }])
+      expect(validateButton()).toBeEnabled()
+    })
+
+    it('« Ne rien changer » referme les lignes sans rien envoyer ; la dernière ligne ne se retire pas', async () => {
+      const { threads } = assistant({ thread: withBlock(recapBlock({ content: content([YAOURT]) })) })
+      const sent = blockRoutes(threads, {})
+      const { user } = await openPopote()
+      await user.click(await within(log()).findByRole('button', { name: words.modify }))
+      expect(within(recap()).getByRole('button', { name: words.edit.remove('Yaourt') })).toBeDisabled()
+      await user.click(within(recap()).getByRole('button', { name: words.edit.keep }))
+      expect(validateButton()).toBeEnabled()
+      expect(sent.modifications).toEqual([])
+    })
+
+    it('ne montre pas un récapitulatif illisible, et ne laisse pas le valider', async () => {
+      assistant({ thread: withBlock(recapBlock({ content: content([{ ...YAOURT, mark: 'devine' }]) })) })
+      await openPopote()
+      await waitFor(() => expect(plain(recap().textContent)).toBe(plain(`${words.unreadable.strong}${words.unreadable.after}`)))
+      expect(within(recap()).queryByRole('button')).toBeNull()
     })
   })
 

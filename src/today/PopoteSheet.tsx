@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import type { AssistantLimit, Segment, TurnReply } from '../api/ressources/assistant'
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
+import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatTime } from '../cooking/phrases'
 import { annonces } from '../textes/marmite'
@@ -16,20 +16,23 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { parisDay, shiftDay } from '../week/days'
 import { destinationOf } from './popote-screen'
+import { RecapBlock } from './RecapBlock'
 import type { usePopote } from './usePopote'
 
 const words = texts.popote
 
 /**
- * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) et le bouton de la dernière
- * réponse, les raccourcis et le champ. Popote au repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli
- * marche. Le micro de la feuille vient avec le mode vocal (H7).
+ * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) avec ses récapitulatifs et le
+ * bouton de la dernière réponse, les raccourcis et le champ. Un récapitulatif à la fin du fil replie les raccourcis. Popote au
+ * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec le mode
+ * vocal (H7).
  */
 export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose: () => void; popote: ReturnType<typeof usePopote> }) {
   const { thread, threadLoading, limit, exchange, action, send, retry } = popote
   const resting = limit?.mode === 'rest'
   const backTime = resting ? backTomorrowAt(limit) : null
   const waiting = exchange?.status === 'waiting'
+  const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
   return (
     <Sheet
       open={open}
@@ -54,11 +57,21 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
       )}
     >
       <div role="log" aria-busy={threadLoading} className="flex flex-col gap-2.5 py-4">
-        {thread?.messages.map((message, index) => (
-          // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
-          // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
-          <Bubble key={index} from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
-        ))}
+        {thread?.messages.map((message, index) => {
+          const block = blockOf(thread, message.block_ref)
+          return (
+            // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
+            // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
+            <Fragment key={index}>
+              <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
+              {block !== null && (
+                <Bubble from="popote">
+                  <RecapBlock threadId={thread.id} block={block} />
+                </Bubble>
+              )}
+            </Fragment>
+          )
+        })}
         {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
         {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
         {exchange?.status === 'failed' && (
@@ -76,7 +89,7 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
           </Bubble>
         )}
       </div>
-      {!resting && (
+      {!resting && !endsOnBlock && (
         <div className="flex flex-wrap gap-2">
           {words.shortcuts.map((shortcut) => (
             <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
@@ -88,6 +101,12 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
       <RequestForm disabled={resting} onSend={send} />
     </Sheet>
   )
+}
+
+/** Le bloc que montre un message : seuls le bloc en attente et le dernier bloc du fil viennent avec lui, entiers. */
+function blockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): Block | null {
+  if (ref === null) return null
+  return [thread.pending_block, thread.last_block].find((block) => block?.id === ref.id) ?? null
 }
 
 /**
