@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { lit } from '../appel'
 import { client } from '../client'
+import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
@@ -16,6 +17,8 @@ export type MealPlan = NonNullable<MealSlot['plan']>
 export type MealMoment = components['schemas']['MealMoment']
 export type WeekBubble = Week['bubble']
 export type CardLabel = NonNullable<MealCard['label']>
+
+export type PartTakenBubble = Extract<WeekBubble, { kind: 'part_taken' }>
 
 export const weekOptions = queryOptions({
   queryKey: ['week'],
@@ -47,3 +50,7 @@ export function useWeek() {
   }, [data, dataUpdatedAt, refetch])
   return query
 }
+
+/** « Je regarde » ou « Je verrai » sur la bulle d'une part prise : ses avis sont lus, la bulle ne les dit plus. La clé se rejoue. */
+export const readTakenNotices = (ids: readonly string[], key: CleIdempotence) =>
+  lit(client.POST('/api/v1/me/taken-notices/reads', { params: { header: { 'Idempotency-Key': key } }, body: { ids: [...ids] } }))

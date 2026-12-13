@@ -139,7 +139,7 @@ function assistant({
   )
   return { transcriptions, turns, validations }
 }
-const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null })
+const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
 
 async function openVoice() {
   const user = userEvent.setup()
