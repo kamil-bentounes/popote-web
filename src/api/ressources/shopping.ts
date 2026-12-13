@@ -1,21 +1,15 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../shopping-schema'
+import type { components } from '../schema'
 
-/*
- * La liste de courses du foyer (spec du monde Cuisiner, § 9). Ces routes ne sont pas encore dans le contrat épinglé : leurs types
- * viennent de `shopping-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non
- * plus dans `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
- */
-const shoppingClient = client as unknown as Client<paths>
+// La liste de courses du foyer (spec du monde Cuisiner, § 9).
 
 export type ShoppingList = components['schemas']['ShoppingList']
 export type ShoppingLine = components['schemas']['ShoppingLine']
 export type Aisle = components['schemas']['AisleLines']['aisle']
-export type Quantity = components['schemas']['Quantity']
+export type Quantity = components['schemas']['Quantity-Output']
 export type CheckedLine = components['schemas']['CheckedLine']
 export type UncheckedLine = components['schemas']['UncheckedLine']
 export type AtHomeOut = components['schemas']['AtHomeOut']
@@ -25,7 +19,7 @@ const REFRESH_MS = 15_000
 
 export const shoppingListOptions = queryOptions({
   queryKey: ['courses', 'liste'],
-  queryFn: ({ signal }) => lit(shoppingClient.GET('/api/v1/shopping-list', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/shopping-list', { signal })),
   staleTime: 0,
   refetchInterval: REFRESH_MS,
   refetchOnWindowFocus: 'always',
@@ -63,23 +57,33 @@ function throwingChanges<Result extends { response: Response; error?: unknown }>
 }
 
 const ifMatch = (line: ShoppingLine) => `"v${line.version}"`
-const target = (line: ShoppingLine) => ({ path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line) } })
 
 /**
  * Cocher la ligne telle que la personne l'a vue : sa version et la quantité qu'elle affichait. Rejouer est sans danger : la même
- * quantité rend `already_done`, d'ici ou d'un autre téléphone.
+ * clé ne prend l'article qu'une fois, et la même quantité rend `already_done`, d'ici ou d'un autre téléphone.
  */
-export const checkLine = (line: ShoppingLine, taken: Quantity[]) =>
-  lit(shoppingClient.PUT('/api/v1/shopping-lines/{line_key}/taken', { params: target(line), body: { taken } }).then(throwingChanges))
+export const checkLine = (line: ShoppingLine, taken: Quantity[], key: CleIdempotence) =>
+  lit(
+    client
+      .PUT('/api/v1/shopping-lines/{line_key}/taken', {
+        params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line), 'Idempotency-Key': key } },
+        body: { taken },
+      })
+      .then(throwingChanges),
+  )
 
 /** Décocher, à la version vue. Une ligne déjà décochée rend `already_done`. */
 export const uncheckLine = (line: ShoppingLine) =>
-  lit(shoppingClient.DELETE('/api/v1/shopping-lines/{line_key}/taken', { params: target(line) }).then(throwingChanges))
+  lit(
+    client
+      .DELETE('/api/v1/shopping-lines/{line_key}/taken', { params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line) } } })
+      .then(throwingChanges),
+  )
 
 /** « Je n'en ai plus » sur une ligne de « Déjà chez toi ». L'API ne rend pas la liste : l'écran la relit. */
 export const reportAtHomeOut = (line: ShoppingLine, key: CleIdempotence) =>
   lit(
-    shoppingClient
+    client
       .POST('/api/v1/shopping-lines/{line_key}/at-home-outs', {
         params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line), 'Idempotency-Key': key } },
       })

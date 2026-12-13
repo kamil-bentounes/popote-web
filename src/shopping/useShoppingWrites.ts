@@ -19,7 +19,7 @@ import { isUncertain } from '../today/uncertain'
 
 /** Un geste sur une ligne, telle que la personne l'avait sous les yeux : sa version, et pour un cochage la quantité qu'elle affichait. */
 type Gesture =
-  | { kind: 'check'; line: ShoppingLine; taken: Quantity[] }
+  | { kind: 'check'; line: ShoppingLine; taken: Quantity[]; key: CleIdempotence }
   | { kind: 'uncheck'; line: ShoppingLine }
   | { kind: 'out'; line: ShoppingLine; key: CleIdempotence }
 
@@ -54,7 +54,7 @@ const removedWhereKept = (removed: Quantity[], kept: Quantity[]) =>
 function write(gesture: Gesture): Promise<CheckedLine | UncheckedLine | AtHomeOut> {
   switch (gesture.kind) {
     case 'check':
-      return checkLine(gesture.line, gesture.taken)
+      return checkLine(gesture.line, gesture.taken, gesture.key)
     case 'uncheck':
       return uncheckLine(gesture.line)
     case 'out':
@@ -144,7 +144,7 @@ export function useShoppingWrites({ me, onTakenOut }: { me: string; onTakenOut: 
       return paused && !online ? 'waiting' : 'sending'
     },
     /** Rend vrai si le geste part : faux pendant celui de la même ligne. */
-    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy }),
+    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy, key: nouvelleCle() }),
     uncheck: (line: ShoppingLine) => start({ kind: 'uncheck', line }),
     takeOut: (line: ShoppingLine) => start({ kind: 'out', line, key: nouvelleCle() }),
   }
