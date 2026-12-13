@@ -59,6 +59,7 @@ import { Route as ConnecteFrigoPlatDishIdRouteImport } from './routes/_connecte.
 import { Route as ConnecteReglagesAideSignalerRouteImport } from './routes/_connecte.reglages.aide_.signaler'
 import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
 import { Route as ConnecteReglagesObjectifsMemberIdRouteImport } from './routes/_connecte.reglages.objectifs_.$memberId'
+import { Route as ConnecteReglagesObjectifsCeQueJeMangeRouteImport } from './routes/_connecte.reglages.objectifs_.ce-que-je-mange'
 import { Route as ConnecteReglagesPopoteSavoirRouteImport } from './routes/_connecte.reglages.popote_.savoir'
 import { Route as ConnecteCuisinerSessionIdCuisineRouteImport } from './routes/_connecte.cuisiner.session.$id.cuisine'
 import { Route as ConnecteCuisinerSessionIdMenuRouteImport } from './routes/_connecte.cuisiner.session.$id.menu'
@@ -326,6 +327,12 @@ const ConnecteReglagesObjectifsMemberIdRoute =
     path: '/objectifs/$memberId',
     getParentRoute: () => ConnecteReglagesRoute,
   } as any)
+const ConnecteReglagesObjectifsCeQueJeMangeRoute =
+  ConnecteReglagesObjectifsCeQueJeMangeRouteImport.update({
+    id: '/objectifs_/ce-que-je-mange',
+    path: '/objectifs/ce-que-je-mange',
+    getParentRoute: () => ConnecteReglagesRoute,
+  } as any)
 const ConnecteReglagesPopoteSavoirRoute =
   ConnecteReglagesPopoteSavoirRouteImport.update({
     id: '/popote_/savoir',
@@ -406,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
+  '/reglages/objectifs/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
   '/reglages/popote/savoir': typeof ConnecteReglagesPopoteSavoirRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
   '/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
@@ -460,6 +468,7 @@ export interface FileRoutesByTo {
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/reglages/objectifs/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
+  '/reglages/objectifs/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
   '/reglages/popote/savoir': typeof ConnecteReglagesPopoteSavoirRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
   '/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
@@ -518,6 +527,7 @@ export interface FileRoutesById {
   '/_connecte/reglages/aide_/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/_connecte/reglages/objectifs_/$memberId': typeof ConnecteReglagesObjectifsMemberIdRoute
+  '/_connecte/reglages/objectifs_/ce-que-je-mange': typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
   '/_connecte/reglages/popote_/savoir': typeof ConnecteReglagesPopoteSavoirRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
   '/_connecte/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
@@ -576,6 +586,7 @@ export interface FileRouteTypes {
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
     | '/reglages/objectifs/$memberId'
+    | '/reglages/objectifs/ce-que-je-mange'
     | '/reglages/popote/savoir'
     | '/budget/banque/'
     | '/cuisiner/session/$id/cuisine'
@@ -630,6 +641,7 @@ export interface FileRouteTypes {
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
     | '/reglages/objectifs/$memberId'
+    | '/reglages/objectifs/ce-que-je-mange'
     | '/reglages/popote/savoir'
     | '/budget/banque'
     | '/cuisiner/session/$id/cuisine'
@@ -687,6 +699,7 @@ export interface FileRouteTypes {
     | '/_connecte/reglages/aide_/signaler'
     | '/_connecte/reglages/cuisine_/retenu'
     | '/_connecte/reglages/objectifs_/$memberId'
+    | '/_connecte/reglages/objectifs_/ce-que-je-mange'
     | '/_connecte/reglages/popote_/savoir'
     | '/_connecte/budget/banque/'
     | '/_connecte/cuisiner/session/$id/cuisine'
@@ -1057,6 +1070,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteReglagesObjectifsMemberIdRouteImport
       parentRoute: typeof ConnecteReglagesRoute
     }
+    '/_connecte/reglages/objectifs_/ce-que-je-mange': {
+      id: '/_connecte/reglages/objectifs_/ce-que-je-mange'
+      path: '/objectifs/ce-que-je-mange'
+      fullPath: '/reglages/objectifs/ce-que-je-mange'
+      preLoaderRoute: typeof ConnecteReglagesObjectifsCeQueJeMangeRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
     '/_connecte/reglages/popote_/savoir': {
       id: '/_connecte/reglages/popote_/savoir'
       path: '/popote/savoir'
@@ -1120,6 +1140,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesAideSignalerRoute: typeof ConnecteReglagesAideSignalerRoute
   ConnecteReglagesCuisineRetenuRoute: typeof ConnecteReglagesCuisineRetenuRoute
   ConnecteReglagesObjectifsMemberIdRoute: typeof ConnecteReglagesObjectifsMemberIdRoute
+  ConnecteReglagesObjectifsCeQueJeMangeRoute: typeof ConnecteReglagesObjectifsCeQueJeMangeRoute
   ConnecteReglagesPopoteSavoirRoute: typeof ConnecteReglagesPopoteSavoirRoute
 }
 
@@ -1137,6 +1158,8 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesCuisineRetenuRoute: ConnecteReglagesCuisineRetenuRoute,
   ConnecteReglagesObjectifsMemberIdRoute:
     ConnecteReglagesObjectifsMemberIdRoute,
+  ConnecteReglagesObjectifsCeQueJeMangeRoute:
+    ConnecteReglagesObjectifsCeQueJeMangeRoute,
   ConnecteReglagesPopoteSavoirRoute: ConnecteReglagesPopoteSavoirRoute,
 }
 
