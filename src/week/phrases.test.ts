@@ -26,6 +26,13 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     expect(said(bubble)).toEqual({ strong: 'Léa a mangé 2 parts prévues pour toi.', text: 'Léa a mangé 2 parts prévues pour toi.' })
   })
 
+  it('1. avec un remplacement, Popote le propose pour le premier repas perdu, s’il est dans la semaine lue (§ 6.1)', () => {
+    const replacement = { dish_id: 'l', short_name: 'lasagnes', portion_id: 'p9', portion_version: 1 }
+    const bubble = { kind: 'part_taken' as const, taker_first_name: 'Léa', dish_short_name: 'gratin', lost_meals: [lunch(1), dinner(2)], ids: ['n1', 'n2'], replacement }
+    expect(said(bubble).text).toBe('Léa a mangé 2 parts prévues pour toi. Je te mets une part de lasagnes demain midi ?')
+    expect(said({ ...bubble, lost_meals: [dinner(9)] }).text).toBe('Léa a mangé ta part de gratin. Ton repas de mardi 24 soir est à remplir.')
+  })
+
   it('1. sans prénom (parti du foyer) ni plat (plus aucune part), la phrase tient debout', () => {
     const bubble = { kind: 'part_taken' as const, taker_first_name: null, dish_short_name: null, lost_meals: [dinner(0)], ids: ['n1'], replacement: null }
     expect(said(bubble).text).toBe('L’autre a mangé ta part. Ton repas de ce soir est à remplir.')
