@@ -1,6 +1,22 @@
 import type { Locator, Page } from '@playwright/test'
 import { http } from 'msw'
-import { API, connect, fresh, household, LEA, problem, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
+import {
+  API,
+  connect,
+  fresh,
+  household,
+  LEA,
+  menuItem,
+  menus,
+  problem,
+  proposal,
+  recipeId,
+  retained,
+  SAM,
+  session,
+  sessionId,
+  titleOf,
+} from './aides/cuisiner.ts'
 import { dressingAndStoring, stopping } from './aides/dresser-et-ranger.ts'
 import {
   alarm,
@@ -54,6 +70,29 @@ test('21. une session en cuisine : « C’est parti ! » d’une autre propose d
   expect(unexpected).toEqual([])
   // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan, et le `409 autre_session_en_cuisine`.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/), expect.stringMatching(/status of 409/)])
+})
+
+test('27. un menu que le placard couvre en entier : « Ça me va » rend la session prête et mène à son plan, sans passer par les courses', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { target_servings: 4 })])
+  const covered = proposal(0, [menuItem(1, 4, { code: 'freezes_well' })])
+  await connect(
+    page,
+    SAM,
+    [...api.handlers, ...menus(api, [covered], { pantryCovers: true }), ...plan(api, sessionId(1)).handlers],
+    unexpected,
+  )
+  await page.goto(`/cuisiner/session/${sessionId(1)}/menu?propose=true`)
+  await page.getByRole('button', { name: 'Ça me va' }).click()
+
+  await expect(page.getByRole('button', { name: 'Préparer le plan' })).toBeVisible()
+  await expect(page).toHaveURL(planOf(sessionId(1)))
+  expect(api.find(sessionId(1))!.state).toBe('ready')
+  expect(unexpected).toEqual([])
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 /** Répondre « Oui » ou « Non » à « « Le gratin » : c’est cuit ? », recette par recette, dans l’ordre de la feuille. */

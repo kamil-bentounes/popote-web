@@ -295,9 +295,10 @@ export const proposal = (rank: number, menu: MenuItem[]): MenuProposal => ({
 
 /**
  * Le classement des menus, fixé : « Propose-moi » rend le premier, « Autre menu » le suivant. Les mêmes entrées rendent le même menu :
- * l'API le garantit (le socle le prouve), la fausse API le rejoue. Valider un menu servi passe la session aux courses.
+ * l'API le garantit (le socle le prouve), la fausse API le rejoue. Valider un menu servi passe la session aux courses, ou la rend prête
+ * quand le placard le couvre en entier (`pantryCovers`).
  */
-export function menus(api: ReturnType<typeof household>, ranking: MenuProposal[]) {
+export function menus(api: ReturnType<typeof household>, ranking: MenuProposal[], { pantryCovers = false } = {}) {
   const served = new Map<string, MenuProposal>()
   return [
     http.post(`${API}/cooking-sessions/:id/menu-proposals`, async ({ request }) => {
@@ -313,7 +314,8 @@ export function menus(api: ReturnType<typeof household>, ranking: MenuProposal[]
       const recipes = menu.menu.map((item) =>
         retained(RECIPES.find((recipe) => recipeId(recipe.rank) === item.recipe_id)!.rank, item.servings),
       )
-      const changed = api.change(String(params.id), { state: 'shopping', recipes, retained_servings: menu.summary.servings })
+      const state = pantryCovers ? 'ready' : 'shopping'
+      const changed = api.change(String(params.id), { state, recipes, retained_servings: menu.summary.servings })
       return fresh({ id: changed.id, version: changed.version, state: changed.state })
     }),
   ]
