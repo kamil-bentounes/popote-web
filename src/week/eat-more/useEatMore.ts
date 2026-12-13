@@ -2,12 +2,11 @@ import { useMutation, useMutationState, useQueries, useQuery, useQueryClient } f
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
-import type { MealOffer } from '../../api/ressources/catch-up'
 import { daysKey } from '../../api/ressources/day'
 import { dishKey, dishOptions, selectionOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { fridgeKey, fridgeOptions, type FridgeDish } from '../../api/ressources/fridge'
 import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
-import { MealConflict, postMealEntry, todayOptions, type NewMealEntry } from '../../api/ressources/today'
+import { MealConflict, postMealEntry, todayOptions, type NewMealEntry, type ReplacementOffer } from '../../api/ressources/today'
 import { weekOptions, type Week, type WeekMeal } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
@@ -50,19 +49,13 @@ export interface ShelfDish {
   retry: () => void
 }
 
-/** Une proposition de remplacement, avec le plat de sa part. */
-export interface NamedOffer {
-  offer: MealOffer
-  dish: Dish
-}
-
 /** Les compteurs, le récapitulatif avant « Noter », puis, la saisie notée, les remplacements proposés pour mes repas, un à un. */
-export type EatMoreStep = { kind: 'pick' } | { kind: 'recap' } | { kind: 'offer'; offers: readonly NamedOffer[] }
+export type EatMoreStep = { kind: 'pick' } | { kind: 'recap' } | { kind: 'offer'; offers: readonly ReplacementOffer[] }
 
 /** Une écriture de la feuille. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
 type EatMoreWrite =
-  | { kind: 'entry'; entry: NewMealEntry; dishIds: readonly string[]; names: ReadonlyMap<string, Dish>; key: CleIdempotence }
-  | { kind: 'offer'; change: MealChange; offers: readonly NamedOffer[]; key: CleIdempotence }
+  | { kind: 'entry'; entry: NewMealEntry; dishIds: readonly string[]; key: CleIdempotence }
+  | { kind: 'offer'; change: MealChange; offers: readonly ReplacementOffer[]; key: CleIdempotence }
 
 /** Une écriture pas encore notée : son issue est inconnue (à rejouer à l'identique), ou elle est refusée sans raison à dire. */
 export type EatMoreFailure = { status: 'uncertain' | 'refused'; write: EatMoreWrite }
@@ -194,23 +187,19 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   }
 
   /** Le remplacement suivant, ou la fin : Popote dit la dernière phrase, sinon « C'est noté. ». */
-  const nextOffer = (offers: readonly NamedOffer[], phrase: Phrase | null) => {
+  const nextOffer = (offers: readonly ReplacementOffer[], phrase: Phrase | null) => {
     if (offers.length > 0) settle(phrase, { kind: 'offer', offers })
     else onDone(phrase ?? texts.eatMore.noted)
   }
 
-  const succeeded = (offers: readonly MealOffer[], write: EatMoreWrite) => {
+  const succeeded = (offers: readonly ReplacementOffer[], write: EatMoreWrite) => {
     if (write.kind === 'offer') {
-      const [{ offer, dish }] = write.offers as [NamedOffer]
-      nextOffer(write.offers.slice(1), texts.meal.moved(dish.short_name, momentIn(target.today, offer.day, offer.meal), null))
+      const [offer] = write.offers as [ReplacementOffer]
+      nextOffer(write.offers.slice(1), texts.meal.moved(offer.short_name, momentIn(target.today, offer.day, offer.meal), null))
       return
     }
-    // Les repas de l'autre membre, c'est sa bulle qui les propose ; une part que les fiches lues ne nomment pas ne se propose pas.
-    const mine = offers.flatMap((offer) => {
-      const dish = write.names.get(offer.portion_id)
-      return offer.person_id === target.me && dish !== undefined ? [{ offer, dish }] : []
-    })
-    nextOffer(mine, null)
+    // Les repas de l'autre membre, c'est sa bulle qui les propose.
+    nextOffer(offers.filter((offer) => offer.person_id === target.me), null)
   }
 
   const failed = (error: Error, write: EatMoreWrite) => {
@@ -220,8 +209,8 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
       // Une part a changé, ou le repas : rien n'est écrit, on revient aux compteurs, que les lectures refaites remettent à jour.
       settle(PART_CODES.has(error.code) ? texts.eatMore.changed : texts.meal.changedBy(null), { kind: 'pick' })
     } else if (write.kind === 'offer' && error instanceof MealRefused) {
-      const [{ dish }] = write.offers as [NamedOffer]
-      const context = { today: target.today, me: target.me, people: target.people, dishNames: new Map([[dish.dish_id, dish.short_name]]) }
+      const [offer] = write.offers as [ReplacementOffer]
+      const context = { today: target.today, me: target.me, people: target.people, dishNames: new Map([[offer.dish_id, offer.short_name]]) }
       nextOffer(write.offers.slice(1), refusalPhrase(error, touchedByChange(write.change), context))
     } else setFailure({ status: 'refused', write })
   }
@@ -267,16 +256,14 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     /** « Noter » : les parts du récapitulatif, sur le repas visé, en plus de ce qui y est. */
     note: () => {
       const items = chosen.map(({ portion, version }) => ({ type: 'chosen_portion' as const, portion_id: portion.portion_id, portion_version: version, expired_ok: false }))
-      const read = details.flatMap(({ data }) => (data === undefined ? [] : [data]))
-      const names = new Map(read.flatMap(({ dish, portions }) => portions.map((portion) => [portion.portion_id, dish] as const)))
       const entry = { id: crypto.randomUUID(), day: target.day, meal: target.meal, items }
-      start({ kind: 'entry', entry, dishIds: wanted, names, key: nouvelleCle() })
+      start({ kind: 'entry', entry, dishIds: wanted, key: nouvelleCle() })
     },
     /** « Oui » : la part proposée va à mon repas, à la version lue de sa case. */
     accept: () => {
       if (step.kind !== 'offer') return
-      const [{ offer, dish }] = step.offers as [NamedOffer]
-      const plan = { kind: 'portion' as const, dish_id: dish.dish_id, portion_id: offer.portion_id }
+      const [offer] = step.offers as [ReplacementOffer]
+      const plan = { kind: 'portion' as const, dish_id: offer.dish_id, portion_id: offer.portion_id }
       const change = { id: crypto.randomUUID(), day: offer.day, meal: offer.meal, persons: [{ person_id: offer.person_id, slot_version: offer.slot_version, plan }] }
       start({ kind: 'offer', change, offers: step.offers, key: nouvelleCle() })
     },

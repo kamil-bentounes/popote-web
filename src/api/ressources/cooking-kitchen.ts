@@ -1,4 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import { erreurs as textes } from '../../textes/erreurs'
 import { lit, litSiChangee } from '../appel'
 import { client } from '../client'
 import { ErreurApi } from '../erreurs'
@@ -220,8 +221,14 @@ export const reportFailure = (id: string, stepId: string, choice: StepFailed['ch
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { key: gestureKey, kind: 'failed', step_id: stepId, choice },
       }),
-    ),
+    ).then(stepFailedOf),
   )
+
+// La route répond aussi à « Il me manque un ingrédient » (`IngredientMissing`) : à « C'est raté », toute autre forme est inattendue.
+function stepFailedOf(answer: StepFailed | Schemas['IngredientMissing']): StepFailed {
+  if ('choice' in answer) return answer
+  throw new ErreurApi({ status: 200, title: textes.inattendu })
+}
 
 /** Un cuisinier s'en va : le plan se refait sans lui ; le dernier qui part met la session en pause (`state: paused`). */
 export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =>

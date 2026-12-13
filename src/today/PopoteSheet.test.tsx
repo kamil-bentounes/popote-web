@@ -39,7 +39,7 @@ const NORMAL: AssistantLimit = {
   month_back_at: null,
   warn_below_pct: 20,
 }
-const reply = (turnId: string, segments: TurnReply['segments']): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null })
+const reply = (turnId: string, segments: TurnReply['segments']): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))

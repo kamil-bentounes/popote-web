@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { ReplacementOffer } from '../../api/ressources/today'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { urgencyWord } from '../../fridge/phrases'
 import type { Phrase } from '../../textes/budget'
@@ -10,7 +11,7 @@ import { momentIn } from '../meal/phrases'
 import { WriteLine } from '../meal/WriteLine'
 import { singleTap } from '../singleTap'
 import { StepHeading } from '../StepHeading'
-import { useEatMore, type EatMoreState, type EatMoreTarget, type NamedOffer, type ShelfDish } from './useEatMore'
+import { useEatMore, type EatMoreState, type EatMoreTarget, type ShelfDish } from './useEatMore'
 
 const COUNTER = 'bouton bouton--blanc bouton--petit min-w-11 font-titre text-titre-s'
 
@@ -168,10 +169,10 @@ function Recap({ eatMore }: { eatMore: EatMoreState }) {
 }
 
 /** « Je te mets une part de gratin lundi soir ? » : chaque réponse fait venir la proposition suivante à la même place. */
-function Offer({ eatMore, offer: { offer, dish }, today }: { eatMore: EatMoreState; offer: NamedOffer; today: string }) {
+function Offer({ eatMore, offer, today }: { eatMore: EatMoreState; offer: ReplacementOffer; today: string }) {
   return (
     <>
-      <StepHeading id={`offer-${offer.portion_id}`}>{texts.eatMore.replace(dish.short_name, momentIn(today, offer.day, offer.meal))}</StepHeading>
+      <StepHeading id={`offer-${offer.portion_id}`}>{texts.eatMore.replace(offer.short_name, momentIn(today, offer.day, offer.meal))}</StepHeading>
       <Said phrase={eatMore.said} />
       <div className="grid grid-cols-2 gap-2">
         <Button busy={eatMore.busy} onClick={singleTap(eatMore.accept)}>
