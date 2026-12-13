@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { foodsOptions, kitchenOptions, placementOptions } from '../api/ressources/kitchen'
+import { foodsOptions } from '../api/ressources/foods'
+import { kitchenOptions, placementOptions } from '../api/ressources/kitchen'
 import { rememberedOptions } from '../api/ressources/remembered'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { KitchenScreen } from '../settings/kitchen/KitchenScreen'

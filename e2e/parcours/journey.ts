@@ -5,10 +5,6 @@ import { expect, surveille, test as guarded } from '../garde.ts'
 import { World, type Device } from './world.ts'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const REFERENCES = resolve(ROOT, '.design/entrer/captures')
-const CAPTURES = resolve(ROOT, 'captures/entrer')
-/** Les écrans que la session de design a aussi dessinés en 1440 px ; les autres références sont à 390 px. */
-const DESKTOP_REFERENCES: Record<string, string> = { '01-porte': '34-pc-porte', '07-foyer': '35-pc-foyer' }
 
 /** Un second navigateur : sa page, l'appareil que le monde lui connaît, et ce que la garde y relève. */
 export interface SecondBrowser {
@@ -58,21 +54,27 @@ export async function settle(page: Page) {
 }
 
 /**
- * La capture de l'écran, rangée dans `captures/entrer/<projet>/` à côté de sa référence (`<nom>.reference.png`) : l'écart est jugé par la
- * session de design, aucun pixel ne fait échouer le test (une référence absente, si : le nom est faux). Le curseur n'est pas masqué : le masquer injecte une feuille que la CSP refuse.
+ * La capture de l'écran, rangée dans `captures/<monde>/<projet>/` à côté de sa référence (`<nom>.reference.png`), prise dans
+ * `.design/<monde>/captures/` : l'écart est jugé par la session de design, aucun pixel ne fait échouer le test (une référence absente, si : le
+ * nom est faux). `desktop` : les écrans que la session de design a aussi dessinés en 1440 px, et le nom de leur référence ; les autres sont à
+ * 390 px. Le curseur n'est pas masqué : le masquer injecte une feuille que la CSP refuse.
  * WebKit en injecte une à chaque capture, quoi qu'on demande (pour caler les animations) : l'iPhone, qui a l'écran du téléphone, ne capture
  * donc rien, et le scénario y garde la CSP entière.
  */
-export async function capture(page: Page, name: string) {
-  if (page.context().browser()?.browserType().name() === 'webkit') return
-  const { project } = test.info()
-  const folder = resolve(CAPTURES, project.name)
-  await mkdir(folder, { recursive: true })
-  await settle(page)
-  await page.screenshot({ path: resolve(folder, `${name}.png`), fullPage: true, caret: 'initial' })
-  const reference = resolve(REFERENCES, `${(project.name === 'pc' && DESKTOP_REFERENCES[name]) || name}.png`)
-  await copyFile(reference, resolve(folder, `${name}.reference.png`))
+export function capturesOf(world: string, desktop: Record<string, string>) {
+  return async (page: Page, name: string) => {
+    if (page.context().browser()?.browserType().name() === 'webkit') return
+    const { project } = guarded.info()
+    const folder = resolve(ROOT, 'captures', world, project.name)
+    await mkdir(folder, { recursive: true })
+    await settle(page)
+    await page.screenshot({ path: resolve(folder, `${name}.png`), fullPage: true, caret: 'initial' })
+    const reference = resolve(ROOT, '.design', world, 'captures', `${(project.name === 'pc' && desktop[name]) || name}.png`)
+    await copyFile(reference, resolve(folder, `${name}.reference.png`))
+  }
 }
+
+export const capture = capturesOf('entrer', { '01-porte': '34-pc-porte', '07-foyer': '35-pc-foyer' })
 
 /** Un code de six chiffres qui n'est pas `code`. */
 export const wrongCode = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0')
