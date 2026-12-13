@@ -1,6 +1,7 @@
 import type { HTMLAttributes } from 'react'
 import { composants } from '../textes/composants'
 import { classes } from './classes'
+import type { MemberTone } from './memberTone'
 import { sansInteraction, type Interactif } from './nonInteractif'
 
 type Attributs = Omit<HTMLAttributes<HTMLSpanElement>, Interactif | 'aria-label' | 'aria-labelledby' | 'children'>
@@ -10,7 +11,7 @@ export type AvatarProps = Attributs & (
       /** Le prénom, que lit un lecteur d'écran : la lettre n'est que le dessin. */
       name: string
       letter: string
-      tone?: 'jaune' | 'menthe'
+      tone?: MemberTone
       free?: false
     }
   | {
@@ -38,7 +39,7 @@ export function Avatar({ name, letter, tone = 'jaune', free = false, className, 
       aria-labelledby={undefined}
       // Une place libre se nomme « Place libre » à défaut ; une personne SANS nom (appelant en JavaScript) ne prend pas ce nom-là.
       aria-label={free ? name || composants.placeLibre : name}
-      className={classes('avatar', !free && tone === 'menthe' && 'avatar--menthe', free && 'avatar--libre', className)}
+      className={classes('avatar', !free && tone !== 'jaune' && `avatar--${tone}`, free && 'avatar--libre', className)}
     >
       {free ? composants.signePlaceLibre : letter}
     </span>

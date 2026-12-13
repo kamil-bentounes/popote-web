@@ -1,4 +1,4 @@
-import type { MealChange, MealConsequence, MealRefused } from '../../api/ressources/meals'
+import type { MealChange, MealConsequence, MealMove, MealRefused } from '../../api/ressources/meals'
 import type { Week, WeekMeal } from '../../api/ressources/week'
 import type { Phrase } from '../../textes/budget'
 import { week as texts, type Who } from '../../textes/week'
@@ -13,6 +13,21 @@ export interface ChangeContext {
 }
 
 type PortionFate = Exclude<MealConsequence, { code: 'take_out_needed' }>
+
+/** Ce qu'une écriture touche : ses repas (un pour un changement, le départ et l'arrivée pour un déplacement) et ses convives. */
+export interface Touched {
+  meals: readonly { day: string; meal: WeekMeal['meal'] }[]
+  personIds: readonly string[]
+}
+
+export const touchedByChange = (change: MealChange): Touched => ({ meals: [change], personIds: change.persons.map((guest) => guest.person_id) })
+export const touchedByMove = (move: MealMove): Touched => ({ meals: [move.from, move.to], personIds: move.from.persons.map((guest) => guest.person_id) })
+
+/** Ce que nomme un déplacement : la carte déplacée, et celle qui prend sa place s'il y en avait une à l'arrivée. */
+export interface MoveNames {
+  moved: string
+  swapped: string | null
+}
 
 /** « mardi », « demain » : le jour dans une phrase. */
 const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
@@ -87,20 +102,31 @@ export function changePhrase(consequences: readonly MealConsequence[], change: M
   )
 }
 
-/** Celui qui a changé ce repas avant moi, d'après la semaine relue : l'autre membre ; de ma main (un autre appareil), personne à nommer. */
-function changedBy(refusal: MealRefused, change: MealChange, context: ChangeContext): string | null {
-  const meal = refusal.weekPatch?.days.find((day) => day.day === change.day)?.meals.find((candidate) => candidate.meal === change.meal)
-  const guests = new Set(change.persons.map((guest) => guest.person_id))
-  const author = meal?.slots.find((slot) => guests.has(slot.person_id) && slot.set_by !== null && slot.set_by !== context.me)?.set_by
+/**
+ * Ce que Popote dit d'un déplacement fait (§ 5.2) : la part congelée à sortir d'abord, sinon où va la carte, et ce qui prend sa place.
+ * Déjà fait (le même envoi rejoué), il se dit pareil : la carte est bien là.
+ */
+export function movePhrase(consequences: readonly MealConsequence[], move: MealMove, names: MoveNames, context: ChangeContext): Phrase {
+  const swapped = names.swapped === null ? null : { name: names.swapped, when: momentIn(context.today, move.from.day, move.from.meal) }
+  return takeOutPhrase(consequences, context) ?? texts.meal.moved(names.moved, momentIn(context.today, move.to.day, move.to.meal), swapped)
+}
+
+/** Celui qui a changé ces repas avant moi, d'après la semaine relue : l'autre membre ; de ma main (un autre appareil), personne à nommer. */
+function changedBy(refusal: MealRefused, touched: Touched, context: ChangeContext): string | null {
+  const guests = new Set(touched.personIds)
+  const slots = touched.meals.flatMap(
+    ({ day, meal }) => refusal.weekPatch?.days.find((candidate) => candidate.day === day)?.meals.find((candidate) => candidate.meal === meal)?.slots ?? [],
+  )
+  const author = slots.find((slot) => guests.has(slot.person_id) && slot.set_by !== null && slot.set_by !== context.me)?.set_by
   return (refusal.weekPatch?.people ?? context.people).find((person) => person.person_id === author)?.first_name ?? null
 }
 
-/** Ce que Popote dit d'un changement refusé (§ 5.2) : le serveur n'a rien écrit. */
-export function refusalPhrase(refusal: MealRefused, change: MealChange, context: ChangeContext): Phrase {
+/** Ce que Popote dit d'un changement ou d'un déplacement refusé (§ 5.2) : le serveur n'a rien écrit. */
+export function refusalPhrase(refusal: MealRefused, touched: Touched, context: ChangeContext): Phrase {
   const names = namesOf(refusal.personIds, context)
   switch (refusal.refusal) {
     case 'semaine_changee':
-      return texts.meal.changedBy(changedBy(refusal, change, context))
+      return texts.meal.changedBy(changedBy(refusal, touched, context))
     case 'repas_note':
       return names.length === 0 ? texts.meal.impossible : texts.meal.notPossibleFor(names)
     case 'plus_de_part':
