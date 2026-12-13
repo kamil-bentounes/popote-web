@@ -24,6 +24,7 @@ import {
   type StepFailed,
   type StepGesture,
   type StepLeft,
+  type TimerGesture,
 } from '../api/ressources/cooking-kitchen'
 import { moiOptions } from '../api/ressources/moi'
 import { crewOptions } from '../api/ressources/plan'
@@ -31,6 +32,7 @@ import { delaiDeReprise, reessaie } from '../api/reprises'
 import { useEnLigne } from '../etats/reseau'
 import { IN_KITCHEN, keptKitchenOptions, ownerOf } from './kept-kitchen'
 import { forgetKitchens, keepKitchen, sameOwner, type KeptKitchen, type Owner } from './kitchen-store'
+import { shownTimers } from './shownTimers'
 
 /** « Annuler » reste sous la nouvelle carte 10 secondes (§ 11.2), puis seulement dans « … ». */
 const UNDO_SHOWN_MS = 10_000
@@ -48,7 +50,7 @@ const DOUBLE_TAP_MS = 500
 export type KitchenNotice =
   | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' }
   | { kind: 'taken'; holder: OtherCook | null }
-  | { kind: 'failed'; gesture: StepGesture['kind'] | Gesture['kind'] }
+  | { kind: 'failed'; gesture: StepGesture['kind'] | TimerGesture['kind'] | Gesture['kind'] }
   | { kind: 'finish'; at: string }
   | NotSkippable
   | Recalculated
@@ -109,11 +111,12 @@ const isStepOf =
     isStepGesture(gesture) && gesture.cook_id === cookId && gesture.target_id === stepId
 
 /**
- * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), un cuisinier qui s'en va et un appareil pris (§ 11.4), et la
- * cuisine sans réseau (§ 19 ; K-C14).
+ * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur (§ 11.3), un cuisinier
+ * qui s'en va et un appareil pris (§ 11.4), et la cuisine sans réseau (§ 19 ; K-C14).
  *
- * Un « Fait » ou un « Passer » va en file avec ses clés, gardée sur l'appareil avec la dernière lecture de l'écran (`kitchen-store.ts`) :
- * la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de suite, et seulement sous le compte qui l'a posée (`owner`).
+ * Un « Fait », un « Passer », un « Sorti » ou un « + 5 min » va en file avec ses clés, gardée sur l'appareil avec la dernière lecture
+ * de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de suite, et seulement
+ * sous le compte qui l'a posée (`owner`).
  * En ligne, le geste dure jusqu'à l'écran relu, si bien qu'un second appui ne vise jamais la carte qui vient d'être faite ; la carte
  * suivante vient de l'API, sans attendre de recalcul (§ 11.4). Sans réseau, elle vient des cartes que l'API a données d'avance, jamais d'un
  * calcul de l'écran ; un geste fait sans réseau porte le jeton de la dernière lecture et le temps écoulé depuis, pour partir à l'heure de
@@ -257,7 +260,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     },
     onError: (error, { gesture }) => {
       flushing.current = false
-      if (isStepGesture(gesture)) setNotice({ kind: 'failed', gesture: gesture.kind })
+      if (gesture.kind !== 'pause') setNotice({ kind: 'failed', gesture: gesture.kind })
       if (!reessaie(0, error)) keep((queued) => queued.filter((each) => each.gesture.key !== gesture.key))
       void rereadKitchen(queryClient, id)
     },
@@ -319,6 +322,13 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     if (!online) setFocus({ cookId, leaving: stepId })
   }
 
+  /** Un geste sur un minuteur : il se tait dès l'appui, et l'écran relu dit ce que l'API en a fait. */
+  const queueTimer = (kind: TimerGesture['kind'], timerId: string) => {
+    setNotice(null)
+    const gesture: TimerGesture = { key: crypto.randomUUID(), kind, target_id: timerId }
+    keep((queued) => [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }])
+  }
+
   /** En ligne, l'API dit si la carte se passe, et ce qui l'attend ; sans réseau, la carte le dit d'avance. */
   const skip = (cookId: string | null, card: CurrentCard | CardAhead) => {
     if (!online && !card.passable) setNotice({ kind: 'not_skippable', recipeIds: [] })
@@ -338,6 +348,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   return {
     done: (cookId: string | null, stepId: string) => queueStep('done', cookId, stepId),
     skip,
+    out: (timerId: string) => queueTimer('out', timerId),
+    plus5: (timerId: string) => queueTimer('plus5', timerId),
     claim: (step: OtherTodo) => start({ kind: 'claim', cookId: null, step, key: nouvelleCle() }),
     fail: (cookId: string | null, stepId: string, choice: StepFailed['choice']) =>
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
@@ -350,6 +362,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     shownCard,
     /** Ce cuisinier a des gestes qui attendent le réseau (« En attente. »). */
     waits: (cookId: string | null) => pending.some(({ gesture }) => isStepGesture(gesture) && gesture.cook_id === cookId),
+    /** Les minuteurs de l'écran, avec ce qu'en font les gestes en file. */
+    timers: shownTimers(read.kitchen, pending),
     lastDone,
     /** Le cuisinier sous la carte duquel « Annuler » est proposé, ces 10 secondes ; `undefined` après. */
     undoUnder: undoShown && lastDone !== null ? lastDone.cookId : undefined,

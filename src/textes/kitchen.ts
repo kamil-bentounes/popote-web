@@ -6,6 +6,10 @@ const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 /** Proposé pour un autre que soi : « Rien pour Léa pour l'instant. » */
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
 const NOTHING = nothingFor('toi')
+const DRING = 'Dring !'
+/** « du four », « des plaques », « de l'autocuiseur ». */
+const fromThe = (the: string) =>
+  the.startsWith('le ') ? `du ${the.slice(3)}` : the.startsWith('les ') ? `des ${the.slice(4)}` : `de ${the}`
 
 /** L'écran de cuisine (spec du monde Cuisiner, § 11.1). */
 export const kitchen = {
@@ -58,6 +62,40 @@ export const kitchen = {
   timerWithoutAppliance: 'Minuteur',
   timerName: (where: string, titles: readonly string[]) => [where, ...(titles.length > 0 ? [titles.join(' + ')] : [])].join(' · '),
   ringing: 'sonne',
+
+  /**
+   * L'alarme d'un minuteur à zéro (§ 11.3). Proposé : le nom du dialogue, celui de ses boutons quand il en montre plusieurs, et les
+   * phrases autres que « Sors les lasagnes du four. » et « Les lasagnes attendent depuis 12 min. ».
+   */
+  alarm: {
+    label: 'Un minuteur sonne',
+    dring: DRING,
+    out: 'Sorti',
+    plus5: '+ 5 min',
+    /** « Sorti, Four · Lasagnes » : le nom commence par le mot affiché (WCAG 2.5.3). */
+    of: (action: string, timer: string) => `${action}, ${timer}`,
+    /** Ce qu'entend un lecteur d'écran, une fois : « Dring ! Sors « Lasagnes » du four. » */
+    said: (phrase: string) => `${DRING} ${phrase}`,
+    takeOut: (titles: readonly string[], code: string) => `Sors ${quotedList(titles)} ${fromThe(applianceName(code).the)}.`,
+    hot: (code: string) => {
+      const { the, plural } = applianceName(code)
+      return `${capitalized(the)} ${plural ? 'sont chaudes' : 'est chaud'}.`
+    },
+    applianceDone: (code: string) => {
+      const { the, plural } = applianceName(code)
+      return `${capitalized(the)} ${plural ? 'ont' : 'a'} fini.`
+    },
+    timeUp: (titles: readonly string[]) => `Le temps de ${quotedList(titles)} est écoulé.`,
+    yours: 'Ton minuteur est fini.',
+    rang: 'Le minuteur a sonné.',
+    /** Sans réponse au bout de 10 minutes, l'alarme se tait et dit qui attend : les plats, sinon l'appareil, sinon le minuteur. */
+    waitsSince: (titles: readonly string[], code: string | null, minutes: number) => {
+      if (titles.length > 0) return `${quotedList(titles)} ${titles.length === 1 ? 'attend' : 'attendent'} depuis ${minutes} min.`
+      if (code === null) return `Le minuteur attend depuis ${minutes} min.`
+      const { the, plural } = applianceName(code)
+      return `${capitalized(the)} ${plural ? 'attendent' : 'attend'} depuis ${minutes} min.`
+    },
+  },
 
   /** « … » et le mode d'un seul écran pour deux. Proposé : le nom du bouton, le titre de la feuille et le retour. */
   more: 'Plus d’actions',
@@ -126,6 +164,8 @@ export const kitchen = {
       failed: { strong: `${quoted('C’est raté')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
+      out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
     },
   },
 }

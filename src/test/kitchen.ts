@@ -94,8 +94,8 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 })
 
 type Schemas = components['schemas']
-// Les gestes d'une étape (« Fait », « Passer ») : les seuls que l'écran envoie.
-type GestureSent = kitchenComponents['schemas']['StepGesture']
+// Les gestes d'une étape (« Fait », « Passer ») et d'un minuteur (« Sorti », « + 5 min ») : ceux que l'écran envoie.
+type GestureSent = kitchenComponents['schemas']['StepGesture'] | kitchenComponents['schemas']['TimerGesture']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
 type ProblemSent = kitchenComponents['schemas']['FailedStep']
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
@@ -121,6 +121,19 @@ export interface KitchenRead {
   cookId: string | null
   ifNoneMatch: string | null
   status: number
+}
+
+/** Ce que l'API rend d'un geste accepté, selon son genre. */
+function answerTo(gesture: GestureSent, at: string) {
+  switch (gesture.kind) {
+    case 'done':
+    case 'skip':
+      return { step_id: gesture.target_id, done_at: at }
+    case 'out':
+      return { kind: 'out', timer_id: gesture.target_id, outcome: 'applied', step_id: null, done_at: at, finished: null }
+    case 'plus5':
+      return { kind: 'plus5', timer_id: gesture.target_id, outcome: 'applied', ends_at: null }
+  }
 }
 
 /** La fausse API de l'écran : `change` fait ce qu'un autre téléphone ferait, et l'`ETag` de cet écran change avec lui. */
@@ -185,7 +198,7 @@ export function fakeKitchen(
     http.post(`${API}/cooking-sessions/:id/gestures`, async ({ request }) => {
       const gesture = (await request.json()) as GestureSent
       gestures.push(gesture)
-      return onGesture?.(gesture, change) ?? HttpResponse.json({ step_id: gesture.target_id, done_at: at() })
+      return onGesture?.(gesture, change) ?? HttpResponse.json(answerTo(gesture, at()))
     }),
     http.post(`${API}/cooking-sessions/:id/gesture-cancellations`, async ({ request }) => {
       const cancellation = (await request.json()) as Schemas['GestureCancellation']

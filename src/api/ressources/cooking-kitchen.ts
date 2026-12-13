@@ -28,8 +28,10 @@ export type StepFailed = Schemas['StepFailed']
 export type CookPresence = Schemas['CookPresence']
 /** « Fait » ou « Passer » : un geste sur une étape d'un cuisinier. */
 export type StepGesture = Schemas['StepGesture']
+/** « Sorti » ou « + 5 min » : un geste sur un minuteur. */
+export type TimerGesture = Schemas['TimerGesture']
 /** Un geste tel que l'API le prend : « Fait » ou « Passer » d'une étape, « Sorti » ou « + 5 min » d'un minuteur, « Pause ». */
-export type KitchenGesture = StepGesture | Schemas['TimerGesture'] | Schemas['PauseGesture']
+export type KitchenGesture = StepGesture | TimerGesture | Schemas['PauseGesture']
 
 export const isStepGesture = (gesture: KitchenGesture): gesture is StepGesture => gesture.kind === 'done' || gesture.kind === 'skip'
 
@@ -90,8 +92,8 @@ export const isMyGuest = (cook: OtherCook) => cook.person_id === null && cook.di
 export const rereadKitchen = (queryClient: QueryClient, id: string) => queryClient.refetchQueries({ queryKey: kitchenKey(id) })
 
 /**
- * Refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé) ou l'étape est à un autre
- * (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
+ * Refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé, ou son minuteur n'est plus)
+ * ou l'étape est à un autre (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
  */
 export type Outdated = 'stale' | 'taken'
 
@@ -104,13 +106,19 @@ export interface NotSkippable {
 /** Un geste écrit, refusé parce que l'écran n'était plus à jour, ou « Passer » refusé. */
 export type GestureAnswer = 'written' | Outdated | NotSkippable
 
-const OUTDATED: Partial<Record<string, Outdated>> = { plan_perime: 'stale', etape_deja_prise: 'taken' }
+const OUTDATED: Partial<Record<string, { status: number; outdated: Outdated }>> = {
+  plan_perime: { status: 409, outdated: 'stale' },
+  etape_deja_prise: { status: 409, outdated: 'taken' },
+  minuteur_introuvable: { status: 404, outdated: 'stale' },
+}
 
 /** Le refus d'un écran qui n'était plus à jour ; toute autre erreur remonte. */
 function outdatedOf(error: unknown): Outdated {
-  const outdated = error instanceof ErreurApi && error.status === 409 ? OUTDATED[error.code ?? ''] : undefined
-  if (outdated === undefined) throw error
-  return outdated
+  if (error instanceof ErreurApi) {
+    const known = OUTDATED[error.code ?? '']
+    if (known?.status === error.status) return known.outdated
+  }
+  throw error
 }
 
 async function outdatedOr<T>(write: Promise<T>): Promise<T | Outdated> {

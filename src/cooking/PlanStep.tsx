@@ -15,6 +15,7 @@ import { Field } from '../ui/Field'
 import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
+import { unlockAlarmSound } from './alarmSound'
 import {
   addGuest,
   changeOf,
@@ -149,7 +150,15 @@ export function PlanStep() {
       <Cooks members={foyer.members} change={shown} busy={busy} onChange={change} memberIds={memberIds} adding={adding} setAdding={setAdding} />
       <Appliances change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
       {shownPlan !== null ? (
-        <Button busy={requests.busy} pause={countdown.count !== null} onClick={countdown.begin}>
+        <Button
+          busy={requests.busy}
+          pause={countdown.count !== null}
+          onClick={() => {
+            // Le geste qui lance la cuisine permet au navigateur de jouer, plus tard, le son des minuteurs (§ 11.3).
+            unlockAlarmSound()
+            countdown.begin()
+          }}
+        >
           {texts.start}
         </Button>
       ) : (

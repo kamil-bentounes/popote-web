@@ -28,6 +28,18 @@ export const timerName = (timer: KitchenTimer, titleOf: (recipeId: string) => st
   )
 
 /**
+ * Ce que dit l'alarme d'un minuteur (§ 11.3) : sortir ses recettes de son appareil, l'appareil chaud d'un préchauffage, ou le temps écoulé
+ * d'une étape sans appareil ; un minuteur à la demande n'a pas d'étape.
+ */
+export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => string): string {
+  const titles = timer.recipe_ids.map(titleOf)
+  if (timer.step_id === null) return texts.alarm.yours
+  if (timer.appliance === null) return titles.length > 0 ? texts.alarm.timeUp(titles) : texts.alarm.rang
+  if (timer.label_code === 'preheat') return texts.alarm.hot(timer.appliance)
+  return titles.length > 0 ? texts.alarm.takeOut(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
+}
+
+/**
  * Un cuisinier : le prénom d'un membre du foyer, celui d'un cuisinier sans compte, ou « Quelqu’un ». Dans la cuisine rouverte sans
  * réseau, aucun prénom n'est gardé ni lu : « L’autre cuisinier » (§ 19).
  */

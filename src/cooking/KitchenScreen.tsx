@@ -15,6 +15,7 @@ import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
 import { cookName, gestureOf, titleIn, waitingPhrase } from './kitchenPhrases'
+import { KitchenAlarms } from './KitchenAlarms'
 import { KitchenTimers } from './KitchenTimers'
 import { formatTime } from './phrases'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
@@ -115,7 +116,7 @@ export function KitchenScreen() {
         <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
       ))}
 
-      <KitchenTimers timers={kitchen.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
+      <KitchenTimers timers={gestures.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
       <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
@@ -185,6 +186,15 @@ export function KitchenScreen() {
             </Button>
           ))}
       </Sheet>
+
+      <KitchenAlarms
+        timers={gestures.timers}
+        serverNow={kitchen.server_now}
+        readAt={read.readAt}
+        titleOf={titleOf}
+        onOut={gestures.out}
+        onPlus5={gestures.plus5}
+      />
     </div>
   )
 }
