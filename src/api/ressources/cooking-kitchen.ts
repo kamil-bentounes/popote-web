@@ -10,7 +10,11 @@ import type { components } from '../schema'
  * autres, les minuteurs ; ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande.
  */
 type Schemas = components['schemas']
-export type Kitchen = Schemas['CookingKitchen']
+/**
+ * Provisoire, jusqu'à popote-api #883 sur main : `my_cook_id`, le cuisinier de qui tient le téléphone (« Je m'en vais »), nul hors de
+ * l'équipage ou une fois parti. Le prochain `contrat:sync` le porte : ce type redevient `Schemas['CookingKitchen']`.
+ */
+export type Kitchen = Schemas['CookingKitchen'] & { my_cook_id: string | null }
 export type CurrentCard = Schemas['CurrentCard']
 export type CardAhead = Schemas['CardAhead']
 export type CardIngredient = Schemas['CardIngredient']
@@ -76,7 +80,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
         if (kept === undefined) throw new Error('Une 304 sans version gardée : l’étiquette envoyée n’était pas la nôtre.')
         return kept
       }
-      return { kitchen: read.data, etag: read.etag, readAt: performance.now() }
+      return { kitchen: read.data as Kitchen, etag: read.etag, readAt: performance.now() }
     },
     staleTime: 0,
     refetchInterval: KITCHEN_POLL_MS,

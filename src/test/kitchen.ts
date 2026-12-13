@@ -15,6 +15,8 @@ export const CURRY = '00000000-0000-4000-8000-0000000c0001'
 export const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
 export const TOM = '00000000-0000-4000-8000-0000000d0003'
 export const LEA_COOK = '00000000-0000-4000-8000-0000000d0002'
+/** Le cuisinier de qui tient le téléphone (`my_cook_id`). */
+export const MY_COOK = '00000000-0000-4000-8000-0000000d0001'
 /** Le jeton de synchro que rend la fausse API ; un geste fait sans réseau le renvoie. */
 export const SYNC_TOKEN = 'jeton-de-synchro'
 
@@ -23,6 +25,7 @@ type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
 
 export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => ({
   session_state: 'cooking',
+  my_cook_id: MY_COOK,
   current: null,
   waiting_for: [],
   ahead: [],

@@ -69,6 +69,7 @@ export const isStale = (kept: KeptKitchen, now: number) => Math.abs(now - kept.s
 function whitelisted(kitchen: Kitchen): Kitchen {
   return {
     session_state: kitchen.session_state,
+    my_cook_id: kitchen.my_cook_id,
     current: kitchen.current === null ? null : currentCard(kitchen.current),
     waiting_for: kitchen.waiting_for.map(({ step_id, ready_in_min }) => ({ step_id, ready_in_min })),
     ahead: kitchen.ahead.map(cardAhead),
