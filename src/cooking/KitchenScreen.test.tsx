@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { CookingSession } from '../api/ressources/cooking'
 import { KITCHEN_POLL_MS, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
-import { API, fakeCooking, mount, SAM as ME, session, sessionId } from '../test/cooking'
+import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, sheet, timer, TOM } from '../test/kitchen'
 
@@ -159,6 +159,31 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(flip)
     expect(flip).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('list', { name: ingredientsOf('Curry') })).not.toBeInTheDocument()
+  })
+
+  it('au dos, une fiche qui se cherche puis ne se lit pas le dit sous son titre ; les ingrédients des autres recettes restent', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1', { recipe_ids: [CURRY, LASAGNES] }) }) },
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+    })
+    let refuse = () => {}
+    const refused = new Promise<void>((resolve) => {
+      refuse = resolve
+    })
+    server.use(
+      http.get(`${API}/recipes/${CURRY}`, async () => {
+        await refused
+        return problem(404, 'recette_introuvable')
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Retourner la carte' }))
+
+    const curry = screen.getByRole('heading', { level: 3, name: /Curry/ }).parentElement as HTMLElement
+    expect(curry).toHaveTextContent('Je cherche les ingrédients…')
+    refuse()
+    await waitFor(() => expect(curry).toHaveTextContent('Les ingrédients ne se lisent pas pour l’instant.'))
+    expect(within(curry).queryByRole('list')).not.toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })).toHaveTextContent('sel')
   })
 
   it('pendant ce temps : un minuteur se décompte à l’heure du serveur, même quand l’appareil a 10 min de retard', async () => {
