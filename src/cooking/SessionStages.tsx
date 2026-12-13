@@ -12,15 +12,16 @@ const TONE: Record<StageView['status'], string> = {
 
 /**
  * Les quatre étapes du haut d'une session (§ 3) : celle en cours en jaune, une faite en vert, et leur état dit en texte (jamais la
- * couleur seule). Une étape faite se touche pour y revenir tant que la cuisine n'a pas commencé.
+ * couleur seule). Une étape faite se touche pour y revenir tant que la cuisine n'a pas commencé. Quand la ligne est trop étroite pour
+ * « Rangement » (un petit écran, le texte agrandi), elles passent sur deux rangs : la largeur se mesure en rem, qui suit le texte.
  */
 export function SessionStages({ id, state }: { id: string; state: OpenState }) {
   return (
-    <nav aria-label={texts.stages} className="min-w-0 flex-auto">
+    <nav aria-label={texts.stages} className="@container min-w-0 flex-auto">
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde */}
-      <ol role="list" className="flex gap-1.5">
+      <ol role="list" className="grid grid-cols-2 gap-1.5 @min-[20rem]:grid-cols-4">
         {stagesOf(state).map((view) => (
-          <li key={view.stage} className="flex min-w-0 flex-1">
+          <li key={view.stage} className="flex min-w-0">
             <StageItem id={id} view={view} />
           </li>
         ))}
