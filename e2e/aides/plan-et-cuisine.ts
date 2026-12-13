@@ -131,9 +131,12 @@ const changeOf = ({ cooks, appliances }: Crew): CrewChange => ({
 const versionOf = (inputs: CrewChange) =>
   `plan-${[...JSON.stringify(inputs)].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 7)}`
 
+const STARTED: string[] = ['cooking', 'paused', 'to_store']
+
 /**
  * Le plan de la session `id` : l'équipage posé remplace le précédent et avance sa version, demander le plan met un calcul en file (lu une
- * fois en cours, puis fini) sauf si le plan à jour répond déjà aux entrées ; « C'est parti ! » passe la session en cuisine.
+ * fois en cours, puis fini) sauf si le plan à jour répond déjà aux entrées ; « C'est parti ! » passe la session en cuisine, sauf quand
+ * une autre du foyer y est déjà, en pause ou à ranger.
  */
 export function plan(api: Household, id: string) {
   let posed: CrewChange | null = null
@@ -187,6 +190,8 @@ export function plan(api: Household, id: string) {
     }),
     http.post(`${API}/cooking-sessions/${id}/starts`, async ({ request }) => {
       const { plan_version } = (await request.json()) as { plan_version: string }
+      const elsewhere = api.all().find((each) => each.id !== id && STARTED.includes(each.state))
+      if (elsewhere !== undefined) return problem(409, 'autre_session_en_cuisine', { id: elsewhere.id })
       if (plan_version !== current) return problem(409, 'plan_perime')
       const started = api.change(id, { state: 'cooking' })
       return fresh({ id, started_at: new Date().toISOString(), state: 'cooking', version: started.version })

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { connect, household, LEA, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
+import { http } from 'msw'
+import { API, connect, household, LEA, problem, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
 import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
 import {
   alarm,
@@ -7,6 +8,7 @@ import {
   cardSaying,
   containerWeights,
   dressingCard,
+  EXAMPLE,
   HOB_TIMER,
   inKitchen,
   kitchenOf,
@@ -32,6 +34,27 @@ async function moreActions(page: Page) {
   await page.getByRole('button', { name: 'Plus d’actions' }).click()
   return page.getByRole('dialog', { name: 'En cuisine' })
 }
+
+const planOf = (id: string) => `/cuisiner/session/${id}/plan`
+
+test('21. une session en cuisine : « C’est parti ! » d’une autre propose d’abord de finir la première', async ({ page, problemes }) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'cooking', recipes: EXAMPLE }), session(2, { state: 'ready', recipes: EXAMPLE })])
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.onions], [COOK.lea]: [STEPS.assemble] })
+  await connect(page, SAM, [...api.handlers, ...plan(api, sessionId(2)).handlers, ...cooking.handlers], unexpected)
+  await page.goto(planOf(sessionId(2)))
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+
+  await page.getByRole('button', { name: 'C’est parti !' }).click()
+  await expect(bubbleSaying(page, 'déjà en cuisine')).toHaveText('Une autre session est déjà en cuisine.')
+  expect(api.find(sessionId(2))!.state).toBe('ready')
+  await page.getByRole('link', { name: 'Y aller' }).click()
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(page).toHaveURL(kitchenOf(sessionId(1)))
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan, et le `409 autre_session_en_cuisine`.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/), expect.stringMatching(/status of 409/)])
+})
 
 test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étape qui en dépendait donnée à Léa, « Annuler » n’est plus offert, ni dans « … »', async ({
   page,
@@ -291,4 +314,35 @@ test('48. des objectifs différents : le dressage montre les parts de chacun en 
   await expect(screen).not.toContainText(/%|kcal|repas visé/)
   expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([])
   expect(unexpected).toEqual([])
+})
+
+test('44 et 54. un four trop petit, ou trop de recettes : le plan ne se calcule pas et dit pourquoi, avec la sortie', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'ready', recipes: [retained(1, 14)] })])
+  const refusals = [
+    problem(422, 'appareil_trop_petit', { appliance: 'four', places: 8, needed: 10 }),
+    problem(422, 'plan_trop_gros', { max_steps: 120 }),
+  ]
+  const refused = http.post(`${API}/cooking-sessions/${sessionId(1)}/plans`, () => refusals.shift())
+  await connect(page, SAM, [refused, ...api.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
+  await page.goto(planOf(sessionId(1)))
+
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+  await expect(bubbleSaying(page, 'Le four')).toHaveText(
+    'Le four n’a que 8 places, il en faut 10. Réduis les parts, ou ajoute un appareil.',
+  )
+  await expect(page.getByRole('link', { name: 'Réduire les parts' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
+  await expect(page.getByRole('list', { name: 'Les étapes, dans l’ordre' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Préparer le plan' }).click()
+  await expect(bubbleSaying(page, 'trop de recettes')).toHaveText('Il y a trop de recettes pour un seul plan. Retires-en une.')
+  await expect(page.getByRole('link', { name: 'Voir le menu' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Les étapes, dans l’ordre' })).toHaveCount(0)
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session sans plan, relu après chacun des deux `422`.
+  await expect.poll(() => problemes.length).toBe(5)
+  expect(problemes.splice(0)).toEqual(['404', '422', '404', '422', '404'].map((status) => expect.stringMatching(`status of ${status}`)))
 })
