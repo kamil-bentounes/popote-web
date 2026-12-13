@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios « Foyer et réglages » (spec § 16) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et
@@ -309,6 +310,8 @@ export class SettingsWorld {
     if (route === `GET /me/remembered/${genre}`) return { status: 200, json: { items: genre === 'unit_weight' ? this.remembered : [], next_cursor: null } }
     if (route === 'POST /me/forgettings') return this.forget(body)
     if (route === `DELETE /me/forgettings/${forgettingId}`) return this.undoForgetting(forgettingId!)
+    const popote = QUIET_POPOTE[new URL(request.url()).pathname]
+    if (popote !== undefined) return { status: 200, json: popote }
     return problem(404, 'introuvable', `${route} n’existe pas dans ce monde.`)
   }
 

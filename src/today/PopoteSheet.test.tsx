@@ -6,8 +6,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
+import { budgetState } from '../test/budget'
 import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
 import { API, mountHome, plain } from '../test/home'
+import { stubWidth } from '../test/viewport'
 import { todayState } from '../test/today'
 
 // La feuille de Popote (spec § 6, § 8 ; plan H5), sur le vrai accueil : seul le réseau est simulé, avec les routes de l'assistant
@@ -639,3 +641,55 @@ describe('la feuille de Popote', () => {
     expect(await verifieAxe(document.body)).toEqual([])
   })
 })
+
+describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
+  beforeEach(() => {
+    stubWidth(1440)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function mountColumn() {
+    const user = userEvent.setup()
+    const rendu = mountHome({ reduced: true })
+    const column = await screen.findByRole('region', { name: texts.popote.column.name })
+    return { user, column, ...rendu }
+  }
+
+  it('lit le fil du jour ; une demande s’y écrit, puis sa réponse, et le champ se vide', async () => {
+    assistant({ answer: replies([{ t: 'txt', v: 'Bonsoir !' }]) })
+    const { user, column } = await mountColumn()
+    await waitFor(() => expect(bubbles()).toEqual(['person : Reste quoi au congélateur ?', 'popote : 12 parts de chili, rien d’autre.']))
+    expect(column.querySelector('.marmite')).toHaveAttribute('data-etat', 'repos')
+    await user.type(field(), 'Bonsoir{Enter}')
+    await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Bonsoir', 'popote : Bonsoir !']))
+    expect(field()).toHaveValue('')
+  })
+
+  it('endormie : « Je me repose », l’heure de retour, sans champ ni raccourcis ; elle garde son nom', async () => {
+    assistant()
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    const { column } = await mountColumn()
+    expect(await within(column).findByRole('heading', { level: 2, name: texts.popote.resting.title })).toBeInTheDocument()
+    expect(column).toHaveTextContent('De retour demain à 6 h.')
+    expect(field()).toBeDisabled()
+    for (const shortcut of texts.popote.shortcuts) expect(within(column).queryByRole('button', { name: shortcut })).toBeNull()
+    expect(column.querySelector('.marmite')).toHaveAttribute('data-etat', 'sommeil')
+  })
+
+  it('le bouton d’une réponse emmène vers l’écran ; la colonne reste ouverte', async () => {
+    server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+    assistant({
+      answer: (turn, _index, keep) => {
+        keep([{ t: 'txt', v: 'Voilà.' }])
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Le budget', params: {} } })
+      },
+    })
+    const { user, routeur } = await mountColumn()
+    await user.type(field(), 'Le budget ?{Enter}')
+    await user.click(await within(log()).findByRole('button', { name: 'Le budget' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    await screen.findByRole('heading', { level: 1, name: 'Budget' })
+    expect(screen.getByRole('region', { name: texts.popote.column.name })).toContainElement(log())
+  })
+})
+

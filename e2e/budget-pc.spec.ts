@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
+import { popoteColumn, QUIET_POPOTE } from './aides/popote.ts'
 
 // Sur PC (spec du monde Budget, § 14) : l'écran Budget en deux colonnes à partir de 900 px ; la mise en place, la banque et les
 // réglages gardent leur colonne unique, centrée.
@@ -124,6 +125,7 @@ const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: nul
 async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
   await context.route('**/api/**', async (route) => {
     const reponses: Record<string, unknown> = {
+      ...QUIET_POPOTE,
       '/api/v1/me': MOI,
       '/api/v1/me/budget': ETAT,
       '/api/v1/budget/setup': mise(setup),
@@ -147,10 +149,10 @@ const boite = async (locator: Locator) => {
 }
 const bloc = (page: Page, texte: string) => page.locator('.bloc', { hasText: texte }).first()
 
-/** La colonne est centrée : autant de marge à gauche qu'à droite, au pixel près. */
+/** La colonne est centrée à gauche de celle de Popote (spec § 9) : autant de marge à gauche qu'à droite, au pixel près. */
 async function centree(page: Page, locator: Locator) {
   const { x, width } = await boite(locator)
-  const largeur = page.viewportSize()!.width
+  const largeur = (await boite(popoteColumn(page))).x
   expect(Math.abs(x - (largeur - x - width)), 'marges gauche et droite').toBeLessThanOrEqual(1)
   return width
 }

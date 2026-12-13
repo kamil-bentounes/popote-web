@@ -315,7 +315,8 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
       ref={dialog}
       aria-labelledby={nameId}
       onClose={onClose}
-      className="m-0 size-full max-h-none max-w-none border-0 bg-ciel p-0 text-encre backdrop:bg-ciel"
+      // Sur PC, le mode vocal occupe la colonne de Popote (spec § 9) ; l'écran reste visible sous un voile.
+      className="m-0 size-full max-h-none max-w-none border-0 bg-ciel p-0 text-encre backdrop:bg-ciel min-[900px]:ml-auto min-[900px]:w-90 min-[900px]:border-l-[length:var(--trait)] min-[900px]:border-encre min-[900px]:backdrop:bg-voile"
     >
       <div
         ref={frame}

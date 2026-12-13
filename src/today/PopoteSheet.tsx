@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
-import { assistantLimitOptions, todayThreadOptions, type Segment, type TurnReply } from '../api/ressources/assistant'
+import { Fragment, useState, type FormEvent, type ReactNode, type Ref } from 'react'
+import type { Segment, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { annonces } from '../textes/marmite'
 import { today as texts } from '../textes/today'
@@ -14,18 +13,19 @@ import { variantesEntree, variantesPoint } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
-import { backTomorrowAt, blockOf } from './assistant-view'
+import { blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
-import { useConversation, type Conversation } from './usePopote'
+import type { Conversation } from './usePopote'
+import { usePopoteView, type PopoteView } from './usePopoteView'
 
 const words = texts.popote
 
 /**
  * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) avec ses récapitulatifs et le
  * bouton de la dernière réponse, les raccourcis et le champ. Un récapitulatif à la fin du fil replie les raccourcis. Popote au
- * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec le mode
- * vocal (H7).
+ * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Sur PC, la barre laisse la place à la
+ * colonne (`PopoteColumn`), faite des mêmes morceaux.
  *
  * Chaque ouverture a son titre, sa ligne et ses raccourcis (§ 6) : ceux de la barre par défaut. Des raccourcis donnés restent quand
  * Popote se repose (une habitude se note sans elle) ; `null` les replie. `children` se pose dans le fil, après le fil du jour.
@@ -43,34 +43,14 @@ export function PopoteSheet({
   shortcuts?: ReactNode
   children?: ReactNode
 }) {
-  const { exchange, action, send, retry } = useConversation()
-  const { data: thread = null, isLoading: threadLoading } = useQuery({ ...todayThreadOptions, enabled: open })
-  const { data: limit } = useQuery({ ...assistantLimitOptions, enabled: open })
-  const resting = limit?.mode === 'rest'
-  const backTime = resting ? backTomorrowAt(limit) : null
-  const waiting = exchange?.status === 'waiting'
-  const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
-  const barShortcuts =
-    resting || endsOnBlock
-      ? null
-      : words.shortcuts.map((shortcut) => (
-          <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
-            {shortcut}
-          </Button>
-        ))
-  const shownShortcuts = shortcuts === undefined ? barShortcuts : shortcuts
+  const view = usePopoteView(open)
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={resting ? words.resting.title : heading.title}
+      title={view.resting ? words.resting.title : heading.title}
       header={(title) => (
-        <div className="flex items-center gap-2.5">
-          <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, waiting && exchange?.reply === null)} className="size-21 shrink-0" />
-          <div className="min-w-0">
-            {title}
-            {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{heading.line}</p>}
-          </div>
+        <PopoteHeading view={view} title={title} line={heading.line}>
           <button
             type="button"
             aria-label={words.close}
@@ -79,61 +59,110 @@ export function PopoteSheet({
           >
             <Croix className="size-6.5" />
           </button>
-        </div>
+        </PopoteHeading>
       )}
     >
-      <div role="log" aria-busy={threadLoading} className="flex flex-col gap-2.5 py-4">
-        {thread?.messages.map((message, index) => {
-          const block = blockOf(thread, message.block_ref)
-          return (
-            // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
-            // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
-            <Fragment key={index}>
-              <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
-              {block !== null && (
-                <Bubble from="popote">
-                  <RecapBlock threadId={thread.id} block={block} />
-                </Bubble>
-              )}
-            </Fragment>
-          )
-        })}
+      <PopoteThread view={view} onGo={onClose} className="py-4">
         {children}
-        {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
-        {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
-        {exchange?.status === 'failed' && (
-          <Bubble key="failed" from="popote">
-            <StrongPhrase phrase={words.failed} />
-            <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={() => retry()}>
-              {words.retry}
-            </Button>
-          </Bubble>
-        )}
-        {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onClose} />}
-        {resting && (
-          <Bubble key="resting" from="popote">
-            <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
-          </Bubble>
-        )}
-      </div>
-      {shownShortcuts !== null && <div className="flex flex-wrap gap-2">{shownShortcuts}</div>}
-      <RequestForm disabled={resting} onSend={send} />
+      </PopoteThread>
+      {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
+      {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
+      <RequestForm disabled={view.resting} onSend={view.send} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
     </Sheet>
   )
 }
 
+/** La marmite, le titre et sa ligne ; endormie, l'heure de son retour à la place de la ligne. `children` ferme la rangée. */
+export function PopoteHeading({ view, title, line, children }: { view: PopoteView; title: ReactNode; line: string; children?: ReactNode }) {
+  const { resting, backTime, exchange } = view
+  const thinking = exchange?.status === 'waiting' && exchange.reply === null
+  return (
+    <div className="flex items-center gap-2.5">
+      <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, thinking)} className="size-21 shrink-0" />
+      <div className="min-w-0">
+        {title}
+        {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{line}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Les raccourcis de la barre, repliés quand Popote se repose ou qu'un récapitulatif finit le fil. */
+export function BarShortcuts({ view: { resting, thread, exchange, send } }: { view: PopoteView }) {
+  const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
+  if (resting || endsOnBlock) return null
+  return (
+    <Shortcuts>
+      {words.shortcuts.map((shortcut) => (
+        <Button key={shortcut} size="petit" variant="blanc" pause={exchange?.status === 'waiting'} onClick={() => send(shortcut)}>
+          {shortcut}
+        </Button>
+      ))}
+    </Shortcuts>
+  )
+}
+
+function Shortcuts({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-2">{children}</div>
+}
+
 /**
- * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran et ferme la feuille ; ou la question qu'elle pose, avec ses
+ * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
+ * réponse (`onGo` quand il emmène vers un écran) et le message du repos.
+ */
+export function PopoteThread({ view, onGo, className, children }: { view: PopoteView; onGo?: () => void; className?: string; children?: ReactNode }) {
+  const { thread, threadLoading, exchange, action, retry, resting, backTime } = view
+  return (
+    <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
+      {thread?.messages.map((message, index) => {
+        const block = blockOf(thread, message.block_ref)
+        return (
+          // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
+          // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
+          <Fragment key={index}>
+            <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
+            {block !== null && (
+              <Bubble from="popote">
+                <RecapBlock threadId={thread.id} block={block} />
+              </Bubble>
+            )}
+          </Fragment>
+        )
+      })}
+      {children}
+      {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
+      {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
+      {exchange?.status === 'failed' && (
+        <Bubble key="failed" from="popote">
+          <StrongPhrase phrase={words.failed} />
+          <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={() => retry()}>
+            {words.retry}
+          </Button>
+        </Bubble>
+      )}
+      {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
+      {resting && (
+        <Bubble key="resting" from="popote">
+          <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
+        </Bubble>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran (et ferme la feuille) ; ou la question qu'elle pose, avec ses
  * choix. Un écran hors de la liste fermée n'a pas de bouton.
  */
-function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo: () => void }) {
+function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo?: () => void }) {
   const navigate = useNavigate()
   const choices = action.type === 'go' ? [action] : action.choices
   const buttons = choices.flatMap((choice, index) => {
     const href = destinationOf(choice)
     if (href === null) return []
     const go = () => {
-      onGo()
+      onGo?.()
       void navigate({ href })
     }
     return (
@@ -152,16 +181,35 @@ function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']
   )
 }
 
-function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => boolean }) {
+/**
+ * Le champ de la demande, vidé une fois la demande partie. `focusOnOpen` : il prend le focus du dialogue qui l'ouvre. `children` se
+ * pose à côté du champ (le micro de la colonne).
+ */
+export function RequestForm({
+  ref,
+  disabled,
+  onSend,
+  focusOnOpen = false,
+  className,
+  children,
+}: {
+  ref?: Ref<HTMLInputElement>
+  disabled: boolean
+  onSend: (text: string) => boolean
+  focusOnOpen?: boolean
+  className?: string
+  children?: ReactNode
+}) {
   const [text, setText] = useState('')
   function submit(event: FormEvent) {
     event.preventDefault()
     if (onSend(text)) setText('')
   }
   return (
-    <form onSubmit={submit} className="sticky bottom-0 mt-3 bg-papier pt-2">
-      <div className="champ">
+    <form onSubmit={submit} className={className}>
+      <div className="champ min-w-0 flex-auto">
         <input
+          ref={ref}
           type="text"
           aria-label={words.request}
           placeholder={words.placeholder}
@@ -171,11 +219,11 @@ function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: s
           autoComplete="off"
           enterKeyHint="send"
           disabled={disabled}
-          // Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose).
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- le focus initial d'un dialogue modal, posé par `showModal()`
-          autoFocus={!disabled}
+          autoFocus={focusOnOpen && !disabled}
         />
       </div>
+      {children}
     </form>
   )
 }

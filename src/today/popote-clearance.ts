@@ -1,0 +1,14 @@
+/**
+ * La place que Popote (`TalkBar`) prend à côté du contenu des écrans connectés, à lui réserver : la barre en bas sur un téléphone,
+ * la colonne à droite sur PC. Les `min-[900px]:` de ce fichier sont le seuil de `WIDE_SCREEN`.
+ */
+export const POPOTE_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))] min-[900px]:pr-90 min-[900px]:pb-0'
+
+/**
+ * Le bas d'une barre d'un écran, fixe ou collante, pour que Popote ne la couvre pas. Sur un téléphone, juste au-dessus de la barre
+ * de Popote : 3,5 de marge, 16,5 de barre, 3 d'écart. Sur PC, la colonne laisse le bas libre : 3,5 de marge.
+ */
+export const ABOVE_POPOTE = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] min-[900px]:bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))]'
+
+/** Le bord droit d'une barre fixe d'un écran, posée à 3,5 du bord : sur PC, à 3,5 de la colonne de Popote. */
+export const LEFT_OF_POPOTE = 'min-[900px]:right-93.5'

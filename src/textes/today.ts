@@ -35,6 +35,8 @@ const undone = { strong: 'C’est annulé.' } satisfies Phrase
 export const today = {
   /** § 12 : le titre de l'écran, masqué à l'œil. */
   heading: 'Aujourd’hui',
+  /** § 9 : sur PC, le nom en haut à gauche de l'accueil. */
+  brand: 'Popote',
   /** § 4.1 : « 1 jour », « 7 jours » ; la série ne se lit pas seule, d'où son nom pour un lecteur d'écran. */
   streak: {
     label: 'Série : ',
@@ -241,6 +243,8 @@ export const today = {
   popote: {
     title: 'Dis-moi',
     line: 'Je réponds, et je fais.',
+    /** § 9 : sur PC, Popote toujours ouverte dans sa colonne ; `name` nomme la région, que son titre change ou non. */
+    column: { name: 'Popote', title: 'Parle-moi' },
     shortcuts: ['Ce soir, on mange quoi\u202f?', 'Lance une session', 'Reste quoi au congélateur\u202f?', 'Le budget\u202f?'],
     /** Le nom du champ, celui du prototype ; « Écris, ou parle » en est l'indication. */
     request: 'Ta demande',

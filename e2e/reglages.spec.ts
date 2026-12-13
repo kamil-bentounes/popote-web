@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, test } from './garde.ts'
+import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -117,6 +118,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/data-retention') return route.fulfill({ json: REGISTRE })
     if (pathname === '/api/v1/about') return route.fulfill({ json: NOUVEAUTES })
     if (pathname === '/api/v1/me/bug-reports') return route.fulfill({ json: { items: [], next_cursor: null } })
+    if (pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -166,11 +168,9 @@ test('les réglages : six cartes deux par ligne, les trois lignes au-dessus de l
     expect(boites[rang]!.top, `les cartes ${rang + 1} et ${rang + 2} sur une même ligne`).toBe(boites[rang + 1]!.top)
     expect(boites[rang]!.right).toBeLessThan(boites[rang + 1]!.left)
   }
-  // La barre « Parle-moi » ne couvre pas « À propos », une fois l'écran défilé jusqu'en bas.
+  // Popote ne couvre pas « À propos », une fois l'écran défilé jusqu'en bas.
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-  const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
-  const aPropos = (await page.getByRole('link', { name: 'À propos' }).boundingBox())!
-  expect(aPropos.y + aPropos.height).toBeLessThanOrEqual(barre.y)
+  expect(await isClearOfPopote(page, (await page.getByRole('link', { name: 'À propos' }).boundingBox())!)).toBe(true)
   await page.evaluate(() => scrollTo(0, 0))
   await photographie(page, 'reglages.png')
 })
@@ -414,9 +414,7 @@ test('une longue liste : « Annuler » reste visible, au-dessus de la barre de P
   await page.getByRole('button', { name: 'Oublier « Produit 30 : 1 pot, c’est 129 g »' }).click()
   const annuler = page.getByRole('button', { name: 'Annuler' })
   await expect(annuler).toBeInViewport()
-  const barre = await page.getByRole('button', { name: 'Parle-moi, ou écris' }).locator('..').boundingBox()
-  const boite = await annuler.boundingBox()
-  expect(boite!.y + boite!.height).toBeLessThan(barre!.y)
+  expect(await isClearOfPopote(page, (await annuler.boundingBox())!)).toBe(true)
 })
 
 test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }) => {

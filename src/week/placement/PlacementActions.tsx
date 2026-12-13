@@ -1,5 +1,6 @@
 import type { Week } from '../../api/ressources/week'
 import { week as texts } from '../../textes/week'
+import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
 import { proposalNotes } from './phrases'
 import { hasChoices, type Placement, type PlacementFailure } from './usePlacement'
@@ -35,7 +36,7 @@ export function PlacementChoices({ week, placement, onCatchUp }: { week: Week; p
   const { bubble } = week
   if (!hasChoices(step, week)) return null
   return (
-    <div className="fixed inset-x-3.5 bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1">
+    <div className={`fixed inset-x-3.5 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE} z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1`}>
       {step.kind === 'idle' && bubble.kind === 'fresh_portions' && (
         <>
           <Button busy={busy} onClick={() => placement.place(null)}>

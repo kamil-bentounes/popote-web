@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Route } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
@@ -11,17 +12,6 @@ const RIEN_DE_PREVU = {
   worlds: { ...AUJOURDHUI.worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day: '2026-11-15' } },
 }
 
-const LIMITE = {
-  available: true,
-  mode: 'normal',
-  cause: null,
-  back_at: null,
-  remaining_day_pct: 80,
-  remaining_month_pct: 90,
-  day_back_at: null,
-  month_back_at: null,
-  warn_below_pct: 20,
-}
 // Un autre plat du frigo, que « Qu’as-tu mangé ? » propose.
 const CHILI = {
   dish: { dish_id: '00000000-0000-4000-8000-0000000000c2', short_name: 'chili', image_id: null },
@@ -42,8 +32,7 @@ async function simuleLApi(context: BrowserContext, today: object = AUJOURDHUI, e
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: today })
     if (chemin === '/api/v1/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
-    if (chemin === '/api/v1/threads') return route.fulfill({ json: { items: [], next_cursor: null } })
-    if (chemin === '/api/v1/assistant/limite') return route.fulfill({ json: LIMITE })
+    if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     if (chemin === '/api/v1/meal-choices') return route.fulfill({ json: { choices: [CHILI] } })
     const ecriture = chemin.startsWith('/api/v1/me/meal-entries') || chemin.startsWith('/api/v1/me/chore-resolutions')
     if (ecriture && route.request().method() === 'POST' && ecrit) return ecrit(route)

@@ -5,17 +5,6 @@ import { attendLeRepos } from './banc.ts'
 import { simuleLApi } from './aides/budget-poser.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-const LIMITE = {
-  available: true,
-  mode: 'normal',
-  cause: null,
-  back_at: null,
-  remaining_day_pct: 80,
-  remaining_month_pct: 90,
-  day_back_at: null,
-  month_back_at: null,
-  warn_below_pct: 20,
-}
 
 test.use({ serviceWorkers: 'block' })
 
@@ -62,18 +51,13 @@ for (const viewport of [
   })
 }
 
-test('au clavier, la barre et le micro viennent après le contenu ; le mode vocal s’ouvre, Échap le ferme et rend le focus au micro', async ({ page, context }) => {
+test('sur un téléphone, au clavier, la barre et le micro viennent après le contenu ; le mode vocal s’ouvre, Échap le ferme et rend le focus au micro', async ({ page, context }) => {
   // Le micro est refusé dans tous les navigateurs du banc : le WebKit du banc, sans périphérique audio, plante à `getUserMedia`.
   // Sur le prototype : WebKit ignore une méthode posée sur `navigator.mediaDevices` lui-même.
   await context.addInitScript(() => {
     MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('Micro refusé', 'NotAllowedError'))
   })
-  // Le mode vocal lit la limite de Popote et le fil du jour dès son ouverture.
-  await context.route('**/api/v1/assistant/limite', (route) => route.fulfill({ json: LIMITE }))
-  await context.route(
-    (url) => url.pathname === '/api/v1/threads',
-    (route) => route.fulfill({ json: { items: [], next_cursor: null } }),
-  )
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budget/poser')
   await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
   const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })

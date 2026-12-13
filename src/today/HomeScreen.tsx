@@ -153,12 +153,16 @@ export function HomeScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun variant={second ? 'rose' : undefined} />
       <Ground className="top-58" />
-      {/* Une colonne à la largeur de la barre, jusqu'aux deux colonnes du PC (H8). */}
-      <div ref={column} className="relative z-10 mx-auto max-w-140">
+      {/* À la largeur de la barre sur un téléphone ; sur PC, plus large, à gauche de la colonne de Popote (spec § 9). */}
+      <div ref={column} className="relative z-10 mx-auto max-w-140 min-[900px]:max-w-185">
         <header className="flex items-center gap-2 px-4 pt-4">
           <h1 className="sr-seul">{texts.heading}</h1>
+          {/* Le nom de l'appli, que le titre du document dit déjà : rien à relire. */}
+          <span aria-hidden="true" className="titre mr-auto hidden text-titre-m min-[900px]:block">
+            {texts.brand}
+          </span>
           <Streak state={state} />
-          <Link to="/reglages" aria-label={texts.settings} className="ml-auto shrink-0 rounded-petit">
+          <Link to="/reglages" aria-label={texts.settings} className="ml-auto shrink-0 rounded-petit min-[900px]:ml-0">
             {state === undefined ? (
               <span aria-hidden="true" className="squelette block size-11.5 rounded-petit" />
             ) : (

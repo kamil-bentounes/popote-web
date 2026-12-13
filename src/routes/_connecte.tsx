@@ -5,7 +5,8 @@ import { exigeUneSession } from '../etats/garde-session'
 import { usePushReconciliation } from '../push/reconcile'
 import { navigation } from '../textes/navigation'
 import { showsTalkBar } from '../today/talk-bar-paths'
-import { TALK_BAR_CLEARANCE, TalkBar } from '../today/TalkBar'
+import { POPOTE_CLEARANCE } from '../today/popote-clearance'
+import { TalkBar } from '../today/TalkBar'
 import { TalkBarHiders } from '../today/talk-bar-visibility'
 import { PopoteConversation, usePopote } from '../today/usePopote'
 
@@ -34,7 +35,7 @@ function ConnectedShell() {
   return (
     <PopoteConversation value={conversation}>
       <TalkBarHiders value={setHiders}>
-        <div className={withTalkBar ? TALK_BAR_CLEARANCE : undefined}>
+        <div className={withTalkBar ? POPOTE_CLEARANCE : undefined}>
           <Outlet />
         </div>
         {withTalkBar && <TalkBar />}

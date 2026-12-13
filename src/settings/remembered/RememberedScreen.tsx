@@ -4,6 +4,7 @@ import { isKnownGenre, rememberedGenreOptions, rememberedOptions, type Remembere
 import { useAnnonce } from '../../etats/useAnnonce'
 import { composants } from '../../textes/composants'
 import { settings } from '../../textes/settings'
+import { ABOVE_POPOTE } from '../../today/popote-clearance'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
 import { Croix } from '../../ui/icones'
@@ -71,8 +72,8 @@ export function RememberedScreen() {
           )}
         </section>
       )}
-      {/* Au-dessus de la barre de Popote (`TalkBar` : 3,5 du bas, 16,5 de haut) : sur une longue liste, « Annuler » reste sous les yeux. */}
-      <div className="sticky bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] flex flex-col gap-2 empty:hidden">
+      {/* Au-dessus de la barre de Popote : sur une longue liste, « Annuler » reste sous les yeux. */}
+      <div className={`sticky ${ABOVE_POPOTE} flex flex-col gap-2 empty:hidden`}>
         {refusal !== null && (
           <p role="alert" className="bloc px-3 py-2.5 text-note text-erreur">
             {refusal}

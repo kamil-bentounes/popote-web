@@ -1,4 +1,5 @@
 import type { BrowserContext } from '@playwright/test'
+import { QUIET_POPOTE } from './popote.ts'
 
 // L'API simulée de l'écran Semaine : Sam et Léa, dimanche 15 novembre au soir, la semaine de la capture de référence 07.
 
@@ -129,6 +130,8 @@ export async function simuleLePlacement(context: BrowserContext) {
       const week_patch = { today, server_now, valid_until, people, days, bubble: { kind: 'all_set', next: null, covered_until: null } }
       return route.fulfill({ status: 201, json: { outcome: 'done', week_patch, fresh: { count: 0, cursor: 'curseur-2' } } })
     }
+    const popote = QUIET_POPOTE[new URL(requete.url()).pathname]
+    if (popote !== undefined) return route.fulfill({ json: popote })
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
   return envois
@@ -139,6 +142,7 @@ export async function simuleLApi(context: BrowserContext) {
     const chemin = new URL(route.request().url()).pathname
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/week') return route.fulfill({ json: SEMAINE })
+    if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -211,6 +215,8 @@ export async function simuleLesRepas(context: BrowserContext) {
         },
       })
     }
+    const popote = QUIET_POPOTE[new URL(requete.url()).pathname]
+    if (popote !== undefined) return route.fulfill({ json: popote })
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
   return envois

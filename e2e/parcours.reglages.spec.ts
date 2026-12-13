@@ -159,7 +159,8 @@ test.describe('les réglages et les objectifs', () => {
     await expect(page.getByText(spaced('2 000 kcal · 110 g'))).toBeVisible()
     await expect(page.getByText(spaced('Aujourd’hui : 980 / 2 000 kcal'))).toBeVisible()
     await expect(page.getByRole('slider')).toHaveCount(0)
-    await expect(page.getByRole('textbox')).toHaveCount(0)
+    // Sur PC, la colonne de Popote garde son champ : l'écran, lui, n'en a aucun.
+    await expect(page.getByRole('textbox').and(page.locator(':not(section[aria-label="Popote"] *)'))).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Enregistrer' })).toHaveCount(0)
 
     await lea.page.goto('/reglages/objectifs')
