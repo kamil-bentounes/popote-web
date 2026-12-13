@@ -16,6 +16,7 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { parisDay, shiftDay } from '../week/days'
 import { destinationOf } from './popote-screen'
+import { ChargesBlock } from './ChargesBlock'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { SettingBlock } from './SettingBlock'
@@ -112,6 +113,7 @@ type BlockView = ComponentType<{ threadId: string; block: Block; onGo: () => voi
 const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
   recapitulatif: RecapBlock,
   reglage: SettingBlock,
+  charges: ChargesBlock,
 }
 
 /** Le bloc que montre un message : seuls le bloc en attente et le dernier bloc du fil viennent avec lui, entiers. */

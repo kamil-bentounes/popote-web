@@ -252,6 +252,20 @@ export const today = {
       validate: 'Valider',
       modify: 'Modifier',
     },
+    /** Les charges dites dans la barre (spec Budget § 5.2), posées ensemble par « Tout valider » (`recap.validate`). */
+    charges: {
+      // Proposée : la spec ne dit pas l'en-tête du bloc.
+      heading: { strong: 'Voilà ce que j’ai compris.', after: ' Je les note\u202f?' } satisfies Phrase,
+      /** « Copropriété, 240 € par trimestre, la prochaine en mars, à deux ». */
+      line: (label: string, amount: string, per: string, dueMonth: string | null, whose: string) =>
+        `${label}, ${amount} ${per}${dueMonth === null ? '' : `, la prochaine en ${dueMonth}`}, ${whose}`,
+      /** Le Budget refuse une ligne : aucune n'est posée. Proposées, comme le refus d'une pastille sur l'écran. */
+      refused: {
+        exists: (label: string): Phrase => ({ strong: `${label} est déjà dite,`, after: ' à un autre montant. Corrige-la sur l’écran.' }),
+        posed: { strong: 'Le budget est déjà posé.', after: ' Ses charges se changent dans le Budget.' } satisfies Phrase,
+        other: (label: string): Phrase => ({ strong: `${label} ne passe pas.`, after: ' Rien n’est noté.' }),
+      },
+    },
   },
   /**
    * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « + Dessert »

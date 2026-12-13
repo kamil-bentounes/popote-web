@@ -17,9 +17,18 @@ const REFUSED: Record<BlockRefusal, Phrase | null> = {
   bloc_incomplet: words.refused.changed,
   reglage_change: words.refused.changed,
   couleur_prise: null,
+  // Le bloc qui en dit plus le dit par `explain`.
+  charges_refusees: words.failed,
   bloc_deja_traite: words.refused.done,
   bloc_expire: words.refused.gone,
   bloc_introuvable: words.refused.gone,
+}
+
+export interface BlockOptions {
+  /** Ce que la validation change, hors du fil et de l'accueil : à relire une fois écrite. */
+  written?: readonly QueryKey[]
+  /** Ce que le bloc dit d'un refus, quand il en sait plus que son code ; `undefined` : la phrase du code. */
+  explain?: (refused: BlockRefused) => Phrase | undefined
 }
 
 export interface Correction {
@@ -41,9 +50,9 @@ function withBlock(thread: Thread, block: Block): Thread {
  * Valider ou corriger un bloc (spec § 5.7, § 6 ; un réglage, spec Foyer § 9.4). Une écriture à la fois. Rien n'est écrit sans
  * « Valider » ; la validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle
  * viserait une version déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable
- * n'agit plus. Une validation écrite fait relire `written`, ce que le bloc a changé hors du fil et de l'accueil.
+ * n'agit plus.
  */
-export function useBlockActions(threadId: string, shown: Block, written: readonly QueryKey[] = []) {
+export function useBlockActions(threadId: string, shown: Block, { written = [], explain }: BlockOptions = {}) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
@@ -65,7 +74,7 @@ export function useBlockActions(threadId: string, shown: Block, written: readonl
       setNotice(words.failed)
       return
     }
-    setNotice(REFUSED[error.refusal])
+    setNotice(explain?.(error) ?? REFUSED[error.refusal])
     if (error.block === null) setLost(true)
     else void show(error.block)
   }

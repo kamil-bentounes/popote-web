@@ -31,7 +31,7 @@ export function SettingBlock({ threadId, block, onGo }: { threadId: string; bloc
 
 function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string; block: Block; setting: Setting; onGo: () => void }) {
   const { screen, written } = effectOf(setting.kind)
-  const { validate, busy, notice, lost } = useBlockActions(threadId, block, written)
+  const { validate, busy, notice, lost } = useBlockActions(threadId, block, { written })
   const navigate = useNavigate()
   const pending = block.state === 'pending' && !lost
 
