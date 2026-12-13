@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
+import { nouvelleCle, type CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 export type PersonalOverview = components['schemas']['MonCompte']
@@ -19,3 +20,63 @@ export const personalOverviewOptions = (seatId: string) =>
 /** Sans suspendre, comme l'écran Budget ; une première lecture en panne remonte à la frontière d'erreur de la route. */
 export const usePersonalOverview = (seatId: string) =>
   useQuery({ ...personalOverviewOptions(seatId), throwOnError: (_error, query) => query.state.data === undefined })
+
+export type Suggestion = components['schemas']['Suggestion']
+export type ChargeOfSuggestion = components['schemas']['ChargeDeLaSuggestion']
+type Charge = components['schemas']['Charge']
+
+/**
+ * « Je l'ajoute à tes charges ? » (§ 8.1) pour un débit « Pas prévu » de mon compte : l'API ouvre la suggestion de l'opération, ou
+ * rend celle qu'elle a déjà, écartée ou validée comprise. Rien d'autre ne s'écrit avant « Valider » : la demander est une lecture
+ * qui ne change rien, d'où une requête, gardée sans fin. Hors de `['budget', …]` : relire le budget ne la redemande pas.
+ */
+export const suggestionOptions = (operationId: string) =>
+  queryOptions({
+    queryKey: ['budget-suggestions', operationId],
+    queryFn: ({ signal }) =>
+      lit(
+        client.POST('/api/v1/budget/personal-charge-suggestions', {
+          params: { header: { 'Idempotency-Key': nouvelleCle() } },
+          body: { id: crypto.randomUUID(), operation_id: operationId },
+          signal,
+        }),
+      ),
+    staleTime: Infinity,
+  })
+
+/** Ce que « Valider » a fait : la charge posée, l'opération rangée dessus ; ou la charge du même nom déjà là, d'un autre montant. */
+export type SuggestionValidation = { status: 'added'; suggestion: Suggestion; charge: Charge } | { status: 'exists'; existing: Charge }
+
+/** `409 charge_existe` : la charge « à moi » du même nom, d'un autre montant, telle que l'API la rend. */
+class ExistingCharge extends Error {
+  override readonly name = 'ExistingCharge'
+  readonly existing: Charge
+
+  constructor(existing: Charge) {
+    super('charge existante')
+    this.existing = existing
+  }
+}
+
+const existingOf = (error: unknown): Charge | null =>
+  typeof error === 'object' && error !== null && 'existing' in error && typeof error.existing === 'object' ? (error.existing as Charge | null) : null
+
+export const postSuggestionValidation = (id: string, charge: ChargeOfSuggestion, key: CleIdempotence): Promise<SuggestionValidation> =>
+  lit(
+    client
+      .POST('/api/v1/budget/personal-charge-suggestions/{id}/validations', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: charge })
+      .then((result) => {
+        const existing = result.response.status === 409 ? existingOf(result.error) : null
+        if (existing) throw new ExistingCharge(existing)
+        return result
+      }),
+  ).then(
+    ({ suggestion, charge: added }) => ({ status: 'added', suggestion, charge: added }),
+    (error: unknown) => {
+      if (error instanceof ExistingCharge) return { status: 'exists', existing: error.existing }
+      throw error
+    },
+  )
+
+export const postSuggestionDismissal = (id: string, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/budget/personal-charge-suggestions/{id}/dismissals', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))

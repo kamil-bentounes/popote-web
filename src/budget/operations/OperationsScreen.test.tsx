@@ -8,10 +8,29 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { AdvanceEntry, OperationWithConflict } from '../../api/ressources/budget-advances'
 import type { Label, Operation } from '../../api/ressources/budget-operations'
+import type { ChargeOfSuggestion, Suggestion } from '../../api/ressources/budget-personal'
+import type { Charge } from '../../api/ressources/budget-setup'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
-import { budgetState } from '../../test/budget'
-import { burger, energy, everyLabel, FAST_FOOD, HEALTH, leaTransfer, martin, mine, myLabels, operation, operationList, pharmacy, supermarket } from '../../test/budget-operations'
+import { budgetState, catalog, charge } from '../../test/budget'
+import {
+  burger,
+  energy,
+  everyLabel,
+  FAST_FOOD,
+  HEALTH,
+  leaTransfer,
+  martin,
+  mine,
+  myLabels,
+  operation,
+  operationList,
+  pharmacy,
+  post,
+  SAM_SEAT,
+  supermarket,
+  unplanned,
+} from '../../test/budget-operations'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 // L'écran « À ranger » sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par une fausse API qui range comme
@@ -79,6 +98,13 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
     operationReads: [] as URLSearchParams[],
     choiceReads: [] as (string | null)[],
     sent: [] as Sent[],
+    /** « Je l'ajoute à tes charges ? » : chaque opération a au plus une suggestion, que la demander de nouveau rend telle quelle. */
+    suggestions: new Map<string, Suggestion>(),
+    suggestionRequests: [] as Sent[],
+    /** Ce que le catalogue reconnaît de l'enseigne : la pharmacie, rangée en « Santé et loisirs ». */
+    recognized: { theme: 6, suggested_code: 'pharmacy', suggested_name: 'Pharmacie' } as Pick<Suggestion, 'theme' | 'suggested_code' | 'suggested_name'>,
+    /** Une charge « à moi » du même nom, d'un autre montant : l'API la rend avec `409 charge_existe`. */
+    existingCharge: null as Charge | null,
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -142,6 +168,52 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
         : null
       return HttpResponse.json({ operation: changed, retained_rule: rule })
     }),
+    http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
+    http.post(`${API}/budget/personal-charge-suggestions`, async ({ request }) => {
+      const body = (await request.clone().json()) as { id: string; operation_id: string }
+      api.suggestionRequests.push({ ...noted(request), body })
+      const known = [...api.suggestions.values()].find((one) => one.operation_id === body.operation_id)
+      if (known) return HttpResponse.json(known)
+      const current = api.toSort.personal.find((one) => one.id === body.operation_id)
+      if (current?.label?.kind !== 'unplanned') return problem(409, 'hors_pas_prevu')
+      const created: Suggestion = { id: body.id, operation_id: current.id, state: 'open', charge_id: null, ...api.recognized }
+      api.suggestions.set(created.id, created)
+      return HttpResponse.json(created, { status: 201 })
+    }),
+    http.post(`${API}/budget/personal-charge-suggestions/:id/validations`, async ({ request, params }) => {
+      const body = (await note(request)) as ChargeOfSuggestion
+      const suggestion = api.suggestions.get(params.id as string)
+      if (suggestion === undefined) return problem(404, 'suggestion_introuvable')
+      if (suggestion.state === 'dismissed') return problem(409, 'suggestion_close')
+      if (api.existingCharge?.label === body.name) return problem(409, 'charge_existe', { outcome: 'exists_other_amount', existing: api.existingCharge })
+      const added = charge({
+        id: '00000000-0000-4000-8000-0000000000d9',
+        scope: 'seat',
+        owner_seat_id: SAM_SEAT,
+        label: body.name,
+        code: suggestion.suggested_code,
+        theme: body.theme,
+        amount: body.amount,
+        period: body.period,
+        due_month: body.due_month ?? null,
+        nature: 'post',
+      })
+      const current = api.toSort.personal.find((one) => one.id === suggestion.operation_id)!
+      const sorted: Operation = { ...current, version: current.version + 1, status: 'validated', label: post(added.id, added.label) }
+      api.toSort = { ...api.toSort, personal: api.toSort.personal.filter((one) => one.id !== current.id) }
+      const validated: Suggestion = { ...suggestion, state: 'validated', charge_id: added.id }
+      api.suggestions.set(validated.id, validated)
+      return HttpResponse.json({ suggestion: validated, charge: added, operation: sorted })
+    }),
+    http.post(`${API}/budget/personal-charge-suggestions/:id/dismissals`, ({ request, params }) => {
+      api.sent.push(noted(request))
+      const suggestion = api.suggestions.get(params.id as string)
+      if (suggestion === undefined) return problem(404, 'suggestion_introuvable')
+      if (suggestion.state === 'validated') return problem(409, 'suggestion_close')
+      const dismissed: Suggestion = { ...suggestion, state: 'dismissed' }
+      api.suggestions.set(dismissed.id, dismissed)
+      return HttpResponse.json(dismissed)
+    }),
     http.post(`${API}/budget/operation-validations`, async ({ request }) => {
       const body = (await note(request)) as {
         operations: { id: string; version: number }[]
@@ -198,6 +270,8 @@ const choiceNames = async (bankLabel: string) =>
   within(await choices(bankLabel))
     .getAllByRole('button')
     .map((button) => button.textContent)
+const PHARMACY_SUGGESTED =
+  'Pharmacie, 18 €. Je l’ajoute à tes charges ? Nom Pharmacie Montant 18 € Tous les combien Par mois Thème Santé et loisirs À qui À moi Valider Modifier Non, juste cette fois'
 const writeLine = (bankLabel: string) => plain(row(bankLabel).querySelector('[data-write]')?.textContent)
 const validationLine = () => plain(document.querySelector('[data-write="validation"]')?.textContent)
 // Le nombre se voit seul dans sa pastille, le mot se dit au lecteur d'écran.
@@ -713,7 +787,8 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
     expect(screen.getByRole('heading', { name: 'Mon compte', level: 2 })).toBeTruthy()
     expect(toSortList().compareDocumentPosition(myList()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(toSortList()).getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['CB SUPERMARCHE DU PORT −63,40 € jeudi 12 estimé Courses'])
-    expect(within(myList()).getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['CB PHARMACIE DES QUAIS −18,00 € jeudi 12 Pas prévu'])
+    await within(myList()).findByText('Je l’ajoute à tes charges ?', { exact: false })
+    expect(within(myList()).getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual([`CB PHARMACIE DES QUAIS −18,00 € jeudi 12 Pas prévu ${PHARMACY_SUGGESTED}`])
     expect(countText('2 opérations')).toBeTruthy()
     await verifieAxe(container)
     await user.click(bottom())
@@ -768,6 +843,166 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
     await user.click(bottom())
     await waitFor(() => expect(api.sent).toHaveLength(1))
     expect(api.sent[0]!.body).toEqual({ operations: [supermarket, pharmacy].map(({ id, version }) => ({ id, version })) })
+  })
+})
+
+describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
+  const myPharmacy = () => operationList({ household: [], personal: [pharmacy] })
+  const suggestion = async () => {
+    const bankLabel = await screen.findByText('CB PHARMACIE DES QUAIS', {}, { timeout: 4000 })
+    return within(bankLabel.closest('li')!).findByRole('group', { name: /Je l’ajoute à tes charges \?/ })
+  }
+  const inSuggestion = async (name: string) => within(await suggestion()).getByRole('button', { name })
+
+  it('pour une opération « Pas prévu » de mon compte, Popote propose de l’ajouter, avec son récapitulatif ; rien n’est écrit avant « Valider »', async () => {
+    const { api, container } = await opens({ toSort: myPharmacy() })
+    expect(plain((await suggestion()).textContent)).toBe(PHARMACY_SUGGESTED)
+    expect(api.suggestionRequests).toEqual([
+      {
+        method: 'POST',
+        path: '/budget/personal-charge-suggestions',
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, operation_id: pharmacy.id },
+      },
+    ])
+    expect(api.sent).toEqual([])
+    await verifieAxe(container)
+  })
+
+  it('« Valider » ajoute la charge « à moi » et range l’opération dessus, une fois même touché deux fois ; le budget se relit', async () => {
+    const { api } = await opens({ toSort: myPharmacy() })
+    const validate = await inSuggestion('Valider')
+    const budgetReads = api.budgetReads
+    fireEvent.click(validate)
+    fireEvent.click(validate)
+    await waitFor(() => expect(bubbleText()).toBe('C’est ajouté. « Pharmacie » est dans tes charges : les prochaines du même libellé s’y rangeront.'))
+    expect(api.sent).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/personal-charge-suggestions/${[...api.suggestions.keys()][0]}/validations`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { name: 'Pharmacie', amount: { amount_cents: 1_800, currency: 'EUR' }, period: 'month', theme: 6 },
+      },
+    ])
+    await waitFor(() => expect(screen.queryByText('CB PHARMACIE DES QUAIS')).toBeNull())
+    expect(api.budgetReads).toBeGreaterThan(budgetReads)
+    expect(document.activeElement).toBe(screen.getByText('C’est ajouté.').closest('.bulle'))
+  })
+
+  it('« Modifier » : le nom, le montant, la périodicité avec son mois, le thème ; ce qui part est ce qui est écrit', async () => {
+    const { api, user } = await opens({ toSort: myPharmacy() })
+    await user.click(await inSuggestion('Modifier'))
+    const name = within(await suggestion()).getByRole('textbox', { name: 'Son nom' })
+    expect(document.activeElement).toBe(name)
+    expect((name as HTMLInputElement).value).toBe('Pharmacie')
+    await user.clear(name)
+    await user.type(name, 'Soins <b>et</b> pharmacie')
+    const amount = within(await suggestion()).getByRole('textbox', { name: 'Combien ?' })
+    expect(plain((amount as HTMLInputElement).value)).toBe('18 €')
+    await user.clear(amount)
+    await user.type(amount, '120')
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'Par an' }))
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'Abonnements' }))
+    await user.click(await inSuggestion('Valider'))
+    expect(within(await suggestion()).getByRole('alert').textContent).toBe('Le mois, d’abord.')
+    expect(api.sent).toEqual([])
+    await user.click(within(await suggestion()).getByRole('radio', { name: 'mars' }))
+    await user.click(await inSuggestion('Valider'))
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toEqual({ name: 'Soins <b>et</b> pharmacie', amount: { amount_cents: 12_000, currency: 'EUR' }, period: 'year', theme: 5, due_month: 3 })
+  })
+
+  it('une enseigne que le catalogue ne connaît pas : « À nommer », la saisie ouverte, et rien ne part sans un nom, un montant et un thème', async () => {
+    const api = fakeApi({ toSort: myPharmacy() })
+    api.recognized = { theme: null, suggested_code: null, suggested_name: null }
+    const { user } = mount()
+    const block = await suggestion()
+    expect(plain(block.querySelector('p')?.textContent)).toBe('18 €. Je l’ajoute à tes charges ?')
+    const name = within(block).getByRole('textbox', { name: 'Son nom' })
+    expect((name as HTMLInputElement).value).toBe('')
+    expect(name.getAttribute('placeholder')).toBe('À nommer')
+    await user.clear(within(block).getByRole('textbox', { name: 'Combien ?' }))
+    await user.click(within(block).getByRole('button', { name: 'Valider' }))
+    expect(within(block).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Un nom, d’abord.', 'Un montant de 0,01 à 99 999 €.', 'Le thème, d’abord.'])
+    expect(api.sent).toEqual([])
+  })
+
+  it('« Non, juste cette fois » écarte la suggestion : l’opération reste « Pas prévu », et le focus revient à son étiquette', async () => {
+    const { api, user } = await opens({ toSort: myPharmacy() })
+    await user.click(await inSuggestion('Non, juste cette fois'))
+    await waitFor(() => expect(within(row('CB PHARMACIE DES QUAIS')).queryByRole('group')).toBeNull())
+    expect(api.sent).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/personal-charge-suggestions/${[...api.suggestions.keys()][0]}/dismissals`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: null,
+      },
+    ])
+    expect(plain(labelOf('CB PHARMACIE DES QUAIS').textContent)).toBe('Pas prévu')
+    expect(document.activeElement).toBe(labelOf('CB PHARMACIE DES QUAIS'))
+  })
+
+  it('une suggestion déjà écartée ne se repose pas', async () => {
+    const api = fakeApi({ toSort: myPharmacy() })
+    api.suggestions.set('s1', { id: 's1', operation_id: pharmacy.id, state: 'dismissed', charge_id: null, ...api.recognized })
+    mount()
+    await waitFor(() => expect(api.suggestionRequests).toHaveLength(1))
+    await screen.findByText('CB PHARMACIE DES QUAIS')
+    expect(screen.queryByText('Je l’ajoute à tes charges ?', { exact: false })).toBeNull()
+  })
+
+  it('une charge du même nom, d’un autre montant : l’API la rend, l’écran la dit et ouvre la saisie ; renommée, elle part, avec une clé neuve', async () => {
+    const api = fakeApi({ toSort: myPharmacy() })
+    api.existingCharge = charge({ label: 'Pharmacie', scope: 'seat', owner_seat_id: SAM_SEAT, theme: 6, amount: { amount_cents: 2_000, currency: 'EUR' }, nature: 'post' })
+    const { user } = mount()
+    await user.click(await inSuggestion('Valider'))
+    expect(await within(await suggestion()).findByText('Tu as déjà « Pharmacie », à 20 € par mois. Change le nom ou le montant.')).toBeTruthy()
+    const name = within(await suggestion()).getByRole('textbox', { name: 'Son nom' })
+    expect(screen.getByText('CB PHARMACIE DES QUAIS')).toBeTruthy()
+    await user.clear(name)
+    await user.type(name, 'Pharmacie du quai')
+    await user.click(await inSuggestion('Valider'))
+    await waitFor(() => expect(screen.queryByText('CB PHARMACIE DES QUAIS')).toBeNull())
+    expect(api.sent.map(({ body }) => (body as ChargeOfSuggestion).name)).toEqual(['Pharmacie', 'Pharmacie du quai'])
+    expect(new Set(api.sent.map(({ key }) => key)).size).toBe(2)
+  })
+
+  it('refusée : « Pas noté. », et « Réessayer » rejoue la même écriture, avec sa clé ; hors ligne : « En attente. »', async () => {
+    const { api, user } = await opens({ toSort: myPharmacy() })
+    serveur.use(
+      http.post(
+        `${API}/budget/personal-charge-suggestions/:id/validations`,
+        ({ request }) => {
+          api.sent.push(noted(request))
+          return problem(500, 'erreur_interne')
+        },
+        { once: true },
+      ),
+    )
+    await user.click(await inSuggestion('Valider'))
+    await waitFor(async () => expect(plain((await suggestion()).querySelector('[data-write]')?.textContent)).toBe('Pas noté. Réessayer'))
+    onlineManager.setOnline(false)
+    await user.click(within(await suggestion()).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(async () => expect(plain((await suggestion()).querySelector('[data-write]')?.textContent)).toBe('En attente.'))
+    onlineManager.setOnline(true)
+    await waitFor(() => expect(screen.queryByText('CB PHARMACIE DES QUAIS')).toBeNull())
+    expect(api.sent).toHaveLength(2)
+    expect(api.sent[1]!.key).toBe(api.sent[0]!.key)
+  })
+
+  it('ne se pose que pour un débit « Pas prévu » de mon compte, encore à ranger', async () => {
+    const joint = operation({ id: '00000000-0000-4000-8000-000000000b51', bank_label: 'CB KIOSQUE', label: unplanned, estimated: false })
+    const refund = mine({ id: '00000000-0000-4000-8000-000000000b52', bank_label: 'VIR MUTUELLE', direction: 'credit', amount: { amount_cents: 900, currency: 'EUR' }, label: unplanned })
+    const health = mine({ id: '00000000-0000-4000-8000-000000000b53', bank_label: 'CB MEDECIN', label: post(HEALTH, 'Santé') })
+    const unknown = mine({ id: '00000000-0000-4000-8000-000000000b54', bank_label: 'CB INCONNU', label: null })
+    const { api } = await opens({ toSort: operationList({ household: [joint], personal: [refund, health, unknown] }) })
+    await screen.findByText('CB INCONNU')
+    expect(api.suggestionRequests).toEqual([])
+    expect(screen.queryByText('Je l’ajoute à tes charges ?', { exact: false })).toBeNull()
   })
 })
 

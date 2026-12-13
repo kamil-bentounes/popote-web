@@ -9,7 +9,8 @@ import { Coche } from '../../ui/icones'
 import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
 import { formatOperationDay } from '../calendar'
-import { fitsDirection, labelText, sameLabel } from './labels'
+import { ChargeSuggestion } from './ChargeSuggestion'
+import { asksToAdd, fitsDirection, labelText, sameLabel } from './labels'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
 
@@ -20,6 +21,8 @@ interface RowProps {
   /** « Tout valider » a rangé la liste : la ligne prend sa coche avant le retour à l'écran Budget. */
   celebrated?: boolean
   onOpen?: (operation: Operation) => void
+  /** « Je l'ajoute à tes charges ? » a ajouté la charge nommée : Popote le dit. */
+  onAdded?: (name: string) => void
 }
 
 /**
@@ -27,7 +30,7 @@ interface RowProps {
  * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
  * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, writes, celebrated = false, onOpen }: RowProps) {
+export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onAdded }: RowProps) {
   const [open, setOpen] = useState(false)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
@@ -118,6 +121,9 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         onRetry={() => failure && writes.retry(failure)}
         onVerify={() => failure && writes.verify(failure)}
       />
+      {onAdded && !celebrated && asksToAdd(operation) && (
+        <ChargeSuggestion operation={operation} onAdded={onAdded} onDismissed={() => labelRef.current?.focus()} />
+      )}
     </li>
   )
 }

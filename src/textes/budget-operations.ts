@@ -70,4 +70,32 @@ export const operations = {
     refused: 'Pas noté.',
     retry: 'Réessayer',
   },
+
+  /**
+   * « Je l'ajoute à tes charges ? » (§ 8.1) : le nom vient du catalogue, jamais du libellé de la banque ; une enseigne inconnue se
+   * dit par son montant seul, et son nom reste à écrire. Le récapitulatif nomme la charge, son montant, sa périodicité, son thème
+   * et « à moi ».
+   */
+  suggestion: {
+    ask: (name: string | null, amount: string): Phrase => ({ strong: name === null ? `${amount}.` : `${name}, ${amount}.`, after: ' Je l’ajoute à tes charges ?' }),
+    name: 'Nom',
+    unnamed: 'À nommer',
+    amount: 'Montant',
+    period: 'Tous les combien',
+    theme: 'Thème',
+    noTheme: 'À choisir',
+    owner: 'À qui',
+    mine: 'À moi',
+    validate: 'Valider',
+    modify: 'Modifier',
+    dismiss: 'Non, juste cette fois',
+    nameField: 'Son nom',
+    nameMissing: 'Un nom, d’abord.',
+    themeField: 'Quel thème ?',
+    themeMissing: 'Le thème, d’abord.',
+    /** La charge « à moi » du même nom, d'un autre montant, que l'API rend : on change l'un ou l'autre. */
+    exists: (name: string, amount: string, period: string) => `Tu as déjà « ${name} », à ${amount} ${period}. Change le nom ou le montant.`,
+    /** Dit par la bulle : la charge range cette opération et les suivantes du même libellé. */
+    added: (name: string): Phrase => ({ strong: 'C’est ajouté.', after: ` « ${name} » est dans tes charges : les prochaines du même libellé s’y rangeront.` }),
+  },
 } as const
