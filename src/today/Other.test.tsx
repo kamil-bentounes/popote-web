@@ -101,6 +101,7 @@ const chiliEaten = (state: Today, entryId: string): Today => ({
   meal_row: {
     state: 'eaten',
     dish: { name: 'Chili sin carne', short_name: 'chili', image_id: null, portion_id: CHILI_PART },
+    label: null,
     last_entry: { id: entryId, version: 1, kind: 'meal', estimated: false },
     other_ate_planned: null,
   },
@@ -300,7 +301,7 @@ describe('« Autre chose ? »', () => {
 })
 
 describe('« Noter » sur un repas sans rien de prévu', () => {
-  const nothing = () => todayState({ meal_row: { state: 'nothing_planned', dish: null, last_entry: null, other_ate_planned: null } })
+  const nothing = () => todayState({ meal_row: { state: 'nothing_planned', dish: null, label: null, last_entry: null, other_ate_planned: null } })
 
   it('ouvre « Qu’as-tu mangé ? » avec tous les plats du frigo ; le plat noté ne laisse aucune part', async () => {
     const { api, user } = await opens(nothing())

@@ -14,6 +14,7 @@ import {
   type MealOffer,
   type PartFate,
 } from '../../api/ressources/catch-up'
+import { daysKey } from '../../api/ressources/day'
 import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
 import { todayOptions } from '../../api/ressources/today'
 import { weekOptions, type Week } from '../../api/ressources/week'
@@ -25,6 +26,9 @@ import { formatWeekdayIn } from '../days'
 import { momentIn, refusalPhrase, touchedByChange } from '../meal/phrases'
 
 type Dish = NonNullable<CatchUpCard['dish']>
+
+/** Le repas que rattrape « Noter ce repas » du détail d'un jour : ses cartes seules se montrent. */
+export type CatchUpMeal = Pick<CatchUpCard, 'day' | 'meal'>
 
 /**
  * Où en est la carte montrée : sa question ; le récapitulatif de « Rien », avec le devenir choisi pour la part et celui que le serveur
@@ -63,9 +67,10 @@ export const catchUpName = (week: Week, personId: string) =>
  * Rattraper les repas pas notés d'un membre du foyer (§ 5.3), une carte à la fois, de la plus ancienne à la plus récente. Chaque
  * réponse s'écrit à la version lue de la case ; notée, la carte part et la suivante vient. « Rien » sur une part prévue encore là passe
  * par son récapitulatif, qui demande ce qu'elle devient ; sans réponse, elle reste où elle est. Un seul envoi à la fois, même sous un
- * double appui. Les jours rattrapés sont avant aujourd'hui, hors de la semaine que rend l'API après l'écriture : la semaine se relit.
+ * double appui. Les jours rattrapés sont avant aujourd'hui, hors de la semaine que rend l'API après l'écriture : la semaine et les
+ * journées se relisent. Avec `only`, seule la carte de ce repas se montre.
  */
-export function useCatchUp({ week, personId }: { week: Week; personId: string }) {
+export function useCatchUp({ week, personId, only }: { week: Week; personId: string; only?: CatchUpMeal }) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const options = catchUpOptions(personId)
@@ -75,7 +80,7 @@ export function useCatchUp({ week, personId }: { week: Week; personId: string })
   const [skippedDay, setSkippedDay] = useState<string | null>(null)
   const [failure, setFailure] = useState<CatchUpFailure | null>(null)
   const name = catchUpName(week, personId)
-  const card = cards.data?.meals[0] ?? null
+  const card = cards.data?.meals.find((candidate) => only === undefined || (candidate.day === only.day && candidate.meal === only.meal)) ?? null
 
   const keepCards = (keep: (card: CatchUpCard) => boolean) =>
     queryClient.setQueryData(options.queryKey, (read) => read && { meals: read.meals.filter(keep) })
@@ -83,6 +88,7 @@ export function useCatchUp({ week, personId }: { week: Week; personId: string })
   const rereadWeek = async () => {
     await queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
     await queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
+    await queryClient.invalidateQueries({ queryKey: daysKey })
   }
 
   const settle = (phrase: Phrase | null, next: CatchUpStep = { kind: 'question' }) => {

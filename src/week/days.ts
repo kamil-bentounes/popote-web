@@ -43,6 +43,14 @@ export const dayNumber = (day: string): number => civilDay(day).getUTCDate()
 export const formatWeekdayIn = (today: string, day: string): string =>
   Math.abs(offsetFrom(today, day)) <= 6 ? weekdayFormat.format(civilDay(day)) : formatWeekdayNumber(day)
 
+/** Un jour de l'API qui existe au calendrier : `2026-02-30` a la forme d'un jour, pas l'existence. */
+export function isDay(day: string): boolean {
+  return DAY.test(day) && civilDay(day).toISOString().slice(0, 10) === day
+}
+
+/** « samedi 14 novembre » */
+export const formatLongDay = (day: string): string => `${weekdayFormat.format(civilDay(day))} ${formatDayMonth(day)}`
+
 /** « 19 novembre », « 1er décembre » */
 export function formatDayMonth(day: string): string {
   const date = civilDay(day)
