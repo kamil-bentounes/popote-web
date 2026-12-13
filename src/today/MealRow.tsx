@@ -26,8 +26,16 @@ function smallLine(state: Today): string {
       return row.last_entry?.estimated === true ? texts.mealRow.estimated : texts.mealRow.noted
     case 'planned':
     case 'nothing_planned':
+    case 'away':
+    case 'other_planned':
       return texts.mealRow.moment(state.meal)
   }
+}
+
+/** « Resto » et « pas là » sont prévus, jamais « Rien de prévu » (§ 4.4, cas 59). */
+function rowName(row: MealRow): string {
+  if (row.state === 'away') return texts.mealRow.away
+  return row.dish?.name ?? row.label ?? texts.mealRow.nothingPlanned
 }
 
 /** La petite ligne d'une écriture qui n'a pas abouti ; sinon, celle que dit P1. */
@@ -80,17 +88,17 @@ function action(state: Today, eaten: Eaten, openSoon: () => void): Action | unde
 
 /** Aucune route ne sert encore la photo d'un plat : il montre un carré de couleur à son initiale (le cas « plat sans photo »). */
 function Picture({ row, stamp, pictureRef }: { row: MealRow; stamp: ReactNode; pictureRef: Ref<HTMLSpanElement> }) {
+  if (row.state === 'other_noted' || row.state === 'other_planned') {
+    return (
+      <span aria-hidden="true" className={`${SQUARE} border-encre bg-jaune-pale`}>
+        {texts.mealRow.estimateMark}
+      </span>
+    )
+  }
   if (row.dish === null) {
     return (
       <span aria-hidden="true" className={`${SQUARE} border-dashed border-gris text-gris`}>
         {texts.mealRow.unknownMark}
-      </span>
-    )
-  }
-  if (row.state === 'other_noted') {
-    return (
-      <span aria-hidden="true" className={`${SQUARE} border-encre bg-jaune-pale`}>
-        {texts.mealRow.estimateMark}
       </span>
     )
   }
@@ -162,7 +170,7 @@ export function MealRowView({
             />
           )}
         </span>
-        <span className="line-clamp-2 text-champ leading-[1.1] font-extrabold">{state.meal_row.dish?.name ?? texts.mealRow.nothingPlanned}</span>
+        <span className="line-clamp-2 text-champ leading-[1.1] font-extrabold">{rowName(state.meal_row)}</span>
       </div>
       {button && (
         <Button

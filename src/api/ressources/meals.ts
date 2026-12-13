@@ -1,18 +1,13 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../meals-schema'
+import type { components } from '../schema'
 
 /*
- * Changer un repas (S3) : les plats qu'on peut y poser, le changement lui-même, et le déplacement d'une carte. Les routes ne sont pas
- * encore dans le contrat épinglé : leurs types viennent de `meals-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les
- * apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts`.
+ * Changer un repas (S3) : les plats qu'on peut y poser, le changement lui-même, et le déplacement d'une carte.
  */
-const mealsClient = client as unknown as Client<paths>
-
 export type MealChoice = components['schemas']['MealChoice']
 export type MealChange = components['schemas']['MealChange']
 export type MealGuest = components['schemas']['MealGuest']
@@ -71,15 +66,15 @@ function refusalOf<Data>(result: Result<Data>): Result<Data> {
 export const mealChoicesOptions = (day: string, meal: MealChange['meal'], personId: string) =>
   queryOptions({
     queryKey: ['meal-choices', day, meal, personId],
-    queryFn: ({ signal }) => lit(mealsClient.GET('/api/v1/meal-choices', { params: { query: { day, meal, person_id: personId } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/meal-choices', { params: { query: { day, meal, person_id: personId } }, signal })),
     // Les parts libres changent à chaque repas posé : la liste se relit à chaque ouverture, rien n'est gardé.
     gcTime: 0,
   })
 
 /** Le changement d'un repas, tout ou rien : `change.id` et la clé naissent au toucher, et se rejouent à l'identique. */
 export const changeMeal = (change: MealChange, key: CleIdempotence) =>
-  lit(mealsClient.POST('/api/v1/meal-changes', { params: { header: { 'Idempotency-Key': key } }, body: change }).then(refusalOf))
+  lit(client.POST('/api/v1/meal-changes', { params: { header: { 'Idempotency-Key': key } }, body: change }).then(refusalOf))
 
 /** Le déplacement d'une carte sur un autre repas, tout ou rien : ce qui y était prévu prend sa place. `move.id` et la clé se rejouent. */
 export const moveMeal = (move: MealMove, key: CleIdempotence) =>
-  lit(mealsClient.POST('/api/v1/meal-moves', { params: { header: { 'Idempotency-Key': key } }, body: move }).then(refusalOf))
+  lit(client.POST('/api/v1/meal-moves', { params: { header: { 'Idempotency-Key': key } }, body: move }).then(refusalOf))

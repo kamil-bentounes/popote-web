@@ -1,17 +1,12 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { useEffect } from 'react'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components, paths } from '../week-schema'
+import type { components } from '../schema'
 
 /*
  * La semaine du foyer en une lecture (S1) : quatorze jours, les repas de chacun, les cartes et la bulle, déjà calculés par l'API.
- * La route n'est pas encore dans le contrat épinglé : ses types viennent de `week-schema.d.ts`, et ce transtypage disparaît au
- * `contrat:sync` qui l'apporte. D'ici là, elle n'est pas non plus dans `routes-protegees.ts` : une 401 n'ouvre pas « session expirée ».
  */
-const weekClient = client as unknown as Client<paths>
-
 export type Week = components['schemas']['Week']
 export type WeekDay = components['schemas']['WeekDay']
 export type WeekMeal = components['schemas']['WeekMeal']
@@ -24,7 +19,7 @@ export type CardLabel = NonNullable<MealCard['label']>
 
 export const weekOptions = queryOptions({
   queryKey: ['week'],
-  queryFn: ({ signal }) => lit(weekClient.GET('/api/v1/me/week', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/me/week', { signal })),
 })
 
 // Une réponse qui donnerait un `valid_until` déjà passé ne fait pas relire en boucle ; un délai au-delà de ce que `setTimeout` sait

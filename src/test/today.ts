@@ -19,7 +19,7 @@ export function todayState(overrides: Partial<Today> = {}): Today {
     journey: { goals_set: true, energy: { value: 1240, goal: 2000 }, protein: { value: 68, goal: 120 } },
     chore: null,
     worlds: {
-      week: { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', short_name: 'curry' }] },
+      week: { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'curry' }] },
       fridge: { state: 'to_take_out', portions: 18, dishes: 2, to_take_out: 2, to_discard: 0, single_dish: null },
       budget: { state: 'remaining', remaining_cents: 115_000, month: '2026-11' },
       kitchen: { state: 'new_session', highlight: false, suggested_day: '2026-11-15' },

@@ -178,6 +178,21 @@ describe('la chose à faire', () => {
     expect(fridgeTile()).toBe('Frigo : 19 parts, 1 à jeter')
   })
 
+  it('une chose dont le bouton n’est pas encore sur l’accueil (« Tu l’as mangée ? ») : sa phrase seule, sans bouton', async () => {
+    const askEaten: Chore = {
+      kind: 'ask_eaten',
+      dish_id: '00000000-0000-4000-8000-0000000000a1',
+      dish_short_name: 'lasagnes',
+      portion_ids: [portion(5)],
+      meal: { day: '2026-11-11', meal: 'dinner' },
+      person_id: 'p1',
+      slot_version: 3,
+    }
+    await opens([{ chore: askEaten, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
+    expect(bubbleText()).toBe('Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.')
+    expect(bubbleButtons()).toEqual([])
+  })
+
   it('en mouvement réduit, la chose vient tout de suite', async () => {
     await opens(TAKE_OUT_TWICE, { reduced: true })
     expect(bubbleText()).toBe('Sors 2 parts de chili pour demain midi.')
