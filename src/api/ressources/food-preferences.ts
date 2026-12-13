@@ -1,18 +1,15 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import { optionsEcriture } from '../reprises'
+import { optionsEcriture, reessaie } from '../reprises'
 import type { components } from '../schema'
 
-/*
- * « Ce que je mange » : routes ABSENTES DE L'API au moment d'écrire l'écran, demandées au chantier de l'API (journal de coordination,
- * « DEMANDE API »). Leur forme est écrite ici et passe par le vrai client : au `contrat:sync` qui les apporte, `MissingPaths` s'efface
- * au profit de `paths`. D'ici là, `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session expirée ».
- */
+type Schemas = components['schemas']
 
-/** Les quatorze allergènes à déclarer (règlement UE 1169/2011, annexe II), ceux que le filtre de « Cuisiner » sait vérifier. */
+export type Allergen = Schemas['Allergen']
+/** Les quatorze allergènes à déclarer (règlement UE 1169/2011, annexe II), ceux que le filtre de « Cuisiner » sait vérifier, dans l'ordre de
+ * l'écran. */
 export const ALLERGENS = [
   'peanut',
   'tree_nut',
@@ -28,51 +25,19 @@ export const ALLERGENS = [
   'lupin',
   'mollusc',
   'sulphite',
-] as const
-export type Allergen = (typeof ALLERGENS)[number]
+] as const satisfies readonly Allergen[]
 
-/** Ce que mange une personne du foyer. Chacun voit ce que l'autre a dit (pas de cloisonnement) ; `first_name` : du texte, jamais du HTML. */
-export interface MemberFood {
-  member_id: string
-  first_name: string | null
-  is_me: boolean
-  vegetarian: boolean
-  more_protein: boolean
-  /** `consented: false` : la personne n'a rien dit (le filtre ne sait pas) ; vrai avec une liste vide : elle n'a aucune allergie. */
-  allergies: { consented: boolean; allergens: string[] }
-}
+/**
+ * Ce que mange une personne du foyer. Chacun voit ce que l'autre a dit (pas de cloisonnement) ; `first_name` : du texte, jamais du HTML.
+ * `allergies.consented` faux : la personne n'a rien dit (le filtre ne sait pas) ; vrai avec une liste vide : elle n'a aucune allergie.
+ */
+export type MemberFood = Schemas['MemberFood']
 
 export type TasteKey = 'vegetarian' | 'more_protein'
 
-type Problem = components['schemas']['ProblemDetails']
-type Fail = { content: { 'application/problem+json': Problem } }
-type Key = { 'Idempotency-Key': string }
-type Row = { 200: { content: { 'application/json': MemberFood } }; 401: Fail; 403: Fail; 422: Fail }
-
-interface MissingPaths {
-  '/api/v1/household/food-preferences': {
-    get: { responses: { 200: { content: { 'application/json': { members: MemberFood[] } } }; 401: Fail; 403: Fail } }
-  }
-  '/api/v1/me/food-preferences/{key}': {
-    put: {
-      parameters: { path: { key: TasteKey }; header: Key }
-      requestBody: { content: { 'application/json': { enabled: boolean } } }
-      responses: Row
-    }
-  }
-  '/api/v1/me/allergies': {
-    // L'accord est explicite et porté par chaque enregistrement : sans lui, l'API refuse (`422`).
-    put: { parameters: { header: Key }; requestBody: { content: { 'application/json': { allergens: Allergen[]; consent: true } } }; responses: Row }
-    // Retire l'accord et efface les allergies.
-    delete: { parameters: { header: Key }; responses: Row }
-  }
-}
-
-const api = client as unknown as Client<MissingPaths>
-
 export const foodPreferencesOptions = queryOptions({
   queryKey: ['foyer', 'alimentation'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/household/food-preferences', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/household/food-preferences', { signal })),
   select: ({ members }) => members,
 })
 
@@ -97,7 +62,7 @@ export function useTasteWrite() {
   const update = useMyRowUpdate()
   return useMutation({
     ...optionsEcriture(({ key, enabled, cle, signal }: TasteVariables) =>
-      lit(api.PUT('/api/v1/me/food-preferences/{key}', { params: { path: { key }, header: { 'Idempotency-Key': cle } }, body: { enabled }, signal })),
+      lit(client.PUT('/api/v1/me/food-preferences/{key}', { params: { path: { key }, header: { 'Idempotency-Key': cle } }, body: { enabled }, signal })),
     ),
     onSuccess: update,
   })
@@ -107,16 +72,18 @@ export function useAllergiesSave() {
   const update = useMyRowUpdate()
   return useMutation({
     ...optionsEcriture(({ allergens, cle }: { allergens: Allergen[]; cle: CleIdempotence }) =>
-      lit(api.PUT('/api/v1/me/allergies', { params: { header: { 'Idempotency-Key': cle } }, body: { allergens, consent: true } })),
+      lit(client.PUT('/api/v1/me/allergies', { params: { header: { 'Idempotency-Key': cle } }, body: { allergens, consent: true } })),
     ),
     onSuccess: update,
   })
 }
 
+/** Retire l'accord et efface les allergies. Sans clé : l'effacement rejoué est sans effet (l'API le garantit). */
 export function useAllergiesWithdraw() {
   const update = useMyRowUpdate()
   return useMutation({
-    ...optionsEcriture(({ cle }: { cle: CleIdempotence }) => lit(api.DELETE('/api/v1/me/allergies', { params: { header: { 'Idempotency-Key': cle } } }))),
+    mutationFn: () => lit(client.DELETE('/api/v1/me/allergies')),
+    retry: reessaie,
     onSuccess: update,
   })
 }

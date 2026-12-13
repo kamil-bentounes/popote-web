@@ -37,6 +37,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   finished: null,
   forced_finish: null,
   sync_token: SYNC_TOKEN,
+  my_cook_id: null,
   ...overrides,
 })
 
