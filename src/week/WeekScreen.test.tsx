@@ -7,6 +7,7 @@ import type { Week } from '../api/ressources/week'
 import { etats } from '../textes/etats'
 import { week as texts } from '../textes/week'
 import { verifieAxe } from '../test/axe'
+import { DESKTOP, setViewport } from '../test/viewport'
 import { API, bubbleText, ME, mountWeek as mount, plain } from '../test/week-screen'
 import { day, LEA, other, portion, SAM, week } from '../test/week'
 
@@ -194,6 +195,32 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     await userEvent.click(within(strip()).getByRole('button', { name: /^mardi 10,/ }))
     expect(screen.getByRole('button', { name: texts.daysBefore }).getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('heading', { level: 2, name: 'mar. 10' })).toHaveFocus()
+  })
+})
+
+describe('l’écran Semaine sur PC (§ 12)', () => {
+  it.each([900, DESKTOP.width])('à %i px, la grille montre déjà les sept jours : pas de bandeau', async (width) => {
+    setViewport({ ...DESKTOP, width })
+    await shows(week())
+    expect(screen.queryByRole('navigation', { name: texts.strip })).toBeNull()
+    expect(within(screen.getByRole('region', { name: texts.days })).getAllByRole('heading', { level: 2 })).toHaveLength(7)
+  })
+
+  it('à 899 px, le bandeau est là', async () => {
+    setViewport({ ...DESKTOP, width: 899 })
+    await shows(week())
+    expect(within(strip()).getAllByRole('button')).toHaveLength(14)
+  })
+
+  it('le premier jour de chaque rangée de sept nomme la ligne du midi et celle du soir, pour l’œil seulement', async () => {
+    await shows(week())
+    const rowNames = (name: string) => within(dayRegion(name)).queryAllByText(/^(Midi|Soir)$/).map((label) => [label.textContent, label.getAttribute('aria-hidden')])
+    expect(rowNames('Aujourd’hui')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('Demain')).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: texts.daysBefore }))
+    expect(rowNames('dim. 8')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('Aujourd’hui')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('lun. 9')).toEqual([])
   })
 })
 
