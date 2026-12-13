@@ -28,7 +28,7 @@ Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`
 | `textes/` | **tous les textes de l'écran**, un catalogue par domaine |
 | `styles/` | les jetons du système, les polices, `composants.css` (le CSS du système, porté tel quel) et `ajouts.css` (les composants que le système n'a pas encore, dans la même couche, avec ses seuls jetons : l'interrupteur, le curseur à poignée) |
 | `banc/` | le banc : une page de développement qui montre chaque composant dans chacun de ses états (jamais livrée) |
-| `test/` | les aides de test (axe, mise en place, l'accueil monté par `home.tsx`, la taille de la fenêtre par `viewport.ts` : chaque test part au téléphone, `resizeWindow(PC)` le passe au PC) ; hors de la garde d'architecture |
+| `test/` | les aides de test (axe, mise en place, l'accueil monté par `home.tsx`, la fenêtre de happy-dom par `viewport.ts` : celle du téléphone par défaut, celle du PC le temps d'un test) ; hors de la garde d'architecture |
 
 `relais/` est le relais Cloudflare (les fichiers et `/api/*`), `scripts/` les gardes du build et de la CI (et `version-du-front.ts`, qui écrit `version.json` au build), `e2e/` les essais Playwright, `contrat/` la copie épinglée du contrat.
 

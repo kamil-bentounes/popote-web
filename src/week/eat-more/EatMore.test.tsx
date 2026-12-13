@@ -179,7 +179,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(within(sheet).getByText(todayTexts.soon.listening)).toBeVisible()
     expect(title(sheet)).toHaveFocus()
     expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeDisabled()
-    await verifieAxe(sheet)
+    expect(await verifieAxe(sheet)).toEqual([])
   })
 
   it('le frigo et le congélateur vides le disent', async () => {

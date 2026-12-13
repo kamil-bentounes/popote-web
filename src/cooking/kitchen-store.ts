@@ -35,9 +35,13 @@ export const sameOwner = (one: Owner, other: Owner) => one.household === other.h
 
 /** Garder une cuisine : elle remplace celle de la même clé. */
 export async function keepKitchen(kept: KeptKitchen): Promise<void> {
-  await inStore('readwrite', (store) => {
-    store.put({ ...kept, kitchen: whitelisted(kept.kitchen) } satisfies KeptKitchen)
-  })
+  await inStore(
+    'readwrite',
+    (store) => {
+      store.put({ ...kept, kitchen: whitelisted(kept.kitchen) } satisfies KeptKitchen)
+    },
+    { create: true },
+  )
 }
 
 /** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
@@ -137,14 +141,26 @@ const timer = (each: KitchenTimer): KitchenTimer => ({
   ends_at: each.ends_at,
 })
 
-function open(): Promise<IDBDatabase> {
+/**
+ * La base, ou `null` si l'appareil n'en a pas encore et que `create` ne la demande pas : lire ou purger ne crée rien dans le
+ * navigateur de qui n'a jamais cuisiné. Une création interrompue (la transaction de mise à niveau annulée) ne laisse aucune base.
+ */
+function open(create: boolean): Promise<IDBDatabase | null> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1)
     request.onupgradeneeded = () => {
+      if (!create) {
+        request.transaction!.abort()
+        return
+      }
       request.result.createObjectStore(STORE, { keyPath: ['household', 'person', 'session'] }).createIndex('session', 'session')
     }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onerror = (event) => {
+      if (create || request.error?.name !== 'AbortError') return reject(request.error)
+      event.preventDefault()
+      resolve(null)
+    }
   })
 }
 
@@ -155,8 +171,9 @@ let previous: Promise<unknown> = Promise.resolve()
 function inStore<Result>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest<Result> | void,
+  { create = false } = {},
 ): Promise<Result | undefined> {
-  const done = previous.then(() => transact(mode, work))
+  const done = previous.then(() => transact(mode, work, create))
   previous = done.catch(() => undefined)
   return done
 }
@@ -164,8 +181,10 @@ function inStore<Result>(
 async function transact<Result>(
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest<Result> | void,
+  create: boolean,
 ): Promise<Result | undefined> {
-  const database = await open()
+  const database = await open(create)
+  if (database === null) return undefined
   try {
     return await new Promise((resolve, reject) => {
       const transaction = database.transaction(STORE, mode)

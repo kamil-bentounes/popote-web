@@ -11,7 +11,7 @@ import { momentIn } from '../meal/phrases'
 import { WriteLine } from '../meal/WriteLine'
 import { singleTap } from '../singleTap'
 import { StepHeading } from '../StepHeading'
-import { catchUpName, fateRefusal, useCatchUp, type CatchUpState, type CatchUpStep } from './useCatchUp'
+import { catchUpName, fateRefusal, useCatchUp, type CatchUpMeal, type CatchUpState, type CatchUpStep } from './useCatchUp'
 
 const FATES: readonly PartFate[] = ['fridge', 'freezer', 'trash']
 
@@ -20,19 +20,33 @@ const reasonText = (reason: IneligibleReason) => INELIGIBLE[reason] ?? texts.cat
 
 /**
  * La feuille du rattrapage (§ 5.3) : les repas pas notés d'un membre du foyer, une carte à la fois. Fermée, elle ne garde rien : elle
- * relit les cartes à chaque ouverture.
+ * relit les cartes à chaque ouverture. Avec `only`, celle d'un seul repas (« Noter ce repas » du détail d'un jour).
  */
-export function CatchUpSheet({ week, personId, open, onClose, afterClose }: { week: Week; personId: string; open: boolean; onClose: () => void; afterClose: () => void }) {
+export function CatchUpSheet({
+  week,
+  personId,
+  only,
+  open,
+  onClose,
+  afterClose,
+}: {
+  week: Week
+  personId: string
+  only?: CatchUpMeal
+  open: boolean
+  onClose: () => void
+  afterClose?: () => void
+}) {
   const name = catchUpName(week, personId)
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={name === null ? texts.catchUp.title : texts.catchUp.titleFor(name)}>
-      <CatchUpCards week={week} personId={personId} onClose={onClose} />
+      <CatchUpCards week={week} personId={personId} only={only} onClose={onClose} />
     </Sheet>
   )
 }
 
-function CatchUpCards({ week, personId, onClose }: { week: Week; personId: string; onClose: () => void }) {
-  const catchUp = useCatchUp({ week, personId })
+function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId: string; only: CatchUpMeal | undefined; onClose: () => void }) {
+  const catchUp = useCatchUp({ week, personId, only })
   const { cards, card, step, said, skippedDay } = catchUp
 
   if (cards.isPending) return <p className="mt-3 text-note">{texts.catchUp.loading}</p>
