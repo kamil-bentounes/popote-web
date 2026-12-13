@@ -433,7 +433,8 @@ test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choi
   const ticket = page.getByRole('region', { name: 'Signalement' })
   await expect(ticket).toContainText('Safari sur iPhone')
   await page.locator('input[type="file"]').setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: PNG })
-  await expect(ticket.getByRole('img', { name: 'L’image que tu joins' })).toHaveJSProperty('naturalWidth', 1)
+  // L'aperçu prend la taille de l'image décodée (1 × 1) : il a bien été dessiné.
+  await expect(ticket.getByRole('img', { name: 'L’image que tu joins' })).toHaveJSProperty('width', 1)
   await verifieLaPage(page)
   await photographie(page, 'signaler.png', { fullPage: true })
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))

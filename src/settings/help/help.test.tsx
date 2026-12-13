@@ -327,16 +327,37 @@ describe('l’image (§ 10.1)', () => {
     const user = userEvent.setup()
     const { container } = monte('/reglages/aide/signaler?ecran=reglages%2Faide')
     await tell(user, 'Le minuteur n’a pas sonné')
-    const revoke = vi.spyOn(URL, 'revokeObjectURL')
-    onTestFinished(() => revoke.mockRestore())
-    await user.upload(imageInput()!, new File([PNG], 'capture.jpg', { type: 'image/jpeg' }))
+    // jsdom ne décode ni ne dessine d'image : un décodage de 1600 × 1200 et un contexte qui note ce qu'on y dessine.
+    type Bitmap = { width: number; height: number; close: () => void }
+    const bitmaps: Bitmap[] = []
+    const decode = vi.fn<(file: Blob) => Promise<Bitmap>>(async () => {
+      const bitmap = { width: 1600, height: 1200, close: vi.fn<() => void>() }
+      bitmaps.push(bitmap)
+      return bitmap
+    })
+    vi.stubGlobal('createImageBitmap', decode)
+    const drawImage = vi.fn<CanvasRenderingContext2D['drawImage']>()
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      getContext.mockRestore()
+    })
+    const chosen = new File([PNG], 'capture.jpg', { type: 'image/jpeg' })
+    await user.upload(imageInput()!, chosen)
     const preview = await screen.findByRole('img', { name: help.recap.imageAlt })
-    expect(preview).toHaveAttribute('src', expect.stringMatching(/^blob:/))
+    // Dessinée, jamais posée par une adresse : rien de ce que la personne choisit ne devient un attribut de la page.
+    expect(preview).not.toHaveAttribute('src')
+    await waitFor(() => expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 1600 }), 0, 0, 512, 384))
+    expect(decode).toHaveBeenCalledWith(chosen)
+    expect(preview).toHaveProperty('width', 512)
+    expect(preview).toHaveProperty('height', 384)
+    // Chaque image décodée est rendue au navigateur, dessinée ou non : le fichier ne reste pas en mémoire.
+    await waitFor(() => {
+      for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledOnce()
+    })
     await verifieAxe(container)
     await user.click(screen.getByRole('button', { name: help.recap.removeImage }))
     expect(screen.queryByRole('img', { name: help.recap.imageAlt })).toBeNull()
-    // L'adresse de l'aperçu est rendue au navigateur : le fichier ne reste pas en mémoire.
-    expect(revoke).toHaveBeenCalledWith(preview.getAttribute('src'))
     await user.upload(imageInput()!, new File([PNG], 'capture.png', { type: 'image/png' }))
     expect(await screen.findByRole('img', { name: help.recap.imageAlt })).toBeVisible()
     // Une image jointe : plus de quoi en joindre une seconde.

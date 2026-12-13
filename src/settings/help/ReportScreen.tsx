@@ -42,18 +42,42 @@ function useDeviceName() {
   return current === undefined ? help.recap.thisDevice : compte.surSysteme(compte.navigateurs[current.browser], compte.systemes[current.os])
 }
 
+// Le double de la hauteur montrée (`max-h-48`) : net sur un écran dense, sans garder en mémoire une capture entière.
+const PREVIEW_HEIGHT = 384
+
 /**
- * L'image choisie, montrée par une adresse locale que le navigateur rend dès qu'elle ne l'est plus. L'adresse est posée sur l'image depuis
- * l'effet qui la crée : c'est lui qui la rend, une fois par adresse, même quand le mode strict le joue deux fois.
+ * L'image choisie, dessinée et non posée par une adresse : rien de ce que la personne choisit ne devient un attribut de la page. L'image
+ * décodée est rendue au navigateur dès qu'elle est dessinée, ou abandonnée si une autre l'a remplacée entre-temps.
  */
 function ImagePreview({ file }: { file: File }) {
-  const image = useRef<HTMLImageElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    const url = URL.createObjectURL(file)
-    if (image.current !== null) image.current.src = url
-    return () => URL.revokeObjectURL(url)
+    const replaced = new AbortController()
+    createImageBitmap(file).then(
+      (bitmap) => {
+        const target = canvas.current
+        if (!replaced.signal.aborted && target !== null) {
+          const scale = Math.min(1, PREVIEW_HEIGHT / bitmap.height)
+          target.width = Math.round(bitmap.width * scale)
+          target.height = Math.round(bitmap.height * scale)
+          target.getContext('2d')?.drawImage(bitmap, 0, 0, target.width, target.height)
+        }
+        bitmap.close()
+      },
+      // Un contenu que le navigateur ne sait pas décoder : l'aperçu reste vide, l'envoi dira ce que l'API en pense.
+      () => undefined,
+    )
+    return () => replaced.abort()
   }, [file])
-  return <img ref={image} alt={help.recap.imageAlt} className="max-h-48 rounded-[10px] border-[length:var(--trait)] border-encre" />
+  return (
+    <canvas
+      ref={canvas}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- un `<img>` voudrait une adresse tirée du fichier choisi : l'aperçu est dessiné
+      role="img"
+      aria-label={help.recap.imageAlt}
+      className="h-auto max-h-48 w-auto max-w-full rounded-[10px] border-[length:var(--trait)] border-encre"
+    />
+  )
 }
 
 function TicketRow({ term, children }: { term: string; children: ReactNode }) {
