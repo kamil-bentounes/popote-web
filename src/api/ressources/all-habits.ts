@@ -14,7 +14,10 @@ export const HABITS_KEY = ['moi', 'habitudes'] as const
 // Le plus que l'API rend d'un coup.
 const PAGE_SIZE = 100
 
-/** Toutes les habitudes de la personne, page après page : « Ce que j'ai retenu » les montre toutes. */
+/**
+ * Toutes les habitudes de la personne, page après page : « Ce que j'ai retenu » les montre toutes, et « Tout oublier de moi » les
+ * efface toutes.
+ */
 export const allHabitsOptions = queryOptions({
   queryKey: [...HABITS_KEY, 'toutes'],
   queryFn: async ({ signal }) => {

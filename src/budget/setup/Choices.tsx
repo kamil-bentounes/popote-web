@@ -12,6 +12,7 @@ export function Choices<Value extends string | number>({
   onChange,
   error,
   columns = false,
+  wrap = false,
   hiddenLegend = false,
 }: {
   legend: string
@@ -21,12 +22,14 @@ export function Choices<Value extends string | number>({
   onChange: (value: Value) => void
   error?: string
   columns?: boolean
+  /** Des libellés longs : deux par rangée. */
+  wrap?: boolean
   hiddenLegend?: boolean
 }) {
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className={hiddenLegend ? 'sr-seul' : 'mb-1 text-libelle font-extrabold'}>{legend}</legend>
-      <div className={columns ? 'grid grid-cols-6 gap-1' : 'flex gap-1'}>
+      <div className={columns ? 'grid grid-cols-6 gap-1' : wrap ? 'grid grid-cols-2 gap-1' : 'flex gap-1'}>
         {options.map((option) => (
           <label
             key={option.value}

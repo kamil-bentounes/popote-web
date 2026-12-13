@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { allHabitsOptions } from '../../api/ressources/all-habits'
+import { factsOptions } from '../../api/ressources/assistant-facts'
 import { isKnownGenre, rememberedGenreOptions, rememberedOptions, type RememberedGenre, type RememberedItem } from '../../api/ressources/remembered'
 import { useAnnonce } from '../../etats/useAnnonce'
 import { composants } from '../../textes/composants'
@@ -11,7 +12,7 @@ import { Croix } from '../../ui/icones'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
-import { AboutYou } from './AboutYou'
+import { AboutYou, FactList } from './AboutYou'
 import { useAboutYouWriter } from './useAboutYouWriter'
 import { lineKey, useForgetting, type ForgetRequest, type Line } from './useForgetting'
 
@@ -32,11 +33,12 @@ function lineOf(item: RememberedItem): string {
 type Forgetting = ReturnType<typeof useForgetting>
 
 /**
- * « Ce que j'ai retenu » (spec § 7) : ce que Popote a appris de vous, genre par genre, chaque ligne avec sa croix ; puis « De toi », ce
- * qu'il sait de la personne seule, qui se lit sans retenir l'écran.
+ * « Ce que j'ai retenu » (spec § 7) : ce que Popote a appris de vous, genre par genre, chaque ligne avec sa croix, et les faits du foyer ;
+ * puis « De toi », ce qu'il sait de la personne seule. Les faits et les habitudes se lisent sans retenir l'écran.
  */
 export function RememberedScreen() {
   const { data: summary } = useSuspenseQuery(rememberedOptions)
+  const facts = useQuery(factsOptions)
   const habits = useQuery(allHabitsOptions)
   const forgetting = useForgetting()
   const writer = useAboutYouWriter()
@@ -46,6 +48,9 @@ export function RememberedScreen() {
   const aboutYouAnnouncement = useAnnonce(said)
   const householdId = useId()
   const genres = summary.genres.filter((one): one is typeof one & { genre: RememberedGenre } => isKnownGenre(one.genre))
+  const householdFacts = facts.data?.filter((fact) => fact.scope === 'foyer') ?? []
+  const fromYouAll = genres.length > 0 || householdFacts.length > 0
+  const nothingAboutYou = facts.data?.length === 0 && habits.data?.length === 0
 
   return (
     <Screen className={SUBJECT_SCREEN}>
@@ -55,11 +60,11 @@ export function RememberedScreen() {
       <div className="flex items-center gap-2">
         <Pot etat="repos" className="size-21 shrink-0" />
         <Bubble className="min-w-0 flex-auto text-texte">
-          {genres.length > 0 ? (
+          {fromYouAll ? (
             <>
               <strong>{textes.intro.strong}</strong> {textes.intro.after}
             </>
-          ) : habits.data?.length === 0 ? (
+          ) : nothingAboutYou ? (
             <strong>{textes.nothing}</strong>
           ) : (
             <>
@@ -68,7 +73,7 @@ export function RememberedScreen() {
           )}
         </Bubble>
       </div>
-      {genres.length > 0 && (
+      {fromYouAll && (
         <section aria-labelledby={householdId} className="flex flex-col gap-4">
           <h2 id={householdId} className="titre text-titre-s">
             {textes.household}
@@ -80,9 +85,10 @@ export function RememberedScreen() {
               <GenreLines key={genre} genre={genre} canForgetAll={canForgetAll} forgetting={forgetting} />
             ),
           )}
+          <FactList title={textes.aboutYou.householdFacts} facts={householdFacts} fallback={title} writer={writer} announce={setSaid} />
         </section>
       )}
-      <AboutYou habits={habits} withIntro={genres.length > 0} writer={writer} announce={setSaid} />
+      <AboutYou facts={facts} habits={habits} withIntro={fromYouAll} writer={writer} announce={setSaid} />
       {/* Au-dessus de la barre de Popote (`TalkBar` : 3,5 du bas, 16,5 de haut) : sur une longue liste, « Annuler » reste sous les yeux. */}
       <div className="sticky bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] flex flex-col gap-2 empty:hidden">
         {refusal !== null && (
