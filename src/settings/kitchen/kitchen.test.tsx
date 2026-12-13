@@ -103,6 +103,7 @@ function api({ cuisine = CUISINE, placement = { fill_meals: null } as object, pr
     }),
     http.get(`${API}/me/placement-settings`, () => HttpResponse.json(placement)),
     http.get(`${API}/foods`, () => HttpResponse.json(produits)),
+    http.get(`${API}/me/remembered`, () => HttpResponse.json({ total: 0, genres: [] })),
   )
   const note = async (request: Request) => {
     envois.push({
