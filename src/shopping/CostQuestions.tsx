@@ -59,7 +59,6 @@ export function CostQuestions() {
     queries: sessions.map((id) => costCandidatesOptions(id)),
     combine: (results) => results.map((result, index) => ({ session: sessions[index]!, items: result.data?.items ?? [] })),
   })
-  const budget = useQuery(budgetOptions).data
   const [answered, setAnswered] = useState<ReadonlyMap<string, Question>>(new Map())
 
   const asked = new Map<string, Question>()
@@ -69,6 +68,8 @@ export function CostQuestions() {
       asked.set(candidate.operation_id, { candidate, sessions: [...(known?.sessions ?? []), session] })
     }
   }
+  // La liste s'ouvre souvent et la banque propose rarement : le Budget n'est lu que s'il y a une question à poser.
+  const budget = useQuery({ ...budgetOptions, enabled: asked.size > 0 || answered.size > 0 }).data
   const open = [...asked.values()].filter(({ candidate }) => !answered.has(candidate.operation_id))
   const shown = [...answered.values(), ...open.sort(newestFirst).slice(0, MAX_QUESTIONS)].sort(newestFirst)
   if (budget === undefined || shown.length === 0) return null
