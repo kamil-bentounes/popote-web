@@ -10,7 +10,8 @@ import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
 import { formatOperationDay } from '../calendar'
 import { ChargeSuggestion } from './ChargeSuggestion'
-import { asksToAdd, fitsDirection, labelText, sameLabel } from './labels'
+import { asksToAdd, fitsDirection, labelText, personalQuestionOf, sameLabel } from './labels'
+import { PersonalQuestion } from './PersonalQuestion'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
 
@@ -34,6 +35,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
   const [open, setOpen] = useState(false)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
+  const question = personalQuestionOf(operation)
   const choicesId = useId()
   const validated = celebrated || operation.status === 'validated'
   // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé.
@@ -121,6 +123,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         onRetry={() => failure && writes.retry(failure)}
         onVerify={() => failure && writes.verify(failure)}
       />
+      {list === 'to_sort' && !celebrated && question && <PersonalQuestion operation={operation} question={question} labelRef={labelRef} />}
       {onAdded && !celebrated && asksToAdd(operation) && (
         <ChargeSuggestion operation={operation} onAdded={onAdded} onDismissed={() => labelRef.current?.focus()} />
       )}

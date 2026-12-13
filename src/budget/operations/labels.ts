@@ -79,3 +79,15 @@ export const asksToAdd = (operation: Operation): boolean =>
   operation.direction === 'debit' &&
   operation.status === 'to_sort' &&
   operation.label?.kind === 'unplanned'
+
+export type PersonalQuestionKind = 'for_household' | 'transfer_to_joint'
+
+/** Les deux questions qu'un débit de mon compte perso, encore à ranger, me pose à moi seul : l'autre les voit sans y répondre. */
+export const personalQuestionOf = (operation: Operation): PersonalQuestionKind | null =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.status === 'to_sort' &&
+  (operation.question === 'for_household' || operation.question === 'transfer_to_joint')
+    ? operation.question
+    : null

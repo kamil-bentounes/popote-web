@@ -12,7 +12,7 @@ import type { ChargeOfSuggestion, Suggestion } from '../../api/ressources/budget
 import type { Charge } from '../../api/ressources/budget-setup'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
-import { budgetState, catalog, charge } from '../../test/budget'
+import { budgetState, catalog, charge, COURSES, setupDraft } from '../../test/budget'
 import {
   burger,
   energy,
@@ -105,6 +105,8 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
     recognized: { theme: 6, suggested_code: 'pharmacy', suggested_name: 'Pharmacie' } as Pick<Suggestion, 'theme' | 'suggested_code' | 'suggested_name'>,
     /** Une charge « à moi » du même nom, d'un autre montant : l'API la rend avec `409 charge_existe`. */
     existingCharge: null as Charge | null,
+    /** La charge du foyer que le libellé d'une dépense « pour le foyer » évoque ; nulle : à choisir. */
+    householdCharge: COURSES as string | null,
   }
   const note = async (request: Request) => {
     const body: unknown = await request.clone().json()
@@ -169,6 +171,40 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
       return HttpResponse.json({ operation: changed, retained_rule: rule })
     }),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
+    http.get(`${API}/budget/setup`, () =>
+      HttpResponse.json(setupDraft({ state: 'posed', charges: [charge({ id: COURSES, label: 'Courses', code: 'groceries', theme: 2, nature: 'post' })] })),
+    ),
+    http.post(`${API}/budget/operations/:id/household-answers`, async ({ request, params }) => {
+      const { answer } = (await note(request)) as { answer: 'yes' | 'no' }
+      const current = api.toSort.personal.find((one) => one.id === params.id)
+      if (current === undefined) return problem(404, 'introuvable')
+      if (current.question !== 'for_household') return problem(409, 'deja_pour_le_foyer')
+      // « Oui » n'écrit rien : l'API rend le brouillon du bloc d'avance, au montant positif de l'opération.
+      if (answer === 'yes')
+        return HttpResponse.json({
+          operation: current,
+          advance_draft: {
+            charge_id: api.householdCharge,
+            kind: api.householdCharge === null ? null : 'post',
+            amount: { amount_cents: -current.amount.amount_cents, currency: 'EUR' },
+            incurred_on: current.date,
+            payer_seat_id: SAM_SEAT,
+          },
+        })
+      const sorted: Operation = { ...current, version: current.version + 1, label: unplanned, question: null, estimated: false }
+      replace(sorted)
+      return HttpResponse.json({ operation: sorted, advance_draft: null })
+    }),
+    http.post(`${API}/budget/operations/:id/transfer-link-answers`, async ({ request, params }) => {
+      const { answer } = (await note(request)) as { answer: 'yes' | 'no' }
+      const current = api.toSort.personal.find((one) => one.id === params.id)
+      if (current === undefined) return problem(404, 'introuvable')
+      if (current.question !== 'transfer_to_joint') return problem(409, 'question_close')
+      const label = answer === 'yes' ? myLabels.find((one) => one.kind === 'transfer_to_joint')! : unplanned
+      const sorted: Operation = { ...current, version: current.version + 1, label, question: null, estimated: false }
+      replace(sorted)
+      return HttpResponse.json(sorted)
+    }),
     http.post(`${API}/budget/personal-charge-suggestions`, async ({ request }) => {
       const body = (await request.clone().json()) as { id: string; operation_id: string }
       api.suggestionRequests.push({ ...noted(request), body })
@@ -1003,6 +1039,150 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     await screen.findByText('CB INCONNU')
     expect(api.suggestionRequests).toEqual([])
     expect(screen.queryByText('Je l’ajoute à tes charges ?', { exact: false })).toBeNull()
+  })
+})
+
+describe('les questions du compte perso (§ 7 et § 8.1)', () => {
+  const groceries = mine({
+    id: '00000000-0000-4000-8000-000000000b32',
+    date: '2026-11-13',
+    bank_label: 'CB CARREFOUR MARKET',
+    amount: { amount_cents: -4_100, currency: 'EUR' },
+    label: null,
+    question: 'for_household',
+    estimated: false,
+  })
+  const myTransfer = mine({
+    id: '00000000-0000-4000-8000-000000000b33',
+    date: '2026-11-30',
+    bank_label: 'VIR PERMANENT SAM',
+    amount: { amount_cents: -69_100, currency: 'EUR' },
+    label: null,
+    question: 'transfer_to_joint',
+    estimated: false,
+  })
+  const asked = async (bankLabel: string) => {
+    await screen.findByText(bankLabel, {}, { timeout: 4000 })
+    return within(row(bankLabel)).findByRole('group', { name: /pour le foyer \?|virement vers le compte joint \?/ })
+  }
+  const inAsked = async (bankLabel: string, name: string) => within(await asked(bankLabel)).getByRole('button', { name })
+  const toAnswer = (personal: Operation[]) => ({ toSort: operationList({ household: [], personal }) })
+  const answers = (api: ReturnType<typeof fakeApi>) => api.sent.filter(({ path }) => path.endsWith('-answers'))
+
+  it('« C’était pour le foyer ? » : posée à son titulaire avec ses deux réponses ; rien ne part avant la réponse', async () => {
+    const { api, container } = await opens(toAnswer([groceries]))
+    expect(plain((await asked('CB CARREFOUR MARKET')).textContent)).toBe('41 €. C’était pour le foyer ? Oui, pour le foyer Non, c’est perso')
+    expect(answers(api)).toEqual([])
+    await verifieAxe(container)
+  })
+
+  it('« Non, c’est perso » range l’opération pour soi, une fois même touché deux fois ; l’étiquette prend le focus', async () => {
+    const { api } = await opens(toAnswer([groceries]))
+    const no = await inAsked('CB CARREFOUR MARKET', 'Non, c’est perso')
+    const budgetReads = api.budgetReads
+    fireEvent.click(no)
+    fireEvent.click(no)
+    await waitFor(() => expect(plain(labelOf('CB CARREFOUR MARKET').textContent)).toBe('Pas prévu'))
+    expect(answers(api)).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/operations/${groceries.id}/household-answers`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { answer: 'no' },
+      },
+    ])
+    expect(within(row('CB CARREFOUR MARKET')).queryByText('C’était pour le foyer ?', { exact: false })).toBeNull()
+    expect(document.activeElement).toBe(labelOf('CB CARREFOUR MARKET'))
+    expect(api.budgetReads).toBeGreaterThan(budgetReads)
+  })
+
+  it('« Oui, pour le foyer » ouvre le récapitulatif de l’avance, sans rien noter ; le focus y va', async () => {
+    const { api, user } = await opens(toAnswer([groceries]))
+    await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
+    const recap = await within(row('CB CARREFOUR MARKET')).findByText('Le compte joint te doit 41 €.', { exact: false })
+    expect(plain(recap.closest('[tabindex="-1"]')?.textContent)).toBe(
+      'Courses, 41 €. Payé par toi, de ton compte perso. Le compte joint te doit 41 €. Pour la noter, dis-le-moi.',
+    )
+    expect(document.activeElement).toBe(recap.closest('[tabindex="-1"]'))
+    expect(answers(api).map(({ body }) => body)).toEqual([{ answer: 'yes' }])
+    expect(api.sent.filter(({ path }) => path.startsWith('/budget/advances'))).toEqual([])
+    expect(screen.getByText('CB CARREFOUR MARKET')).toBeTruthy()
+  })
+
+  it('« Oui » sans charge que le libellé évoque : le récapitulatif dit « Pour le foyer »', async () => {
+    const api = fakeApi(toAnswer([groceries]))
+    api.householdCharge = null
+    const { user } = mount()
+    await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
+    const recap = await within(row('CB CARREFOUR MARKET')).findByText('Le compte joint te doit 41 €.', { exact: false })
+    expect(plain(recap.closest('[tabindex="-1"]')?.textContent)).toMatch(/^Pour le foyer, 41 €\. Payé par toi/)
+  })
+
+  it('« C’est ton virement vers le compte joint ? » : « Oui, c’est lui » le range en virement, le budget se relit', async () => {
+    const { api, user, container } = await opens(toAnswer([myTransfer]))
+    expect(plain((await asked('VIR PERMANENT SAM')).textContent)).toBe(
+      'Un débit de 691 € est parti de ton compte perso. C’est ton virement vers le compte joint ? Oui, c’est lui Non',
+    )
+    await verifieAxe(container)
+    const budgetReads = api.budgetReads
+    await user.click(await inAsked('VIR PERMANENT SAM', 'Oui, c’est lui'))
+    await waitFor(() => expect(plain(labelOf('VIR PERMANENT SAM').textContent)).toBe('Virement vers le compte joint'))
+    expect(answers(api)).toEqual([
+      {
+        method: 'POST',
+        path: `/budget/operations/${myTransfer.id}/transfer-link-answers`,
+        ifMatch: null,
+        key: expect.stringMatching(/^"[^"]+"$/) as string,
+        body: { answer: 'yes' },
+      },
+    ])
+    expect(document.activeElement).toBe(labelOf('VIR PERMANENT SAM'))
+    expect(api.budgetReads).toBeGreaterThan(budgetReads)
+  })
+
+  it('« Non » : ce n’est pas le virement, l’opération se range pour soi', async () => {
+    const { api, user } = await opens(toAnswer([myTransfer]))
+    await user.click(await inAsked('VIR PERMANENT SAM', 'Non'))
+    await waitFor(() => expect(plain(labelOf('VIR PERMANENT SAM').textContent)).toBe('Pas prévu'))
+    expect(answers(api).map(({ body }) => body)).toEqual([{ answer: 'no' }])
+  })
+
+  it('refusée : « Pas noté. », et « Réessayer » rejoue la même réponse, avec sa clé', async () => {
+    const { api, user } = await opens(toAnswer([myTransfer]))
+    serveur.use(
+      http.post(
+        `${API}/budget/operations/:id/transfer-link-answers`,
+        ({ request }) => {
+          api.sent.push(noted(request))
+          return problem(500, 'erreur_interne')
+        },
+        { once: true },
+      ),
+    )
+    await user.click(await inAsked('VIR PERMANENT SAM', 'Oui, c’est lui'))
+    await waitFor(async () => expect(plain((await asked('VIR PERMANENT SAM')).querySelector('[data-write]')?.textContent)).toBe('Pas noté. Réessayer'))
+    await user.click(within(await asked('VIR PERMANENT SAM')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(plain(labelOf('VIR PERMANENT SAM').textContent)).toBe('Virement vers le compte joint'))
+    const [first, second] = answers(api)
+    expect(second?.key).toBe(first?.key)
+  })
+
+  it('déjà répondue ailleurs : l’API la dit close, la liste se relit et la question s’en va', async () => {
+    const api = fakeApi(toAnswer([groceries]))
+    const { user } = mount()
+    const no = await inAsked('CB CARREFOUR MARKET', 'Non, c’est perso')
+    api.toSort = { ...api.toSort, personal: [{ ...groceries, question: null, label: unplanned }] }
+    const reads = api.toSortReads
+    await user.click(no)
+    await waitFor(() => expect(api.toSortReads).toBeGreaterThan(reads))
+    await waitFor(() => expect(within(row('CB CARREFOUR MARKET')).queryByText('C’était pour le foyer ?', { exact: false })).toBeNull())
+  })
+
+  it('aucune question pour une opération qui n’en a pas', async () => {
+    await opens(toAnswer([{ ...groceries, question: null, label: unplanned }]))
+    await screen.findByText('CB CARREFOUR MARKET')
+    expect(within(row('CB CARREFOUR MARKET')).queryByRole('group', { name: /pour le foyer \?/ })).toBeNull()
   })
 })
 

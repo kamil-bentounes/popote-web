@@ -80,3 +80,17 @@ export const postSuggestionValidation = (id: string, charge: ChargeOfSuggestion,
 
 export const postSuggestionDismissal = (id: string, key: CleIdempotence) =>
   lit(client.POST('/api/v1/budget/personal-charge-suggestions/{id}/dismissals', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+
+export type Answer = 'yes' | 'no'
+/** Ce que « Oui, pour le foyer » propose de noter : la charge que le libellé évoque, le montant (positif), le jour, ma place. */
+export type AdvanceDraft = components['schemas']['BrouillonDAvance']
+
+/** « C'était pour le foyer ? » : `no` range l'opération pour soi ; `yes` n'écrit rien et rend le brouillon de l'avance. */
+export const postHouseholdAnswer = (id: string, answer: Answer, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/budget/operations/{id}/household-answers', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { answer } }),
+  ).then(({ advance_draft: draft }) => draft)
+
+/** « C'est ton virement vers le compte joint ? » : `yes` annonce le virement et range l'opération dessus ; `no` la range pour soi. */
+export const postTransferLinkAnswer = (id: string, answer: Answer, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/budget/operations/{id}/transfer-link-answers', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { answer } }))
