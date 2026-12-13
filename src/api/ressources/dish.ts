@@ -1,8 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { paths as eatingPaths } from '../eating-schema'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
@@ -11,12 +9,7 @@ import type { IneligibleReason } from './catch-up'
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
  * parts qu'un geste prendrait ; manger, jeter, sortir, congeler, annuler, corriger et retirer ; le devenir d'une part prévue pas mangée.
- *
- * Manger (`POST /dishes/{dish_id}/eatings`, popote-api #844) a ses types dans `eating-schema.d.ts` et passe par `eatingClient` : la route
- * n'est pas encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce
- * transtypage disparaît au `contrat:sync` qui l'apporte.
  */
-const eatingClient = client as unknown as Client<eatingPaths>
 
 export type DishDetail = components['schemas']['DishDetail']
 export type DishPortion = components['schemas']['DishPortion']
@@ -145,7 +138,7 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
     const { day, meal } = write.meal
     // Un autre plat prévu à ce repas redevient libre (§ 9) ; seules les parts à jeter demandent `expired_ok`.
     const eating = { ...body, day, meal, part_fate: 'fridge' as const, expired_ok: write.gesture === 'ate_expired' }
-    const done = await lit(eatingClient.POST('/api/v1/dishes/{dish_id}/eatings', { params, body: eating }).then(refusalOf))
+    const done = await lit(client.POST('/api/v1/dishes/{dish_id}/eatings', { params, body: eating }).then(refusalOf))
     return { gestureId: null, dish: done.dish, releasedMeals: done.lost_meals.length }
   }
   if (write.gesture === 'take_out') {
