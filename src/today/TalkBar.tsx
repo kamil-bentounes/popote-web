@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { today as texts } from '../textes/today'
 import { Micro } from '../ui/icones'
 import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { useWideScreen } from '../ui/useWideScreen'
+import type { TalkBarHandle } from './open-popote'
 import { PopoteColumn } from './PopoteColumn'
 import { PopoteSheet } from './PopoteSheet'
 import { VoiceMode } from './VoiceMode'
@@ -24,9 +25,10 @@ type Place = 'conversation' | 'microphone'
  * le même.
  *
  * Un écran qui écoute autrement (la cuisine, « maintenir pour parler ») pose Popote lui-même avec son `microphone` ; `null` : aucun
- * micro. Un écran qui prend toute la largeur du PC (la cuisine, spec Cuisiner § 15) garde la barre (`alwaysBar`).
+ * micro. Un écran qui prend toute la largeur du PC (la cuisine, spec Cuisiner § 15) garde la barre (`alwaysBar`). Un autre écran ouvre
+ * Popote par `ref` (`useOpenPopote`).
  */
-export function TalkBar({ microphone, alwaysBar = false }: { microphone?: ReactNode; alwaysBar?: boolean }) {
+export function TalkBar({ ref, microphone, alwaysBar = false }: { ref?: Ref<TalkBarHandle>; microphone?: ReactNode; alwaysBar?: boolean }) {
   const column = useWideScreen() && !alwaysBar
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
@@ -52,6 +54,8 @@ export function TalkBar({ microphone, alwaysBar = false }: { microphone?: ReactN
       if (focused !== null && side.contains(focused)) handOver.current = focused === sideMicrophone ? 'microphone' : 'conversation'
     }
   }, [])
+  useImperativeHandle(ref, () => ({ openPopote: () => (column ? field.current?.focus() : setPopoteOpen(true)) }), [column])
+
   useLayoutEffect(() => {
     const place = handOver.current
     handOver.current = null

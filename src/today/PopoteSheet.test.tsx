@@ -698,5 +698,25 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Budget' })
     expect(screen.getByRole('region', { name: texts.popote.column.name })).toContainElement(log())
   })
+
+  it('« Signaler un bug » part avec le code de l’écran d’où l’on parle', async () => {
+    server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+    assistant({
+      answer: (turn, _index, keep) => {
+        keep([{ t: 'txt', v: 'Raconte-moi.' }])
+        return HttpResponse.json({
+          ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Raconte-moi.' }]),
+          action: { type: 'go', screen: '/reglages/aide/bug', title: 'Signaler un bug', params: {} },
+        })
+      },
+    })
+    const user = userEvent.setup()
+    const { routeur } = mountHome({ address: '/budget', reduced: true })
+    await screen.findByRole('heading', { level: 1, name: 'Budget' })
+    await user.type(field(), 'J’ai un bug{Enter}')
+    await user.click(await within(log()).findByRole('button', { name: 'Signaler un bug' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/reglages/aide/bug'))
+    expect(routeur.state.location.search).toEqual({ ecran: 'budget' })
+  })
 })
 

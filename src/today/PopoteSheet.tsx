@@ -1,8 +1,9 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { Fragment, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Segment, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import { screenCode } from '../settings/help/screen-code'
 import { annonces } from '../textes/marmite'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
@@ -157,9 +158,10 @@ export function PopoteThread({ view, onGo, className, children }: { view: Popote
  */
 function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo?: () => void }) {
   const navigate = useNavigate()
+  const origin = screenCode(useRouterState({ select: (state) => state.matches.at(-1)?.fullPath ?? '/' }))
   const choices = action.type === 'go' ? [action] : action.choices
   const buttons = choices.flatMap((choice, index) => {
-    const href = destinationOf(choice)
+    const href = destinationOf(choice, origin)
     if (href === null) return []
     const go = () => {
       onGo?.()
