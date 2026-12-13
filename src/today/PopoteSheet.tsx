@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatTime } from '../cooking/phrases'
@@ -17,6 +17,8 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { parisDay, shiftDay } from '../week/days'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
+import { Segments } from './Segments'
+import { SettingBlock } from './SettingBlock'
 import type { usePopote } from './usePopote'
 
 const words = texts.popote
@@ -32,7 +34,7 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
   const resting = limit?.mode === 'rest'
   const backTime = resting ? backTomorrowAt(limit) : null
   const waiting = exchange?.status === 'waiting'
-  const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
+  const endsOnBlock = thread != null && shownBlockOf(thread, thread.messages.at(-1)?.block_ref ?? null) !== null
   return (
     <Sheet
       open={open}
@@ -58,15 +60,15 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
     >
       <div role="log" aria-busy={threadLoading} className="flex flex-col gap-2.5 py-4">
         {thread?.messages.map((message, index) => {
-          const block = blockOf(thread, message.block_ref)
+          const shown = shownBlockOf(thread, message.block_ref)
           return (
             // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
             // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
             <Fragment key={index}>
               <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
-              {block !== null && (
+              {shown !== null && (
                 <Bubble from="popote">
-                  <RecapBlock threadId={thread.id} block={block} />
+                  <shown.View threadId={thread.id} block={shown.block} onGo={onClose} />
                 </Bubble>
               )}
             </Fragment>
@@ -103,10 +105,21 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
   )
 }
 
+type BlockView = ComponentType<{ threadId: string; block: Block; onGo: () => void }>
+
+// Les genres de bloc que la feuille montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
+// n'est pas affiché »).
+const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
+  recapitulatif: RecapBlock,
+  reglage: SettingBlock,
+}
+
 /** Le bloc que montre un message : seuls le bloc en attente et le dernier bloc du fil viennent avec lui, entiers. */
-function blockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): Block | null {
+function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): { block: Block; View: BlockView } | null {
   if (ref === null) return null
-  return [thread.pending_block, thread.last_block].find((block) => block?.id === ref.id) ?? null
+  const block = [thread.pending_block, thread.last_block].find((candidate) => candidate?.id === ref.id)
+  const View = block && BLOCK_VIEWS[block.kind]
+  return block && View ? { block, View } : null
 }
 
 /**
@@ -184,10 +197,7 @@ function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segme
         from === 'person' ? 'ml-8 self-end bg-jaune-pale' : 'mr-8 self-start bg-papier',
       )}
     >
-      {segments?.map((segment, index) =>
-        // oxlint-disable-next-line react/no-array-index-key -- les segments d'un message ne bougent pas
-        segment.t === 'gras' ? <strong key={index}>{segment.v}</strong> : <span key={index}>{segment.v}</span>,
-      )}
+      {segments && <Segments segments={segments} />}
       {children}
     </m.div>
   )

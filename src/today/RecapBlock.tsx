@@ -5,7 +5,7 @@ import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
-import { useRecap, type Correction } from './useRecap'
+import { useBlockActions, type Correction } from './useBlockActions'
 
 const words = texts.popote.recap
 
@@ -18,8 +18,7 @@ const GRAMS = /(\d+(?:[.,]\d+)?)\s*g$/
  * valider des lignes que la personne n'a pas vues.
  */
 export function RecapBlock({ threadId, block }: { threadId: string; block: Block }) {
-  // L'API ne compose encore que des récapitulatifs : un autre genre viendra avec l'écran qui le montre.
-  const recap = block.kind === 'recapitulatif' ? readRecap(block.content) : null
+  const recap = readRecap(block.content)
   return (
     <div data-block className="flex flex-col gap-2.5">
       {recap === null ? (
@@ -34,7 +33,7 @@ export function RecapBlock({ threadId, block }: { threadId: string; block: Block
 }
 
 function ReadableRecap({ threadId, block, recap }: { threadId: string; block: Block; recap: Recap }) {
-  const { validate, modify, busy, notice, lost } = useRecap(threadId, block)
+  const { validate, modify, busy, notice, lost } = useBlockActions(threadId, block)
   // La correction ouverte vaut pour la version vue : le bloc recomposé (ou refusé) la referme.
   const [editing, setEditing] = useState<{ version: number; focus: string } | null>(null)
   const pending = block.state === 'pending' && !lost

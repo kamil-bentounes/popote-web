@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
@@ -10,10 +10,13 @@ import type { Meal } from './recap'
 const words = texts.popote.recap
 const THREAD = todayThreadOptions.queryKey
 
-const REFUSED: Record<BlockRefusal, Phrase> = {
+// `null` : le bloc recomposé dit lui-même pourquoi il ne se valide plus.
+const REFUSED: Record<BlockRefusal, Phrase | null> = {
   bloc_version_perimee: words.refused.changed,
   moment_change: words.refused.changed,
   bloc_incomplet: words.refused.changed,
+  reglage_change: words.refused.changed,
+  couleur_prise: null,
   bloc_deja_traite: words.refused.done,
   bloc_expire: words.refused.gone,
   bloc_introuvable: words.refused.gone,
@@ -35,11 +38,12 @@ function withBlock(thread: Thread, block: Block): Thread {
 }
 
 /**
- * Valider ou corriger un récapitulatif (spec § 5.7, § 6). Une écriture à la fois. Rien n'est écrit sans « Tout valider » ; la
- * validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle viserait une version
- * déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable n'agit plus.
+ * Valider ou corriger un bloc (spec § 5.7, § 6 ; un réglage, spec Foyer § 9.4). Une écriture à la fois. Rien n'est écrit sans
+ * « Valider » ; la validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle
+ * viserait une version déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable
+ * n'agit plus. Une validation écrite fait relire `written`, ce que le bloc a changé hors du fil et de l'accueil.
  */
-export function useRecap(threadId: string, shown: Block) {
+export function useBlockActions(threadId: string, shown: Block, written: readonly QueryKey[] = []) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
@@ -75,6 +79,7 @@ export function useRecap(threadId: string, shown: Block) {
       // La conclusion de Popote vient dans le fil, et l'accueil a de nouvelles jauges.
       void queryClient.invalidateQueries({ queryKey: THREAD })
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
+      for (const queryKey of written) void queryClient.invalidateQueries({ queryKey })
     },
     onError: refused,
   })

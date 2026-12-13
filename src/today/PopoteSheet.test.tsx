@@ -138,6 +138,20 @@ async function openPopote() {
   return { user, sheet, ...rendu }
 }
 
+/** Le fil fini sur ce que la personne a dit (`said`) et la réponse de Popote qui porte `block`, en attente ou le dernier du fil. */
+const withBlock = (block: Block, said = 'J’ai mangé les lasagnes, un yaourt et 30 g de chips'): Thread => ({
+  ...THREAD,
+  messages: [
+    ...THREAD.messages,
+    { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: said }], block_ref: null },
+    { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: block.id, version: block.version } },
+  ],
+  pending_block: block.state === 'pending' ? block : null,
+  last_block: block,
+})
+const refusal = (status: number, code: string, block?: Block) =>
+  HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+
 const log = () => screen.getByRole('log')
 const bubbles = () => [...log().querySelectorAll<HTMLElement>('[data-from]')].map((bubble) => `${bubble.dataset.from} : ${plain(bubble.textContent)}`)
 const potState = () => screen.getByRole('dialog').querySelector('.marmite')?.getAttribute('data-etat')
@@ -381,18 +395,6 @@ describe('la feuille de Popote', () => {
       content: content([LASAGNES, YAOURT, CHIPS]),
       ...more,
     })
-    const withBlock = (block: Block): Thread => ({
-      ...THREAD,
-      messages: [
-        ...THREAD.messages,
-        { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: 'J’ai mangé les lasagnes, un yaourt et 30 g de chips' }], block_ref: null },
-        { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: RECAP_ID, version: 1 } },
-      ],
-      pending_block: block.state === 'pending' ? block : null,
-      last_block: block,
-    })
-    const refusal = (status: number, code: string, block?: Block) =>
-      HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
     /** Les routes d'un bloc : elles gardent chaque corps reçu, et le fil garde le bloc qu'elles rendent, comme l'API. */
     function blockRoutes(threads: Map<string, Thread>, { validate, modify }: { validate?: (body: unknown) => Response; modify?: (body: unknown) => Response }) {
@@ -583,6 +585,168 @@ describe('la feuille de Popote', () => {
       await openPopote()
       await waitFor(() => expect(plain(recap().textContent)).toBe(plain(`${words.unreadable.strong}${words.unreadable.after}`)))
       expect(within(recap()).queryByRole('button')).toBeNull()
+    })
+  })
+
+  describe('le bloc « réglage » (Q7, spec Foyer § 9.4)', () => {
+    const words = texts.popote.setting
+    const SETTING_ID = '00000000-0000-4000-8000-0000000000d1'
+    const GOALS = { kind: 'set_goals', energy_kcal: 2200, protein_g: 160, effective_from: '2026-11-14' }
+    const GOALS_SUMMARY: Segment[] = [
+      { t: 'gras', v: 'Énergie : 2\u202f200 kcal' },
+      { t: 'txt', v: ' au lieu de 2\u202f400, à partir de demain.' },
+    ]
+    const content = (action: object, summary: unknown[] = GOALS_SUMMARY, canValidate = true) => ({
+      action,
+      de: { energy_kcal: 2400, protein_g: 160 },
+      a: { energy_kcal: 2200, protein_g: 160 },
+      effet: { first_time: false },
+      summary,
+      can_validate: canValidate,
+    })
+    const settingBlock = (more: Partial<Block> = {}): Block => ({
+      id: SETTING_ID,
+      version: 1,
+      kind: 'reglage',
+      day: '2026-11-13',
+      expires_at: '2026-11-13T23:00:00Z',
+      state: 'pending',
+      can_validate: true,
+      recompose_reason: null,
+      content: content(GOALS),
+      ...more,
+    })
+
+    /** La validation d'un bloc, comme l'API : elle garde chaque corps reçu, et le fil garde le bloc qu'elle rend. */
+    function validations(threads: Map<string, Thread>, respond: () => Response = () => HttpResponse.json({ block: settingBlock({ state: 'validated' }), meal_entry: null })) {
+      const sent: unknown[] = []
+      server.use(
+        http.post(`${API}/threads/:id/blocks/:block/validations`, async ({ request }) => {
+          sent.push(await request.json())
+          const response = respond()
+          const body = (await response.clone().json()) as { block?: Block }
+          if (body.block) Object.assign(threads.get(THREAD_ID)!, { pending_block: body.block.state === 'pending' ? body.block : null, last_block: body.block })
+          return response
+        }),
+      )
+      return sent
+    }
+
+    const setting = () => {
+      const element = log().querySelector<HTMLElement>('[data-block]')
+      if (element === null) throw new Error('le réglage n’est pas là')
+      return element
+    }
+    /** Ce que dit le bloc, sans ses boutons. */
+    const said = () => [...setting().querySelectorAll('p')].map((paragraph) => plain(paragraph.textContent)).join(' ')
+    const validateButton = () => within(setting()).queryByRole('button', { name: words.validate })
+    const modifyButton = () => within(setting()).queryByRole('button', { name: words.modify })
+
+    it('montre le réglage tel que le serveur l’a écrit, avec « Valider » et « Modifier » ; rien ne change sans « Valider »', async () => {
+      const { threads } = assistant({ thread: withBlock(settingBlock(), 'Mets-moi 2 200 kcal') })
+      const sent = validations(threads)
+      const { user, sheet } = await openPopote()
+      await waitFor(() => expect(said()).toBe('Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.'))
+      expect(plain(setting().querySelector('strong')?.textContent ?? null)).toBe('Énergie : 2 200 kcal')
+      expect(validateButton()).toBeEnabled()
+      expect(modifyButton()).toBeEnabled()
+      for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
+      expect(await verifieAxe(document.body)).toEqual([])
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(sent).toEqual([])
+    })
+
+    it('un « oui » écrit part comme un message : le réglage ne se valide qu’au toucher', async () => {
+      const { threads, turns } = assistant({ thread: withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), answer: replies([{ t: 'txt', v: 'Touche « Valider » pour l’appliquer.' }]) })
+      const sent = validations(threads)
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.type(field(), 'oui{Enter}')
+      await waitFor(() => expect(turns).toHaveLength(1))
+      expect(turns[0]!.body.text).toBe('oui')
+      expect(sent).toEqual([])
+    })
+
+    it.each([
+      ['set_goals', GOALS, [['moi', 'objectifs']]],
+      ['set_notification_subject', { kind: 'set_notification_subject', subject: 'budget', enabled: false }, [['push', 'settings']]],
+      ['set_meals_to_fill', { kind: 'set_meals_to_fill', lunch: true, dinner: true }, [['moi', 'repas-a-remplir'], ['placement-settings']]],
+      ['set_color', { kind: 'set_color', color_slot: 2 }, [['foyer']]],
+    ])('« Valider » applique %s une seule fois, puis relit ce réglage et l’état des réglages', async (_kind, action, written) => {
+      const { threads } = assistant({ thread: withBlock(settingBlock({ content: content(action) })) })
+      const sent = validations(threads)
+      const { user, queryClient } = await openPopote()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.dblClick(validateButton()!)
+      await waitFor(() => expect(validateButton()).toBeDisabled())
+      expect(sent).toEqual([{ action: 'valider', version: 1 }])
+      expect(modifyButton()).toBeNull()
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+      for (const key of [...written, ['reglages', 'etat']]) expect(keys).toContainEqual(key)
+    })
+
+    it.each([
+      ['set_goals', GOALS, '/reglages/objectifs'],
+      ['set_notification_subject', { kind: 'set_notification_subject', subject: 'budget', enabled: false }, '/reglages/notifications'],
+      ['set_meals_to_fill', { kind: 'set_meals_to_fill', lunch: true, dinner: true }, '/reglages/cuisine'],
+      ['set_color', { kind: 'set_color', color_slot: 2 }, '/reglages/foyer'],
+    ])('« Modifier » d’un réglage %s mène à son écran et ferme la feuille, sans rien écrire', async (_kind, action, path) => {
+      const { threads } = assistant({ thread: withBlock(settingBlock({ content: content(action) })) })
+      const sent = validations(threads)
+      const { user, routeur } = await openPopote()
+      await user.click(await waitFor(() => modifyButton()!))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe(path))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
+      expect(sent).toEqual([])
+    })
+
+    it('un réglage changé entre-temps à l’écran (`409 reglage_change`) n’écrit rien : le bloc recomposé revient, à valider de nouveau', async () => {
+      const recomposed = settingBlock({ version: 2, content: content(GOALS, [{ t: 'gras', v: 'Énergie : 2\u202f200 kcal' }, { t: 'txt', v: ' au lieu de 2\u202f300, à partir de demain.' }]) })
+      const { threads } = assistant({ thread: withBlock(settingBlock()) })
+      const sent = validations(threads, () => refusal(409, 'reglage_change', recomposed))
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      const changed = texts.popote.recap.refused.changed
+      await waitFor(() => expect(said()).toContain('au lieu de 2 300'))
+      expect(said()).toContain(plain(`${changed.strong}${changed.after}`))
+      expect(sent).toHaveLength(1)
+      expect(validateButton()).toBeEnabled()
+    })
+
+    it('une couleur prise entre-temps (`409 couleur_prise`) n’écrit rien : le bloc le dit, et ne se valide plus', async () => {
+      const taken = settingBlock({ version: 2, can_validate: false, content: content({ kind: 'set_color', color_slot: 2 }, [{ t: 'txt', v: 'Cette couleur vient d’être prise. Choisis-en une autre.' }], false) })
+      const { threads } = assistant({ thread: withBlock(settingBlock({ content: content({ kind: 'set_color', color_slot: 2 }, [{ t: 'gras', v: 'Ta couleur : menthe' }, { t: 'txt', v: ' au lieu de jaune.' }]) })) })
+      const sent = validations(threads, () => refusal(409, 'couleur_prise', taken))
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(said()).toBe('Cette couleur vient d’être prise. Choisis-en une autre.'))
+      expect(validateButton()).toBeDisabled()
+      expect(modifyButton()).toBeEnabled()
+      expect(sent).toHaveLength(1)
+    })
+
+    it.each([
+      ['une action hors de la liste fermée', content({ kind: 'set_household_name', name: 'Chez nous' })],
+      ['un récapitulatif mal formé', content(GOALS, [{ t: 'lien', v: 'https://exemple.fr' }])],
+      ['un récapitulatif vide', content(GOALS, [])],
+    ])('ne montre pas %s, et ne laisse pas le valider', async (_case, malformed) => {
+      assistant({ thread: withBlock(settingBlock({ content: malformed })) })
+      await openPopote()
+      const unreadable = texts.popote.recap.unreadable
+      await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))
+      expect(within(setting()).queryByRole('button')).toBeNull()
+    })
+
+    it('n’affiche pas un bloc d’un genre qu’elle ne montre pas, ni sa bulle', async () => {
+      assistant({ thread: withBlock(settingBlock({ kind: 'navigation', content: {} })) })
+      const { sheet } = await openPopote()
+      await waitFor(() => expect(bubbles()).toHaveLength(4))
+      expect(log().querySelector('[data-block]')).toBeNull()
+      expect(within(sheet).getByRole('button', { name: texts.popote.shortcuts[0] })).toBeInTheDocument()
     })
   })
 

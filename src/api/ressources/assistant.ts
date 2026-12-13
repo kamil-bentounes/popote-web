@@ -12,14 +12,19 @@ import { readServerSentEvents } from '../sse'
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
-export type Thread = Schemas['Thread']
+// Le bloc « réglage » (spec Foyer § 9.4) et ses deux refus sont hors du contrat jusqu'à l'entrée de popote-api #996 dans main ;
+// la synchronisation du contrat qui suivra retirera cet élargissement.
+export type Block = Omit<Schemas['Block'], 'kind' | 'recompose_reason'> & {
+  kind: Schemas['Block']['kind'] | 'reglage'
+  recompose_reason: Schemas['Block']['recompose_reason'] | 'reglage_change' | 'couleur_prise'
+}
+export type Thread = Omit<Schemas['Thread'], 'pending_block' | 'last_block'> & { pending_block: Block | null; last_block: Block | null }
 export type ScreenId = Schemas['ScreenId']
 export type TurnTarget = Schemas['TurnTarget']
 export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-export type Block = Schemas['Block']
 export type LineCorrection = Schemas['LineCorrection']
 
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
@@ -161,7 +166,7 @@ function goOf(value: unknown): GoAction | null {
   return { type: 'go', screen, title, params: Object.fromEntries(entries) as GoAction['params'] }
 }
 
-const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet'] as const
+const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet', 'reglage_change', 'couleur_prise'] as const
 export type BlockRefusal = (typeof BLOCK_REFUSALS)[number]
 
 const isBlockRefusal = (code: unknown): code is BlockRefusal => BLOCK_REFUSALS.includes(code as BlockRefusal)

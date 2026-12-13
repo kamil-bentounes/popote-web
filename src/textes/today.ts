@@ -247,6 +247,11 @@ export const today = {
       failed: didNotWork,
       unreadable: { strong: 'Je n’arrive pas à le montrer.', after: ' Redis-le-moi.' } satisfies Phrase,
     },
+    /** Un réglage que Popote propose (spec Foyer § 9.4) : ce qu'il change vient du serveur. */
+    setting: {
+      validate: 'Valider',
+      modify: 'Modifier',
+    },
   },
   /**
    * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « + Dessert »
