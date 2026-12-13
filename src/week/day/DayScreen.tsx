@@ -249,7 +249,7 @@ function LineRow({ line, writable, actions }: { line: DayLine; writable: boolean
   return (
     <li className="flex items-center gap-2">
       {isEditable(line, writable) ? (
-        <button type="button" className="min-w-0 flex-auto text-left" onClick={() => actions.openLine(line)}>
+        <button type="button" className="min-h-11 min-w-0 flex-auto text-left" onClick={() => actions.openLine(line)}>
           {content}
         </button>
       ) : (
@@ -259,7 +259,7 @@ function LineRow({ line, writable, actions }: { line: DayLine; writable: boolean
         <>
           {' '}
           {writable ? (
-            <button type="button" className="lien shrink-0 text-note" onClick={actions.openEstimate}>
+            <button type="button" className="lien min-h-11 shrink-0 text-note" onClick={actions.openEstimate}>
               {texts.day.estimated}
             </button>
           ) : (
