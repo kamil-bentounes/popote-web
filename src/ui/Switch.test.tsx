@@ -87,6 +87,12 @@ describe('Switch', () => {
       showSwitch()
       expect(screen.getByRole('status')).toBeEmptyDOMElement()
     })
+
+    it('sans annulation possible, il attend sans offrir « Annuler »', () => {
+      showSwitch({ pending: true, onCancel: undefined })
+      expect(screen.getByRole('status')).toHaveTextContent('En attente.')
+      expect(screen.queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+    })
   })
 
   it('désactivé, il sort du clavier, ne demande rien et n’offre pas « Annuler »', async () => {
