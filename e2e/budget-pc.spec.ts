@@ -133,6 +133,7 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') 
       '/api/v1/budget/label-rules': { items: [] },
       '/api/v1/budget/banks': BANQUES,
       '/api/v1/budget/share-options': PARTAGES,
+      '/api/v1/budget/leftovers/current': { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null },
     }
     const reponse = reponses[new URL(route.request().url()).pathname]
     // Toute autre adresse est une lecture que ce test ne prévoit pas : la garde relèvera l'erreur de console.
