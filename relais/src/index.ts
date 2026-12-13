@@ -13,8 +13,17 @@ export interface Env {
   CSP: string
 }
 
-/** Au-delà, l'amont est tenu pour injoignable : un Worker n'a sinon aucune borne à ses appels. */
+/**
+ * Au-delà, l'amont est tenu pour injoignable : un Worker n'a sinon aucune borne à ses appels. Le signal couvre aussi
+ * la lecture du corps : le flux d'un tour de l'assistant, que l'API borne à 75 s, a donc le sien, réservé à son chemin.
+ */
 const DELAI_AMONT_MS = 30_000
+const DELAI_DU_FLUX_DE_L_ASSISTANT_MS = 90_000
+const FLUX_DE_L_ASSISTANT = /^\/api\/v1\/threads\/[^/]+\/messages$/
+
+function delaiAmont(chemin: string): number {
+  return FLUX_DE_L_ASSISTANT.test(chemin) ? DELAI_DU_FLUX_DE_L_ASSISTANT_MS : DELAI_AMONT_MS
+}
 
 const HSTS = 'max-age=63072000; includeSubDomains'
 
@@ -105,7 +114,7 @@ async function relaie(request: Request, url: URL, env: Env): Promise<Response> {
       // tout », pour tout statut, et vaut aussi si l'option `cache` n'était pas prise en charge.
       cache: 'no-store',
       cf: { cacheTtlByStatus: { '100-599': -1 } },
-      signal: AbortSignal.timeout(DELAI_AMONT_MS),
+      signal: AbortSignal.timeout(delaiAmont(url.pathname)),
     })
   } catch (erreur) {
     // Seulement le type de l'erreur : jamais l'URL, ni l'en-tête secret, ni un message de l'amont.

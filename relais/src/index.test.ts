@@ -439,3 +439,112 @@ describe('relais — l’amont est en panne', () => {
     expect(await r.json()).toMatchObject({ code: 'api_indisponible' })
   })
 })
+
+describe('relais — le délai de l’amont', () => {
+  const amont = vi.fn<typeof fetch>()
+  const FIL = '/api/v1/threads/0b8f2c4e-9d1a-4f3b-8c6e-2a7d5e1f9b30/messages'
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    // La minuterie d'`AbortSignal.timeout` est celle de la plateforme, hors de l'horloge simulée : on la rejoue sur elle.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controleur = new AbortController()
+      setTimeout(() => controleur.abort(new DOMException('The operation timed out', 'TimeoutError')), ms)
+      return controleur.signal
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    amont.mockReset()
+    vi.stubGlobal('fetch', amont)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  /** Un flux SSE d'un événement toutes les 200 ms, qui s'arrête comme le vrai `fetch` quand son signal coupe. */
+  function fluxDe(secondes: number, signal: AbortSignal): ReadableStream<Uint8Array> {
+    const octets = new TextEncoder()
+    return new ReadableStream({
+      start(controleur) {
+        let envoyes = 0
+        const minuterie = setInterval(() => {
+          controleur.enqueue(octets.encode(`event: texte\ndata: ${envoyes}\n\n`))
+          envoyes += 1
+          if (envoyes === secondes * 5) {
+            clearInterval(minuterie)
+            controleur.close()
+          }
+        }, 200)
+        signal.addEventListener('abort', () => {
+          clearInterval(minuterie)
+          controleur.error(signal.reason)
+        })
+      },
+    })
+  }
+
+  function amontEnFluxDe(secondes: number) {
+    amont.mockImplementation(async (_cible, init) => new Response(fluxDe(secondes, init!.signal!), {
+      headers: { 'Content-Type': 'text/event-stream' },
+    }))
+  }
+
+  /** Un amont qui ne répond jamais : seul le signal du relais le fait lâcher. */
+  function amontMuet() {
+    amont.mockImplementation((_cible, init) => new Promise((_resolu, rejete) => {
+      init!.signal!.addEventListener('abort', () => rejete(init!.signal!.reason))
+    }))
+  }
+
+  async function lectureApres(reponse: Response, ms: number): Promise<PromiseSettledResult<string>> {
+    const lecture = Promise.allSettled([reponse.text()])
+    await vi.advanceTimersByTimeAsync(ms)
+    return (await lecture)[0]
+  }
+
+  it('ne coupe pas un flux de l’assistant de 60 s à un événement par 200 ms', async () => {
+    amontEnFluxDe(60)
+    const { env } = environnement()
+
+    const r = await appelle(env, FIL, { method: 'POST', body: '{}' })
+    const lecture = await lectureApres(r, 60_000)
+
+    expect(lecture.status).toBe('fulfilled')
+    expect((lecture as PromiseFulfilledResult<string>).value.match(/^event: texte$/gm)).toHaveLength(300)
+  })
+
+  it('coupe toujours à 30 s un flux sur une autre route', async () => {
+    amontEnFluxDe(60)
+    const { env } = environnement()
+
+    const r = await appelle(env, '/api/v1/me')
+    const lecture = await lectureApres(r, 60_000)
+
+    expect(lecture.status).toBe('rejected')
+    expect((lecture as PromiseRejectedResult).reason).toMatchObject({ name: 'TimeoutError' })
+  })
+
+  it.each([
+    ['/api/v1/me', 30_000],
+    ['/api/v1/threads/0b8f2c4e-9d1a-4f3b-8c6e-2a7d5e1f9b30', 30_000],
+    ['/api/v1/threads/0b8f2c4e-9d1a-4f3b-8c6e-2a7d5e1f9b30/messages/autre', 30_000],
+    ['/api/v1/threads/0b8f2c4e/9d1a/messages', 30_000],
+    ['/api/v1/threads//messages', 30_000],
+    ['/api/v1/threads/0b8f2c4e-9d1a-4f3b-8c6e-2a7d5e1f9b30/messagesx', 30_000],
+    [FIL, 90_000],
+  ])('lâche un amont muet sur %s à %i ms, pas avant', async (chemin, delai) => {
+    amontMuet()
+    const { env } = environnement()
+
+    const reponse = appelle(env, chemin, { method: 'POST', body: '{}' })
+    const tot = Promise.race([reponse, new Promise((resolu) => setTimeout(() => resolu('en attente'), delai - 1))])
+    await vi.advanceTimersByTimeAsync(delai - 1)
+    expect(await tot).toBe('en attente')
+    await vi.advanceTimersByTimeAsync(1)
+
+    const r = await reponse
+    expect(r.status).toBe(502)
+    expect(await r.json()).toMatchObject({ code: 'api_indisponible' })
+  })
+})

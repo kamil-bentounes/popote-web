@@ -3,7 +3,7 @@ import { ErreurReseau, retryApresDeLimite } from './erreurs'
 import { evenements, type Emetteur } from './evenements'
 import type { paths } from './schema'
 
-// Le relais coupe à 30 s et l'API répond avant, à 25 s : on attend un peu plus pour recevoir leur réponse plutôt que couper avant eux.
+// Le relais coupe à 30 s (hors flux de l'assistant) et l'API répond avant, à 25 s : on attend un peu plus pour recevoir leur réponse plutôt que couper avant eux.
 // Une route plus lente (appel au modèle) aura son client, avec son `delaiMs`.
 const DELAI_MS = 35_000
 
