@@ -1,0 +1,126 @@
+import type { RecipeSheet } from '../api/ressources/recipes'
+
+/**
+ * Ce qu'une phrase demande à Popote en cuisine (spec du monde Cuisiner, § 11.5) : finir l'étape, la redire, une quantité, un minuteur,
+ * le reste d'un minuteur, la pause, annuler le dernier « Fait ». Rien d'autre : ni arrêter la session, ni retirer une recette, ni
+ * supprimer.
+ */
+export type VoiceRequest =
+  | { kind: 'done' | 'repeat' | 'pause' | 'undo' }
+  | { kind: 'quantity'; food: string }
+  | { kind: 'timer'; minutes: number }
+  /** `null` : le premier minuteur à finir, sans appareil nommé. */
+  | { kind: 'time_left'; appliance: string | null }
+
+const DONE = new Set(['c est fait', 'fait', 'c est fini', 'j ai fini'])
+const REPEAT = new Set(['repete', 'redis', 'tu peux repeter', 'tu peux redire'])
+const PAUSE = new Set(['pause', 'mets en pause', 'on fait une pause', 'fais une pause'])
+const UNDO = new Set(['annule', 'annuler', 'annule ca'])
+
+const QUANTITY = /^(?:il (?:me )?faut )?combien (?:de |d |du |des )(.+)$/
+const TIME_LEFT = /^(?:il reste combien(?: de temps)?|combien de temps(?: il reste| reste t il)?|combien (?:il )?reste t il)( .*)?$/
+const TIMER = /^(?:(?:mets|lance)(?: moi)? )?(?:un |une )?minuteur (?:de |d |pour )?(.+)$/
+
+const NUMBERS: Readonly<Record<string, number>> = {
+  un: 1,
+  une: 1,
+  deux: 2,
+  trois: 3,
+  quatre: 4,
+  cinq: 5,
+  six: 6,
+  sept: 7,
+  huit: 8,
+  neuf: 9,
+  dix: 10,
+  onze: 11,
+  douze: 12,
+  treize: 13,
+  quatorze: 14,
+  quinze: 15,
+  seize: 16,
+  vingt: 20,
+  trente: 30,
+  quarante: 40,
+  cinquante: 50,
+  soixante: 60,
+}
+
+/** Les mots qui nomment un appareil du catalogue, au singulier comme au pluriel. */
+const APPLIANCE_WORDS: readonly (readonly [string, string])[] = [
+  ['four', 'four'],
+  ['plaque', 'plaques'],
+  ['feu', 'plaques'],
+  ['autocuiseur', 'autocuiseur'],
+  ['cocotte minute', 'autocuiseur'],
+  ['air fryer', 'air_fryer'],
+  ['micro onde', 'micro_ondes'],
+  ['robot', 'robot_cuiseur'],
+  ['blender', 'blender'],
+  ['batteur', 'batteur'],
+]
+
+/**
+ * La phrase entendue, rapportée à la liste fixe, jamais à un modèle : en minuscules, sans accents ni ponctuation, sans « Popote » devant
+ * ni « s'il te plaît » derrière. `null` : elle n'est pas dans la liste.
+ */
+export function understood(heard: string): VoiceRequest | null {
+  const said = normalized(heard)
+    .replace(/^popote\b ?/, '')
+    .replace(/ ?\b(?:s il te plait|stp)$/, '')
+  if (DONE.has(said)) return { kind: 'done' }
+  if (REPEAT.has(said)) return { kind: 'repeat' }
+  if (PAUSE.has(said)) return { kind: 'pause' }
+  if (UNDO.has(said)) return { kind: 'undo' }
+  const timeLeft = TIME_LEFT.exec(said)
+  if (timeLeft !== null) return { kind: 'time_left', appliance: applianceIn(timeLeft[1] ?? '') }
+  const quantity = QUANTITY.exec(said)
+  if (quantity?.[1] !== undefined) return { kind: 'quantity', food: quantity[1] }
+  const timer = TIMER.exec(said)
+  const minutes = timer?.[1] === undefined ? null : minutesIn(timer[1])
+  return minutes === null ? null : { kind: 'timer', minutes }
+}
+
+/**
+ * La ligne de la fiche que nomme `food` (des mots déjà rapportés par `understood`) : son aliment, au singulier, ou son texte quand elle
+ * n'en a pas ; d'abord le même nom, sinon un nom qui commence par ces mots (« bœuf » : « bœuf haché »).
+ */
+export function lineFor(food: string, lines: RecipeSheet['ingredients']) {
+  const asked = singular(food)
+  const named = lines.map((line) => ({ line, name: singular(normalized(line.food?.name.split(',')[0] ?? line.text)) }))
+  return (named.find(({ name }) => name === asked) ?? named.find(({ name }) => name.startsWith(`${asked} `)))?.line
+}
+
+function normalized(text: string) {
+  return text
+    .toLocaleLowerCase('fr')
+    .replaceAll('œ', 'oe')
+    .replaceAll('æ', 'ae')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/(\d)([a-z])/g, '$1 $2')
+    .replace(/([a-z])(\d)/g, '$1 $2')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+const singular = (words: string) =>
+  words
+    .split(' ')
+    .map((word) => (word.length > 3 ? word.replace(/[sx]$/, '') : word))
+    .join(' ')
+
+function applianceIn(words: string): string | null {
+  const said = ` ${singular(words.trim())} `
+  return APPLIANCE_WORDS.find(([word]) => said.includes(` ${word} `))?.[1] ?? null
+}
+
+/** « 8 minutes », « huit min », « 2 heures », « 1 h 30 », « une heure et demie » ; `null` pour une durée qui ne se lit pas. */
+function minutesIn(duration: string): number | null {
+  const match = /^(\S+) (?:minutes?|min|mn)$|^(\S+) (?:heures?|h)(?: et demie| (\S+)(?: minutes?| min)?)?$/.exec(duration)
+  if (match === null) return null
+  const [, minutes, hours, extra] = match
+  const count = (word: string | undefined) => (word === undefined ? 0 : /^\d+$/.test(word) ? Number(word) : (NUMBERS[word] ?? NaN))
+  const total = minutes !== undefined ? count(minutes) : count(hours) * 60 + (duration.endsWith(' et demie') ? 30 : count(extra))
+  return Number.isNaN(total) ? null : total
+}

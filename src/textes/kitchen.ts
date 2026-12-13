@@ -240,4 +240,36 @@ export const kitchen = {
     /** Proposé : la spec dit « puis le rangement ». */
     next: 'On range',
   },
+  /**
+   * Parler à Popote en cuisine (§ 11.5). Proposé : tout, sauf la quantité (« **40 cl**, pour 4 parts. ») ; la spec ne dit ni le nom du
+   * micro, ni les réponses autres que la quantité, ni ce qu'elle répond à une phrase qu'elle ne comprend pas.
+   */
+  voice: {
+    hold: 'Maintenir pour parler',
+    notUnderstood: {
+      strong: 'Je n’ai pas compris.',
+      after: ` Dis par exemple ${quoted('c’est fait')}, ${quoted('répète')} ou ${quoted('pause')}.`,
+    } satisfies Phrase,
+    silence: { strong: 'Je n’ai rien entendu.', after: ' Garde le doigt sur le micro pendant que tu parles.' } satisfies Phrase,
+    refused: { strong: 'Le micro est refusé.', after: ' Autorise-le dans les réglages du navigateur, ou fais-le au doigt.' } satisfies Phrase,
+    failed: { strong: 'Je n’ai pas pu écouter.', after: ' Réessaie, ou fais-le au doigt.' } satisfies Phrase,
+    /** Une fiche sans parts donne sa quantité écrite, sans échelle. */
+    quantity: (quantity: string, servings: number | null): Phrase => ({
+      strong: quantity,
+      after: servings === null ? '.' : `, pour ${servings} ${servings > 1 ? 'parts' : 'part'}.`,
+    }),
+    noQuantity: (ingredient: string): Phrase => ({ strong: `${capitalized(ingredient)} :`, after: ' la recette ne dit pas combien.' }),
+    noIngredient: { strong: 'Je ne trouve pas cet ingrédient', after: ' dans les recettes.' } satisfies Phrase,
+    /** Le reste d'un minuteur : celui de l'appareil, sinon de ses recettes, sinon d'un minuteur à la demande. */
+    timeLeft: (duration: string, code: string | null, titles: readonly string[]): Phrase => ({
+      strong: `Encore ${duration}`,
+      after: ` pour ${code !== null ? applianceName(code).the : titles.length > 0 ? quotedList(titles) : 'ton minuteur'}.`,
+    }),
+    noTimer: (code: string | null): Phrase =>
+      code === null ? { strong: 'Aucun minuteur ne tourne.' } : { strong: 'Aucun minuteur ne tourne', after: ` pour ${applianceName(code).the}.` },
+    nothingToFinish: { strong: 'Pas d’étape à finir', after: ' pour l’instant.' } satisfies Phrase,
+    alreadyPaused: { strong: 'C’est déjà en pause.' } satisfies Phrase,
+    nothingToUndo: { strong: 'Rien à annuler.' } satisfies Phrase,
+    timerOffline: { strong: 'Sans réseau,', after: ' pas de minuteur à la demande.' } satisfies Phrase,
+  },
 }

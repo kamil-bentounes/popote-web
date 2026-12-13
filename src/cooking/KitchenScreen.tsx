@@ -17,6 +17,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { readPlatform, usePermission } from '../push/platform'
 import { browserSubscriptionOptions } from '../push/subscription'
 import { formatDuration } from '../recipes/format'
+import { TALK_BAR_CLEARANCE } from '../today/TalkBar'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
@@ -26,10 +27,11 @@ import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 import { EndSheet } from './EndSheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
-import { cookName, gestureOf, titleIn, waitingPhrase } from './kitchenPhrases'
+import { cookName, gestureOf, noCardPhrase, titleIn, waitingPhrase } from './kitchenPhrases'
 import { KitchenAlarms } from './KitchenAlarms'
 import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
+import { KitchenTalkBar } from './KitchenVoice'
 import { formatTime } from './phrases'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
@@ -48,7 +50,8 @@ const MORE =
  * demande (§ 11.3). « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la session » et
  * « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que l'API a donné
  * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau. Ce que
- * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19).
+ * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro pour dire un geste
+ * ou poser une question (§ 11.5).
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -76,6 +79,7 @@ export function KitchenScreen() {
   const recipes = session?.recipes ?? []
   const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
+  const nothing = waitingPhrase(kitchen, titleOf, nameOf)
 
   // L'écran sait avant la session qu'elle a changé d'étape (finie sur l'autre téléphone) : la relire emmène à la bonne page.
   useEffect(() => {
@@ -91,7 +95,7 @@ export function KitchenScreen() {
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
       <div className="flex items-center gap-3.5">
         <ProgressRing done={kitchen.progress.done} total={kitchen.progress.total} />
         <div className="flex min-w-0 flex-auto flex-col gap-1.5">
@@ -122,7 +126,7 @@ export function KitchenScreen() {
             cookId={null}
             owner={null}
             read={read}
-            nothing={waitingPhrase(kitchen, titleOf, nameOf)}
+            nothing={nothing}
             recipes={recipes}
             gestures={gestures}
           />
@@ -166,6 +170,8 @@ export function KitchenScreen() {
       </Bubble>
 
       <DeviceFallbacks screenOn={screenOn} />
+
+      <KitchenTalkBar read={read} gestures={gestures} recipes={recipes} nothing={nothing} titleOf={titleOf} />
 
       <Sheet
         open={actions}
@@ -330,7 +336,7 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
   // L'étape vue à l'ouverture de « Un souci » : c'est elle qui est ratée, même si la carte change entre-temps.
   const [troubled, setTroubled] = useState<string | null>(null)
   const card = gestures.shownCard(cookId, read)
-  const noCard = !online && read.kitchen.current !== null ? texts.noCardOffline : nothing
+  const noCard = noCardPhrase(online, read.kitchen, nothing)
   // Sur un écran à plusieurs cartes, le nom dit pour qui ; il commence par le mot affiché (WCAG 2.5.3).
   const forOwner = (label: string) => (owner === null ? undefined : label + texts.forCook(owner))
 
@@ -562,6 +568,8 @@ function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string
       return texts.notices.timer(formatDuration(notice.minutes))
     case 'too_many_timers':
       return texts.notices.tooManyTimers
+    case 'voice':
+      return notice.phrase
   }
 }
 

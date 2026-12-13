@@ -1,15 +1,17 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { today as texts } from '../textes/today'
 import { Micro } from '../ui/icones'
+import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { SoonSheet } from './SoonSheet'
 
 /**
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvrira la feuille de Popote (H5), le micro le
  * mode vocal (H7). Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au clavier. En attendant ces deux tâches, l'un
- * et l'autre ouvrent la feuille « Bientôt ». La coque réserve sa hauteur sous le contenu (`TALK_BAR_CLEARANCE`).
+ * et l'autre ouvrent la feuille « Bientôt ». La coque réserve sa hauteur sous le contenu (`TALK_BAR_CLEARANCE`). Un écran qui écoute
+ * autrement (la cuisine, « maintenir pour parler ») pose la barre lui-même avec son `microphone` ; `null` : aucun micro.
  */
-export function TalkBar() {
+export function TalkBar({ microphone }: { microphone?: ReactNode }) {
   const [soonOpen, setSoonOpen] = useState(false)
   return (
     <>
@@ -22,14 +24,13 @@ export function TalkBar() {
           <Pot etat="repos" className="size-13.5 shrink-0" />
           <span className="truncate">{texts.talkBar.prompt}</span>
         </button>
-        <button
-          type="button"
-          aria-label={texts.talkBar.microphone}
-          onClick={() => setSoonOpen(true)}
-          className="grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre bg-ciel p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
-        >
-          <Micro className="size-6.5" />
-        </button>
+        {microphone === undefined ? (
+          <button type="button" aria-label={texts.talkBar.microphone} onClick={() => setSoonOpen(true)} className={classes(MICROPHONE, 'bg-ciel')}>
+            <Micro className="size-6.5" />
+          </button>
+        ) : (
+          microphone
+        )}
       </div>
       <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)}>
         <p className="mt-2">{texts.soon.listening}</p>
@@ -37,6 +38,10 @@ export function TalkBar() {
     </>
   )
 }
+
+/** Le gros micro de la barre, sans sa couleur. */
+export const MICROPHONE =
+  'grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre'
 
 /** La place que la barre prend en bas de l'écran, à réserver sous le contenu pour qu'elle ne couvre jamais son dernier élément. */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'

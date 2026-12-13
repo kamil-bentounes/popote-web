@@ -16,6 +16,10 @@ type SessionRecipe = CookingSession['recipes'][number]
 export const gestureOf = ({ label_code, text }: Pick<OtherCard, 'label_code' | 'text'>) =>
   label_code === null ? (text ?? texts.untitledStep) : planTexts.timeline.added[label_code]
 
+/** Ce que dit une place sans carte : sans réseau, qu'il n'en reste plus d'avance (§ 19) ; sinon, ce qu'elle attend. */
+export const noCardPhrase = (online: boolean, kitchen: Kitchen, nothing: Phrase) =>
+  !online && kitchen.current !== null ? texts.noCardOffline : nothing
+
 /** Le titre d'une recette de la session, d'après son identifiant. */
 export const titleIn = (recipes: readonly SessionRecipe[]) => (recipeId: string) =>
   recipes.find((recipe) => recipe.recipe_id === recipeId)?.title ?? recipeTexts.untitled

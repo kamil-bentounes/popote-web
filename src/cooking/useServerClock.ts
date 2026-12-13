@@ -21,4 +21,5 @@ export function useServerClock(serverNow: string, readAt: number): number {
   return now
 }
 
-const serverTime = (serverNow: string, readAt: number) => Date.parse(serverNow) + performance.now() - readAt
+/** L'heure du serveur maintenant, d'après sa dernière lecture. */
+export const serverTime = (serverNow: string, readAt: number) => Date.parse(serverNow) + performance.now() - readAt

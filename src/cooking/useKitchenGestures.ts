@@ -33,6 +33,7 @@ import { moiOptions } from '../api/ressources/moi'
 import { crewOptions } from '../api/ressources/plan'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { useEnLigne } from '../etats/reseau'
+import type { Phrase } from '../textes/budget'
 import { IN_KITCHEN, keptKitchenOptions, ownerOf } from './kept-kitchen'
 import { forgetKitchens, keepKitchen, sameOwner, type KeptKitchen, type Owner } from './kitchen-store'
 import { shownTimers } from './shownTimers'
@@ -56,6 +57,8 @@ export type KitchenNotice =
   | { kind: 'taken'; holder: OtherCook | null }
   | { kind: 'failed'; gesture: KitchenGesture['kind'] | Gesture['kind'] }
   | { kind: 'finish'; at: string }
+  /** Ce que Popote répond à la voix (§ 11.5), déjà dit. */
+  | { kind: 'voice'; phrase: Phrase }
   | NotSkippable
   | Recalculated
 
@@ -392,6 +395,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** Le cuisinier sous la carte duquel « Annuler » est proposé, ces 10 secondes ; `undefined` après. */
     undoUnder: undoShown && lastDone !== null ? lastDone.cookId : undefined,
     notice: bubble.notice,
+    /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
+    tell: say,
     focus,
   }
 }
