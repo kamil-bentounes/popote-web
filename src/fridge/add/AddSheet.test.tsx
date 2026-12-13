@@ -131,14 +131,14 @@ async function say(user: ReturnType<typeof userEvent.setup>, phrase = 'J’ai ac
 }
 
 describe('Ajouter (§ 11)', () => {
-  it('le « + » du frigo ouvre la feuille : « Le dire » et « À la main », les trois autres tuiles viennent bientôt', async () => {
+  it('le « + » du frigo ouvre la feuille : « Le dire », « Un plat tout prêt » et « À la main » ; la photo et l’étiquette viennent bientôt', async () => {
     answers({})
     const user = userEvent.setup()
     mount('/frigo')
     await user.click(await screen.findByRole('link', { name: texts.add.open }))
     await screen.findByRole('dialog', { name: texts.add.title })
-    for (const name of [texts.add.tiles.say, texts.add.tiles.hand]) expect(button(name)).toBeEnabled()
-    for (const name of [texts.add.tiles.photo, texts.add.tiles.label, texts.add.tiles.ready]) expect(button(new RegExp(name))).toBeDisabled()
+    for (const name of [texts.add.tiles.say, texts.add.tiles.ready, texts.add.tiles.hand]) expect(button(name)).toBeEnabled()
+    for (const name of [texts.add.tiles.photo, texts.add.tiles.label]) expect(button(new RegExp(name))).toBeDisabled()
     expect(await verifieAxe(sheet())).toEqual([])
   })
 
@@ -266,6 +266,88 @@ describe('Ajouter (§ 11)', () => {
     expect(name).toHaveFocus()
     expect(within(ticket()).getByRole('textbox', { name: texts.add.field.quantity })).toHaveAccessibleDescription(texts.add.error.unitWithoutQuantity)
     expect(received.batches).toEqual([])
+  })
+
+  it('« Un plat tout prêt » : nom, parts, lieu, date et valeurs lues sur l’étiquette ; « Ranger » en fait des parts', async () => {
+    const received = answers({})
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: texts.add.tiles.ready }))
+    const dish = within(ticket()).getByRole('group', { name: texts.add.field.name })
+    expect(within(dish).getByRole('radio', { name: texts.add.field.dish })).toBeChecked()
+    expect(within(dish).queryByRole('radio', { name: texts.place.pantry })).toBeNull()
+    expect(within(dish).getByRole('radio', { name: texts.add.field.read })).toBeChecked()
+    expect(await verifieAxe(sheet())).toEqual([])
+
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.name }), 'Lasagnes')
+    await user.click(within(dish).getByRole('radio', { name: texts.place.freezer }))
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.parts }), '2')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.kcal }), '650')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.protein }), '31,5')
+    fireEvent.change(within(dish).getByLabelText(texts.add.field.bestBefore), { target: { value: '2026-12-20' } })
+    await user.click(button(texts.add.ticket.store))
+
+    await waitFor(() => expect(statusTexts()).toContain('C’est rangé !'))
+    expect(received.batches[0]!.items).toEqual([
+      { type: 'dish', id: expect.any(String), label: 'Lasagnes', parts: 2, place: 'freezer', kcal_per_part: 650, protein_per_part: 31.5, values_estimated: false, best_before: '2026-12-20' },
+    ])
+  })
+
+  it('« Un plat tout prêt » aux valeurs estimées : elles sont marquées, et Popote propose d’en photographier l’étiquette', async () => {
+    const received = answers({})
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: texts.add.tiles.ready }))
+    const dish = within(ticket()).getByRole('group', { name: texts.add.field.name })
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.name }), 'Quiche')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.parts }), '4')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.kcal }), '420')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.protein }), '12')
+    await user.click(within(dish).getByRole('radio', { name: texts.add.field.estimatedValues }))
+    await user.click(button(texts.add.ticket.store))
+
+    await waitFor(() => expect(statusTexts()).toContain('C’est rangé ! Quiche : photographie l’étiquette si tu veux les vraies valeurs.'))
+    expect(received.batches[0]!.items).toEqual([
+      { type: 'dish', id: expect.any(String), label: 'Quiche', parts: 4, place: 'fridge', kcal_per_part: 420, protein_per_part: 12, values_estimated: true, best_before: null },
+    ])
+  })
+
+  it('« Un plat tout prêt » sans parts ni valeurs justes : rien ne part, chaque champ dit quoi corriger', async () => {
+    const received = answers({})
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: texts.add.tiles.ready }))
+    const dish = within(ticket()).getByRole('group', { name: texts.add.field.name })
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.name }), 'Pizza')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.parts }), '1,5')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.kcal }), '850,5')
+    await user.type(within(dish).getByRole('textbox', { name: texts.add.field.protein }), '600')
+    await user.click(button(texts.add.ticket.store))
+
+    expect(within(dish).getByRole('textbox', { name: texts.add.field.parts })).toHaveFocus()
+    expect(within(dish).getByRole('textbox', { name: texts.add.field.parts })).toHaveAccessibleDescription(texts.add.error.parts)
+    expect(within(dish).getByRole('textbox', { name: texts.add.field.kcal })).toHaveAccessibleDescription(texts.add.error.kcal)
+    expect(within(dish).getByRole('textbox', { name: texts.add.field.protein })).toHaveAccessibleDescription(texts.add.error.protein)
+    expect(received.batches).toEqual([])
+  })
+
+  it('les valeurs que Popote a estimées se corrigent ligne à ligne', async () => {
+    const received = answers({ read: () => HttpResponse.json(recap([PIZZAS])) })
+    const user = userEvent.setup()
+    mount()
+    await say(user)
+    await user.click(await within(sheet()).findByRole('button', { name: texts.add.ticket.edit }))
+    const pizzas = within(ticket()).getByRole('group', { name: 'Pizzas surgelées' })
+    expect(within(pizzas).getByRole('radio', { name: texts.add.field.estimatedValues })).toBeChecked()
+    await user.clear(within(pizzas).getByRole('textbox', { name: texts.add.field.kcal }))
+    await user.type(within(pizzas).getByRole('textbox', { name: texts.add.field.kcal }), '780')
+    await user.click(within(pizzas).getByRole('radio', { name: texts.add.field.read }))
+    await user.click(button(texts.add.ticket.store))
+
+    await waitFor(() => expect(received.batches).toHaveLength(1))
+    expect(received.batches[0]!.items).toEqual([
+      { type: 'dish', id: expect.any(String), label: 'Pizzas surgelées', parts: 2, place: 'freezer', kcal_per_part: 780, protein_per_part: 34, values_estimated: false, best_before: null },
+    ])
   })
 
   it('un produit fini : « Plus de café. Je le mets sur la liste de courses ? », « Oui » l’y met', async () => {
