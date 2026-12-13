@@ -8,7 +8,7 @@ import { BlockRefused, modifyBlock, sendTurn, TurnInterrupted, validateBlock, ty
 
 const MESSAGES = 'http://localhost:3000/api/v1/threads/:id/messages'
 const TURN: TurnRequest = { turn_id: '00000000-0000-4000-8000-000000000001', text: 'Reste quoi au congélateur ?', screen: '/', target: null }
-const REPLY = { turn_id: TURN.turn_id, segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], action: null, mode: 'normal', back_at: null }
+const REPLY = { turn_id: TURN.turn_id, segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null }
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -61,6 +61,15 @@ describe('sendTurn', () => {
     const resting = { ...REPLY, segments: [], mode: 'rest', back_at: '2026-11-14T05:00:00Z' }
     serveur.use(http.post(MESSAGES, () => stream([event('limite', { back_at: resting.back_at }), event('fin', resting)])))
     expect(await play()).toEqual({ reply: resting, progress: [{ kind: 'rest', backAt: resting.back_at }] })
+  })
+
+  it('garde, en mode réduit, la raison, le reste du jour et le modèle servi ; une valeur mal formée devient nulle', async () => {
+    const reduced = { ...REPLY, mode: 'reduced', reduced_reason: 'day', remaining_today: 3, served_by: 'Mistral · mistral-small' }
+    serveur.use(http.post(MESSAGES, () => HttpResponse.json(reduced)))
+    expect((await play()).reply).toEqual(reduced)
+
+    serveur.use(http.post(MESSAGES, () => HttpResponse.json({ ...reduced, reduced_reason: 'lune', remaining_today: -1, served_by: 42 })))
+    expect((await play()).reply).toEqual({ ...reduced, reduced_reason: null, remaining_today: null, served_by: null })
   })
 
   it('écarte un segment mal formé et garde le texte tel quel, balises comprises', async () => {

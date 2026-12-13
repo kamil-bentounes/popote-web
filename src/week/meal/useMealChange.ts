@@ -19,7 +19,7 @@ import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { week as texts } from '../../textes/week'
 import { mealEntries, type MealEntry } from '../entries'
-import { mergePatch, type WeekPatch } from '../patch'
+import { applyWeekPatch, type WeekPatch } from '../patch'
 import type { PlacementStep } from '../placement/usePlacement'
 import { changePhrase, dishNamesOf, movePhrase, refusalPhrase, touchedByChange, touchedByMove, type ChangeContext, type MoveNames } from './phrases'
 
@@ -75,14 +75,7 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
   // Fermée par une écriture, la feuille rend le focus à la bulle, qui dit la suite ; fermée par la personne, au repas touché.
   const landsOnBubble = useRef(false)
 
-  const applyPatch = async (patch: WeekPatch) => {
-    // Une lecture partie avant l'écriture ne doit pas remettre l'ancienne semaine par-dessus celle que le serveur vient de rendre.
-    await queryClient.cancelQueries({ queryKey: weekOptions.queryKey })
-    const current = queryClient.getQueryData<Week>(weekOptions.queryKey)
-    const merged = current === undefined ? null : mergePatch(current, patch)
-    if (merged === null) await queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
-    else queryClient.setQueryData(weekOptions.queryKey, merged)
-  }
+  const applyPatch = (patch: WeekPatch) => applyWeekPatch(queryClient, patch)
 
   const finish = (write: MealWrite, phrase: Phrase | null) => {
     setFailure(null)
@@ -171,6 +164,11 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
       setSaid({ phrase, during: step })
       landsOnBubble.current = true
       setOpen(false)
+    },
+    /** Une écriture de la bulle, feuille fermée : Popote dit `phrase` (`null` : sa bulle reprend sa phrase), et le focus va à sa bulle. */
+    say: (phrase: Phrase | null) => {
+      setSaid({ phrase, during: step })
+      land()
     },
     /** La feuille fermée : le focus va à la bulle si une écriture l'a fermée. */
     afterClose: () => {

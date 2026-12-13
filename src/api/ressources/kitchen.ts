@@ -1,79 +1,27 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import { optionsEcriture } from '../reprises'
 import type { components } from '../schema'
 
-/*
- * La cuisine du foyer (popote-api #486) et les repas que la personne remplit. Les routes de la cuisine sont ABSENTES
- * DU CONTRAT ÉPINGLÉ, encore en demande de fusion : leurs formes sont recopiées de ce contrat et passent par le vrai client ; au
- * `contrat:sync` qui les apporte, `MissingPaths` s'efface au profit de `paths` et le type dira ce qui a changé. D'ici là,
- * `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session expirée ».
- */
-
-export interface Appliance {
-  /** Un code du catalogue de l'API ; c'est le front qui le nomme. */
-  code: string
-  owned: boolean
-  /** Ce qu'il prend à la fois (1 à 8) ; nul s'il est éteint. */
-  capacity: number | null
-  default_capacity: number
-}
-
-export interface Supplement {
-  food_id: string
-  /** Le nom du produit, tel que le foyer l'a écrit : une donnée, jamais du HTML. */
-  name: string
-  protein_100g: number
-}
-
-export interface Kitchen {
-  /** Celle de `If-Match: "v<version>"` ; 0 tant que la cuisine n'a jamais été réglée (le foyer a alors tout). */
-  version: number
-  configured: boolean
-  /** Tout le catalogue, éteints compris. */
-  appliances: Appliance[]
-  supplement: Supplement | null
-}
+/** Un appareil du catalogue de l'API (son code, que le front nomme) ; sa capacité (1 à 8) est nulle s'il est éteint. */
+export type Appliance = components['schemas']['Appliance']
+/** Le nom du produit, tel que le foyer l'a écrit : une donnée, jamais du HTML. */
+export type Supplement = components['schemas']['Supplement']
+/** `version` est celle de `If-Match: "v<version>"` ; 0 tant que la cuisine n'a jamais été réglée (le foyer a alors tout). */
+export type Kitchen = components['schemas']['HouseholdKitchen']
 
 /** Nul tant que la personne n'a pas répondu : le placement remplit alors ses soirs. */
 export type FillMeals = components['schemas']['PlacementSettings']['fill_meals']
 
-type Problem = components['schemas']['ProblemDetails']
-type Json<T> = { content: { 'application/json': T } }
-type Fail = { content: { 'application/problem+json': Problem } }
-type Fails = { 400: Fail; 401: Fail; 403: Fail; 404: Fail; 409: Fail; 422: Fail }
-type KitchenWrite = { header: { 'If-Match': string; 'Idempotency-Key': string } }
-type Stale = { content: { 'application/problem+json': Problem & { current: Kitchen } } }
 // L'écriture rend aussi le morceau des cartes des réglages à remplacer (`patch`), que l'écran ne lit pas : les cartes relisent leur état
 // entier après toute écriture réussie (`useSettingsState`), points compris, que le morceau ne porte pas.
-type UpdatedKitchen = Kitchen & { patch: unknown }
-
-interface MissingPaths {
-  '/api/v1/household/kitchen': { get: { responses: { 200: Json<Kitchen> } & Fails } }
-  '/api/v1/household/kitchen/appliances/{code}': {
-    put: {
-      parameters: { path: { code: string } } & KitchenWrite
-      requestBody: Json<{ owned: boolean; capacity?: number }>
-      responses: { 200: Json<UpdatedKitchen>; 412: Stale } & Fails
-    }
-  }
-  '/api/v1/household/kitchen/supplement': {
-    put: {
-      parameters: KitchenWrite
-      requestBody: Json<{ food_id: string | null }>
-      responses: { 200: Json<UpdatedKitchen>; 412: Stale } & Fails
-    }
-  }
-}
-
-const api = client as unknown as Client<MissingPaths>
+type UpdatedKitchen = components['schemas']['UpdatedKitchen']
 
 export const kitchenOptions = queryOptions({
   queryKey: ['foyer', 'cuisine'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/household/kitchen', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/household/kitchen', { signal })),
 })
 
 export const placementOptions = queryOptions({
@@ -120,11 +68,11 @@ const ifMatch = (version: number) => `"v${version}"`
 function writeKitchen({ change, version, cle, signal }: KitchenWriteVariables): Promise<Kitchen> {
   const header = { 'If-Match': ifMatch(version), 'Idempotency-Key': cle }
   if (change.kind === 'supplement') {
-    return writtenKitchen(api.PUT('/api/v1/household/kitchen/supplement', { params: { header }, body: { food_id: change.foodId }, signal }))
+    return writtenKitchen(client.PUT('/api/v1/household/kitchen/supplement', { params: { header }, body: { food_id: change.foodId }, signal }))
   }
   const { code, owned, capacity } = change
   return writtenKitchen(
-    api.PUT('/api/v1/household/kitchen/appliances/{code}', {
+    client.PUT('/api/v1/household/kitchen/appliances/{code}', {
       params: { path: { code }, header },
       body: capacity === undefined ? { owned } : { owned, capacity },
       signal,
