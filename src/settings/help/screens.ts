@@ -54,7 +54,4 @@ export const SCREEN_CODES = Object.keys(SCREENS) as ScreenCode[]
 
 export const isScreen = (code: string): code is ScreenCode => Object.hasOwn(SCREENS, code)
 
-/** Le code de l'écran d'une route : son adresse en minuscules, sans `/` autour ni `$` devant ses paramètres (`/recettes/$id` : `recettes/id`). */
-export const screenCode = (fullPath: string) => fullPath.replaceAll('$', '').replace(/^\/|\/$/g, '').toLowerCase() || 'accueil'
-
 export const screenName = (code: ScreenCode) => navigation[SCREENS[code]].replace(/ · Popote$/, '')

@@ -2,7 +2,8 @@ import { QueryClient } from '@tanstack/react-query'
 import { createMemoryHistory } from '@tanstack/react-router'
 import { describe, expect, it } from 'vitest'
 import { creeRouteur } from '../../router'
-import { isScreen, SCREEN_CODES, screenCode, screenName } from './screens'
+import { screenCode } from './screen-code'
+import { isScreen, SCREEN_CODES, screenName } from './screens'
 
 const routes = Object.values(creeRouteur({ queryClient: new QueryClient(), history: createMemoryHistory() }).routesById)
 // Celles qu'une personne connectée ouvre : c'est d'elles qu'un signalement peut partir.

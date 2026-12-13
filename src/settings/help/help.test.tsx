@@ -17,6 +17,7 @@ import { today } from '../../textes/today'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
 import { IMAGE_MAX_BYTES } from './image'
+import { screenName } from './screens'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
 const serveur = setupServer()
@@ -191,6 +192,17 @@ describe('Signaler un bug (§ 10.1)', () => {
     expect(key).toMatch(/^"[0-9a-f-]{36}"$/)
     // Aucun prénom, aucune adresse : ni Sam, ni son foyer.
     expect(JSON.stringify(body)).not.toMatch(/Sam|Foyer|@/)
+  })
+
+  it('une adresse qui ne nomme aucun écran connu signale depuis l’aide', async () => {
+    const { reports } = api()
+    const user = userEvent.setup()
+    monte('/reglages/aide/signaler?ecran=toString')
+    await tell(user, 'Le minuteur n’a pas sonné')
+    expect((await ticketRows())[help.recap.screen]).toBe(screenName('reglages/aide'))
+    await send(user)
+    expect(await screen.findByText(help.sent.stamp)).toBeVisible()
+    expect(reports).toMatchObject([{ body: { screen: 'reglages/aide' } }])
   })
 
   it('un texte en HTML ou en consigne est montré tel quel, en texte, et part tel quel', async () => {

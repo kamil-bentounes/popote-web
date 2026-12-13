@@ -1,7 +1,7 @@
 import { Link, useMatch } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { TropDeDemandes } from '../api/erreurs'
-import { isScreen, screenCode } from '../settings/help/screens'
+import { screenCode } from '../settings/help/screen-code'
 import { etats } from '../textes/etats'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
 import { Button } from '../ui/Button'
@@ -85,7 +85,7 @@ function useLienSignaler() {
   const code = screenCode(useMatch({ strict: false }).fullPath)
   if (!sessionLue) return undefined
   return (
-    <Link to="/reglages/aide/signaler" search={{ ecran: isScreen(code) ? code : 'reglages/aide' }} className="lien">
+    <Link to="/reglages/aide/signaler" search={{ ecran: code }} className="lien">
       {etats.signaler}
     </Link>
   )
