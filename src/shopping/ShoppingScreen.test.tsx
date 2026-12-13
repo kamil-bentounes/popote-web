@@ -515,7 +515,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     await user.click(aisles.getByRole('button', { name: 'Frais' }))
     await waitFor(() => expect(aisle('Frais').getByRole('checkbox', { name: 'Lait' })).toBeInTheDocument())
     expect(aisle('Épicerie salée').queryByRole('checkbox', { name: 'Lait' })).toBeNull()
-    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:lait/aisle', ifMatch: '"v0"', key: null, body: { aisle: 'chilled' } }])
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:lait/aisle', ifMatch: '"v0"', key: expect.stringMatching(/^"[\w-]+"$/), body: { aisle: 'chilled' } }])
   })
 
   it('« Le remettre à chaque fois », puis « Ne plus le remettre »', async () => {
@@ -531,6 +531,10 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
       ['label:essuie-tout/recurring', '"v1"', { recurring: true }],
       ['label:essuie-tout/recurring', '"v2"', { recurring: false }],
     ])
+    const [on, off] = shop.writes.map((write) => write.key)
+    expect(on).toMatch(/^"[\w-]+"$/)
+    expect(off).toMatch(/^"[\w-]+"$/)
+    expect(off).not.toBe(on)
   })
 
   it('glisser une ligne vers la droite la retire ; un petit glissé ou un défilement ne font rien, et ne cochent pas', async () => {

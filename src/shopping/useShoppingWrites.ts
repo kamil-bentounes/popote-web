@@ -39,8 +39,8 @@ type Gesture =
   | { kind: 'uncheck'; line: ShoppingLine }
   | { kind: 'out'; line: ShoppingLine; key: CleIdempotence }
   | { kind: 'remove'; line: ShoppingLine }
-  | { kind: 'recurring'; line: ShoppingLine; recurring: boolean }
-  | { kind: 'move'; line: ShoppingLine; aisle: Aisle }
+  | { kind: 'recurring'; line: ShoppingLine; recurring: boolean; key: CleIdempotence }
+  | { kind: 'move'; line: ShoppingLine; aisle: Aisle; key: CleIdempotence }
   | { kind: 'add'; item: NewItem; key: CleIdempotence }
 
 /**
@@ -106,9 +106,9 @@ function write(gesture: Gesture): Promise<Written> {
     case 'remove':
       return removeLine(gesture.line)
     case 'recurring':
-      return setRecurring(gesture.line, gesture.recurring)
+      return setRecurring(gesture.line, gesture.recurring, gesture.key)
     case 'move':
-      return moveLine(gesture.line, gesture.aisle)
+      return moveLine(gesture.line, gesture.aisle, gesture.key)
     case 'add':
       return addLine(gesture.item, gesture.key)
   }
@@ -240,8 +240,8 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt }: ShoppingW
     uncheck: (line: ShoppingLine) => start({ kind: 'uncheck', line }),
     takeOut: (line: ShoppingLine) => start({ kind: 'out', line, key: nouvelleCle() }),
     remove: (line: ShoppingLine) => start({ kind: 'remove', line }),
-    setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring }),
-    move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle }),
+    setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring, key: nouvelleCle() }),
+    move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle, key: nouvelleCle() }),
     add: (name: string, quantity: Quantity | null) => start({ kind: 'add', item: { id: crypto.randomUUID(), name, quantity }, key: nouvelleCle() }),
     /** « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. */
     removeRecipes: (recipes: RecipeToRemove[]) => {
