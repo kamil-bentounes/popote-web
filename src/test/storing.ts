@@ -1,0 +1,112 @@
+import { http, HttpResponse } from 'msw'
+import type { SetupServer } from 'msw/node'
+import type { PantryCard } from '../api/ressources/cooking-end'
+import type { StoragePlacement, StoragePreview } from '../api/ressources/cooking-storing'
+import { offsetFrom, shiftDay } from '../week/days'
+import { API, problem, type fakeCooking, type Write } from './cooking'
+import type { fakeDressing } from './dressing'
+
+// Le rangement simulé comme l'API le tient : la proposition lit le dressage du moment (sa version, les barquettes de chacun) ; au frigo,
+// `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas. « Tout ranger » range
+// tout ou rien, une fois : rejoué, même sous une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
+
+/** Le jour de l'API : un dimanche. */
+export const TODAY = '2026-11-15'
+const DAYS_BACK = 3
+
+const daysBack = (day: string) => -offsetFrom(TODAY, day)
+
+const NOTHING_TAKEN: PantryCard = { items: [], uncountable: 0 }
+
+interface FakeStoringOptions {
+  dressing: ReturnType<typeof fakeDressing>
+  cooking: ReturnType<typeof fakeCooking>
+  fridgeEach?: number
+  notFreezable?: readonly string[]
+  pantry?: PantryCard
+}
+
+export function fakeStoring(
+  server: SetupServer,
+  session: string,
+  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN }: FakeStoringOptions,
+) {
+  const writes: Write[] = []
+  const previews: (string | null)[] = []
+  let stored: string[] | null = null
+  let loseNextAnswer = false
+
+  const placementsOf = (): StoragePlacement[] =>
+    dressing.current().recipes.flatMap(({ recipe_id, shares }) =>
+      shares.map(({ person_id, grams }) => {
+        const fridge = notFreezable.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
+        return { recipe_id, person_id, fridge, freezer: grams.length - fridge }
+      }),
+    )
+  const outOfBounds = (day: string) => daysBack(day) < 0 || daysBack(day) > DAYS_BACK
+
+  server.use(
+    http.get(`${API}/cooking-sessions/${session}/storage-preview`, ({ request }) => {
+      const asked = new URL(request.url).searchParams.get('cooked_on')
+      previews.push(asked)
+      const cookedOn = asked ?? TODAY
+      if (outOfBounds(cookedOn)) return problem(422, 'cuit_le_invalide')
+      const unweighed = dressing.current().recipes.filter((recipe) => recipe.shares.length === 0)
+      if (unweighed.length > 0) return problem(409, 'pesee_requise', { recipe_ids: unweighed.map((recipe) => recipe.recipe_id) })
+      const placements = placementsOf()
+      const until = shiftDay(cookedOn, 3)
+      const preview: StoragePreview = {
+        version: dressing.current().version,
+        cooked_on: cookedOn,
+        to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
+        placements,
+        warnings: notFreezable.map((recipe_id) => ({
+          kind: 'not_freezable' as const,
+          recipe_id,
+          count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
+          until,
+        })),
+        pantry,
+      }
+      return HttpResponse.json(preview)
+    }),
+    http.post(`${API}/cooking-sessions/${session}/storages`, async ({ request }) => {
+      const body = (await request.json()) as { dressing_version: number; cooked_on: string; placements: StoragePlacement[] }
+      writes.push({ method: 'POST', path: 'storages', key: request.headers.get('Idempotency-Key'), body })
+      if (stored !== null) return HttpResponse.json({ portion_ids: stored })
+      if (body.dressing_version !== dressing.current().version) return problem(409, 'dressage_change', { dressing: dressing.current() })
+      if (outOfBounds(body.cooked_on)) return problem(422, 'cuit_le_invalide')
+      const expected = placementsOf()
+      const once = expected.every(({ recipe_id, person_id, fridge, freezer }) => {
+        const sent = body.placements.find((each) => each.recipe_id === recipe_id && each.person_id === person_id)
+        return sent !== undefined && sent.fridge + sent.freezer === fridge + freezer
+      })
+      if (!once || body.placements.length !== expected.length) return problem(422, 'rangement_invalide')
+      const count = expected.reduce((sum, each) => sum + each.fridge + each.freezer, 0)
+      stored = Array.from({ length: count }, (_, rank) => `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`)
+      cooking.change(session, { state: 'stored' })
+      if (loseNextAnswer) {
+        loseNextAnswer = false
+        return HttpResponse.error()
+      }
+      return HttpResponse.json({ portion_ids: stored })
+    }),
+  )
+
+  return {
+    writes,
+    /** Le « Cuit le » de chaque proposition demandée, nul pour aujourd'hui. */
+    previews,
+    /** Les barquettes rangées, une seule fois, ou `null`. */
+    stored: () => stored,
+    /** Le prochain rangement se fait, mais sa réponse se perd en route. */
+    loseNextAnswer: () => {
+      loseNextAnswer = true
+    },
+    /** L'autre téléphone a déjà tout rangé. */
+    storeElsewhere: () => {
+      stored = placementsOf().flatMap(({ fridge, freezer }) => Array.from({ length: fridge + freezer }, () => crypto.randomUUID()))
+      cooking.change(session, { state: 'stored' })
+    },
+  }
+}

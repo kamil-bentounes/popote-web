@@ -1,0 +1,100 @@
+import { queryOptions } from '@tanstack/react-query'
+import type { Client } from 'openapi-fetch'
+import { lit } from '../appel'
+import { client } from '../client'
+import type { components as endComponents, paths as endPaths } from '../cooking-end-schema'
+import { estRefus } from '../erreurs'
+import type { CleIdempotence } from '../idempotence'
+
+/*
+ * Ranger une session dressée (spec du monde Cuisiner, § 12.2 à § 12.4) : où va chaque barquette, et « Tout ranger » en une écriture.
+ * Ces routes ont leurs types dans `cooking-end-schema.d.ts` et passent par `pendingClient` : elles ne sont pas encore dans le contrat
+ * épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
+ */
+const pendingClient = client as unknown as Client<endPaths>
+
+type Schemas = endComponents['schemas']
+export type StoragePreview = Schemas['StoragePreview']
+export type StoragePlacement = Schemas['StoragePlacement']
+type PantryCorrection = Schemas['PantryCorrection']
+
+/** « Cuit le » : aujourd'hui, ou jusqu'à trois jours en arrière, selon l'API. */
+export const COOKED_ON_DAYS_BACK = 3
+
+/** Un plat sans poids attend la balance (`409 pesee_requise`) : rien ne se range avant. */
+export const WEIGHING_NEEDED = 'weighing_needed'
+
+/** « Cuit le » n'est plus dans les bornes (`422 cuit_le_invalide`) : minuit est passé depuis le choix. */
+export const COOKED_ON_INVALID = 'cooked_on_invalid'
+
+/**
+ * Où Popote propose de ranger chaque barquette du dressage lu à `version`, cuite le `cookedOn` (aujourd'hui, pour l'API, quand il est
+ * nul). Sous la clé de la session : la relire après une écriture relit aussi la proposition ; la version du dressage dans la clé la fait
+ * relire quand l'autre téléphone le change.
+ */
+export const storagePreviewOptions = (id: string, version: number, cookedOn: string | null) =>
+  queryOptions({
+    queryKey: ['cuisiner', 'session', id, 'rangement', version, cookedOn],
+    queryFn: async ({ signal }) => {
+      try {
+        return await lit(
+          pendingClient.GET('/api/v1/cooking-sessions/{id}/storage-preview', {
+            params: { path: { id }, query: cookedOn === null ? {} : { cooked_on: cookedOn } },
+            signal,
+          }),
+        )
+      } catch (error) {
+        if (estRefus(error, 409, 'pesee_requise')) return WEIGHING_NEEDED
+        if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
+        throw error
+      }
+    },
+    staleTime: 0,
+  })
+
+export interface Storage {
+  /** Tirée une fois par « Tout ranger » : un renvoi après une réponse perdue rend les mêmes barquettes. */
+  storageKey: string
+  dressingVersion: number
+  cookedOn: string
+  placements: readonly StoragePlacement[]
+  corrections: readonly PantryCorrection[]
+  /** Faux : « Ne touche pas au placard ». */
+  touchPantry: boolean
+}
+
+/** « Tout ranger » en cours sur cette session : la session relue rangée entre-temps est la sienne. */
+export const storingKey = (id: string) => ['cuisiner', 'session', id, 'tout-ranger']
+
+/** Le dressage a changé depuis sa lecture (`409 dressage_change`) : rien n'est rangé, l'écran le relit. */
+export const DRESSING_CHANGED = 'dressing_changed'
+
+// Un plat qui attend la balance se voit, lui aussi, à la relecture du dressage.
+const CHANGED = ['dressage_change', 'pesee_requise']
+
+/**
+ * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
+ * rangées, les mêmes quand la session l'était déjà (un second téléphone, une réponse perdue) ; `DRESSING_CHANGED` quand l'écran n'était
+ * plus à jour, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
+ */
+export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
+  try {
+    return await lit(
+      pendingClient.POST('/api/v1/cooking-sessions/{id}/storages', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: {
+          key: storage.storageKey,
+          dressing_version: storage.dressingVersion,
+          cooked_on: storage.cookedOn,
+          placements: [...storage.placements],
+          pantry_corrections: [...storage.corrections],
+          touch_pantry: storage.touchPantry,
+        },
+      }),
+    )
+  } catch (error) {
+    if (CHANGED.some((code) => estRefus(error, 409, code))) return DRESSING_CHANGED
+    if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
+    throw error
+  }
+}

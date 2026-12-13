@@ -1,12 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { getRouteApi } from '@tanstack/react-router'
+import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getRouteApi, Navigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { sessionOptions } from '../api/ressources/cooking'
 import { kitchenOptions, type Kitchen } from '../api/ressources/cooking-kitchen'
+import { storingKey } from '../api/ressources/cooking-storing'
 import { formatDuration } from '../recipes/format'
 import { kitchen as kitchenTexts } from '../textes/kitchen'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import { DressingStep } from './DressingStep'
+import { StoredEnd, type Stored } from './StoredEnd'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/ranger')
 const texts = kitchenTexts.cooked
@@ -20,18 +23,25 @@ type CookingEnd = NonNullable<Kitchen['finished']>
 /**
  * Le rangement (spec du monde Cuisiner, § 12). Il s'ouvre sur « C'est cuit ! » quand l'écran de cuisine vient de voir la fin
  * (`finished`), une seule fois : l'écran gardé est oublié aussitôt, si bien qu'y revenir, ou recharger la page, ne le remontre pas.
- * Vient ensuite le dressage.
+ * Viennent ensuite le dressage et le rangement, puis la fin de ce qu'il a rangé. Une session rangée sans lui (l'autre téléphone, une
+ * adresse rouverte) n'a plus rien à ranger : il mène à l'entrée du monde.
  */
 export function StoringScreen() {
   const { id } = route.useParams()
   const queryClient = useQueryClient()
+  const state = useQuery(sessionOptions(id)).data?.state
+  const [stored, setStored] = useState<Stored | null>(null)
+  // Relue rangée pendant son « Tout ranger » (une réponse perdue qui se renvoie), la session attend la réponse pour montrer la fin.
+  const storing = useIsMutating({ mutationKey: storingKey(id) }) > 0
   const [finished, setFinished] = useState(() => {
     const read = queryClient.getQueryData(kitchenOptions(id, null).queryKey)
     return read?.kitchen.session_state === 'to_store' ? read.kitchen.finished : null
   })
   useEffect(() => queryClient.removeQueries({ queryKey: kitchenOptions(id, null).queryKey }), [queryClient, id])
 
-  if (finished === null) return <DressingStep id={id} />
+  if (stored !== null) return <StoredEnd id={id} stored={stored} />
+  if (state === 'stored' && !storing) return <Navigate to="/cuisiner" replace />
+  if (finished === null) return <DressingStep id={id} onStored={setStored} />
   return <Cooked finished={finished} onNext={() => setFinished(null)} />
 }
 

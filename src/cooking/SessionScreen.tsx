@@ -5,7 +5,7 @@ import { cooking as texts } from '../textes/cooking'
 import { Block } from '../ui/Block'
 import { Fleche } from '../ui/icones'
 import { Screen } from '../ui/Screen'
-import { destinationOf, isOpen, pageShows, type Destination, type SessionPage } from './places'
+import { destinationOf, isStaged, pageShows, type Destination, type SessionPage } from './places'
 import { sessionName } from './phrases'
 import { SessionStages } from './SessionStages'
 
@@ -25,8 +25,9 @@ const BACK =
  * Une session (spec du monde Cuisiner, § 3) : ses quatre étapes en haut, l'écran de son étape en dessous, sur la nuit en cuisine.
  * Une adresse à une étape qui n'est pas la sienne mène à l'étape en cours, sans laisser l'adresse quittée dans l'historique : aucun
  * écran n'agit sur une session dans un état qui n'est pas le sien. La session se relit (une minute, le retour sur l'écran) : celle que l'autre téléphone fait
- * avancer emmène celui-ci à sa nouvelle étape ; finie ou annulée, elle ramène à l'entrée du monde. Rouverte sans réseau, la cuisine
- * gardée sur l'appareil s'ouvre avant que la session se lise : son état est celui que la cuisine a gardé (§ 19).
+ * avancer emmène celui-ci à sa nouvelle étape ; finie ou annulée, elle ramène à l'entrée du monde, sauf sur le rangement qui vient de
+ * la ranger. Rouverte sans réseau, la cuisine gardée sur l'appareil s'ouvre avant que la session se lise : son état est celui que la
+ * cuisine a gardé (§ 19).
  */
 export function SessionScreen() {
   const { id } = route.useParams()
@@ -38,7 +39,7 @@ export function SessionScreen() {
   const state = session?.state ?? reopened?.session_state ?? 'cancelled'
   const page = useChildMatches({ select: (matches) => PAGE_OF_ROUTE[matches[0]?.routeId ?? ''] ?? null })
 
-  if (!isOpen(state) || page === null || !pageShows(page, state)) return <GoTo id={id} destination={destinationOf(state)} />
+  if (!isStaged(state) || page === null || !pageShows(page, state)) return <GoTo id={id} destination={destinationOf(state)} />
 
   const content = (
     <div className="mx-auto flex w-full max-w-180 flex-col gap-4 px-4 pt-4 pb-8">

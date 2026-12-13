@@ -286,6 +286,48 @@ export const kitchen = {
     failed: { strong: 'Ce n’est pas parti.', after: ' Réessaie.' } satisfies Phrase,
   },
   /**
+   * Où ranger, et « Tout ranger » (§ 12.2, § 12.3). Proposé : la phrase quand tout va d'un côté, le nom des jetons, la lecture, le
+   * plat qui attend la balance, « Cuit le » sorti des bornes et la fin d'une seule part. Le dressage changé ne nomme pas l'autre : le
+   * dressage ne dit pas qui l'a changé.
+   */
+  storing: {
+    title: 'Où je les range ?',
+    fridge: 'Frigo (4 jours)',
+    freezer: 'Congélateur (3 mois)',
+    /** `before` : le lendemain du dernier jour du frigo, « jeudi ». */
+    said: (fridge: number, freezer: number, before: string): Phrase =>
+      freezer === 0
+        ? { strong: `${fridge} au frigo.`, after: ` À manger avant ${before}.` }
+        : fridge === 0
+          ? { strong: `${freezer} au congélateur.` }
+          : { strong: `${fridge} au frigo, ${freezer} au congélateur.`, after: ` À manger avant ${before} pour le frigo.` },
+    /** Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». */
+    toFreezer: (title: string, name: string) => `${title} pour ${name} : mettre au congélateur`,
+    toFridge: (title: string, name: string) => `${title} pour ${name} : mettre au frigo`,
+    notFreezable: (title: string, count: number, until: string): Phrase => ({
+      strong: `${quoted(title)} ne se congèle pas :`,
+      after: ` ${count} à manger d’ici ${until}.`,
+    }),
+    cookedOn: 'Cuit le',
+    today: 'Aujourd’hui',
+    yesterday: 'Hier',
+    dayBefore: 'Avant-hier',
+    reading: 'Je regarde où ranger…',
+    readFailed: 'Où ranger ne se lit pas pour l’instant.',
+    toWeigh: 'Pèse d’abord le plat qui attend la balance : je te dis ensuite où ranger.',
+    cool: 'Laisse tiédir avant de fermer les barquettes.',
+    store: 'Tout ranger',
+    changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
+    tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
+    stamp: 'Rangé',
+    stored: (portions: number): Phrase => ({
+      strong: portions > 1 ? `${portions} parts rangées !` : 'Une part rangée !',
+      after: ' Je les place dans votre semaine ?',
+    }),
+    place: 'Oui, place-les',
+    later: 'Plus tard',
+  },
+  /**
    * Parler à Popote en cuisine (§ 11.5). Proposé : tout, sauf la quantité (« **40 cl**, pour 4 parts. ») ; la spec ne dit ni le nom du
    * micro, ni les réponses autres que la quantité, ni ce qu'elle répond à une phrase qu'elle ne comprend pas.
    */

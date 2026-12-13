@@ -30,6 +30,8 @@ export const DUREES = {
   decompte: 850, // un chiffre du décompte 3, 2, 1 de « C'est parti ! » (prototype « Cuisiner » ; pas un jeton)
   cloche: 420, // un aller-retour de la cloche de l'alarme (prototype « Cuisiner » ; pas un jeton)
   secousse: 210, // un aller-retour de la marmite qui secoue la cloche (prototype « Cuisiner » ; pas un jeton)
+  envolBarquette: 600, // une barquette rangée s'envole (prototype « Cuisiner », scène `ranger` ; pas un jeton)
+  decalageBarquette: 100, // l'écart entre deux barquettes qui s'envolent (prototype « Cuisiner » ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -314,6 +316,29 @@ export function variantesEnvol(): MouvementEnvol {
     initial: { x: 0, y: 0, rotate: 0, scale: 1.2 },
     animate: { x: 240, y: -730, rotate: 30, scale: 0.5 },
     transition: { duration: enSecondes(DUREES.envol), ease: 'easeIn' },
+  }
+}
+
+export interface MouvementBarquette {
+  initial: { y: number; rotate: number; scale: number; opacity: number }
+  animate: { y: number; rotate: number; scale: number; opacity: number }
+  transition: { duration: number; delay: number; ease: 'easeIn' }
+}
+
+/**
+ * Une barquette rangée par « Tout ranger » monte en tournant, une de chaque côté tour à tour, et s'efface (le prototype : 40 degrés,
+ * le tiers de sa taille) ; au-delà de `RANG_MAX`, elles partent ensemble. Pas de variante réduite : en mouvement réduit les barquettes
+ * ne partent pas, le tampon dit « Rangé ».
+ */
+export function variantesBarquette(rang: number): MouvementBarquette {
+  return {
+    initial: { y: 0, rotate: 0, scale: 1, opacity: 1 },
+    animate: { y: -120, rotate: rang % 2 === 0 ? -40 : 40, scale: 0.3, opacity: 0 },
+    transition: {
+      duration: enSecondes(DUREES.envolBarquette),
+      delay: enSecondes(Math.min(rang, RANG_MAX) * DUREES.decalageBarquette),
+      ease: 'easeIn',
+    },
   }
 }
 

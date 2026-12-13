@@ -1,0 +1,392 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sessionOptions } from '../api/ressources/cooking'
+import { verifieAxe } from '../test/axe'
+import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
+import { fakeDressing, recipe } from '../test/dressing'
+import { foyerDe, LEA, LEA_ID, SAM, SAM_ID } from '../test/foyer'
+import { bubbleText as said, plain } from '../test/home'
+import { CURRY, LASAGNES } from '../test/kitchen'
+import { fakeStoring, TODAY } from '../test/storing'
+import { week } from '../test/week'
+import { shiftDay } from '../week/days'
+
+// Où ranger, « Tout ranger », la fin (§ 12.2 à § 12.5), sur le VRAI arbre de routes : seule l'API est simulée.
+const server = setupServer()
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  server.use(http.get(`${API}/me`, () => HttpResponse.json(ME)))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  server.resetHandlers()
+})
+afterAll(() => server.close())
+
+const ID = sessionId(1)
+/** La clé d'idempotence telle qu'elle part : un UUID v4 entre guillemets ; celle du rangement, sans guillemets. */
+const KEY = /^"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const LASAGNES_4 = recipe(LASAGNES)
+const CURRY_6 = recipe(CURRY, { title: 'Curry', containers: 6, estimated_g: 1695 })
+
+function open(recipes = [LASAGNES_4, CURRY_6], options: Omit<Parameters<typeof fakeStoring>[2], 'dressing' | 'cooking'> = {}) {
+  const cooking = fakeCooking(server, [session(1, { state: 'to_store' })])
+  server.use(http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM, LEA))))
+  const dressing = fakeDressing(server, ID, recipes)
+  const storing = fakeStoring(server, ID, { dressing, cooking, ...options })
+  return { cooking, dressing, storing, ...mount(`/cuisiner/session/${ID}/ranger`) }
+}
+
+/** Une phrase entière, gras compris, espaces insécables ramenés à des espaces. */
+const phrase = (text: string) => (_: string, element: Element | null) =>
+  element instanceof HTMLParagraphElement && plain(element.textContent) === text
+const places = () => screen.findByRole('region', { name: 'Où je les range ?' })
+const column = (name: 'Frigo (4 jours)' | 'Congélateur (3 mois)') =>
+  within(screen.getByRole('region', { name: 'Où je les range ?' })).getByRole('list', { name })
+const tokens = (name: Parameters<typeof column>[0]) =>
+  within(column(name))
+    .queryAllByRole('button')
+    .map((token) => token.getAttribute('aria-label'))
+const storeButton = () => screen.getByRole('button', { name: 'Tout ranger' })
+const storages = (storing: ReturnType<typeof open>['storing']) => storing.writes.filter((write) => write.path === 'storages')
+
+describe('Où je les range ? (§ 12.2)', () => {
+  it('deux colonnes, un jeton par barquette : la recette et l’initiale de la personne, et ce que Popote propose', async () => {
+    open()
+
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    expect(tokens('Frigo (4 jours)')).toEqual([
+      'Lasagnes pour Sam : mettre au congélateur',
+      'Lasagnes pour Léa : mettre au congélateur',
+      'Curry pour Sam : mettre au congélateur',
+      'Curry pour Léa : mettre au congélateur',
+    ])
+    expect(tokens('Congélateur (3 mois)')).toHaveLength(6)
+    expect(within(column('Frigo (4 jours)')).getAllByRole('button')[1]).toHaveTextContent('L')
+    expect(card.textContent).not.toMatch(/%|kcal|objectif/)
+  })
+
+  it('toucher un jeton le change de colonne, et le focus le suit', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    await user.click(within(column('Congélateur (3 mois)')).getAllByRole('button', { name: 'Curry pour Léa : mettre au frigo' })[0]!)
+
+    expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+    expect(within(column('Frigo (4 jours)')).getAllByRole('button', { name: 'Curry pour Léa : mettre au congélateur' })).toHaveLength(2)
+    expect(document.activeElement).toHaveAccessibleName('Curry pour Léa : mettre au congélateur')
+    await user.click(storeButton())
+    await waitFor(() => expect(storages(storing)).toHaveLength(1))
+    expect(storages(storing)[0]?.body).toMatchObject({
+      placements: [
+        { recipe_id: LASAGNES, person_id: SAM_ID, fridge: 1, freezer: 1 },
+        { recipe_id: LASAGNES, person_id: LEA_ID, fridge: 1, freezer: 1 },
+        { recipe_id: CURRY, person_id: SAM_ID, fridge: 1, freezer: 2 },
+        { recipe_id: CURRY, person_id: LEA_ID, fridge: 2, freezer: 1 },
+      ],
+    })
+  })
+
+  it('glisser un jeton sur l’autre colonne l’y range ; lâché ailleurs, il reste', async () => {
+    open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    const drag = (over: Element | null) => {
+      const token = within(column('Frigo (4 jours)')).getAllByRole('button')[0]!
+      const mouse = { pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0 }
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(over)
+      fireEvent.pointerDown(token, { ...mouse, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(window, { ...mouse, clientX: 10, clientY: 80 })
+      fireEvent.pointerUp(window, { ...mouse, clientX: 10, clientY: 80 })
+      return token
+    }
+
+    // Le navigateur fait suivre le lâcher d'un clic : celui-ci ne doit pas, lui, changer le jeton de colonne.
+    fireEvent.click(drag(document.body))
+    expect(within(card).getByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+
+    drag(column('Congélateur (3 mois)'))
+    fireEvent.click(column('Congélateur (3 mois)'))
+    expect(within(card).getByText(phrase('3 au frigo, 7 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+    expect(tokens('Congélateur (3 mois)')).toContain('Lasagnes pour Sam : mettre au frigo')
+  })
+
+  it('ce qui ne se congèle pas reste au frigo, et Popote dit jusqu’à quand', async () => {
+    open([LASAGNES_4, CURRY_6], { notFreezable: [LASAGNES] })
+
+    const card = await places()
+    expect(await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 4 à manger d’ici mercredi.'))).toBeInTheDocument()
+    expect(within(card).getByText(phrase('6 au frigo, 4 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+  })
+
+  it('un plat qui attend la balance : rien ne se range avant', async () => {
+    open([recipe(LASAGNES, { estimated_g: null }), CURRY_6])
+
+    const card = await places()
+    expect(await within(card).findByText('Pèse d’abord le plat qui attend la balance : je te dis ensuite où ranger.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tout ranger' })).not.toBeInTheDocument()
+  })
+
+  it('« Cuit le » : hier, et le frigo se mange un jour plus tôt', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    const cookedOn = within(card).getByRole('group', { name: 'Cuit le' })
+    expect(
+      within(cookedOn)
+        .getAllByRole('radio')
+        .map((choice) => choice.getAttribute('value')),
+    ).toEqual([TODAY, shiftDay(TODAY, -1), shiftDay(TODAY, -2), shiftDay(TODAY, -3)])
+    expect(within(cookedOn).getByRole('radio', { name: 'Aujourd’hui' })).toBeChecked()
+
+    await user.click(within(cookedOn).getByRole('radio', { name: 'Hier' }))
+
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant mercredi pour le frigo.'))
+    expect(within(cookedOn).getByRole('radio', { name: 'Jeudi' })).toBeInTheDocument()
+    await user.click(storeButton())
+    await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ cooked_on: shiftDay(TODAY, -1) }))
+    expect(storing.previews).toEqual([null, shiftDay(TODAY, -1)])
+  })
+
+  it('« Cuit le » sorti des bornes (minuit passé) : Popote le dit et reprend aujourd’hui', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    server.use(
+      http.get(`${API}/cooking-sessions/${ID}/storage-preview`, ({ request }) =>
+        new URL(request.url).searchParams.has('cooked_on') ? problem(422, 'cuit_le_invalide') : undefined,
+      ),
+    )
+
+    await user.click(within(card).getByRole('radio', { name: 'Jeudi' }))
+
+    await waitFor(() => expect(said()).toBe('Ce jour est trop loin. Je reprends aujourd’hui.'))
+    expect(within(card).getByRole('radio', { name: 'Aujourd’hui' })).toBeChecked()
+    expect(storages(storing)).toEqual([])
+  })
+})
+
+describe('Tout ranger (§ 12.3, § 12.4)', () => {
+  it('une seule écriture : chaque barquette, la version lue, le jour, et une clé tirée pour cet appui', async () => {
+    const { storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    expect(screen.getByText('Laisse tiédir avant de fermer les barquettes.')).toBeInTheDocument()
+
+    await user.click(storeButton())
+
+    const end = await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(end).toHaveFocus()
+    expect(screen.getByText('Rangé')).toBeInTheDocument()
+    expect(storages(storing)).toEqual([
+      {
+        method: 'POST',
+        path: 'storages',
+        key: expect.stringMatching(KEY),
+        body: {
+          key: expect.stringMatching(UUID),
+          dressing_version: 7,
+          cooked_on: TODAY,
+          placements: [
+            { recipe_id: LASAGNES, person_id: SAM_ID, fridge: 1, freezer: 1 },
+            { recipe_id: LASAGNES, person_id: LEA_ID, fridge: 1, freezer: 1 },
+            { recipe_id: CURRY, person_id: SAM_ID, fridge: 1, freezer: 2 },
+            { recipe_id: CURRY, person_id: LEA_ID, fridge: 1, freezer: 2 },
+          ],
+          pantry_corrections: [],
+          touch_pantry: true,
+        },
+      },
+    ])
+    expect(storing.stored()).toHaveLength(10)
+  })
+
+  it('« Tout ranger » deux fois : une seule écriture, dix barquettes', async () => {
+    const { storing } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    fireEvent.click(storeButton())
+    fireEvent.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(storages(storing)).toHaveLength(1)
+    expect(storing.stored()).toHaveLength(10)
+  })
+
+  it('la réponse perdue : le renvoi porte les mêmes clés, rien n’est rangé deux fois', async () => {
+    const { storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    storing.loseNextAnswer()
+
+    await user.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'), {}, { timeout: 4000 })
+    const [first, again] = storages(storing)
+    expect(again?.key).toBe(first?.key)
+    expect(again?.body).toEqual(first?.body)
+    expect(storing.stored()).toHaveLength(10)
+  })
+
+  it('la session se relit rangée pendant « Tout ranger » : l’écran attend sa réponse et montre la fin', async () => {
+    const { cooking, queryClient, routeur, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    let answer: () => void = () => undefined
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    server.use(http.post(`${API}/cooking-sessions/${ID}/storages`, () => answered.then(() => undefined), { once: true }))
+
+    await user.click(storeButton())
+    cooking.change(ID, { state: 'stored' })
+    await queryClient.invalidateQueries({ queryKey: sessionOptions(ID).queryKey })
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Les étapes de la session' })).toHaveTextContent('Rangement (faite)'))
+    answer()
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
+  })
+
+  it('sur deux téléphones : l’autre a déjà tout rangé, celui-ci montre ce qui est rangé', async () => {
+    const { storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    storing.storeElsewhere()
+    const before = storing.stored()
+
+    await user.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(storing.stored()).toBe(before)
+  })
+
+  it('l’autre change le dressage pendant « Tout ranger » : rien n’est rangé, l’écran se met à jour', async () => {
+    const { dressing, storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    dressing.change(CURRY, { containers: 8 })
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Le dressage vient de changer. Regarde, et range.'))
+    expect(storing.stored()).toBeNull()
+    await screen.findByRole('region', { name: 'Curry · 8 barquettes' })
+    await within(await places()).findByText(phrase('4 au frigo, 8 au congélateur. À manger avant jeudi pour le frigo.'))
+    await user.click(storeButton())
+    await screen.findByText(phrase('12 parts rangées ! Je les place dans votre semaine ?'))
+    expect(storages(storing).map(({ body }) => (body as { dressing_version: number }).dressing_version)).toEqual([7, 8])
+  })
+
+  it('« Tout ranger » refusé : la bulle le dit, et le renvoi garde la clé du rangement', async () => {
+    const { storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    let refused = 0
+    server.use(
+      http.post(`${API}/cooking-sessions/${ID}/storages`, async ({ request }) => {
+        if (refused > 0) return undefined
+        refused += 1
+        storing.writes.push({ method: 'POST', path: 'storages', key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        return problem(422, 'barquette_invraisemblable')
+      }),
+    )
+
+    await user.click(storeButton())
+    await waitFor(() => expect(said()).toBe('Ce n’est pas parti. Réessaie.'))
+    await user.click(storeButton())
+
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    const [first, again] = storages(storing).map(({ key, body }) => ({ key, storageKey: (body as { key: string }).key }))
+    expect(again?.key).not.toBe(first?.key)
+    expect(again?.storageKey).toBe(first?.storageKey)
+  })
+
+  it('« Ne touche pas au placard » : rien n’est retiré, aucune correction ne part', async () => {
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Oignons : 5, il en reste 2' }))
+    await user.clear(within(card).getByLabelText('Oignons : il en reste combien ?'))
+    await user.type(within(card).getByLabelText('Oignons : il en reste combien ?'), '3')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+
+    await user.click(within(card).getByRole('switch', { name: 'Ne touche pas au placard' }))
+    await user.click(storeButton())
+
+    await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [], touch_pantry: false }))
+  })
+
+  it('une ligne du placard corrigée part avec les barquettes', async () => {
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2 }], uncountable: 1 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    expect(within(card).getByText('Un ingrédient que je ne sais pas compter')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Oignons : 5, il en reste 2' }))
+    await user.clear(within(card).getByLabelText('Oignons : il en reste combien ?'))
+    await user.type(within(card).getByLabelText('Oignons : il en reste combien ?'), '3')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+
+    await user.click(storeButton())
+
+    await waitFor(() =>
+      expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-oignon', remaining: 3 }], touch_pantry: true }),
+    )
+  })
+
+  it('accessible (axe), avant et après « Tout ranger »', async () => {
+    const { container, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    expect(await verifieAxe(container)).toEqual([])
+
+    await user.click(storeButton())
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('La fin (§ 12.3)', () => {
+  const stored = async () => {
+    const opened = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    await opened.user.click(storeButton())
+    await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
+    return opened
+  }
+
+  it('« Oui, place-les » mène à la semaine', async () => {
+    const { routeur, user } = await stored()
+    server.use(http.get(`${API}/me/week`, () => HttpResponse.json(week())))
+
+    await user.click(screen.getByRole('button', { name: 'Oui, place-les' }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/semaine'))
+  })
+
+  it('« Plus tard » ramène au monde Cuisiner', async () => {
+    const { routeur, user } = await stored()
+
+    await user.click(screen.getByRole('button', { name: 'Plus tard' }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner'))
+  })
+
+  it('la session rangée reste à l’écran quand elle se relit, rien ne l’emmène ailleurs', async () => {
+    const { routeur, queryClient } = await stored()
+
+    await act(() => queryClient.invalidateQueries())
+
+    expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
+    expect(screen.getByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))).toBeInTheDocument()
+  })
+
+  it('en mouvement réduit, l’état final s’affiche d’un coup : aucun jeton ne s’envole', async () => {
+    await stored()
+
+    expect(document.querySelector('[data-envol]')).toBeNull()
+    expect(screen.getByText('Rangé')).toBeInTheDocument()
+  })
+})

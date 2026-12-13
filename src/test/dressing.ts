@@ -100,6 +100,7 @@ export function fakeDressing(
   return {
     writes,
     reads: () => reads,
+    current: () => dressing,
     /** Ce que l'autre téléphone a fait entre-temps. */
     change: (recipeId: string, overrides: Partial<DressedRecipe>) => replace(recipeId, (found) => ({ ...found, ...overrides })),
   }
