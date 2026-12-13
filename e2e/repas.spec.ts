@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect } from './garde.ts'
 import { simuleLesRepas } from './aides/semaine.ts'
@@ -122,3 +122,64 @@ test('déplacer un repas au clavier : « Déplacer », Échap rend la ligne, « 
   expect(envois[0]?.corps).toMatchObject({ from: { day: '2026-11-17', meal: 'dinner' }, to: { day: '2026-11-18', meal: 'lunch' } })
   await sansViolation(page)
 })
+
+test('glisser une carte : au doigt après un appui long (la page ne défile pas), à la souris dès qu’elle bouge', async ({ page, context, browserName, isMobile }, testInfo) => {
+  const envois = await simuleLesRepas(context)
+  await page.goto('/semaine')
+  await expect(page.getByRole('region', { name: 'mar. 17' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const jours = page.getByRole('region', { name: 'Les repas' })
+  const ligne = jours.getByRole('button', { name: /^mardi 17, soir : Gratin, pour Sam et Léa/ })
+  const cible = jours.getByRole('button', { name: 'Mettre ici : mercredi 18, midi' })
+  const emportee = page.locator('[data-carried]')
+  await ligne.scrollIntoViewIfNeeded()
+  await sansMouvement(page)
+  const depart = await centre(ligne)
+  const defilement = await page.evaluate(() => scrollY)
+  // La cible paraît à la prise de la carte : on la vise là où elle est alors.
+  const versLaCible = async (bouge: (point: { x: number; y: number }) => Promise<unknown>) => {
+    await expect(cible).toBeVisible()
+    const arrivee = await centre(cible)
+    for (let pas = 1; pas <= 10; pas++) await bouge({ x: depart.x + ((arrivee.x - depart.x) * pas) / 10, y: depart.y + ((arrivee.y - depart.y) * pas) / 10 })
+    return arrivee
+  }
+
+  if (isMobile && browserName === 'chromium') {
+    // Un vrai doigt (Chromium seul l'envoie) : posé, tenu, puis glissé ; la page ne doit pas défiler sous lui.
+    const session = await context.newCDPSession(page)
+    const doigt = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: point === undefined ? [] : [{ ...point, id: 1 }] })
+    await doigt('touchStart', depart)
+    const doigtPose = await versLaCible((point) => doigt('touchMove', point))
+    await expect(emportee).toBeVisible()
+    // Le doigt cacherait la carte : elle se tient au-dessus de lui (à l'inclinaison près).
+    const carte = await emportee.locator('span').first().boundingBox()
+    expect(carte!.y + carte!.height).toBeLessThanOrEqual(doigtPose.y + 4)
+    await expect(cible).toHaveAttribute('data-over')
+    expect(await page.evaluate(() => scrollY)).toBe(defilement)
+    await page.screenshot({ path: testInfo.outputPath('repas-glisser.png') })
+    await doigt('touchEnd')
+  } else {
+    await page.mouse.move(depart.x, depart.y)
+    await page.mouse.down()
+    await page.mouse.move(depart.x, depart.y + 20)
+    await versLaCible(({ x, y }) => page.mouse.move(x, y))
+    await expect(emportee).toBeVisible()
+    await expect(cible).toHaveAttribute('data-over')
+    if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('repas-glisser.png') })
+    await page.mouse.up()
+  }
+
+  await expect(page.locator('.bulle')).toHaveText('Gratin mercredi midi.')
+  await expect(emportee).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(jours.getByRole('button', { name: /^mercredi 18, midi : Gratin, pour Sam et Léa/ })).toBeVisible()
+  expect(envois).toHaveLength(1)
+  expect(envois[0]?.corps).toMatchObject({ from: { day: '2026-11-17', meal: 'dinner' }, to: { day: '2026-11-18', meal: 'lunch' } })
+})
+
+async function centre(element: Locator) {
+  const boite = await element.boundingBox()
+  if (boite === null) throw new Error('élément hors page')
+  return { x: boite.x + boite.width / 2, y: boite.y + boite.height / 2 }
+}
