@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { budgetOptions } from '../../api/ressources/budget'
 import { bankConnectionsOptions, isInPlace, type BankConnection } from '../../api/ressources/budget-bank'
@@ -15,8 +16,8 @@ const maskedAccounts = (connection: BankConnection) => connection.accounts.filte
 
 /**
  * La ligne « Comptes perso » des réglages (spec du monde Budget, § 11.6 et § 12) : les siens, par leurs quatre derniers chiffres et
- * jusqu'à quand, que son titulaire seul débranche ; de ceux de l'autre, seulement qu'il en a. Les brancher et les renouveler
- * passent par leur propre écran.
+ * jusqu'à quand, que son titulaire seul renouvelle et débranche ; de ceux de l'autre, seulement qu'il en a. On en branche autant
+ * qu'on veut ; brancher et renouveler passent par l'écran de la banque.
  */
 export function PersonalAccountsSetting() {
   const { data: state, isError, refetch } = useQuery(budgetOptions)
@@ -41,6 +42,16 @@ export function PersonalAccountsSetting() {
           </p>
         ))}
         {personal.partner.connected && <p>{texts.partner(nameOf(state.partner))}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {mine.map((connection) => (
+          <Link key={connection.id} to="/budget/banque/renouveler" search={{ compte: connection.id }} className="lien">
+            {texts.renew(maskedAccounts(connection))}
+          </Link>
+        ))}
+        <Link to="/budget/banque/perso" className="lien">
+          {texts.connect}
+        </Link>
       </div>
       {mine.map((connection) => (
         <Disconnect
