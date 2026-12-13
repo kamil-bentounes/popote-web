@@ -32,6 +32,12 @@ export function retryApresDeLimite(response: Response, maintenant?: () => number
   return lisRetryApres(response.headers.get('Retry-After'), maintenant) ?? RETRY_APRES_REPLI_S
 }
 
+/** Une session qui courait le jour d'un achat : le `409 session_a_preciser` d'un rattachement demande laquelle il a payée. */
+export interface SessionToChoose {
+  id: string
+  day: string
+}
+
 export type DonneesErreurApi = {
   status: number
   title: string
@@ -46,6 +52,7 @@ export type DonneesErreurApi = {
   existingId?: string
   why?: string
   food?: string
+  sessionsToChoose?: readonly SessionToChoose[]
 }
 
 /**
@@ -75,6 +82,8 @@ export class ErreurApi extends Error {
   readonly why?: string
   /** Le nom de l'aliment en cause qu'un `409 invention_non_tenue` joint (celui qu'il faudrait acheter, celui d'une allergie). */
   readonly food?: string
+  /** Les sessions entre lesquelles choisir, que l'API joint au `409 session_a_preciser` d'un rattachement d'achat. */
+  readonly sessionsToChoose?: readonly SessionToChoose[]
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -91,6 +100,7 @@ export class ErreurApi extends Error {
     this.existingId = donnees.existingId
     this.why = donnees.why
     this.food = donnees.food
+    this.sessionsToChoose = donnees.sessionsToChoose
   }
 }
 
@@ -163,6 +173,21 @@ function lisRecettesEnAttente(valeur: unknown): string[] | undefined {
 }
 
 const lisNomDAliment = (valeur: unknown): string | undefined => (estObjet(valeur) ? texteBorne(valeur.name, 200) : undefined)
+const JOUR = /^\d{4}-\d{2}-\d{2}$/
+
+/** Les sessions `sessions` dont l'identifiant et le jour sont lisibles, chacune une fois. */
+function lisSessionsAPreciser(valeur: unknown): SessionToChoose[] | undefined {
+  if (!Array.isArray(valeur)) return undefined
+  const vues = new Set<string>()
+  return valeur.slice(0, 100).flatMap((entree: unknown) => {
+    if (!estObjet(entree)) return []
+    const id = texteBorne(entree.id, 100)
+    const day = motif(entree.day, JOUR)
+    if (id === undefined || day === undefined || vues.has(id)) return []
+    vues.add(id)
+    return [{ id, day }]
+  })
+}
 
 const estProbleme = (response: Response) =>
   (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/problem+json'
@@ -189,6 +214,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     existingId: motif(probleme?.id, UUID) ?? motif(probleme?.recipe_id, UUID),
     why: motif(probleme?.why, CODE),
     food: lisNomDAliment(probleme?.food),
+    sessionsToChoose: lisSessionsAPreciser(probleme?.sessions),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)
