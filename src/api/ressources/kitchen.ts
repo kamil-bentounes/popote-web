@@ -3,13 +3,13 @@ import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import { optionsEcriture, reessaie } from '../reprises'
+import { optionsEcriture } from '../reprises'
 import type { components } from '../schema'
 
 /*
- * La cuisine du foyer (popote-api #486), les repas que la personne remplit (#472) et les produits du foyer (#453) : routes ABSENTES DU
- * CONTRAT ÉPINGLÉ au moment d'écrire l'écran, encore en demande de fusion. Leurs formes sont recopiées de ces contrats et passent par le
- * vrai client : au `contrat:sync` qui les apporte, `MissingPaths` s'efface au profit de `paths` et le type dira ce qui a changé. D'ici là,
+ * La cuisine du foyer (popote-api #486), les repas que la personne remplit et les produits du foyer. Les routes de la cuisine sont ABSENTES
+ * DU CONTRAT ÉPINGLÉ, encore en demande de fusion : leurs formes sont recopiées de ce contrat et passent par le vrai client ; au
+ * `contrat:sync` qui les apporte, `MissingPaths` s'efface au profit de `paths` et le type dira ce qui a changé. D'ici là,
  * `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session expirée ».
  */
 
@@ -38,17 +38,10 @@ export interface Kitchen {
   supplement: Supplement | null
 }
 
-export interface HouseholdFood {
-  id: string
-  name: string
-  per_100g: { kcal: number; protein_g: number }
-  unit: string
-  unit_g: number
-  source: 'manual' | 'label' | 'barcode'
-}
+export type HouseholdFood = components['schemas']['HouseholdFood']
 
 /** Nul tant que la personne n'a pas répondu : le placement remplit alors ses soirs. */
-export type FillMeals = { lunch: boolean; dinner: boolean } | null
+export type FillMeals = components['schemas']['PlacementSettings']['fill_meals']
 
 type Problem = components['schemas']['ProblemDetails']
 type Json<T> = { content: { 'application/json': T } }
@@ -75,16 +68,6 @@ interface MissingPaths {
       responses: { 200: Json<UpdatedKitchen>; 412: Stale } & Fails
     }
   }
-  '/api/v1/me/placement-settings': {
-    get: { responses: { 200: Json<{ fill_meals: FillMeals }> } & Fails }
-    put: { requestBody: Json<{ fill_meals: NonNullable<FillMeals> }>; responses: { 200: Json<{ fill_meals: FillMeals }> } & Fails }
-  }
-  '/api/v1/foods': {
-    get: {
-      parameters: { query: { limit?: number; cursor?: string } }
-      responses: { 200: Json<{ items: HouseholdFood[]; next_cursor: string | null }> } & Fails
-    }
-  }
 }
 
 const api = client as unknown as Client<MissingPaths>
@@ -96,7 +79,7 @@ export const kitchenOptions = queryOptions({
 
 export const placementOptions = queryOptions({
   queryKey: ['moi', 'repas-a-remplir'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/me/placement-settings', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/me/placement-settings', { signal })),
 })
 
 // Cent par page, le plus que l'API rende : un foyer n'en apprend que quelques dizaines, toutes lues pour choisir le complément.
@@ -108,7 +91,7 @@ export const foodsOptions = queryOptions({
     const foods: HouseholdFood[] = []
     let cursor: string | undefined
     do {
-      const page = await lit(api.GET('/api/v1/foods', { params: { query: { limit: FOODS_PER_PAGE, cursor } }, signal }))
+      const page = await lit(client.GET('/api/v1/foods', { params: { query: { limit: FOODS_PER_PAGE, cursor } }, signal }))
       foods.push(...page.items)
       cursor = page.next_cursor ?? undefined
     } while (cursor !== undefined)
@@ -179,13 +162,20 @@ export function useKitchenWrite() {
   })
 }
 
-/** Les repas que la personne remplit. Un `PUT` sans clé : rejoué, il écrit la même chose. */
+export interface PlacementWriteVariables {
+  fillMeals: NonNullable<FillMeals>
+  cle: CleIdempotence
+  /** « Annuler » : l'écriture en cours est abandonnée (elle a pu passer : l'écran relit le choix). */
+  signal: AbortSignal
+}
+
+/** Les repas que la personne remplit : la clé naît à l'appui et se rejoue à l'identique. */
 export function usePlacementWrite() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ fillMeals, signal }: { fillMeals: NonNullable<FillMeals>; signal: AbortSignal }) =>
-      lit(api.PUT('/api/v1/me/placement-settings', { body: { fill_meals: fillMeals }, signal })),
-    retry: reessaie,
+    ...optionsEcriture(({ fillMeals, cle, signal }: PlacementWriteVariables) =>
+      lit(client.PUT('/api/v1/me/placement-settings', { params: { header: { 'Idempotency-Key': cle } }, body: { fill_meals: fillMeals }, signal })),
+    ),
     onSuccess: (settings) => queryClient.setQueryData(placementOptions.queryKey, settings),
   })
 }
