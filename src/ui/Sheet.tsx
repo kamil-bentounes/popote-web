@@ -1,5 +1,5 @@
 import * as m from 'motion/react-m'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { classes } from './classes'
 import { dureeSortieFeuille, variantesFeuille } from './mouvement'
 import { useMouvementReduit } from './useMouvementReduit'
@@ -19,6 +19,8 @@ export interface SheetProps {
   afterClose?: () => void
   /** Le titre, et le nom du dialogue pour un lecteur d'écran. */
   title: string
+  /** Un en-tête autour du titre (la marmite, une ligne, la croix de Popote) : il reçoit le titre, qui reste le nom du dialogue. */
+  header?: (title: ReactElement) => ReactNode
   children: ReactNode
   className?: string
   /** Un panneau collé à droite, de toute la hauteur, qui glisse de côté (le détail d'un jour sur PC) au lieu d'une feuille qui monte. */
@@ -34,7 +36,7 @@ type Phase = 'fermee' | 'ouverte' | 'sortie'
  * La fermeture suit un minuteur de la durée du glissement (testable à l'horloge simulée), non la fin de l'animation. Fermée, elle ne garde
  * pas son contenu : une saisie repart à neuf à chaque ouverture.
  */
-export function Sheet({ open, onClose, afterClose, title, children, className, side = false }: SheetProps) {
+export function Sheet({ open, onClose, afterClose, title, header = (heading) => heading, children, className, side = false }: SheetProps) {
   const reduit = useMouvementReduit()
   const identifiantTitre = useId()
   const dialogue = useRef<HTMLDialogElement>(null)
@@ -129,7 +131,11 @@ export function Sheet({ open, onClose, afterClose, title, children, className, s
       {phase !== 'fermee' && (
         // Inerte pendant la sortie : un second appui sur « Ajouter » pendant qu'elle redescend ne soumet pas deux fois.
         <div className="feuille-corps" inert={phase === 'sortie'}>
-          <h2 id={identifiantTitre} className="titre text-titre-s">{title}</h2>
+          {header(
+            <h2 id={identifiantTitre} className="titre text-titre-s">
+              {title}
+            </h2>,
+          )}
           {children}
         </div>
       )}

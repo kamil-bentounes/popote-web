@@ -436,6 +436,26 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
 
+  test('47. « De toi » : Sam lit, puis oublie, ses habitudes ; jamais celles de Léa, qui garde les siennes', async ({ page, lea }) => {
+    await page.goto('/reglages/cuisine/retenu')
+    const aboutSam = page.getByRole('region', { name: 'De toi' })
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toContainText('Skyr 150 g')
+    await expect(page.getByText('Petit-déjeuner de Léa')).toHaveCount(0)
+
+    await aboutSam.getByRole('button', { name: /^Mon dessert/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Mon dessert' })
+    await sheet.getByRole('button', { name: 'Oublier cette habitude' }).click()
+    await sheet.getByRole('button', { name: 'Oublier', exact: true }).click()
+    await expect(page.getByText('Mon dessert')).toHaveCount(0)
+    await expect(aboutSam.getByText('Rien d’appris pour l’instant.')).toBeVisible()
+    await expect(aboutSam.getByRole('heading', { name: 'De toi' })).toBeFocused()
+
+    await lea.page.goto('/reglages/cuisine/retenu')
+    const aboutLea = lea.page.getByRole('region', { name: 'De toi' })
+    await expect(aboutLea.getByRole('button', { name: /^Petit-déjeuner de Léa/ })).toBeVisible()
+    await expect(lea.page.getByText('Mon dessert')).toHaveCount(0)
+  })
+
   test('39. Léa prend le skyr comme complément pendant que Sam le retire : c’est refusé, « C’est ton complément. »', async ({ page, lea, world, problemes }) => {
     const refusal = 'C’est ton complément. Choisis-en un autre d’abord.'
     const supplementCard = (on: Page) => on.getByRole('region', { name: 'Le complément' })
