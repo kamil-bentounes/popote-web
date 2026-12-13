@@ -7,10 +7,10 @@ import type { CleIdempotence } from '../idempotence'
 import type { components, paths as stockPaths } from '../stock-schema'
 
 /*
- * Ranger (S10) : ce que Popote comprend d'une phrase, sans rien écrire, puis le lot écrit tout d'un coup. Un produit (§ 11.4) : sa
+ * Ranger (S10) : ce que Popote comprend d'une phrase ou voit sur une photo, sans rien écrire, puis le lot écrit tout d'un coup. Un produit (§ 11.4) : sa
  * feuille, son changement et son « Fini », qui s'annule.
  *
- * Ces routes (popote-api #875) ont leurs types dans `stock-schema.d.ts` et passent par `stockClient` : elles ne sont pas encore
+ * Ces routes (popote-api #875 et #918) ont leurs types dans `stock-schema.d.ts` et passent par `stockClient` : elles ne sont pas encore
  * dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce transtypage disparaît
  * au `contrat:sync` qui les apporte.
  */
@@ -19,6 +19,9 @@ const stockClient = client as unknown as Client<stockPaths>
 type Schemas = components['schemas']
 export type StockRecap = Schemas['StockRecap']
 export type RecapItem = StockRecap['items'][number]
+export type StockPhotoRecap = Schemas['StockPhotoRecap']
+export type PhotoRecapProduct = Schemas['PhotoRecapProduct']
+export type PhotoKind = stockPaths['/api/v1/stock-photo-recaps']['post']['requestBody']['content']['multipart/form-data']['kind']
 export type RecapStockChange = Schemas['RecapStockChange']
 export type StockAmount = Schemas['StockAmount']
 export type StockBatch = Schemas['StockBatch']
@@ -36,6 +39,23 @@ export type ProductFinishCancelled = Schemas['ProductFinishCancelled']
 /** Ce que la personne a rangé, lu par Popote : `understood` faux quand rien n'est reconnu. `id` désigne la lecture dans sa trace. */
 export const readStockRecap = (text: string) =>
   lit(stockClient.POST('/api/v1/stock-recaps', { body: { id: crypto.randomUUID(), text } }))
+
+/**
+ * Ce que Popote voit sur une photo déjà réduite sur l'appareil : `understood` faux quand rien n'est lisible. Le formulaire part tel quel :
+ * le navigateur pose sa frontière (`multipart/form-data`). Le contrat type les octets d'une photo (`format: binary`) en chaîne.
+ */
+export const readStockPhoto = (kind: PhotoKind, photo: Blob) =>
+  lit(
+    stockClient.POST('/api/v1/stock-photo-recaps', {
+      body: { kind, photo: [photo as unknown as string] },
+      bodySerializer: (body) => {
+        const form = new FormData()
+        form.append('kind', body.kind)
+        for (const part of body.photo) form.append('photo', part as unknown as Blob, 'photo.jpg')
+        return form
+      },
+    }),
+  )
 
 /** Un produit du lot a changé depuis le récapitulatif : rien n'est rangé, et les trois lieux relus permettent de le recaler. */
 export class StockChanged extends Error {
