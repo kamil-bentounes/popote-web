@@ -55,6 +55,8 @@ export const kitchen = {
     ringing: (title: string): Phrase => ({ strong: NOTHING, after: ` Le minuteur de ${quoted(title)} sonne.` }),
     cook: (name: string): Phrase => ({ strong: NOTHING, after: ` ${name} s’en occupe.` }),
     alone: { strong: NOTHING } satisfies Phrase,
+    /** Proposé : hors de l'équipage, ou parti (« Je m'en vais »). */
+    away: { strong: 'Tu n’es pas en cuisine.' } satisfies Phrase,
   },
 
   meanwhile: 'Pendant ce temps',
@@ -133,7 +135,8 @@ export const kitchen = {
   failedQuestion: { strong: 'Raté ?', after: ' Je la refais, ou on laisse tomber cette recette ?' } satisfies Phrase,
   redo: 'Je la refais',
   drop: 'On laisse tomber',
-  /** Dans « … » (§ 11.4) : un autre cuisinier qui s'en va, un appareil qui n'est plus là. */
+  /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
+  leave: 'Je m’en vais',
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
@@ -168,6 +171,8 @@ export const kitchen = {
       strong: `${name} s’en va ?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
     }),
+    /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
+    gone: { strong: 'C’est noté :', after: ' je refais le plan sans toi.' } satisfies Phrase,
     nobodyLeft: { strong: 'Plus personne en cuisine :', after: ' je mets en pause.' } satisfies Phrase,
     /** Proposé : la spec dit les recettes qui attendent l'appareil, que l'API ne rend pas. */
     outage: (code: string): Phrase => ({ strong: `Sans ${applianceName(code).the},`, after: ' je refais le plan.' }),

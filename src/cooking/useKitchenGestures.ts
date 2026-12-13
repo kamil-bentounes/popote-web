@@ -68,6 +68,8 @@ export type Recalculated = { finishAt: string | null } & (
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
+  /** « Je m'en vais », dit de ce téléphone. */
+  | { kind: 'gone' }
   | { kind: 'outage'; appliance: string }
 )
 
@@ -94,7 +96,8 @@ type Gesture =
   | { kind: 'claim'; cookId: string | null; step: OtherTodo; key: CleIdempotence }
   | { kind: 'undo'; done: LastDone; key: CleIdempotence }
   | { kind: 'failed'; cookId: string | null; stepId: string; choice: StepFailed['choice']; gestureKey: string; key: CleIdempotence }
-  | { kind: 'leave'; cook: OtherCook; key: CleIdempotence }
+  /** `cook` nul : qui tient le téléphone s'en va (« Je m'en vais »). */
+  | { kind: 'leave'; cookId: string; cook: OtherCook | null; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
   | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
   | { kind: 'resume'; key: CleIdempotence }
@@ -229,8 +232,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
           : { kind: 'dropped', recipeIds: answer.dropped_recipe_ids, finishAt: finishNow() }
       }
       case 'leave': {
-        const { state } = await thenReread(sendDeparture(id, gesture.cook.cook_id, gesture.key))
+        const { state } = await thenReread(sendDeparture(id, gesture.cookId, gesture.key))
         if (state === 'paused') return { kind: 'nobody_left' }
+        if (gesture.cook === null) return { kind: 'gone', finishAt: finishNow() }
         return { kind: 'left', cook: gesture.cook, alone: reread()?.others.length === 0, finishAt: finishNow() }
       }
       case 'outage': {
@@ -376,7 +380,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     claim: (step: OtherTodo) => start({ kind: 'claim', cookId: null, step, key: nouvelleCle() }),
     fail: (cookId: string | null, stepId: string, choice: StepFailed['choice']) =>
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
-    leave: (cook: OtherCook) => start({ kind: 'leave', cook, key: nouvelleCle() }),
+    leave: (cook: OtherCook) => start({ kind: 'leave', cookId: cook.cook_id, cook, key: nouvelleCle() }),
+    /** « Je m'en vais » : `myCookId`, le cuisinier de ce téléphone que l'écran lu nomme. */
+    leaveMyself: (myCookId: string) => start({ kind: 'leave', cookId: myCookId, cook: null, key: nouvelleCle() }),
     outage: (appliance: string) => start({ kind: 'outage', appliance, key: nouvelleCle() }),
     /** Un minuteur à la demande : il ne part qu'en ligne (rien ne le garde en file). */
     startTimer: (minutes: number) => start({ kind: 'timer', timerId: crypto.randomUUID(), minutes, key: nouvelleCle() }),
