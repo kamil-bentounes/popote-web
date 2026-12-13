@@ -1,3 +1,4 @@
+import type { BrowserContext, Page } from '@playwright/test'
 import { http, HttpResponse } from 'msw'
 import type { components as kitchenComponents } from '../../src/api/cooking-kitchen-schema.d.ts'
 import type { components } from '../../src/api/schema.d.ts'
@@ -46,7 +47,7 @@ const step = (id: string, text: string, recipe: number, minutes: number, overrid
 export const STEPS = {
   onions: step('s-oignons', 'Émince 3 oignons.', 2, 15),
   spices: step('s-epices', 'Fais revenir les oignons et les épices.', 2, 20, { appliance: 'plaques' }),
-  simmer: step('s-mijoter', 'Ajoute les pois chiches et laisse mijoter.', 2, 25, { nature: 'watch', appliance: 'plaques' }),
+  simmer: step('s-mijoter', 'Ajoute les pois chiches et laisse mijoter.', 2, 25, { nature: 'watch', appliance: 'plaques', timer: 25 }),
   assemble: step('s-monter', 'Monte les lasagnes.', 1, 30),
   bake: step('s-enfourner', 'Enfourne les lasagnes.', 1, 5, { appliance: 'four', temperature: 180, timer: 35 }),
   baking: step('s-cuisson', 'Les lasagnes cuisent.', 1, 35, { nature: 'alone', appliance: 'four', temperature: 180 }),
@@ -213,9 +214,10 @@ export interface Received {
  * La cuisine de la session `id` : la file de chaque cuisinier, dans l'ordre que le plan lui donne. Sa carte est la première étape pas
  * faite ; les autres viennent d'avance. Un « Fait » d'une étape à minuteur le démarre ; « Annuler » remet l'étape ; une étape d'un autre
  * se prend tant qu'elle ne lui est pas donnée ; un cuisinier qui s'en va laisse ses étapes au premier qui reste, après les siennes. Le
- * jeton de synchro signe l'heure de la lecture : un geste fait sans réseau dit l'heure de son appui.
+ * jeton de synchro signe l'heure de la lecture : un geste fait sans réseau dit l'heure de son appui. `now` est l'horloge de l'API : celle du
+ * navigateur, quand le scénario fait passer le temps d'un coup.
  */
-export function kitchen(id: string, start: Record<string, Step[]>) {
+export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.now }: { now?: () => number } = {}) {
   const steps = new Map(Object.values(start).flatMap((queue) => queue.map((each) => [each.id, each])))
   const queues = new Map(Object.entries(start).map(([cook, queue]) => [cook, queue.map((each) => each.id)]))
   const present = new Set(queues.keys())
@@ -241,7 +243,7 @@ export function kitchen(id: string, start: Record<string, Step[]>) {
     }
   }
   const minutesOf = (cook: string) => queues.get(cook)!.reduce((sum, stepId) => sum + steps.get(stepId)!.minutes, 0)
-  const screenOf = (me: string, now: number): Kitchen => {
+  const screenOf = (me: string, at: number): Kitchen => {
     const [current = null, ...ahead] = left(me)
     const others = [...present].filter((cook) => cook !== me)
     return {
@@ -268,32 +270,32 @@ export function kitchen(id: string, start: Record<string, Step[]>) {
       timers: [...timers.values()].map(({ timer, endsAt }) => ({
         ...timer,
         ends_at: new Date(endsAt).toISOString(),
-        state: endsAt <= now ? 'ringing' : 'running',
+        state: endsAt <= at ? 'ringing' : 'running',
       })),
       finished: null,
       forced_finish: null,
-      server_now: new Date(now).toISOString(),
-      sync_token: `jeton-${now}`,
+      server_now: new Date(at).toISOString(),
+      sync_token: `jeton-${at}`,
     }
   }
   const changed = <T>(answer: T) => {
     version += 1
     return fresh(answer)
   }
-  const pressedAt = ({ sync_token, elapsed_ms }: GestureSent, now: number) =>
-    sync_token == null ? now : Number(sync_token.slice('jeton-'.length)) + (elapsed_ms ?? 0)
+  const pressedAt = ({ sync_token, elapsed_ms }: GestureSent, receivedAt: number) =>
+    sync_token == null ? receivedAt : Number(sync_token.slice('jeton-'.length)) + (elapsed_ms ?? 0)
 
   const handlers = [
     http.get(`${API}/cooking-sessions/${id}/kitchen`, ({ request }) => {
       const etag = `"k${version}"`
       if (request.headers.get('If-None-Match') === etag) return new HttpResponse(null, { status: 304, headers: { ETag: etag } })
-      return fresh(screenOf(cookOf(request), Date.now()), { headers: { ETag: etag } })
+      return fresh(screenOf(cookOf(request), now()), { headers: { ETag: etag } })
     }),
     http.post(`${API}/cooking-sessions/${id}/gestures`, async ({ request }) => {
       const gesture = (await request.json()) as GestureSent
-      const now = Date.now()
-      const at = pressedAt(gesture, now)
-      received.push({ kind: gesture.kind, target: 'target_id' in gesture ? gesture.target_id : null, pressedAt: at, receivedAt: now })
+      const receivedAt = now()
+      const at = pressedAt(gesture, receivedAt)
+      received.push({ kind: gesture.kind, target: 'target_id' in gesture ? gesture.target_id : null, pressedAt: at, receivedAt })
       const doneAt = new Date(at).toISOString()
       switch (gesture.kind) {
         case 'done': {
@@ -339,7 +341,7 @@ export function kitchen(id: string, start: Record<string, Step[]>) {
       if (stepId === undefined) return problem(404, 'geste_introuvable')
       done.delete(stepId)
       timers.delete(`t-${stepId}`)
-      return changed({ step_id: stepId, cancelled_at: new Date().toISOString() })
+      return changed({ step_id: stepId, cancelled_at: new Date(now()).toISOString() })
     }),
     http.post(`${API}/cooking-sessions/${id}/steps/:stepId/claims`, async ({ request, params }) => {
       const stepId = String(params.stepId)
@@ -371,4 +373,24 @@ export function kitchen(id: string, start: Record<string, Step[]>) {
   ]
 
   return { handlers, received }
+}
+
+/**
+ * Le réseau du téléphone, que le scénario coupe et rend. Coupé, le navigateur se sait sans réseau et un appel à l'API échoue comme sans
+ * lui : la fausse API, branchée au même niveau (`target`) et avant, répondrait sinon comme si le réseau était là.
+ */
+export async function network(target: Page | BrowserContext) {
+  const context = 'context' in target ? target.context() : target
+  let cut = false
+  await target.route('**/api/v1/**', (route) => (cut ? route.abort('internetdisconnected') : route.fallback()))
+  return {
+    cut: async () => {
+      cut = true
+      await context.setOffline(true)
+    },
+    restore: async () => {
+      cut = false
+      await context.setOffline(false)
+    },
+  }
 }

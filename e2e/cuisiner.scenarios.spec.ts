@@ -15,7 +15,7 @@ import {
   shopping,
   titleOf,
 } from './aides/cuisiner.ts'
-import { COOK, kitchen, plan, STEPS } from './aides/plan-et-cuisine.ts'
+import { COOK, kitchen, network, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { expect, surveille, test } from './garde.ts'
 
 // Les scénarios au clic du monde Cuisiner (spec § 20, critères 1 à 20), joués de bout en bout dans le navigateur contre la fausse API de
@@ -473,4 +473,69 @@ test('17. Sam et Léa touchent la même étape : Léa l’obtient, Sam lit « L�
   expect(unexpected).toEqual([])
   // Le navigateur journalise lui-même le `409 etape_deja_prise` de la prise arrivée trop tard : c'est le seul message admis.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+})
+
+const HOB_TIMER = `Plaques · ${titleOf(2)}`
+
+test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sorti » et « + 5 min » partent au retour du réseau à l’heure de l’appui, et le minuteur rallongé finit à l’heure affichée', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  // Le temps passe d'un coup dans le navigateur, et du même coup pour la fausse API.
+  let skipped = 0
+  const pass = async (minutes: number) => {
+    skipped += minutes * 60_000
+    await page.clock.fastForward(minutes * 60_000)
+  }
+  const cooking = kitchen(
+    sessionId(1),
+    { [COOK.sam]: [STEPS.bake, STEPS.simmer, STEPS.onions], [COOK.lea]: [STEPS.assemble] },
+    { now: () => Date.now() + skipped },
+  )
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
+  const line = await network(page)
+  await page.clock.install()
+  await page.goto(kitchenOf(sessionId(1)))
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  await expect(cardSaying(page, STEPS.simmer.text)).toBeVisible()
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(timers(page)).toHaveCount(2)
+
+  await line.cut()
+  await expect(page.getByRole('status').filter({ hasText: 'Pas de réseau.' })).toContainText(
+    'Écran verrouillé, aucune alarme ne sonne sans réseau.',
+  )
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await expect(timers(page)).toHaveCount(2)
+  await pass(25)
+  await expect(alarm(page)).toContainText(`Sors « ${titleOf(2)} » des plaques.`)
+  await alarm(page)
+    .getByRole('button', { name: `Sorti, ${HOB_TIMER}` })
+    .click()
+  await expect(alarm(page)).toBeHidden()
+  await expect(timers(page).filter({ hasText: HOB_TIMER })).toContainText('En attente.')
+
+  await pass(10)
+  await alarm(page)
+    .getByRole('button', { name: `+ 5 min, ${OVEN_TIMER}` })
+    .click()
+  await expect(alarm(page)).toBeHidden()
+  const oven = timers(page).filter({ hasText: OVEN_TIMER })
+  await expect(oven).toContainText('En attente.')
+  await expect(oven.locator('time')).toHaveText(/^[45]:\d\d$/)
+  expect(cooking.received.map(({ kind }) => kind)).toEqual(['done', 'done'])
+
+  await line.restore()
+  await expect(timers(page)).toHaveCount(1)
+  await expect(oven).not.toContainText('En attente.')
+  await expect(oven.locator('time')).toHaveText(/^[45]:\d\d$/)
+  const [out, plus5] = cooking.received.slice(2)
+  expect(out).toMatchObject({ kind: 'out', target: `t-${STEPS.simmer.id}` })
+  expect(plus5).toMatchObject({ kind: 'plus5', target: `t-${STEPS.bake.id}` })
+  // « Sorti » a été touché 10 minutes avant « + 5 min » : l'API reçoit les deux au retour, chacun à l'heure de son appui.
+  expect(plus5!.pressedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
+  expect(out!.receivedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
+  expect(unexpected).toEqual([])
 })
