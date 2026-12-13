@@ -32,6 +32,12 @@ export function retryApresDeLimite(response: Response, maintenant?: () => number
   return lisRetryApres(response.headers.get('Retry-After'), maintenant) ?? RETRY_APRES_REPLI_S
 }
 
+/** Une session qui courait le jour d'un achat : le `409 session_a_preciser` d'un rattachement demande laquelle il a payée. */
+export interface SessionToChoose {
+  id: string
+  day: string
+}
+
 export type DonneesErreurApi = {
   status: number
   title: string
@@ -43,6 +49,7 @@ export type DonneesErreurApi = {
   retryApresS?: number
   hostFirstName?: string
   neededByRecipes?: readonly string[]
+  sessionsToChoose?: readonly SessionToChoose[]
 }
 
 /**
@@ -63,6 +70,8 @@ export class ErreurApi extends Error {
   readonly hostFirstName?: string
   /** Les recettes des étapes qui attendent l'étape qu'un `409 etape_non_passable` refuse de passer (« la sauce en a besoin »). */
   readonly neededByRecipes?: readonly string[]
+  /** Les sessions entre lesquelles choisir, que l'API joint au `409 session_a_preciser` d'un rattachement d'achat. */
+  readonly sessionsToChoose?: readonly SessionToChoose[]
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -76,6 +85,7 @@ export class ErreurApi extends Error {
     this.retryApresS = donnees.retryApresS
     this.hostFirstName = donnees.hostFirstName
     this.neededByRecipes = donnees.neededByRecipes
+    this.sessionsToChoose = donnees.sessionsToChoose
   }
 }
 
@@ -146,6 +156,22 @@ function lisRecettesEnAttente(valeur: unknown): string[] | undefined {
   return [...new Set(recettes)]
 }
 
+const JOUR = /^\d{4}-\d{2}-\d{2}$/
+
+/** Les sessions `sessions` dont l'identifiant et le jour sont lisibles, chacune une fois. */
+function lisSessionsAPreciser(valeur: unknown): SessionToChoose[] | undefined {
+  if (!Array.isArray(valeur)) return undefined
+  const vues = new Set<string>()
+  return valeur.slice(0, 100).flatMap((entree: unknown) => {
+    if (!estObjet(entree)) return []
+    const id = texteBorne(entree.id, 100)
+    const day = motif(entree.day, JOUR)
+    if (id === undefined || day === undefined || vues.has(id)) return []
+    vues.add(id)
+    return [{ id, day }]
+  })
+}
+
 const estProbleme = (response: Response) =>
   (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/problem+json'
 
@@ -168,6 +194,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
     hostFirstName: texteBorne(probleme?.host_first_name),
     neededByRecipes: lisRecettesEnAttente(probleme?.needed_by),
+    sessionsToChoose: lisSessionsAPreciser(probleme?.sessions),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)
