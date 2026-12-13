@@ -68,7 +68,6 @@ export const help = {
     textErased: (phrase: string) => `${phrase}, texte effacé`,
     readFailed: 'Je n’arrive pas à lire tes signalements.',
     older: 'Voir les plus anciens',
-    fixedDot: 'un bug réparé',
   },
 
   detail: {

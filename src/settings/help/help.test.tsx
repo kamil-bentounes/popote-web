@@ -598,31 +598,37 @@ describe('Mes signalements (§ 10.2)', () => {
 })
 
 describe('le point vert de « Aide et bugs » (§ 10.2)', () => {
-  it('un signalement réparé et pas encore vu allume le point ; ouvrir l’aide le dit vu, et le point s’éteint', async () => {
-    // Sans foyer : la page des réglages ne lit que la personne et ses signalements.
+  it('un signalement réparé et pas encore vu : la carte porte le point ; ouvrir l’aide le dit vu, et l’état relu l’éteint', async () => {
+    // Sans foyer : la page des réglages ne lit que la personne et l'état de ses cartes (R1), que l'API tire des signalements.
     const { views } = api({
       me: { ...SAM, household: null, role: null },
       mine: [line(1, 'fixed', '2026-12-12T10:00:00+01:00', { fixed_unseen: true }), line(2, 'seen', '2026-11-14T10:00:00+01:00')],
     })
+    serveur.use(
+      http.get(`${API}/me/settings`, () => {
+        const fixedUnseen = views.length === 0 ? 1 : 0
+        return HttpResponse.json({
+          cards: { goals: null, notifications: { state: 'off', devices_activated: 0 }, kitchen: null, household: null, popote: null, help: { open_reports: 0, fixed_unseen: fixedUnseen } },
+          dots: { to_set: [], green: fixedUnseen > 0 ? ['help'] : [] },
+        })
+      }),
+    )
     const user = userEvent.setup()
-    monte('/reglages')
-    const card = await screen.findByRole('link', { name: `${settings.cards.help} ${help.mine.fixedDot}` })
-    await user.click(card)
+    const { container } = monte('/reglages')
+    const greenDot = () => container.querySelector('.carte-reglage-point--vert')
+    await waitFor(() => expect(greenDot()).not.toBeNull())
+    await user.click(screen.getByRole('link', { name: new RegExp(`^${settings.cards.help}`) }))
     await myReports()
-    await waitFor(() => expect(screen.queryByText(help.mine.fixedDot)).toBeNull())
-    await user.click(screen.getByRole('link', { name: settings.back }))
-    expect(await screen.findByRole('link', { name: settings.cards.help })).toBeVisible()
-    expect(screen.queryByText(help.mine.fixedDot)).toBeNull()
+    await waitFor(() => expect(greenDot()).toBeNull())
     expect(views).toHaveLength(1)
   })
 
-  it('rien de réparé à voir : ni point, ni écriture', async () => {
+  it('rien de réparé à voir : « Mes signalements » n’écrit rien', async () => {
     api({ mine: [line(1, 'fixed', '2026-12-12T10:00:00+01:00')] })
     let views = 0
     serveur.use(http.post(`${API}/me/bug-report-views`, () => void views++))
     monte('/reglages/aide')
     await myReports()
-    expect(screen.queryByText(help.mine.fixedDot)).toBeNull()
     expect(views).toBe(0)
   })
 })
