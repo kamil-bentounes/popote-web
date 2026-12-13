@@ -12,9 +12,10 @@ type Measure = (typeof texts.journey)['energy' | 'protein']
 
 /**
  * La journée (spec, § 4.4) : l'énergie et les protéines notées aujourd'hui, chacune sur son objectif. Sans objectifs, une bande les
- * remplace et mène à leur réglage (§ 4.7). Avant la réponse de P1, deux formes vides, sans texte (§ 8).
+ * remplace et mène à leur réglage (§ 4.7). Avant la réponse de P1, deux formes vides, sans texte (§ 8). Le détail d'un jour dit en plus
+ * ce qui manque de protéines (`showsProteinLeft`) ; l'accueil le dit dans sa bulle, après « Mangé ».
  */
-export function JourneyView({ journey }: { journey: Journey | undefined }) {
+export function JourneyView({ journey, showsProteinLeft = false }: { journey: Journey | undefined; showsProteinLeft?: boolean }) {
   if (journey === undefined) {
     return (
       <div data-journey aria-hidden="true" className="grid grid-cols-2 gap-3.5">
@@ -28,7 +29,13 @@ export function JourneyView({ journey }: { journey: Journey | undefined }) {
   return (
     <div data-journey className="grid grid-cols-2 gap-3.5">
       <MeasureGauge words={texts.journey.energy} value={energy.value} goal={energy.goal} tone={energy.value > energy.goal ? 'trop' : 'tomate'} />
-      <MeasureGauge words={texts.journey.protein} value={protein.value} goal={protein.goal} tone="ciel" />
+      <MeasureGauge
+        words={texts.journey.protein}
+        value={protein.value}
+        goal={protein.goal}
+        tone="ciel"
+        left={showsProteinLeft && protein.value < protein.goal ? texts.journey.protein.left(Math.ceil(protein.goal - protein.value)) : null}
+      />
     </div>
   )
 }
@@ -78,7 +85,7 @@ function useRollingNumber(target: number): number {
 }
 
 /** Le chiffre visible est déjà dans le nom de la jauge, que le lecteur d'écran lit : il n'est dit qu'une fois. */
-function MeasureGauge({ words, value, goal, tone }: { words: Measure; value: number; goal: number; tone: 'tomate' | 'ciel' | 'trop' }) {
+function MeasureGauge({ words, value, goal, tone, left = null }: { words: Measure; value: number; goal: number; tone: 'tomate' | 'ciel' | 'trop'; left?: string | null }) {
   const rolling = useRollingNumber(value)
   return (
     <div className="min-w-0">
@@ -87,6 +94,7 @@ function MeasureGauge({ words, value, goal, tone }: { words: Measure; value: num
         <span className="titre font-semibold whitespace-nowrap">{words.value(rolling, goal)}</span>
       </p>
       <Gauge name={words.label(value, goal)} value={(value / goal) * 100} tone={tone} />
+      {left !== null && <p className="mx-0.5 mt-1 text-note">{left}</p>}
     </div>
   )
 }
