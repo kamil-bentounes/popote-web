@@ -6,12 +6,12 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { AdvanceEntry, OperationWithConflict } from '../../api/ressources/budget-advances'
+import type { AdvanceEntry, DoublePayment } from '../../api/ressources/budget-advances'
 import type { Label, Operation } from '../../api/ressources/budget-operations'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
-import { budgetState } from '../../test/budget'
-import { burger, energy, everyLabel, FAST_FOOD, HEALTH, leaTransfer, martin, mine, myLabels, operation, operationList, pharmacy, supermarket } from '../../test/budget-operations'
+import { budgetState, euros } from '../../test/budget'
+import { burger, ELECTRICITY, energy, everyLabel, FAST_FOOD, HEALTH, leaTransfer, martin, mine, myLabels, operation, operationList, pharmacy, supermarket } from '../../test/budget-operations'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 // L'écran « À ranger » sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par une fausse API qui range comme
@@ -66,11 +66,18 @@ const noted = (request: Request): Sent => ({
 
 const page = (items: readonly Operation[]) => ({ items, next_cursor: null })
 
-function fakeApi({ toSort = operationList(), validated = [] as Operation[], advances = [] as AdvanceEntry[], pendingAtBank = 1 } = {}) {
+function fakeApi({
+  toSort = operationList(),
+  validated = [] as Operation[],
+  advances = [] as AdvanceEntry[],
+  doublePayments = [] as DoublePayment[],
+  pendingAtBank = 1,
+} = {}) {
   const api = {
     toSort,
     validated,
     advances,
+    doublePayments,
     pendingAtBank,
     /** Le point du mois est validé : l'API refuse toute correction (`409 mois_valide`). */
     monthValidated: false,
@@ -93,7 +100,7 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
   serveur.use(
     http.get(`${API}/me/budget`, () => {
       api.budgetReads += 1
-      return HttpResponse.json(budgetState({ to_sort: { ...budgetState().to_sort, pending_at_bank: api.pendingAtBank } }))
+      return HttpResponse.json(budgetState({ to_sort: { ...budgetState().to_sort, pending_at_bank: api.pendingAtBank }, double_payments: api.doublePayments }))
     }),
     http.get(`${API}/budget/operations`, ({ request }) => {
       const query = new URL(request.url).searchParams
@@ -115,7 +122,7 @@ function fakeApi({ toSort = operationList(), validated = [] as Operation[], adva
       const current = api.advances.find((one) => one.id === params.id)
       if (current === undefined) return problem(404, 'introuvable')
       api.advances = api.advances.filter((one) => one.id !== params.id)
-      return HttpResponse.json({ id: current.id, version: current.version + 1 })
+      return HttpResponse.json({ outcome: 'done', advance: { id: current.id, version: current.version + 1, state: 'cancelled' } })
     }),
     http.patch(`${API}/budget/operations/:id`, async ({ request, params }) => {
       const body = (await note(request)) as {
@@ -772,24 +779,33 @@ describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
 })
 
 describe('les avances dans « À ranger » (§ 9)', () => {
-  const doubled: OperationWithConflict = {
-    ...energy,
-    double_payment: {
-      advance_line_id: '00000000-0000-4000-8000-0000000000b1',
-      charge_label: 'Électricité',
-      payer: { first_name: 'Sam', is_me: true },
-    },
-  }
-  const withDoubled = () => operationList({ household: [doubled] })
+  /** L'électricité avancée par Sam le 3, passée aussi sur le compte joint le 10 : l'API la met dans `double_payments` du budget. */
+  const conflict = (overrides: Partial<DoublePayment> = {}): DoublePayment => ({
+    operation_id: energy.id,
+    operation_version: energy.version,
+    op_date: energy.date,
+    paid: euros(6_000),
+    advance_id: '00000000-0000-4000-8000-0000000000b1',
+    charge_id: ELECTRICITY,
+    label: 'Électricité',
+    advanced: euros(6_000),
+    incurred_on: '2026-11-03',
+    payer: { first_name: 'Sam', is_me: true },
+    can_answer: true,
+    ...overrides,
+  })
+  const doubled: Operation = { ...energy, question: 'double_payment' }
+  const withDoubled = (overrides: Partial<DoublePayment> = {}) => ({ toSort: operationList({ household: [doubled] }), doublePayments: [conflict(overrides)] })
 
   /** La réponse à « Payée deux fois ? » : la fausse API range l'opération sur sa charge et efface la question. */
   function answersDoublePayment(api: ReturnType<typeof fakeApi>) {
     serveur.use(
       http.patch(`${API}/budget/operations/:id`, async ({ request }) => {
         api.sent.push({ ...noted(request), body: await request.json() })
-        const answered: OperationWithConflict = { ...doubled, version: doubled.version + 1, double_payment: null }
+        const answered: Operation = { ...doubled, version: doubled.version + 1, question: null }
         api.toSort = { ...api.toSort, household: [answered] }
-        return HttpResponse.json({ operation: answered })
+        api.doublePayments = []
+        return HttpResponse.json({ operation: answered, retained_rule: null })
       }),
     )
   }
@@ -809,7 +825,8 @@ describe('les avances dans « À ranger » (§ 9)', () => {
   const latest = () => screen.findByRole('region', { name: 'Les dernières opérations' })
 
   it('« Payée deux fois ? » se pose dans la ligne ; « Oui, deux fois » garde les deux, et la liste se relit', async () => {
-    const { api, user, container } = await opens({ toSort: withDoubled() })
+    const { api, user, container } = await opens(withDoubled())
+    await within(row('PRLV SEPA ENERGIE')).findByText('Payée deux fois ?')
     expect(plain(row('PRLV SEPA ENERGIE').textContent)).toBe(
       'PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité Payée deux fois ? L’électricité est passée sur le compte joint, et tu m’avais dit l’avoir payée de ton compte. Oui, deux fois Je m’étais trompé',
     )
@@ -833,17 +850,28 @@ describe('les avances dans « À ranger » (§ 9)', () => {
   })
 
   it('« Je m’étais trompé » annule l’avance', async () => {
-    const { api, user } = await opens({ toSort: withDoubled() })
+    const { api, user } = await opens(withDoubled())
     answersDoublePayment(api)
-    await user.click(within(row('PRLV SEPA ENERGIE')).getByRole('button', { name: 'Je m’étais trompé' }))
+    await user.click(await within(row('PRLV SEPA ENERGIE')).findByRole('button', { name: 'Je m’étais trompé' }))
     const said = await within(row('PRLV SEPA ENERGIE')).findByText('C’est annulé.')
     expect(plain(said.parentElement!.textContent)).toBe('C’est annulé. Ton avance est retirée, ton prochain virement est recalculé.')
     expect(api.sent.map(({ body }) => body)).toEqual([{ double_payment: 'mistaken' }])
   })
 
-  it('une opération sans double paiement ne pose pas la question', async () => {
-    await opens()
-    expect(screen.queryByText('Payée deux fois ?')).toBeNull()
+  it('Léa voit la question de Sam sans pouvoir y répondre', async () => {
+    await opens(withDoubled({ payer: { first_name: 'Sam', is_me: false }, can_answer: false }))
+    await within(row('PRLV SEPA ENERGIE')).findByText('Payée deux fois ?')
+    expect(plain(row('PRLV SEPA ENERGIE').textContent)).toBe(
+      'PRLV SEPA ENERGIE −60,00 € mardi 10 charge du mois Électricité Payée deux fois ? L’électricité est passée sur le compte joint, et Sam m’avait dit l’avoir payée de son compte.',
+    )
+    expect(within(row('PRLV SEPA ENERGIE')).queryByRole('button', { name: 'Oui, deux fois' })).toBeNull()
+  })
+
+  it('la question se pose sous l’opération que l’API désigne, et sous aucune autre', async () => {
+    const otherBill = { ...martin, question: 'double_payment' as const }
+    await opens({ toSort: operationList({ household: [doubled, otherBill] }), doublePayments: [conflict({ operation_id: martin.id, label: 'Internet' })] })
+    await within(row('VIR SEPA M. MARTIN')).findByText('Payée deux fois ?')
+    expect(within(row('PRLV SEPA ENERGIE')).queryByText('Payée deux fois ?')).toBeNull()
   })
 
   it('l’avance du mois se lit dans « Les dernières opérations » et s’annule après confirmation', async () => {
