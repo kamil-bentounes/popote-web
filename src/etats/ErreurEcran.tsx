@@ -85,7 +85,7 @@ function useLienSignaler() {
   const code = screenCode(useMatch({ strict: false }).fullPath)
   if (!sessionLue) return undefined
   return (
-    <Link to="/reglages/aide/signaler" search={{ ecran: code }} className="lien">
+    <Link to="/reglages/aide/bug" search={{ ecran: code }} className="lien">
       {etats.signaler}
     </Link>
   )
