@@ -11,7 +11,7 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type W
 import { LEA, SAM } from '../test/foyer'
 import { fakeKitchen, kitchen } from '../test/kitchen'
 import { crew, fakePlan, planStep, timeline } from '../test/plan'
-import { PC, PHONE, resizeWindow } from '../test/viewport'
+import { DESKTOP, PHONE, setViewport } from '../test/viewport'
 import { unlockAlarmSound } from './alarmSound'
 import { POLL_MS } from './usePlanRequests'
 
@@ -66,13 +66,13 @@ const planOf = (writes: Write[]) => writes.filter((write) => write.path === 'pla
 
 describe('le plan (/cuisiner/session/:id/plan)', () => {
   it('sur PC (900 px et plus), le menu de la session et ses parts se lisent à côté du plan ; au téléphone, il est à l’étape d’avant', async () => {
-    resizeWindow(PC)
+    setViewport(DESKTOP)
     open()
     const menu = await screen.findByRole('list', { name: 'Au menu' })
     expect(within(menu).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Curry4 parts', 'Lasagnes4 parts'])
 
     cleanup()
-    resizeWindow(PHONE)
+    setViewport(PHONE)
     open()
     await screen.findByRole('button', { name: 'Préparer le plan' })
     expect(screen.queryByRole('list', { name: 'Au menu' })).not.toBeInTheDocument()

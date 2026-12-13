@@ -1,20 +1,20 @@
 import { useSyncExternalStore } from 'react'
 
-// Le seuil du PC dans les specs (« à partir de 900 px ») ; la mise en page, elle, le dit en `min-[900px]:`.
-const QUERY = '(min-width: 900px)'
+// Le seuil du PC de toutes les specs (« à partir de 900 px »), le même que les classes `min-[900px]:`.
+const WIDE = '(min-width: 900px)'
 
 // Hors du composant : une fonction recréée à chaque rendu ferait se réabonner React à chaque fois.
-function subscribe(callback: () => void): () => void {
-  const query = window.matchMedia(QUERY)
-  query.addEventListener('change', callback)
-  return () => query.removeEventListener('change', callback)
+function subscribe(onChange: () => void): () => void {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
 }
-const read = (): boolean => window.matchMedia(QUERY).matches
+const read = (): boolean => window.matchMedia(WIDE).matches
 const readOnServer = (): boolean => false
 
 /**
- * L'écran est-il celui d'un PC (900 px et plus) ? Pour ce que le PC montre autrement, pas seulement ailleurs : ce qui ne fait que
- * changer de place se dit en CSS. Suivi dans le temps : une fenêtre qu'on élargit passe au PC.
+ * L'écran est-il celui d'un PC ? Pour un écran dont la structure change avec la largeur, ce que le CSS ne sait pas faire seul
+ * (des onglets qui deviennent des colonnes titrées, par exemple) ; une simple mise en page reste aux classes `min-[900px]:`.
  */
 export function useWideScreen(): boolean {
   return useSyncExternalStore(subscribe, read, readOnServer)
