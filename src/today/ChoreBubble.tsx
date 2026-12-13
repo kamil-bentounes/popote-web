@@ -1,5 +1,5 @@
 import { useEffect, useState, type Ref } from 'react'
-import type { Chore, Today } from '../api/ressources/today'
+import { isResolvable, type Chore, type ResolvableChore, type Today } from '../api/ressources/today'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import type { useChore } from './useChore'
@@ -11,14 +11,15 @@ type Chores = ReturnType<typeof useChore>
 // Un bouton par chose (`key`) : quand la bulle passe à la suivante, ou de « Jeté » à « Annuler », le second appui d'un double appui
 // tombe sur l'ancien bouton, déjà retiré, et ne règle pas la chose suivante.
 const choreKey = (chore: Chore) => `${chore.kind}:${chore.portion_ids.join(',')}`
-const choreLabel = (chore: Chore) => (chore.kind === 'discard_thawed' ? texts.chore.discardButton : texts.chore.takeOutButton(chore.portion_ids.length))
-const choreVariant = (chore: Chore) => (chore.kind === 'discard_thawed' ? 'blanc' : 'jaune')
+const choreLabel = (chore: ResolvableChore) => (chore.kind === 'discard_thawed' ? texts.chore.discardButton : texts.chore.takeOutButton(chore.portion_ids.length))
+const choreVariant = (chore: ResolvableChore) => (chore.kind === 'discard_thawed' ? 'blanc' : 'jaune')
 
 /** Le bouton sous la phrase : celui de la chose (« Jeté », « Je les sors », « Réessayer »…), l'« Annuler » d'un « Jeté », ou le lien d'une attente. */
 export function ChoreAction({ state, chores, arrived, ref }: { state: Today; chores: Chores; arrived: boolean; ref: Ref<HTMLButtonElement> }) {
   const { step, chore: touched } = chores
   const shown = state.chore
-  const idle = shown && (
+  // Une chose sans route de P2 (« Tu l'as mangée ? », « Et ta part ? », une part périmée) n'a pas encore de bouton ici (N7).
+  const idle = shown !== null && isResolvable(shown) && (
     <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
       {choreLabel(shown)}
     </Button>
@@ -84,7 +85,7 @@ function UndoButton({ ref, hold, onClick }: { ref: Ref<HTMLButtonElement>; hold:
   )
 }
 
-function WithdrawLink({ ref, chore, onClick }: { ref: Ref<HTMLButtonElement>; chore: Chore; onClick: () => void }) {
+function WithdrawLink({ ref, chore, onClick }: { ref: Ref<HTMLButtonElement>; chore: ResolvableChore; onClick: () => void }) {
   return (
     <button
       ref={ref}

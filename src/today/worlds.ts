@@ -6,13 +6,19 @@ import { today as texts } from '../textes/today'
 // Celle du Budget est `tilePhrase`, la même que dans le monde Budget.
 type Worlds = Today['worlds']
 
+type NextMeal = Extract<Worlds['week'], { state: 'upcoming' }>['next'][number]
+
+/** « Resto » et « pas là » sont prévus comme une part (§ 4.4) : « pas là » n'a pas de nom, il se dit. */
+const nextName = (meal: NextMeal) => meal.short_name ?? texts.worlds.week.away
+
 /** Les deux prochains repas prévus après celui du moment, précédés du jour du premier : « Demain », sinon son jour de la semaine. */
 export function weekPhrase(week: Worlds['week'], day: string): string {
   const words = texts.worlds.week
   const first = week.state === 'upcoming' ? week.next[0] : undefined
   if (week.state === 'nothing_planned' || first === undefined) return words.nothingPlanned
   const when = daysBetween(day, first.day) === 1 ? words.tomorrow : words.weekday(formatWeekdayName(first.day))
-  return words.upcoming(when, first.short_name, week.next[1]?.short_name)
+  const second = week.next[1]
+  return words.upcoming(when, nextName(first), second && nextName(second))
 }
 
 /** Les parts encore à manger, puis ce qu'il y a à faire : « à jeter » passe avant « à sortir ». */

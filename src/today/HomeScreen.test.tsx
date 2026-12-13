@@ -103,6 +103,9 @@ describe('l’accueil', () => {
       ['un plat est prévu, le soir de jour (avant 18 h)', { greeting: 'daytime', meal: 'dinner' }, 'Bonjour Sam ! Ce soir, c’est lasagnes.'],
       ['rien n’est prévu', mealRow({ state: 'nothing_planned', dish: null }), 'Bonsoir Sam ! Rien au menu ce soir.'],
       ['rien n’est prévu, le midi', { greeting: 'daytime', meal: 'lunch', ...mealRow({ state: 'nothing_planned', dish: null }) }, 'Bonjour Sam ! Rien au menu ce midi.'],
+      // Cas 59 : « Resto » et « pas là » sont prévus, jamais « rien au menu ».
+      ['autre chose est prévu', mealRow({ state: 'other_planned', dish: null, label: 'Resto' }), 'Bonsoir Sam ! Ce soir, c’est Resto.'],
+      ['pas là', mealRow({ state: 'away', dish: null }), 'Bonsoir Sam ! Tu ne manges pas là ce soir.'],
       [
         'l’autre a déjà mangé le plat prévu',
         { person: { first_name: 'Léa', color_slot: 2 }, ...mealRow({ other_ate_planned: { first_name: 'Sam' } }) },
@@ -122,6 +125,9 @@ describe('l’accueil', () => {
       ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté. AnnulerKebab-frites+ Dessert'],
       ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté. AnnulerLasagnes aux légumes+ Dessert'],
       ['rien de prévu', { state: 'nothing_planned', dish: null }, '?Ce soirRien de prévu'],
+      // Rien à noter avant le repas : « Noter » vient avec H6.
+      ['autre chose de prévu, aux valeurs estimées (§ 4.4)', { state: 'other_planned', dish: null, label: 'Resto' }, '≈Ce soirResto'],
+      ['pas là', { state: 'away', dish: null }, '?Ce soirJe ne mange pas là'],
     ])('%s', async (_case, overrides, text) => {
       await shows(todayState(mealRow(overrides)))
       expect(rowText()).toBe(text)
@@ -271,7 +277,7 @@ describe('l’accueil', () => {
           greeting: 'daytime',
           streak: { days: 0, counts_today: false },
           ...mealRow({ dish: { ...LASAGNES, name: 'Chili sin carne', short_name: 'chili' } }),
-          worlds: { ...todayState().worlds, week: { state: 'upcoming', next: [{ day: '2026-11-15', meal: 'lunch', short_name: 'curry' }] }, fridge: { state: 'empty', portions: 0, dishes: 0, to_take_out: 0, to_discard: 0, single_dish: null } },
+          worlds: { ...todayState().worlds, week: { state: 'upcoming', next: [{ day: '2026-11-15', meal: 'lunch', kind: 'portion', short_name: 'curry' }] }, fridge: { state: 'empty', portions: 0, dishes: 0, to_take_out: 0, to_discard: 0, single_dish: null } },
         }),
       )
       act(() => {

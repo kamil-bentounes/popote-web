@@ -10,10 +10,16 @@ const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
 describe('la phrase de la tuile Semaine (§ 4.5)', () => {
   it.each<[string, Worlds['week'], string]>([
-    ['deux repas ou plus après celui du moment, le premier demain', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', short_name: 'curry' }] }, 'Demain : chili, puis curry'],
-    ['seuls les deux premiers sont cités', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', short_name: 'chili' }, { day: '2026-11-15', meal: 'dinner', short_name: 'curry' }, { day: '2026-11-16', meal: 'dinner', short_name: 'dahl' }] }, 'Demain : chili, puis curry'],
-    ['un seul', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'dinner', short_name: 'chili' }] }, 'Demain : chili'],
-    ['le premier n’est pas demain : son jour', { state: 'upcoming', next: [{ day: '2026-11-19', meal: 'dinner', short_name: 'chili' }, { day: '2026-11-20', meal: 'lunch', short_name: 'curry' }] }, 'Jeudi : chili, puis curry'],
+    ['deux repas ou plus après celui du moment, le premier demain', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'curry' }] }, 'Demain : chili, puis curry'],
+    ['seuls les deux premiers sont cités', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-15', meal: 'dinner', kind: 'portion', short_name: 'curry' }, { day: '2026-11-16', meal: 'dinner', kind: 'portion', short_name: 'dahl' }] }, 'Demain : chili, puis curry'],
+    ['un seul', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'chili' }] }, 'Demain : chili'],
+    ['le premier n’est pas demain : son jour', { state: 'upcoming', next: [{ day: '2026-11-19', meal: 'dinner', kind: 'portion', short_name: 'chili' }, { day: '2026-11-20', meal: 'lunch', kind: 'portion', short_name: 'curry' }] }, 'Jeudi : chili, puis curry'],
+    [
+      '« Resto » et « pas là » sont prévus, jamais « rien de prévu » (cas 59)',
+      { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'other', short_name: 'Resto' }, { day: '2026-11-14', meal: 'dinner', kind: 'away', short_name: null }] },
+      'Demain : Resto, puis pas là',
+    ],
+    ['« pas là » en premier', { state: 'upcoming', next: [{ day: '2026-11-19', meal: 'lunch', kind: 'away', short_name: null }] }, 'Jeudi : pas là'],
     ['aucun', { state: 'nothing_planned' }, 'Rien de prévu'],
     ['une liste vide vaut aucun', { state: 'upcoming', next: [] }, 'Rien de prévu'],
   ])('%s', (_case, week, phrase) => {
@@ -21,11 +27,11 @@ describe('la phrase de la tuile Semaine (§ 4.5)', () => {
   })
 
   it('« Demain » se compte en jours du calendrier, d’un mois à l’autre', () => {
-    expect(weekPhrase({ state: 'upcoming', next: [{ day: '2026-12-01', meal: 'lunch', short_name: 'chili' }] }, '2026-11-30')).toBe('Demain : chili')
+    expect(weekPhrase({ state: 'upcoming', next: [{ day: '2026-12-01', meal: 'lunch', kind: 'portion', short_name: 'chili' }] }, '2026-11-30')).toBe('Demain : chili')
   })
 
   it('un nom court qui contient du HTML reste du texte', () => {
-    expect(weekPhrase({ state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', short_name: '<b>chili</b>' }] }, FRIDAY)).toBe('Demain : <b>chili</b>')
+    expect(weekPhrase({ state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: '<b>chili</b>' }] }, FRIDAY)).toBe('Demain : <b>chili</b>')
   })
 })
 

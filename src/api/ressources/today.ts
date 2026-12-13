@@ -19,6 +19,8 @@ export type MealEntryCancelled = components['schemas']['MealEntryCancelled']
 export type Chore = NonNullable<Today['chore']>
 export type ChorePatch = components['schemas']['ChorePatch']
 export type ChoreResolution = components['schemas']['ChoreResolution']
+/** Les choses que « Jeté » ou « Je les sors » règlent par P2 ; les autres ont leurs gestes dans la bulle du frigo (N7). */
+export type ResolvableChore = Extract<Chore, { kind: ChoreResolution['kind'] }>
 export type ChoreResolved = components['schemas']['ChoreResolved']
 export type DiscardCancelled = components['schemas']['DiscardCancelled']
 
@@ -48,6 +50,8 @@ export function useToday() {
 export function withPatch(state: Today, { meal_row, journey, streak, chore, worlds }: MealPatch): Today {
   return { ...state, meal_row, journey, streak, chore, worlds: { ...state.worlds, ...worlds } }
 }
+
+export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard_thawed'
 
 /** P1 après une chose réglée ou un « Jeté » annulé : la chose suivante et la tuile Frigo. */
 export function withChorePatch(state: Today, { chore, worlds }: ChorePatch): Today {

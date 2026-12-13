@@ -1,4 +1,4 @@
-import type { Door, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
+import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
 import { week } from '../textes/week'
@@ -71,6 +71,25 @@ export function productText(product: Product): string {
   return `${product.label} ${quantity}`
 }
 
+/** Les choses à faire d'une part que la bulle du frigo et celle de l'accueil disent au mot près (§ 4.4, § 8). */
+export type PortionChore = Extract<FridgeBubble, { kind: 'discard' | 'ask_eaten' | 'ask_fate' }>
+
+/** `today` : le jour de l'API à Paris, d'où se dit le jour d'un repas passé. */
+export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
+  const count = chore.portion_ids.length
+  switch (chore.kind) {
+    case 'discard': {
+      // Sortie du congélateur, la part se dit décongelée depuis sa sortie ; sinon, périmée depuis sa date.
+      const thawedOn = chore.origin === 'taken_out' ? chore.taken_out_on : null
+      return texts.bubble.discard(count, chore.dish_short_name, formatDayMonth(thawedOn ?? chore.due_on), thawedOn !== null)
+    }
+    case 'ask_eaten':
+      return texts.bubble.askEaten(count, chore.dish_short_name, texts.mealOn(formatWeekdayIn(today, chore.meal.day), chore.meal.meal))
+    case 'ask_fate':
+      return texts.bubble.askFate(count, chore.dish_short_name, chore.noted)
+  }
+}
+
 /**
  * La bulle : la chose à faire que l'API a choisie (§ 8), un plat à la fois. Les moments se disent depuis le jour de l'API à Paris
  * (`server_now`), jamais depuis l'horloge de l'appareil.
@@ -79,19 +98,14 @@ export function bubblePhrase(view: FridgeView): Phrase {
   const { bubble } = view
   const today = parisDay(view.server_now)
   switch (bubble.kind) {
-    case 'discard': {
-      // Sortie du congélateur, la part se dit décongelée depuis sa sortie ; sinon, périmée depuis sa date.
-      const thawedOn = bubble.origin === 'taken_out' ? bubble.taken_out_on : null
-      return texts.bubble.discard(bubble.portion_ids.length, bubble.dish_short_name, formatDayMonth(thawedOn ?? bubble.due_on), thawedOn !== null)
-    }
+    case 'discard':
     case 'ask_eaten':
-      return texts.bubble.askEaten(bubble.portion_ids.length, bubble.dish_short_name, texts.mealOn(formatWeekdayIn(today, bubble.meal.day), bubble.meal.meal))
+    case 'ask_fate':
+      return portionChorePhrase(bubble, today)
     case 'take_out': {
       const { day, meal } = bubble.for
       return texts.bubble.takeOut(bubble.portion_ids.length, bubble.dish_short_name, week.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal))
     }
-    case 'ask_fate':
-      return texts.bubble.askFate(bubble.portion_ids.length, bubble.dish_short_name, bubble.noted)
     case 'eat_today':
       return texts.bubble.eatToday(bubble.portion_ids.length, bubble.dish_short_name)
     case 'all_fresh':
