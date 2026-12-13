@@ -4,7 +4,7 @@ import { erreurs as textes } from '../../textes/erreurs'
 import { parisDay } from '../../week/days'
 import { lit } from '../appel'
 import type { components, paths } from '../assistant-schema'
-import { client, creeClient } from '../client'
+import { client, clientReveilGere, creeClient } from '../client'
 import { depuisReponse, ErreurApi, ErreurReseau } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
@@ -33,8 +33,9 @@ export type Asker = 'app' | 'voice'
 const api = client as unknown as Client<paths>
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
 const streamingApi = creeClient({ enFlux: true }) as unknown as Client<paths>
-const voiceApi = creeClient({ reveilGere: true }) as unknown as Client<paths>
+const voiceApi = clientReveilGere as unknown as Client<paths>
 const voiceStreamingApi = creeClient({ enFlux: true, reveilGere: true }) as unknown as Client<paths>
+const clientOf = (asker: Asker) => (asker === 'voice' ? voiceApi : api)
 
 // L'API envoie un battement toutes les 15 s : deux de manqués, la connexion est morte.
 const SILENCE_MS = 40_000
@@ -71,7 +72,7 @@ export const voiceAssistantLimitOptions = queryOptions({ ...assistantLimitOption
 
 /** Commence un fil. La clé est gardée par l'appelant jusqu'à la réponse : rejouer la création n'ouvre pas un second fil. */
 export function createThread(key: CleIdempotence, asker: Asker = 'app'): Promise<{ id: string }> {
-  return lit((asker === 'voice' ? voiceApi : api).POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
+  return lit(clientOf(asker).POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
 }
 
 /**
@@ -239,14 +240,19 @@ const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, b
  * Valide le bloc à la version que la personne a vue, et rend le bloc validé. Sans clé d'idempotence : la même validation rejouée
  * rend ce qui a été écrit, une version dépassée est refusée. Lève `BlockRefused`.
  */
-export async function validateBlock(threadId: string, block: Block): Promise<Block> {
+export async function validateBlock(threadId: string, block: Block, asker: Asker = 'app'): Promise<Block> {
   const body = { action: 'valider' as const, version: block.version }
-  const validated = await lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  const validated = await lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
   return validated.block
 }
 
 /** Corrige les lignes vues (ou donne le repas demandé) : le serveur recompose le récapitulatif et rend sa version suivante. */
-export function modifyBlock(threadId: string, block: Block, { lines, meal }: { lines: LineCorrection[]; meal: 'lunch' | 'dinner' | null }): Promise<Block> {
+export function modifyBlock(
+  threadId: string,
+  block: Block,
+  { lines, meal }: { lines: LineCorrection[]; meal: 'lunch' | 'dinner' | null },
+  asker: Asker = 'app',
+): Promise<Block> {
   const body = { version: block.version, lines, meal }
-  return lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  return lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }

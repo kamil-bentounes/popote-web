@@ -92,7 +92,7 @@ function VoiceCard({ speaksReplies, name }: { speaksReplies: boolean; name: stri
         onCancel={cancel}
         action={
           speaks && (
-            <Button variant="blanc" size="petit" onClick={() => sayWithDeviceVoice(textes.hello(name))}>
+            <Button variant="blanc" size="petit" onClick={() => void sayWithDeviceVoice(textes.hello(name))}>
               {textes.listen}
             </Button>
           )

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
+import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Asker, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import type { Phrase } from '../textes/budget'
@@ -38,8 +38,13 @@ function withBlock(thread: Thread, block: Block): Thread {
  * Valider ou corriger un récapitulatif (spec § 5.7, § 6). Une écriture à la fois. Rien n'est écrit sans « Tout valider » ; la
  * validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle viserait une version
  * déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable n'agit plus.
+ * `onValidation` apprend l'issue d'une validation : `true` une fois le bloc validé montré.
  */
-export function useRecap(threadId: string, shown: Block) {
+export function useRecap(
+  threadId: string,
+  shown: Block,
+  { asker = 'app', onValidation }: { asker?: Asker; onValidation?: (validated: boolean) => void } = {},
+) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
@@ -67,7 +72,7 @@ export function useRecap(threadId: string, shown: Block) {
   }
 
   const validation = useMutation<Block, Error, Block>({
-    mutationFn: (block) => validateBlock(threadId, block),
+    mutationFn: (block) => validateBlock(threadId, block, asker),
     retry: reessaie,
     retryDelay: delaiDeReprise,
     onSuccess: async (validated) => {
@@ -75,12 +80,16 @@ export function useRecap(threadId: string, shown: Block) {
       // La conclusion de Popote vient dans le fil, et l'accueil a de nouvelles jauges.
       void queryClient.invalidateQueries({ queryKey: THREAD })
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
+      onValidation?.(true)
     },
-    onError: refused,
+    onError: (error) => {
+      refused(error)
+      onValidation?.(false)
+    },
   })
 
   const modification = useMutation<Block, Error, { block: Block; correction: Correction }>({
-    mutationFn: ({ block, correction }) => modifyBlock(threadId, block, correction),
+    mutationFn: ({ block, correction }) => modifyBlock(threadId, block, correction, asker),
     onSuccess: show,
     onError: refused,
   })

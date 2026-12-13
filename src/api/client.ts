@@ -110,3 +110,6 @@ export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, enFlux = false,
 
 /** Le client de l'appli ; les tests créent le leur. */
 export const client = creeClient()
+
+/** Le client d'un écran qui dit lui-même le réveil de l'API (le mode vocal) : l'écran de réveil ne le recouvre pas. */
+export const clientReveilGere = creeClient({ reveilGere: true })

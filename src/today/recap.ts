@@ -4,6 +4,8 @@
  * que la personne n'a pas vues : la validation écrit ce que le serveur a composé, tout le bloc.
  */
 
+import type { Block } from '../api/ressources/assistant'
+
 export type Meal = 'lunch' | 'dinner'
 export type Mark = 'compris' | 'estime' | 'a_preciser'
 export type Unit = 'g' | 'piece' | 'portion'
@@ -43,6 +45,16 @@ export const MEAL_ANSWERS: ReadonlyMap<string, Meal> = new Map([
   ['Déjeuner', 'lunch'],
   ['Dîner', 'dinner'],
 ])
+
+/** Popote attend une réponse (le repas, ou une ligne à préciser) : le récapitulatif ne se valide pas encore (spec § 7). */
+export const asksSomething = (recap: Recap) => recap.question !== null || recap.lines.some((line) => line.question !== null)
+
+/** Un récapitulatif qu'un « oui » peut valider (spec § 7) : en attente, validable, lisible, et qui ne demande plus rien. */
+export function awaitsValidation(block: Block): boolean {
+  if (block.kind !== 'recapitulatif' || block.state !== 'pending' || !block.can_validate) return false
+  const recap = readRecap(block.content)
+  return recap !== null && !asksSomething(recap)
+}
 
 class Malformed extends Error {}
 

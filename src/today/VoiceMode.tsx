@@ -2,31 +2,51 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
-import { transcribe, voiceAssistantLimitOptions, voiceTodayThreadOptions, type AssistantLimit } from '../api/ressources/assistant'
+import {
+  transcribe,
+  voiceAssistantLimitOptions,
+  voiceTodayThreadOptions,
+  type AssistantLimit,
+  type Segment,
+  type Thread,
+  type ThreadMessage,
+} from '../api/ressources/assistant'
+import { voicePreferencesOptions } from '../api/ressources/preferences'
+import { todayOptions } from '../api/ressources/today'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { useReveilGere } from '../etats/reveil'
+import { hasDeviceVoice, sayWithDeviceVoice, silenceDeviceVoice } from '../settings/popote/deviceVoice'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Badge } from '../ui/Badge'
 import { Block } from '../ui/Block'
 import { Button } from '../ui/Button'
+import { Confetti } from '../ui/Confetti'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Croix, Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { backTomorrowAt, blockOf } from './assistant-view'
 import { Bubble } from './PopoteSheet'
-import { RecapBlock } from './RecapBlock'
+import { awaitsValidation } from './recap'
+import { RecapBlock, type RecapHandle } from './RecapBlock'
 import { useConversation, type Conversation } from './usePopote'
-import { createListener } from './voice/listening'
+import { createListener, END_OF_SENTENCE_MS } from './voice/listening'
 import { openMicrophone, type Microphone } from './voice/microphone'
+import { heardAnswer, spokenText, type Answer } from './voice/replies'
 import { encodeWav } from './voice/wav'
 
 const words = texts.voice
 
-/** Où en est le mode vocal ; `turn` : le texte compris est parti comme un tour de la conversation, qui dit la suite. */
+/** Popote a fini sa question (« Je valide ? ») : seule une réponse dite dans ce délai peut valider (spec § 7). */
+const CONFIRM_MS = 10_000
+
+/**
+ * Où en est le mode vocal ; `turn` : le texte compris est parti comme un tour de la conversation, qui dit la suite ; `answer` : la
+ * phrase dictée a été dite dans le délai d'une réponse à « Je valide ? ».
+ */
 type Stage =
-  | { kind: 'listening' | 'paused' | 'refused' | 'unheard' | 'resting' | 'turn' }
-  | { kind: 'transcribing' | 'transcriptionFailed'; audio: Blob; key: CleIdempotence }
+  | { kind: 'listening' | 'paused' | 'refused' | 'unheard' | 'resting' | 'turn' | 'validating' | 'noted' }
+  | { kind: 'transcribing' | 'transcriptionFailed'; audio: Blob; key: CleIdempotence; answer: boolean }
 
 /** Ce que l'écran montre : un titre, ou une phrase de Popote, et le bouton qui va avec. */
 interface Shown {
@@ -39,30 +59,51 @@ interface Shown {
 /**
  * Le mode vocal (spec § 7) : plein écran, il écoute dès l'ouverture. Une phrase dite (la voix, puis 1,5 s de silence) coupe le micro
  * et part à la dictée (P8) ; le texte compris s'écrit dans la bulle jaune et part comme un tour de la conversation de la coque, que
- * la feuille de Popote retrouve. Rien n'est noté sans « Valider ». 8 s de silence, le micro rouge ou l'appli en arrière-plan mettent
- * l'écoute en pause. Ses requêtes disent elles-mêmes le réveil de l'API (« Je me réveille… ») : l'écran de réveil ne les recouvre pas.
- * Le son ne vit qu'en mémoire, le temps de sa dictée.
+ * la feuille de Popote retrouve. 8 s de silence, le micro rouge ou l'appli en arrière-plan mettent l'écoute en pause. Ses requêtes
+ * disent elles-mêmes le réveil de l'API (« Je me réveille… ») : l'écran de réveil ne les recouvre pas. Le son ne vit qu'en mémoire,
+ * le temps de sa dictée.
  *
- * Monté à l'ouverture, démonté à la fermeture (`onClose`, la croix ou Échap) : elle coupe le micro et la dictée en cours ; un tour
- * parti continue, comme la feuille fermée. `onWrite` ferme le mode vocal pour la feuille de Popote.
+ * Rien n'est noté sans « Valider », au toucher, ou à la voix : Popote dit sa réponse micro coupé (si « Popote parle », et jamais un
+ * montant d'argent), puis rouvre l'écoute ; si sa réponse attend une validation, seul « oui », « valide » ou « c'est bon », dit dans
+ * les 10 s, valide ; « non » ou « change » rouvre l'écoute pour corriger ; toute autre phrase part comme un message. Le micro rouge
+ * la fait taire. Une fois noté : « C'est noté ! », des confettis, et la journée, dite et écrite.
+ *
+ * Monté à l'ouverture, démonté à la fermeture (`onClose`, la croix ou Échap) : elle coupe le micro, la voix et la dictée en cours ;
+ * un tour parti continue, comme la feuille fermée. `onWrite` ferme le mode vocal pour la feuille de Popote.
  */
 export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: () => void }) {
   const queryClient = useQueryClient()
   const conversation = useConversation()
   const { data: limit } = useQuery(voiceAssistantLimitOptions)
   const { data: thread = null } = useQuery(voiceTodayThreadOptions)
+  const { data: preferences } = useQuery(voicePreferencesOptions)
   const waking = useReveilGere()
   const nameId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const pot = useRef<HTMLDivElement>(null)
   const microphoneButton = useRef<HTMLButtonElement>(null)
+  const recap = useRef<RecapHandle>(null)
   const [stage, setStage] = useState<Stage>({ kind: 'listening' })
+  // Ce qui s'est dit depuis le dernier tour : la phrase, la réponse de Popote (relue du fil, avec son bloc), le « oui » ou le « non »
+  // qui lui a répondu, et la journée une fois noté.
   const [said, setSaid] = useState<string | null>(null)
+  const [popoteReply, setPopoteReply] = useState<ThreadMessage | null>(null)
+  const [answered, setAnswered] = useState<string | null>(null)
+  const [day, setDay] = useState<Segment[] | null>(null)
+  const [speaking, setSpeaking] = useState(false)
+  const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const microphone = useRef<Microphone | null>(null)
   // Chaque ouverture du micro a son numéro : un micro ouvert après une pause, ou après la fermeture, se referme aussitôt.
   const opening = useRef(0)
+  // De même pour ce que Popote va dire : la faire taire (micro rouge, arrière-plan, fermeture) annule aussi la suite qui l'attendait.
+  const voice = useRef(0)
   const dictation = useRef<AbortController | null>(null)
+  const speaks = preferences?.person.speak_replies === true && hasDeviceVoice()
   const resting = stage.kind === 'resting' || limit?.mode === 'rest'
-  const busy = stage.kind === 'transcribing' || (stage.kind === 'turn' && conversation.exchange?.status === 'waiting')
+  // Entre la réponse et la parole de Popote, le fil se relit : le micro attend.
+  const busy =
+    stage.kind === 'transcribing' || stage.kind === 'validating' || (stage.kind === 'turn' && conversation.exchange?.status !== 'failed' && !speaking)
 
   function stopListening() {
     opening.current += 1
@@ -70,10 +111,29 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
     microphone.current = null
   }
 
-  /** Ouvre le micro ; l'écran dit déjà qu'il écoute. */
-  function listen() {
+  function hush() {
+    voice.current += 1
+    silenceDeviceVoice()
+    setSpeaking(false)
+  }
+
+  /** Dit `text` si « Popote parle », et jamais en arrière-plan ; le micro reste coupé tant qu'elle parle. */
+  async function say(text: string) {
+    if (!speaks || document.visibilityState === 'hidden') return
+    const speech = voice.current
+    setSpeaking(true)
+    await sayWithDeviceVoice(text)
+    if (speech === voice.current) setSpeaking(false)
+  }
+
+  /**
+   * Ouvre le micro ; l'écran dit déjà qu'il écoute. Avec `confirm`, une phrase finie dans les 10 s qui suivent l'ouverture est une
+   * réponse à « Je valide ? » : sa fin, 1,5 s avant que le silence ne la coupe, doit tomber dans le délai.
+   */
+  function listen(confirm = false) {
     const attempt = ++opening.current
     let listener: ReturnType<typeof createListener> | null = null
+    let answerBy: number | null = null
     openMicrophone((samples) => {
       if (listener === null || attempt !== opening.current) return
       const heard = listener.hear(samples)
@@ -82,12 +142,13 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
       const sentence = heard === 'sentence' ? listener.take() : null
       stopListening()
       if (sentence === null) setStage({ kind: 'paused' })
-      else void dictate(encodeWav(sentence, sampleRate), nouvelleCle())
+      else void dictate(encodeWav(sentence, sampleRate), nouvelleCle(), answerBy !== null && Date.now() - END_OF_SENTENCE_MS <= answerBy)
     }).then(
       (opened) => {
         if (attempt !== opening.current) return opened.close()
         microphone.current = opened
         listener = createListener(opened.sampleRate)
+        if (confirm) answerBy = Date.now() + CONFIRM_MS
       },
       () => {
         if (attempt === opening.current) setStage({ kind: 'refused' })
@@ -95,25 +156,48 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
     )
   }
 
-  async function dictate(audio: Blob, key: CleIdempotence) {
-    setStage({ kind: 'transcribing', audio, key })
+  /** Après la réponse de Popote, ou à sa place : l'écoute reprend, sauf au repos ou hors de l'écran. */
+  function reopen(confirm: boolean) {
+    if (queryClient.getQueryData(voiceAssistantLimitOptions.queryKey)?.mode === 'rest' || document.visibilityState === 'hidden') {
+      setStage({ kind: 'paused' })
+      return
+    }
+    setStage({ kind: 'listening' })
+    listen(confirm)
+  }
+
+  async function dictate(audio: Blob, key: CleIdempotence, answer: boolean) {
+    setStage({ kind: 'transcribing', audio, key, answer })
     const controller = new AbortController()
     dictation.current = controller
     try {
       const text = (await transcribe(audio, key, controller.signal)).trim()
       if (controller.signal.aborted) return
       if (text === '') return setStage({ kind: 'paused' })
+      const heard = answer ? heardAnswer(text) : null
+      if (heard !== null) return confirm(text, heard)
       // Popote répond déjà à la feuille : la dictée se rejoue (même clé, sans la refaire) au « Réessayer ».
-      if (!conversation.send(text, { asker: 'voice' })) return setStage({ kind: 'transcriptionFailed', audio, key })
+      if (!conversation.send(text, { asker: 'voice' })) return setStage({ kind: 'transcriptionFailed', audio, key, answer })
       setSaid(text)
+      setPopoteReply(null)
+      setAnswered(null)
+      setDay(null)
       setStage({ kind: 'turn' })
     } catch (error) {
       if (controller.signal.aborted) return
-      setStage(dictationFailure(error, audio, key))
+      setStage(dictationFailure(error, audio, key, answer))
     }
   }
 
-  function dictationFailure(error: unknown, audio: Blob, key: CleIdempotence): Stage {
+  /** « Oui » valide le récapitulatif montré, s'il peut l'être ; sinon, comme « non », l'écoute reprend pour corriger. */
+  function confirm(text: string, heard: Answer) {
+    setAnswered(text)
+    if (heard === 'yes' && recap.current?.validate() === true) return setStage({ kind: 'validating' })
+    setStage({ kind: 'listening' })
+    listen()
+  }
+
+  function dictationFailure(error: unknown, audio: Blob, key: CleIdempotence, answer: boolean): Stage {
     const code = error instanceof ErreurApi ? error.code : undefined
     if (code === 'dictee_indisponible') return { kind: 'unheard' }
     if (code === 'audio_illisible') return { kind: 'paused' }
@@ -121,7 +205,33 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
       void queryClient.invalidateQueries({ queryKey: voiceAssistantLimitOptions.queryKey })
       return { kind: 'resting' }
     }
-    return { kind: 'transcriptionFailed', audio, key }
+    return { kind: 'transcriptionFailed', audio, key, answer }
+  }
+
+  /** L'issue d'une validation, à la voix ou au toucher ; un refus se lit dans le récapitulatif, et l'écoute attend le micro. */
+  async function validated(noted: boolean) {
+    if (!noted) {
+      setStage((current) => (current.kind === 'validating' ? { kind: 'paused' } : current))
+      return
+    }
+    stopListening()
+    hush()
+    const speech = voice.current
+    setStage({ kind: 'noted' })
+    celebrate()
+    // La validation vient de relancer la lecture de l'accueil : c'est elle qu'on attend, pas une autre.
+    const today = await queryClient.fetchQuery({ ...todayOptions, staleTime: Infinity }).catch(() => null)
+    if (today === null) return
+    const summary = words.day(today.journey.energy.value, today.journey.protein.value)
+    setDay(summary)
+    if (speech === voice.current) await say(summary.map((segment) => segment.v).join(''))
+  }
+
+  function celebrate() {
+    const from = pot.current?.getBoundingClientRect()
+    const within = frame.current?.getBoundingClientRect()
+    const origin = from && within ? { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } : { x: 0, y: 0 }
+    setConfetti(({ count }) => ({ count: count + 1, origin }))
   }
 
   function toggle() {
@@ -129,14 +239,15 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
     if (stage.kind === 'listening') {
       stopListening()
       setStage({ kind: 'paused' })
-    } else {
-      setStage({ kind: 'listening' })
-      listen()
+      return
     }
+    hush()
+    setStage({ kind: 'listening' })
+    listen()
   }
 
   function retry() {
-    if (stage.kind === 'transcriptionFailed') void dictate(stage.audio, stage.key)
+    if (stage.kind === 'transcriptionFailed') void dictate(stage.audio, stage.key, stage.answer)
     else conversation.retry({ asker: 'voice' })
   }
 
@@ -150,15 +261,37 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
     opened()
     return () => {
       stopListening()
+      hush()
       dictation.current?.abort()
     }
   }, [])
 
-  // Hors de l'écran (arrière-plan, écran verrouillé), le micro se coupe : au retour, l'écran est en pause.
+  // La réponse est arrivée : le fil relu donne son bloc ; Popote la dit, puis l'écoute reprend, en attente d'un « oui » s'il le faut.
+  const replied = useEffectEvent(async (fresh: Thread | null, speech: number) => {
+    const message = lastReply(fresh)
+    setPopoteReply(message)
+    if (speech !== voice.current) return
+    if (message !== null) await say(spokenText(message.segments))
+    if (speech !== voice.current) return
+    const block = fresh !== null && message !== null ? blockOf(fresh, message.block_ref) : null
+    reopen(block !== null && awaitsValidation(block))
+  })
+  useEffect(() => {
+    if (stage.kind !== 'turn' || conversation.exchange !== null) return
+    const speech = voice.current
+    // Le tour fini vient de relancer la lecture du fil : c'est elle qu'on attend, pas une autre.
+    void queryClient
+      .fetchQuery({ ...voiceTodayThreadOptions, staleTime: Infinity })
+      .catch(() => queryClient.getQueryData(voiceTodayThreadOptions.queryKey) ?? null)
+      .then((fresh) => replied(fresh, speech))
+  }, [stage.kind, conversation.exchange, queryClient])
+
+  // Hors de l'écran (arrière-plan, écran verrouillé), le micro et la voix se coupent : au retour, l'écran est en pause.
   const hidden = useEffectEvent(() => {
-    if (document.visibilityState !== 'hidden' || stage.kind !== 'listening') return
+    if (document.visibilityState !== 'hidden') return
     stopListening()
-    setStage({ kind: 'paused' })
+    hush()
+    if (stage.kind === 'listening' || (stage.kind === 'turn' && conversation.exchange === null)) setStage({ kind: 'paused' })
   })
   useEffect(() => {
     document.addEventListener('visibilitychange', hidden)
@@ -171,9 +304,10 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
   }, [resting])
 
   const shown = show(stage, conversation.exchange, resting, waking, limit)
-  const last = stage.kind === 'turn' && conversation.exchange === null ? (thread?.messages.at(-1) ?? null) : null
-  const reply = conversation.exchange?.status === 'waiting' ? conversation.exchange.reply : last?.role === 'assistant' ? last.segments : null
-  const block = thread !== null && last !== null ? blockOf(thread, last.block_ref) : null
+  // Avant que le fil relu ne la donne, la réponse est celle que le tour a posée dans le fil.
+  const answer = popoteReply ?? (said !== null && conversation.exchange === null ? lastReply(thread) : null)
+  const reply = conversation.exchange?.status === 'waiting' ? conversation.exchange.reply : (answer?.segments ?? null)
+  const block = thread !== null && answer !== null ? blockOf(thread, answer.block_ref) : null
   const listening = stage.kind === 'listening' && !resting
 
   return (
@@ -183,7 +317,10 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
       onClose={onClose}
       className="m-0 size-full max-h-none max-w-none border-0 bg-ciel p-0 text-encre backdrop:bg-ciel"
     >
-      <div className="mx-auto flex h-full max-w-140 flex-col items-center gap-5 px-5 pt-[calc(--spacing(5)+env(safe-area-inset-top))] pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]">
+      <div
+        ref={frame}
+        className="relative mx-auto flex h-full max-w-140 flex-col items-center gap-5 px-5 pt-[calc(--spacing(5)+env(safe-area-inset-top))] pb-[calc(--spacing(6)+env(safe-area-inset-bottom))]"
+      >
         <div className="flex w-full items-center justify-between">
           <Badge id={nameId}>{words.name}</Badge>
           <button
@@ -195,7 +332,9 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
             <Croix className="size-6.5" />
           </button>
         </div>
-        <Pot etat={shown.pot} className="size-44 shrink-0" />
+        <div ref={pot} className="shrink-0">
+          <Pot etat={shown.pot} className="size-44" />
+        </div>
         <output className="block w-full max-w-sm">
           <Block className="px-6 py-4 text-center">
             {shown.title !== null && <h2 className="titre text-titre-s">{shown.title}</h2>}
@@ -217,13 +356,15 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
           </Button>
         )}
         <div role="log" className="flex min-h-0 w-full max-w-sm flex-1 flex-col gap-2.5 overflow-y-auto">
-          {stage.kind === 'turn' && said !== null && <Bubble from="person" segments={[{ t: 'txt', v: said }]} />}
+          {said !== null && <Bubble from="person" segments={[{ t: 'txt', v: said }]} />}
           {reply !== null && reply.length > 0 && <Bubble from="popote" segments={reply} />}
           {thread !== null && block !== null && (
             <Bubble from="popote">
-              <RecapBlock threadId={thread.id} block={block} />
+              <RecapBlock ref={recap} threadId={thread.id} block={block} asker="voice" onValidation={(noted) => void validated(noted)} />
             </Bubble>
           )}
+          {answered !== null && <Bubble from="person" segments={[{ t: 'txt', v: answered }]} />}
+          {day !== null && <Bubble from="popote" segments={day} />}
         </div>
         <button
           ref={microphoneButton}
@@ -237,9 +378,17 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
           <span className="sr-seul">{words.microphone}</span>
           <Micro className="size-9" />
         </button>
+        {/* Le jet part de la marmite : son origine se mesure dans ce cadre, le parent positionné du calque. */}
+        <Confetti declencheur={confetti.count} origine={confetti.origin} />
       </div>
     </dialog>
   )
+}
+
+/** Le dernier message du fil, s'il est de Popote. */
+function lastReply(thread: Thread | null): ThreadMessage | null {
+  const last = thread?.messages.at(-1)
+  return last?.role === 'assistant' ? last : null
 }
 
 function show(stage: Stage, exchange: Conversation['exchange'], resting: boolean, waking: boolean, limit: AssistantLimit | undefined): Shown {
@@ -260,7 +409,10 @@ function show(stage: Stage, exchange: Conversation['exchange'], resting: boolean
     case 'resting':
       return asleep
     case 'transcribing':
+    case 'validating':
       return noting
+    case 'noted':
+      return { title: words.noted, message: null, pot: 'joie', action: null }
     case 'transcriptionFailed':
       return failed
     case 'turn':

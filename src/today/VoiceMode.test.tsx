@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { INACTIVITE_MS, reveil } from '../etats/reveil'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
@@ -83,12 +83,14 @@ beforeEach(() => {
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
     http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
     http.get(`${API}/assistant/limite`, () => HttpResponse.json(NORMAL)),
+    http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: true }, device: { hands_free: false } })),
   )
 })
 afterEach(() => {
   stopWake()
   server.resetHandlers()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 afterAll(() => server.close())
 
@@ -100,21 +102,30 @@ interface Transcription {
 
 /**
  * La dictée et l'assistant de l'API, en mémoire : `transcribe` répond à la n-ième dictée, `answer` au n-ième tour (gardé dans le fil).
- * Les dictées et les tours reçus sont rendus, et chaque validation reçue est comptée.
+ * Avec `block`, la réponse de chaque tour porte ce récapitulatif ; `validate` répond à sa validation, et l'accueil relu ensuite a la
+ * journée qu'elle a notée. Les dictées, les tours et les validations reçus sont rendus.
  */
 function assistant({
   transcribe = () => HttpResponse.json({ text: 'Des lasagnes et un yaourt', usage: { audio_seconds: 2 } }),
   answer = (turnId) => HttpResponse.json(reply(turnId, [{ t: 'txt', v: 'Lasagnes, yaourt. Je valide\u202f?' }])),
-}: { transcribe?: (index: number) => Response | Promise<Response>; answer?: (turnId: string) => Response | Promise<Response> } = {}) {
+  block,
+  validate = () => HttpResponse.json({ block: { ...block!, state: 'validated' }, meal_entry: null }),
+}: {
+  transcribe?: (index: number) => Response | Promise<Response>
+  answer?: (turnId: string) => Response | Promise<Response>
+  block?: Block
+  validate?: () => Response
+} = {}) {
   const thread: Thread = { id: THREAD_ID, messages: [], pending_block: null, last_block: null, last_turn: null }
   const transcriptions: Transcription[] = []
   const turns: { turn_id: string; text: string }[] = []
-  const validations: string[] = []
+  const validations: unknown[] = []
   server.use(
     http.get(`${API}/threads`, () =>
       HttpResponse.json({ items: [{ id: THREAD_ID, last_activity_at: NOW.toISOString(), expires_at: '2026-11-14T23:00:00Z', has_pending_block: false }], next_cursor: null }),
     ),
     http.get(`${API}/threads/:id`, () => HttpResponse.json(thread)),
+    http.get(`${API}/me/today`, () => HttpResponse.json(validations.length === 0 ? todayState() : todayState({ journey: NOTED_DAY }))),
     http.post(`${API}/assistant/transcriptions`, async ({ request }) => {
       transcriptions.push({ type: request.headers.get('Content-Type'), key: request.headers.get('Idempotency-Key'), bytes: (await request.arrayBuffer()).byteLength })
       return transcribe(transcriptions.length - 1)
@@ -127,19 +138,95 @@ function assistant({
         const { segments } = (await response.clone().json()) as TurnReply
         thread.messages.push(
           { role: 'person', at: NOW.toISOString(), segments: [{ t: 'txt', v: turn.text }], block_ref: null },
-          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: null },
+          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: block ? { id: block.id, version: block.version } : null },
         )
+        if (block) Object.assign(thread, { pending_block: block, last_block: block })
       }
       return response
     }),
-    http.post(`${API}/threads/:id/validations`, ({ request }) => {
-      validations.push(request.url)
-      return HttpResponse.json({}, { status: 500 })
+    http.post(`${API}/threads/:id/blocks/:block/validations`, async ({ request }) => {
+      validations.push(await request.json())
+      const response = validate()
+      if (response.ok) {
+        const { block: validated } = (await response.clone().json()) as { block: Block }
+        Object.assign(thread, { pending_block: null, last_block: validated })
+      }
+      return response
     }),
   )
   return { transcriptions, turns, validations }
 }
 const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null })
+
+const NOTED_DAY = { goals_set: true, energy: { value: 1980, goal: 2000 }, protein: { value: 111, goal: 120 } }
+const recapLine = (id: string, label: string, more: object = {}) => ({
+  id: `00000000-0000-4000-8000-0000000000${id}`,
+  mark: 'compris',
+  label,
+  quantity: null,
+  kcal: 100,
+  protein_g: 10,
+  source: 'dit',
+  food_id: null,
+  question: null,
+  already_noted: false,
+  ...more,
+})
+const recap = (more: object = {}): Block => ({
+  id: '00000000-0000-4000-8000-0000000000b1',
+  version: 1,
+  kind: 'recapitulatif',
+  day: '2026-11-13',
+  expires_at: '2026-11-13T23:00:00Z',
+  state: 'pending',
+  can_validate: true,
+  recompose_reason: null,
+  content: {
+    target: { day: '2026-11-13', meal: 'dinner', portion_id: null },
+    lines: [recapLine('c1', 'Lasagnes aux légumes'), recapLine('c2', 'Yaourt')],
+    total: { kcal: 200, protein_g: 20, estimated: false },
+    missing: 0,
+    can_validate: true,
+    question: null,
+    ...more,
+  },
+})
+/** La première dictée dit le repas, les suivantes `then`. */
+const dictated = (...then: string[]) => (index: number) =>
+  HttpResponse.json({ text: index === 0 ? 'Des lasagnes et un yaourt' : (then[index - 1] ?? 'Rien'), usage: { audio_seconds: 1 } })
+
+/** La voix de l'appareil, simulée : elle garde ce qu'on lui fait dire ; `finish` finit la phrase en cours, `cancel` l'interrompt. */
+function deviceVoice() {
+  const said: string[] = []
+  let speaking: { onend: (() => void) | null; onerror: (() => void) | null } | null = null
+  const stop = (how: 'onend' | 'onerror') => {
+    const utterance = speaking
+    speaking = null
+    utterance?.[how]?.()
+  }
+  vi.stubGlobal(
+    'SpeechSynthesisUtterance',
+    class {
+      lang = ''
+      voice: unknown = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      readonly text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    },
+  )
+  vi.stubGlobal('speechSynthesis', {
+    getVoices: () => [],
+    cancel: () => stop('onerror'),
+    speak: (utterance: { text: string; onend: (() => void) | null; onerror: (() => void) | null }) => {
+      said.push(utterance.text)
+      speaking = utterance
+    },
+  })
+  return { said, speaking: () => speaking !== null, finish: () => act(async () => stop('onend')) }
+}
 
 async function openVoice() {
   const user = userEvent.setup()
@@ -155,6 +242,7 @@ const micButton = () => within(screen.getByRole('dialog')).getByRole('button', {
 const potState = () => screen.getByRole('dialog').querySelector('.marmite')?.getAttribute('data-etat')
 const stored = () =>
   [localStorage, sessionStorage].flatMap((storage) => Array.from({ length: storage.length }, (_, index) => storage.getItem(storage.key(index) ?? '') ?? '')).join('\n')
+const button = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name })
 const bubbles = () => [...screen.getByRole('dialog').querySelectorAll<HTMLElement>('[data-from]')].map((bubble) => `${bubble.dataset.from} : ${plain(bubble.textContent)}`)
 
 describe('le mode vocal', () => {
@@ -221,11 +309,12 @@ describe('le mode vocal', () => {
     const { transcriptions, turns, validations } = assistant()
     await openVoice()
     await waitFor(() => expect(microphone.feed).not.toBeNull())
+    const opened = microphone.opened
     await sentence()
-    expect(microphone.feed).toBeNull()
     await waitFor(() => expect(bubbles()).toEqual(['person : Des lasagnes et un yaourt', 'popote : Lasagnes, yaourt. Je valide ?']))
-    expect(status()).toBe(plain(texts.voice.answering))
-    expect(potState()).toBe('parole')
+    // Popote a répondu (sans voix sur cet appareil) : l'écoute reprend.
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.listening)))
+    expect(microphone.opened).toBe(opened + 1)
     expect(transcriptions).toEqual([{ type: 'audio/wav', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), bytes: expect.any(Number) }])
     expect(transcriptions[0]!.bytes).toBeGreaterThan(44)
     expect(turns).toEqual([expect.objectContaining({ text: 'Des lasagnes et un yaourt' })])
@@ -359,8 +448,163 @@ describe('le mode vocal quand le serveur dort', () => {
     expect(document.querySelector('[inert]')).toBeNull()
     expect(micButton()).toHaveFocus()
     await act(async () => wake())
-    await waitFor(() => expect(status()).toBe(plain(texts.voice.answering)))
+    await waitFor(() => expect(bubbles()).toContain('popote : Lasagnes, yaourt. Je valide ?'))
     observer.disconnect()
     expect(said.filter((text) => text === plain(texts.voice.waking))).toHaveLength(1)
+  })
+})
+
+describe('valider à la voix (spec § 7)', () => {
+  it('Popote dit sa réponse micro coupé, le rouvre quand elle a fini ; « oui » dans les 10 s valide : « C’est noté ! », puis la journée', async () => {
+    const voice = deviceVoice()
+    const { turns, validations } = assistant({ block: recap(), transcribe: dictated('Oui.') })
+    const { dialog } = await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(voice.said.map(plain)).toEqual(['Lasagnes, yaourt. Je valide ?']))
+    expect(microphone.feed).toBeNull()
+    expect(status()).toBe(plain(texts.voice.answering))
+    expect(potState()).toBe('parole')
+    expect(button(texts.voice.validate)).toBeTruthy()
+    expect(button(texts.voice.correct)).toBeTruthy()
+
+    await voice.finish()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    expect(status()).toBe(plain(texts.voice.listening))
+    await sentence()
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.noted)))
+    expect(validations).toEqual([{ action: 'valider', version: 1 }])
+    expect(turns).toHaveLength(1)
+    expect(potState()).toBe('joie')
+    expect(microphone.feed).toBeNull()
+    expect(micButton()).toHaveAttribute('aria-pressed', 'false')
+    const day = plain(texts.voice.day(1980, 111).map((segment) => segment.v).join(''))
+    await waitFor(() => expect(plain(voice.said.at(-1) ?? '')).toBe(day))
+    // Tout ce qui est dit est écrit : la phrase, la réponse, le « oui », la journée.
+    expect(bubbles()).toEqual([
+      'person : Des lasagnes et un yaourt',
+      'popote : Lasagnes, yaourt. Je valide ?',
+      expect.stringMatching(/^popote : .*Lasagnes aux légumes.*Yaourt/),
+      'person : Oui.',
+      `popote : ${day}`,
+    ])
+    expect(button(texts.voice.validate)).toBeDisabled()
+    expect(await verifieAxe(dialog)).toEqual([])
+  })
+
+  it('un « oui » pendant que Popote parle ne valide rien : le micro rouge la coupe, et la phrase part comme un message', async () => {
+    const voice = deviceVoice()
+    const { turns, validations } = assistant({ block: recap(), transcribe: dictated('Oui') })
+    const { user } = await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(voice.speaking()).toBe(true))
+    await user.click(micButton())
+    expect(voice.speaking()).toBe(false)
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(turns[1]).toEqual(expect.objectContaining({ text: 'Oui' }))
+    expect(validations).toEqual([])
+  })
+
+  it('l’appli en arrière-plan fait taire Popote : au retour, l’écran est en pause, micro coupé', async () => {
+    const voice = deviceVoice()
+    assistant({ block: recap() })
+    await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(voice.speaking()).toBe(true))
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    visibility.mockRestore()
+    expect(voice.speaking()).toBe(false)
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.paused)))
+    expect(microphone.feed).toBeNull()
+  })
+
+  it('un « oui » après les 10 s ne valide rien ; « Popote parle » coupé, elle ne dit rien et le micro se rouvre aussitôt', async () => {
+    const voice = deviceVoice()
+    server.use(http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: false }, device: { hands_free: false } })))
+    const { turns, validations } = assistant({ block: recap(), transcribe: dictated('Oui') })
+    await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(1))
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    expect(voice.said).toEqual([])
+    vi.setSystemTime(Date.now() + 10_000 + END_OF_SENTENCE_MS + 1)
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(validations).toEqual([])
+  })
+
+  it('« non » rouvre l’écoute pour corriger : la phrase suivante part comme un message', async () => {
+    const { turns, validations } = assistant({ block: recap(), transcribe: dictated('Non', 'Pas de yaourt') })
+    await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(1))
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(bubbles()).toContain('person : Non'))
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    expect(status()).toBe(plain(texts.voice.listening))
+    expect(turns).toHaveLength(1)
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(turns[1]).toEqual(expect.objectContaining({ text: 'Pas de yaourt' }))
+    expect(validations).toEqual([])
+  })
+
+  it('un récapitulatif à préciser ne se valide pas : le « oui » répond à la question de Popote', async () => {
+    const question = { text: 'C’était le déjeuner ou le dîner ?', answers: ['Le déjeuner', 'Le dîner'] }
+    const { turns, validations } = assistant({ block: recap({ question, can_validate: false }), transcribe: dictated('Oui') })
+    await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(1))
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(validations).toEqual([])
+  })
+
+  it('un montant d’argent est affiché, jamais dit : « Je te l’affiche. »', async () => {
+    const voice = deviceVoice()
+    assistant({ answer: (turnId) => HttpResponse.json(reply(turnId, [{ t: 'txt', v: 'Les courses de la semaine font ' }, { t: 'gras', v: '42,50 €' }, { t: 'txt', v: '.' }])) })
+    await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(voice.said).toEqual([texts.voice.shown]))
+    expect(bubbles()).toContain('popote : Les courses de la semaine font 42,50 €.')
+  })
+
+  it('« Valider » au toucher valide toujours, même pendant l’écoute', async () => {
+    const { validations } = assistant({ block: recap() })
+    const { user, dialog } = await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await user.click(await within(dialog).findByRole('button', { name: texts.voice.validate }))
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.noted)))
+    expect(validations).toHaveLength(1)
+    expect(microphone.feed).toBeNull()
+  })
+
+  it('une validation à la voix refusée est dite par le récapitulatif, et l’écoute se met en pause', async () => {
+    const { validations } = assistant({
+      block: recap(),
+      transcribe: dictated('Valide'),
+      validate: () => HttpResponse.json(problem(409, 'bloc_deja_traite'), { status: 409, headers: PROBLEM }),
+    })
+    const { dialog } = await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(bubbles()).toHaveLength(3))
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.paused)))
+    expect(validations).toHaveLength(1)
+    expect(dialog).toHaveTextContent(plain(texts.popote.recap.refused.done.strong))
   })
 })

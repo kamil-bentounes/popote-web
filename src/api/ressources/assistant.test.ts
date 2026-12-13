@@ -255,4 +255,21 @@ describe('le tour du mode vocal', () => {
     }
     expect(started.map((request) => request.reveilGere ?? false)).toEqual([true, false])
   })
+
+  it('valide et corrige un bloc par le même client : le bouton « Valider » du mode vocal ne réveille pas l’écran de réveil', async () => {
+    const started: Evenements['requete:debut'][] = []
+    const stop = evenements.sur('requete:debut', (request) => started.push(request))
+    serveur.use(
+      http.post(VALIDATIONS, () => HttpResponse.json({ block: { ...BLOCK, state: 'validated' }, meal_entry: null })),
+      http.post(MODIFICATIONS, () => HttpResponse.json({ ...BLOCK, version: 3 })),
+    )
+    try {
+      await validateBlock('f1', BLOCK, 'voice')
+      await modifyBlock('f1', BLOCK, { lines: [], meal: 'dinner' }, 'voice')
+      await validateBlock('f1', BLOCK)
+    } finally {
+      stop()
+    }
+    expect(started.map((request) => request.reveilGere ?? false)).toEqual([true, true, false])
+  })
 })

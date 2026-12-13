@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
-import type { Block, LineCorrection } from '../api/ressources/assistant'
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
+import type { Asker, Block, LineCorrection } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
-import { MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
+import { asksSomething, MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
 import { useRecap, type Correction } from './useRecap'
 
 const words = texts.popote.recap
@@ -12,12 +12,26 @@ const words = texts.popote.recap
 // Une réponse proposée qui donne une quantité en grammes (« Une poignée, 30 g ») : elle corrige la ligne sans rien demander d'autre.
 const GRAMS = /(\d+(?:[.,]\d+)?)\s*g$/
 
+/** Ce que le mode vocal demande au récapitulatif qu'il montre : le valider sur un « oui » ; faux s'il ne peut pas l'être. */
+export interface RecapHandle {
+  validate: () => boolean
+}
+
+interface RecapProps {
+  threadId: string
+  block: Block
+  /** Le mode vocal : ses écritures disent elles-mêmes le réveil de l'API, et ses boutons sont « Valider » et « Corriger » (§ 7). */
+  asker?: Asker
+  onValidation?: (validated: boolean) => void
+  ref?: Ref<RecapHandle>
+}
+
 /**
  * Un récapitulatif de Popote (spec § 5.6, § 5.7, § 6), dans le fil : ses lignes et leurs marques, son total, « Tout valider » et
  * « Modifier ». Il montre le bloc tel que le serveur le tient : une charge illisible n'est pas montrée du tout, pour ne jamais faire
  * valider des lignes que la personne n'a pas vues.
  */
-export function RecapBlock({ threadId, block }: { threadId: string; block: Block }) {
+export function RecapBlock({ block, ...props }: RecapProps) {
   // L'API ne compose encore que des récapitulatifs : un autre genre viendra avec l'écran qui le montre.
   const recap = block.kind === 'recapitulatif' ? readRecap(block.content) : null
   return (
@@ -27,22 +41,32 @@ export function RecapBlock({ threadId, block }: { threadId: string; block: Block
           <StrongPhrase phrase={words.unreadable} />
         </p>
       ) : (
-        <ReadableRecap threadId={threadId} block={block} recap={recap} />
+        <ReadableRecap block={block} recap={recap} {...props} />
       )}
     </div>
   )
 }
 
-function ReadableRecap({ threadId, block, recap }: { threadId: string; block: Block; recap: Recap }) {
-  const { validate, modify, busy, notice, lost } = useRecap(threadId, block)
+function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, ref }: RecapProps & { recap: Recap }) {
+  const { validate, modify, busy, notice, lost } = useRecap(threadId, block, { asker, onValidation })
   // La correction ouverte vaut pour la version vue : le bloc recomposé (ou refusé) la referme.
   const [editing, setEditing] = useState<{ version: number; focus: string } | null>(null)
   const pending = block.state === 'pending' && !lost
   const openEdit = pending && editing?.version === block.version ? editing : null
   const isEditing = openEdit !== null
-  const asking = recap.question !== null || recap.lines.some((line) => line.question !== null)
+  const asking = asksSomething(recap)
+  const validatable = pending && block.can_validate && !asking && !busy
   const heading = useRef<HTMLParagraphElement>(null)
   const wasEditing = useRef(false)
+  const actions = asker === 'voice' ? { validate: texts.voice.validate, modify: texts.voice.correct } : { validate: words.validate, modify: words.modify }
+
+  useImperativeHandle(ref, () => ({
+    validate: () => {
+      if (!validatable) return false
+      validate(block)
+      return true
+    },
+  }))
 
   // Les lignes refermées, le focus revient au récapitulatif plutôt que de se perdre dans la feuille.
   useEffect(() => {
@@ -99,12 +123,12 @@ function ReadableRecap({ threadId, block, recap }: { threadId: string; block: Bl
         <div className="flex flex-wrap gap-2">
           {!asking && (
             <Button size="petit" busy={busy} disabled={!pending || !block.can_validate} onClick={() => validate(block)}>
-              {words.validate}
+              {actions.validate}
             </Button>
           )}
           {pending && (
             <Button size="petit" variant="blanc" pause={busy} onClick={() => edit(recap.lines[0]!.id)}>
-              {words.modify}
+              {actions.modify}
             </Button>
           )}
         </div>

@@ -222,6 +222,20 @@ export const today = {
     unheard: { strong: 'Écris-moi, je ne t’entends pas pour le moment.' } satisfies Phrase,
     /** Ferme le mode vocal et ouvre la feuille de Popote. */
     write: 'Écrire',
+    /** Dit à la place d'une réponse qui contient un montant d'argent : il s'affiche, il ne se dit jamais. */
+    shown: 'Je te l’affiche.',
+    /** Les boutons du récapitulatif dans le mode vocal. */
+    validate: 'Valider',
+    correct: 'Corriger',
+    noted: 'C’est noté !',
+    /** Après « C'est noté ! », dit et écrit : « Tu es à **1 980 kcal** et **111 g** de protéines. » */
+    day: (kcal: number, protein: number): { t: 'txt' | 'gras'; v: string }[] => [
+      { t: 'txt', v: 'Tu es à ' },
+      { t: 'gras', v: `${number.format(Math.round(kcal))} kcal` },
+      { t: 'txt', v: ' et ' },
+      { t: 'gras', v: `${number.format(Math.round(protein))} g` },
+      { t: 'txt', v: ' de protéines.' },
+    ],
   },
   /** § 6 et § 8 : la feuille de Popote, ouverte par la barre. */
   popote: {
