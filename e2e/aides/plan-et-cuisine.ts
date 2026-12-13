@@ -224,9 +224,13 @@ export interface Received {
  * « Annuler » est refusé dès qu'une étape qui attend la sienne est donnée ou faite ; « Passer » remet l'étape en fin de file ; « Pause »
  * met la session en pause ; `replan` donne de nouvelles files, comme un plan refait par l'API. Le jeton de synchro signe l'heure de la
  * lecture : un geste fait sans réseau dit l'heure de son appui. `now` est l'horloge de l'API : celle du navigateur, quand le scénario
- * fait passer le temps d'un coup.
+ * fait passer le temps d'un coup. `guestNames` donne le prénom que l'API rend, à qui l'a ajouté, d'un cuisinier sans compte.
  */
-export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.now }: { now?: () => number } = {}) {
+export function kitchen(
+  id: string,
+  start: Record<string, Step[]>,
+  { now = Date.now, guestNames = {} }: { now?: () => number; guestNames?: Record<string, string> } = {},
+) {
   const steps = new Map(Object.values(start).flatMap((queue) => queue.map((each) => [each.id, each])))
   const queues = new Map(Object.entries(start).map(([cook, queue]) => [cook, queue.map((each) => each.id)]))
   const present = new Set(queues.keys())
@@ -268,7 +272,7 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
         return {
           cook_id: cook,
           person_id: PERSON_OF[cook]!,
-          display_name: null,
+          display_name: guestNames[cook] ?? null,
           current: theirs === null ? null : { step_id: theirs, label_code: null, text: steps.get(theirs)!.text },
         }
       }),
