@@ -23,9 +23,9 @@ export const LIEN_DE_SECOURS = 'https://notre-popote.fr/invitation#jeton-de-seco
 const MAINTENANT = new Date().toISOString()
 
 export const SAM_MOI = { id: SAM_ID, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' }, role: 'owner' }
-export const SAM: MembreDuFoyer = { id: SAM_ID, first_name: 'Sam', role: 'owner', is_me: true }
-export const LEA: MembreDuFoyer = { id: LEA_ID, first_name: 'Léa', role: 'member', is_me: false }
-export const foyerDe = (...members: MembreDuFoyer[]): Foyer => ({ id: 'f1', name: 'Foyer de Sam', seats: 2, members })
+export const SAM: MembreDuFoyer = { id: SAM_ID, first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 }
+export const LEA: MembreDuFoyer = { id: LEA_ID, first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 }
+export const foyerDe = (...members: MembreDuFoyer[]): Foyer => ({ id: 'f1', name: 'Foyer de Sam', custom_name: null, name_version: 0, seats: 2, members })
 
 export const invitation = (autres: Partial<Invitation> = {}): Invitation => ({
   id: INVITATION_ID,
