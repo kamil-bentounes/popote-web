@@ -73,6 +73,8 @@ async function accessible(page: Page) {
 }
 
 const meals = (page: Page) => page.getByRole('region', { name: 'Les repas' })
+/** Le retour du détail d'un jour : un lien sur sa page au téléphone, le bouton de son panneau sur PC. */
+const backToWeek = (page: Page) => page.getByRole('link', { name: 'Retour à la semaine' }).or(page.getByRole('button', { name: 'Retour à la semaine' }))
 const bubble = (page: Page) => page.locator('.bulle')
 
 /** La semaine de référence (capture 07) : les dîners de dimanche à jeudi pris à deux, le passé noté. */
@@ -441,7 +443,7 @@ test.describe('mercredi 18, midi, la suite', () => {
     await expect(page.getByRole('button', { name: 'Je ne note pas ce jour' }), 'un jour incomplet se marque').toBeVisible()
     await expect(page.getByRole('button', { name: 'Dire ce que tu as mangé' })).toHaveCount(2)
 
-    await page.getByRole('link', { name: 'Retour à la semaine' }).click()
+    await backToWeek(page).click()
     await expect(bubble(page)).toContainText('Hier, 2 repas pas notés.')
     await page.getByRole('button', { name: 'Oui', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: 'Les repas pas notés' })
@@ -477,7 +479,7 @@ test.describe('mercredi 18, midi, la suite', () => {
     world.away(world.day(-20), 'dinner', SAM)
     await page.goto(`/semaine/jour/${world.day(-20)}`)
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Jeudi 29 octobre' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Jeudi 29 octobre' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Midi' })).toContainText('Rien de noté.')
     for (const name of ['Dire ce que tu as mangé', '+ Ajouter', '+ Manger autre chose en plus', 'Je ne note pas ce jour']) {
       await expect(page.getByRole('button', { name })).toHaveCount(0)
@@ -521,7 +523,7 @@ test.describe('mercredi 18, midi, la suite', () => {
 
     await expect(page.getByRole('button', { name: 'Je ne note pas ce jour' })).toBeVisible()
     expect(world.sent.at(-1)).toEqual({ path: '/me/day-marks/2026-11-16', key: null, ifMatch: null, body: null })
-    await page.getByRole('link', { name: 'Retour à la semaine' }).click()
+    await backToWeek(page).click()
     await expect(bubble(page)).toContainText('Depuis lundi, 3 repas pas notés.')
   })
 
