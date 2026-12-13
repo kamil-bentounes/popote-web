@@ -24,6 +24,7 @@ test.beforeEach(async ({ context }) => {
 })
 
 test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page, browserName }, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', 'sur PC, la grille montre les sept jours, sans bandeau (§ 12) : voir semaine-pc.spec.ts')
   await page.goto('/semaine')
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Ce soir : Lasagnes.' })).toHaveText('Ce soir : Lasagnes. Et mardi midi, tu manges où ?')

@@ -33,8 +33,10 @@ tient alors à la relecture.
   **Pas de `<div onClick>`**, d'`<img>` sans `alt`, de `<label>` orphelin : garde en place (oxlint `jsx-a11y`).
 - **Un formulaire modifié appelle `useSaisieEnCours(modifie)`** (`src/pwa/saisie-en-cours.ts`) : tant que l'un l'est, la mise à jour de l'appli
   n'est pas proposée (recharger perdrait la saisie). Le compteur est **en mémoire seulement** : aucune donnée n'est écrite dans le navigateur,
-  et `src/architecture.test.ts` refuse `localStorage` et `sessionStorage` partout dans `src/` (sauf `ancien-front.ts`, qui efface les jetons de
-  l'ancien front). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
+  et `src/architecture.test.ts` refuse `localStorage`, `sessionStorage`, `indexedDB` et les cookies partout dans `src/`, sauf `ancien-front.ts`, qui
+  efface les jetons de l'ancien front, et `cooking/kitchen-store.ts`, la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14) : une liste blanche
+  de l'écran de cuisine, sous le foyer et la personne qui la gardent, oubliée à la déconnexion, à un `401`, à un autre compte, quand la
+  session quitte la cuisine et après 24 heures (`cooking/kept-kitchen.ts`). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.
@@ -48,6 +50,9 @@ tient alors à la relecture.
   (`src/test/axe.ts`) sur chaque composant** : relecture, puis le banc le parcourt (`e2e/banc.axe.spec.ts`). `verifieAxe` est une garde partielle :
   il ne mesure ni le contraste, ni la taille des cibles, ni les zones défilantes (happy-dom n'a pas de mise en page), qui se
   vérifient dans Chromium sur le banc.
+- **Les tests se jouent sur un téléphone** (390 px, `src/test/setup.ts`) : la fenêtre de 1024 px de happy-dom serait déjà celle du PC.
+  Un écran qui change de structure sur PC (`useWideScreen`) se teste en appelant `setViewport(DESKTOP)` (`src/test/viewport.ts`)
+  avant de le monter ; une simple mise en page `min-[900px]:` se mesure dans Chromium, au projet `pc` du banc.
 - **Aucune donnée personnelle** dans les fixtures, le banc, les captures : prénom d'exemple « Léa », adresses `@exemple.fr`.
 - **Pas de barrel `index.ts`** : on importe par chemin (relecture).
 - **TypeScript strict** (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`) : garde en place, les tests sont compilés par

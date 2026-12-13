@@ -436,6 +436,26 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
 
+  test('47. « De toi » : Sam lit, puis oublie, ses habitudes ; jamais celles de Léa, qui garde les siennes', async ({ page, lea }) => {
+    await page.goto('/reglages/cuisine/retenu')
+    const aboutSam = page.getByRole('region', { name: 'De toi' })
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toContainText('Skyr 150 g')
+    await expect(page.getByText('Petit-déjeuner de Léa')).toHaveCount(0)
+
+    await aboutSam.getByRole('button', { name: /^Mon dessert/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Mon dessert' })
+    await sheet.getByRole('button', { name: 'Oublier cette habitude' }).click()
+    await sheet.getByRole('button', { name: 'Oublier', exact: true }).click()
+    await expect(page.getByText('Mon dessert')).toHaveCount(0)
+    await expect(aboutSam.getByText('Rien d’appris pour l’instant.')).toBeVisible()
+    await expect(aboutSam.getByRole('heading', { name: 'De toi' })).toBeFocused()
+
+    await lea.page.goto('/reglages/cuisine/retenu')
+    const aboutLea = lea.page.getByRole('region', { name: 'De toi' })
+    await expect(aboutLea.getByRole('button', { name: /^Petit-déjeuner de Léa/ })).toBeVisible()
+    await expect(lea.page.getByText('Mon dessert')).toHaveCount(0)
+  })
+
   test('39. Léa prend le skyr comme complément pendant que Sam le retire : c’est refusé, « C’est ton complément. »', async ({ page, lea, world, problemes }) => {
     const refusal = 'C’est ton complément. Choisis-en un autre d’abord.'
     const supplementCard = (on: Page) => on.getByRole('region', { name: 'Le complément' })
@@ -600,10 +620,13 @@ test.describe('aide et bugs', () => {
     await page.getByRole('button', { name: 'Envoyer' }).click()
     await expect(page.getByText('Merci !')).toBeVisible()
     expect(world.reportsOf(world.sam).map(({ imageType }) => imageType)).toEqual(['image/png'])
+    // La ligne focalisée précharge son détail : recharger la page pendant ce préchargement le couperait, ce que WebKit lève en exception.
+    const detailPreloaded = page.waitForEvent('requestfinished', (request) => /\/me\/bug-reports\/[^/?]+$/.test(request.url()))
     await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
     const line = page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')
     await expect(line).toHaveText(/^Le minuteur des lasagnes n’a pas sonnéreçu/)
     await expect(line).toBeFocused()
+    await detailPreloaded
     await page.goto('/reglages')
     await expect(helpCard(page)).toContainText('1 signalement en cours')
   })

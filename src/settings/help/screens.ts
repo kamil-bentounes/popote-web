@@ -50,6 +50,8 @@ const SCREENS = {
   'reglages/popote/savoir': 'titreSavoir',
   'sans-foyer': 'titreSansFoyer',
   semaine: 'titreSemaine',
+  'semaine/bilan': 'titreBilan',
+  'semaine/jour/date': 'titreSemaine',
 } as const satisfies Record<string, keyof typeof navigation>
 
 export type ScreenCode = keyof typeof SCREENS

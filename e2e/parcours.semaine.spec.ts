@@ -1,0 +1,387 @@
+import AxeBuilder from '@axe-core/playwright'
+import type { Locator, Page } from '@playwright/test'
+import { CONTROLES } from './banc.ts'
+import { expect, surveille, test as guarded } from './garde.ts'
+import { capturesOf, settle } from './parcours/journey.ts'
+import { DISHES, LEA, SAM, WeekWorld, type WeekWorldOptions } from './parcours/week-world.ts'
+
+/*
+ * Les scénarios au clic de « Semaine et frigo » (spec § 17, critères 1 à 11), contre le monde simulé de `parcours/week-world.ts` : un état
+ * que partagent les navigateurs de Sam et de Léa. Ce que seul le serveur décide est prouvé par popote-api : le placement ne touche ni un
+ * repas prévu ni « pas là » et se rejoue à l'identique (2), une part jamais mangée redevient libre à la fin du lendemain (7), un jour est
+ * jugé contre l'objectif de ce jour-là (10). Ici, l'écran montre ce que le serveur rend, n'écrit que ce que la personne valide, et le dit.
+ * L'horloge du serveur est celle du monde ; celle de l'appareil la suit, pour que les captures se comparent à leurs références.
+ */
+
+const DIMANCHE_SOIR: WeekWorldOptions = { today: '2026-11-15', serverNow: '2026-11-15T16:30:00Z' }
+const MERCREDI_MIDI: WeekWorldOptions = { today: '2026-11-18', serverNow: '2026-11-18T11:00:00Z' }
+const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+/** Le navigateur de Léa : sa page, et ce que la garde y relève. */
+interface LeaBrowser {
+  page: Page
+  problems: string[]
+}
+
+const test = guarded.extend<{ at: WeekWorldOptions; world: WeekWorld; sam: void; lea: LeaBrowser }>({
+  at: [DIMANCHE_SOIR, { option: true }],
+  serviceWorkers: 'block',
+  world: async ({ at }, provide) => provide(new WeekWorld(at)),
+  sam: [
+    async ({ world, context, page }, provide) => {
+      await world.connect(context, SAM)
+      await page.clock.install({ time: new Date(world.serverNow) })
+      await provide()
+    },
+    { auto: true },
+  ],
+  lea: async ({ world, browser }, provide, info) => {
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL } = info.project.use
+    const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL, serviceWorkers: 'block' })
+    await world.connect(context, LEA)
+    const page = await context.newPage()
+    await page.clock.install({ time: new Date(world.serverNow) })
+    const problems = await surveille(page)
+    await provide({ page, problems })
+    await context.close()
+    expect(problems, 'violations de CSP, erreurs de console ou exceptions du navigateur de Léa').toEqual([])
+  },
+})
+
+const capture = capturesOf('semaine-frigo', { '07-semaine': '68-pc' })
+
+// Une case à cocher se touche par son étiquette, qui l'enveloppe : c'est elle qu'on mesure (comme dans placement.spec.ts).
+async function tooSmall(page: Page) {
+  return page.locator(`${CONTROLES}, label:has(> input[type=checkbox])`).evaluateAll((elements) =>
+    elements
+      .filter((element) => !(element instanceof HTMLInputElement && element.type === 'checkbox'))
+      .map((element) => ({ name: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, box: element.getBoundingClientRect() }))
+      .filter(({ name, box }) => name !== 'Aller au contenu' && box.width > 0 && (box.height < 44 || box.width < 44))
+      .map(({ name, box }) => `${name} ${Math.round(box.width)}×${Math.round(box.height)}`),
+  )
+}
+
+/** Ce que chaque écran doit tenir : des cibles de 44 px, aucun défilement horizontal, aucune violation axe. */
+async function accessible(page: Page) {
+  await settle(page)
+  expect(await tooSmall(page)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+}
+
+const meals = (page: Page) => page.getByRole('region', { name: 'Les repas' })
+const bubble = (page: Page) => page.locator('.bulle')
+
+/** La semaine de référence (capture 07) : les dîners de dimanche à jeudi pris à deux, le passé noté. */
+function referenceWeek(world: WeekWorld) {
+  world.stock('lasagnes', 4, 'fridge', world.day(2))
+  world.stock('gratin', 2, 'fridge', world.day(3))
+  world.stock('curry', 4, 'freezer', '2027-02-13')
+  world.stock('chili', 12, 'freezer', '2027-01-08')
+  world.noteThePast()
+}
+
+function plannedWeek(world: WeekWorld) {
+  referenceWeek(world)
+  for (const [offset, dish] of [
+    [0, 'lasagnes'],
+    [1, 'lasagnes'],
+    [2, 'gratin'],
+    [3, 'curry'],
+    [4, 'curry'],
+  ] as const) {
+    world.plan(world.day(offset), 'dinner', dish)
+  }
+}
+
+async function center(element: Locator) {
+  const box = await element.boundingBox()
+  if (box === null) throw new Error('élément hors page')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+/** Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. */
+async function drag(page: Page, card: Locator, target: Locator, whileCarried: () => Promise<void> = async () => {}) {
+  await card.scrollIntoViewIfNeeded()
+  const start = await center(card)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x, start.y + 20)
+  await expect(target).toBeVisible()
+  const end = await center(target)
+  for (let step = 1; step <= 10; step++) await page.mouse.move(start.x + ((end.x - start.x) * step) / 10, start.y + ((end.y - start.y) * step) / 10)
+  await expect(target).toHaveAttribute('data-over')
+  await whileCarried()
+  await page.mouse.up()
+}
+
+test.describe('dimanche 15, 17 h 30', () => {
+  test('1. Popote place les parts : les soirs de dimanche à jeudi, le frigo avant le congélateur, le chili libre, rien d’écrit avant « Ça me va »', async ({ page, world }) => {
+    referenceWeek(world)
+    world.fresh = 6
+    await page.goto('/semaine')
+    await expect(bubble(page)).toContainText('6 parts toutes fraîches ! Je les place dans votre semaine ?')
+    await accessible(page)
+    await capture(page, '01-placer-vide')
+
+    await page.getByRole('button', { name: 'Oui, place-les' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Je remplis quels repas ?' })
+    await expect(sheet.getByRole('checkbox', { name: 'Les soirs' })).toBeChecked()
+    await expect(sheet.getByRole('checkbox', { name: 'Les midis' })).not.toBeChecked()
+    await accessible(page)
+    await capture(page, '02-placer-repas')
+    await sheet.getByRole('button', { name: 'C’est ça' }).click()
+
+    await expect(bubble(page)).toContainText('Vos dîners jusqu’à jeudi. Le frigo d’abord, le congélateur ensuite. Ça te va ?')
+    await expect(page.getByText('Il reste 12 parts de chili au congélateur.')).toBeVisible()
+    for (const [day, dish] of [
+      ['dimanche 15', 'lasagnes'],
+      ['lundi 16', 'lasagnes'],
+      ['mardi 17', 'gratin'],
+      ['mercredi 18', 'curry'],
+      ['jeudi 19', 'curry'],
+    ]) {
+      await expect(meals(page).getByText(new RegExp(`^${day}, soir : ${dish}, pour Sam et Léa`))).toBeVisible()
+    }
+    expect(world.sent.map(({ path }) => path), 'rien d’écrit avant « Ça me va », hors le choix des repas').toEqual(['/me/placement-settings'])
+    await accessible(page)
+    await capture(page, '04-placer-semaine')
+
+    await page.getByRole('button', { name: 'Ça me va' }).click()
+    await expect(page.getByText('Semaine prête')).toBeVisible()
+    await capture(page, '05-placer-tampon')
+    await expect(bubble(page)).toContainText('C’est posé !')
+    await expect(meals(page).getByRole('button', { name: /^jeudi 19, soir : curry, pour Sam et Léa/ })).toBeVisible()
+    expect(world.sent.map(({ path }) => path)).toEqual(['/me/placement-settings', '/me/placements'])
+    expect(world.freePortions('chili')).toHaveLength(12)
+    await accessible(page)
+    await capture(page, '06-placer-pose')
+  })
+
+  test('3. des parts du frigo qu’aucun repas ne prend avant leur date : « Congèle-les » mène à leur fiche, sans rien écrire', async ({ page, world }) => {
+    plannedWeek(world)
+    world.stock('gratin', 2, 'fridge', world.day(3))
+    world.priorityBubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.gratin.dish_id, dish_short_name: 'gratin', due_on: world.day(3), freezable: 'yes' }
+    await page.goto('/semaine')
+    await expect(bubble(page)).toContainText('2 parts de gratin ne sont prévues nulle part avant')
+    await expect(page.getByRole('button', { name: 'Place-les' })).toBeVisible()
+    await accessible(page)
+
+    await page.getByRole('link', { name: 'Congèle-les' }).click()
+
+    await expect(page).toHaveURL(`/frigo/plat/${DISHES.gratin.dish_id}`)
+    await expect(page.getByRole('button', { name: /^Congeler/ })).toBeVisible()
+    expect(world.sent).toEqual([])
+  })
+
+  test('4. Sam passe mardi soir à « Sam » seul : la part de Léa redevient libre, la carte ne porte plus que S, Léa le voit', async ({ page, world, lea }) => {
+    plannedWeek(world)
+    await page.goto('/semaine')
+    const tuesday = meals(page).getByRole('button', { name: /^mardi 17, soir : gratin, pour Sam et Léa/ })
+    await expect(tuesday).toBeVisible()
+    await accessible(page)
+    await capture(page, '07-semaine')
+
+    await tuesday.click()
+    const sheet = page.getByRole('dialog', { name: 'Mardi soir' })
+    const forWhom = sheet.getByRole('group', { name: 'Pour qui ?' })
+    await expect(forWhom.getByRole('button', { name: 'Vous deux' })).toHaveAttribute('aria-pressed', 'true')
+    await accessible(page)
+    await capture(page, '08-semaine-feuille')
+    await forWhom.scrollIntoViewIfNeeded()
+    await capture(page, '09-semaine-pour-qui')
+
+    await forWhom.getByRole('button', { name: 'Sam' }).click()
+
+    await expect(sheet).toBeHidden()
+    await expect(bubble(page)).toContainText('La part de gratin de Léa redevient libre.')
+    await expect(meals(page).getByRole('button', { name: /^mardi 17, soir : gratin, pour Sam(,|$)/ })).toBeVisible()
+    expect(world.sent).toEqual([
+      expect.objectContaining({ path: '/meal-changes', body: expect.objectContaining({ day: '2026-11-17', meal: 'dinner', persons: [{ person_id: LEA, slot_version: 1, plan: { kind: 'empty' } }] }) }),
+    ])
+    expect(world.freePortions('gratin')).toHaveLength(1)
+    await accessible(page)
+    await capture(page, '10-semaine-sam')
+
+    await lea.page.goto('/semaine')
+    await expect(meals(lea.page).getByRole('button', { name: /^mardi 17, soir : gratin, pour Sam(,|$)/ })).toBeVisible()
+    await expect(meals(lea.page).getByRole('button', { name: /^mardi 17, soir : gratin, pour Sam et Léa/ })).toHaveCount(0)
+  })
+
+  test('5. Sam glisse le curry de mercredi soir sur mardi midi : « à sortir demain soir » ; après sa date, les lasagnes sont refusées avec leur phrase', async ({
+    page,
+    world,
+    problemes,
+  }) => {
+    plannedWeek(world)
+    await page.goto('/semaine')
+    const curry = meals(page).getByRole('button', { name: /^mercredi 18, soir : curry, pour Sam et Léa/ })
+    await expect(curry).toBeVisible()
+
+    await drag(page, curry, meals(page).getByRole('button', { name: 'Mettre ici : mardi 17, midi' }), () => capture(page, '11-semaine-glisse'))
+
+    await expect(bubble(page)).toHaveText('Curry mardi midi. À sortir demain soir, du coup.')
+    await expect(meals(page).getByRole('button', { name: /^mardi 17, midi : curry, pour Sam et Léa, à sortir demain soir/ })).toBeVisible()
+    expect(world.sent).toEqual([expect.objectContaining({ path: '/meal-moves', body: expect.objectContaining({ from: expect.objectContaining({ day: '2026-11-18', meal: 'dinner' }), to: expect.objectContaining({ day: '2026-11-17', meal: 'lunch' }) }) })])
+    await accessible(page)
+    await capture(page, '12-semaine-curry')
+
+    const lasagnes = meals(page).getByRole('button', { name: /^lundi 16, soir : lasagnes, pour Sam et Léa/ })
+    await drag(page, lasagnes, meals(page).getByRole('button', { name: 'Mettre ici : mercredi 18, soir' }))
+
+    await expect(bubble(page)).toHaveText('Trop tard pour les parts de lasagnes : elles sont à manger avant mardi.')
+    await expect(lasagnes).toBeVisible()
+    // Le refus du serveur (422) s'inscrit dans la console du navigateur : c'est lui que le scénario attend, et seulement lui.
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
+  })
+})
+
+test.describe('mercredi 18, midi', () => {
+  test.use({ at: MERCREDI_MIDI })
+
+  test('6. deux repas d’hier pas notés : « Oui, mangé », puis « Rien » ; « Et ta part de gratin ? » « Au frigo » ; hier est complet, « Je te la mets ce soir ? »', async ({
+    page,
+    world,
+  }) => {
+    world.stock('curry', 2, 'fridge', world.day(1))
+    world.stock('gratin', 2, 'fridge', world.day(1))
+    world.plan(world.day(-1), 'lunch', 'curry', [SAM])
+    world.plan(world.day(-1), 'dinner', 'gratin', [SAM])
+    world.noteThePast()
+    await page.goto('/semaine')
+    await expect(bubble(page)).toContainText('Hier, 2 repas pas notés. On les rattrape ?')
+    await accessible(page)
+    await capture(page, '19-hier')
+
+    await page.getByRole('button', { name: 'Oui', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'Les repas pas notés' })
+    await expect(sheet.getByRole('heading', { name: 'Hier midi : tu avais prévu une part de curry : mangée ?' })).toBeVisible()
+    await accessible(page)
+    await capture(page, '20-hier-midi')
+    await sheet.getByRole('button', { name: 'Oui, mangé' }).click()
+
+    await expect(sheet.getByRole('heading', { name: 'Hier soir : tu avais prévu une part de gratin : mangée ?' })).toBeVisible()
+    await capture(page, '22-hier-soir')
+    // « Autre chose » se dit à Popote, qui n'écoute pas encore : l'écran le dit, et « Retour » ramène à la question.
+    await sheet.getByRole('button', { name: 'Autre chose' }).click()
+    await sheet.getByRole('button', { name: 'Retour' }).click()
+    await sheet.getByRole('button', { name: 'Rien' }).click()
+
+    await expect(sheet.getByText('Hier soir : rien.')).toBeVisible()
+    const fate = sheet.getByRole('group', { name: 'Et ta part de gratin ?' })
+    await fate.getByRole('button', { name: 'Au frigo' }).click()
+    await expect(fate.getByRole('button', { name: 'Au frigo' })).toHaveAttribute('aria-pressed', 'true')
+    await accessible(page)
+    await capture(page, '23-hier-recap')
+    await sheet.getByRole('button', { name: 'Noter' }).click()
+
+    await expect(sheet.getByText('Mardi est complet.')).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: 'Je te la mets ce soir ?' })).toBeVisible()
+    expect(world.freePortions('gratin').map(({ due_on }) => due_on)).toEqual(['2026-11-19', '2026-11-19'])
+    await accessible(page)
+    await capture(page, '25-hier-ce-soir')
+    await sheet.getByRole('button', { name: 'Oui', exact: true }).click()
+
+    await expect(meals(page).getByRole('button', { name: /^Ce soir : gratin, pour Sam(,|$)|^mercredi 18, soir : gratin, pour Sam(,|$)/ })).toBeVisible()
+    expect(world.sent.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: '/catch-up-answers', body: expect.objectContaining({ day: '2026-11-17', meal: 'lunch', answer: 'eaten_planned' }) },
+      { path: '/catch-up-answers', body: expect.objectContaining({ day: '2026-11-17', meal: 'dinner', answer: 'nothing', part_fate: 'fridge' }) },
+      { path: '/meal-changes', body: expect.objectContaining({ day: '2026-11-18', meal: 'dinner' }) },
+    ])
+    await capture(page, '26-hier-complet')
+  })
+
+  test('8. Sam passe ses amandes de 30 à 50 g : la ligne et les jauges suivent ; au-delà de 7 jours, rien ne se change', async ({ page, world }) => {
+    world.stock('curry', 2, 'fridge', world.day(1))
+    world.noteThePast()
+    const line = { kind: 'food', provenance: 'known_food', estimated: false, entry_id: '00000000-0000-4000-8000-0000000000b1', editable: true } as const
+    world.note(world.day(-1), SAM, 'lunch', { ...line, line_id: '00000000-0000-4000-8000-0000000000c1', label: 'salade de lentilles', quantity: { amount: 300, unit: 'g' }, kcal: 1696, protein_g: 90, line_version: 1 })
+    world.note(world.day(-1), SAM, 'rest', { ...line, line_id: '00000000-0000-4000-8000-0000000000c2', label: 'amandes', quantity: { amount: 30, unit: 'g' }, kcal: 180, protein_g: 6, line_version: 1 })
+    world.note(world.day(-8), SAM, 'rest', { ...line, line_id: '00000000-0000-4000-8000-0000000000c3', label: 'amandes', quantity: { amount: 30, unit: 'g' }, kcal: 180, protein_g: 6, line_version: 1 })
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    const energy = page.getByRole('progressbar', { name: /^Énergie : 1\s876 sur 2\s400 kcal$/ })
+    await expect(energy).toBeVisible()
+    await accessible(page)
+    await capture(page, '27-jour')
+
+    await page.getByRole('button', { name: /^amandes/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'amandes' })
+    await sheet.getByRole('spinbutton', { name: 'Grammes' }).fill('50')
+    await accessible(page)
+    await capture(page, '28-jour-amandes')
+    await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+
+    await expect(sheet).toBeHidden()
+    await expect(page.getByRole('button', { name: /^amandes.*300\skcal/ })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: /^Énergie : 1\s996 sur 2\s400 kcal$/ })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: /^Protéines : 100 sur 160 g$/ })).toBeVisible()
+    expect(world.sent).toEqual([{ path: '/meal-lines/00000000-0000-4000-8000-0000000000c2', key: expect.any(String), ifMatch: '"v1"', body: { quantity: { amount: 50, unit: 'g' } } }])
+
+    await page.goto(`/semaine/jour/${world.day(-8)}`)
+    await expect(page.getByText(/^amandes/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /^amandes/ })).toHaveCount(0)
+  })
+
+  test('9. le bilan : un jour où seul un yaourt est noté reste hors des moyennes ; « rien », « rien » et un yaourt font un jour complet à 60 kcal', async ({ page }) => {
+    await page.goto('/semaine')
+    await page.getByRole('link', { name: 'Le bilan' }).click()
+    const table = page.getByRole('table')
+    await expect(table).toBeVisible()
+    const rows = table.getByRole('row')
+    await expect(rows.filter({ hasText: 'jeudi 12 novembre' })).toContainText('incomplet')
+    await expect(rows.filter({ hasText: 'vendredi 13 novembre' })).toContainText(/60\skcal.*4\sg.*complet, hors de tes objectifs/)
+    await accessible(page)
+    await capture(page, '31-bilan')
+  })
+
+  test('11. Sam ouvre le frigo : le mot de la porte et la tuile de l’accueil disent le même nombre, sans les parts à jeter', async ({ page }) => {
+    await page.goto('/')
+    const tile = page.getByRole('link', { name: /^Frigo : / })
+    await expect(tile).toHaveAccessibleName('Frigo : 9 parts, 2 à jeter')
+    await tile.click()
+
+    await expect(page.getByText('Sur la porte : 9 parts, 2 à jeter')).toBeAttached()
+    await page.waitForFunction(() => document.querySelector('[data-door]')?.getAnimations().length === 0)
+    await accessible(page)
+    await capture(page, '34-frigo-ouvert')
+  })
+})
+
+test('les écrans de la semaine, à 320 px puis le texte à 200 % : rien ne déborde, chaque cible fait 44 px, aucune violation', async ({ page, world }) => {
+  plannedWeek(world)
+  for (const path of ['/semaine', `/semaine/jour/${world.day(-1)}`, '/semaine/bilan', '/frigo']) {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(path)
+    await accessible(page)
+    await page.setViewportSize({ width: 640, height: 900 })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    await accessible(page)
+  }
+})
+
+test('au mouvement réduit, la semaine prête se pose sans confettis ni tampon qui tourne', async ({ page, world }) => {
+  referenceWeek(world)
+  world.fresh = 6
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/semaine')
+  await page.getByRole('button', { name: 'Oui, place-les' }).click()
+  await page.getByRole('dialog', { name: 'Je remplis quels repas ?' }).getByRole('button', { name: 'C’est ça' }).click()
+  await expect(bubble(page)).toContainText('Ça te va ?')
+  // Le calque des confettis ne vit que le temps du jet : on guette son ajout plutôt que sa présence.
+  await page.evaluate(() => {
+    const watched = window as Window & { confettiThrown?: boolean }
+    watched.confettiThrown = false
+    new MutationObserver(() => {
+      watched.confettiThrown ||= document.querySelector('[data-confettis]') !== null
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole('button', { name: 'Ça me va' }).click()
+  await expect(bubble(page)).toContainText('C’est posé !')
+  const stamp = page.locator('[data-tampon="arrive"]')
+  await expect(stamp).toBeVisible()
+  // Motion ne pose un `transform` en ligne que pour faire tourner le tampon ; son inclinaison de repos vient de `.tampon`.
+  expect(await stamp.evaluate((element) => (element as HTMLElement).style.transform)).toBe('')
+  expect(await page.evaluate(() => (window as Window & { confettiThrown?: boolean }).confettiThrown)).toBe(false)
+})

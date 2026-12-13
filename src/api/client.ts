@@ -4,7 +4,7 @@ import { evenements, type Emetteur } from './evenements'
 import type { paths } from './schema'
 
 // Le relais coupe à 30 s et l'API répond avant, à 25 s : on attend un peu plus pour recevoir leur réponse plutôt que couper avant eux.
-// Une route plus lente (appel au modèle) aura son client, avec son `delaiMs`.
+// Une route plus lente (appel au modèle) aura son client, avec son `delaiMs`, ou rend son corps en flux (`enFlux`).
 const DELAI_MS = 35_000
 
 type Options = {
@@ -12,16 +12,21 @@ type Options = {
   baseUrl?: string
   fetch?: (requete: Request) => Promise<Response>
   delaiMs?: number
+  /**
+   * La réponse est rendue dès ses en-têtes, son corps non lu (`parseAs: 'stream'`) : le délai ne borne que l'attente des en-têtes,
+   * et l'annulation de l'appelant coupe encore le corps. Sa lecture borne elle-même son silence (`sse.ts`).
+   */
+  enFlux?: boolean
   emetteur?: Emetteur
 }
 
 /**
- * Borne la requête dans le temps, et lit le corps avant de rendre la réponse : une coupure ou un délai pendant cette lecture est
+ * Borne la requête dans le temps, et lit le corps avant de rendre la réponse (sauf `enFlux`) : une coupure ou un délai pendant cette lecture est
  * alors une erreur du `fetch` (donc de `onError`, typée), non une erreur brute levée plus tard par `response.json()`.
  * Les signaux sont chaînés à la main : `AbortSignal.any` manque avant Chrome 116 et Safari 17.4, et `fetch` ne rend pas
  * toujours `TimeoutError` pour un signal expiré, d'où l'indicateur `delaiDepasse`.
  */
-function avecDelai(base: Options['fetch'], delaiMs: number): (requete: Request) => Promise<Response> {
+function avecDelai(base: Options['fetch'], delaiMs: number, enFlux: boolean): (requete: Request) => Promise<Response> {
   return async (requete) => {
     const controle = new AbortController()
     let delaiDepasse = false
@@ -34,6 +39,7 @@ function avecDelai(base: Options['fetch'], delaiMs: number): (requete: Request) 
     }, delaiMs)
     try {
       const reponse = await (base ?? globalThis.fetch)(new Request(requete, { signal: controle.signal }))
+      if (enFlux) return reponse
       const octets = await reponse.arrayBuffer()
       // Un corps vide reste `null` : `204` et `304` n'admettent pas de corps.
       return new Response(octets.byteLength > 0 ? octets : null, { status: reponse.status, statusText: reponse.statusText, headers: reponse.headers })
@@ -42,7 +48,8 @@ function avecDelai(base: Options['fetch'], delaiMs: number): (requete: Request) 
       throw cause
     } finally {
       clearTimeout(minuteur)
-      requete.signal.removeEventListener('abort', relayeAnnulation)
+      // En flux, le corps se lit encore : l'annulation de l'appelant doit pouvoir le couper.
+      if (!enFlux) requete.signal.removeEventListener('abort', relayeAnnulation)
     }
   }
 }
@@ -87,13 +94,13 @@ function creeIntergiciel(emetteur: Emetteur): Middleware {
 }
 
 /** Le client du contrat : les en-têtes que l'API exige et les événements des états transverses sont posés ici, une fois. */
-export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, emetteur = evenements }: Options = {}) {
+export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, enFlux = false, emetteur = evenements }: Options = {}) {
   const client = createOpenApiClient<paths>({
     baseUrl: baseUrl ?? location.origin,
     credentials: 'same-origin',
     cache: 'no-store',
     headers: { 'X-Popote-Client': 'web' },
-    fetch: avecDelai(fetch, delaiMs),
+    fetch: avecDelai(fetch, delaiMs, enFlux),
   })
   client.use(creeIntergiciel(emetteur))
   return client

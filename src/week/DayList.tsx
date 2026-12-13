@@ -1,4 +1,5 @@
-import type { PointerEvent } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useState, type PointerEvent } from 'react'
 import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
@@ -28,7 +29,8 @@ const moveTargetOf = (day: string, meal: WeekMeal['meal']) => `${day} ${meal}`
  * « Moi seulement » ne garde que mes repas. Un bloc par jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16),
  * et ce qu'elle montre est caché du lecteur d'écran. Une ligne d'un repas à venir, pas encore mangé, ouvre sa feuille (§ 5.2). Pendant
  * qu'on déplace une carte, aucune ligne ne s'ouvre : chaque repas à venir, sauf celui d'où elle part, se touche en entier pour l'y mettre.
- * Une ligne qui s'ouvre sur une carte se prend aussi au pointeur (`onGrab`), pour la glisser.
+ * Une ligne qui s'ouvre sur une carte se prend aussi au pointeur (`onGrab`), pour la glisser. Sur PC (§ 12), la même liste se pose en
+ * grille : un jour par colonne, sept par rangée, le midi puis le soir alignés d'un jour à l'autre ; l'ordre de lecture ne change pas.
  */
 export function DayList({
   week,
@@ -57,6 +59,8 @@ export function DayList({
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
   const arrivals = [...proposed]
+  // Sur PC, la semaine reste sous le panneau du jour : à sa fermeture, la coque rend le focus au nom du jour qui l'a ouvert.
+  const [openedDay, setOpenedDay] = useState<string | null>(null)
   return (
     <section aria-label={texts.days} className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -74,13 +78,19 @@ export function DayList({
           </button>
         )}
       </div>
-      <ol className="bloc flex flex-col">
-        {days.map((day) => (
-          <li key={day.day} className="border-filet not-last:border-b-2">
+      <ol className="bloc flex flex-col min-[900px]:grid min-[900px]:grid-cols-7 min-[900px]:pl-12">
+        {days.map((day, index) => (
+          <li
+            key={day.day}
+            className="border-filet max-[900px]:not-last:border-b-2 min-[900px]:row-span-3 min-[900px]:grid min-[900px]:grid-rows-subgrid min-[900px]:not-nth-[7n]:border-r-2 min-[900px]:nth-[n+8]:border-t-2"
+          >
             <Day
               day={day}
+              rowStart={index % 7 === 0}
               view={{ today: week.today, day: day.day, people: week.people, shown }}
               arrivals={arrivals}
+              opened={openedDay === day.day}
+              onOpenDay={() => setOpenedDay(day.day)}
               onOpenMeal={picking === null ? onOpenMeal : undefined}
               onGrab={onGrab}
               picking={picking}
@@ -94,15 +104,23 @@ export function DayList({
 
 function Day({
   day,
+  rowStart,
   view,
   arrivals,
+  opened,
+  onOpenDay,
   onOpenMeal,
   onGrab,
   picking,
 }: {
   day: WeekDay
+  /** Le premier jour d'une rangée de la grille du PC : ses cases nomment la ligne du midi et celle du soir. */
+  rowStart: boolean
   view: MealView
   arrivals: readonly string[]
+  /** Ce jour a ouvert son détail depuis la liste. */
+  opened: boolean
+  onOpenDay: () => void
   onOpenMeal?: (target: MealTarget) => void
   onGrab?: (target: MealTarget, event: PointerEvent) => void
   picking: MealPicking | null
@@ -115,11 +133,23 @@ function Day({
     </>
   )
   return (
-    <section aria-labelledby={dayHeadingId(day.day)} className="relative grid grid-cols-[3rem_1fr_1fr] items-start gap-2 p-2">
+    <section
+      aria-labelledby={dayHeadingId(day.day)}
+      className="relative grid grid-cols-[3rem_1fr_1fr] items-start gap-2 p-2 min-[900px]:row-span-3 min-[900px]:grid-cols-1 min-[900px]:grid-rows-subgrid min-[900px]:items-stretch"
+    >
       <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale', word !== null && 'pt-3')}>
         {/* « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. */}
         <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'pastille absolute -top-2.5 left-1 z-10 px-2 py-0')}>
-          {word ?? date}
+          <Link
+            to="/semaine/jour/$date"
+            params={{ date: day.day }}
+            state={{ fromWeek: true }}
+            onClick={onOpenDay}
+            data-focus-arrivee={opened || undefined}
+            className={classes('lien', word === null && 'block min-w-11')}
+          >
+            {word ?? date}
+          </Link>
         </h2>
         {word !== null && <p aria-hidden="true">{date}</p>}
         {day.marked && <p className="pastille pastille--lilas px-1.5 py-0.5 text-center text-wrap">{texts.dayMarked}</p>}
@@ -129,6 +159,12 @@ function Day({
         const moveTarget = moveTargetOf(day.day, meal.meal)
         return (
           <div key={meal.meal} className="relative min-w-0">
+            {/* La phrase de chaque ligne dit déjà son moment : le nom de la ligne n'est que pour l'œil. */}
+            {rowStart && (
+              <span aria-hidden="true" className="absolute top-1/2 right-full mr-3 hidden -translate-y-1/2 text-pastille font-extrabold min-[900px]:block">
+                {texts.meals[meal.meal]}
+              </span>
+            )}
             <ul className="flex flex-col gap-1.5">
               {mealEntries(meal, view).map((entry) => {
                 const arrival = arrivals.indexOf(proposedKey(day.day, meal.meal, entry.key))
