@@ -15,6 +15,7 @@ import {
   shopping,
   titleOf,
 } from './aides/cuisiner.ts'
+import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
 import { COOK, kitchen, network, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { expect, surveille, test } from './garde.ts'
 
@@ -537,5 +538,63 @@ test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sor
   // « Sorti » a été touché 10 minutes avant « + 5 min » : l'API reçoit les deux au retour, chacun à l'heure de son appui.
   expect(plus5!.pressedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
   expect(out!.receivedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
+  expect(unexpected).toEqual([])
+})
+
+const toStore = () => household([session(1, { state: 'to_store', recipes: EXAMPLE })])
+const storingOf = (id: string) => `/cuisiner/session/${id}/ranger`
+const dressingCard = (page: Page, rank: number) => page.getByRole('region', { name: titleOf(rank) })
+
+/** Les poids d'une carte du dressage, « Sam : 3 × 246 g · Léa : 148 g + 148 g + 146 g », barquette par barquette. */
+async function containerWeights(card: Locator) {
+  const shares = (await card.getByRole('paragraph').first().textContent()) ?? ''
+  return [...shares.matchAll(/(?:(\d+) × )?(\d+)\sg/g)].flatMap(([, count, grams]) => Array(Number(count ?? 1)).fill(Number(grams)))
+}
+const sum = (weights: number[]) => weights.reduce((total, weight) => total + weight, 0)
+
+test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et leur somme fait 1 180 g', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  const lasagna = dressingCard(page, 1)
+  await expect(lasagna.getByRole('heading', { level: 3 })).toHaveText(`${titleOf(1)} · 6 barquettes`)
+  await expect(lasagna.getByRole('paragraph').first()).toContainText('estimé')
+  const estimated = await containerWeights(lasagna)
+  expect(estimated).toHaveLength(6)
+
+  await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
+  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1180')
+  await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
+  await expect(bubbleSaying(page, 'Pesé !')).toHaveText('Pesé ! Les poids sont justes maintenant.')
+  await expect(lasagna.getByRole('paragraph').first()).toContainText('pesé')
+  const weighed = await containerWeights(lasagna)
+  expect(weighed).toHaveLength(6)
+  expect(weighed).not.toEqual(estimated)
+  expect(sum(weighed)).toBe(1180)
+  expect(unexpected).toEqual([])
+})
+
+test('20. Sam touche « Tout ranger » deux fois, et la première réponse se perd : 10 barquettes existent, pas 20 ; le placard a baissé une seule fois', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1), { loseFirstAnswer: true })
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  await expect(page.getByText('4 au frigo, 6 au congélateur.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Tout ranger' }).dblclick()
+  await expect(page.getByText('10 parts rangées !')).toBeVisible()
+  expect(end.stored()).toHaveLength(10)
+  expect(end.pantryWithdrawals()).toBe(1)
+  // La réponse perdue se renvoie sous la même clé : l'API rend les barquettes déjà rangées au lieu d'en ranger d'autres.
+  expect(end.storages.length).toBeGreaterThan(1)
+  expect(new Set(end.storages.map(({ key }) => key)).size).toBe(1)
+  expect(new Set(end.storages.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/ERR_CONNECTION_RESET/)])
   expect(unexpected).toEqual([])
 })

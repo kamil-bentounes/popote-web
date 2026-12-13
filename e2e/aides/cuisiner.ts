@@ -91,6 +91,8 @@ export async function connect(target: Page | BrowserContext, person: Person, han
     const response =
       (await getResponse(all, request)) ??
       (unexpected.push(`${sent.method()} ${new URL(sent.url()).pathname}`), problem(404, 'introuvable'))
+    // `HttpResponse.error()` : la réponse se perd en route, comme une connexion coupée.
+    if (response.type === 'error') return route.abort('connectionreset')
     await route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
