@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { PointerEvent } from 'react'
+import { useState, type PointerEvent } from 'react'
 import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
@@ -59,6 +59,8 @@ export function DayList({
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
   const arrivals = [...proposed]
+  // Sur PC, la semaine reste sous le panneau du jour : à sa fermeture, la coque rend le focus au nom du jour qui l'a ouvert.
+  const [openedDay, setOpenedDay] = useState<string | null>(null)
   return (
     <section aria-label={texts.days} className="relative z-10 flex flex-col gap-2.25 px-4 pt-3 pb-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -87,6 +89,8 @@ export function DayList({
               rowStart={index % 7 === 0}
               view={{ today: week.today, day: day.day, people: week.people, shown }}
               arrivals={arrivals}
+              opened={openedDay === day.day}
+              onOpenDay={() => setOpenedDay(day.day)}
               onOpenMeal={picking === null ? onOpenMeal : undefined}
               onGrab={onGrab}
               picking={picking}
@@ -103,6 +107,8 @@ function Day({
   rowStart,
   view,
   arrivals,
+  opened,
+  onOpenDay,
   onOpenMeal,
   onGrab,
   picking,
@@ -112,6 +118,9 @@ function Day({
   rowStart: boolean
   view: MealView
   arrivals: readonly string[]
+  /** Ce jour a ouvert son détail depuis la liste. */
+  opened: boolean
+  onOpenDay: () => void
   onOpenMeal?: (target: MealTarget) => void
   onGrab?: (target: MealTarget, event: PointerEvent) => void
   picking: MealPicking | null
@@ -131,7 +140,14 @@ function Day({
       <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale', word !== null && 'pt-3')}>
         {/* « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. */}
         <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'pastille absolute -top-2.5 left-1 z-10 px-2 py-0')}>
-          <Link to="/semaine/jour/$date" params={{ date: day.day }} className={classes('lien', word === null && 'block min-w-11')}>
+          <Link
+            to="/semaine/jour/$date"
+            params={{ date: day.day }}
+            state={{ fromWeek: true }}
+            onClick={onOpenDay}
+            data-focus-arrivee={opened || undefined}
+            className={classes('lien', word === null && 'block min-w-11')}
+          >
             {word ?? date}
           </Link>
         </h2>

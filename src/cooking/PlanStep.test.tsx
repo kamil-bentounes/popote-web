@@ -11,9 +11,14 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type W
 import { LEA, SAM } from '../test/foyer'
 import { fakeKitchen, kitchen } from '../test/kitchen'
 import { crew, fakePlan, planStep, timeline } from '../test/plan'
+import { DESKTOP, PHONE, setViewport } from '../test/viewport'
+import { unlockAlarmSound } from './alarmSound'
 import { POLL_MS } from './usePlanRequests'
 
 // Le plan d'une session (§ 10) sur le VRAI arbre de routes : seule l'API est simulée.
+// Le son des alarmes est remplacé par des espions (`alarmSound.test.ts` le teste).
+vi.mock('./alarmSound', () => ({ ringAlarm: vi.fn<() => void>(), unlockAlarmSound: vi.fn<() => void>() }))
+
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
@@ -60,6 +65,19 @@ const prepare = () => screen.getByRole('button', { name: 'Préparer le plan' })
 const planOf = (writes: Write[]) => writes.filter((write) => write.path === 'plans')
 
 describe('le plan (/cuisiner/session/:id/plan)', () => {
+  it('sur PC (900 px et plus), le menu de la session et ses parts se lisent à côté du plan ; au téléphone, il est à l’étape d’avant', async () => {
+    setViewport(DESKTOP)
+    open()
+    const menu = await screen.findByRole('list', { name: 'Au menu' })
+    expect(within(menu).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Curry4 parts', 'Lasagnes4 parts'])
+
+    cleanup()
+    setViewport(PHONE)
+    open()
+    await screen.findByRole('button', { name: 'Préparer le plan' })
+    expect(screen.queryByRole('list', { name: 'Au menu' })).not.toBeInTheDocument()
+  })
+
   it('s’ouvre sur les choix de la dernière session : les cuisiniers, les appareils et leurs places', async () => {
     open()
     expect(await screen.findByRole('button', { name: 'Sam', pressed: true })).toBeInTheDocument()
@@ -518,6 +536,13 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     expect(startsOf(api.writes)).toEqual([
       { method: 'POST', path: 'starts', key: expect.stringMatching(/^".+"$/) as unknown as string, body: { plan_version: api.versions()[0] } },
     ])
+  })
+
+  it('« C’est parti ! » débloque le son des alarmes : un navigateur ne joue un son qu’après un geste', async () => {
+    const { user } = await shown()
+    vi.mocked(unlockAlarmSound).mockClear()
+    await user.click(start())
+    expect(unlockAlarmSound).toHaveBeenCalledOnce()
   })
 
   it('« C’est parti ! » sur deux téléphones ne lance qu’une fois', async () => {
