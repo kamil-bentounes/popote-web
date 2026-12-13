@@ -1,0 +1,199 @@
+import type { CardAhead, CardIngredient, CurrentCard, Kitchen, KitchenTimer, OtherCook, PendingGesture } from '../api/ressources/cooking-kitchen'
+
+/*
+ * Ce que l'écran de cuisine garde sur l'appareil (spec du monde Cuisiner, § 19 ; K-C14), pour qu'un onglet rechargé ou un téléphone
+ * verrouillé sans réseau ne perde rien : dans IndexedDB, sous la clé (foyer, personne, session), le temps de la session seulement. Les
+ * étapes (texte, durées), les minuteurs et les gestes pas encore envoyés ; jamais un prénom, un objectif, une valeur de nutrition ni un
+ * montant. Rien d'autre de l'appli ne s'écrit dans le navigateur (`architecture.test.ts`).
+ */
+
+const DATABASE = 'popote-cuisine'
+const STORE = 'cuisines'
+
+/** Gardée plus longtemps, une cuisine est oubliée au démarrage de l'appli (§ 19). */
+export const KEPT_FOR_MS = 24 * 60 * 60_000
+
+/** Qui a posé ce qui est gardé : un geste en attente ne part que sous ce compte (§ 18, K-C14). */
+export interface Owner {
+  household: string
+  person: string
+}
+
+export interface KeptKitchen extends Owner {
+  session: string
+  /** L'écran de la personne à sa dernière lecture, réduit à la liste blanche (`whitelisted`). */
+  kitchen: Kitchen
+  /** L'heure de l'appareil à cette lecture : après un rechargement, la seule mesure du temps écoulé depuis. */
+  readOn: number
+  /** Les gestes pas encore envoyés, dans l'ordre des appuis. L'écran les fait d'identifiants, de clés et de durées : rien à filtrer. */
+  pending: PendingGesture[]
+  /** L'heure de l'appareil à la dernière écriture. */
+  savedOn: number
+}
+
+export const sameOwner = (one: Owner, other: Owner) => one.household === other.household && one.person === other.person
+
+/** Garder une cuisine : elle remplace celle de la même clé. */
+export async function keepKitchen(kept: KeptKitchen): Promise<void> {
+  await inStore(
+    'readwrite',
+    (store) => {
+      store.put({ ...kept, kitchen: whitelisted(kept.kitchen) } satisfies KeptKitchen)
+    },
+    { create: true },
+  )
+}
+
+/** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
+export async function keptKitchenOf(session: string): Promise<KeptKitchen | null> {
+  const kept = await inStore('readonly', (store) => store.index('session').getAll(session) as IDBRequest<KeptKitchen[]>)
+  return (kept ?? []).reduce<KeptKitchen | null>((latest, each) => (latest === null || each.savedOn > latest.savedOn ? each : latest), null)
+}
+
+/** Oublier les cuisines gardées que `which` désigne. */
+export async function forgetKitchens(which: (kept: KeptKitchen) => boolean): Promise<void> {
+  await inStore('readwrite', (store) => {
+    const cursor = store.openCursor()
+    cursor.onsuccess = () => {
+      if (cursor.result === null) return
+      if (which(cursor.result.value as KeptKitchen)) cursor.result.delete()
+      cursor.result.continue()
+    }
+  })
+}
+
+/** Une cuisine de plus de 24 heures, d'un côté ou de l'autre : une horloge remise en arrière ne la garde pas pour toujours. */
+export const isStale = (kept: KeptKitchen, now: number) => Math.abs(now - kept.savedOn) > KEPT_FOR_MS
+
+/**
+ * La liste blanche, champ par champ et à chaque niveau : un champ que l'API ajouterait n'est pas gardé (et le type refuse qu'on
+ * l'oublie ici). Le prénom d'un cuisinier sans compte n'est jamais gardé ; ce que les autres ont à faire (« Aider ») ne sert pas sans
+ * réseau ; le bilan et la fin forcée sont des écrans d'après la cuisine.
+ */
+function whitelisted(kitchen: Kitchen): Kitchen {
+  return {
+    session_state: kitchen.session_state,
+    current: kitchen.current === null ? null : currentCard(kitchen.current),
+    waiting_for: kitchen.waiting_for.map(({ step_id, ready_in_min }) => ({ step_id, ready_in_min })),
+    ahead: kitchen.ahead.map(cardAhead),
+    progress: { done: kitchen.progress.done, total: kitchen.progress.total },
+    finish_at: kitchen.finish_at,
+    others: kitchen.others.map(otherCook),
+    others_todo: [],
+    timers: kitchen.timers.map(timer),
+    finished: null,
+    forced_finish: null,
+    server_now: kitchen.server_now,
+    sync_token: kitchen.sync_token,
+  }
+}
+
+const currentCard = (card: CurrentCard): CurrentCard => ({
+  step_id: card.step_id,
+  nature: card.nature,
+  label_code: card.label_code,
+  text: card.text,
+  duration_min: card.duration_min,
+  appliance: card.appliance,
+  temperature: card.temperature,
+  recipe_ids: [...card.recipe_ids],
+  passable: card.passable,
+  given_at: card.given_at,
+  ingredients: card.ingredients.map(ingredient),
+})
+
+const cardAhead = (card: CardAhead): CardAhead => ({
+  step_id: card.step_id,
+  nature: card.nature,
+  label_code: card.label_code,
+  text: card.text,
+  duration_min: card.duration_min,
+  appliance: card.appliance,
+  temperature: card.temperature,
+  recipe_ids: [...card.recipe_ids],
+  passable: card.passable,
+  not_before: card.not_before,
+  ingredients: card.ingredients.map(ingredient),
+})
+
+const ingredient = ({ recipe_id, text, quantity, unit, food }: CardIngredient): CardIngredient => ({
+  recipe_id,
+  text,
+  quantity,
+  unit,
+  food: food === null ? null : { id: food.id, name: food.name },
+})
+
+const otherCook = (cook: OtherCook): OtherCook => ({
+  cook_id: cook.cook_id,
+  person_id: cook.person_id,
+  display_name: null,
+  current: cook.current === null ? null : { step_id: cook.current.step_id, label_code: cook.current.label_code, text: cook.current.text },
+})
+
+const timer = (each: KitchenTimer): KitchenTimer => ({
+  id: each.id,
+  step_id: each.step_id,
+  label_code: each.label_code,
+  appliance: each.appliance,
+  recipe_ids: [...each.recipe_ids],
+  state: each.state,
+  ends_at: each.ends_at,
+})
+
+/**
+ * La base, ou `null` si l'appareil n'en a pas encore et que `create` ne la demande pas : lire ou purger ne crée rien dans le
+ * navigateur de qui n'a jamais cuisiné. Une création interrompue (la transaction de mise à niveau annulée) ne laisse aucune base.
+ */
+function open(create: boolean): Promise<IDBDatabase | null> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE, 1)
+    request.onupgradeneeded = () => {
+      if (!create) {
+        request.transaction!.abort()
+        return
+      }
+      request.result.createObjectStore(STORE, { keyPath: ['household', 'person', 'session'] }).createIndex('session', 'session')
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = (event) => {
+      if (create || request.error?.name !== 'AbortError') return reject(request.error)
+      event.preventDefault()
+      resolve(null)
+    }
+  })
+}
+
+// Les opérations passent une à une, dans l'ordre des appels : une purge demandée après une écriture la suit toujours.
+let previous: Promise<unknown> = Promise.resolve()
+
+/** Une transaction, ouverte et refermée : rien ne reste ouvert entre deux lectures de l'écran, ni ne bloque une autre version de l'appli. */
+function inStore<Result>(
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest<Result> | void,
+  { create = false } = {},
+): Promise<Result | undefined> {
+  const done = previous.then(() => transact(mode, work, create))
+  previous = done.catch(() => undefined)
+  return done
+}
+
+async function transact<Result>(
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest<Result> | void,
+  create: boolean,
+): Promise<Result | undefined> {
+  const database = await open(create)
+  if (database === null) return undefined
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = database.transaction(STORE, mode)
+      const request = work(transaction.objectStore(STORE))
+      transaction.oncomplete = () => resolve(request?.result)
+      transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = () => reject(transaction.error)
+    })
+  } finally {
+    database.close()
+  }
+}

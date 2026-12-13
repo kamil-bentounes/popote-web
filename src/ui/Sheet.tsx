@@ -23,6 +23,8 @@ export interface SheetProps {
   header?: (title: ReactElement) => ReactNode
   children: ReactNode
   className?: string
+  /** Un panneau collé à droite, de toute la hauteur, qui glisse de côté (le détail d'un jour sur PC) au lieu d'une feuille qui monte. */
+  side?: boolean
 }
 
 type Phase = 'fermee' | 'ouverte' | 'sortie'
@@ -34,7 +36,7 @@ type Phase = 'fermee' | 'ouverte' | 'sortie'
  * La fermeture suit un minuteur de la durée du glissement (testable à l'horloge simulée), non la fin de l'animation. Fermée, elle ne garde
  * pas son contenu : une saisie repart à neuf à chaque ouverture.
  */
-export function Sheet({ open, onClose, afterClose, title, header = (heading) => heading, children, className }: SheetProps) {
+export function Sheet({ open, onClose, afterClose, title, header = (heading) => heading, children, className, side = false }: SheetProps) {
   const reduit = useMouvementReduit()
   const identifiantTitre = useId()
   const dialogue = useRef<HTMLDialogElement>(null)
@@ -95,8 +97,8 @@ export function Sheet({ open, onClose, afterClose, title, header = (heading) => 
     <m.dialog
       ref={dialogue}
       initial={false}
-      {...variantesFeuille(phase === 'ouverte' && affichee, reduit)}
-      className={classes('feuille', className)}
+      {...variantesFeuille(phase === 'ouverte' && affichee, reduit, side)}
+      className={classes('feuille', side && 'feuille--cote', className)}
       aria-labelledby={identifiantTitre}
       onCancel={(evenement) => {
         evenement.preventDefault()

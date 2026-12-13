@@ -6,7 +6,8 @@ import { simuleLesRepas } from './aides/semaine.ts'
 import { simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
-// carte se glisse d'une case à l'autre ; le frigo ouvert en trois colonnes, sans onglets. Sous 900 px, rien ne change.
+// carte se glisse d'une case à l'autre, et le détail d'un jour en panneau ; le frigo ouvert en trois colonnes, sans onglets. Sous 900 px,
+// rien ne change.
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const HORS_PC = 'la mise en page du PC se mesure au projet pc ; le téléphone garde sa colonne'
@@ -140,6 +141,37 @@ test('à 900 px, une carte se glisse d’une case à l’autre à la souris, et 
   await page.keyboard.press('Enter')
   await expect(bulle).toHaveText('Gratin mercredi midi.')
   expect(envois).toHaveLength(2)
+})
+
+test('à 1440 px, le nom d’un jour ouvre son détail en panneau à droite, la grille lisible à côté ; Échap le referme et rend le focus au jour', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await ouvreLaSemaine(page)
+  const jour = jours(page).getByRole('link', { name: 'Aujourd’hui' })
+
+  await jour.click()
+  const panneau = page.getByRole('dialog', { name: 'Dimanche 15 novembre' })
+  await expect(panneau.getByRole('region', { name: 'Midi' })).toContainText('yaourt nature')
+  await expect(page).toHaveURL(/\/semaine\/jour\/2026-11-15$/)
+  // Le panneau a fini de glisser quand il touche le bord droit ; il prend toute la hauteur.
+  await expect.poll(async () => Math.round((await boite(panneau)).x + (await boite(panneau)).width)).toBe(1440)
+  const cote = await boite(panneau)
+  expect(cote).toMatchObject({ y: 0, width: 480, height: 900 })
+  const lundi = await boite(repas(page, 'lundi 16', 'midi'))
+  expect(lundi.x + lundi.width, 'les premiers jours de la grille restent à gauche du panneau').toBeLessThan(cote.x)
+  await expect(page.getByRole('heading', { level: 1, name: 'Dimanche 15 novembre' })).toHaveCount(0)
+  expect(await tropPetits(page)).toEqual([])
+  await sansViolation(page)
+  await page.screenshot({ path: info.outputPath('semaine-pc-jour.png') })
+
+  await page.keyboard.press('Escape')
+  await expect(panneau).toHaveCount(0)
+  await expect(page).toHaveURL(/\/semaine$/)
+  await expect(jour).toBeFocused()
 })
 
 test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 899 px, ses onglets reviennent', async ({ page, context }, info) => {
