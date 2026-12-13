@@ -14,6 +14,8 @@
   --color-menthe: #2FD6A3;       /* action principale, réussite */
   --color-ciel: #4D8DFF;         /* fond des écrans d'attente et de voix */
   --color-rose: #FF8FC7;         /* étiquettes de mission, enveloppe */
+  --color-orange: #FF9A3D;       /* couleur de membre (avatar) */
+  --color-lilas: #B79CFF;        /* couleur de membre (avatar) */
 
   /* Versions foncées : les seules qui portent du texte blanc (4,5:1 au moins) */
   --color-tomate-fonce: #D93A27; /* bouton de danger */
@@ -37,6 +39,15 @@
   --color-soleil-rose-a: #FFA3D0;
   --color-soleil-rose-b: #FFBBDC;
 
+  /* La nuit : l'écran de cuisine, lu de loin, les mains prises. Le texte y est papier ou nuit-texte, jamais encre */
+  --color-nuit: #1E0F33;         /* fond de l'écran de cuisine */
+  --color-nuit-piste: #3F2760;   /* piste d'un anneau : la menthe y tient 6,7:1 */
+  --color-nuit-trait: #5A3F7E;   /* pointillés d'une place vide */
+  --color-nuit-texte: #E4D8F5;   /* texte secondaire : 13,2:1 sur nuit */
+  --color-nuit-discret: #9C86BE; /* texte d'une place vide : 5,6:1 sur nuit */
+  --color-nuit-ombre: #0B0415;   /* ombre dure d'une carte posée sur la nuit */
+  --color-ciel-pale: #CFE0FF;    /* pion « À toi » d'une carte de cuisine */
+
   /* Typographies : Fredoka pour ce qui se touche et ce qui s'annonce, Nunito pour ce qui se lit */
   --font-titre: "Fredoka", "Nunito", system-ui, sans-serif;
   --font-texte: "Nunito", system-ui, sans-serif;
@@ -49,9 +60,11 @@
   --text-champ: 1.125rem;        /* 18 px : ce qu'on tape */
   --text-bouton: 1.3125rem;      /* 21 px */
   --text-titre-s: 1.375rem;      /* 22 px : titre de bloc */
+  --text-repere: 1.75rem;        /* 28 px : fin prévue, durée d'une carte, minuteur */
   --text-case: 2rem;             /* 32 px : chiffre d'une case de code */
   --text-titre-m: 2.125rem;      /* 34 px : titre d'écran */
   --text-titre-l: 2.5rem;        /* 40 px : grands moments */
+  --text-geste: 2.875rem;        /* 46 px : le geste d'une carte de cuisine */
   --text-titre-xl: 3.75rem;      /* 60 px : le nom « Popote » */
 
   /* Rayons */
@@ -68,6 +81,8 @@
   --shadow-dur: 0 7px 0 var(--color-encre);
   --shadow-dur-petit: 0 5px 0 var(--color-encre);
   --shadow-enfonce: 0 1px 0 var(--color-encre);
+  --shadow-nuit: 0 9px 0 var(--color-nuit-ombre);
+  --shadow-nuit-petit: 0 5px 0 var(--color-nuit-ombre);
   --inset-shadow-reflet: inset 0 4px 0 rgb(255 255 255 / 0.45);
 
   /* Courbes de mouvement */

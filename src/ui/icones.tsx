@@ -5,7 +5,7 @@ import { sans, sansInteraction, type Interactif } from './nonInteractif'
 /**
  * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas,
  * un micro, une flamme, les quatre mondes de l'accueil, les signes des réglages, les deux autres onglets du frigo, un four, des plaques, un cœur,
- * un sens interdit, un plus et un moins. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * un sens interdit, un plus, un moins et un crayon. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -78,3 +78,6 @@ export const Minus = (props: IconeProps) => <Icone {...props} trace="M5 12h14" /
 /** Les onglets du frigo (prototype Semaine et Frigo) : le congélateur et le placard, après le frigo. */
 export const Flocon = (props: IconeProps) => <Icone {...props} trace="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5" />
 export const Placard = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM12 4v16M9 11v2M15 11v2" />
+
+/** Changer un nom. */
+export const Pencil = (props: IconeProps) => <Icone {...props} trace="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />
