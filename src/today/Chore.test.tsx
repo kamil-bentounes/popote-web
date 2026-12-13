@@ -21,9 +21,11 @@ const SLOW = 15_000
 type Fridge = Today['worlds']['fridge']
 const fridge = (overrides: Partial<Fridge>): Fridge => ({ state: 'ok', portions: 18, dishes: 2, to_take_out: 0, to_discard: 0, single_dish: null, ...overrides })
 
-const OLD_CHILI: Chore = { kind: 'discard_thawed', dish_short_name: 'chili', portion_ids: [portion(1)], thawed_on: '2026-11-05' }
-const CHILI_OUT: Chore = { kind: 'take_out', dish_short_name: 'chili', portion_ids: [portion(2), portion(3)], for: { day: '2026-11-14', meal: 'lunch' } }
-const CURRY_OUT: Chore = { kind: 'take_out', dish_short_name: 'curry', portion_ids: [portion(4)], for: { day: '2026-11-14', meal: 'dinner' } }
+const CHILI = '00000000-0000-4000-8000-0000000000a2'
+const CURRY = '00000000-0000-4000-8000-0000000000a3'
+const OLD_CHILI: Chore = { kind: 'discard', dish_id: CHILI, dish_short_name: 'chili', portion_ids: [portion(1)], origin: 'taken_out', due_on: '2026-11-07', taken_out_on: '2026-11-05' }
+const CHILI_OUT: Chore = { kind: 'take_out', dish_id: CHILI, dish_short_name: 'chili', portion_ids: [portion(2), portion(3)], for: { day: '2026-11-14', meal: 'lunch' } }
+const CURRY_OUT: Chore = { kind: 'take_out', dish_id: CURRY, dish_short_name: 'curry', portion_ids: [portion(4)], for: { day: '2026-11-14', meal: 'dinner' } }
 
 /** Une étape de la file : la chose que rend P1, et la tuile Frigo qui va avec. */
 type Stage = { chore: Chore | null; fridge: Fridge }
@@ -75,10 +77,11 @@ function household(stages: Stage[], overrides: Partial<Today> = {}) {
     if (current === null || current.kind !== kind || !current.portion_ids.some((id) => portion_ids.includes(id))) {
       return { resolved: 0, skipped: portion_ids.length, resolution_id: null, undo_until: null, patch: patch('already_done') }
     }
-    const resolutionId = kind === 'discard_thawed' ? crypto.randomUUID() : null
-    if (resolutionId !== null) api.resolutions.set(resolutionId, { from: api.at, undone: false })
+    // Comme l'API, P2 rend de quoi annuler « Jeté » comme « Je les sors ».
+    const resolutionId = crypto.randomUUID()
+    api.resolutions.set(resolutionId, { from: api.at, undone: false })
     api.at += 1
-    return { resolved: portion_ids.length, skipped: 0, resolution_id: resolutionId, undo_until: resolutionId && '2026-11-13T19:30:30Z', patch: patch('done') }
+    return { resolved: portion_ids.length, skipped: 0, resolution_id: resolutionId, undo_until: '2026-11-13T19:30:30Z', patch: patch('done') }
   }
   server.use(
     http.get(`${API}/me/today`, () => {
@@ -178,18 +181,27 @@ describe('la chose à faire', () => {
     expect(fridgeTile()).toBe('Frigo : 19 parts, 1 à jeter')
   })
 
-  it('une chose dont le bouton n’est pas encore sur l’accueil (« Tu l’as mangée ? ») : sa phrase seule, sans bouton', async () => {
-    const askEaten: Chore = {
-      kind: 'ask_eaten',
-      dish_id: '00000000-0000-4000-8000-0000000000a1',
-      dish_short_name: 'lasagnes',
-      portion_ids: [portion(5)],
-      meal: { day: '2026-11-11', meal: 'dinner' },
-      person_id: 'p1',
-      slot_version: 3,
-    }
-    await opens([{ chore: askEaten, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
-    expect(bubbleText()).toBe('Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.')
+  it('une part périmée au frigo, jamais congelée, se jette aussi', async () => {
+    const stale: Chore = { ...OLD_CHILI, origin: 'fridge', due_on: '2026-11-12', taken_out_on: null }
+    const { api, user } = await opens([{ chore: stale, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }, DISCARD_ONLY[1]!], { reduced: true })
+    expect(bubbleText()).toBe('Une part de chili périmée depuis le 12 novembre : à jeter.')
+    await user.click(bubbleButton('Jeté'))
+    await says('Merci ! Frigo propre.')
+    expect(api.posts.map(({ body }) => body)).toEqual([{ kind: 'discard', portion_ids: stale.portion_ids, confirmed_not_eaten: false }])
+    expect(bubbleButtons()).toEqual(['Annuler le jet'])
+  })
+
+  const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000a1', dish_short_name: 'lasagnes', portion_ids: [portion(5)] }
+  it.each<[string, Chore, string]>([
+    ['« Tu l’as mangée ? »', { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: 'p1', slot_version: 3 }, 'Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.'],
+    [
+      '« Et ta part ? »',
+      { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'nothing_eaten', freeze: 'yes', freeze_refusal: null },
+      'Et ta part de lasagnes ? Tu n’as rien mangé.',
+    ],
+  ])('une chose dont les boutons ne sont pas encore sur l’accueil (%s) : sa phrase seule, sans bouton', async (_case, chore, phrase) => {
+    await opens([{ chore, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
+    expect(bubbleText()).toBe(phrase)
     expect(bubbleButtons()).toEqual([])
   })
 
@@ -205,7 +217,7 @@ describe('la chose à faire', () => {
     await user.click(bubbleButton('Je les sors'))
     await says('2 parts sorties ! Prêtes pour demain midi.')
     expect(api.posts).toHaveLength(1)
-    expect(api.posts[0]!.body).toEqual({ kind: 'take_out', portion_ids: CHILI_OUT.portion_ids })
+    expect(api.posts[0]!.body).toEqual({ kind: 'take_out', portion_ids: CHILI_OUT.portion_ids, confirmed_not_eaten: false })
     expect(api.posts[0]!.key).toMatch(/^".{1,255}"$/)
     expect(fridgeTile()).toBe('Frigo : 18 parts, 1 à sortir')
     expect(bubbleButtons()).toEqual([])
@@ -279,7 +291,7 @@ describe('la chose à faire', () => {
 
 describe('plus rien à faire', () => {
   const NOTHING_PLANNED: Partial<Today> = {
-    meal_row: { state: 'nothing_planned', dish: null, last_entry: null, other_ate_planned: null },
+    meal_row: { state: 'nothing_planned', dish: null, label: null, last_entry: null, other_ate_planned: null },
   }
   const suggest = (suggested_day: string): Partial<Today> => ({
     ...NOTHING_PLANNED,
@@ -314,6 +326,8 @@ describe('« Jeté » et son « Annuler »', () => {
     const { api, user, container } = await opens(DISCARD_THEN_TAKE_OUT)
     await user.click(bubbleButton('Jeté'))
     await says('Merci ! Frigo propre.')
+    // Une part à jeter simple : la personne n'a pas eu à dire qu'elle ne l'avait pas mangée (c'est « Tu l'as mangée ? »).
+    expect(api.posts[0]!.body).toEqual({ kind: 'discard', portion_ids: OLD_CHILI.portion_ids, confirmed_not_eaten: false })
     expect(fridgeTile()).toBe('Frigo : 18 parts, 3 à sortir')
     const undo = bubbleButton('Annuler le jet')
     expect(undo).toHaveTextContent('Annuler')
