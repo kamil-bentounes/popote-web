@@ -416,13 +416,15 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     ])
   })
 
-  it('les repas à remplir : un appui écrit les deux, et ne change qu’à la réponse', async () => {
+  it('les repas à remplir : un appui écrit les deux, sous sa propre clé, et ne change qu’à la réponse', async () => {
     const envois: unknown[] = []
+    const cles: (string | null)[] = []
     api()
     serveur.use(
       http.put(`${API}/me/placement-settings`, async ({ request }) => {
         const body = (await request.json()) as { fill_meals: { lunch: boolean; dinner: boolean } }
         envois.push(body)
+        cles.push(request.headers.get('Idempotency-Key'))
         await delay(50)
         return HttpResponse.json(body)
       }),
@@ -444,6 +446,8 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     await user.click(within(repas).getByRole('button', { name: textes.meals.dinner }))
     await waitFor(() => expect(within(repas).getByRole('button', { name: textes.meals.dinner })).toHaveAttribute('aria-pressed', 'false'))
     expect(envois.at(-1)).toEqual({ fill_meals: { lunch: true, dinner: false } })
+    expect(cles).toEqual([expect.stringMatching(/^"[0-9a-f-]{36}"$/), expect.stringMatching(/^"[0-9a-f-]{36}"$/)])
+    expect(cles[0]).not.toBe(cles[1])
   })
 
   it('« Annuler » sur les repas les laisse comme ils étaient et les relit', async () => {
