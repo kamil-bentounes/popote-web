@@ -135,7 +135,7 @@ describe('Popote place les parts (§ 5.1)', () => {
     expect(button(texts.placement.fits)).not.toBeNull()
     expect(button(texts.placement.change)).not.toBeNull()
     expect(api.sent).toEqual([])
-    await verifieAxe(container)
+    expect(await verifieAxe(container)).toEqual([])
   })
 
   it('« Ça me va » écrit la proposition telle quelle, fête la semaine prête et mène au premier jour rempli', async () => {
@@ -338,7 +338,7 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
     const sheet = await openSetting(user)
     expect(await box(sheet, texts.placement.fillMeals.lunches)).toBeChecked()
     expect(await box(sheet, texts.placement.fillMeals.dinners)).not.toBeChecked()
-    await verifieAxe(container)
+    expect(await verifieAxe(container)).toEqual([])
     await user.click(await box(sheet, texts.placement.fillMeals.dinners))
     await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
 
