@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { useCookingState, type CookingState, type OpenSession } from '../api/ressources/cooking'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { cooking as texts } from '../textes/cooking'
+import { SoonMark } from '../today/SoonMark'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Ground } from '../ui/Ground'
@@ -105,7 +106,7 @@ export function CookingScreen() {
               {texts.menuOpen.resume}
             </Link>
           )}
-          <Link to="/cuisiner/nouvelle" className="bouton bouton--blanc">
+          <Link to="/cuisiner/nouvelle" search={{ another: true }} className="bouton bouton--blanc">
             {texts.menuOpen.another}
           </Link>
         </div>
@@ -152,7 +153,7 @@ function MyRecipes() {
       </Link>
       <Button variant="blanc" disabled className="relative">
         {texts.addRecipe}
-        <span className="pastille absolute -top-3 -right-3 rotate-6 bg-jaune text-encre shadow-dur-petit">{texts.soon}</span>
+        <SoonMark />
       </Button>
     </section>
   )

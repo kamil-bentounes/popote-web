@@ -81,7 +81,6 @@ export const recipeSheet = {
   more: 'Une part de plus',
   tooMany: 'C’est plus de 3 fois la recette.',
   add: (count: number) => `Ajouter : ${count} ${partWord(count)}`,
-  soon: 'Bientôt',
   like: 'On aime',
   never: 'Plus jamais',
   fix: 'Corriger',
