@@ -13,10 +13,12 @@ export const LEA = '00000000-0000-4000-8000-0000000000a2'
 export const HOUSEHOLD: Foyer = {
   id: 'f1',
   name: 'Foyer de Sam et Léa',
+  custom_name: null,
+  name_version: 0,
   seats: 2,
   members: [
-    { id: SAM, first_name: 'Sam', role: 'owner', is_me: true },
-    { id: LEA, first_name: 'Léa', role: 'member', is_me: false },
+    { id: SAM, first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 },
+    { id: LEA, first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 },
   ],
 }
 
