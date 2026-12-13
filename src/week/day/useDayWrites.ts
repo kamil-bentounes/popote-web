@@ -17,6 +17,7 @@ import {
 } from '../../api/ressources/day'
 import { dishKey, writeGesture } from '../../api/ressources/dish'
 import { fridgeKey } from '../../api/ressources/fridge'
+import { reviewsKey } from '../../api/ressources/review'
 import { todayOptions } from '../../api/ressources/today'
 import { weekOptions } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
@@ -75,7 +76,7 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
     setSaid(phrase)
   }
   const reread = (...keys: QueryKey[]) =>
-    Promise.all([weekOptions.queryKey, todayOptions.queryKey, ...keys].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+    Promise.all([weekOptions.queryKey, todayOptions.queryKey, reviewsKey, ...keys].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
 
   const done = async (write: DayWrite, result: Awaited<ReturnType<typeof send>>) => {
     if (write.kind === 'change' && result?.kind === 'changed') {
