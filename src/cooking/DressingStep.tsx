@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { changeDressing, dressingOptions, OUTDATED, type DressingChange } from '../api/ressources/cooking-dressing'
 import { foyerOptions } from '../api/ressources/foyer'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -38,7 +39,8 @@ export function DressingStep({ id, onStored }: { id: string; onStored: (stored: 
 
   const change = useMutation({
     scope: { id: `dressage-${id}` },
-    mutationFn: ({ version, recipes }: { version: number; recipes: readonly DressingChange[] }) => changeDressing(id, version, recipes),
+    mutationFn: ({ version, recipes, key }: { version: number; recipes: readonly DressingChange[]; key: CleIdempotence }) =>
+      changeDressing(id, version, recipes, key),
     onSuccess: async (answer) => {
       const { queryKey } = dressingOptions(id)
       if (answer === OUTDATED) {
@@ -79,7 +81,7 @@ export function DressingStep({ id, onStored }: { id: string; onStored: (stored: 
               recipe={recipe}
               members={members}
               changing={change.isPending}
-              onChange={(recipeChange) => change.mutate({ version: dressing.version, recipes: [recipeChange] })}
+              onChange={(recipeChange) => change.mutate({ version: dressing.version, recipes: [recipeChange], key: nouvelleCle() })}
               onEvent={setEvent}
             />
           ))}

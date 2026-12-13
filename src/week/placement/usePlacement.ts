@@ -46,12 +46,15 @@ const send = (write: PlacementWrite): Promise<PlacementWritten> =>
 const holds = (week: Week, write: PlacementWrite) =>
   write.kind === 'place' ? placementHolds(week, write.proposal.assignments) : answerHolds(week, write.answer.fresh_cursor)
 
-/** Les étapes où la personne a un choix à faire : il se pose au-dessus de la barre « Parle-moi », la semaine reste en vue. */
+/**
+ * Les étapes où la personne a un choix à faire : il se pose au-dessus de la barre « Parle-moi », la semaine reste en vue. Les repas
+ * pas notés (bulle 4) s'y rattrapent aussi.
+ */
 export const hasChoices = (step: PlacementStep, { bubble }: Week) =>
   step.kind === 'proposing' ||
   step.kind === 'empty' ||
   step.kind === 'unread' ||
-  (step.kind === 'idle' && (bubble.kind === 'fresh_portions' || bubble.kind === 'unplaced_portions'))
+  (step.kind === 'idle' && (bubble.kind === 'fresh_portions' || bubble.kind === 'unplaced_portions' || bubble.kind === 'uncaught_meals'))
 
 // Le serveur traite encore la même clé : son issue n'est pas connue, elle se vérifie comme une réponse perdue.
 const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')

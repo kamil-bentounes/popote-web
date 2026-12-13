@@ -1,4 +1,4 @@
-import { onlineManager, queryOptions, type QueryClient } from '@tanstack/react-query'
+import { hashKey, onlineManager, queryOptions, type QueryClient } from '@tanstack/react-query'
 import { ErreurApi } from '../api/erreurs'
 import { evenements, type Emetteur } from '../api/evenements'
 import { routesProtegees } from '../api/routes-protegees'
@@ -13,6 +13,7 @@ import { forgetKitchens, isStale, keptKitchenOf, sameOwner, type KeptKitchen, ty
  */
 
 const PROTECTED: ReadonlySet<string> = new Set(routesProtegees)
+const MOI_HASH = hashKey(moiOptions.queryKey)
 
 /** Une session en cuisine, en cours ou en pause : hors de ces états, ce qui était gardé d'elle s'oublie. */
 export const IN_KITCHEN: ReadonlySet<string> = new Set(['cooking', 'paused'])
@@ -73,8 +74,9 @@ export function watchKeptKitchens({ queryClient, emetteur = evenements }: { quer
   const stopHouseholdEnd = emetteur.sur('aucun-foyer', () => void forgetEveryKitchen())
   const stopQueries = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated') return
-    const { queryKey, state } = event.query
-    if (queryKey[0] === moiOptions.queryKey[0] && event.action.type === 'success') {
+    const { queryKey, queryHash, state } = event.query
+    // `moi` elle-même : d'autres lectures (les objectifs, les préférences) se rangent sous la même racine.
+    if (queryHash === MOI_HASH && event.action.type === 'success') {
       const owner = ownerOf(state.data as components['schemas']['Moi'])
       forget((kept) => owner === null || !sameOwner(kept, owner))
       return
