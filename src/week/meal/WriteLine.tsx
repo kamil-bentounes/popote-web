@@ -1,9 +1,16 @@
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
-import type { MealChangeState } from './useMealChange'
+
+/** Une écriture de la semaine (un changement de repas, une réponse du rattrapage) et son échec. */
+interface Write<Failure> {
+  pending: boolean
+  busy: boolean
+  failure: Failure | null
+  retry: (failed: Failure) => void
+}
 
 /** L'écriture qui n'est pas notée : en attente du réseau, issue inconnue (à rejouer à l'identique), ou refusée. */
-export function WriteLine({ change }: { change: MealChangeState }) {
+export function WriteLine<Failure extends { status: 'uncertain' | 'refused' }>({ change }: { change: Write<Failure> }) {
   const shown = change.pending ? null : change.failure
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

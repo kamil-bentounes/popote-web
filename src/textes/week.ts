@@ -5,6 +5,7 @@ import type { Phrase } from './budget'
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+const number = new Intl.NumberFormat('fr-FR')
 
 type Meal = 'lunch' | 'dinner'
 const MEAL = { lunch: 'midi', dinner: 'soir' } as const
@@ -234,6 +235,118 @@ export const week = {
     /** « **Curry mardi midi.** » ; sur un repas occupé, l'échange se dit aussi (proposé) : « **Curry mardi midi**, gratin mercredi soir. » */
     moved: (name: string, when: string, swapped: { name: string; when: string } | null): Phrase =>
       swapped === null ? { strong: `${capitalized(name)} ${when}.` } : { strong: `${capitalized(name)} ${when}`, after: `, ${swapped.name} ${swapped.when}.` },
+  },
+
+  /**
+   * Rattraper les repas pas notés (§ 5.3). `name` est le prénom du membre dont on rattrape les repas, `null` pour moi. Une part prévue
+   * se dit « une part de lasagnes : mangée ? » : l'article et l'accord du plat ne sont pas connus (proposé, la spec écrit « des
+   * lasagnes : mangées ? »).
+   */
+  catchUp: {
+    /** Le « Oui » de la bulle 4. */
+    open: 'Oui',
+    /** Proposé. */
+    title: 'Les repas pas notés',
+    /** Proposé. */
+    titleFor: (name: string) => `Les repas de ${name}`,
+    forOther: (name: string) => `Rattraper pour ${name}`,
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    loading: 'Je regarde les repas…',
+    /** Proposé. */
+    unread: 'Je n’ai pas pu lire les repas.',
+    planned: (when: string, name: string | null, dish: string): Phrase => ({
+      strong: `${capitalized(when)} :`,
+      after: ` ${name === null ? 'tu avais' : `${name} avait`} prévu une part ${of(dish)} : mangée ?`,
+    }),
+    /** Proposé : ce qu'on avait écrit pour « Autre chose » se rappelle. */
+    plannedOther: (when: string, name: string | null, label: string): Phrase => ({
+      strong: `${capitalized(when)} :`,
+      after: ` ${name === null ? 'tu avais' : `${name} avait`} prévu « ${label} ». ${name === null ? 'Tu as mangé quoi ?' : `Qu’a mangé ${name} ?`}`,
+    }),
+    /** « **Mardi midi, tu n'étais pas là :** tu as mangé quoi ? » ; pour l'autre, proposé. */
+    away: (when: string, name: string | null): Phrase =>
+      name === null
+        ? { strong: `${capitalized(when)}, tu n’étais pas là :`, after: ' tu as mangé quoi ?' }
+        : { strong: `${capitalized(when)}, ${name} n’était pas là :`, after: ` qu’a mangé ${name} ?` },
+    /** « **Mardi soir :** tu as mangé quoi ? » ; pour l'autre, proposé. */
+    empty: (when: string, name: string | null): Phrase => ({ strong: `${capitalized(when)} :`, after: name === null ? ' tu as mangé quoi ?' : ` qu’a mangé ${name} ?` }),
+    eaten: 'Oui, mangé',
+    otherThing: 'Autre chose',
+    sayIt: 'Je le dis',
+    nothing: 'Rien',
+    forgot: 'Je ne sais plus',
+    skipDay: 'Je ne note pas ce jour',
+    unskipDay: 'Je le note finalement',
+    /** Proposé : le jour que je ne note pas, tant qu'on peut revenir dessus. */
+    daySkipped: (day: string) => `${capitalized(day)} : je ne le note pas.`,
+    /** Proposé : le récapitulatif de « Rien ». */
+    nothingEaten: (when: string) => `${capitalized(when)} : rien.`,
+    partFate: (dish: string, name: string | null) => (name === null ? `Et ta part ${of(dish)} ?` : `Et la part ${of(dish)} de ${name} ?`),
+    fates: { fridge: 'Au frigo', freezer: 'Au congélateur', trash: 'À la poubelle' },
+    note: 'Noter',
+    back: 'Retour',
+    /** Pourquoi un devenir est éteint (proposé, sauf la part déjà décongelée, § 5.3). */
+    ineligible: {
+      taken_out: 'Elle a déjà été décongelée.',
+      to_discard: 'Elle est à jeter.',
+      not_freezable: 'Ce plat ne se congèle pas.',
+      freeze_too_late: 'Trop tard pour la congeler.',
+      other: 'Pas possible pour cette part.',
+    },
+    /** « **Je te la mets ce soir ?** » ; pour l'autre, proposé. */
+    offer: (when: string, name: string | null) => (name === null ? `Je te la mets ${when} ?` : `Je la mets à ${name} ${when} ?`),
+    yes: 'Oui',
+    no: 'Non',
+    /** « **Mardi est complet.** » */
+    complete: (day: string): Phrase => ({ strong: `${capitalized(day)} est complet.` }),
+    /** « Il n'y a plus de lasagnes. » */
+    noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${of(dish)}.` }),
+    /** Proposé : plus aucune carte. */
+    done: 'C’est tout rattrapé !',
+    close: 'Fermer',
+  },
+
+  /**
+   * « + Manger autre chose en plus » (§ 6.1). Une part reprise se dit « une part de gratin » : l'article et le genre du plat ne sont pas
+   * connus (proposé, la spec écrit « Je te mets du gratin ? »).
+   */
+  eatMore: {
+    open: '+ Manger autre chose en plus',
+    title: 'Tu as mangé quoi en plus ?',
+    fridge: 'Au frigo',
+    freezer: 'Au congélateur',
+    otherThing: 'Autre chose',
+    thaw: 'à décongeler',
+    /** Proposé. */
+    loading: 'Je regarde le frigo…',
+    /** Proposé. */
+    unread: 'Je n’ai pas pu lire le frigo.',
+    /** Proposé. */
+    empty: 'Rien au frigo ni au congélateur.',
+    /** Proposé : les deux boutons du compteur d'un plat. */
+    more: (dish: string) => `Une part ${of(dish)} en plus`,
+    less: (dish: string) => `Une part ${of(dish)} en moins`,
+    /** Proposé : passer au récapitulatif. */
+    done: 'C’est tout',
+    /** « 2 parts de gratin », « 1 part de curry (à décongeler) » */
+    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${of(dish)}${thaw ? ' (à décongeler)' : ''}`,
+    /** « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
+    recap: (items: readonly string[], kcal: number, protein: number): Phrase => ({
+      strong: 'Si j’ai bien compris :',
+      after: ` ${list.format(items)}, ≈ ${number.format(kcal)} kcal, ${number.format(protein)} g de protéines.`,
+    }),
+    /** « **Il t'en manquera une lundi soir.** », « Il en manquera une à Léa lundi soir. » */
+    missing: (when: string, name: string | null): Phrase => ({ strong: name === null ? `Il t’en manquera une ${when}.` : `Il en manquera une à ${name} ${when}.` }),
+    note: 'Noter',
+    edit: 'Modifier',
+    /** « **Je te mets du gratin ?** », avec le repas visé (proposé). */
+    replace: (dish: string, when: string) => `Je te mets une part ${of(dish)} ${when} ?`,
+    yes: 'Oui',
+    later: 'Je verrai',
+    /** Proposé. */
+    noted: { strong: 'C’est noté.' },
+    /** Proposé : une part choisie a changé, ou ne se prend plus, depuis la lecture. */
+    changed: { strong: 'Les parts ont changé.', after: ' Regarde, et réessaie.' },
   },
 
   /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */

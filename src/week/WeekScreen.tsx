@@ -13,6 +13,7 @@ import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { classes } from '../ui/classes'
+import { CatchUpSheet } from './catch-up/CatchUpSheet'
 import { dayHeadingId, offsetFrom } from './days'
 import { entryId } from './entries'
 import { DayList } from './DayList'
@@ -46,6 +47,8 @@ export function WeekScreen() {
   const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus() })
   const [onlyMe, setOnlyMe] = useState(false)
   const [pastOpen, setPastOpen] = useState(false)
+  // Le membre dont on rattrape les repas ; il reste le temps que la feuille redescende.
+  const [catchUp, setCatchUp] = useState<{ personId: string; open: boolean } | null>(null)
   // Pendant la proposition, l'écran montre la semaine telle qu'elle serait : rien n'est écrit avant « Ça me va ».
   const preview = useMemo(() => (read !== undefined && step.kind === 'proposing' ? previewWeek(read, step.proposal) : undefined), [read, step])
   const week = preview?.week ?? read
@@ -90,7 +93,7 @@ export function WeekScreen() {
           </Link>
           <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.heading}</h1>
           <div className="ml-auto">
-            <WeekMenu placement={placement} />
+            <WeekMenu week={read} placement={placement} onCatchUp={(personId) => setCatchUp({ personId, open: true })} />
           </div>
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
@@ -124,6 +127,16 @@ export function WeekScreen() {
           </>
         )}
         {week !== undefined && <MealSheet week={week} change={mealChange} />}
+        {read !== undefined && catchUp !== null && (
+          <CatchUpSheet
+            week={read}
+            personId={catchUp.personId}
+            open={catchUp.open}
+            onClose={() => setCatchUp({ ...catchUp, open: false })}
+            // Le « Oui » de la bulle a pu partir avec le dernier repas rattrapé : le focus va à la bulle, qui dit la suite.
+            afterClose={() => bubbleRef.current?.focus()}
+          />
+        )}
         <FillMealsSheet
           open={step.kind === 'asking'}
           busy={placement.choosing}
@@ -137,7 +150,7 @@ export function WeekScreen() {
             {texts.seeFridge}
           </Link>
         </p>
-        {moving !== null ? <MoveBar change={mealChange} onCancel={cancelMove} /> : week !== undefined && <PlacementChoices week={week} placement={placement} />}
+        {moving !== null ? <MoveBar change={mealChange} onCancel={cancelMove} /> : week !== undefined && <PlacementChoices week={week} placement={placement} onCatchUp={() => setCatchUp({ personId: week.me, open: true })} />}
         {step.kind === 'done' && <WeekReady key={placement.celebrations} />}
         {carrying !== null && moving !== null && <CarriedCard ref={carriedCardRef} name={moving.entry.name} lifted={carrying === 'finger'} />}
       </div>

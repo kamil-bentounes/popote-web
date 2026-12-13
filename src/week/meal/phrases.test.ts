@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErreurApi } from '../../api/erreurs'
 import { MealRefused, type MealChange, type MealConsequence, type RefusalCode } from '../../api/ressources/meals'
-import type { components } from '../../api/meals-schema'
+import type { components } from '../../api/schema'
 import type { Phrase } from '../../textes/budget'
 import { DISHES } from '../../test/placement'
 import { day, LEA, SAM, TODAY, week } from '../../test/week'
