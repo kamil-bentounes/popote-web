@@ -23,6 +23,10 @@ export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
 export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+export type DraftQuestion = ReadyDraft['questions'][number]
+export type DraftAnswer = Schemas['DraftAnswer']['answer']
+export type CheckCode = Schemas['CheckCode']
+export type Container = Schemas['Container']
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40
@@ -48,3 +52,23 @@ export const readRecipe = (reading: Reading) => lit(readingClient.POST('/api/v1/
 /** « L'écrire moi-même » : un brouillon vide, sans modèle ni quota. Sa clé rejoue la même ouverture. */
 export const openManualDraft = (id: string, key: CleIdempotence) =>
   lit(draftClient.PUT('/api/v1/recipe-drafts/{id}', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: {} }))
+
+const ifMatch = (version: number) => `"v${version}"`
+
+/** Répond à la première question du brouillon ; le brouillon relu montre la suivante. */
+export const answerQuestion = (id: string, questionId: string, answer: DraftAnswer, key: CleIdempotence) =>
+  lit(
+    draftClient.POST('/api/v1/recipe-drafts/{id}/answers', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: { question_id: questionId, answer },
+    }),
+  )
+
+/** « Garder la recette », sur la version lue ; `force` : « Garder quand même », les questions restantes marquées sur la fiche. */
+export const keepDraft = (id: string, version: number, force: boolean, key: CleIdempotence) =>
+  lit(
+    draftClient.POST('/api/v1/recipe-drafts/{id}/keeps', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: { force },
+    }),
+  )

@@ -1,8 +1,9 @@
-import type { DraftFailure, DraftSource } from '../api/ressources/recipe-drafts'
+import type { CheckCode, Container, DraftFailure, DraftSource } from '../api/ressources/recipe-drafts'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
 const plurals = new Intl.PluralRules('fr')
+const things = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'chose' : 'choses'}`
 
 /** Une phrase de Popote : le début en gras, la suite en clair. */
 export interface Said {
@@ -85,4 +86,86 @@ export const recipeDraft = {
   howLong: 'combien de temps ?',
   values: 'Les valeurs par part',
   toCompute: 'à calculer',
+  missing: (count: number) => `Il me manque ${things(count)}`,
+  keep: 'Garder la recette',
+  keepAnyway: 'Garder quand même',
+  allThere: (kcal: string | null): Said => ({
+    strong: 'Tout y est.',
+    after: kcal === null ? ' Tu la gardes ?' : ` ${kcal} par part. Tu la gardes ?`,
+  }),
+  // Proposé : l'écran montrait une version ou une question que l'API n'a plus.
+  moved: { strong: 'Ça a bougé entre-temps.', after: ' Voici où on en est.' },
+  // Proposé.
+  toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
+  kept: {
+    stamp: 'Gardée',
+    said: 'C’est rangé dans tes recettes.',
+    // Proposé.
+    see: 'Voir la recette',
+  },
+} as const
+
+const CONTAINER: Record<Container, string> = {
+  pot: 'Un pot',
+  box: 'Une boîte',
+  can: 'Une conserve',
+  bag: 'Un sachet',
+  pack: 'Un paquet',
+  bottle: 'Une bouteille',
+  jar: 'Un bocal',
+}
+
+// Proposé : ce qui sort des bornes du § 8.6, dit en clair.
+const CHECK: Record<CheckCode, string> = {
+  oven_temperature: 'Un four sous 50 °C ou au-dessus de 300 °C ?',
+  step_too_long: 'Plus de 12 heures pour une étape ?',
+  undercooked: 'Une cuisson bien courte pour ce qu’elle cuit.',
+  energy_per_serving: 'Une part bien riche, ou bien maigre.',
+  mass_per_serving: 'Une part bien lourde, ou bien légère.',
+  salt_per_serving: 'Plus de 5 g de sel par part.',
+}
+
+/**
+ * Les questions de Popote, une à la fois (§ 8.3), au mot près pour celles que la spec écrit ; les autres sont « Proposé ». La
+ * ligne, l'étape ou l'aliment est cité tel que la recette l'écrit.
+ */
+export const draftQuestions = {
+  servings: { strong: 'Pour combien de parts ?', after: ' Ce n’était pas écrit.' },
+  // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
+  confirmFood: (line: string): Said => ({ strong: `« ${line} » : lequel de ces aliments ?`, after: '' }),
+  containerWeight: (container: Container, food: string): Said => ({
+    strong: `${CONTAINER[container]}, c’est combien ?`,
+    after: ` (${food})`,
+  }),
+  // Proposé.
+  pieceWeight: (food: string): Said => ({ strong: `« ${food} » : une pièce, c’est combien ?`, after: '' }),
+  // Proposé.
+  measureWeight: (line: string): Said => ({ strong: `« ${line} » : ça pèse combien ?`, after: '' }),
+  quantity: (line: string): Said => ({ strong: `« ${line} » : quelle quantité ?`, after: '' }),
+  duration: (step: string): Said => ({ strong: `« ${step} » : combien de temps ?`, after: '' }),
+  // Proposé.
+  verifyStep: (step: string, checks: readonly CheckCode[]): Said => ({
+    strong: `« ${step} » : à vérifier.`,
+    after: checks.map((check) => ` ${CHECK[check]}`).join(''),
+  }),
+  choices: 'Les réponses',
+  other: 'Autre',
+  notCounted: 'Un filet (pas compté)',
+  keepStep: 'Je la garde telle quelle',
+  answer: 'Répondre',
+  servingsLabel: 'Combien de parts ?',
+  gramsLabel: 'Combien de grammes ?',
+  minutesLabel: 'Combien de minutes ?',
+  quantityLabel: 'Quelle quantité ?',
+  unitLabel: 'Quelle unité ? (facultatif)',
+  searchLabel: 'Chercher un aliment',
+  // Proposé.
+  noFood: 'Aucun aliment à ce nom.',
+  // Proposé : les bornes de l'API, dites en clair.
+  bounds: {
+    servings: 'Entre 1 et 20 parts.',
+    grams: 'Plus de 0 g, et 5 000 g au plus.',
+    minutes: 'Entre 1 minute et 48 heures.',
+    quantity: 'Plus de 0, et 100 000 au plus.',
+  },
 } as const
