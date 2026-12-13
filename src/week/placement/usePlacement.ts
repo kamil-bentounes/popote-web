@@ -14,7 +14,7 @@ import {
   type PlacementProposal,
   type PlacementWritten,
 } from '../../api/ressources/placement'
-import { reessaie } from '../../api/reprises'
+import { optionsEcriture, reessaie } from '../../api/reprises'
 import { weekOptions, type Week } from '../../api/ressources/week'
 import { useEnLigne } from '../../etats/reseau'
 import { answerHolds, firstPlacedDay, mergeWritten, placementHolds } from './plan'
@@ -172,7 +172,7 @@ export function usePlacement() {
     chooseMeals: (fillMeals: FillMeals) => {
       if (step.kind !== 'asking' || settings.isPending) return
       const { dishId } = step
-      settings.mutate(fillMeals, { onSuccess: () => void proposeAfterChoice(dishId) })
+      settings.mutate({ fillMeals, cle: nouvelleCle() }, { onSuccess: () => void proposeAfterChoice(dishId) })
     },
     choosing: settings.isPending,
     chooseFailed: settings.isError,
@@ -212,8 +212,7 @@ export type Placement = ReturnType<typeof usePlacement>
 export function useFillMealsSave() {
   const queryClient = useQueryClient()
   return useMutation({
-    retry: reessaie,
-    mutationFn: saveFillMeals,
+    ...optionsEcriture(({ fillMeals, cle }: { fillMeals: FillMeals; cle: CleIdempotence }) => saveFillMeals(fillMeals, cle)),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: weekOptions.queryKey }),
   })
 }

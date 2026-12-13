@@ -36,7 +36,7 @@ export function ColorPalette({ member, members, nameOf, color, outcomeFor }: Col
       <legend className="titre float-left mb-2.5 w-full text-titre-s">{textes.legend(name)}</legend>
       <div className="clear-both flex flex-wrap justify-center gap-2.5">
         {MEMBER_TONES.map((tone, index) => {
-          const slot = (index + 1) as ColorSlot
+          const slot = index + 1
           const chosen = member.color_slot === slot
           const holder = members.find((other) => other.id !== member.id && other.color_slot === slot)
           const sending = color.pending?.memberId === member.id && color.pending.colorSlot === slot

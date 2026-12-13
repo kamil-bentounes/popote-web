@@ -286,7 +286,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
 
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
-    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: null, body: { fill_meals: { lunch: true, dinner: true } } }])
+    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { fill_meals: { lunch: true, dinner: true } } }])
     expect(api.reads).toHaveLength(2)
     // La bulle de la semaine ne regarde que les repas à remplir (§ 5) : elle se relit avec le nouveau choix.
     await waitFor(() => expect(api.weekReads()).toBe(2))
@@ -343,7 +343,7 @@ describe('Popote place les parts : « … » (§ 5.1)', () => {
     await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: null, body: { fill_meals: { lunch: true, dinner: true } } }])
+    expect(api.sent).toEqual([{ path: '/me/placement-settings', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { fill_meals: { lunch: true, dinner: true } } }])
     await waitFor(() => expect(bubbleText()).toBe(texts.bubble.nothingToDo))
     expect(api.reads).toEqual([])
   })

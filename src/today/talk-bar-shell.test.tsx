@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { creeRouteur } from '../router'
 import { budgetState } from '../test/budget'
+import { shoppingList } from '../test/shopping'
 import { todayState } from '../test/today'
 import { etats } from '../textes/etats'
 import { today as texts } from '../textes/today'
@@ -29,6 +30,7 @@ function mount(path: string, { me = ME as object, budget = () => HttpResponse.js
     http.get(`${API}/me`, () => HttpResponse.json(me)),
     http.get(`${API}/me/budget`, () => budget()),
     http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
+    http.get(`${API}/shopping-list`, () => HttpResponse.json(shoppingList({}), { headers: { 'Cache-Control': 'no-store' } })),
   )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) })
@@ -47,7 +49,7 @@ describe('la barre « Parle-moi » dans la coque connectée (plan, H1)', () => {
   it.each([
     ['/', texts.heading],
     ['/budget', 'Budget'],
-    ['/courses', 'Bientôt'],
+    ['/courses', 'Les courses'],
   ])('est sur « %s », après le contenu dans l’ordre du clavier', async (path, heading) => {
     mount(path)
     await screen.findByRole('heading', { level: 1, name: heading })
