@@ -427,6 +427,8 @@ export class FridgeWorld {
     if (path === '/me') return ME[person]
     if (path === '/household') return { ...HOUSEHOLD, seats: 2, members: MEMBERS.map((member) => ({ ...member, is_me: member.id === person })) }
     if (path === '/me/fridge') return this.fridgeView()
+    // Le monde du frigo ne tient pas de repas : aucun n'est à rattraper.
+    if (path === '/me/catch-up') return { meals: [] }
     const selections = /^\/dishes\/([^/]+)\/selections$/.exec(path)
     if (selections !== null) return this.selections(selections[1]!, query.get('gesture') as GestureName, Number(query.get('count')))
     const dish = /^\/dishes\/([^/]+)$/.exec(path)

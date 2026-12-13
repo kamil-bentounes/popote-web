@@ -6,7 +6,7 @@ import { expectRefusals, settle } from './parcours/journey.ts'
 import { FridgeWorld, LEA, SAM, type FridgeWorldOptions } from './parcours/fridge-world.ts'
 
 /*
- * Les scénarios au clic du frigo (spec § 17, critères 12 à 14, 25, 27, 30, 32, 43, 45, 50 et 60), contre le monde simulé de
+ * Les scénarios au clic du frigo (spec § 17, critères 12 à 14, 25, 27, 30, 32, 43, 45, 50, 52 et 60), contre le monde simulé de
  * `parcours/fridge-world.ts` : un état que partagent les navigateurs de Sam et de Léa. Ce que seul le serveur décide est prouvé par
  * popote-api : les dates (90 jours au congélateur, le lendemain pour une part sortie), l'ordre des parts les plus pressées, ce que chaque
  * part permet, le refus d'une écriture sur des parts changées ou d'une annulation trop tardive, une part périmée jamais retirée toute
@@ -314,6 +314,26 @@ test('27. « Jeter 1 part » quand Léa vient de manger la plus pressée : le se
   expect(others.map((id) => world.find(id)?.version)).toEqual([1, 1])
   await expect(fiche.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
   await accessible(page)
+})
+
+test('52. une part à jeter depuis plus de 7 jours, « Je l’ai mangée » : elle est retirée sans repas, et pas comptée jetée', async ({ page, world }) => {
+  const lasagnes = world.cook('lasagnes', '2026-11-01', 'yes', 'Lasagnes de Sam')
+  const [forgotten] = world.stock(lasagnes, 1, 'fridge', '2026-11-05')
+  const [good] = world.stock(lasagnes, 1, 'fridge', '2026-11-16')
+
+  await page.goto(`/frigo/plat/${lasagnes}`)
+  const fiche = sheet(page, 'Lasagnes de Sam')
+  await fiche.getByRole('button', { name: 'Je l’ai mangée', exact: true }).click()
+  await expect(fiche.getByRole('heading', { name: 'Tu l’as mangée quand ?' })).toBeFocused()
+  await accessible(page)
+  await fiche.getByRole('button', { name: 'Il y a plus longtemps' }).click()
+
+  await expect(said(fiche)).toHaveText('C’est noté.')
+  expect(world.writesTo(/removals$/).map((sent) => sent.body)).toEqual([{ parts: [{ portion_id: forgotten, version: 1 }], reason: 'ate_it' }])
+  expect(world.writesTo(/discards$|eatings$/), 'ni jetée ni notée sur un repas').toEqual([])
+  expect(world.find(forgotten!)).toBeUndefined()
+  await expect(fiche.locator(`[data-portion-id="${good}"]`)).toBeVisible()
+  await expect(fiche.getByRole('button', { name: 'Annuler' }), 'un retrait ne s’annule pas').toHaveCount(0)
 })
 
 test('30. les mots d’urgence suivent le jour du serveur : encore 4 jours, demain dernier délai, à manger aujourd’hui, à jeter à minuit', async ({ page, world }) => {
