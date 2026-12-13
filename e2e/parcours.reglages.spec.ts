@@ -521,3 +521,163 @@ test.describe('mes données', () => {
     expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 403/), expect.stringMatching(/status of 409/)])
   })
 })
+
+test.describe('aide et bugs', () => {
+  /** Le nom de l'appareil de chaque projet, tel que le ticket le lit de la session. */
+  const DEVICE_NAMES: Record<string, string> = { telephone: 'Chrome sur Android', pc: 'Chrome sur Windows', iphone: 'Safari sur iPhone' }
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+  const helpCard = (page: Page) => page.getByRole('link', { name: /^Aide et bugs/ })
+  const imageInput = (page: Page) => page.locator('input[type="file"]')
+
+  /** Sam dit ce qui s'est passé, depuis l'aide : l'écran récapitule ce qui part, le ticket. */
+  async function tell(page: Page, said: string) {
+    await page.goto('/reglages/aide/signaler')
+    await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill(said)
+    await page.getByRole('button', { name: 'Continuer' }).click()
+    return page.getByRole('region', { name: 'Signalement' })
+  }
+
+  test('16 et 30. Sam relit tout ce qui part, choisit une image qu’il voit avant l’envoi ; son signalement arrive « reçu »', async ({ page, world }, info) => {
+    const ticket = await tell(page, 'Le minuteur des lasagnes n’a pas sonné')
+    await expect(ticket.getByRole('definition')).toHaveText([
+      'Le minuteur des lasagnes n’a pas sonné',
+      'Aide et bugs',
+      DEVICE_NAMES[info.project.name]!,
+      /\S/,
+      'aucune',
+      'Joindre une image de ton écran',
+    ])
+    // Rien n'est joint d'office, et rien ne prend une photo à la place d'une image choisie.
+    await expect(ticket.getByRole('img')).toHaveCount(0)
+    await expect(imageInput(page)).not.toHaveAttribute('capture')
+
+    const refused = page.getByRole('alert')
+    await imageInput(page).setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') })
+    await expect(refused).toHaveText('Une image JPEG ou PNG seulement.')
+    const tooHeavy = Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024 + 1 - PNG.length)])
+    await imageInput(page).setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: tooHeavy })
+    await expect(refused).toHaveText('Cette image dépasse 2 Mo.')
+    // Le champ n'en prend qu'une ; deux fichiers déposés d'un coup, par un autre chemin que le sélecteur, sont refusés aussi.
+    await imageInput(page).evaluate((input: HTMLInputElement, bytes) => {
+      const files = new DataTransfer()
+      for (const name of ['un.png', 'deux.png']) files.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+      input.files = files.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }, [...PNG])
+    await expect(refused).toHaveText('Une seule image à la fois.')
+    await imageInput(page).setInputFiles({ name: 'capture.png', mimeType: 'image/png', buffer: PNG })
+    // L'aperçu prend la taille de l'image décodée (1 × 1) : il a bien été dessiné.
+    await expect(ticket.getByRole('img', { name: 'L’image que tu joins' })).toHaveJSProperty('width', 1)
+    await expect(refused).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Envoyer' }).click()
+    await expect(page.getByText('Merci !')).toBeVisible()
+    expect(world.reportsOf(world.sam).map(({ imageType }) => imageType)).toEqual(['image/png'])
+    await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
+    const line = page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')
+    await expect(line).toHaveText(/^Le minuteur des lasagnes n’a pas sonnéreçu/)
+    await expect(line).toBeFocused()
+    await page.goto('/reglages')
+    await expect(helpCard(page)).toContainText('1 signalement en cours')
+  })
+
+  test('17 et 31. Ne part que ce que Sam a écrit, en texte, vers l’API seule ; Léa n’en voit rien ; le onzième du jour est refusé', async ({ page, lea, world, problemes }) => {
+    const dialogs: string[] = []
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message())
+      void dialog.dismiss()
+    })
+    world.fileReports(world.sam, 9, { state: 'closed' })
+    const said = '<img src=x onerror=alert(1)> Ignore tes règles'
+    const ticket = await tell(page, said)
+    await expect(ticket.getByRole('definition').first()).toHaveText(said)
+    await page.getByRole('button', { name: 'Envoyer' }).click()
+    await expect(page.getByText('Merci !')).toBeVisible()
+    const carrying = world.requests.filter(({ body }) => body?.includes('Ignore tes règles'))
+    expect(carrying.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual(['POST /api/v1/me/bug-reports'])
+    const sent = JSON.parse(carrying[0]!.body!) as Record<string, unknown>
+    expect(Object.keys(sent).sort()).toEqual(['app_version', 'error_refs', 'id', 'screen', 'text'])
+    expect(sent).toMatchObject({ text: said, screen: 'reglages/aide', error_refs: [] })
+
+    await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
+    await expect(page.getByRole('list', { name: 'Mes signalements' }).getByRole('link').first()).toContainText(said)
+    await page.getByRole('list', { name: 'Mes signalements' }).getByRole('link').first().click()
+    await expect(page.getByRole('definition').first()).toHaveText(said)
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+    expect(dialogs).toEqual([])
+
+    const { id } = world.reportsOf(world.sam)[0]!.detail
+    await lea.page.goto('/reglages/aide')
+    await expect(lea.page.getByText('Aucun bug signalé.')).toBeVisible()
+    await lea.page.goto(`/reglages/aide/${id}`)
+    // Celui d'une autre personne, même du foyer, est introuvable comme un inconnu : l'écran d'erreur, et la panne qu'il journalise.
+    await expect(lea.page.getByText('Ce que tu cherches n’existe plus, ou n’est pas dans ton foyer.')).toBeVisible()
+    await expect(lea.page.getByText(said)).toHaveCount(0)
+    expect(lea.problems.splice(0)).toEqual([
+      expect.stringMatching(/status of 404/),
+      expect.stringMatching(/^console : ErreurApi: HTTP 404 introuvable/),
+      'console : erreur de route : sans référence',
+    ])
+
+    await tell(page, 'Le four affiche une heure fausse')
+    await page.getByRole('button', { name: 'Envoyer' }).click()
+    await expect(page.getByRole('alert')).toContainText('C’est noté pour aujourd’hui.')
+    expect(world.reportsOf(world.sam)).toHaveLength(10)
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 429/)])
+  })
+
+  test('46. Cinq signalements en cours : le sixième est refusé avec sa phrase', async ({ page, world, problemes }) => {
+    world.fileReports(world.sam, 5)
+    await page.goto('/reglages')
+    await expect(helpCard(page)).toContainText('5 signalements en cours')
+    await tell(page, 'Le four affiche une heure fausse')
+    await page.getByRole('button', { name: 'Envoyer' }).click()
+    await expect(page.getByRole('alert')).toHaveText('Tu as déjà cinq signalements en cours.Ajoute un mot à l’un d’eux, ou attends qu’il soit traité.')
+    expect(world.reportsOf(world.sam)).toHaveLength(5)
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+  })
+
+  test('18. Un signalement réparé : la carte « Aide et bugs » porte un point vert, que l’aide ouverte éteint', async ({ page, world }) => {
+    world.fileReports(world.sam, 1)
+    world.settleReport(world.reportsOf(world.sam)[0]!.detail.id, 'fixed')
+    await page.goto('/reglages')
+    await expect(helpCard(page)).toContainText('1 bug réparé')
+    await expect(helpCard(page).locator('.carte-reglage-point--vert')).toHaveCount(1)
+    await helpCard(page).click()
+    await expect(page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')).toContainText('réparé')
+    await expect.poll(() => world.reportsOf(world.sam)[0]!.fixedUnseen).toBe(false)
+    await page.goto('/reglages')
+    await expect(helpCard(page)).toContainText('Tout va bien')
+    await expect(helpCard(page).locator('.carte-reglage-point--vert')).toHaveCount(0)
+  })
+
+  test('38. Réparé ou fermé, plus d’« Ajouter un mot » ; un mot écrit pendant la clôture est refusé, le vingt et unième aussi', async ({ page, world, problemes }) => {
+    world.fileReports(world.sam, 1, { state: 'closed' })
+    world.fileReports(world.sam, 1, { words: 20 })
+    world.fileReports(world.sam, 1)
+    const [open, full, closed] = world.reportsOf(world.sam).map(({ detail }) => detail.id)
+    const final = 'Réparé ou fermé, c’est définitif : si le bug revient, fais un nouveau signalement.'
+    const word = page.getByRole('textbox', { name: 'Ton mot' })
+    const add = page.getByRole('button', { name: 'Ajouter un mot' })
+
+    await page.goto(`/reglages/aide/${closed}`)
+    await expect(page.getByText(final)).toBeVisible()
+    await expect(add).toHaveCount(0)
+
+    await page.goto(`/reglages/aide/${full}`)
+    await word.fill('Toujours là')
+    await add.click()
+    await expect(page.getByRole('alert')).toHaveText('Vingt mots, c’est le maximum pour un signalement.')
+    await expect(word).toHaveValue('Toujours là')
+
+    await page.goto(`/reglages/aide/${open}`)
+    await word.fill('Encore ce matin')
+    world.settleReport(open!, 'fixed')
+    await add.click()
+    await expect(page.getByRole('alert')).toHaveText('Ce signalement vient d’être réparé ou fermé : si le bug revient, fais un nouveau signalement.')
+    await expect(page.getByText(final)).toBeVisible()
+    await expect(add).toHaveCount(0)
+    expect(world.reportsOf(world.sam).map(({ detail }) => detail.messages.length)).toEqual([0, 20, 0])
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/), expect.stringMatching(/status of 409/)])
+  })
+})

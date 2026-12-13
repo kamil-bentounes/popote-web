@@ -7,9 +7,9 @@ import { AUJOURDHUI } from '../aides/aujourdhui.ts'
  * Le monde des scénarios « Foyer et réglages » (spec § 16) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et
  * de Léa ; ce que l'un écrit, l'autre le lit à sa requête suivante. Le service de notifications est celui de ce monde : un essai arrive dans
  * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; les routes encore hors du contrat (l'état des cartes,
- * popote-api #770, « Les derniers envois », la cuisine, ce que Popote a retenu, ses services, ce que mange chacun) suivent les formes que le
- * front a recopiées de leurs branches (`src/api/ressources/`), reprises ici. Le monde garde chaque requête reçue (`requests`) : le critère 27
- * y cherche le poids.
+ * popote-api #770, la cuisine, ce que Popote a retenu, ses services, ce que mange chacun) suivent les formes que le front a recopiées de
+ * leurs branches (`src/api/ressources/`), reprises ici. Le monde garde chaque requête reçue (`requests`) : les critères 17 et 27 y cherchent
+ * ce qui part.
  */
 
 type Schemas = components['schemas']
@@ -55,6 +55,9 @@ export const PROOF_CODE = '482913'
 const SERVICES = [
   { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
 ]
+const REPORTS_PER_DAY = 10
+const OPEN_REPORTS = 5
+const WORDS_PER_REPORT = 20
 const appliance = (code: string, capacity: number | null, defaultCapacity = 1): Appliance => ({ code, owned: capacity !== null, capacity, default_capacity: defaultCapacity })
 const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWeight['kind']): UnitWeight => ({
   id: randomUUID(),
@@ -84,6 +87,24 @@ interface Person {
   proved: boolean
 }
 
+/** Un signalement tel que son auteur le lit, à qui il est, et le type de son image tel que l'API l'a reçu. */
+interface Report {
+  personId: string
+  detail: Schemas['Signalement']
+  fixedUnseen: boolean
+  imageType: string | null
+}
+const isOpen = ({ detail: { state } }: Report) => state === 'received' || state === 'seen'
+/** La ligne de « Mes signalements » : le début du texte seulement. */
+const line = ({ detail: { id, text, state, created_at, state_at }, fixedUnseen }: Report): Schemas['LigneDeSignalement'] => ({
+  id,
+  text_start: text?.slice(0, 80) ?? null,
+  state,
+  created_at,
+  state_at,
+  fixed_unseen: fixedUnseen,
+})
+
 interface Subscription {
   id: string
   personId: string
@@ -112,6 +133,7 @@ interface Reply {
 }
 
 const problem = (status: number, code: string, detail: string, extra: object = {}): Reply => ({ status, json: { title: code, code, detail, status, ...extra } })
+const REPORT_NOT_FOUND = problem(404, 'introuvable', 'Ce signalement n’existe pas.')
 const perMeal = (energy: number, protein: number): Schemas['PerMeal'] => ({ energy_kcal: Math.round((energy * 0.35) / 10) * 10, protein_g: Math.round(protein * 0.35) })
 const inBounds = ({ min, max, step }: Schemas['GoalBound'], value: number) => Number.isInteger(value) && value >= min && value <= max && (value - min) % step === 0
 
@@ -131,6 +153,7 @@ export class SettingsWorld {
   /** Ce que Popote a retenu du foyer, et ce que chaque oubli a retiré, le temps d'« Annuler ». */
   private remembered = [unitWeight('Yaourt nature', 'pot', 125, 'container'), unitWeight('Banane', 'pièce', 120, 'piece')]
   private readonly forgettings = new Map<string, UnitWeight[]>()
+  private readonly reports: Report[] = []
 
   /** Sam, propriétaire, et Léa, membre : le foyer de deux de la spec. `goals: false` les laisse sans objectifs. */
   constructor({ goals = true }: { goals?: boolean } = {}) {
@@ -182,6 +205,29 @@ export class SettingsWorld {
     this.person(personId).inHousehold = false
   }
 
+  /** Les signalements de cette personne, le plus récent d'abord, tels que l'API les a reçus. */
+  reportsOf(personId: string): readonly Report[] {
+    return this.reports.filter((report) => report.personId === personId)
+  }
+
+  /** Des signalements faits plus tôt dans la journée, depuis l'aide d'un téléphone, dans cet état et avec autant de mots. */
+  fileReports(personId: string, count: number, { state = 'received', words = 0 }: { state?: Schemas['Signalement']['state']; words?: number } = {}) {
+    for (let index = 1; index <= count; index += 1) {
+      const sent = { id: randomUUID(), text: `Le minuteur n’a pas sonné (${index})`, screen: 'reglages/aide', app_version: 'abc123' }
+      const report = this.newReport(personId, sent, { browser: 'chrome', os: 'android' })
+      report.detail.state = state
+      report.detail.messages = Array.from({ length: words }, (_, word) => ({ id: randomUUID(), author: 'person', body: `Encore (${word + 1})`, created_at: this.now }))
+      this.reports.unshift(report)
+    }
+  }
+
+  /** Celui qui répare Popote passe ce signalement à « Réparé » ou « Fermé ». */
+  settleReport(id: string, state: 'fixed' | 'closed') {
+    const report = this.reports.find(({ detail }) => detail.id === id)!
+    Object.assign(report.detail, { state, state_at: this.now })
+    report.fixedUnseen = state === 'fixed'
+  }
+
   async connect(context: BrowserContext, device: Device) {
     await context.route('**/api/**', async (route) => {
       const request = route.request()
@@ -194,7 +240,7 @@ export class SettingsWorld {
   private answer(device: Device, request: Request): Reply {
     const me = this.person(device.personId)
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
-    const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
+    const body = (request.headers()['content-type']?.startsWith('application/json') ? request.postDataJSON() : {}) as Record<string, unknown>
     const route = `${request.method()} ${path}`
     const [, memberId] = /^\/household\/members\/([^/]+)\//.exec(path) ?? []
     const [, subscriptionId] = /^\/me\/push-subscriptions\/([^/]+)/.exec(path) ?? []
@@ -202,6 +248,7 @@ export class SettingsWorld {
     const [, appliance] = /^\/household\/kitchen\/appliances\/([^/]+)$/.exec(path) ?? []
     const [, genre] = /^\/me\/remembered\/([^/]+)$/.exec(path) ?? []
     const [, forgettingId] = /^\/me\/forgettings\/([^/]+)$/.exec(path) ?? []
+    const [, reportId] = /^\/me\/bug-reports\/([^/]+)/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
     if (route === 'GET /me/today') return { status: 200, json: this.today(me) }
@@ -226,6 +273,13 @@ export class SettingsWorld {
     if (route === 'POST /me/reauthentication-codes') return { status: 202, json: { code_request_id: 'preuve-1', resend_after_s: 60 } }
     if (route === 'POST /me/reauthentication') return this.prove(me, body)
     if (path.startsWith('/me/export')) return this.exportOf(me, path)
+    if (route === 'GET /me/sessions') return { status: 200, json: this.sessionsOf(device) }
+    if (route === 'GET /me/bug-reports') return { status: 200, json: { items: this.reportsOf(me.id).map(line), next_cursor: null } }
+    if (route === 'POST /me/bug-reports') return this.fileReport(me, device, body)
+    if (route === 'POST /me/bug-report-views') return this.seeFixedReports(me)
+    if (route === `GET /me/bug-reports/${reportId}`) return this.reportOf(me, reportId!)
+    if (route === `POST /me/bug-reports/${reportId}/words`) return this.addWord(me, reportId!, body)
+    if (route === `PUT /me/bug-reports/${reportId}/image`) return this.attachImage(me, reportId!, request)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
@@ -379,6 +433,7 @@ export class SettingsWorld {
     const mine = this.subscriptions.filter((subscription) => subscription.personId === me.id)
     const notifications = mine.some((subscription) => subscription.device === device) ? 'this_device' : mine.length > 0 ? 'other_device' : 'off'
     const goals = me.inHousehold ? this.goalsCard(me) : null
+    const help = this.helpCard(me)
     return {
       cards: {
         goals,
@@ -386,9 +441,12 @@ export class SettingsWorld {
         kitchen: me.inHousehold ? { state: 'set', appliances: this.ownedAppliances(), supplement: null } : null,
         household: me.inHousehold ? { state: this.members().length === 2 ? 'two' : 'alone' } : null,
         popote: null,
-        help: { open_reports: 0, fixed_unseen: 0 },
+        help,
       },
-      dots: { to_set: [...(goals?.state === 'to_set' ? ['goals'] : []), ...(notifications === 'off' ? ['notifications'] : [])], green: [] },
+      dots: {
+        to_set: [...(goals?.state === 'to_set' ? ['goals'] : []), ...(notifications === 'off' ? ['notifications'] : [])],
+        green: help.fixed_unseen > 0 ? ['help'] : [],
+      },
     }
   }
 
@@ -435,6 +493,72 @@ export class SettingsWorld {
   private deliveries(subscriptionId: string) {
     const subscription = this.subscriptions.find((candidate) => candidate.id === subscriptionId)
     return subscription ? this.inbox(subscription.device).map(() => ({ sent_at: this.now, subject: 'test' })) : []
+  }
+
+  /** La seule session de ce navigateur : le ticket d'un signalement y lit le nom de l'appareil. */
+  private sessionsOf({ browser, os }: Device): Schemas['Page_Appareil_'] {
+    const session = { id: randomUUID(), browser, os, current: true, created_at: this.now, last_seen_at: this.now, opened_with: 'code' } as const
+    return { items: [session], next_cursor: null }
+  }
+
+  private helpCard(me: Person): Schemas['CarteDeLAide'] {
+    const mine = this.reportsOf(me.id)
+    return { open_reports: mine.filter(isOpen).length, fixed_unseen: mine.filter(({ fixedUnseen }) => fixedUnseen).length }
+  }
+
+  private newReport(personId: string, sent: Schemas['SignalementDemande'], { browser, os }: Pick<Device, 'browser' | 'os'>): Report {
+    const { id, text, screen, app_version, error_refs = [] } = sent
+    const { now } = this
+    const detail: Schemas['Signalement'] = { id, text, screen, app_version, error_refs, device_browser: browser, device_os: os, state: 'received', created_at: now, state_at: now, messages: [] }
+    return { personId, detail, fixedUnseen: false, imageType: null }
+  }
+
+  /** Dix par jour de Paris, cinq en cours au plus ; l'appareil vient de la session, jamais du corps. */
+  private fileReport(me: Person, device: Device, body: Record<string, unknown>): Reply {
+    const mine = this.reportsOf(me.id)
+    if (mine.filter(({ detail }) => detail.created_at.startsWith(this.day)).length >= REPORTS_PER_DAY) {
+      return problem(429, 'quota_signalements', 'Dix signalements par jour.')
+    }
+    if (mine.filter(isOpen).length >= OPEN_REPORTS) return problem(409, 'trop_de_signalements_ouverts', 'Cinq signalements en cours au plus.')
+    const report = this.newReport(me.id, body as Schemas['SignalementDemande'], device)
+    this.reports.unshift(report)
+    return { status: 201, json: { outcome: 'done', report: line(report), patch: { cards: { help: this.helpCard(me) } } } satisfies Schemas['SignalementEnvoye'] }
+  }
+
+  /** Ouvrir l'aide dit vus les signalements réparés : le point vert s'éteint. */
+  private seeFixedReports(me: Person): Reply {
+    for (const report of this.reportsOf(me.id)) report.fixedUnseen = false
+    return { status: 200, json: { patch: { cards: { help: this.helpCard(me) } } } satisfies Schemas['SignalementsVus'] }
+  }
+
+  /** Celui d'une autre personne, même du foyer, est introuvable comme un inconnu. */
+  private ownReport(me: Person, id: string) {
+    return this.reports.find((report) => report.detail.id === id && report.personId === me.id)
+  }
+
+  private reportOf(me: Person, id: string): Reply {
+    const report = this.ownReport(me, id)
+    return report ? { status: 200, json: report.detail } : REPORT_NOT_FOUND
+  }
+
+  /** Un mot sur un signalement reçu ou vu, vingt au plus. */
+  private addWord(me: Person, id: string, body: Record<string, unknown>): Reply {
+    const report = this.ownReport(me, id)
+    if (!report) return REPORT_NOT_FOUND
+    if (!isOpen(report)) return problem(409, 'signalement_clos', 'Ce signalement est réparé ou fermé.')
+    if (report.detail.messages.length >= WORDS_PER_REPORT) return problem(409, 'trop_de_mots', 'Vingt mots au plus.')
+    const { id: wordId, text } = body as Schemas['MotDemande']
+    const word: Schemas['MotDuSignalement'] = { id: wordId, author: 'person', body: text, created_at: this.now }
+    report.detail.messages.push(word)
+    return { status: 201, json: { outcome: 'done', message: word } satisfies Schemas['MotAjoute'] }
+  }
+
+  /** L'image vient en corps brut ; le monde n'en garde que le type annoncé. */
+  private attachImage(me: Person, id: string, request: Request): Reply {
+    const report = this.ownReport(me, id)
+    if (!report) return REPORT_NOT_FOUND
+    report.imageType = request.headers()['content-type'] ?? null
+    return { status: 201, json: { outcome: 'done' } }
   }
 
   private get now() {
