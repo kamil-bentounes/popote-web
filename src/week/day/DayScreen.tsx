@@ -182,7 +182,7 @@ function Gauges({ gauges, name }: { gauges: DayGauges; name: string | null }) {
     energy: { value: gauges.energy_kcal, goal: goal?.energy_kcal ?? null },
     protein: { value: gauges.protein_g, goal: goal?.protein_g ?? null },
   }
-  return <JourneyView journey={journey} />
+  return <JourneyView journey={journey} showsProteinLeft />
 }
 
 function BlockView({ block, read, name, writable, actions }: { block: Block; read: Day; name: string | null; writable: boolean; actions: DayActions }) {
