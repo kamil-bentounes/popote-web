@@ -9,6 +9,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, sheet, timer, TOM } from '../test/kitchen'
+import { PC, resizeWindow } from '../test/viewport'
 
 // L'écran de cuisine (§ 11.1) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -241,6 +242,20 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(await screen.findByRole('button', { name: 'Chacun son téléphone' }))
     expect(await screen.findByText('Léa : Rince le riz.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 2, name: 'Rince le riz.' })).not.toBeInTheDocument()
+  })
+
+  it('sur PC (900 px et plus), l’écran est partagé : une carte par cuisinier, et « … » ne propose pas de le partager', async () => {
+    resizeWindow(PC)
+    const { user } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea({ step_id: 'l1', label_code: null, text: 'Rince le riz.' })] }) } })
+    await gesture('Émince 3 oignons.')
+
+    const hers = await cardOf('Rince le riz.')
+    expect(within(hers).getByText('À Léa')).toBeInTheDocument()
+    expect(screen.queryByText('Léa : Rince le riz.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Plus d’actions' }))
+    await screen.findByRole('dialog')
+    expect(screen.queryByRole('button', { name: 'On partage cet écran' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chacun son téléphone' })).not.toBeInTheDocument()
   })
 
   it('la cuisine finie sur l’autre téléphone mène au rangement dès la relecture suivante', async () => {

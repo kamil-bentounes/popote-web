@@ -25,6 +25,7 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
+import { useWideScreen } from '../ui/useWideScreen'
 import { EndSheet } from './EndSheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
 import { cookName, gestureOf, noCardPhrase, titleIn, waitingPhrase } from './kitchenPhrases'
@@ -37,6 +38,12 @@ import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './use
 import { useWakeLock } from './useWakeLock'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/cuisine')
+
+// Au téléphone, une seule colonne, dans l'ordre du DOM ; sur PC (§ 15), une colonne par cuisinier, puis les minuteurs à droite.
+const WIDE_ROW = 'flex flex-col gap-5 min-[900px]:flex-row min-[900px]:items-start min-[900px]:gap-6'
+const COOK_COLUMNS = 'flex flex-col gap-5 min-[900px]:grid min-[900px]:min-w-0 min-[900px]:flex-auto min-[900px]:auto-cols-fr min-[900px]:grid-flow-col min-[900px]:items-start min-[900px]:gap-6'
+const COLUMN = 'flex min-w-0 flex-col gap-5'
+const TIMERS_COLUMN = 'min-[900px]:w-80 min-[900px]:shrink-0'
 
 const MORE =
   'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 text-encre shadow-nuit-petit'
@@ -51,7 +58,8 @@ const MORE =
  * « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que l'API a donné
  * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau. Ce que
  * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro pour dire un geste
- * ou poser une question (§ 11.5).
+ * ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les
+ * minuteurs à droite.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -60,7 +68,7 @@ export function KitchenScreen() {
   const foyer = useQuery(foyerOptions).data
   const read = useSuspenseQuery(kitchenOptions(id, null)).data
   const { kitchen } = read
-  const [shared, setShared] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [actions, setActions] = useState(false)
   const [helping, setHelping] = useState(false)
   const [helped, setHelped] = useState<OtherCook | null>(null)
@@ -76,6 +84,8 @@ export function KitchenScreen() {
   const appliances = crew?.appliances.filter((appliance) => appliance.available) ?? []
   const queryClient = useQueryClient()
   const screenOn = useWakeLock()
+  const wide = useWideScreen()
+  const shared = sharing || wide
   const recipes = session?.recipes ?? []
   const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
@@ -111,58 +121,65 @@ export function KitchenScreen() {
         </button>
       </div>
 
-      {gestures.paused ? (
-        <KitchenPaused
-          id={id}
-          serverNow={kitchen.server_now}
-          readAt={read.readAt}
-          busy={gestures.busy}
-          onResume={gestures.resume}
-          onStop={() => setStopping(true)}
-        />
-      ) : (
-        <>
-          <CookSlot
-            cookId={null}
-            owner={null}
-            read={read}
-            nothing={nothing}
-            recipes={recipes}
-            gestures={gestures}
-          />
-          {online && kitchen.forced_finish !== null && (
-            <Button variant="blanc" onClick={() => setFinishing(true)}>
-              {texts.end.finish}
-            </Button>
-          )}
-          {helpable.length > 0 && (
-            <div className="flex flex-wrap gap-2.5">
-              {helpable.map((cook) => (
-                <Button
-                  key={cook.cook_id}
-                  variant="blanc"
-                  size="petit"
-                  busy={gestures.busy}
-                  onClick={() => {
-                    setHelped(cook)
-                    setHelping(true)
-                  }}
-                >
-                  {texts.help(nameOf(cook))}
-                </Button>
+      <div className={WIDE_ROW}>
+        <div className={COOK_COLUMNS}>
+          {gestures.paused ? (
+            <KitchenPaused
+              id={id}
+              serverNow={kitchen.server_now}
+              readAt={read.readAt}
+              busy={gestures.busy}
+              onResume={gestures.resume}
+              onStop={() => setStopping(true)}
+            />
+          ) : (
+            <>
+              <div className={COLUMN}>
+                <CookSlot
+                  cookId={null}
+                  owner={null}
+                  read={read}
+                  nothing={nothing}
+                  recipes={recipes}
+                  gestures={gestures}
+                />
+                {online && kitchen.forced_finish !== null && (
+                  <Button variant="blanc" onClick={() => setFinishing(true)}>
+                    {texts.end.finish}
+                  </Button>
+                )}
+                {helpable.length > 0 && (
+                  <div className="flex flex-wrap gap-2.5">
+                    {helpable.map((cook) => (
+                      <Button
+                        key={cook.cook_id}
+                        variant="blanc"
+                        size="petit"
+                        busy={gestures.busy}
+                        onClick={() => {
+                          setHelped(cook)
+                          setHelping(true)
+                        }}
+                      >
+                        {texts.help(nameOf(cook))}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {guests.map((cook) => (
+                <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
               ))}
-            </div>
+              {shownAsCards.map((cook) => (
+                <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
+              ))}
+            </>
           )}
-          {guests.map((cook) => (
-            <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
-          ))}
-          {shownAsCards.map((cook) => (
-            <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
-          ))}
-        </>
-      )}
-
-      <KitchenTimers timers={gestures.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
+        </div>
+        <div className={TIMERS_COLUMN}>
+          <KitchenTimers timers={gestures.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
+        </div>
+      </div>
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
       <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
@@ -193,15 +210,17 @@ export function KitchenScreen() {
             {texts.undoLast}
           </Button>
         )}
-        <Button
-          variant="blanc"
-          onClick={() => {
-            setShared(!shared)
-            setActions(false)
-          }}
-        >
-          {shared ? texts.unshare : texts.share}
-        </Button>
+        {!wide && (
+          <Button
+            variant="blanc"
+            onClick={() => {
+              setSharing(!sharing)
+              setActions(false)
+            }}
+          >
+            {sharing ? texts.unshare : texts.share}
+          </Button>
+        )}
         {kitchen.others.map((cook) => (
           <Button
             key={cook.cook_id}

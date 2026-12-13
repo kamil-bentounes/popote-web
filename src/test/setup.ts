@@ -1,11 +1,18 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { MotionGlobalConfig } from 'motion/react'
-import { afterEach } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
+import { PHONE, resizeWindow } from './viewport'
 
 // Vitest n'expose pas `afterEach` globalement : Testing Library ne nettoie donc pas seul le document.
 afterEach(() => {
   cleanup()
+})
+
+// L'appli se pense au téléphone d'abord ; happy-dom ouvre une fenêtre de 1024 px, au-delà du seuil du PC (900 px, `useWideScreen`).
+// Un fichier en `@vitest-environment node` n'a pas de fenêtre à régler.
+beforeEach(() => {
+  if (typeof window !== 'undefined') resizeWindow(PHONE)
 })
 
 // Motion saute à l'état final : happy-dom n'a pas de vraie animation (`Animation.cancel` y rejette), et un test ne doit

@@ -3,6 +3,7 @@ import { getRouteApi, Link, Navigate, Outlet, useChildMatches } from '@tanstack/
 import { sessionOptions } from '../api/ressources/cooking'
 import { cooking as texts } from '../textes/cooking'
 import { Block } from '../ui/Block'
+import { classes } from '../ui/classes'
 import { Fleche } from '../ui/icones'
 import { Screen } from '../ui/Screen'
 import { destinationOf, isStaged, pageShows, type Destination, type SessionPage } from './places'
@@ -16,6 +17,14 @@ const PAGE_OF_ROUTE: Record<string, SessionPage> = {
   '/_connecte/cuisiner/session/$id/plan': 'plan',
   '/_connecte/cuisiner/session/$id/cuisine': 'cuisine',
   '/_connecte/cuisiner/session/$id/ranger': 'ranger',
+}
+
+// Sur PC (§ 15) : le menu et le plan en deux colonnes, la cuisine sur toute la largeur ; le rangement garde sa colonne, centrée.
+const WIDTH: Record<SessionPage, string> = {
+  menu: 'min-[900px]:max-w-300',
+  plan: 'min-[900px]:max-w-300',
+  cuisine: 'min-[900px]:max-w-none min-[900px]:px-8',
+  ranger: '',
 }
 
 const BACK =
@@ -42,7 +51,7 @@ export function SessionScreen() {
   if (!isStaged(state) || page === null || !pageShows(page, state)) return <GoTo id={id} destination={destinationOf(state)} />
 
   const content = (
-    <div className="mx-auto flex w-full max-w-180 flex-col gap-4 px-4 pt-4 pb-8">
+    <div className={classes('mx-auto flex w-full max-w-180 flex-col gap-4 px-4 pt-4 pb-8', WIDTH[page])}>
       <header className="flex items-center gap-2">
         <Link to="/cuisiner" aria-label={texts.backToWorld} className={BACK}>
           <Fleche className="size-5 rotate-180" />
