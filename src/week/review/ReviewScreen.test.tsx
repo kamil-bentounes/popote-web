@@ -97,15 +97,11 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(api.reads[0]!.searchParams.get('period')).toBe('last_7_days')
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
     expect(screen.getByRole('button', { name: texts.review.periods.last_7_days })).toHaveAttribute('aria-pressed', 'true')
-    expect(columns().map((link) => link.getAttribute('aria-label'))).toEqual([
-      'dimanche 8 novembre',
-      'lundi 9 novembre',
-      'mardi 10 novembre',
-      'mercredi 11 novembre',
-      'jeudi 12 novembre',
-      'vendredi 13 novembre',
-      'samedi 14 novembre',
-    ])
+    expect(columns()).toEqual(
+      ['dimanche 8', 'lundi 9', 'mardi 10', 'mercredi 11', 'jeudi 12', 'vendredi 13', 'samedi 14'].map((name) =>
+        screen.getByRole('link', { name: `${name} novembre` }),
+      ),
+    )
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Énergie : 2 280 par jour, objectif 2 400')).toBeVisible()
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Protéines : 152 g par jour, objectif 160 g')).toBeVisible()
     expect(screen.getByText('3 jours dans tes objectifs sur 6 jours complets.')).toBeVisible()
@@ -113,7 +109,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(screen.getByText('1 part jetée cette semaine.')).toBeVisible()
     expect(phraseOf(texts.review.phrases.protein_below.strong)).toBe('Les protéines, il manque un petit quelque chose.')
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
-    await verifieAxe(document.body)
+    expect(await verifieAxe(document.body)).toEqual([])
   })
 
   it('toucher une colonne ouvre le jour', async () => {
@@ -287,7 +283,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     ])
     // Les quatre mercredis pas finis ; la légende dit son « ? » dans la même phrase que son état.
     expect(screen.getAllByText(texts.review.unknown)).toHaveLength(4)
-    await verifieAxe(document.body)
+    expect(await verifieAxe(document.body)).toEqual([])
   })
 
   it('ne plus noter un jour depuis son détail : le bilan, lu il y a moins de 30 s, se relit', async () => {

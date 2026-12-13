@@ -88,9 +88,10 @@ function Columns({ days }: { days: readonly ReviewedDay[] }) {
           <Link
             to="/semaine/jour/$date"
             params={{ date: day.day }}
-            aria-label={formatLongDay(day.day)}
             className="lien flex min-h-cible flex-col items-center gap-1 rounded-petit px-0.5 py-1 text-note"
           >
+            {/* Le nom vient du contenu, pas d'un `aria-label` qui tairait le « mer. » qu'on voit (WCAG 2.5.3). */}
+            <span className="sr-seul">{formatLongDay(day.day)}</span>
             <span aria-hidden="true" className="font-extrabold">
               {formatShortWeekday(day.day)}
             </span>
