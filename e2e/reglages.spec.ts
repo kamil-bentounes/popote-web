@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, test } from './garde.ts'
 
@@ -32,6 +32,19 @@ const CUISINE: { version: number; configured: boolean; supplement: object | null
     appareil('plaques', true, 4, 4),
     appareil('robot_cuiseur', false, null),
   ],
+}
+// L'état des cartes (R1), avec leurs lignes les plus longues : un changement d'objectifs en attente, trois appareils et le complément,
+// les deux choses d'« Aide et bugs ».
+const ETAT = {
+  cards: {
+    goals: { state: 'set', energy_kcal: 2200, protein_g: 160, pending: { effective_from: '2026-11-21' } },
+    notifications: { state: 'other_device', devices_activated: 1 },
+    kitchen: { state: 'set', appliances: ['four', 'micro_ondes', 'plaques'], supplement: { name: 'Skyr' } },
+    household: { state: 'alone' },
+    popote: null,
+    help: { open_reports: 1, fixed_unseen: 1 },
+  },
+  dots: { to_set: ['notifications'], green: ['help'] },
 }
 const aliment = (id: string, name: string, protein: number, unit = 'g', unitWeight = 1) => ({
   id,
@@ -92,6 +105,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     const { pathname } = new URL(route.request().url())
     if (pathname === '/api/v1/me') return route.fulfill({ json: moi })
     if (pathname === '/api/v1/household') return route.fulfill({ json: FOYER })
+    if (pathname === '/api/v1/me/settings') return route.fulfill({ json: ETAT })
     if (pathname === '/api/v1/push-config') return route.fulfill({ json: { enabled: false, public_key: null } })
     if (pathname === '/api/v1/me/push-subscriptions') return route.fulfill({ json: { items: [], next_cursor: null } })
     if (pathname === '/api/v1/me/push-settings') return route.fulfill({ json: { items: [] } })
@@ -160,14 +174,39 @@ test('les réglages : six cartes deux par ligne, les trois lignes au-dessus de l
   await photographie(page, 'reglages.png')
 })
 
-test('à 320 px, aucune carte ne déborde : les noms passent à la ligne', async ({ page }) => {
+/** Les cartes dont le nom ou la ligne d'état passe sous leur signe ou sous leur point. */
+const chevauchent = (liens: Locator) =>
+  liens.evaluateAll((elements) =>
+    elements
+      .filter((lien) => {
+        const signe = lien.querySelector('.carte-reglage-signe')!
+        const point = lien.querySelector('.carte-reglage-point')
+        const texte = document.createRange()
+        texte.setStartAfter(signe)
+        if (point === null) texte.setEnd(lien, lien.childNodes.length)
+        else texte.setEndBefore(point)
+        const sous = signe.getBoundingClientRect()
+        const aGauche = point?.getBoundingClientRect()
+        return [...texte.getClientRects()]
+          .filter((boite) => boite.width > 0)
+          .some((boite) => (boite.top < sous.bottom && boite.left < sous.right) || (aGauche !== undefined && boite.top < aGauche.bottom && boite.right > aGauche.left))
+      })
+      .map((lien) => lien.textContent),
+  )
+
+test('à 320 px, aucune carte ne déborde : les noms et les lignes d’état passent à la ligne', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await simuleLApi(page)
   await page.goto('/reglages')
   await expect(cartes(page)).toHaveCount(6)
+  await expect(cartes(page).first()).toContainText('dès demain')
   await verifieLaPage(page)
   const debordent = await cartes(page).evaluateAll((liens) => liens.filter((lien) => lien.scrollWidth > lien.clientWidth || lien.scrollHeight > lien.clientHeight).map((lien) => lien.textContent))
   expect(debordent).toEqual([])
+  // Aucune ligne d'état n'est coupée : « dès demain » se lit en entier.
+  const coupees = await cartes(page).locator('.carte-reglage-etat').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
+  expect(coupees).toEqual([])
+  expect(await chevauchent(cartes(page))).toEqual([])
 })
 
 test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en colonne à gauche, le sien en couleur', async ({ page }, info) => {
@@ -178,6 +217,8 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   const sujets = page.getByRole('navigation', { name: 'Réglages' })
   if (info.project.name === 'pc') {
     await expect(sujets.getByRole('link', { name: 'La cuisine' })).toHaveAttribute('aria-current', 'page')
+    await expect(sujets.getByRole('link', { name: 'La cuisine' })).toContainText('Skyr')
+    expect(await chevauchent(sujets.locator('.carte-reglage'))).toEqual([])
     const colonne = (await sujets.boundingBox())!
     const titre = (await page.getByRole('heading', { name: 'La cuisine', level: 1 }).boundingBox())!
     expect(colonne.x + colonne.width).toBeLessThan(titre.x)
@@ -416,7 +457,7 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {
   await simuleLApi(page, { ...SAM, household: null })
   await page.goto('/reglages')
-  await expect(cartes(page)).toHaveText(['Notifications', 'Aide et bugs'])
+  await expect(cartes(page)).toHaveText([/^Notifications /, /^Aide et bugs /])
   await verifieLaPage(page)
   await page.getByRole('link', { name: 'Mes données' }).click()
   await expect(page.getByRole('heading', { name: 'Mes données', level: 1 })).toBeVisible()

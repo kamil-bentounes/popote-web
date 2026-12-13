@@ -47,7 +47,8 @@ type Fail = { content: { 'application/problem+json': Problem } }
 type Fails = { 400: Fail; 401: Fail; 403: Fail; 404: Fail; 409: Fail; 422: Fail }
 type KitchenWrite = { header: { 'If-Match': string; 'Idempotency-Key': string } }
 type Stale = { content: { 'application/problem+json': Problem & { current: Kitchen } } }
-// L'écriture rend aussi le morceau des cartes des réglages à remplacer (`patch`) : sans `GET /me/settings`, l'écran ne le lit pas.
+// L'écriture rend aussi le morceau des cartes des réglages à remplacer (`patch`), que l'écran ne lit pas : les cartes relisent leur état
+// entier après toute écriture réussie (`useSettingsState`), points compris, que le morceau ne porte pas.
 type UpdatedKitchen = Kitchen & { patch: unknown }
 
 interface MissingPaths {

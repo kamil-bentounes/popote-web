@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -27,11 +27,29 @@ const MOI = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slo
 const LEA = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 }
 const FOYER = { id: 'f1', name: 'Sam et Léa', custom_name: null, name_version: 1, seats: 2, members: [MOI, LEA] }
 
+// L'état des réglages (R1, popote-api `feat/etat-des-reglages`) : la ligne de chaque carte et ses points.
+const CARTES = {
+  goals: { state: 'set', energy_kcal: 2400, protein_g: 160, pending: null },
+  notifications: { state: 'this_device', devices_activated: 1 },
+  kitchen: { state: 'set', appliances: ['four', 'plaques'], supplement: { name: 'skyr' } },
+  household: { state: 'two' },
+  popote: null,
+  help: { open_reports: 0, fixed_unseen: 0 },
+}
+const ETAT = {
+  person: { first_name: 'Sam', color_slot: 1 },
+  household: { members: [{ first_name: 'Sam', color_slot: 1, is_me: true }, { first_name: 'Léa', color_slot: 2, is_me: false }], custom_name: null, seats_free: 0 },
+  cards: CARTES,
+  dots: { to_set: [], green: [] },
+}
+const ETAT_SANS_FOYER = { ...ETAT, household: null, cards: { ...CARTES, goals: null, kitchen: null, household: null } }
+
 /** L'API des réglages ; le relevé garde chaque lecture du foyer, pour dire ce que l'écran n'a PAS demandé. */
-function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as () => Response } = {}) {
+function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as () => Response, etat = ETAT as object } = {}) {
   const lus: string[] = []
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    http.get(`${API}/me/settings`, () => HttpResponse.json(etat)),
     http.get(`${API}/household`, ({ request }) => {
       lus.push(new URL(request.url).pathname)
       return foyer()
@@ -93,13 +111,15 @@ describe('/reglages : les réglages et leurs cartes', () => {
     expect(screen.getByRole('img', { name: 'Léa' })).toBeInTheDocument()
     expect(screen.getByText(textes.bubble.strong).closest('.bulle')).toHaveTextContent(`${textes.bubble.strong} ${textes.bubble.after}`)
 
+    // Chaque carte dit son état en une ligne (R1) ; « Popote et moi » n'en a pas tant que l'API ne compte rien.
+    await waitFor(() => expect(cartes()[0]).toHaveTextContent('2 400 kcal · 160 g'))
     expect(cartes().map((carte) => [carte.textContent, carte.getAttribute('href')])).toEqual([
-      [textes.cards.goals, '/reglages/objectifs'],
-      [textes.cards.notifications, '/reglages/notifications'],
-      [textes.cards.kitchen, '/reglages/cuisine'],
-      [textes.cards.household, '/reglages/foyer'],
+      [`${textes.cards.goals} 2\u202f400 kcal · 160 g`, '/reglages/objectifs'],
+      [`${textes.cards.notifications} Sur cet appareil`, '/reglages/notifications'],
+      [`${textes.cards.kitchen} Four, plaques · skyr`, '/reglages/cuisine'],
+      [`${textes.cards.household} Vous êtes deux`, '/reglages/foyer'],
       [textes.cards.popote, '/reglages/popote'],
-      [textes.cards.help, '/reglages/aide'],
+      [`${textes.cards.help} Tout va bien`, '/reglages/aide'],
     ])
     expect(lignes().map((ligne) => [ligne.textContent, ligne.getAttribute('href')])).toEqual([
       [textes.lines.account, '/compte'],
@@ -157,14 +177,132 @@ describe('/reglages : les réglages et leurs cartes', () => {
   })
 })
 
+describe('/reglages : la ligne d’état et les points des cartes (§ 4, R1)', () => {
+  const carte = (nom: string) => cartes().find((lien) => lien.textContent?.startsWith(nom))!
+  const point = (lien: HTMLElement) => lien.querySelector('.carte-reglage-point')
+
+  it('une carte « À régler » porte un point jaune ; « Aide et bugs » dit les deux choses et porte un point vert tant qu’un bug réparé n’est pas vu', async () => {
+    api({
+      etat: {
+        ...ETAT,
+        cards: {
+          ...CARTES,
+          goals: { state: 'to_set', energy_kcal: null, protein_g: null, pending: null },
+          kitchen: { state: 'to_set', appliances: [], supplement: null },
+          help: { open_reports: 1, fixed_unseen: 1 },
+        },
+        dots: { to_set: ['goals', 'kitchen'], green: ['help'] },
+      },
+    })
+    const { container } = monte()
+    await titre()
+    await waitFor(() => expect(carte(textes.cards.help)).toHaveTextContent('1 signalement en cours ; 1 bug réparé'))
+    expect(carte(textes.cards.goals)).toHaveTextContent(`${textes.cards.goals} À régler`)
+    expect(carte(textes.cards.kitchen)).toHaveTextContent(`${textes.cards.kitchen} À régler`)
+    expect(point(carte(textes.cards.goals))).toHaveClass('carte-reglage-point--jaune')
+    expect(point(carte(textes.cards.kitchen))).toHaveClass('carte-reglage-point--jaune')
+    expect(point(carte(textes.cards.help))).toHaveClass('carte-reglage-point--vert')
+    for (const nom of [textes.cards.notifications, textes.cards.household, textes.cards.popote]) expect(point(carte(nom))).toBeNull()
+    await verifieAxe(container)
+  })
+
+  it('un changement d’objectifs en attente se dit « dès demain », jamais avec les seules valeurs', async () => {
+    api({ etat: { ...ETAT, cards: { ...CARTES, goals: { state: 'set', energy_kcal: 2200, protein_g: 160, pending: { effective_from: '2026-11-21' } } } } })
+    monte()
+    await titre()
+    await waitFor(() => expect(carte(textes.cards.goals)).toHaveTextContent(`${textes.cards.goals} 2 200 kcal · 160 g dès demain`))
+  })
+
+  it('le nom d’un complément se lit comme du texte, jamais comme du HTML', async () => {
+    api({ etat: { ...ETAT, cards: { ...CARTES, kitchen: { state: 'set', appliances: ['four'], supplement: { name: '<b>Whey</b>' } } } } })
+    const { container } = monte()
+    await titre()
+    await waitFor(() => expect(carte(textes.cards.kitchen)).toHaveTextContent('Four · <b>Whey</b>'))
+    expect(container.querySelector('#contenu b')).toBeNull()
+  })
+
+  it('l’état illisible : les six cartes sans ligne ni point, jamais une ligne inventée ni l’écran d’erreur', async () => {
+    let lectures = 0
+    api()
+    serveur.use(
+      http.get(`${API}/me/settings`, () => {
+        lectures += 1
+        return HttpResponse.json({ title: 'x' }, { status: 500, headers: PROBLEME })
+      }),
+    )
+    const { container } = monte()
+    await titre()
+    await waitFor(() => expect(lectures).toBeGreaterThan(0))
+    expect(cartes().map((lien) => lien.textContent)).toEqual(Object.values(textes.cards))
+    expect(container.querySelector('.carte-reglage-point, .carte-reglage-etat')).toBeNull()
+    expect(screen.queryByRole('heading', { name: etats.erreurTitre })).toBeNull()
+  })
+
+  it('hors des réglages, l’état est oublié : au retour, la ligne d’avant ne se montre pas le temps de la relecture', async () => {
+    api()
+    serveur.use(
+      http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    )
+    const { routeur } = monte()
+    await titre()
+    await waitFor(() => expect(carte(textes.cards.goals)).toHaveTextContent('2 400 kcal · 160 g'))
+    await act(() => routeur.navigate({ to: '/compte' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: new RegExp(textes.cards.goals) })).not.toBeInTheDocument())
+
+    let rend!: () => void
+    const relue = new Promise<void>((resolve) => (rend = resolve))
+    const enAttente = { ...ETAT, cards: { ...CARTES, goals: { state: 'set', energy_kcal: 2200, protein_g: 160, pending: { effective_from: '2026-11-21' } } } }
+    serveur.use(
+      http.get(`${API}/me/settings`, async () => {
+        await relue
+        return HttpResponse.json(enAttente)
+      }),
+    )
+    await act(() => routeur.navigate({ to: '/reglages' }))
+    await titre()
+    expect(carte(textes.cards.goals).textContent).toBe(textes.cards.goals)
+    rend()
+    await waitFor(() => expect(carte(textes.cards.goals)).toHaveTextContent('2 200 kcal · 160 g dès demain'))
+  })
+
+  it('la colonne des sujets, à côté d’un sujet ouvert, dit aussi l’état ; une écriture réussie le relit', async () => {
+    let etat: object = { ...ETAT, cards: { ...CARTES, goals: { state: 'to_set', energy_kcal: null, protein_g: null, pending: null } }, dots: { to_set: ['goals'], green: [] } }
+    api()
+    serveur.use(
+      http.get(`${API}/me/goals`, () => HttpResponse.json(OBJECTIFS)),
+      http.get(`${API}/me/settings`, () => HttpResponse.json(etat)),
+      http.post(`${API}/me/goal-changes`, () => {
+        etat = { ...ETAT, cards: { ...CARTES, goals: { state: 'set', energy_kcal: 2000, protein_g: 100, pending: null } } }
+        return HttpResponse.json({ outcome: 'done', effective_from: '2026-11-20', patch: { cards: {}, server_now: '2026-11-20T08:00:00Z' } }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    monte('/reglages/objectifs')
+    await screen.findByRole('heading', { name: textes.cards.goals, level: 1 })
+    const objectifs = () => within(sujets()).getByRole('link', { current: 'page' })
+    await waitFor(() => expect(objectifs()).toHaveTextContent(`${textes.cards.goals} À régler`))
+    expect(objectifs().querySelector('.carte-reglage-point')).toHaveClass('carte-reglage-point--jaune')
+
+    await user.click(screen.getByRole('button', { name: textes.goals.save }))
+    await user.click(screen.getByRole('button', { name: textes.goals.confirm.yes }))
+    await waitFor(() => expect(objectifs()).toHaveTextContent(`${textes.cards.goals} 2 000 kcal · 100 g`))
+    expect(objectifs().querySelector('.carte-reglage-point')).toBeNull()
+  })
+})
+
 describe('/reglages sans foyer (spec § 3)', () => {
   it('reste ouverte : la personne sans ligne de foyer ; seules les cartes « Notifications » et « Aide et bugs », et les trois lignes', async () => {
-    const lus = api({ moi: SAM_SANS_FOYER })
+    const lus = api({ moi: SAM_SANS_FOYER, etat: ETAT_SANS_FOYER })
     const { routeur, container } = monte()
     await titre()
     expect(routeur.state.location.pathname).toBe('/reglages')
     expect(screen.queryByText(textes.household(''), { exact: false })).toBeNull()
-    expect(cartes().map((carte) => carte.getAttribute('href'))).toEqual(['/reglages/notifications', '/reglages/aide'])
+    await waitFor(() => expect(cartes()[0]).toHaveTextContent('Sur cet appareil'))
+    expect(cartes().map((carte) => [carte.textContent, carte.getAttribute('href')])).toEqual([
+      [`${textes.cards.notifications} Sur cet appareil`, '/reglages/notifications'],
+      [`${textes.cards.help} Tout va bien`, '/reglages/aide'],
+    ])
     expect(lignes()).toHaveLength(3)
     // Le foyer n'est pas demandé : il répondrait `403 aucun_foyer`, qui mène à `/sans-foyer`.
     expect(lus).toEqual([])
