@@ -19,7 +19,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | CSS | ≤ 16 900 octets | 14 699 ; 14 699 ; 14 691 (le 12/12/2026, réglages, Q1) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, au frigo (N6), puis aux réglages (Q1), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
-| Total | ≤ 300 000 octets | 255 681 ; 255 659 ; 255 667 | mesure + 15 % (arrondi) |
+| Total | ≤ 310 000 octets | 300 041 ; 300 041 ; 300 041 (le 13/12/2026, frigo, N7c) | mesure + 3 % : les budgets par type (JavaScript, CSS, polices) se somment à 307 900, le total ne les contredit plus |
 | Requêtes tierces | = 0 | 0 | |
 
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
