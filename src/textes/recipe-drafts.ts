@@ -169,3 +169,37 @@ export const draftQuestions = {
     quantity: 'Plus de 0, et 100 000 au plus.',
   },
 } as const
+
+/**
+ * Corriger le récapitulatif (§ 8.4) : toucher une ligne l'ouvre. « Retirer », « Ajouter un ingrédient » et « Ajouter une étape »
+ * sont de la spec ; le reste est proposé. La ligne citée l'est telle que la recette l'écrit.
+ */
+export const draftEdits = {
+  line: (text: string) => `Corriger « ${text} »`,
+  step: (rank: number) => `Corriger l’étape ${rank}`,
+  title: 'Le titre',
+  lineLabel: 'La ligne',
+  quantity: 'Quantité (facultatif)',
+  unit: 'Unité (facultatif)',
+  food: 'Aliment reconnu :',
+  noFood: 'aucun',
+  changeFood: 'Changer l’aliment',
+  notCounted: 'Pas compté (le sel, un filet d’huile)',
+  stepLabel: 'L’étape',
+  minutes: 'Durée en minutes (facultatif)',
+  nature: 'Sa nature',
+  unknownNature: 'je ne sais pas',
+  appliance: 'L’appareil',
+  noAppliance: 'Aucun',
+  temperature: 'Température en °C (facultatif)',
+  save: 'Enregistrer',
+  remove: 'Retirer',
+  cancel: 'Annuler',
+  addIngredient: 'Ajouter un ingrédient',
+  addStep: 'Ajouter une étape',
+  move: (rank: number) => `Déplacer l’étape ${rank}`,
+  moveHelp: 'Glisse-la, ou flèches haut et bas.',
+  write: { line: 'Écris la ligne.', step: 'Écris l’étape.', title: 'Écris le titre.' },
+  temperatureBounds: 'Entre 0 et 1 000 °C.',
+  full: { ingredients: '60 ingrédients au plus.', steps: '40 étapes au plus.' },
+} as const

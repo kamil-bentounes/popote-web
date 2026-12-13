@@ -106,7 +106,11 @@ export function RecipeDraftScreen() {
             promptRef={prompt}
           />
         )}
-        {draft.state === 'ready' ? <DraftTicket draft={draft} /> : <h1 className="sr-seul">{addRecipe.heading}</h1>}
+        {draft.state === 'ready' ? (
+          <DraftTicket draft={draft} busy={writes.busy} onEdit={(next) => writes.edit(draft.version, next)} />
+        ) : (
+          <h1 className="sr-seul">{addRecipe.heading}</h1>
+        )}
         {draft.state === 'ready' && <KeepBar draft={draft} busy={writes.busy} onKeep={(force) => writes.keep(draft.version, force)} />}
         {draft.state === 'failed' && (
           <Link to="/recettes/ajouter" className="bouton self-start">

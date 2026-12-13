@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type FormEvent, type ReactNode, type Ref } from 'react'
-import { foodReferencesOptions, FOOD_SEARCH_MIN } from '../api/ressources/food-references'
-import type { DraftAnswer, DraftQuestion, ReadyDraft } from '../api/ressources/recipe-drafts'
-import { phraseDErreur } from '../etats/phrase-erreur'
+import { UNIT_MAX, type DraftAnswer, type DraftQuestion, type ReadyDraft } from '../api/ressources/recipe-drafts'
 import { draftQuestions as texts, type Said } from '../textes/recipe-drafts'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { FoodSearch } from './FoodSearch'
 import { formatDuration, formatQuantity } from './format'
+import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
 
 type Answer = (answer: DraftAnswer) => void
 
@@ -15,24 +14,17 @@ interface Choice {
   answer: DraftAnswer
 }
 
-/** Un nombre tapé, borné comme l'API le borne ; `low` est exclu quand l'API l'exclut (un poids, une quantité). */
-interface NumberEntry {
+/** Un nombre tapé, borné comme l'API le borne. */
+interface NumberEntry extends NumberBounds {
   label: string
   bounds: string
-  low: number
-  lowExcluded: boolean
-  high: number
-  whole: boolean
   answer: (value: number) => DraftAnswer
 }
 
-const SERVINGS: NumberEntry = {
+const SERVINGS_ENTRY: NumberEntry = {
+  ...SERVINGS,
   label: texts.servingsLabel,
   bounds: texts.bounds.servings,
-  low: 1,
-  lowExcluded: false,
-  high: 20,
-  whole: true,
   answer: (servings) => ({ kind: 'servings', servings }),
 }
 const GRAMS: NumberEntry = {
@@ -44,27 +36,12 @@ const GRAMS: NumberEntry = {
   whole: false,
   answer: (grams) => ({ kind: 'grams', grams }),
 }
-const MINUTES: NumberEntry = {
+const MINUTES_ENTRY: NumberEntry = {
+  ...MINUTES,
   label: texts.minutesLabel,
   bounds: texts.bounds.minutes,
-  low: 1,
-  lowExcluded: false,
-  high: 2880,
-  whole: true,
   answer: (minutes) => ({ kind: 'minutes', minutes }),
 }
-
-/** « 1,5 » comme « 1.5 » ; un champ vide ou qui n'est pas un nombre ne l'est pas. */
-function parseNumber(text: string): number {
-  const trimmed = text.trim()
-  return trimmed === '' ? Number.NaN : Number(trimmed.replace(',', '.'))
-}
-
-const fits = (value: number, entry: Pick<NumberEntry, 'low' | 'lowExcluded' | 'high' | 'whole'>) =>
-  Number.isFinite(value) &&
-  (entry.lowExcluded ? value > entry.low : value >= entry.low) &&
-  value <= entry.high &&
-  (!entry.whole || Number.isInteger(value))
 
 const grams = (choices: number[]): Choice[] =>
   choices.map((value) => ({
@@ -89,9 +66,9 @@ function shape(
         said: texts.servings,
         choices: question.choices.map((value) => ({
           label: String(value),
-          answer: SERVINGS.answer(value),
+          answer: SERVINGS_ENTRY.answer(value),
         })),
-        other: SERVINGS,
+        other: SERVINGS_ENTRY,
       }
     case 'confirm_food':
       return {
@@ -137,9 +114,9 @@ function shape(
         said: texts.duration(step(question.step_id)),
         choices: question.choices.map((value) => ({
           label: formatDuration(value),
-          answer: MINUTES.answer(value),
+          answer: MINUTES_ENTRY.answer(value),
         })),
-        other: MINUTES,
+        other: MINUTES_ENTRY,
       }
     case 'verify_step':
       // La corriger passe par la fiche (§ 8.4) : ici, on la garde telle quelle.
@@ -195,7 +172,7 @@ export function DraftQuestionCard({
           )}
         </fieldset>
       )}
-      {open && other === 'food' && <FoodSearch busy={busy} onAnswer={onAnswer} />}
+      {open && other === 'food' && <FoodSearch busy={busy} onPick={(food) => onAnswer({ kind: 'food', food_id: food.id })} />}
       {open && other === 'quantity' && <QuantityForm busy={busy} onAnswer={onAnswer} />}
       {open && other !== null && typeof other === 'object' && <NumberForm entry={other} busy={busy} onAnswer={onAnswer} />}
     </section>
@@ -241,9 +218,6 @@ function NumberForm({ entry, busy, onAnswer }: { entry: NumberEntry; busy: boole
   )
 }
 
-const QUANTITY = { low: 0, lowExcluded: true, high: 100_000, whole: false }
-const UNIT_MAX = 30
-
 function QuantityForm({ busy, onAnswer }: { busy: boolean; onAnswer: Answer }) {
   const [quantity, setQuantity] = useState('')
   const [unit, setUnit] = useState('')
@@ -280,37 +254,5 @@ function QuantityForm({ busy, onAnswer }: { busy: boolean; onAnswer: Answer }) {
         className="w-48"
       />
     </AnswerForm>
-  )
-}
-
-function FoodSearch({ busy, onAnswer }: { busy: boolean; onAnswer: Answer }) {
-  const [search, setSearch] = useState('')
-  const asked = search.trim()
-  const { data, error } = useQuery(foodReferencesOptions(asked))
-  const found = asked.length >= FOOD_SEARCH_MIN ? data?.items : undefined
-  return (
-    <div className="flex flex-col gap-2">
-      <Field
-        label={texts.searchLabel}
-        type="search"
-        autoComplete="off"
-        maxLength={80}
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {error !== null && <p role="alert">{phraseDErreur(error).phrase}</p>}
-      {found?.length === 0 && <output>{texts.noFood}</output>}
-      {found !== undefined && found.length > 0 && (
-        <ul aria-label={texts.searchLabel} className="flex flex-wrap gap-2">
-          {found.map((food) => (
-            <li key={food.id}>
-              <Button variant="blanc" size="petit" pause={busy} onClick={() => onAnswer({ kind: 'food', food_id: food.id })}>
-                {food.name}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   )
 }

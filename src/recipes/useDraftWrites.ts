@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
-import { answerQuestion, draftOptions, keepDraft, type DraftAnswer } from '../api/ressources/recipe-drafts'
+import { answerQuestion, draftOptions, editDraft, keepDraft, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
 import { rereadRecipes } from '../api/ressources/recipes'
 
 /**
@@ -18,9 +18,9 @@ const isMoved = (error: Error) =>
   error instanceof ErreurApi && (error.status === 412 || (error.status === 409 && MOVED.has(error.code ?? '')))
 
 /**
- * Répondre aux questions de Popote et garder la recette (spec § 8.3, § 8.4). Rien ne change à l'écran avant la réponse de l'API ;
- * un second appui pendant l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui : l'API ne répond ni ne
- * garde deux fois.
+ * Répondre aux questions de Popote, corriger le brouillon et garder la recette (spec § 8.3, § 8.4). Rien ne change à l'écran avant
+ * la réponse de l'API ; un second appui pendant l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui :
+ * l'API ne répond, ne corrige ni ne garde deux fois.
  */
 export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => void }) {
   const queryClient = useQueryClient()
@@ -32,6 +32,8 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
   const reread = () => queryClient.invalidateQueries({ queryKey })
 
   const failed = async (error: Error) => {
+    // Gardé par l'autre cuisinier entre-temps : relu, le brouillon mène à sa recette.
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'brouillon_garde') return reread()
     if (!isMoved(error)) return setOutcome({ kind: 'failed', error })
     setOutcome({ kind: 'moved' })
     await reread()
@@ -67,11 +69,20 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
       void rereadRecipes(queryClient)
       setKeptRecipe(recipe_id)
     },
-    onError: async (error) => {
-      // Gardé par l'autre cuisinier entre-temps : relu, le brouillon mène à sa recette.
-      if (error instanceof ErreurApi && error.status === 409 && error.code === 'brouillon_garde') return reread()
-      return failed(error)
+    onError: failed,
+  })
+
+  const edit = useMutation<unknown, Error, { version: number; edit: DraftEdit; key: CleIdempotence }>({
+    scope: { id: `brouillon-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ version, edit, key }) => editDraft(id, version, edit, key),
+    onSettled: () => {
+      sending.current = false
     },
+    // Comme une réponse : l'envoi reste en cours jusqu'au brouillon relu, qui montre la correction et ses valeurs recalculées.
+    onSuccess: reread,
+    onError: failed,
   })
 
   const start = () => {
@@ -88,7 +99,13 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
     keep: (version: number, force: boolean) => {
       if (start()) keep.mutate({ version, force, key: nouvelleCle() })
     },
-    busy: answer.isPending || keep.isPending,
+    /** Rend faux quand une écriture est déjà en cours : la correction ne part pas. */
+    edit: (version: number, next: DraftEdit) => {
+      if (!start()) return false
+      edit.mutate({ version, edit: next, key: nouvelleCle() })
+      return true
+    },
+    busy: answer.isPending || keep.isPending || edit.isPending,
     outcome,
     keptRecipe,
   }

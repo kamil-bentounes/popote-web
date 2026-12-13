@@ -27,11 +27,21 @@ export type DraftQuestion = ReadyDraft['questions'][number]
 export type DraftAnswer = Schemas['DraftAnswer']['answer']
 export type CheckCode = Schemas['CheckCode']
 export type Container = Schemas['Container']
+export type DraftEdit = Schemas['DraftEdit']
+export type IngredientEdit = Schemas['IngredientEdit']
+export type StepEdit = Schemas['StepEdit']
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40
 export const TEXT_MAX = 24_000
 export const URL_MAX = 2048
+/** Les bornes d'un brouillon corrigé, comme l'API les pose. */
+export const TITLE_MAX = 120
+export const LINE_MAX = 200
+export const UNIT_MAX = 30
+export const STEP_MAX = 600
+export const INGREDIENTS_MAX = 60
+export const STEPS_MAX = 40
 
 // La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
 const READING_POLL_MS = 2000
@@ -54,6 +64,15 @@ export const openManualDraft = (id: string, key: CleIdempotence) =>
   lit(draftClient.PUT('/api/v1/recipe-drafts/{id}', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: {} }))
 
 const ifMatch = (version: number) => `"v${version}"`
+
+/** Corrige le brouillon lu (spec § 8.4) : `edit` le porte entier, et ce qui n'y est plus est retiré. */
+export const editDraft = (id: string, version: number, edit: DraftEdit, key: CleIdempotence) =>
+  lit(
+    draftClient.PUT('/api/v1/recipe-drafts/{id}', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: edit,
+    }),
+  )
 
 /** Répond à la première question du brouillon ; le brouillon relu montre la suivante. */
 export const answerQuestion = (id: string, questionId: string, answer: DraftAnswer, key: CleIdempotence) =>
