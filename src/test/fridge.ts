@@ -40,7 +40,7 @@ export function dish(short_name: string, overrides: Partial<FridgeDish> = {}): F
 }
 
 export function product(label: string, overrides: Partial<Product> = {}): Product {
-  return { product_id: id('e'), label, quantity: null, unit: null, due_on: null, to_check: false, ...overrides }
+  return { product_id: id('e'), label, quantity: null, unit: null, due_on: null, to_check: false, version: 1, ...overrides }
 }
 
 const place = (overrides: Partial<ColdPlace> = {}): ColdPlace => ({ dishes: [], products: [], ...overrides })
