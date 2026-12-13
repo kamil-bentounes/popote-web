@@ -9,14 +9,17 @@ import { SettingsTopics } from './SettingsTopics'
  */
 export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
   const atHub = useMatch({ from: '/_connecte/reglages/', shouldThrow: false }) !== undefined
-  // « Ce que j'ai retenu » s'ouvre depuis « La cuisine », « Ce que je sais de toi » depuis « Popote et moi » : leur retour y mène.
+  // « Ce que j'ai retenu » s'ouvre depuis « La cuisine », « Ce que je mange » depuis « Mes objectifs », « Ce que je sais de toi » depuis « Popote et moi » : leur retour y mène.
   const atRemembered = useMatch({ from: '/_connecte/reglages/cuisine_/retenu', shouldThrow: false }) !== undefined
+  const atFood = useMatch({ from: '/_connecte/reglages/objectifs_/ce-que-je-mange', shouldThrow: false }) !== undefined
   const atKnowledge = useMatch({ from: '/_connecte/reglages/popote_/savoir', shouldThrow: false }) !== undefined
   if (atHub) return <Outlet />
   const back = atRemembered
     ? { to: '/reglages/cuisine', label: textes.remembered.back }
-    : atKnowledge
-      ? { to: '/reglages/popote', label: textes.popote.knowledge.back }
+    : atFood
+      ? { to: '/reglages/objectifs', label: textes.food.back }
+      : atKnowledge
+        ? { to: '/reglages/popote', label: textes.popote.knowledge.back }
       : { to: '/reglages', label: textes.back }
   return (
     <div className="mx-auto min-[900px]:grid min-[900px]:max-w-300 min-[900px]:grid-cols-[300px_minmax(0,1fr)] min-[900px]:gap-7 min-[900px]:px-7 min-[900px]:pt-6">

@@ -6,6 +6,7 @@ const grams = (value: number) => `${number.format(value)} g`
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
 type Agreement = '' | 'e' | 's' | 'es'
 const count = (value: number) => new Intl.NumberFormat('fr-FR').format(value)
+const plurals = new Intl.PluralRules('fr')
 const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 
 export const settings = {
@@ -23,6 +24,29 @@ export const settings = {
     household: 'Notre foyer',
     popote: 'Popote et moi',
     help: 'Aide et bugs',
+  },
+  /**
+   * § 4 : la ligne d'état de chaque carte, d'après ce que rend l'API (R1). Choix par défaut, révisables, que la spec ne donne pas :
+   * « Sans appareil », les phrases de « Popote et moi » (son compteur n'existe pas encore, R7) et le pluriel d'« Aide et bugs ».
+   */
+  states: {
+    toSet: 'À régler',
+    goals: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)}`,
+    goalsPending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
+    notifications: { this_device: 'Sur cet appareil', other_device: 'À réactiver', off: 'Coupées' },
+    noAppliance: 'Sans appareil',
+    kitchen: (appliances: string, supplement: string) => `${appliances} · ${supplement}`,
+    household: { two: 'Vous êtes deux', alone: 'Une place libre' },
+    popote: {
+      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+    },
+    help: {
+      fine: 'Tout va bien',
+      open: (reports: number) => `${count(reports)} ${plurals.select(reports) === 'one' ? 'signalement' : 'signalements'} en cours`,
+      fixed: (bugs: number) => `${count(bugs)} ${plurals.select(bugs) === 'one' ? 'bug réparé' : 'bugs réparés'}`,
+      both: (open: string, fixed: string) => `${open} ; ${fixed}`,
+    },
   },
   more: 'Ton compte, tes données',
   lines: { account: 'Mon compte', data: 'Mes données', about: 'À propos' },
@@ -81,6 +105,70 @@ export const settings = {
         energy: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${kcal(goal)}`,
         protein: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${grams(goal)}`,
       },
+    },
+  },
+
+  /**
+   * « Ce que je mange » : décision du propriétaire du 14/11 (amendement 14), absente de la spec. Choix par défaut, révisables : la page
+   * s'ouvre depuis « Mes objectifs » ; le régime est « Végétarien » ; les allergies sont les quatorze allergènes à déclarer, que le filtre
+   * de « Cuisiner » sait vérifier ; tous les textes ci-dessous.
+   */
+  food: {
+    title: 'Ce que je mange',
+    open: 'Ce que je mange',
+    back: 'Retour à « Mes objectifs »',
+    bubble: { strong: 'Ce que tu me dis ici, je m’en sers pour choisir les recettes.', after: 'L’autre le voit aussi, pour cuisiner pour vous deux.' },
+    tastes: {
+      title: 'Mes goûts',
+      vegetarian: 'Végétarien',
+      vegetarianHint: 'Ni viande ni poisson dans ce que je te propose.',
+      moreProtein: 'Plus protéiné',
+      moreProteinHint: 'Je mets en avant les recettes riches en protéines.',
+    },
+    allergies: {
+      title: 'Mes allergies',
+      unknown: 'Je ne connais pas tes allergies.',
+      tell: 'Dire mes allergies',
+      consent: {
+        strong: 'Tes allergies sont une donnée de santé.',
+        after:
+          'Je m’en sers pour écarter des recettes, et elles partent au service qui me fait réfléchir quand il choisit pour toi. Tu peux les retirer quand tu veux : elles sont alors effacées.',
+        accept: 'J’accepte',
+        decline: 'Pas maintenant',
+      },
+      pick: 'Ce qui m’est interdit',
+      none: 'Aucune allergie',
+      save: 'Enregistrer',
+      saved: 'C’est noté.',
+      withdraw: 'Retirer mes allergies',
+      withdrawQuestion: 'Retirer et effacer tes allergies ? Je ne pourrai plus les écarter de ce que je propose.',
+      withdrawYes: 'Retirer',
+      withdrawNo: 'Garder',
+      withdrawn: 'Tes allergies sont effacées.',
+    },
+    allergens: {
+      peanut: 'Arachides',
+      tree_nut: 'Fruits à coque',
+      milk: 'Lait',
+      egg: 'Œufs',
+      gluten: 'Gluten',
+      fish: 'Poisson',
+      shellfish: 'Crustacés',
+      soy: 'Soja',
+      sesame: 'Sésame',
+      mustard: 'Moutarde',
+      celery: 'Céleri',
+      lupin: 'Lupin',
+      mollusc: 'Mollusques',
+      sulphite: 'Sulfites',
+    },
+    other: {
+      title: (name: string) => `Ce que mange ${name}`,
+      vegetarian: 'Végétarien',
+      moreProtein: 'Plus protéiné',
+      allergies: (names: string) => `Allergies : ${names}.`,
+      noAllergy: 'Aucune allergie.',
+      unknownAllergies: 'Allergies pas encore dites.',
     },
   },
 
