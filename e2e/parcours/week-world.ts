@@ -4,7 +4,7 @@ import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 import { CURRY as CURRY_SHEET, FRIGO } from '../aides/frigo.ts'
 
 /*
- * Le monde des scénarios « Semaine et frigo » (spec § 17, critères 1 à 11) : une seule API simulée, avec son état, que partagent les
+ * Le monde des scénarios « Semaine et frigo » (spec § 17) : une seule API simulée, avec son état, que partagent les
  * navigateurs de Sam et de Léa ; ce que l'un écrit, l'autre le lit à sa requête suivante. Le monde garde une case par repas et par
  * personne, et les parts du foyer ; la semaine, le rattrapage et le détail d'un jour se déduisent de ces cases, comme côté serveur.
  * Ce que seul le serveur décide (où le placement pose les parts, la fin d'une part jamais mangée, le jugement d'un jour contre ses
@@ -21,6 +21,7 @@ type Slot = Schemas['MealSlot']
 type Plan = NonNullable<Slot['plan']>
 type PortionPlan = Schemas['PortionPlan']
 type Bubble = Schemas['Week']['bubble']
+type PlannedOn = Schemas['PlannedOn']
 type Block = 'lunch' | 'dinner' | 'rest'
 
 export const SAM = '00000000-0000-4000-8000-0000000000a1'
@@ -46,12 +47,27 @@ interface Portion {
   place: 'fridge' | 'freezer'
   /** Le dernier jour où la part se mange. */
   due_on: string
+  /** Le jour où elle est sortie du congélateur ; `null` si elle n'y a jamais été, ou y est encore. */
+  taken_out_on: string | null
   eaten: boolean
+}
+
+/** Ce que l'un a mangé d'une part prévue pour l'autre : la bulle 1 de l'autre le dit tant qu'il ne l'a pas lu ni rempli ce repas. */
+interface TakenNotice {
+  id: string
+  person: string
+  taker: string
+  dish: DishName
+  day: string
+  meal: Meal
+  read: boolean
 }
 
 export const addDays = (day: string, offset: number) => new Date(Date.parse(`${day}T12:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
 const key = (day: string, meal: Meal, person: string) => `${day}|${meal}|${person}`
 const NOTED: Slot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
+// Une part sortie du congélateur se mange jusqu'au surlendemain de sa sortie (§ 4.6) : la règle du monde, pas celle du serveur.
+const TAKEN_OUT_DAYS = 2
 const problem = (status: number, code: string, extra: object = {}) => ({
   status,
   contentType: 'application/problem+json',
@@ -81,9 +97,18 @@ export class WeekWorld {
   fresh = 0
   /** Une bulle que le serveur donnerait avant les autres (la bulle 3), tant qu'aucune écriture ne la règle. */
   priorityBubble: Bubble | null = null
+  /** Les membres qui n'ont jamais dit quels repas remplir : Popote remplit leurs soirs (critère 56). */
+  defaultsFor: Schemas['DefaultMember'][] = []
+  /** L'objectif de chacun ; `null`, sans objectif. */
+  readonly goals = new Map<string, Schemas['DayGoal'] | null>(PEOPLE.map(({ person_id }) => [person_id, { energy_kcal: 2400, protein_g: 160 }]))
+  /** Ce que le serveur juge du bilan d'un membre, à la place de celui des critères 9 et 10. */
+  readonly reviews = new Map<string, Partial<Review>>()
   private readonly slots = new Map<string, Slot>()
   private readonly portions: Portion[] = []
   private readonly lines = new Map<string, { day: string; person: string; block: Block; line: DayLine }>()
+  private readonly notices: TakenNotice[] = []
+  /** Les jours que chacun ne note pas (« Je ne note pas ce jour »), par `personne|jour`. */
+  private readonly marks = new Set<string>()
   private fillMeals: Schemas['FillMeals'] | null = null
 
   constructor({ today, serverNow }: WeekWorldOptions) {
@@ -99,7 +124,7 @@ export class WeekWorld {
   stock(dish: DishName, count: number, place: Portion['place'], due_on: string) {
     for (let index = 0; index < count; index++) {
       const number = String(this.portions.length + 1).padStart(12, '0')
-      this.portions.push({ portion_id: `00000000-0000-4000-8000-${number}`, dish, place, due_on, eaten: false })
+      this.portions.push({ portion_id: `00000000-0000-4000-8000-${number}`, dish, place, due_on, taken_out_on: null, eaten: false })
     }
   }
 
@@ -110,6 +135,16 @@ export class WeekWorld {
       if (portion === undefined) throw new Error(`plus de part libre de ${dish}`)
       this.write(day, meal, person, { state: 'planned', plan: this.portionPlan(portion) })
     }
+  }
+
+  /** Ce repas, `people` ont dit « Resto », ou ce qu'ils mangeront ailleurs. */
+  planOther(day: string, meal: Meal, label: string, people: readonly string[] = [SAM, LEA]) {
+    for (const person of people) this.write(day, meal, person, { state: 'planned', plan: { kind: 'other', label } })
+  }
+
+  /** Ce repas, `person` n'est pas là. */
+  away(day: string, meal: Meal, person: string) {
+    this.write(day, meal, person, { state: 'away', plan: null })
   }
 
   /** Chaque repas passé encore vide est noté « rien » : la semaine n'a rien à rattraper que ce que le scénario y a posé. */
@@ -165,7 +200,11 @@ export class WeekWorld {
   }
 
   private needsNoting(day: string, meal: Meal, slot: Slot) {
-    return this.passed(day, meal) && day >= this.day(-7) && !slot.skipped && !NOTED.includes(slot.state)
+    return this.passed(day, meal) && day >= this.day(-7) && !slot.skipped && !this.marked(slot.person_id, day) && !NOTED.includes(slot.state)
+  }
+
+  private marked(person: string, day: string) {
+    return this.marks.has(`${person}|${day}`)
   }
 
   private shownSlot(day: string, meal: Meal, person: string): Slot {
@@ -190,30 +229,36 @@ export class WeekWorld {
     })
   }
 
-  private weekDays(from: number, to: number): Schemas['WeekDay'][] {
+  /** Les jours de `person` : une marque « je ne note pas ce jour » n'est jamais rendue pour l'autre membre. */
+  private weekDays(person: string, from: number, to: number): Schemas['WeekDay'][] {
     return Array.from({ length: to - from + 1 }, (_, index) => {
       const day = this.day(from + index)
       const meals = (['lunch', 'dinner'] as const).map((meal) => {
         const slots = PEOPLE.map(({ person_id }) => this.shownSlot(day, meal, person_id))
         return { meal, passed: this.passed(day, meal), slots, cards: this.cards(day, meal, slots) }
       })
-      return { day, editable: day >= this.day(-7), marked: false, meals }
+      return { day, editable: day >= this.day(-7), marked: this.marked(person, day), meals }
     })
   }
 
   private uncaught(person: string) {
-    return this.weekDays(-7, 0).flatMap(({ day, meals }) =>
+    return this.weekDays(person, -7, 0).flatMap(({ day, meals }) =>
       meals.flatMap(({ meal, slots }) => (slots.find((slot) => slot.person_id === person)?.needs_noting ? [{ day, meal }] : [])),
     )
   }
 
-  /** La bulle du serveur (§ 5, par priorité) : les parts neuves, la bulle 3 si elle est posée, les repas pas notés, puis le premier repas vide. */
+  /**
+   * La bulle du serveur (§ 5, par priorité) : une part que l'autre a mangée, les parts neuves, la bulle 3 si elle est posée, les repas pas
+   * notés, puis le premier repas vide.
+   */
   private bubble(person: string): Bubble {
+    const taken = this.partTaken(person)
+    if (taken !== null) return taken
     if (this.fresh > 0) return { kind: 'fresh_portions', count: this.fresh }
     if (this.priorityBubble !== null) return this.priorityBubble
     const uncaught = this.uncaught(person)
     if (uncaught.length > 0) return { kind: 'uncaught_meals', count: uncaught.length, oldest_day: uncaught[0]!.day, newest_day: uncaught.at(-1)!.day }
-    const ahead = this.weekDays(0, 6).flatMap(({ day, meals }) =>
+    const ahead = this.weekDays(person, 0, 6).flatMap(({ day, meals }) =>
       meals.filter(({ passed }) => !passed).map(({ meal, slots }) => ({ day, meal, slot: slots.find((slot) => slot.person_id === person)! })),
     )
     const empty = ahead.find(({ slot }) => slot.state === 'nothing_planned')
@@ -223,13 +268,50 @@ export class WeekWorld {
     return { kind: 'all_set', next: nextPlanned, covered_until: null }
   }
 
+  /**
+   * La bulle 1 : les avis pas lus dont le repas est encore vide, et un remplacement pour le premier d'entre eux, du même plat d'abord.
+   * Remplir ce repas ou lire les avis la fait passer.
+   */
+  private partTaken(person: string): Schemas['PartTaken'] | null {
+    const open = this.notices
+      .filter((notice) => notice.person === person && !notice.read && this.slot(notice.day, notice.meal, person).state === 'nothing_planned')
+      .sort((one, other) => `${one.day}${one.meal === 'lunch' ? 0 : 1}`.localeCompare(`${other.day}${other.meal === 'lunch' ? 0 : 1}`))
+    const [first] = open
+    if (first === undefined) return null
+    const part = this.replacementFor(first.dish, new Set())
+    return {
+      kind: 'part_taken',
+      taker_first_name: PEOPLE.find(({ person_id }) => person_id === first.taker)!.first_name,
+      dish_short_name: DISHES[first.dish].short_name,
+      lost_meals: open.map(({ day, meal }) => ({ day, meal })),
+      ids: open.map(({ id }) => id),
+      replacement: part === undefined ? null : { dish_id: DISHES[part.dish].dish_id, short_name: DISHES[part.dish].short_name, portion_id: part.portion_id, portion_version: 1 },
+    }
+  }
+
+  /** Une part libre et bonne pour remplacer une part de `dish` : du même plat d'abord, puis d'un autre ; jamais une de `offered`. */
+  private replacementFor(dish: DishName, offered: ReadonlySet<string>) {
+    const names = [dish, ...(Object.keys(DISHES) as DishName[]).filter((name) => name !== dish)]
+    return names.flatMap((name) => this.freePortions(name)).find((portion) => !offered.has(portion.portion_id))
+  }
+
+  /** Le repas à venir ou passé qui prévoit cette part, et la version de sa case. */
+  private plannedOn(portionId: string): PlannedOn | null {
+    for (const [slotKey, slot] of this.slots) {
+      if (slot.state !== 'planned' || slot.plan?.kind !== 'portion' || slot.plan.portion_id !== portionId) continue
+      const [day, meal] = slotKey.split('|') as [string, Meal]
+      return { day, meal, person_id: slot.person_id, slot_version: slot.version }
+    }
+    return null
+  }
+
   private validUntil() {
     return `${this.today}T23:00:00Z`
   }
 
   week(person: string): Schemas['Week'] {
     const { today, serverNow } = this
-    return { today, server_now: serverNow, valid_until: this.validUntil(), me: person, people: PEOPLE, days: this.weekDays(-7, 6), bubble: this.bubble(person), fresh: { count: this.fresh, cursor: this.fresh > 0 ? 'curseur-1' : null } }
+    return { today, server_now: serverNow, valid_until: this.validUntil(), me: person, people: PEOPLE, days: this.weekDays(person, -7, 6), bubble: this.bubble(person), fresh: { count: this.fresh, cursor: this.fresh > 0 ? 'curseur-1' : null } }
   }
 
   private weekPatch(person: string): Schemas['WeekPatch'] {
@@ -271,7 +353,7 @@ export class WeekWorld {
     const chili = this.freePortions('chili').length
     return {
       state: this.fillMeals === null ? 'needs_meals' : 'ready',
-      defaults_for: [],
+      defaults_for: this.defaultsFor,
       assignments: this.fillMeals === null ? [] : assignments,
       left_free: chili > 0 ? [{ count: chili, dish: { dish_id: DISHES.chili.dish_id, short_name: DISHES.chili.short_name }, state: 'freezer' }] : [],
       wont_last: [],
@@ -392,7 +474,7 @@ export class WeekWorld {
   private gauges(day: string, person: string): NonNullable<Day['gauges']> {
     const lines = this.linesOf(day, person)
     const sum = (pick: (line: DayLine) => number) => Math.round(lines.reduce((total, line) => total + pick(line), 0) * 10) / 10
-    return { energy_kcal: sum((line) => line.kcal), protein_g: sum((line) => line.protein_g), goal: { energy_kcal: 2400, protein_g: 160 } }
+    return { energy_kcal: sum((line) => line.kcal), protein_g: sum((line) => line.protein_g), goal: this.goals.get(person) ?? null }
   }
 
   private dayOf(day: string, person: string): Day {
@@ -406,7 +488,7 @@ export class WeekWorld {
       future: day > this.today,
       editable,
       complete,
-      marked: false,
+      marked: this.marked(person, day),
       gauges: this.gauges(day, person),
       blocks: { lunch: block('lunch'), dinner: block('dinner'), rest: { lines: this.linesOf(day, person, 'rest').map(shown) } },
       server_now: this.serverNow,
@@ -421,33 +503,147 @@ export class WeekWorld {
     if (ifMatch !== `"v${line.line_version}"`) return problem(412, 'version_perimee')
     const ratio = amount / line.quantity!.amount
     entry.line = { ...line, quantity: { amount, unit: 'g' }, kcal: Math.round(line.kcal * ratio), protein_g: Math.round(line.protein_g * ratio * 10) / 10, line_version: line.line_version! + 1 }
-    const patch: components['schemas']['MealPatch'] = {
+    const changed: components['schemas']['LineChanged'] = {
+      line: { ...entry.line, entry_id: entry.line.entry_id!, line_version: entry.line.line_version! },
+      gauges: this.gauges(entry.day, entry.person),
+      patch: this.mealPatch(),
+    }
+    return { status: 200, json: changed }
+  }
+
+  /**
+   * La fiche d'un plat : ses parts pas mangées, avec le repas qui les prévoit. Une part du frigo qu'aucun repas ne prend se congèle (la
+   * bulle 3 y mène) ; une part après son dernier jour est « à jeter » et ne se mange plus.
+   */
+  private dishSheet(dishId: string): Schemas['DishDetail'] {
+    const name = this.dishName(dishId)
+    const portions = this.portions.filter((portion) => portion.dish === name && !portion.eaten)
+    const template = CURRY_SHEET.portions[3]!
+    return {
+      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: addDays(this.today, -1) },
+      portions: portions.map((portion, index) => {
+        const toDiscard = portion.due_on < this.today
+        return {
+          ...template,
+          portion_id: portion.portion_id,
+          place: portion.place,
+          state: toDiscard ? 'to_discard' : portion.taken_out_on !== null ? 'taken_out' : portion.place,
+          due_on: portion.due_on,
+          urgency: toDiscard ? { code: 'to_discard', since: portion.due_on } : { code: 'days_left', days: 2 },
+          planned_on: this.plannedOn(portion.portion_id),
+          allowed: { ...template.allowed, eat: !toDiscard, freeze: 'yes', correct: index === 0 },
+        }
+      }),
+    }
+  }
+
+  /** Les parts que le serveur choisit pour « manger » : les bonnes, libres d'abord, puis celles qu'un repas prévoit. */
+  private selection(dishId: string, count: number): Schemas['Selection'] {
+    const name = this.dishName(dishId)
+    const good = this.portions.filter((portion) => portion.dish === name && !portion.eaten && portion.due_on >= this.today)
+    const ordered = [...good.filter((portion) => this.plannedOn(portion.portion_id) === null), ...good.filter((portion) => this.plannedOn(portion.portion_id) !== null)]
+    return { portions: ordered.slice(0, count).map(({ portion_id }) => ({ portion_id, version: 1 })) }
+  }
+
+  /** Le frigo du monde, quand le scénario y a posé des parts : un plat par étagère, ses parts pas mangées. */
+  private fridge(): Schemas['FridgeView'] {
+    const shelf = (place: Portion['place']) => ({
+      dishes: (Object.keys(DISHES) as DishName[]).flatMap((name) => {
+        const portions = this.portions.filter((portion) => portion.dish === name && portion.place === place && !portion.eaten)
+        if (portions.length === 0) return []
+        const toDiscard = portions.filter((portion) => portion.due_on < this.today).length
+        const urgency = place === 'freezer' ? { code: 'freezer_until' as const, until: portions[0]!.due_on } : { code: 'days_left' as const, days: 2 }
+        return [{ dish_id: DISHES[name].dish_id, image_id: null, short_name: DISHES[name].short_name, portions: portions.length, take_out: null, to_discard: toDiscard, urgency }]
+      }),
+      products: [],
+    })
+    return { ...FRIGO, server_now: this.serverNow, bubble: { kind: 'all_fresh' }, places: { fridge: shelf('fridge'), freezer: shelf('freezer'), pantry: { products: [] } } } as Schemas['FridgeView']
+  }
+
+  /** Ce que rend une écriture du jour (§ 6) : la ligne du repas et les mondes ne sont pas ceux que ces scénarios regardent. */
+  private mealPatch(): Schemas['MealPatch'] {
+    return {
       meal_row: { state: 'nothing_planned', dish: null, label: null, last_entry: null, other_ate_planned: null },
       journey: AUJOURDHUI.journey,
       streak: AUJOURDHUI.streak,
       chore: null,
-      worlds: { week: { state: 'nothing_planned' }, fridge: AUJOURDHUI.worlds.fridge as components['schemas']['Fridge'] },
+      worlds: { week: { state: 'nothing_planned' }, fridge: AUJOURDHUI.worlds.fridge as Schemas['Fridge'] },
       server_now: this.serverNow,
     }
-    const changed: components['schemas']['LineChanged'] = { line: { ...entry.line, entry_id: entry.line.entry_id!, line_version: entry.line.line_version! }, gauges: this.gauges(entry.day, entry.person), patch }
-    return { status: 200, json: changed }
   }
 
-  /** La fiche d'une part du frigo qu'aucun repas ne prend : « Congeler » y est permis (la bulle 3 y mène). */
-  private dishSheet(dishId: string) {
-    const name = this.dishName(dishId)
-    const portions = this.portions.filter((portion) => portion.dish === name && !portion.eaten)
+  /**
+   * « Manger en plus » (§ 6.1) : chaque part se note sur le repas, en plus de ce qui y est. Une part du congélateur est sortie puis mangée
+   * dans la même écriture. Le repas qui prévoyait une part la perd et redevient vide ; l'autre membre l'apprend par sa bulle, et je reçois
+   * un remplacement pour chacun de mes repas à venir.
+   */
+  private eatMore({ id, day, meal, items }: Schemas['NewMealEntry'], person: string): Schemas['MealEntryNoted'] {
+    const lost: (Schemas['ReleasedMeal'] & { dish: DishName })[] = []
+    const lines = items.map((item, index): Schemas['LineResult'] => {
+      if (item.type !== 'chosen_portion') throw new Error(`saisie inattendue ${item.type}`)
+      const portion = this.portion(item.portion_id)
+      if (portion.place === 'freezer') {
+        portion.place = 'fridge'
+        portion.taken_out_on = day
+        portion.due_on = addDays(day, TAKEN_OUT_DAYS)
+      }
+      const planned = this.plannedOn(portion.portion_id)
+      portion.eaten = true
+      if (planned !== null) {
+        this.write(planned.day, planned.meal, planned.person_id, { state: 'nothing_planned', plan: null })
+        lost.push({ day: planned.day, meal: planned.meal, person_id: planned.person_id, dish: portion.dish })
+        if (planned.person_id !== person) {
+          this.notices.push({ id: `${id}-${index}`, person: planned.person_id, taker: person, dish: portion.dish, day: planned.day, meal: planned.meal, read: false })
+        }
+      }
+      const { kcal, protein_g } = CURRY_SHEET.portions[3]!
+      this.note(day, person, meal, {
+        line_id: portion.portion_id,
+        entry_id: id,
+        kind: 'portion',
+        provenance: 'portion',
+        label: DISHES[portion.dish].short_name,
+        quantity: null,
+        kcal,
+        protein_g,
+        estimated: false,
+        editable: true,
+        line_version: 1,
+      })
+      return { index, kcal, protein_g, result: 'noted' }
+    })
+    const offered = new Set<string>()
+    const replacement_offers = lost.flatMap(({ day: lostDay, meal: lostMeal, person_id, dish }): Schemas['ReplacementOffer'][] => {
+      if (person_id !== person || this.passed(lostDay, lostMeal)) return []
+      const part = this.replacementFor(dish, offered)
+      if (part === undefined) return []
+      offered.add(part.portion_id)
+      return [{ day: lostDay, meal: lostMeal, person_id, dish_id: DISHES[part.dish].dish_id, short_name: DISHES[part.dish].short_name, portion_id: part.portion_id, slot_version: this.slot(lostDay, lostMeal, person).version }]
+    })
     return {
-      dish: { ...CURRY_SHEET.dish, dish_id: dishId, label: DISHES[name].short_name, short_name: DISHES[name].short_name, cooked_on: addDays(this.today, -1) },
-      portions: portions.map((portion, index) => ({
-        ...CURRY_SHEET.portions[3]!,
-        portion_id: portion.portion_id,
-        place: portion.place,
-        state: portion.place,
-        due_on: portion.due_on,
-        urgency: { code: 'days_left', days: 2 },
-        allowed: { ...CURRY_SHEET.portions[3]!.allowed, freeze: 'yes', correct: index === 0 },
-      })),
+      entry: { id, day, meal, kind: 'addition', version: 1 },
+      lines,
+      lost_meals: lost.map(({ day: lostDay, meal: lostMeal, person_id }) => ({ day: lostDay, meal: lostMeal, person_id })),
+      pantry: null,
+      patch: { ...this.mealPatch(), outcome: 'done' },
+      release_offer: null,
+      replacement_offers,
+    }
+  }
+
+  /** Retirer une ligne (§ 6) : une part mangée revient où elle était, sortie si elle l'avait été ; après son dernier jour, on demande si elle est jetée. */
+  private removeLine(lineId: string): Schemas['LineRemoved'] | null {
+    const entry = this.lines.get(lineId)
+    if (entry === undefined) return null
+    this.lines.delete(lineId)
+    const portion = this.portions.find((one) => one.portion_id === lineId)
+    if (portion !== undefined) portion.eaten = false
+    const others = [...this.lines.values()].some(({ line }) => line.entry_id === entry.line.entry_id)
+    return {
+      ask_discarded: portion !== undefined && portion.due_on < this.today,
+      patch: this.mealPatch(),
+      removed: others ? 'line' : 'entry',
+      restored_portion: portion === undefined ? null : { dish_id: DISHES[portion.dish].dish_id, portion_id: portion.portion_id, version: 2 },
     }
   }
 
@@ -477,6 +673,9 @@ export class WeekWorld {
     const day = path.match(/^\/days\/(\d{4}-\d{2}-\d{2})$/)?.[1]
     const line = path.match(/^\/meal-lines\/([0-9a-f-]+)$/)?.[1]
     const dish = path.match(/^\/dishes\/([0-9a-f-]+)$/)?.[1]
+    const selection = path.match(/^\/dishes\/([0-9a-f-]+)\/selections$/)?.[1]
+    const removal = path.match(/^\/meal-lines\/([0-9a-f-]+)\/removals$/)?.[1]
+    const markedDay = path.match(/^\/me\/day-marks\/(\d{4}-\d{2}-\d{2})$/)?.[1]
 
     if (path === '/me') return route.fulfill({ json: ME[person] })
     if (path === '/me/week') return route.fulfill({ json: this.week(person) })
@@ -498,6 +697,14 @@ export class WeekWorld {
       return route.fulfill({ status: 201, json: this.changeMeal(body() as Schemas['MealChange'], person) })
     }
     if (path === '/meal-moves' && method === 'POST') return route.fulfill(this.moveMeal(body() as Schemas['MealMove'], person))
+    if (markedDay !== undefined && method === 'PUT') {
+      this.marks.add(`${person}|${markedDay}`)
+      return route.fulfill({ json: { day: markedDay, marked: true, outcome: 'done', week_patch: this.weekPatch(person) } satisfies Schemas['DayMarked'] })
+    }
+    if (markedDay !== undefined && method === 'DELETE') {
+      this.marks.delete(`${person}|${markedDay}`)
+      return route.fulfill({ json: { day: markedDay, marked: false, outcome: 'done', week_patch: this.weekPatch(person) } satisfies Schemas['DayMarked'] })
+    }
     if (path === '/me/catch-up') return route.fulfill({ json: this.catchUp(url.searchParams.get('for_person_id') ?? person) })
     if (path === '/catch-up-answers' && method === 'POST') return route.fulfill({ status: 201, json: this.answerCatchUp(body() as Schemas['CatchUpAnswer'], person) })
     if (day !== undefined) return route.fulfill({ json: this.dayOf(day, url.searchParams.get('person_id') ?? person) })
@@ -506,7 +713,21 @@ export class WeekWorld {
     }
     if (path === '/me/review') return route.fulfill({ json: this.review(url.searchParams.get('person_id') ?? person) })
     if (dish !== undefined) return route.fulfill({ json: this.dishSheet(dish) })
-    if (path === '/me/fridge') return route.fulfill({ json: FRIGO })
+    if (selection !== undefined) return route.fulfill({ json: this.selection(selection, Number(url.searchParams.get('count'))) })
+    if (path === '/me/meal-entries' && method === 'POST') return route.fulfill({ status: 201, json: this.eatMore(body() as Schemas['NewMealEntry'], person) })
+    if (removal !== undefined && method === 'POST') {
+      const removed = this.removeLine(removal)
+      return route.fulfill(removed === null ? problem(404, 'introuvable') : { json: removed })
+    }
+    if (path === '/me/taken-notices/reads' && method === 'POST') {
+      const { ids } = body() as Schemas['TakenNoticesRead']
+      const read = this.notices.filter((notice) => ids.includes(notice.id))
+      const outcome = read.every((notice) => notice.read) ? 'already_done' : 'done'
+      for (const notice of read) notice.read = true
+      return route.fulfill({ json: { outcome, week_patch: this.weekPatch(person) } satisfies Schemas['TakenNoticesDone'] })
+    }
+    // Sans parts posées par le scénario, le frigo est celui des captures du Frigo (scénario 11).
+    if (path === '/me/fridge') return route.fulfill({ json: this.portions.length === 0 ? FRIGO : this.fridge() })
     if (path === '/household') return route.fulfill({ json: this.household(person) })
     if (path === '/me/today') return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
     if (path === '/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
@@ -515,7 +736,7 @@ export class WeekWorld {
 
   /**
    * Le bilan des 7 jours jusqu'à hier (§ 7), tel que le serveur le juge (critères 9 et 10) : lundi, seul un yaourt est noté (incomplet,
-   * hors des moyennes) ; mardi, « rien », « rien » et un yaourt (complet, à 60 kcal, dans les moyennes).
+   * hors des moyennes) ; mardi, « rien », « rien » et un yaourt (complet, à 60 kcal, dans les moyennes). `reviews` en remplace des parties.
    */
   private review(person: string): Review {
     const goal = { energy_kcal: 2400, protein_g: 160 }
@@ -548,6 +769,7 @@ export class WeekWorld {
       discarded: 0,
       phrase: 'protein_below',
       server_now: this.serverNow,
+      ...this.reviews.get(person),
     }
   }
 }
