@@ -1649,8 +1649,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * « Raté » : refaire l'étape, ou laisser tomber le plat
-         * @description Sur une étape commencée (finie, en main d'un cuisinier, ou dont le minuteur tourne). `redo` rend à faire l'étape et celles qui en dépendent, même de loin, qui étaient finies, en main ou au minuteur, et les nomme (`redo`) ; leurs minuteurs s'arrêtent, et celui d'une étape qui se fait seule repart s'il ne lui manque rien. `drop` retire du menu les recettes de l'étape (`dropped_recipe_ids`) et leurs étapes restantes : elles ne seront pas dressées ; si plus rien ne reste à faire, la session passe à ranger avec son bilan (`finished`), ou s'arrête (`stopped`) si plus aucune recette ne reste. Tout membre du foyer peut le dire. `key` est l'identifiant du geste : la même clé rejouée par la même personne rend la même réponse sans rien refaire. `409 etape_pas_commencee` pour une étape à faire pas encore commencée ou passée, `409 plan_perime` pour une étape inconnue ou d'une recette déjà laissée, `409 session_etat_incompatible` (avec `state`) hors de la cuisson, `409 identifiant_pris` pour une clé d'un autre geste, `403 geste_d_un_autre_compte` pour la clé d'une autre personne, `404 session_introuvable` hors du foyer.
+         * Un souci : « Raté », ou « Il me manque un ingrédient »
+         * @description `kind: failed`, « Raté », sur une étape commencée (finie, en main d'un cuisinier, ou dont le minuteur tourne). `redo` rend à faire l'étape et celles qui en dépendent, même de loin, qui étaient finies, en main ou au minuteur, et les nomme (`redo`) ; leurs minuteurs s'arrêtent, et celui d'une étape qui se fait seule repart s'il ne lui manque rien. `drop` retire du menu les recettes de l'étape (`dropped_recipe_ids`) et leurs étapes restantes : elles ne seront pas dressées ; si plus rien ne reste à faire, la session passe à ranger avec son bilan (`finished`), ou s'arrête (`stopped`) si plus aucune recette ne reste. `409 etape_pas_commencee` pour une étape à faire pas encore commencée ou passée.
+         *
+         *     `kind: missing_ingredient`, sur une étape qui demande l'aliment (celui de la recette, ou le remplaçant noté). Sans `choice`, ce qu'on peut faire (`outcome: options`, rien n'a changé) : le voisin sûr (`replacement`, celui de « Pas trouvé », qui respecte les allergies dites), continuer sans un ingrédient mineur, retirer ses recettes si aucune de leurs étapes n'est commencée ; s'il n'y a rien de tout cela, le manque est noté (`noted`) et la cuisine continue. `replace` (avec `replacement_food_id`) note le remplaçant dans chaque recette de la session, sans toucher au plan ; `without` retire l'aliment des besoins de la session ; `drop_recipe` retire ses recettes comme `drop`, et le plan est recalculé. `409 ingredient_hors_etape`, `409 remplacant_refuse`, `409 ingredient_majeur` (plus de 5 % du poids), `409 recette_commencee`.
+         *
+         *     Tout membre du foyer peut le dire. `key` est l'identifiant du geste : la même clé rejouée par la même personne rend la même réponse sans rien refaire. `409 plan_perime` pour une étape inconnue ou d'une recette déjà laissée, `409 session_etat_incompatible` (avec `state`) hors de la cuisson, `409 identifiant_pris` pour une clé d'un autre geste, `403 geste_d_un_autre_compte` pour la clé d'une autre personne, `404 session_introuvable` hors du foyer.
          */
         post: operations["post_cooking_problem"];
         delete?: never;
@@ -3983,8 +3987,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Changer la quantité, l'unité, le lieu ou la date d'un produit
-         * @description Seuls les champs donnés changent ; `null` efface la quantité, l'unité ou la date. `If-Match: "v<version>"` (la `version` de la feuille ou du frigo) ; version périmée : `412` avec le produit à jour (`current`). Un produit décongelé ne retourne pas au congélateur (`409 recongelation_interdite`) ; une unité sans quantité : `422 donnees_invalides`. La réponse porte la feuille, les trois lieux et la porte relus.
+         * Changer le nom, la quantité, l'unité, le lieu ou la date d'un produit
+         * @description Seuls les champs donnés changent ; `null` efface la quantité, l'unité ou la date, jamais le nom. `If-Match: "v<version>"` (la `version` de la feuille ou du frigo) ; version périmée : `412` avec le produit à jour (`current`). Un produit décongelé ne retourne pas au congélateur (`409 recongelation_interdite`) ; une unité sans quantité : `422 donnees_invalides`. La réponse porte la feuille, les trois lieux et la porte relus.
          */
         patch: operations["update_product"];
         trace?: never;
@@ -8363,9 +8367,8 @@ export interface components {
              */
             key: string;
             /**
-             * Kind
-             * @description « Raté » : l'étape est à refaire, ou son plat à laisser.
-             * @constant
+             * @description « Raté » : l'étape est à refaire, ou son plat à laisser. (enum property replaced by openapi-typescript)
+             * @enum {string}
              */
             kind: "failed";
             /**
@@ -9365,6 +9368,68 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** IngredientMissing */
+        IngredientMissing: {
+            /**
+             * Allergies Known
+             * @description Faux : le foyer n'a pas dit ses allergies, le remplaçant ne les a pas vérifiées.
+             */
+            allergies_known: boolean;
+            /**
+             * Can Continue Without
+             * @description L'aliment est mineur (moins de 5 % du poids) dans chaque recette qui le compte.
+             */
+            can_continue_without: boolean;
+            /**
+             * Can Drop Recipe
+             * @description Aucune étape de ses recettes n'est finie, au minuteur, ou en main ailleurs que sur cette étape.
+             */
+            can_drop_recipe: boolean;
+            /** @description Le bilan, si la cuisine est finie (« C'est cuit ! »). */
+            finished: components["schemas"]["CookingEnd"] | null;
+            /**
+             * Food Id
+             * Format: uuid
+             */
+            food_id: string;
+            /**
+             * Outcome
+             * @description `options` : la réponse à la question, rien n'a changé ; `noted` : rien n'est possible, le manque est noté et la cuisine continue ; `replaced`, `without`, `recipe_dropped` : le choix est fait.
+             * @enum {string}
+             */
+            outcome: "options" | "noted" | "replaced" | "without" | "recipe_dropped";
+            /**
+             * Recipe Ids
+             * @description Les recettes gardées qui demandent l'aliment, dans l'ordre du menu ; retirées pour `recipe_dropped`.
+             */
+            recipe_ids: string[];
+            /** @description Le voisin sûr de l'aliment, qui respecte les allergies dites du foyer ; nul s'il n'y en a pas. */
+            replacement: components["schemas"]["IngredientReplacement"] | null;
+            /**
+             * State
+             * @description Après `recipe_dropped` : `to_store` si plus rien ne reste à faire pour les recettes gardées, `stopped` si aucune ne reste.
+             * @enum {string}
+             */
+            state: "cooking" | "to_store" | "stopped";
+            /** Step Id */
+            step_id: string;
+        };
+        /** IngredientReplacement */
+        IngredientReplacement: {
+            /**
+             * Food Id
+             * Format: uuid
+             * @description À rendre en `replacement_food_id` avec `choice: replace`.
+             */
+            food_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Quantities
+             * @description Ce que les recettes en demanderont, en g, cl puis pièces : autant que l'aliment manquant.
+             */
+            quantities: components["schemas"]["Quantity-Output"][];
+        };
         /**
          * IngredientResolution
          * @description L'aliment que le foyer met derrière ce mot, rangé sans accents ni majuscules.
@@ -10110,7 +10175,7 @@ export interface components {
              * Replacement Offers
              * @description Pour chaque repas perdu encore à venir, une part libre à y poser, tant qu'il en reste. Vide au rejeu.
              */
-            replacement_offers: components["schemas"]["MealOffer"][];
+            replacement_offers: components["schemas"]["ReplacementOffer"][];
         };
         /** MealGuest */
         MealGuest: {
@@ -10699,6 +10764,41 @@ export interface components {
             tracking_from: string | null;
             /** Transfers From */
             transfers_from: string | null;
+        };
+        /** MissingIngredient */
+        MissingIngredient: {
+            /**
+             * Choice
+             * @description Absent : ce qu'on peut faire. `replace` : prendre le remplaçant proposé ; `without` : continuer sans ; `drop_recipe` : retirer les recettes qui le demandent.
+             */
+            choice?: ("replace" | "without" | "drop_recipe") | null;
+            /**
+             * Food Id
+             * Format: uuid
+             * @description L'aliment qui manque : celui de la recette, ou son remplaçant noté.
+             */
+            food_id: string;
+            /**
+             * Key
+             * Format: uuid
+             * @description L'identifiant du geste, créé par l'écran ; renvoyé tel quel pour le rejouer.
+             */
+            key: string;
+            /**
+             * @description « Il me manque un ingrédient ». (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "missing_ingredient";
+            /**
+             * Replacement Food Id
+             * @description Pour `replace` seulement : le remplaçant que la question a proposé.
+             */
+            replacement_food_id?: string | null;
+            /**
+             * Step Id
+             * @description L'étape qui demande l'ingrédient.
+             */
+            step_id: string;
         };
         /** ModelOption */
         ModelOption: {
@@ -12938,7 +13038,7 @@ export interface components {
              * Replacement Offers
              * @description Pour chaque repas perdu encore à venir, une part libre à y poser, tant qu'il en reste. Vide au rejeu.
              */
-            replacement_offers: components["schemas"]["MealOffer"][];
+            replacement_offers: components["schemas"]["ReplacementOffer"][];
         };
         /** PortionsThatWontLast */
         PortionsThatWontLast: {
@@ -13793,6 +13893,11 @@ export interface components {
              * @description Le jour où il devient « à vérifier », comme à la lecture ; prime sur la date que le lieu donnerait. `null` : sans date.
              */
             due_on?: string | null;
+            /**
+             * Label
+             * @description Renommer le produit ; jamais `null`.
+             */
+            label?: string | null;
             /**
              * Place
              * @description Au congélateur : bon 90 jours, jamais pour un produit décongelé (`409 recongelation_interdite`). Hors du congélateur : décongelé, à manger le lendemain au plus tard.
@@ -14941,6 +15046,46 @@ export interface components {
             portion_version: number;
             /** Short Name */
             short_name: string;
+        };
+        /**
+         * ReplacementOffer
+         * @description Une part libre pour un repas qui a perdu la sienne : « Je te mets une part de gratin lundi soir ? ».
+         */
+        ReplacementOffer: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Dish Id
+             * Format: uuid
+             * @description Le plat de la part offerte, pas forcément celui de la part perdue.
+             */
+            dish_id: string;
+            /**
+             * Meal
+             * @enum {string}
+             */
+            meal: "lunch" | "dinner";
+            /**
+             * Person Id
+             * Format: uuid
+             * @description C'est son repas : qui a sorti la part, ou dont le repas prévu la portait.
+             */
+            person_id: string;
+            /**
+             * Portion Id
+             * Format: uuid
+             */
+            portion_id: string;
+            /** Short Name */
+            short_name: string;
+            /**
+             * Slot Version
+             * @description À rendre telle quelle pour y poser la part.
+             */
+            slot_version: number;
         };
         /** ReponseAuDoublePaiement */
         ReponseAuDoublePaiement: {
@@ -17461,17 +17606,32 @@ export interface components {
             action: (components["schemas"]["GoAction"] | components["schemas"]["AskAction"]) | null;
             /**
              * Back At
-             * @description Quand l'assistant revient, en mode `rest` ; sinon `null`.
+             * @description En `rest`, quand l'assistant revient ; en `reduced`, quand le mode normal revient. `null` sans heure connue, et en `normal`.
              */
             back_at: string | null;
             /**
              * Mode
-             * @description `reduced` : servi par un modèle plus léger ; `rest` : l'assistant se repose jusqu'à `back_at`. Jamais une erreur.
+             * @description `reduced` : servi par un modèle sous le niveau de la tâche, ce que `segments` dit d'abord ; un modèle équivalent ne s'annonce pas. `rest` : l'assistant se repose jusqu'à `back_at`. Jamais une erreur.
              * @enum {string}
              */
             mode: "normal" | "reduced" | "rest";
+            /**
+             * Reduced Reason
+             * @description En `reduced`, ce qui écarte les modèles du niveau de la tâche (la `cause` de `GET /assistant/limite`) ; `null` sinon, ou quand rien ne les écarte.
+             */
+            reduced_reason: ("day" | "month" | "global" | "balance" | "removed" | "off" | "outage") | null;
+            /**
+             * Remaining Today
+             * @description En `reduced`, les réponses que le modèle servi peut encore donner avant la fin de son jour chez le fournisseur ; `null` sinon, ou quand aucun compteur d'un jour ne le borne.
+             */
+            remaining_today: number | null;
             /** Segments */
             segments: components["schemas"]["Segment"][];
+            /**
+             * Served By
+             * @description En `reduced`, le fournisseur et le modèle qui ont répondu, à montrer tels quels ; `null` sinon.
+             */
+            served_by: string | null;
             /**
              * Turn Id
              * Format: uuid
@@ -31423,7 +31583,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FailedStep"];
+                "application/json": components["schemas"]["FailedStep"] | components["schemas"]["MissingIngredient"];
             };
         };
         responses: {
@@ -31435,7 +31595,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StepFailed"];
+                    "application/json": components["schemas"]["StepFailed"] | components["schemas"]["IngredientMissing"];
                 };
             };
             /** @description Requête mal formée */
