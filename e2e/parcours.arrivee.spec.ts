@@ -47,14 +47,14 @@ test.describe('avec l’empreinte', () => {
     // La session échue se découvre au geste suivant ; la page se souvient de la clé qu'elle a créée (rien n'en est écrit dans le navigateur).
     world.expireSessions(SAM)
     const codesSent = world.mails.length
-    await page.getByRole('link', { name: 'Mon compte' }).click()
+    await page.getByRole('link', { name: 'Réglages' }).click()
     await expect(page.getByRole('heading', { name: 'Content de te revoir', level: 1 })).toBeVisible()
     await capture(page, '06-retour')
 
     await page.getByRole('button', { name: 'Entrer avec mon empreinte' }).click()
-    await expect(page.getByRole('heading', { name: 'Mon compte', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
     expect(world.mails, 'aucun code envoyé').toHaveLength(codesSent)
-    // Le navigateur journalise lui-même les `401` de la session échue (les appareils et les empreintes du compte), qui mènent à la porte : les seuls messages admis.
+    // Le navigateur journalise lui-même les `401` de la session échue (ce que lisent les réglages), qui mènent à la porte : les seuls messages admis.
     expectRefusals(problemes, 401, 2)
   })
 })

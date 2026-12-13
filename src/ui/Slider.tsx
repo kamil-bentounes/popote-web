@@ -21,7 +21,8 @@ export interface SliderProps {
   outOfRangeMessage: string
   /** Un refus venu d'ailleurs (le serveur), affiché à la même place. */
   error?: string
-  tone?: 'tomate' | 'ciel'
+  /** `gris` : une valeur de départ que personne n'a encore choisie. */
+  tone?: 'tomate' | 'ciel' | 'gris'
   onChange: (value: number) => void
 }
 
@@ -69,7 +70,7 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
   }
 
   return (
-    <div className={classes('curseur', tone === 'ciel' && 'curseur--ciel')}>
+    <div className={classes('curseur', tone !== 'tomate' && `curseur--${tone}`)}>
       <div className="curseur-tete">
         <span>
           <span id={nameId} className="titre curseur-nom">
