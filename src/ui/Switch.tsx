@@ -16,7 +16,8 @@ export interface SwitchProps {
   disabled?: boolean
   /** Demande l'état voulu ; l'interrupteur ne le prend qu'avec la réponse de l'API, par `checked`. */
   onToggle: (checked: boolean) => void
-  onCancel: () => void
+  /** Abandonne l'attente ; sans lui, l'écriture ne s'annule pas en route et « Annuler » n'est pas offert. */
+  onCancel?: () => void
   /** Un bouton posé entre le libellé et l'interrupteur (« Écouter »). */
   action?: ReactNode
 }
@@ -36,7 +37,7 @@ export function Switch({ label, description, checked, pending = false, disabled 
   const statusId = `${id}-statut`
   const describedBy = [description !== undefined && descriptionId, waiting && statusId].filter(Boolean).join(' ')
   const cancel = () => {
-    onCancel()
+    onCancel?.()
     // « Annuler » disparaît avec l'attente : le focus revient à ce qui a été réglé, jamais au début de la page.
     control.current?.focus()
   }
@@ -50,7 +51,7 @@ export function Switch({ label, description, checked, pending = false, disabled 
         {description !== undefined && <small id={descriptionId}>{description}</small>}
         <span className="reglage-attente">
           <output id={statusId}>{waiting ? composants.enAttente : ''}</output>
-          {waiting && (
+          {waiting && onCancel !== undefined && (
             <button type="button" className="lien" onClick={cancel}>
               {composants.annuler}
             </button>
