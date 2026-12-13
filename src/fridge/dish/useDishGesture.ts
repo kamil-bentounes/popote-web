@@ -10,6 +10,7 @@ import {
   type DishDetail,
   type GestureCancelled,
   type GestureDone,
+  type GestureRequest,
   type GestureWrite,
 } from '../../api/ressources/dish'
 import { fridgeKey } from '../../api/ressources/fridge'
@@ -19,6 +20,7 @@ import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
 import { formatDayMonth } from '../../week/days'
+import type { GestureButton } from './useGestureChoice'
 
 const texts = fridge.gestures
 
@@ -26,7 +28,7 @@ const texts = fridge.gestures
 export const UNDO_DELAY_MS = 6_000
 
 /** Où va le focus quand la fiche change sous la personne : la part touchée, la phrase qui dit ce qui s'est passé, ou l'étape suivante. */
-export type Landing = { on: 'token'; portionId: string } | { on: 'phrase' | 'heading' | 'question' } | { on: 'gesture'; gesture: GestureWrite['gesture'] }
+export type Landing = { on: 'token'; portionId: string } | { on: 'phrase' | 'heading' | 'question' } | { on: 'gesture'; button: GestureButton }
 
 /** Un geste ou son annulation. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
 type Sent =
@@ -50,9 +52,18 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
 
 function donePhrase(write: GestureWrite, dish: DishDetail | null): Phrase {
   const count = write.parts.length
-  if (write.gesture === 'discard') return texts.done.discard()
-  if (write.gesture === 'take_out') return texts.done.take_out(count)
-  return texts.done.freeze(count, frozenUntil(write, dish))
+  switch (write.gesture) {
+    case 'discard':
+      return texts.done.discard()
+    case 'take_out':
+      return texts.done.take_out(count)
+    case 'freeze':
+      return texts.done.freeze(count, frozenUntil(write, dish))
+    case 'correct':
+      return texts.done.correct
+    case 'remove':
+      return texts.done.remove(count)
+  }
 }
 
 const firstToken = (dish: DishDetail | null, among?: readonly string[]): Landing => {
@@ -61,9 +72,10 @@ const firstToken = (dish: DishDetail | null, among?: readonly string[]): Landing
 }
 
 /**
- * Sortir, congeler, jeter, annuler (§ 9, § 10), tout ou rien sur les parts montrées. Fait, la fiche se montre telle que le serveur l'a
- * relue, le frigo et la semaine sont à relire, Popote dit ce qui est fait et « Annuler » reste offert un moment. Refusé parce que les
- * parts ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois, même sous un double appui.
+ * Sortir, congeler, jeter, annuler, corriger, retirer (§ 9, § 10), tout ou rien sur les parts montrées. Fait, la fiche se montre telle que
+ * le serveur l'a relue, le frigo et la semaine sont à relire, Popote dit ce qui est fait et « Annuler » reste offert un moment après les
+ * gestes qui s'annulent. Refusé parce que les parts ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois,
+ * même sous un double appui.
  */
 export function useDishGesture(dishId: string, { land, closeChoice }: { land: (landing: Landing) => void; closeChoice: () => void }) {
   const queryClient = useQueryClient()
@@ -98,7 +110,8 @@ export function useDishGesture(dishId: string, { land, closeChoice }: { land: (l
       if (outcome.kind === 'done' && sent.kind === 'gesture') {
         await show(outcome.done.dish)
         setSaid(donePhrase(sent.write, outcome.done.dish))
-        setUndoable({ gestureId: outcome.done.gestureId, releasedMeals: outcome.done.releasedMeals })
+        const { gestureId, releasedMeals } = outcome.done
+        setUndoable(gestureId === null ? null : { gestureId, releasedMeals })
         closeChoice()
         land(firstToken(outcome.done.dish))
       } else if (outcome.kind === 'undone' && sent.kind === 'cancel') {
@@ -155,7 +168,7 @@ export function useDishGesture(dishId: string, { land, closeChoice }: { land: (l
       setFailure(null)
       setUndoable(null)
     },
-    send: (write: Omit<GestureWrite, 'id' | 'dishId'>) => start({ kind: 'gesture', write: { ...write, id: crypto.randomUUID(), dishId }, key: nouvelleCle() }),
+    send: (request: GestureRequest) => start({ kind: 'gesture', write: { ...request, id: crypto.randomUUID(), dishId }, key: nouvelleCle() }),
     cancel: () => {
       if (undoable !== null) start({ kind: 'cancel', ...undoable, key: nouvelleCle() })
     },

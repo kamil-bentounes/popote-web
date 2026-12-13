@@ -42,6 +42,7 @@ export type DonneesErreurApi = {
   errors?: readonly ErreurDeChamp[]
   retryApresS?: number
   hostFirstName?: string
+  existingId?: string
 }
 
 /**
@@ -60,6 +61,8 @@ export class ErreurApi extends Error {
   readonly retryApresS?: number
   /** Le prénom de l'hôte, que l'API joint au `410 invitation_expiree` d'un lien d'invitation : la personne sait qui prévenir. */
   readonly hostFirstName?: string
+  /** L'identifiant de ce qui existe déjà, que l'API joint à un `409` : le menu déjà ouvert du foyer (`session_au_menu_existe`). */
+  readonly existingId?: string
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -72,6 +75,7 @@ export class ErreurApi extends Error {
     this.errors = donnees.errors
     this.retryApresS = donnees.retryApresS
     this.hostFirstName = donnees.hostFirstName
+    this.existingId = donnees.existingId
   }
 }
 
@@ -100,6 +104,7 @@ export class ErreurReseau extends Error {
 }
 
 const CODE = /^[a-z0-9_]{1,100}$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** La forme d'un identifiant de requête (`instance`) : ce qu'on peut communiquer sans rien révéler. */
 export const REFERENCE = /^[\w:.-]{1,100}$/
 const TEXTE_MAX = 300
@@ -153,6 +158,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     errors: lisErreursDeChamp(probleme?.errors),
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
     hostFirstName: texteBorne(probleme?.host_first_name),
+    existingId: motif(probleme?.id, UUID),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)

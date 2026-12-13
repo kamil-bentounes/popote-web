@@ -70,7 +70,7 @@ export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
 }
 
 const selectorOf = (landing: Landing) =>
-  landing.on === 'token' ? `[data-portion-id="${CSS.escape(landing.portionId)}"]` : landing.on === 'gesture' ? `[data-gesture="${landing.gesture}"]` : `[data-landing="${landing.on}"]`
+  landing.on === 'token' ? `[data-portion-id="${CSS.escape(landing.portionId)}"]` : landing.on === 'gesture' ? `[data-gesture="${landing.button}"]` : `[data-landing="${landing.on}"]`
 
 function DishContent({ detail, members, today }: { detail: DishDetail; members: readonly MembreDuFoyer[]; today: string }) {
   const { dish, portions } = detail
@@ -117,7 +117,7 @@ function DishContent({ detail, members, today }: { detail: DishDetail; members: 
           ))}
         </ul>
       )}
-      <DishGestures portions={portions} today={today} choice={choice} writing={writing} land={land} />
+      <DishGestures detail={detail} members={members} today={today} choice={choice} writing={writing} land={land} />
     </div>
   )
 }

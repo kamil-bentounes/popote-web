@@ -80,14 +80,14 @@ const part = (portion_id: string, for_person_id: string | null, extra: object = 
   ...extra,
 })
 
-/** La fiche du curry : quatre parts au congélateur, deux prévues demain soir. */
+/** La fiche du curry : quatre parts au congélateur, deux prévues demain soir ; les deux autres se corrigent. */
 export const CURRY = {
   dish: { dish_id: FRIGO.places.freezer.dishes[0]!.dish_id, label: 'Curry de lentilles', short_name: 'curry', image_id: null, recipe_id: null, bought: false, cooked_on: '2026-11-12' },
   portions: [
     part('c1', SAM, { planned_on: { day: '2026-11-16', meal: 'dinner', person_id: SAM, slot_version: 2 } }),
     part('c2', LEA, { grams: 255, kcal: 380, protein_g: 22, planned_on: { day: '2026-11-16', meal: 'dinner', person_id: LEA, slot_version: 2 } }),
-    part('c3', SAM),
-    part('c4', null, { grams: 300, kcal: 450, protein_g: 25 }),
+    part('c3', SAM, { allowed: { ...ALLOWED, correct: true } }),
+    part('c4', null, { grams: 300, kcal: 450, protein_g: 25, allowed: { ...ALLOWED, correct: true } }),
   ],
 }
 
@@ -109,13 +109,23 @@ export async function simuleLApi(context: BrowserContext) {
     const url = new URL(route.request().url())
     const chemin = url.pathname
     if (chemin === `${fiche}/selections`) {
-      const choisies = CURRY.portions.slice(0, Number(url.searchParams.get('count')))
+      const geste = url.searchParams.get('gesture') as keyof typeof ALLOWED
+      const choisies = CURRY.portions.filter((portion) => portion.allowed[geste] === true).slice(0, Number(url.searchParams.get('count')))
       return route.fulfill({ json: { portions: choisies.map(({ portion_id, version }) => ({ portion_id, version })) } })
     }
     if (chemin === `${fiche}/take-outs` && route.request().method() === 'POST') {
       const prises = new Set((route.request().postDataJSON() as { parts: { portion_id: string }[] }).parts.map((part) => part.portion_id))
       const relue = { ...CURRY, portions: CURRY.portions.map((portion) => (prises.has(portion.portion_id) ? sortie(portion) : portion)) }
       return route.fulfill({ status: 201, json: { outcome: 'done', gesture_id: GESTE, undo_until: '2026-11-15T19:00:30Z', dish: relue, week_patch: {}, offers: [] } })
+    }
+    if (chemin === `${fiche}/corrections` && route.request().method() === 'POST') {
+      const { cooked_on } = route.request().postDataJSON() as { cooked_on: string }
+      return route.fulfill({ json: { dish: { ...CURRY, dish: { ...CURRY.dish, cooked_on } }, week_patch: {} } })
+    }
+    if (chemin === `${fiche}/removals` && route.request().method() === 'POST') {
+      const retirees = new Set((route.request().postDataJSON() as { parts: { portion_id: string }[] }).parts.map((part) => part.portion_id))
+      const relue = { ...CURRY, portions: CURRY.portions.filter((portion) => !retirees.has(portion.portion_id)) }
+      return route.fulfill({ json: { dish: relue, released_meals: [{ day: '2026-11-16', meal: 'dinner', person_id: SAM }], week_patch: {} } })
     }
     if (chemin === `/api/v1/gestures/${GESTE}/cancellations` && route.request().method() === 'POST') {
       return route.fulfill({ json: { dish: CURRY, restored: CURRY.portions.slice(0, 2).map((portion) => portion.portion_id), not_restored: [] } })
