@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { http } from 'msw'
-import { API, connect, household, LEA, problem, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
+import { API, connect, fresh, household, LEA, problem, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
 import { dressingAndStoring, stopping } from './aides/dresser-et-ranger.ts'
 import {
   alarm,
@@ -186,6 +186,86 @@ test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvel
   expect(unexpected).toEqual([])
   // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
+})
+
+/**
+ * La reconnaissance de la parole de l'appareil, simulée : elle écoute de `start` à `stop`, et entend alors la phrase suivante de
+ * `heard`. Ce que dit la voix de l'appareil va dans `said`.
+ */
+async function deviceSpeech(page: Page) {
+  await page.addInitScript(() => {
+    const heard: string[] = []
+    const said: string[] = []
+    const microphone = { listening: false }
+    Object.assign(window, { heard, said, microphone })
+    speechSynthesis.speak = (utterance) => void said.push(utterance.text)
+    class Recognition {
+      onresult: ((event: unknown) => void) | null = null
+      onerror: ((event: unknown) => void) | null = null
+      onend: (() => void) | null = null
+      start() {
+        microphone.listening = true
+      }
+      stop() {
+        microphone.listening = false
+        const transcript = heard.shift() ?? ''
+        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] })
+        this.onend?.()
+      }
+      abort() {
+        microphone.listening = false
+      }
+    }
+    Object.assign(window, { SpeechRecognition: Recognition })
+  })
+  type Speech = { heard: string[]; said: string[]; microphone: { listening: boolean } }
+  const listening = () => page.evaluate(() => (window as unknown as Speech).microphone.listening)
+  return {
+    /** Garder le doigt sur le micro le temps de dire `sentence`. */
+    say: async (sentence: string) => {
+      await page.evaluate((each) => (window as unknown as Speech).heard.push(each), sentence)
+      await page.getByRole('button', { name: 'Maintenir pour parler' }).hover()
+      await page.mouse.down()
+      expect(await listening()).toBe(true)
+      await page.mouse.up()
+      expect(await listening()).toBe(false)
+    },
+    said: () => page.evaluate(() => (window as unknown as Speech).said),
+  }
+}
+
+test('23 et 39. au micro maintenu, « c’est fait » finit l’étape et le micro n’écoute plus une fois le doigt levé ; Popote dit des durées et des quantités, jamais un montant, et aucune phrase n’arrête la session', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.bake, STEPS.assemble] })
+  const speaking = http.get(`${API}/me/preferences`, () => fresh({ person: { speak_replies: true }, device: { hands_free: false } }))
+  await connect(page, SAM, [speaking, ...api.handlers, ...cooking.handlers], unexpected)
+  const voice = await deviceSpeech(page)
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(cardSaying(page, STEPS.bake.text)).toBeVisible()
+
+  await voice.say('C’est fait')
+  await expect(cardSaying(page, STEPS.assemble.text)).toBeVisible()
+  expect(cooking.received.map(({ kind, target }) => [kind, target])).toEqual([['done', STEPS.bake.id]])
+
+  // Seule compte la réponse à la dernière demande : chaque question attend la réponse dite de la précédente.
+  const replies = [
+    ['Il reste combien de temps ?', /^Encore 3[45]\smin pour le four\.$/],
+    ['Combien de ricotta ?', /^375\sg, pour 6 parts\.$/],
+    ['Arrête la session', /^Je n’ai pas compris\./],
+  ] as const
+  for (const [index, [question, reply]] of replies.entries()) {
+    await voice.say(question)
+    await expect.poll(async () => (await voice.said())[index]).toMatch(reply)
+  }
+  const said = await voice.said()
+  expect(said).toHaveLength(replies.length)
+  expect(said.join(' ')).not.toMatch(/€|euro/i)
+  expect(api.find(sessionId(1))!.state).toBe('cooking')
+  await expect(cardSaying(page, STEPS.assemble.text)).toBeVisible()
+  expect(unexpected).toEqual([])
 })
 
 test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étape qui en dépendait donnée à Léa, « Annuler » n’est plus offert, ni dans « … »', async ({
