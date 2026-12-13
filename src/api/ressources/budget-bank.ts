@@ -102,7 +102,7 @@ export const chooseAccounts = (connection: Pick<BankConnection, 'id' | 'version'
     }),
   )
 
-/** Demande une lecture. Sans clé d'idempotence : l'`id` tiré par l'appelant en tient lieu, le même `id` rend la même lecture. */
+/** L'`id` tiré par l'écran fait l'idempotence : le même `id` rend la même lecture. */
 export const startReading = (body: { id: string; connection_id: string; account_id: string | null }) => lit(client.POST('/api/v1/budget/bank-readings', { body }))
 
 export const readingOptions = (id: string) =>

@@ -24,9 +24,9 @@ type Phase = { kind: 'reading' } | { kind: 'read'; count: number } | { kind: 'co
  */
 export function FirstReading({ target, focus, renewedUntil }: { target: ReadingTarget; focus: boolean; renewedUntil: string | null }) {
   const queryClient = useQueryClient()
-  const [readingId] = useState(() => crypto.randomUUID())
+  const [attempt] = useState(() => ({ id: crypto.randomUUID() }))
   const start = useMutation({
-    mutationFn: () => startReading({ id: readingId, connection_id: target.connectionId, account_id: target.accountId }),
+    mutationFn: () => startReading({ id: attempt.id, connection_id: target.connectionId, account_id: target.accountId }),
   })
   const { mutate } = start
   // Une seule demande, même quand React monte l'écran deux fois (mode strict).
@@ -39,7 +39,7 @@ export function FirstReading({ target, focus, renewedUntil }: { target: ReadingT
 
   const running = start.data?.outcome === 'running'
   const polled = useQuery({
-    ...readingOptions(readingId),
+    ...readingOptions(attempt.id),
     enabled: running,
     refetchInterval: (query) => (query.state.data === undefined || query.state.data.outcome === 'running' ? POLL_MS : false),
   })

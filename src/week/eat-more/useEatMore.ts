@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import type { MealOffer } from '../../api/ressources/catch-up'
+import { daysKey } from '../../api/ressources/day'
 import { dishKey, dishOptions, selectionOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { fridgeKey, fridgeOptions, type FridgeDish } from '../../api/ressources/fridge'
 import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
@@ -162,7 +163,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   const writes = useMutationState({ filters: { mutationKey: EAT_MORE_KEY, status: 'pending' }, select: (mutation) => mutation.state.isPaused })
 
   const reread = (dishIds: readonly string[]) => {
-    for (const queryKey of [weekOptions.queryKey, todayOptions.queryKey, fridgeKey, ...dishIds.map(dishKey)]) void queryClient.invalidateQueries({ queryKey })
+    for (const queryKey of [weekOptions.queryKey, todayOptions.queryKey, fridgeKey, daysKey, ...dishIds.map(dishKey)]) void queryClient.invalidateQueries({ queryKey })
   }
 
   const mutation = useMutation({
