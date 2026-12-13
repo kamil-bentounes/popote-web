@@ -34,6 +34,23 @@ describe('Sheet', () => {
     expect(dialogue()).toHaveAttribute('aria-labelledby', screen.getByRole('heading').id)
   })
 
+  it('`header` pose un en-tête autour du titre, qui nomme toujours le dialogue', () => {
+    render(
+      feuille({
+        header: (title) => (
+          <header data-testid="en-tete">
+            {title}
+            <p>Une ligne</p>
+          </header>
+        ),
+      }),
+    )
+    const heading = screen.getByRole('heading', { name: TITRE, level: 2 })
+    expect(screen.getByTestId('en-tete')).toContainElement(heading)
+    expect(screen.getByTestId('en-tete')).toHaveTextContent('Une ligne')
+    expect(screen.getByRole('dialog', { name: TITRE })).toHaveAttribute('aria-labelledby', heading.id)
+  })
+
   it('s’ouvre par `showModal()` (piège de focus, Échap, retour du focus : c’est le navigateur), non par `show()`', () => {
     const modale = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
     const simple = vi.spyOn(HTMLDialogElement.prototype, 'show')
