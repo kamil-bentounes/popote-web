@@ -8,9 +8,9 @@ import { nouvelleCle, type CleIdempotence } from '../idempotence'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs. L'écran, ses gestes et ses soucis (« C'est raté », un départ, un appareil pris) ont leurs types dans
- * `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le jeton de synchro d'un geste fait sans réseau (§ 19) et ces routes ne
- * sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
+ * autres, les minuteurs. L'écran, ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande
+ * ont leurs types dans `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le jeton de synchro d'un geste fait sans réseau
+ * (§ 19) et ces routes ne sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
  */
 const pendingClient = client as unknown as Client<kitchenPaths>
 
@@ -241,3 +241,25 @@ export const reportOutage = (id: string, appliance: string, key: CleIdempotence)
       body: { appliance },
     }),
   )
+
+/** Les minutes d'un minuteur à la demande, bornes comprises (le contrat). */
+export const CUSTOM_TIMER_MINUTES = { min: 1, max: 600 } as const
+
+/**
+ * Un minuteur à la demande (§ 11.3), sans étape : `timerId`, tiré par l'écran, le nomme pour toujours, si bien qu'un envoi rejoué ne
+ * lance pas un second minuteur. `too_many` : dix tournent déjà, l'API n'en lance pas un de plus.
+ */
+export async function startTimer(id: string, timerId: string, minutes: number, key: CleIdempotence): Promise<'started' | 'too_many'> {
+  try {
+    await lit(
+      pendingClient.POST('/api/v1/cooking-sessions/{id}/timers', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: { id: timerId, minutes },
+      }),
+    )
+    return 'started'
+  } catch (error) {
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'trop_de_minuteurs') return 'too_many'
+    throw error
+  }
+}

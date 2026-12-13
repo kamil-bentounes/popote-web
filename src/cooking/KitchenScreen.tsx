@@ -1,16 +1,27 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { rereadCooking, sessionOptions, type CookingSession } from '../api/ressources/cooking'
-import { isMyGuest, kitchenOptions, type KitchenRead, type OtherCook, type StepFailed } from '../api/ressources/cooking-kitchen'
+import {
+  CUSTOM_TIMER_MINUTES,
+  isMyGuest,
+  kitchenOptions,
+  type KitchenRead,
+  type OtherCook,
+  type StepFailed,
+} from '../api/ressources/cooking-kitchen'
 import { foyerOptions } from '../api/ressources/foyer'
 import { crewOptions } from '../api/ressources/plan'
 import { useEnLigne } from '../etats/reseau'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import { readPlatform, usePermission } from '../push/platform'
+import { browserSubscriptionOptions } from '../push/subscription'
+import { formatDuration } from '../recipes/format'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
@@ -31,9 +42,9 @@ const MORE =
  * les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes les 3 s
  * et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre une pour
  * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi qu'un autre cuisinier s'en va
- * ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille ouverte. Sans réseau, il continue sur ce
- * que l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour
- * du réseau.
+ * ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille ouverte ; et lance un minuteur à la
+ * demande (§ 11.3). Sans réseau, il continue sur ce que l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans
+ * la session ni le foyer, qui se liront au retour du réseau. Ce que l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19).
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -46,11 +57,15 @@ export function KitchenScreen() {
   const [actions, setActions] = useState(false)
   const [helping, setHelping] = useState(false)
   const [helped, setHelped] = useState<OtherCook | null>(null)
+  const [timing, setTiming] = useState(false)
+  // « Un minuteur » ferme « … » : sa feuille ne s'ouvre qu'une fois l'autre refermée, qui rendrait sinon le focus derrière elle.
+  const timerAsked = useRef(false)
+  const online = useEnLigne()
   const gestures = useKitchenGestures(id, owner, read)
   const crew = useQuery({ ...crewOptions(id), enabled: actions }).data
   const appliances = crew?.appliances.filter((appliance) => appliance.available) ?? []
   const queryClient = useQueryClient()
-  useWakeLock()
+  const screenOn = useWakeLock()
   const recipes = session?.recipes ?? []
   const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
@@ -123,7 +138,18 @@ export function KitchenScreen() {
         {gestures.notice !== null && <NoticeSaid notice={gestures.notice} nameOf={nameOf} titleOf={titleOf} />}
       </Bubble>
 
-      <Sheet open={actions} onClose={() => setActions(false)} title={texts.actions}>
+      <DeviceFallbacks screenOn={screenOn} />
+
+      <Sheet
+        open={actions}
+        onClose={() => setActions(false)}
+        afterClose={() => {
+          if (!timerAsked.current) return
+          timerAsked.current = false
+          setTiming(true)
+        }}
+        title={texts.actions}
+      >
         {gestures.lastDone !== null && (
           <Button
             variant="blanc"
@@ -168,6 +194,27 @@ export function KitchenScreen() {
             {texts.taken(code)}
           </Button>
         ))}
+        {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
+        {online && (
+          <Button
+            variant="blanc"
+            onClick={() => {
+              timerAsked.current = true
+              setActions(false)
+            }}
+          >
+            {texts.customTimer.open}
+          </Button>
+        )}
+      </Sheet>
+
+      <Sheet open={timing} onClose={() => setTiming(false)} title={texts.customTimer.open}>
+        <CustomTimerForm
+          start={(minutes) => {
+            setTiming(false)
+            gestures.startTimer(minutes)
+          }}
+        />
       </Sheet>
 
       <Sheet open={helping} onClose={() => setHelping(false)} title={texts.help(helped === null ? '' : nameOf(helped))}>
@@ -378,6 +425,54 @@ function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
   )
 }
 
+/** Les minutes d'un minuteur à la demande : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles. */
+function CustomTimerForm({ start }: { start: (minutes: number) => void }) {
+  const [minutes, setMinutes] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const { min, max } = CUSTOM_TIMER_MINUTES
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const typed = minutes.trim()
+    const value = Number(typed)
+    if (!/^\d+$/.test(typed) || value < min || value > max) return setInvalid(true)
+    start(value)
+  }
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field
+        label={texts.customTimer.minutes}
+        autoComplete="off"
+        inputMode="numeric"
+        value={minutes}
+        erreur={invalid ? texts.customTimer.bounds(min, max) : undefined}
+        onChange={(event) => setMinutes(event.target.value)}
+      />
+      <Button type="submit">{texts.customTimer.start}</Button>
+    </form>
+  )
+}
+
+/**
+ * Ce que l'appareil ne permet pas (§ 19), une ligne chacun : garder l'écran allumé, et prévenir quand Popote n'est pas à l'écran, ce que
+ * seule la notification fait, sur un navigateur qui sait la recevoir, l'a permise et y est abonné. Rien tant que la réponse n'est pas
+ * connue : une ligne qui disparaîtrait aussitôt ne dit rien.
+ */
+function DeviceFallbacks({ screenOn }: { screenOn: boolean | null }) {
+  const [device] = useState(readPlatform)
+  const permission = usePermission()
+  const allowed = device.supported && permission === 'granted'
+  const subscription = useQuery({ ...browserSubscriptionOptions, enabled: allowed }).data
+  const lines = [
+    ...(screenOn === false ? [texts.fallbacks.keepScreenOn] : []),
+    ...(!allowed || subscription === null ? [texts.fallbacks.keepPopoteOpen] : []),
+  ]
+  return lines.map((line) => (
+    <p key={line} className="text-note text-nuit-texte">
+      {line}
+    </p>
+  ))
+}
+
 function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
   switch (notice.kind) {
     case 'stale':
@@ -406,6 +501,10 @@ function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string
       return texts.notices.nobodyLeft
     case 'outage':
       return texts.notices.outage(notice.appliance)
+    case 'timer':
+      return texts.notices.timer(formatDuration(notice.minutes))
+    case 'too_many_timers':
+      return texts.notices.tooManyTimers
   }
 }
 

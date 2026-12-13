@@ -103,6 +103,23 @@ export const kitchen = {
   share: 'On partage cet écran',
   unshare: 'Chacun son téléphone',
 
+  /**
+   * Un minuteur à la demande (§ 11.3), sans la voix (M12) : depuis « … ». Proposé : la spec ne le dit qu'à la voix (« Popote, un
+   * minuteur de 8 minutes »).
+   */
+  customTimer: {
+    open: 'Un minuteur',
+    minutes: 'Combien de minutes ?',
+    start: 'Lancer',
+    bounds: (min: number, max: number) => `Entre ${min} et ${max} minutes.`,
+  },
+
+  /** Ce que l'appareil ne permet pas, une ligne chacun (§ 19). */
+  fallbacks: {
+    keepScreenOn: 'Garde ton écran allumé pendant la cuisine.',
+    keepPopoteOpen: 'Garde Popote ouverte : je ne pourrai pas te prévenir autrement.',
+  },
+
   /** Les gestes (§ 11.2). Sur un écran à plusieurs cartes, un lecteur d'écran entend pour qui (proposé : « , pour Tom »). */
   done: 'Fait',
   undo: 'Annuler',
@@ -153,6 +170,9 @@ export const kitchen = {
     nobodyLeft: { strong: 'Plus personne en cuisine :', after: ' je mets en pause.' } satisfies Phrase,
     /** Proposé : la spec dit les recettes qui attendent l'appareil, que l'API ne rend pas. */
     outage: (code: string): Phrase => ({ strong: `Sans ${applianceName(code).the},`, after: ' je refais le plan.' }),
+    /** Proposé : la spec ne dit ni le minuteur lancé, ni le refus de l'API (« arrêtes-en un » : à l'écran, on le sort). */
+    timer: (duration: string): Phrase => ({ strong: `C’est parti pour ${duration}.` }),
+    tooManyTimers: { strong: 'Dix minuteurs tournent déjà :', after: ' sors-en un d’abord.' } satisfies Phrase,
     // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
     undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
     tooLate: { strong: 'Trop tard pour annuler :', after: ' la suite est déjà donnée.' } satisfies Phrase,
@@ -166,6 +186,7 @@ export const kitchen = {
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      timer: { strong: 'Ton minuteur n’est pas lancé.', after: ' Réessaie.' } satisfies Phrase,
     },
   },
 }

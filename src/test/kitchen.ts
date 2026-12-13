@@ -113,6 +113,7 @@ interface KitchenScript {
   onProblem?: Answer<ProblemSent>
   onDeparture?: Answer<string>
   onOutage?: Answer<string>
+  onTimer?: Answer<kitchenComponents['schemas']['CustomTimer']>
   /** L'équipage de la session : un appareil dit pris n'y est plus disponible. */
   crew?: Crew
 }
@@ -149,6 +150,7 @@ export function fakeKitchen(
     onProblem,
     onDeparture,
     onOutage,
+    onTimer,
     crew,
   }: KitchenScript,
 ) {
@@ -161,6 +163,7 @@ export function fakeKitchen(
   const problems: ProblemSent[] = []
   const departures: string[] = []
   const outages: string[] = []
+  const timersStarted: { body: kitchenComponents['schemas']['CustomTimer']; idempotencyKey: string | null }[] = []
   let crewNow = crew
   let crewReads = 0
   const serverNow = () => Date.now() + clockAheadMs
@@ -236,6 +239,15 @@ export function fakeKitchen(
       }
       return onOutage?.(appliance, change) ?? HttpResponse.json({ appliance, outcome: 'applied' })
     }),
+    http.post(`${API}/cooking-sessions/:id/timers`, async ({ request }) => {
+      const sent = (await request.json()) as kitchenComponents['schemas']['CustomTimer']
+      timersStarted.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const ends_at = new Date(serverNow() + sent.minutes * 60_000).toISOString()
+      return (
+        onTimer?.(sent, change) ??
+        HttpResponse.json({ id: sent.id, minutes: sent.minutes, label_code: sent.label_code ?? null, started_at: at(), ends_at }, { status: 201 })
+      )
+    }),
   )
 
   return {
@@ -247,6 +259,7 @@ export function fakeKitchen(
     problems,
     departures,
     outages,
+    timersStarted,
     /** Combien de fois l'équipage a été lu. */
     crewReads: () => crewReads,
     change,

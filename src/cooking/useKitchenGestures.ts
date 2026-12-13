@@ -11,6 +11,7 @@ import {
   rereadKitchen,
   sendDeparture,
   sendGesture,
+  startTimer,
   timed,
   type CardAhead,
   type CurrentCard,
@@ -44,11 +45,12 @@ const FINISH_MOVE_MS = 5 * 60_000
 const DOUBLE_TAP_MS = 500
 
 /**
- * Ce que dit la bulle : la suite d'un geste qu'on n'attendait pas, un envoi qui n'est pas parti, la fin prévue qui a bougé, ou le plan
- * refait après un geste.
+ * Ce que dit la bulle : la suite d'un geste qu'on n'attendait pas, un envoi qui n'est pas parti, la fin prévue qui a bougé, le plan
+ * refait après un geste, ou le minuteur à la demande lancé, qui arrive dans « Pendant ce temps » sans s'annoncer.
  */
 export type KitchenNotice =
-  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' }
+  | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' }
+  | { kind: 'timer'; minutes: number }
   | { kind: 'taken'; holder: OtherCook | null }
   | { kind: 'failed'; gesture: StepGesture['kind'] | TimerGesture['kind'] | Gesture['kind'] }
   | { kind: 'finish'; at: string }
@@ -89,6 +91,7 @@ type Gesture =
   | { kind: 'failed'; cookId: string | null; stepId: string; choice: StepFailed['choice']; gestureKey: string; key: CleIdempotence }
   | { kind: 'leave'; cook: OtherCook; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
+  | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
 
 /** La place qui prend le focus après la réponse : celle du cuisinier dont la carte change ; aucune pour un geste de « … ». */
 function focusedBy(gesture: Gesture): string | null | undefined {
@@ -100,6 +103,7 @@ function focusedBy(gesture: Gesture): string | null | undefined {
       return gesture.done.cookId
     case 'leave':
     case 'outage':
+    case 'timer':
       return undefined
   }
 }
@@ -111,8 +115,8 @@ const isStepOf =
     isStepGesture(gesture) && gesture.cook_id === cookId && gesture.target_id === stepId
 
 /**
- * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur (§ 11.3), un cuisinier
- * qui s'en va et un appareil pris (§ 11.4), et la cuisine sans réseau (§ 19 ; K-C14).
+ * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur et un minuteur à la
+ * demande (§ 11.3), un cuisinier qui s'en va et un appareil pris (§ 11.4), et la cuisine sans réseau (§ 19 ; K-C14).
  *
  * Un « Fait », un « Passer », un « Sorti » ou un « + 5 min » va en file avec ses clés, gardée sur l'appareil avec la dernière lecture
  * de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de suite, et seulement
@@ -226,6 +230,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         // L'équipage ne se lit que « … » ouvert : oublié, il se relit à la prochaine ouverture, sans montrer l'appareil pris entre-temps.
         queryClient.removeQueries({ queryKey: crewOptions(id).queryKey })
         return { kind: 'outage', appliance: gesture.appliance, finishAt: finishNow() }
+      }
+      case 'timer': {
+        const answer = await thenReread(startTimer(id, gesture.timerId, gesture.minutes, gesture.key))
+        return answer === 'started' ? { kind: 'timer', minutes: gesture.minutes } : { kind: 'too_many_timers' }
       }
     }
   }
@@ -355,6 +363,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
     leave: (cook: OtherCook) => start({ kind: 'leave', cook, key: nouvelleCle() }),
     outage: (appliance: string) => start({ kind: 'outage', appliance, key: nouvelleCle() }),
+    /** Un minuteur à la demande : il ne part qu'en ligne (rien ne le garde en file). */
+    startTimer: (minutes: number) => start({ kind: 'timer', timerId: crypto.randomUUID(), minutes, key: nouvelleCle() }),
     undo: () => {
       if (lastDone !== null) start({ kind: 'undo', done: lastDone, key: nouvelleCle() })
     },
