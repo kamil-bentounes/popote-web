@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { popoteColumn } from '../aides/popote.ts'
 import { expect, surveille, test as guarded } from '../garde.ts'
 import { capturesOf, expectNothingStored } from './journey.ts'
 import { SERVER_NOW, TodayWorld, type TodayOptions } from './today-world.ts'
@@ -72,4 +73,104 @@ export async function recordBubble(page: Page): Promise<() => Promise<string[]>>
     }).observe(document, { childList: true, subtree: true, characterData: true })
   })
   return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
+}
+
+/** Popote : sa feuille sur un téléphone, ouverte par la barre au besoin ; sa colonne sur PC (spec § 9). */
+export async function openPopote(page: Page, isMobile: boolean) {
+  if (!isMobile) return popoteColumn(page)
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  if (!(await sheet.isVisible())) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+  await expect(sheet).toBeVisible()
+  return sheet
+}
+
+/** Ferme la feuille de Popote et attend qu'elle soit partie ; sur PC, sa colonne reste. */
+export async function closePopote(page: Page, isMobile: boolean) {
+  if (!isMobile) return
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  await sheet.getByRole('button', { name: 'Fermer' }).click()
+  await expect(sheet).toBeHidden()
+}
+
+/** Sam écrit `request` à Popote, qui répond dans sa feuille (ou sa colonne), rendue pour la suite. */
+export async function tellPopote(page: Page, isMobile: boolean, request: string) {
+  const popote = await openPopote(page, isMobile)
+  const field = popote.getByRole('textbox', { name: 'Ta demande' })
+  await field.fill(request)
+  await field.press('Enter')
+  return popote
+}
+
+/** Ce que la voix simulée expose à la page (voir `fakeVoice`). */
+type Voiced = Window & { fakeVoice: VoiceHandle }
+interface VoiceHandle {
+  talk: (ms: number) => Promise<void>
+  listening: () => boolean
+  said: () => string[]
+  speaking: () => boolean
+  finishSpeaking: () => void
+}
+
+/**
+ * Le micro et la voix de l'appareil, simulés pour le mode vocal (Chromium seulement) : `talk` fait parler Sam (un son franc, puis le
+ * silence), le micro rendu étant celui d'un oscillateur ; la voix de Popote retient ce qu'elle dit et ne finit sa phrase qu'à
+ * `finishSpeaking`, pour qu'un essai parle pendant qu'elle parle. Ce que la dictée comprend, c'est `world.dictations`. À poser avant
+ * `page.goto`.
+ */
+export async function fakeVoice(page: Page) {
+  await page.addInitScript(() => {
+    let gain: GainNode | null = null
+    const tracks: MediaStreamTrack[] = []
+    const said: string[] = []
+    let speech: SpeechSynthesisUtterance | null = null
+    const end = () => {
+      const ended = speech
+      speech = null
+      ended?.onend?.(new SpeechSynthesisEvent('end', { utterance: ended }))
+    }
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (gain === null) {
+        const context = new AudioContext()
+        await context.resume()
+        const oscillator = context.createOscillator()
+        gain = context.createGain()
+        gain.gain.value = 0
+        const destination = context.createMediaStreamDestination()
+        oscillator.connect(gain).connect(destination)
+        oscillator.start()
+        tracks.push(...destination.stream.getAudioTracks())
+      }
+      const track = tracks[0]!.clone()
+      tracks.push(track)
+      return new MediaStream([track])
+    }
+    speechSynthesis.speak = (utterance) => {
+      said.push(utterance.text)
+      speech = utterance
+    }
+    speechSynthesis.cancel = end
+    const voice: VoiceHandle = {
+      talk: (ms) =>
+        new Promise((resolve) => {
+          gain!.gain.value = 1
+          setTimeout(() => {
+            gain!.gain.value = 0
+            resolve()
+          }, ms)
+        }),
+      listening: () => tracks.slice(1).some((track) => track.readyState === 'live'),
+      said: () => said,
+      speaking: () => speech !== null,
+      finishSpeaking: end,
+    }
+    Object.assign(window, { fakeVoice: voice })
+  })
+  return {
+    /** Sam parle `ms` millisecondes ; le silence qui suit (1,5 s) finit sa phrase. */
+    talk: (ms = 1_000) => page.evaluate((duration) => (window as unknown as Voiced).fakeVoice.talk(duration), ms),
+    listening: () => page.evaluate(() => (window as unknown as Voiced).fakeVoice.listening()),
+    said: () => page.evaluate(() => (window as unknown as Voiced).fakeVoice.said()),
+    speaking: () => page.evaluate(() => (window as unknown as Voiced).fakeVoice.speaking()),
+    finishSpeaking: () => page.evaluate(() => (window as unknown as Voiced).fakeVoice.finishSpeaking()),
+  }
 }

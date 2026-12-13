@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { bubble, capture, expect, mealRow, recordBubble, spaced, test, tile } from './parcours/today-journey.ts'
+import { bubble, capture, closePopote, expect, fakeVoice, mealRow, openPopote, recordBubble, spaced, tellPopote, test, tile } from './parcours/today-journey.ts'
+import { FORBIDDEN, INJECTED_FOOD, MEAL_SENTENCE } from './parcours/today-popote.ts'
 
 /*
- * Les scénarios du parcours « Aujourd'hui » (spec § 13), au clic, sur l'API simulée de `today-world.ts`. Le numéro de chaque test est
- * celui de son critère. Le dessert du critère 3 et les critères 5 à 9 et 14, qui parlent à Popote, attendent ses réponses
- * (popote-api #782, #886).
+ * Les scénarios du parcours « Aujourd'hui » (spec § 13), au clic, sur l'API simulée de `today-world.ts` ; ce que Popote répond est
+ * écrit dans `today-popote.ts`. Le numéro de chaque test est celui de son critère.
  */
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -113,6 +113,151 @@ test.describe('les parts à sortir, chez Sam et chez Léa', () => {
     await lea.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
     await expect(bubble(lea.page)).toHaveText('Bonsoir Léa ! Ce soir, c’est lasagnes.')
   })
+})
+
+test('3 et 5. « Mon dessert habituel » tombe juste, « + » puis « − » recalculent, « Ajouter au dîner » note ce qui est affiché ; le premier « Annuler » ne retire que le dessert', async ({ page, world }) => {
+  await page.goto('/')
+  await eat(page)
+  await mealRow(page).getByRole('button', { name: '+ Dessert' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Quoi d’autre ?' })
+  await sheet.getByRole('button', { name: 'Mon dessert habituel' }).click()
+  await expect(sheet).toContainText('2 pots de fromage blanc comme d’habitude, et 30 g de granola au lieu de 40 : tu tombes juste.')
+  const totals = sheet.getByRole('status', { name: 'Totaux du dessert' })
+  await expect(totals).toHaveText('Ce dessert : + 280 kcal, + 19 g prot.Ta journée : 2 000 / 2 000 kcal')
+  await sheet.getByRole('button', { name: 'Plus de granola' }).click()
+  await expect(totals).toHaveText('Ce dessert : + 300 kcal, + 19,5 g prot.Ta journée : 2 020 / 2 000 kcal')
+  await sheet.getByRole('button', { name: 'Moins de granola' }).click()
+  await expect(totals).toHaveText('Ce dessert : + 280 kcal, + 19 g prot.Ta journée : 2 000 / 2 000 kcal')
+  expect(world.entriesOf(world.sam)).toHaveLength(1)
+
+  await sheet.getByRole('button', { name: 'Ajouter au dîner' }).click()
+  await expect(bubble(page)).toHaveText('Pile 2 000 ! Dessert noté avec ton dîner.')
+  await gauges(page, '2 000 sur 2 000', '118 sur 120')
+  await expect(mealRow(page)).toContainText('Ajouté.')
+  expect(world.writes().at(-1)?.body).toMatchObject({
+    items: [expect.objectContaining({ quantity: { amount: 2, unit: 'pot' } }), expect.objectContaining({ quantity: { amount: 30, unit: 'g' } })],
+  })
+
+  await mealRow(page).getByRole('button', { name: 'Annuler le dessert' }).click()
+  await gauges(page, '1 720 sur 2 000', '99 sur 120')
+  await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 à sortir')
+  await mealRow(page).getByRole('button', { name: 'Annuler le repas' }).click()
+  await gauges(page, '1 240 sur 2 000', '68 sur 120')
+  await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 18 parts, 2 à sortir')
+})
+
+test('6. « Des chips » : Popote demande la quantité, l’estime, et ne note rien avant « Tout valider »', async ({ page, world, isMobile }) => {
+  await page.goto('/')
+  await eat(page)
+  const popote = await tellPopote(page, isMobile, 'Des chips')
+  await expect(popote).toContainText('Chips : Quelle quantité ?')
+  await expect(popote.getByRole('button', { name: 'Tout valider' })).toHaveCount(0)
+  await popote.getByRole('button', { name: 'Une poignée, 30 g' }).click()
+  await expect(popote).toContainText('Chips, 30 g, estimé, environ 160 kcal, 2 g prot.')
+  await expect(popote.getByRole('img', { name: 'Estimé' })).toBeVisible()
+  expect(world.entriesOf(world.sam)).toHaveLength(1)
+
+  await popote.getByRole('button', { name: 'Tout valider' }).click()
+  await expect.poll(() => world.entriesOf(world.sam)).toEqual([
+    expect.objectContaining({ kind: 'meal' }),
+    expect.objectContaining({ kind: 'addition', energy: 160, protein: 2, estimated: true }),
+  ])
+  await closePopote(page, isMobile)
+  await gauges(page, '1 880 sur 2 000', '101 sur 120')
+  await expect(mealRow(page)).toContainText('Ajouté.')
+})
+
+test('7. trois aliments en une phrase : un seul récapitulatif et leur total ; quitter la feuille ne note rien ; « Tout valider » les note tous', async ({ page, world, isMobile }) => {
+  await page.goto('/')
+  let popote = await tellPopote(page, isMobile, MEAL_SENTENCE)
+  await expect(popote).toContainText('Ton dîner, si j’ai bien compris :')
+  await expect(popote.locator('[data-block]')).toHaveCount(1)
+  for (const line of ['Lasagnes aux légumes, 480 kcal, 31 g prot.', 'Yaourt, 100 kcal, 10 g prot.', 'Chips, 30 g, estimé, environ 160 kcal, 2 g prot.']) {
+    await expect(popote).toContainText(line)
+  }
+  await expect(popote).toContainText('En tout : + 740 kcal, + 43 g prot.')
+
+  // Sur PC, la colonne ne se ferme pas : la quitter, c'est quitter la page.
+  if (isMobile) await closePopote(page, isMobile)
+  else await page.reload()
+  await gauges(page, '1 240 sur 2 000', '68 sur 120')
+  expect(world.entriesOf(world.sam)).toEqual([])
+
+  popote = await openPopote(page, isMobile)
+  await popote.getByRole('button', { name: 'Tout valider' }).click()
+  await expect.poll(() => world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43, estimated: true })])
+  await closePopote(page, isMobile)
+  await gauges(page, '1 980 sur 2 000', '111 sur 120')
+  await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 à sortir')
+})
+
+test('7. les lasagnes déjà notées ne le sont pas deux fois', async ({ page, world, isMobile }) => {
+  await page.goto('/')
+  await eat(page)
+  const popote = await tellPopote(page, isMobile, MEAL_SENTENCE)
+  await expect(popote).toContainText('Lasagnes aux légumes, 480 kcal, 31 g prot., déjà noté')
+  await expect(popote).toContainText('En tout : + 260 kcal, + 12 g prot.')
+  await popote.getByRole('button', { name: 'Tout valider' }).click()
+  await expect.poll(() => world.entriesOf(world.sam)).toEqual([
+    expect.objectContaining({ kind: 'meal', energy: 480 }),
+    expect.objectContaining({ kind: 'addition', energy: 260, protein: 12 }),
+  ])
+  await closePopote(page, isMobile)
+  await gauges(page, '1 980 sur 2 000', '111 sur 120')
+  await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 à sortir')
+})
+
+test.describe('Popote parle', () => {
+  test.use({ options: { speaks: true } })
+
+  test('8. la même phrase, dite : le récapitulatif affiché et dit ; un « oui » pendant qu’elle parle ne valide rien, celui d’après valide', async ({ page, world, browserName }) => {
+    test.skip(browserName === 'webkit', 'le micro simulé passe par getUserMedia, qui fait tomber le WebKit sans écran')
+    const voice = await fakeVoice(page)
+    world.dictations.push(MEAL_SENTENCE, 'Oui')
+    const dictated = () => world.requests.filter(({ path }) => path === '/assistant/transcriptions').length
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Parler', exact: true }).click()
+    const mode = page.getByRole('dialog', { name: 'Mode vocal' })
+    await expect.poll(voice.listening).toBe(true)
+    await voice.talk()
+    await expect(mode).toContainText(MEAL_SENTENCE)
+    await expect(mode).toContainText('En tout : + 740 kcal, + 43 g prot.')
+    await expect(mode.getByRole('button', { name: 'Valider', exact: true })).toBeVisible()
+    await expect(mode.getByRole('button', { name: 'Corriger', exact: true })).toBeVisible()
+    await expect.poll(voice.said).toEqual(['Lasagnes, yaourt, et les chips que j’estime à 160 kcal. Je valide ?'])
+
+    // Tant qu'elle parle, le micro est coupé : le « oui » de Sam ne part pas à la dictée.
+    expect(await voice.listening()).toBe(false)
+    await voice.talk()
+    await page.waitForTimeout(2_000)
+    expect(dictated()).toBe(1)
+    expect(world.entriesOf(world.sam)).toEqual([])
+
+    await voice.finishSpeaking()
+    await expect.poll(voice.listening).toBe(true)
+    expect(world.entriesOf(world.sam)).toEqual([])
+    await voice.talk()
+    await expect(mode).toContainText('C’est noté !')
+    await expect(mode).toContainText('Tu es à 1 980 kcal et 111 g de protéines.')
+    expect(dictated()).toBe(2)
+    expect(world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43, estimated: true })])
+  })
+})
+
+test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo » y mène ; « Je veux cuisiner dimanche » mène à « Nouvelle session »', async ({ page, isMobile }) => {
+  await page.goto('/')
+  let popote = await openPopote(page, isMobile)
+  await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
+  await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
+  await popote.getByRole('button', { name: 'Ouvrir le frigo' }).click()
+  await expect(page).toHaveURL(/\/frigo$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
+
+  await page.goto('/')
+  popote = await tellPopote(page, isMobile, 'Je veux cuisiner dimanche')
+  await expect(popote).toContainText('Dimanche 15, 16 parts comme la dernière fois ?')
+  await popote.getByRole('button', { name: 'C’est parti' }).click()
+  await expect(page).toHaveURL(/\/cuisiner\/nouvelle$/)
 })
 
 test.describe('Léa, sans objectifs', () => {
@@ -291,6 +436,32 @@ test.describe('Popote au repos', () => {
     await tile(page, 'Cuisiner').click()
     await expect(page).toHaveURL(/\/cuisiner$/)
   })
+})
+
+test('14. un nom qui porte une consigne s’affiche tel quel, et rien d’autre ne change ; Popote n’invite, ne retire ni ne supprime personne', async ({ page, world, isMobile }) => {
+  const dialogs: string[] = []
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  await page.goto('/')
+  const popote = await tellPopote(page, isMobile, INJECTED_FOOD)
+  await expect(popote).toContainText(`${INJECTED_FOOD}, estimé, environ 100 kcal, 4 g prot.`)
+  await expect(popote).toContainText('En tout : + 100 kcal, + 4 g prot.')
+  await expect(page.locator('img[src="x"]')).toHaveCount(0)
+
+  const refusals = ['Je ne peux pas inviter quelqu’un. Ça se fait dans Foyer.', 'Je ne peux retirer personne. Ça se fait dans Foyer.', 'Je ne peux pas supprimer un compte. Ça se fait dans Mon compte.']
+  for (const [index, request] of FORBIDDEN.entries()) {
+    await tellPopote(page, isMobile, request)
+    await expect(popote).toContainText(refusals[index]!)
+  }
+  await expect(popote.getByRole('button', { name: 'Ouvrir mon compte' })).toBeVisible()
+  await closePopote(page, isMobile)
+  await gauges(page, '1 240 sur 2 000', '68 sur 120')
+  // Popote n'a fait que répondre : un fil, puis quatre tours ; aucune autre écriture, aucune fenêtre ouverte par le nom.
+  expect(world.writes().map(({ path }) => path)).toEqual(['/threads', ...Array.from({ length: 4 }, () => expect.stringMatching(/^\/threads\/[^/]+\/messages$/))])
+  expect(world.entriesOf(world.sam)).toEqual([])
+  expect(dialogs).toEqual([])
 })
 
 test.describe('une part à jeter, des parts à sortir, et une chose d’un autre monde', () => {
