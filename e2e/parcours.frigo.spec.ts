@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, surveille, test as guarded } from './garde.ts'
+import { installClock } from './horloge.ts'
 import { expectRefusals, settle } from './parcours/journey.ts'
 import { FridgeWorld, LEA, SAM, type FridgeWorldOptions } from './parcours/fridge-world.ts'
 
@@ -34,7 +35,7 @@ const test = guarded.extend<{ at: FridgeWorldOptions; world: FridgeWorld; sam: v
   sam: [
     async ({ world, context, page }, provide) => {
       await world.connect(context, SAM)
-      await page.clock.install({ time: new Date(world.serverNow) })
+      await installClock(page, new Date(world.serverNow))
       await provide()
     },
     { auto: true },
@@ -44,7 +45,7 @@ const test = guarded.extend<{ at: FridgeWorldOptions; world: FridgeWorld; sam: v
     const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL, serviceWorkers: 'block' })
     await world.connect(context, LEA)
     const page = await context.newPage()
-    await page.clock.install({ time: new Date(world.serverNow) })
+    await installClock(page, new Date(world.serverNow))
     const problems = await surveille(page)
     await provide({ page, problems })
     await context.close()
