@@ -1,8 +1,13 @@
-import type { Window } from 'happy-dom'
+import type { Window as HappyWindow } from 'happy-dom'
 
-/** Les fenêtres des projets Playwright : le téléphone, d'où partent les essais (`setup.ts`), et le PC (spec du monde Cuisiner, § 15). */
+/** Le téléphone des specs (390 × 844), et l'écran du PC sur lequel elles se relisent (1440 × 900). */
 export const PHONE = { width: 390, height: 844 }
-export const PC = { width: 1440, height: 900 }
+export const DESKTOP = { width: 1440, height: 900 }
 
-/** La fenêtre de happy-dom à cette taille : `matchMedia` la lit aussitôt (l'événement `change`, lui, ne part pas). */
-export const resizeWindow = (viewport: { width: number; height: number }) => (window as unknown as Window).happyDOM.setViewport(viewport)
+/**
+ * Donne sa taille à la fenêtre de happy-dom ; `matchMedia` la suit. happy-dom ne prévient pas les abonnés de `matchMedia` : un écran
+ * déjà monté ne change pas de forme, on le monte après.
+ */
+export function setViewport(size: { width: number; height: number }) {
+  ;(window as unknown as HappyWindow).happyDOM.setViewport(size)
+}
