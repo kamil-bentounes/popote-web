@@ -1,15 +1,14 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import type { MealRow, Today } from '../api/ressources/today'
 import { today as texts } from '../textes/today'
 import { Block } from '../ui/Block'
 import { Button, type ButtonVariant } from '../ui/Button'
 import { Stamp } from '../ui/Stamp'
-import { SoonSheet } from './SoonSheet'
 import type { useEaten } from './useEaten'
 
 // La ligne du repas du moment (spec, § 4.3) : la photo du plat, la petite ligne et son « Annuler », le nom, et un bouton, toujours
 // le même élément d'un état à l'autre (« Mangé », « … », « + Dessert ») pour que le focus reste dessus. « Autre chose ? » et
-// « Noter » viennent avec leurs écritures (H6).
+// « Noter » viennent avec leurs écritures (H6b).
 
 type Eaten = ReturnType<typeof useEaten>
 
@@ -67,8 +66,8 @@ function CancelLink({ label, held = false, onClick, ref }: { label: string; held
 
 type Action = { label: string; variant: ButtonVariant; act: () => void } | { label: string; held: true }
 
-function action(state: Today, eaten: Eaten, openSoon: () => void): Action | undefined {
-  const dessert = { label: texts.mealRow.dessert, variant: 'jaune', act: openSoon } as const
+function action(state: Today, eaten: Eaten, onDessert: () => void): Action | undefined {
+  const dessert = { label: texts.mealRow.dessert, variant: 'jaune', act: onDessert } as const
   switch (eaten.step?.name) {
     case 'sending':
     case 'checking':
@@ -120,16 +119,17 @@ export function MealRowView({
   state,
   eaten,
   onStampArrive,
+  onDessert,
   actionRef,
   cancelRef,
 }: {
   state: Today | undefined
   eaten: Eaten
   onStampArrive: (picture: HTMLElement) => void
+  onDessert: () => void
   actionRef: Ref<HTMLButtonElement>
   cancelRef: Ref<HTMLButtonElement>
 }) {
-  const [soonOpen, setSoonOpen] = useState(false)
   const picture = useRef<HTMLSpanElement>(null)
   if (state === undefined) {
     return (
@@ -142,11 +142,11 @@ export function MealRowView({
       </Block>
     )
   }
-  const button = action(state, eaten, () => setSoonOpen(true))
+  const button = action(state, eaten, onDessert)
   const line = stepLine(eaten.step)
   const shown = state.meal_row.last_entry
   const stamp =
-    eaten.step?.name === 'noted' ? (
+    eaten.step?.name === 'noted' && !eaten.dessert ? (
       <Stamp className={STAMP_PLACE} onArrive={() => picture.current && onStampArrive(picture.current)}>
         {texts.mealRow.stamp}
       </Stamp>
@@ -160,7 +160,9 @@ export function MealRowView({
         <span className="text-note text-gris">
           {line ?? smallLine(state)}
           {/* Une annulation en attente n'a pas d'« Annuler » : elle part au retour du réseau, et la saisie reste à annuler sinon. */}
-          {eaten.step?.name === 'pending' && eaten.step.write === 'note' && <CancelLink label={texts.mealRow.cancelMeal} onClick={eaten.withdraw} />}
+          {eaten.step?.name === 'pending' && eaten.step.write === 'note' && (
+            <CancelLink label={eaten.dessert ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal} onClick={eaten.withdraw} />
+          )}
           {line === undefined && shown !== null && (
             <CancelLink
               ref={cancelRef}
@@ -184,7 +186,6 @@ export function MealRowView({
           {button.label}
         </Button>
       )}
-      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
     </Block>
   )
 }

@@ -9,6 +9,7 @@ import { verifieAxe } from '../test/axe'
 import { API } from '../test/home'
 import { MotionProvider } from '../ui/MotionProvider'
 import { TalkBar } from './TalkBar'
+import { PopoteConversation, usePopote } from './usePopote'
 
 // La feuille de Popote ouverte lit le fil du jour et la limite : aucun fil, Popote disponible.
 const server = setupServer(
@@ -21,12 +22,21 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
+/** La conversation que la coque connectée tient au-dessus de la barre. */
+function Shell() {
+  return (
+    <PopoteConversation value={usePopote({ pathname: '/' })}>
+      <button type="button">Dernier élément de l’écran</button>
+      <TalkBar />
+    </PopoteConversation>
+  )
+}
+
 function renderBar() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MotionProvider reduit>
-        <button type="button">Dernier élément de l’écran</button>
-        <TalkBar pathname="/" />
+        <Shell />
       </MotionProvider>
     </QueryClientProvider>,
   )

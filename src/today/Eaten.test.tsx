@@ -284,16 +284,6 @@ describe('« Mangé »', () => {
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
   })
 
-  it('« + Dessert » ouvre la feuille « Bientôt » tant que le dessert ne se note pas', async () => {
-    const { user } = await opens(before())
-    await user.click(eat())
-    await noted()
-    await user.click(rowButton('+ Dessert'))
-    const sheet = await screen.findByRole('dialog', { name: 'Bientôt' })
-    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  })
-
   it('porte la cible affichée : à 15 h 00 min 10 s, le midi affiché envoie le midi', async () => {
     const lunch = before({ meal: 'lunch', greeting: 'daytime' })
     const { api, user } = await opens(lunch)

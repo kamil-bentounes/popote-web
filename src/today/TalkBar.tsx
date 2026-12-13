@@ -4,18 +4,16 @@ import { Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { PopoteSheet } from './PopoteSheet'
 import { SoonSheet } from './SoonSheet'
-import { usePopote } from './usePopote'
 
 /**
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvre la feuille de Popote, le micro ouvrira le
  * mode vocal (H7) et ouvre en attendant la feuille « Bientôt ». Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au
- * clavier. La conversation vit ici, au-dessus de la feuille : un tour continue la feuille fermée. `pathname` dit à Popote l'écran
- * ouvert. La coque réserve sa hauteur sous le contenu (`TALK_BAR_CLEARANCE`).
+ * clavier. La conversation vit dans la coque, au-dessus de la feuille : un tour continue la feuille fermée. La coque réserve sa
+ * hauteur sous le contenu (`TALK_BAR_CLEARANCE`).
  */
-export function TalkBar({ pathname }: { pathname: string }) {
+export function TalkBar() {
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [soonOpen, setSoonOpen] = useState(false)
-  const popote = usePopote({ open: popoteOpen, pathname })
   return (
     <>
       <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
@@ -36,7 +34,7 @@ export function TalkBar({ pathname }: { pathname: string }) {
           <Micro className="size-6.5" />
         </button>
       </div>
-      <PopoteSheet open={popoteOpen} onClose={() => setPopoteOpen(false)} popote={popote} />
+      <PopoteSheet open={popoteOpen} onClose={() => setPopoteOpen(false)} />
       <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)}>
         <p className="mt-2">{texts.soon.listening}</p>
       </SoonSheet>

@@ -16,6 +16,14 @@ const single = (count: number) => plurals.select(count) === 'one'
 /** « une part », « 2 parts » : la bulle dit « une » en toutes lettres. */
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
 
+/** « de granola », « d’ananas » : le nom d'un aliment dans une phrase, sans sa majuscule. */
+const of = (name: string) => {
+  const lower = name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+  return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
+}
+/** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
+const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
+
 const MISSING: Readonly<Record<number, string>> = { 1: 'une chose', 2: 'deux choses', 3: 'trois choses' }
 const UNITS = { piece: ['pièce', 'pièces'], portion: ['portion', 'portions'] } as const
 
@@ -250,9 +258,54 @@ export const today = {
       unreadable: { strong: 'Je n’arrive pas à le montrer.', after: ' Redis-le-moi.' } satisfies Phrase,
     },
   },
+  /** § 5.3 : « + Dessert », une habitude dosée au reste du jour. */
+  dessert: {
+    offer: {
+      /** `protein` : ce qui manque, ou `null` quand l'objectif est atteint (la fin de la phrase tombe). */
+      left: (kcal: number, protein: number | null): Phrase => ({
+        strong: 'Un dessert ?',
+        after: protein === null ? ` Il te reste ${number.format(kcal)} kcal.` : ` Il te reste ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines.`,
+      }),
+      reached: { strong: 'Un dessert ?', after: ' Tu es déjà à ton objectif d’énergie.' } satisfies Phrase,
+      noGoals: { strong: 'Un dessert ?' } satisfies Phrase,
+    },
+    title: 'Quoi d’autre ?',
+    line: 'Une habitude, ou dis-le-moi.',
+    /**
+     * Proposé, la spec n'en donne qu'un exemple : « **2 pots** de fromage blanc comme d'habitude, et **30 g** de granola au lieu de
+     * 40 : tu tombes juste. » `usual` : la quantité habituelle d'une ligne qui baisse.
+     */
+    proposal: (lines: { quantity: string; name: string; usual: number | null }[]): { t: 'gras' | 'txt'; v: string }[] => [
+      ...lines.flatMap(({ quantity, name, usual }, index) => [
+        ...(index === 0 ? [] : [{ t: 'txt' as const, v: index === lines.length - 1 ? ', et ' : ', ' }]),
+        { t: 'gras' as const, v: quantity },
+        { t: 'txt' as const, v: ` ${of(name)} ${usual === null ? 'comme d’habitude' : `au lieu de ${number.format(usual)}`}` },
+      ]),
+      { t: 'txt', v: '\u202f: tu tombes juste.' },
+    ],
+    /** La valeur de référence d'une ligne : « 8 g prot. par pot », « 10 g prot. aux 100 g ». */
+    reference: (protein: number, unit: string) => `${tenth.format(protein)} g prot. ${unit === 'g' ? 'aux 100 g' : `par ${unit}`}`,
+    /** « 30 g », « 1 pot », « 2 pots » */
+    quantity: (value: number, unit: string) => (unit === 'g' ? `${number.format(value)} g` : counted(value, unit, pluralOf(unit))),
+    less: (name: string) => `Moins ${of(name)}`,
+    more: (name: string) => `Plus ${of(name)}`,
+    lessMark: '−',
+    moreMark: '+',
+    totals: 'Totaux du dessert',
+    total: (kcal: number, protein: number) => `Ce dessert\u202f: + ${number.format(kcal)} kcal, + ${tenth.format(protein)} g prot.`,
+    day: (value: number, goal: number) => `Ta journée\u202f: ${number.format(value)} / ${number.format(goal)} kcal`,
+    add: (meal: Meal) => `Ajouter ${meal === 'lunch' ? 'au déjeuner' : 'au dîner'}`,
+    other: 'Autre dessert',
+    /** Proposé : un aliment de l'habitude a été retiré ou a changé (`habitude_obsolete`). */
+    obsolete: { strong: 'Cette habitude a changé.', after: ' Choisis-en une autre, ou dis-le-moi.' } satisfies Phrase,
+    failed: didNotWork,
+    /** La bulle, le dessert noté : « Pile 2 000 ! » quand l'énergie tombe exactement sur l'objectif. */
+    exact: (goal: number, meal: Meal): Phrase => ({ strong: `Pile ${number.format(goal)} !`, after: ` Dessert noté avec ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}.` }),
+    noted: { strong: 'Noté.' } satisfies Phrase,
+  },
   /**
-   * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « + Dessert »
-   * et « Autre chose ? » tant que le dessert et la feuille « Qu'as-tu mangé ? » n'existent pas (H6).
+   * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « Autre chose ? »
+   * tant que la feuille « Qu'as-tu mangé ? » n'existe pas (H6b).
    */
   soon: {
     title: 'Bientôt',

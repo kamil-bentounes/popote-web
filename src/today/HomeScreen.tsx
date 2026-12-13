@@ -18,6 +18,8 @@ import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { ChoreAction } from './ChoreBubble'
 import { choreMood, choreSaid } from './chores'
+import { dessertNotedPhrase, offerPhrase } from './dessert'
+import { DessertSheet } from './DessertSheet'
 import { greetingPhrase } from './greeting'
 import { JourneyView } from './Journey'
 import { MealRowView } from './MealRow'
@@ -48,7 +50,7 @@ function notedPhrase(state: Today): Phrase {
 const isLastPortionTaken = (step: EatenStep | null): step is { name: 'conflict'; code: string; taker: string } =>
   step?.name === 'conflict' && step.code === 'part_plus_disponible' && step.taker !== null
 
-function bubblePhrase(state: Today, step: EatenStep | null): Phrase {
+function bubblePhrase(state: Today, step: EatenStep | null, dessert: boolean): Phrase {
   if (isLastPortionTaken(step)) return texts.eaten.lastPortionTaken(step.taker)
   switch (step?.name) {
     case 'pending':
@@ -60,7 +62,7 @@ function bubblePhrase(state: Today, step: EatenStep | null): Phrase {
     case 'refused':
       return texts.eaten.refused
     case 'noted':
-      return notedPhrase(state)
+      return dessert ? dessertNotedPhrase(state) : notedPhrase(state)
     case 'cancelled':
       return texts.eaten.cancelled
     case 'not-cancelled':
@@ -110,6 +112,9 @@ export function HomeScreen() {
   const bubble = useRef<HTMLOutputElement>(null)
   const bubbleAction = useRef<HTMLButtonElement>(null)
   const [soonOpen, setSoonOpen] = useState(false)
+  const [dessertOpen, setDessertOpen] = useState(false)
+  // L'instant de l'appui sur « + Dessert » : la bulle dit ce qui reste, jusqu'à ce que la ligne ou la chose à faire reprenne la parole.
+  const [offeredSince, setOfferedSince] = useState<number | null>(null)
   // § 12 : après « Annuler », le focus va au bouton de la ligne, ou à la bulle quand la ligne n'en a plus ; un échec le rend au
   // lien, que « Je vérifie… » a pu retirer le temps de relire P1.
   useEffect(() => {
@@ -119,13 +124,22 @@ export function HomeScreen() {
   useChoreFocus(chores.step, bubbleBox, bubble, bubbleAction)
 
   // § 4.2 : la chose à faire (ou l'invitation) remplace la salutation après 1,5 s ; la réaction à « Mangé » lui rend la parole après
-  // 2,3 s. La bulle donne la parole à la ligne du repas ou à la chose à faire, selon celle qu'on a touchée en dernier.
+  // 2,3 s. La bulle donne la parole à la ligne du repas, à la chose à faire ou à l'offre d'un dessert, selon ce qu'on a touché en
+  // dernier.
   const arrived = useElapsed(state !== undefined, useMouvementReduit() ? 0 : ARRIVAL_MS)
   const reaction = eaten.step?.name === 'noted' || eaten.step?.name === 'cancelled' ? eaten.step : null
   const reacted = useElapsed(reaction, REACTION_MS)
-  const choreLast = chores.since !== null && (eaten.since === null || chores.since > eaten.since)
-  const eatenSpeaks = eaten.step !== null && !choreLast && !(reaction !== null && reacted && state?.chore != null)
-  const said = state && (eatenSpeaks ? bubblePhrase(state, eaten.step) : (choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
+  const latest = Math.max(eaten.since ?? -Infinity, chores.since ?? -Infinity, offeredSince ?? -Infinity)
+  const offerSpeaks = offeredSince !== null && offeredSince === latest
+  const choreLast = chores.since !== null && chores.since === latest
+  const eatenSpeaks = eaten.step !== null && !choreLast && !offerSpeaks && !(reaction !== null && reacted && state?.chore != null)
+  const said =
+    state &&
+    (offerSpeaks
+      ? offerPhrase(state.journey)
+      : eatenSpeaks
+        ? bubblePhrase(state, eaten.step, eaten.dessert)
+        : (choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
 
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {
@@ -183,10 +197,31 @@ export function HomeScreen() {
               </div>
             )}
             <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
+            {state && (
+              <DessertSheet
+                open={dessertOpen}
+                onClose={() => setDessertOpen(false)}
+                state={state}
+                held={eaten.busy}
+                onAdd={(habitId, items) => {
+                  if (eaten.addDessert(habitId, items)) setDessertOpen(false)
+                }}
+              />
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-3 px-4 pt-4 pb-6">
-          <MealRowView state={state} eaten={eaten} onStampArrive={celebrate} actionRef={action} cancelRef={cancelLink} />
+          <MealRowView
+            state={state}
+            eaten={eaten}
+            onStampArrive={celebrate}
+            onDessert={() => {
+              setOfferedSince(performance.now())
+              setDessertOpen(true)
+            }}
+            actionRef={action}
+            cancelRef={cancelLink}
+          />
           <JourneyView journey={state?.journey} />
           <WorldsView state={state} />
         </div>

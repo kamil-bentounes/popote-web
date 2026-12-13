@@ -19,9 +19,12 @@ import { isUncertain } from './uncertain'
 
 type ShownEntry = NonNullable<MealRow['last_entry']>
 
-/** Une écriture de la ligne : la note du plat prévu, ou l'annulation de la saisie que la ligne montrait, au jour et au repas d'alors. */
+/**
+ * Une écriture de la ligne : la note du plat prévu ou d'un dessert ajouté au repas, ou l'annulation de la saisie que la ligne
+ * montrait, au jour et au repas d'alors.
+ */
 type Attempt =
-  | { write: 'note'; entry: NewMealEntry; cle: CleIdempotence }
+  | { write: 'note'; what: 'meal' | 'dessert'; entry: NewMealEntry; cle: CleIdempotence }
   | { write: 'cancellation'; entry: ShownEntry; day: string; meal: Today['meal']; cle: CleIdempotence }
 
 /**
@@ -125,11 +128,21 @@ export function useEaten(state: Today | undefined) {
   return {
     step,
     since: current?.since ?? null,
+    /** L'écriture montrée note un dessert : ni tampon ni fête, et sa propre bulle. */
+    dessert: current?.attempt.write === 'note' && current.attempt.what === 'dessert',
+    /** Une écriture est partie, ou attend le réseau : une autre attendra. */
+    busy: step !== null && ['sending', 'pending', 'checking'].includes(step.name),
     eat() {
       const portion = state?.meal_row.dish?.portion_id
       if (busy.current || state === undefined || state.meal_row.state !== 'planned' || portion == null) return
       const entry: NewMealEntry = { id: crypto.randomUUID(), day: state.day, meal: state.meal, items: [{ type: 'planned_dish', portion_id: portion }] }
-      send({ write: 'note', entry, cle: nouvelleCle() })
+      send({ write: 'note', what: 'meal', entry, cle: nouvelleCle() })
+    },
+    /** « Ajouter au dîner » : les aliments d'une habitude, ajoutés au repas affiché. Faux si une écriture est déjà en cours. */
+    addDessert(habitId: string, items: NewMealEntry['items']): boolean {
+      if (busy.current || state === undefined) return false
+      send({ write: 'note', what: 'dessert', entry: { id: crypto.randomUUID(), day: state.day, meal: state.meal, items, habit_id: habitId }, cle: nouvelleCle() })
+      return true
     },
     /**
      * « Annuler » sur la saisie que la ligne montre, à la version lue, jamais « la dernière » du serveur. Chaque appui est une

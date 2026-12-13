@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { createContext, use, useRef, useState } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import {
@@ -28,14 +28,13 @@ const THREAD = todayThreadOptions.queryKey
 const LIMIT = assistantLimitOptions.queryKey
 
 /**
- * La conversation avec Popote (spec § 6, § 8). Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti
- * continue la feuille fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à
- * la fois. Une panne garde le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
+ * La conversation avec Popote (spec § 6, § 8), une pour toute la coque (`PopoteConversation`) : la barre et « + Dessert » ouvrent la
+ * même feuille sur le même tour. Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti continue la feuille
+ * fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à la fois. Une panne garde
+ * le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
  */
-export function usePopote({ open, pathname }: { open: boolean; pathname: string }) {
+export function usePopote({ pathname }: { pathname: string }) {
   const queryClient = useQueryClient()
-  const thread = useQuery({ ...todayThreadOptions, enabled: open })
-  const limit = useQuery({ ...assistantLimitOptions, enabled: open })
   const [exchange, setExchange] = useState<Exchange | null>(null)
   // Le bouton ou la question de la dernière réponse : le prochain envoi l'efface.
   const [action, setAction] = useState<TurnReply['action']>(null)
@@ -113,7 +112,18 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     if (exchange?.status === 'failed') void play(exchange.request)
   }
 
-  return { thread: thread.data ?? null, threadLoading: thread.isLoading, limit: limit.data, exchange, action, send, retry }
+  return { exchange, action, send, retry }
+}
+
+export type Conversation = ReturnType<typeof usePopote>
+
+/** Posée par la coque connectée, qui tient la conversation. */
+export const PopoteConversation = createContext<Conversation | null>(null)
+
+export function useConversation(): Conversation {
+  const conversation = use(PopoteConversation)
+  if (conversation === null) throw new Error('useConversation hors de PopoteConversation')
+  return conversation
 }
 
 // Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture.

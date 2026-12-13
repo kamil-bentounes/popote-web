@@ -1,7 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
-import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import { assistantLimitOptions, todayThreadOptions, type AssistantLimit, type Block, type Segment, type Thread, type TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatTime } from '../cooking/phrases'
 import { annonces } from '../textes/marmite'
@@ -17,7 +18,7 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { parisDay, shiftDay } from '../week/days'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
-import type { usePopote } from './usePopote'
+import { useConversation, type Conversation } from './usePopote'
 
 const words = texts.popote
 
@@ -26,24 +27,50 @@ const words = texts.popote
  * bouton de la dernière réponse, les raccourcis et le champ. Un récapitulatif à la fin du fil replie les raccourcis. Popote au
  * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec le mode
  * vocal (H7).
+ *
+ * Chaque ouverture a son titre, sa ligne et ses raccourcis (§ 6) : ceux de la barre par défaut. Des raccourcis donnés restent quand
+ * Popote se repose (une habitude se note sans elle) ; `null` les replie. `children` se pose dans le fil, après le fil du jour.
  */
-export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose: () => void; popote: ReturnType<typeof usePopote> }) {
-  const { thread, threadLoading, limit, exchange, action, send, retry } = popote
+export function PopoteSheet({
+  open,
+  onClose,
+  heading = { title: words.title, line: words.line },
+  shortcuts,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  heading?: { title: string; line: string }
+  shortcuts?: ReactNode
+  children?: ReactNode
+}) {
+  const { exchange, action, send, retry } = useConversation()
+  const { data: thread = null, isLoading: threadLoading } = useQuery({ ...todayThreadOptions, enabled: open })
+  const { data: limit } = useQuery({ ...assistantLimitOptions, enabled: open })
   const resting = limit?.mode === 'rest'
   const backTime = resting ? backTomorrowAt(limit) : null
   const waiting = exchange?.status === 'waiting'
   const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
+  const barShortcuts =
+    resting || endsOnBlock
+      ? null
+      : words.shortcuts.map((shortcut) => (
+          <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
+            {shortcut}
+          </Button>
+        ))
+  const shownShortcuts = shortcuts === undefined ? barShortcuts : shortcuts
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={resting ? words.resting.title : words.title}
+      title={resting ? words.resting.title : heading.title}
       header={(title) => (
         <div className="flex items-center gap-2.5">
           <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, waiting && exchange?.reply === null)} className="size-21 shrink-0" />
           <div className="min-w-0">
             {title}
-            {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{words.line}</p>}
+            {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{heading.line}</p>}
           </div>
           <button
             type="button"
@@ -72,6 +99,7 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
             </Fragment>
           )
         })}
+        {children}
         {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
         {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
         {exchange?.status === 'failed' && (
@@ -89,15 +117,7 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
           </Bubble>
         )}
       </div>
-      {!resting && !endsOnBlock && (
-        <div className="flex flex-wrap gap-2">
-          {words.shortcuts.map((shortcut) => (
-            <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
-              {shortcut}
-            </Button>
-          ))}
-        </div>
-      )}
+      {shownShortcuts !== null && <div className="flex flex-wrap gap-2">{shownShortcuts}</div>}
       <RequestForm disabled={resting} onSend={send} />
     </Sheet>
   )
@@ -170,7 +190,7 @@ function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: s
 // La longueur d'une demande que l'API accepte (`TurnRequest.text`).
 const MAX_LENGTH = 2000
 
-function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segments?: Segment[]; children?: ReactNode }) {
+export function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segments?: Segment[]; children?: ReactNode }) {
   const reduced = useMouvementReduit()
   const { initial, animate, transition } = variantesEntree(0, reduced)
   return (
@@ -193,7 +213,7 @@ function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segme
   )
 }
 
-function Dots() {
+export function Dots() {
   const reduced = useMouvementReduit()
   return (
     <div data-waiting aria-hidden="true" className="mr-8 flex gap-1.25 self-start rounded-bouton border-[length:var(--trait)] border-encre bg-papier px-3.5 py-3.5 shadow-dur-petit">
@@ -204,7 +224,7 @@ function Dots() {
   )
 }
 
-function potState(resting: boolean, exchange: ReturnType<typeof usePopote>['exchange']): EtatMarmite {
+function potState(resting: boolean, exchange: Conversation['exchange']): EtatMarmite {
   if (resting) return 'sommeil'
   if (exchange?.status === 'failed') return 'inquiet'
   if (exchange?.status === 'waiting') return exchange.reply === null ? 'reflexion' : 'parole'
