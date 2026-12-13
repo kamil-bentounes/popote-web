@@ -50,6 +50,8 @@ function api(
   serveur.use(
     http.get('http://localhost:3000/version.json', version),
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/about`, () => {
       lectures.aPropos += 1
       return aPropos()

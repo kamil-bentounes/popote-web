@@ -35,6 +35,7 @@ const SCREENS = {
   reglages: 'titreReglages',
   'reglages/a-propos': 'titreAPropos',
   'reglages/aide': 'titreAide',
+  'reglages/aide/id': 'titreSignalement',
   'reglages/aide/signaler': 'titreSignaler',
   'reglages/cuisine': 'titreCuisine',
   'reglages/cuisine/retenu': 'titreRetenu',
