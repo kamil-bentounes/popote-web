@@ -16,6 +16,8 @@ import { classes } from '../ui/classes'
 import { dayHeadingId, offsetFrom } from './days'
 import { DayList } from './DayList'
 import { DayStrip } from './DayStrip'
+import { MealSheet } from './meal/MealSheet'
+import { useMealChange } from './meal/useMealChange'
 import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
 import { FillMealsSheet } from './placement/FillMealsSheet'
@@ -28,7 +30,8 @@ import { hasChoices, usePlacement } from './placement/usePlacement'
 /**
  * La semaine (spec du monde Semaine et Frigo, § 5) : Popote et sa bulle, le bandeau des jours, la liste des repas. Tout vient de l'état
  * que rend l'API, jusqu'au jour d'aujourd'hui et aux repas passés : l'écran ne compte rien. Avant la réponse, il pose son décor et des
- * formes vides, sans un repas. À la demande, Popote y place les parts (§ 5.1, `usePlacement`).
+ * formes vides, sans un repas. À la demande, Popote y place les parts (§ 5.1, `usePlacement`) ; toucher un repas ouvre sa feuille
+ * (§ 5.2, `useMealChange`).
  */
 export function WeekScreen() {
   const { data: read } = useWeek()
@@ -36,6 +39,7 @@ export function WeekScreen() {
   const placement = usePlacement()
   const { step, landing, landed } = placement
   const bubbleRef = useRef<HTMLParagraphElement>(null)
+  const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus() })
   const [onlyMe, setOnlyMe] = useState(false)
   const [pastOpen, setPastOpen] = useState(false)
   // Pendant la proposition, l'écran montre la semaine telle qu'elle serait : rien n'est écrit avant « Ça me va ».
@@ -78,7 +82,7 @@ export function WeekScreen() {
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat={step.kind === 'done' ? 'joie' : 'repos'} className="size-24 shrink-0" />
           <Bubble announce ref={bubbleRef} tabIndex={-1} className="min-w-0 flex-auto text-texte">
-            {week === undefined ? texts.loading : <StrongPhrase phrase={placementPhrase(step, week) ?? bubblePhrase(week)} />}
+            {week === undefined ? texts.loading : <StrongPhrase phrase={mealChange.phrase ?? placementPhrase(step, week) ?? bubblePhrase(week)} />}
           </Bubble>
         </div>
         {week === undefined ? (
@@ -98,10 +102,12 @@ export function WeekScreen() {
                 onlyMe={onlyMe}
                 onToggleOnlyMe={() => setOnlyMe((value) => !value)}
                 proposed={preview?.proposed}
+                onOpenMeal={preview === undefined ? mealChange.show : undefined}
               />
             </Enter>
           </>
         )}
+        {week !== undefined && <MealSheet week={week} change={mealChange} />}
         <FillMealsSheet
           open={step.kind === 'asking'}
           busy={placement.choosing}

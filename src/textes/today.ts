@@ -27,7 +27,7 @@ export const today = {
     label: 'Série : ',
     days: (days: number) => `${days} ${plurals.select(days) === 'one' ? 'jour' : 'jours'}`,
   },
-  account: 'Mon compte',
+  settings: 'Réglages',
 
   /** § 4.2 : la salutation ; « Bonjour » de 5 h à 18 h, « Bonsoir » ensuite, au moment que dit l'API. */
   greeting: {
