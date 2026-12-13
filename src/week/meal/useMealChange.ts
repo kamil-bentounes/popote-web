@@ -165,6 +165,13 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
     },
     /** La personne ferme la feuille. */
     dismiss: () => setOpen(false),
+    /** Une écriture de la feuille faite ailleurs (« Manger en plus ») : la feuille se ferme, Popote dit `phrase`, le focus va à sa bulle. */
+    close: (phrase: Phrase) => {
+      setFailure(null)
+      setSaid({ phrase, during: step })
+      landsOnBubble.current = true
+      setOpen(false)
+    },
     /** La feuille fermée : le focus va à la bulle si une écriture l'a fermée. */
     afterClose: () => {
       if (!landsOnBubble.current) return

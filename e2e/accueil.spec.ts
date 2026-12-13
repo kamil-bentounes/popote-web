@@ -216,7 +216,15 @@ test('la dernière part prise par l’autre : « Autre chose ? » ouvre « Qu’
 test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la salutation revient ; la phrase du Frigo rebondit, pas à l’arrivée', async ({ page, context, hasTouch }) => {
   const aJeter = {
     ...structuredClone(AUJOURDHUI),
-    chore: { kind: 'discard_thawed', dish_short_name: 'chili', portion_ids: ['00000000-0000-4000-8000-0000000000c1'], thawed_on: '2026-11-05' },
+    chore: {
+      kind: 'discard',
+      dish_id: '00000000-0000-4000-8000-0000000000d2',
+      dish_short_name: 'chili',
+      portion_ids: ['00000000-0000-4000-8000-0000000000c1'],
+      origin: 'taken_out',
+      due_on: '2026-11-07',
+      taken_out_on: '2026-11-05',
+    },
     worlds: { ...AUJOURDHUI.worlds, fridge: { ...AUJOURDHUI.worlds.fridge, state: 'to_discard', portions: 19, to_discard: 1 } },
   }
   const envois: { chemin: string; corps: unknown }[] = []
@@ -261,7 +269,7 @@ test('« Jeté » : « Annuler » reste 6 s après un appui au doigt, puis la sa
   const annuler = page.getByRole('button', { name: 'Annuler le jet' })
   await expect(page.locator('.bulle')).toContainText('Merci ! Frigo propre.')
   await expect(annuler).toBeFocused()
-  expect(envois).toEqual([{ chemin: '/api/v1/me/chore-resolutions', corps: { kind: 'discard_thawed', portion_ids: ['00000000-0000-4000-8000-0000000000c1'] } }])
+  expect(envois).toEqual([{ chemin: '/api/v1/me/chore-resolutions', corps: { kind: 'discard', portion_ids: ['00000000-0000-4000-8000-0000000000c1'], confirmed_not_eaten: false } }])
   expect(await releves()).toEqual([
     { phrase: '19 parts, 1 à jeter', transformation: 'none' },
     { phrase: '18 parts, 2 à sortir', transformation: expect.stringMatching(/^matrix\(0\.9, 0, 0, 0\.9, /) },
