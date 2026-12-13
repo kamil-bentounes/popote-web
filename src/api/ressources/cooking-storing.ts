@@ -1,20 +1,15 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components as endComponents, paths as endPaths } from '../cooking-end-schema'
 import { estRefus } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
+import type { components } from '../schema'
 
 /*
  * Ranger une session dressée (spec du monde Cuisiner, § 12.2 à § 12.5) : où va chaque barquette, « Tout ranger » en une écriture, et
  * le pouce de la fin.
- * Ces routes ont leurs types dans `cooking-end-schema.d.ts` et passent par `pendingClient` : elles ne sont pas encore dans le contrat
- * épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
  */
-const pendingClient = client as unknown as Client<endPaths>
-
-type Schemas = endComponents['schemas']
+type Schemas = components['schemas']
 export type StoragePreview = Schemas['StoragePreview']
 export type StoragePlacement = Schemas['StoragePlacement']
 type PantryCorrection = Schemas['PantryCorrection']
@@ -40,7 +35,7 @@ export const storagePreviewOptions = (id: string, version: number, cookedOn: str
     queryFn: async ({ signal }) => {
       try {
         return await lit(
-          pendingClient.GET('/api/v1/cooking-sessions/{id}/storage-preview', {
+          client.GET('/api/v1/cooking-sessions/{id}/storage-preview', {
             params: { path: { id }, query: cookedOn === null ? {} : { cooked_on: cookedOn } },
             signal,
           }),
@@ -82,7 +77,7 @@ const CHANGED = ['dressage_change', 'pesee_requise']
 export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
   try {
     return await lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/storages', {
+      client.POST('/api/v1/cooking-sessions/{id}/storages', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: {
           key: storage.storageKey,
@@ -107,7 +102,7 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
  */
 export const giveThumb = (id: string, thumb: Thumb, key: CleIdempotence) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/thumbs', {
+    client.POST('/api/v1/cooking-sessions/{id}/thumbs', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: thumb,
     }),

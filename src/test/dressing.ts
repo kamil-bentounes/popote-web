@@ -80,7 +80,7 @@ export function fakeDressing(
     http.put(`${API}/cooking-sessions/${session}/dressing`, async ({ request }) => {
       const body = (await request.json()) as { recipes: Pick<DressedRecipe, 'recipe_id' | 'containers' | 'split'>[] }
       const ifMatch = request.headers.get('If-Match')
-      writes.push({ method: 'PUT', path: 'dressing', key: null, ifMatch, body })
+      writes.push({ method: 'PUT', path: 'dressing', key: request.headers.get('Idempotency-Key'), ifMatch, body })
       if (ifMatch !== etag()) return problem(412, 'precondition_echouee')
       for (const { recipe_id, containers, split } of body.recipes)
         replace(recipe_id, (found) => ({ ...found, containers, split, diagnosis: null }))
