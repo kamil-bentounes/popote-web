@@ -367,6 +367,49 @@ export const week = {
     },
   },
 
+  /**
+   * « + Manger autre chose en plus » (§ 6.1). Une part reprise se dit « une part de gratin » : l'article et le genre du plat ne sont pas
+   * connus (proposé, la spec écrit « Je te mets du gratin ? »).
+   */
+  eatMore: {
+    open: '+ Manger autre chose en plus',
+    title: 'Tu as mangé quoi en plus ?',
+    fridge: 'Au frigo',
+    freezer: 'Au congélateur',
+    otherThing: 'Autre chose',
+    thaw: 'à décongeler',
+    /** Proposé. */
+    loading: 'Je regarde le frigo…',
+    /** Proposé. */
+    unread: 'Je n’ai pas pu lire le frigo.',
+    /** Proposé. */
+    empty: 'Rien au frigo ni au congélateur.',
+    /** Proposé : les deux boutons du compteur d'un plat. */
+    more: (dish: string) => `Une part ${of(dish)} en plus`,
+    less: (dish: string) => `Une part ${of(dish)} en moins`,
+    /** Proposé : passer au récapitulatif. */
+    done: 'C’est tout',
+    /** « 2 parts de gratin », « 1 part de curry (à décongeler) » */
+    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${of(dish)}${thaw ? ' (à décongeler)' : ''}`,
+    /** « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
+    recap: (items: readonly string[], kcal: number, protein: number): Phrase => ({
+      strong: 'Si j’ai bien compris :',
+      after: ` ${list.format(items)}, ≈ ${number.format(kcal)} kcal, ${number.format(protein)} g de protéines.`,
+    }),
+    /** « **Il t'en manquera une lundi soir.** », « Il en manquera une à Léa lundi soir. » */
+    missing: (when: string, name: string | null): Phrase => ({ strong: name === null ? `Il t’en manquera une ${when}.` : `Il en manquera une à ${name} ${when}.` }),
+    note: 'Noter',
+    edit: 'Modifier',
+    /** « **Je te mets du gratin ?** », avec le repas visé (proposé). */
+    replace: (dish: string, when: string) => `Je te mets une part ${of(dish)} ${when} ?`,
+    yes: 'Oui',
+    later: 'Je verrai',
+    /** Proposé. */
+    noted: { strong: 'C’est noté.' },
+    /** Proposé : une part choisie a changé, ou ne se prend plus, depuis la lecture. */
+    changed: { strong: 'Les parts ont changé.', after: ' Regarde, et réessaie.' },
+  },
+
   /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */
   write: {
     pending: 'En attente.',
