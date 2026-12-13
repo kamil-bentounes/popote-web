@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { StepSoon } from '../cooking/SessionScreen'
+import { StoringScreen } from '../cooking/StoringScreen'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/cuisiner/session/$id/ranger')({
-  component: StepSoon,
+  component: StoringScreen,
   head: () => ({ meta: [{ title: navigation.titreRanger }] }),
   errorComponent: ErreurRoute,
 })

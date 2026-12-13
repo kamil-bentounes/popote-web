@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { swallowNextClick } from '../../ui/swallowNextClick'
 import type { MealTarget } from './useMealChange'
 
 /** En deçà, le pointeur n'a pas bougé : c'est un toucher, qui ouvre la feuille. Au-delà, la souris emporte la carte, le doigt fait défiler. */
@@ -21,16 +22,6 @@ const targetAt = (x: number, y: number) => document.elementFromPoint(x, y)?.clos
 /** La carte emportée se pose sous le pointeur. */
 function follow(card: HTMLElement, { x, y }: Press) {
   card.style.transform = `translate(${x}px, ${y}px)`
-}
-
-/** Le navigateur fait suivre le lâcher d'un clic sur ce qui était sous le pointeur : il ne doit pas ouvrir une feuille. */
-function swallowNextClick() {
-  const swallow = (click: MouseEvent) => {
-    click.preventDefault()
-    click.stopPropagation()
-  }
-  window.addEventListener('click', swallow, { capture: true, once: true })
-  window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
 }
 
 /**

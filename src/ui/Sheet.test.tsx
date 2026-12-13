@@ -268,7 +268,15 @@ describe('Sheet', () => {
   it.each([false, true])('demande à la politique de mouvement si elle est visible et la préférence du fournisseur (mouvement réduit : %s)', (reduit) => {
     const variantes = vi.spyOn(mouvement, 'variantesFeuille')
     render(feuille({}, reduit))
-    expect(variantes).toHaveBeenCalledWith(true, reduit)
+    expect(variantes).toHaveBeenCalledWith(true, reduit, false)
+    variantes.mockRestore()
+  })
+
+  it('`side` en fait un panneau collé à droite, qui glisse de côté', () => {
+    const variantes = vi.spyOn(mouvement, 'variantesFeuille')
+    render(feuille({ side: true }))
+    expect(dialogue()).toHaveClass('feuille', 'feuille--cote')
+    expect(variantes).toHaveBeenCalledWith(true, false, true)
     variantes.mockRestore()
   })
 

@@ -5,7 +5,7 @@ import { sans, sansInteraction, type Interactif } from './nonInteractif'
 /**
  * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas,
  * un micro, une flamme, les quatre mondes de l'accueil, les signes des réglages, les deux autres onglets du frigo, un four, des plaques, un cœur,
- * un sens interdit, un plus, un moins, une horloge, trois points et un crayon. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
+ * un sens interdit, un plus, un moins, une horloge, trois points, un crayon et un pouce. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
  * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
@@ -89,3 +89,5 @@ export const Points = (props: IconeProps) => <Icone {...props} trace="M5 12h.01M
 
 /** Changer un nom. */
 export const Pencil = (props: IconeProps) => <Icone {...props} trace="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />
+/** « On refait ? » : levé, on aime ; tourné d'un demi-tour (`rotate-180`), pas pour nous. */
+export const Pouce = (props: IconeProps) => <Icone {...props} trace="M7 11v9H4v-9h3zm0 0l4-8a2 2 0 012 2v4h5a2 2 0 012 2.3l-1.2 7A2 2 0 0116.8 20H7" />

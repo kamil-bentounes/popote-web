@@ -1,0 +1,230 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { CONFIRM, dressingOptions, weighDish, WEIGHT_G, type DressedRecipe, type DressingChange } from '../api/ressources/cooking-dressing'
+import type { MembreDuFoyer } from '../api/ressources/foyer'
+import { delaiDeReprise, optionsEcriture } from '../api/reprises'
+import { StrongPhrase } from '../budget/StrongPhrase'
+import { formatQuantity } from '../recipes/format'
+import { kitchen } from '../textes/kitchen'
+import { plan as planTexts } from '../textes/plan'
+import { recipes as recipeTexts } from '../textes/recipes'
+import { Block } from '../ui/Block'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { DressingSplitSheet } from './DressingSplitSheet'
+import { memberName } from './phrases'
+
+const texts = kitchen.dressing
+const grams = (weight: number) => formatQuantity(weight, 'g')
+
+/** Ce que la bulle dit après un geste sur une carte : le plat pesé, le dressage changé par l'autre, ou l'écriture qui n'est pas partie. */
+export type DressingEvent = 'weighed' | 'outdated' | 'failed'
+
+interface DressingCardProps {
+  id: string
+  recipe: DressedRecipe
+  /** Le foyer, dans son ordre ; vide tant qu'il ne s'est pas lu. */
+  members: readonly MembreDuFoyer[]
+  /** Un changement du dressage est en route : un autre, sur la même version, serait refusé. */
+  changing: boolean
+  onChange: (change: DressingChange) => void
+  onEvent: (event: DressingEvent) => void
+}
+
+/**
+ * Une recette cuite (§ 12.1) : ses barquettes, ce que chacun y met et le poids de chacune, estimé ou pesé. Les poids de chacun sont
+ * l'exception assumée de cet écran ; l'objectif qui les fait n'y paraît jamais, « selon vos objectifs » en est la seule mention.
+ */
+export function DressingCard({ id, recipe, members, changing, onChange, onEvent }: DressingCardProps) {
+  const heading = useId()
+  const [weighing, setWeighing] = useState(false)
+  const [splitting, setSplitting] = useState(false)
+  // Chaque ouverture de la feuille repart du partage lu.
+  const [round, setRound] = useState(0)
+  const weighButton = useRef<HTMLButtonElement>(null)
+  const { containers, diagnosis, complement } = recipe
+
+  const nameOf = (personId: string) => {
+    const member = members.find((candidate) => candidate.id === personId)
+    return member === undefined ? planTexts.timeline.someone : memberName(member)
+  }
+  const shares = recipe.shares.flatMap(({ person_id, grams: weights }) =>
+    isFilled(weights) ? [texts.share(nameOf(person_id), weightsOf(weights))] : [],
+  )
+  const labels = [...(recipe.values_unknown ? [] : [texts.byGoals]), recipe.weighed_g === null ? texts.estimated : texts.weighed]
+
+  return (
+    <Block as="section" aria-labelledby={heading} className="flex flex-col gap-3 px-5 py-4 text-texte">
+      <h3 id={heading} className="titre text-titre-s">
+        {texts.card(recipe.title ?? recipeTexts.untitled, containers)}
+      </h3>
+      <p>{shares.length > 0 ? [...shares, ...labels].join(' · ') : texts.toWeigh}</p>
+      {recipe.values_unknown && <p>{texts.valuesUnknown}</p>}
+      {diagnosis !== null && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <p>
+            <StrongPhrase
+              phrase={
+                diagnosis.kind === 'light' ? texts.light(diagnosis.proposed_count, containers) : texts.heavy(diagnosis.proposed_count)
+              }
+            />
+          </p>
+          <Button
+            size="petit"
+            variant="blanc"
+            busy={changing}
+            onClick={() => onChange({ recipe_id: recipe.recipe_id, containers: diagnosis.proposed_count, split: null })}
+          >
+            {texts.yes}
+          </Button>
+        </div>
+      )}
+      {complement !== null && <p>{texts.complement(grams(complement.grams))}</p>}
+      {weighing && (
+        <DishWeighing
+          id={id}
+          recipeId={recipe.recipe_id}
+          onWeighed={() => {
+            setWeighing(false)
+            weighButton.current?.focus()
+            onEvent('weighed')
+          }}
+          onFailed={() => onEvent('failed')}
+        />
+      )}
+      <div className="flex flex-wrap gap-2.5">
+        <Button ref={weighButton} size="petit" variant="blanc" aria-expanded={weighing} onClick={() => setWeighing(!weighing)}>
+          {texts.weigh}
+        </Button>
+        {members.length > 0 && (
+          <Button
+            size="petit"
+            variant="blanc"
+            busy={changing}
+            onClick={() => {
+              setRound(round + 1)
+              setSplitting(true)
+            }}
+          >
+            {members.length > 1 ? texts.changeSplit : texts.changeCount}
+          </Button>
+        )}
+      </div>
+      <DressingSplitSheet
+        key={round}
+        open={splitting}
+        onClose={() => setSplitting(false)}
+        recipe={recipe}
+        members={members}
+        onChange={(change) => {
+          setSplitting(false)
+          onChange(change)
+        }}
+      />
+    </Block>
+  )
+}
+
+const isFilled = (weights: readonly number[]): weights is readonly [number, ...number[]] => weights.length > 0
+
+/** « 2 × 310 g », « 255 g » ; « 266 g + 268 g » quand le gramme de reste rend deux barquettes inégales. */
+function weightsOf([first, ...others]: readonly [number, ...number[]]): string {
+  return others.every((weight) => weight === first)
+    ? texts.same(others.length + 1, grams(first))
+    : [first, ...others].map(grams).join(' + ')
+}
+
+interface DishWeighingProps {
+  id: string
+  recipeId: string
+  onWeighed: () => void
+  onFailed: () => void
+}
+
+/**
+ * « Peser le plat » : le plat entier, cuit, sans son récipient. Un poids loin de l'estimation (moins de la moitié, plus du double) se
+ * confirme avant d'être posé : une tare oubliée ou un zéro de trop changerait toutes les barquettes.
+ */
+function DishWeighing({ id, recipeId, onWeighed, onFailed }: DishWeighingProps) {
+  const queryClient = useQueryClient()
+  const [typed, setTyped] = useState('')
+  const [invalid, setInvalid] = useState(false)
+  const [unlikely, setUnlikely] = useState<number | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const question = useRef<HTMLParagraphElement>(null)
+  // La clé d'une pesée qui n'est pas partie resservira à la même pesée : l'API ne la pose qu'une fois.
+  const sent = useRef<{ body: string; key: CleIdempotence } | null>(null)
+
+  useEffect(() => field.current?.focus(), [])
+  useEffect(() => {
+    if (unlikely !== null) question.current?.focus()
+  }, [unlikely])
+
+  const weigh = useMutation({
+    ...optionsEcriture(({ cle, weight, confirmed }: { cle: CleIdempotence; weight: number; confirmed: boolean }) =>
+      weighDish(id, recipeId, weight, confirmed, cle),
+    ),
+    retryDelay: delaiDeReprise,
+    onSuccess: async (answer, { weight }) => {
+      if (answer === CONFIRM) return setUnlikely(weight)
+      await queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
+      onWeighed()
+    },
+    onError: onFailed,
+  })
+
+  const send = (weight: number, confirmed: boolean) => {
+    const body = JSON.stringify({ weight, confirmed })
+    if (sent.current?.body !== body) sent.current = { body, key: nouvelleCle() }
+    weigh.mutate({ cle: sent.current.key, weight, confirmed })
+  }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const weight = Number(typed.trim())
+    if (!/^\d+$/.test(typed.trim()) || weight < WEIGHT_G.min || weight > WEIGHT_G.max) return setInvalid(true)
+    setInvalid(false)
+    send(weight, false)
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field
+        ref={field}
+        label={texts.weight}
+        aide={texts.weightHelp}
+        autoComplete="off"
+        inputMode="numeric"
+        value={typed}
+        erreur={invalid ? texts.weightBounds(formatQuantity(WEIGHT_G.max, null)) : undefined}
+        onChange={(event) => {
+          setTyped(event.target.value)
+          setUnlikely(null)
+        }}
+      />
+      {unlikely === null ? (
+        <Button type="submit" busy={weigh.isPending}>
+          {texts.send}
+        </Button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <p ref={question} tabIndex={-1}>
+            <StrongPhrase phrase={texts.unlikely(grams(unlikely))} />
+          </p>
+          <Button variant="jaune" busy={weigh.isPending} onClick={() => send(unlikely, true)}>
+            {texts.yes}
+          </Button>
+          <Button
+            variant="blanc"
+            onClick={() => {
+              setUnlikely(null)
+              field.current?.focus()
+            }}
+          >
+            {texts.correct}
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}

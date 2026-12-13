@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -6,6 +7,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
 import { cleConnueIci, oublieLaCle, retiensLaCle } from '../entrer/empreinte'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
@@ -14,6 +16,7 @@ import { etatsVisuels } from '../textes/etats-visuels'
 import { maintien } from '../textes/maintien'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
+import { keptKitchen } from '../test/kitchen'
 import { navigateurAvecCles, OPTIONS_DE_CONNEXION } from '../test/navigateur-cles'
 import { DELAI_CONFIRMATION_MS } from '../ui/HoldButton'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -185,8 +188,9 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(vu.suppressions).toBe(0)
   })
 
-  it('la preuve faite, le geste supprime une fois et mène à l’adieu ; rien de lu ne reste, l’appareil oublie sa clé', async () => {
+  it('la preuve faite, le geste supprime une fois et mène à l’adieu ; rien de lu ne reste, l’appareil oublie sa clé et sa cuisine gardée', async () => {
     retiensLaCle()
+    await keepKitchen(keptKitchen('s1'))
     const vu = apiDeLaSuppression()
     const user = userEvent.setup()
     const { routeur, queryClient } = monte()
@@ -201,6 +205,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(vu.suppressions).toBe(1)
     expect(queryClient.getQueryCache().getAll()).toEqual([])
     expect(cleConnueIci()).toBe(false)
+    expect(await keptKitchenOf('s1')).toBeNull()
   })
 
   it('pendant la suppression, un second geste n’en demande pas une autre', async () => {

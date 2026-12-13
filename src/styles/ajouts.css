@@ -128,6 +128,11 @@
      plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */
   .bouton--eteint { background: var(--color-lilas-pale); color: var(--color-gris); border-style: dashed; box-shadow: none; }
 
+  /* La feuille en panneau (le détail d'un jour sur PC, spec du monde Semaine, § 12) : collée à droite, de toute la hauteur, la grille
+     reste lisible à sa gauche. Seul son bord gauche, côté page, porte le trait et l'arrondi. */
+  .feuille--cote { width: 100%; max-width: 480px; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-width: 0 0 0 var(--trait);
+    border-radius: var(--radius-feuille) 0 0 var(--radius-feuille); }
+
   @media (prefers-reduced-motion: reduce) {
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
     .interrupteur::before, .carte-reglage { transition: none !important; }
