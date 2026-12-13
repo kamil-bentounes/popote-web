@@ -35,12 +35,12 @@ import { isUncertain } from '../today/uncertain'
  * ou un article ajouté, que son `id` identifie.
  */
 type Gesture =
-  | { kind: 'check'; line: ShoppingLine; taken: Quantity[] }
+  | { kind: 'check'; line: ShoppingLine; taken: Quantity[]; key: CleIdempotence }
   | { kind: 'uncheck'; line: ShoppingLine }
   | { kind: 'out'; line: ShoppingLine; key: CleIdempotence }
   | { kind: 'remove'; line: ShoppingLine }
-  | { kind: 'recurring'; line: ShoppingLine; recurring: boolean }
-  | { kind: 'move'; line: ShoppingLine; aisle: Aisle }
+  | { kind: 'recurring'; line: ShoppingLine; recurring: boolean; key: CleIdempotence }
+  | { kind: 'move'; line: ShoppingLine; aisle: Aisle; key: CleIdempotence }
   | { kind: 'add'; item: NewItem; key: CleIdempotence }
 
 /**
@@ -99,7 +99,7 @@ type Written = CheckedLine | UncheckedLine | AtHomeOut | RemovedLine | Recurring
 function write(gesture: Gesture): Promise<Written> {
   switch (gesture.kind) {
     case 'check':
-      return checkLine(gesture.line, gesture.taken)
+      return checkLine(gesture.line, gesture.taken, gesture.key)
     case 'uncheck':
       return uncheckLine(gesture.line)
     case 'out':
@@ -107,9 +107,9 @@ function write(gesture: Gesture): Promise<Written> {
     case 'remove':
       return removeLine(gesture.line)
     case 'recurring':
-      return setRecurring(gesture.line, gesture.recurring)
+      return setRecurring(gesture.line, gesture.recurring, gesture.key)
     case 'move':
-      return moveLine(gesture.line, gesture.aisle)
+      return moveLine(gesture.line, gesture.aisle, gesture.key)
     case 'add':
       return addLine(gesture.item, gesture.key)
   }
@@ -245,12 +245,12 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: 
     /** Sans réseau, un geste au moins attend son retour dans la page. */
     waiting: (online: boolean) => !online && [...progress.values()].some((paused) => paused),
     /** Rend vrai si le geste part : faux pendant celui de la même ligne. */
-    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy }),
+    check: (line: ShoppingLine) => start({ kind: 'check', line, taken: line.to_buy, key: nouvelleCle() }),
     uncheck: (line: ShoppingLine) => start({ kind: 'uncheck', line }),
     takeOut: (line: ShoppingLine) => start({ kind: 'out', line, key: nouvelleCle() }),
     remove: (line: ShoppingLine) => start({ kind: 'remove', line }),
-    setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring }),
-    move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle }),
+    setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring, key: nouvelleCle() }),
+    move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle, key: nouvelleCle() }),
     add: (name: string, quantity: Quantity | null) => start({ kind: 'add', item: { id: crypto.randomUUID(), name, quantity }, key: nouvelleCle() }),
     /** « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. */
     removeRecipes: (recipes: RecipeToRemove[]) => {
