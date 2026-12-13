@@ -117,8 +117,15 @@ function segmentsOf(value: unknown): Segment[] {
   })
 }
 
+const REDUCED_REASONS: readonly NonNullable<TurnReply['reduced_reason']>[] = ['day', 'month', 'global', 'balance', 'removed', 'off', 'outage']
+
+const reducedReasonOf = (value: unknown): TurnReply['reduced_reason'] => REDUCED_REASONS.find((reason) => reason === value) ?? null
+
+const countOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
+
 function replyOf(value: unknown): TurnReply {
   const mode = field(value, 'mode')
+  const servedBy = field(value, 'served_by')
   return {
     turn_id: String(field(value, 'turn_id') ?? ''),
     segments: segmentsOf(field(value, 'segments')),
@@ -126,5 +133,8 @@ function replyOf(value: unknown): TurnReply {
     action: null,
     mode: mode === 'reduced' || mode === 'rest' ? mode : 'normal',
     back_at: instantOf(field(value, 'back_at')),
+    reduced_reason: reducedReasonOf(field(value, 'reduced_reason')),
+    remaining_today: countOf(field(value, 'remaining_today')),
+    served_by: typeof servedBy === 'string' ? servedBy : null,
   }
 }
