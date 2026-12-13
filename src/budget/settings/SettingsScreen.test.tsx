@@ -394,6 +394,7 @@ describe('Ce que j’ai retenu', () => {
     labelRule({ id: '00000000-0000-4000-8000-0000000000f4', pattern: 'rembt lea', target: { kind: 'advance_refund', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
     labelRule({ id: '00000000-0000-4000-8000-0000000000f5', pattern: 'fnac', target: { kind: 'not_shared', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
     labelRule({ id: '00000000-0000-4000-8000-0000000000f6', pattern: 'divers', target: { kind: 'other', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
+    labelRule({ id: '00000000-0000-4000-8000-0000000000f7', pattern: 'pharmacie', target: { kind: 'unplanned', charge_id: null, charge_label: null, seat_id: null, seat_name: null } }),
   ]
   const learned = () => within(setting('Ce que j’ai retenu')).getByRole('list', { name: 'Les libellés appris' })
   const show = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -410,7 +411,7 @@ describe('Ce que j’ai retenu', () => {
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
     once.unmount()
     await opens({ labelRules: RULES })
-    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('6 libellés appris'))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('7 libellés appris'))
   })
 
   it('les montre, chacun avec ce qu’il range', async () => {
@@ -423,6 +424,7 @@ describe('Ce que j’ai retenu', () => {
       '« rembt lea » : Remboursement d’avance',
       '« fnac » : Pas à deux',
       '« divers » : Autre',
+      '« pharmacie » : Pas prévu',
     ])
     expect(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Masquer' })).toHaveAttribute('aria-expanded', 'true')
     await verifieAxe(container)

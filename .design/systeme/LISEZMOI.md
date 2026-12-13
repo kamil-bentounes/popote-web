@@ -32,6 +32,9 @@ sed 's/^@theme {/:root {/' jetons.css > jetons-racine.css
    une proposition de Popote, blanc pour le reste, tomate foncée pour le danger.
 3. **Le texte est encre sur les couleurs franches.** Le blanc n'est permis que sur `tomate-fonce` et
    `ciel-fonce`, les seules à tenir 4,5:1.
+   L'écran de cuisine, lu de loin les mains prises, a son fond sombre, `nuit` : le texte y est blanc ou
+   `nuit-texte`, les cartes y restent crème et encre avec l'ombre `nuit`, et le focus s'y voit par son
+   halo jaune (l'anneau d'encre s'y perd).
 4. **Fredoka pour ce qui se touche et s'annonce, Nunito en gras pour ce qui se lit.**
 5. **Un bouton s'enfonce.** À l'appui il descend de 6 px et son ombre s'écrase, en 90 ms.
 6. **Un écran arrive en rebondissant.** Il monte en 500 ms, puis ses éléments se posent l'un après

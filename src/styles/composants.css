@@ -109,6 +109,8 @@
   /* écart au système : le remplissage de la jauge est le composant `Gauge` (Motion, `variantesJauge`), qui pose `data-anime` le temps du remplissage ; les rayures ne défilent que pendant ce temps (WCAG 2.2.2). */
   .jauge > i[data-anime] { animation: defile 1.4s linear infinite; }
   .jauge--ciel > i { background-image: repeating-linear-gradient(-55deg, var(--color-ciel) 0 10px, var(--color-ciel-clair) 10px 20px); }
+  /* écart au système : le dépassement de l'objectif (prototype « Aujourd'hui », `.rail i.trop`), hachuré de rouge. */
+  .jauge--trop > i { background-image: repeating-linear-gradient(-55deg, var(--color-erreur) 0 10px, var(--color-tomate) 10px 20px); }
 
   /* Suivi en étapes (invitation : envoyée, ouverte, arrivée) */
   /* écart au système : structure sémantique. Le suivi est une `<ol>` d'éléments `<li>` (le nombre d'étapes se lit), remise à zéro comme une liste ; les colonnes suivent le nombre d'étapes. */
