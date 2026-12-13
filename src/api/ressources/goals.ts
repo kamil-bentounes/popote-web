@@ -79,7 +79,7 @@ interface MissingPaths {
     post: {
       parameters: { header: { 'Idempotency-Key': string } }
       requestBody: Json<GoalChange>
-      // `patch` porte la carte des réglages à jour, que l'écran ne lit pas (il n'y a pas encore de `GET /me/settings`).
+      // `patch` porte la carte des réglages à jour, que l'écran ne lit pas : les cartes relisent leur état entier (`useSettingsState`).
       responses: { 200: Json<{ outcome: 'done' | 'already_done'; effective_from: string }>; 201: Json<{ outcome: 'done'; effective_from: string }> } & Fails
     }
   }

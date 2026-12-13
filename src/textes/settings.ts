@@ -6,6 +6,7 @@ const grams = (value: number) => `${number.format(value)} g`
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
 type Agreement = '' | 'e' | 's' | 'es'
 const count = (value: number) => new Intl.NumberFormat('fr-FR').format(value)
+const plurals = new Intl.PluralRules('fr')
 const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 
 export const settings = {
@@ -23,6 +24,29 @@ export const settings = {
     household: 'Notre foyer',
     popote: 'Popote et moi',
     help: 'Aide et bugs',
+  },
+  /**
+   * § 4 : la ligne d'état de chaque carte, d'après ce que rend l'API (R1). Choix par défaut, révisables, que la spec ne donne pas :
+   * « Sans appareil », les phrases de « Popote et moi » (son compteur n'existe pas encore, R7) et le pluriel d'« Aide et bugs ».
+   */
+  states: {
+    toSet: 'À régler',
+    goals: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)}`,
+    goalsPending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
+    notifications: { this_device: 'Sur cet appareil', other_device: 'À réactiver', off: 'Coupées' },
+    noAppliance: 'Sans appareil',
+    kitchen: (appliances: string, supplement: string) => `${appliances} · ${supplement}`,
+    household: { two: 'Vous êtes deux', alone: 'Une place libre' },
+    popote: {
+      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+    },
+    help: {
+      fine: 'Tout va bien',
+      open: (reports: number) => `${count(reports)} ${plurals.select(reports) === 'one' ? 'signalement' : 'signalements'} en cours`,
+      fixed: (bugs: number) => `${count(bugs)} ${plurals.select(bugs) === 'one' ? 'bug réparé' : 'bugs réparés'}`,
+      both: (open: string, fixed: string) => `${open} ; ${fixed}`,
+    },
   },
   more: 'Ton compte, tes données',
   lines: { account: 'Mon compte', data: 'Mes données', about: 'À propos' },
