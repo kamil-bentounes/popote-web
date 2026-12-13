@@ -55,6 +55,7 @@ import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_co
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
 import { Route as ConnecteCuisinerSessionIdRouteImport } from './routes/_connecte.cuisiner.session.$id'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
+import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
 import { Route as ConnecteCuisinerSessionIdCuisineRouteImport } from './routes/_connecte.cuisiner.session.$id.cuisine'
 import { Route as ConnecteCuisinerSessionIdMenuRouteImport } from './routes/_connecte.cuisiner.session.$id.menu'
 import { Route as ConnecteCuisinerSessionIdPlanRouteImport } from './routes/_connecte.cuisiner.session.$id.plan'
@@ -298,6 +299,12 @@ const ConnecteFoyerRetirerIdRoute = ConnecteFoyerRetirerIdRouteImport.update({
   path: '/foyer/retirer/$id',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesCuisineRetenuRoute =
+  ConnecteReglagesCuisineRetenuRouteImport.update({
+    id: '/cuisine_/retenu',
+    path: '/cuisine/retenu',
+    getParentRoute: () => ConnecteReglagesRoute,
+  } as any)
 const ConnecteCuisinerSessionIdCuisineRoute =
   ConnecteCuisinerSessionIdCuisineRouteImport.update({
     id: '/cuisine',
@@ -368,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
   '/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
   '/cuisiner/session/$id/menu': typeof ConnecteCuisinerSessionIdMenuRoute
@@ -417,6 +425,7 @@ export interface FileRoutesByTo {
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
   '/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
   '/cuisiner/session/$id/menu': typeof ConnecteCuisinerSessionIdMenuRoute
@@ -470,6 +479,7 @@ export interface FileRoutesById {
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
   '/_connecte/cuisiner/session/$id/cuisine': typeof ConnecteCuisinerSessionIdCuisineRoute
   '/_connecte/cuisiner/session/$id/menu': typeof ConnecteCuisinerSessionIdMenuRoute
@@ -523,6 +533,7 @@ export interface FileRouteTypes {
     | '/budget/banque/reprendre'
     | '/cuisiner/session/$id'
     | '/foyer/retirer/$id'
+    | '/reglages/cuisine/retenu'
     | '/budget/banque/'
     | '/cuisiner/session/$id/cuisine'
     | '/cuisiner/session/$id/menu'
@@ -572,6 +583,7 @@ export interface FileRouteTypes {
     | '/budget/banque/reprendre'
     | '/cuisiner/session/$id'
     | '/foyer/retirer/$id'
+    | '/reglages/cuisine/retenu'
     | '/budget/banque'
     | '/cuisiner/session/$id/cuisine'
     | '/cuisiner/session/$id/menu'
@@ -624,6 +636,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/cuisiner/session/$id'
     | '/_connecte/foyer_/retirer/$id'
+    | '/_connecte/reglages/cuisine_/retenu'
     | '/_connecte/budget/banque/'
     | '/_connecte/cuisiner/session/$id/cuisine'
     | '/_connecte/cuisiner/session/$id/menu'
@@ -965,6 +978,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteFoyerRetirerIdRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/cuisine_/retenu': {
+      id: '/_connecte/reglages/cuisine_/retenu'
+      path: '/cuisine/retenu'
+      fullPath: '/reglages/cuisine/retenu'
+      preLoaderRoute: typeof ConnecteReglagesCuisineRetenuRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
     '/_connecte/cuisiner/session/$id/cuisine': {
       id: '/_connecte/cuisiner/session/$id/cuisine'
       path: '/cuisine'
@@ -1006,6 +1026,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
   ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
+  ConnecteReglagesCuisineRetenuRoute: typeof ConnecteReglagesCuisineRetenuRoute
 }
 
 const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
@@ -1018,6 +1039,7 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
   ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
+  ConnecteReglagesCuisineRetenuRoute: ConnecteReglagesCuisineRetenuRoute,
 }
 
 const ConnecteReglagesRouteWithChildren =
