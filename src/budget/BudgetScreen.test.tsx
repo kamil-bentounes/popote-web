@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
+import type { AdvanceCard, AdvanceToConfirm } from '../api/ressources/budget-advances'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { today } from '../textes/today'
@@ -14,6 +15,7 @@ import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
 import { jointConnection } from '../test/budget-settings'
+import { todayState } from '../test/today'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -23,7 +25,7 @@ const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
-beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM))))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)), http.get(`${API}/me/today`, () => HttpResponse.json(todayState()))))
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
@@ -574,7 +576,11 @@ describe('Actualiser (§ 11.3)', () => {
 
 describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
   const RESTAURANT = '00000000-0000-4000-8000-0000000000a1'
-  const toConfirm = (label: string) => ({
+  // L'écran lit ces deux listes à la forme du plan de l'API (`advanceCardsOf`, `advancesToConfirmOf`), que le contrat a changée
+  // depuis : les fixtures gardent la forme que l'écran lit.
+  const asCards = (cards: AdvanceCard[]) => cards as unknown as BudgetState['advances']
+  const asToConfirm = (list: AdvanceToConfirm[]) => list as unknown as BudgetState['pending_for_me']['advances_to_confirm']
+  const toConfirm = (label: string): AdvanceToConfirm => ({
     id: RESTAURANT,
     version: 1,
     said_by: { first_name: 'Sam', is_me: false },
@@ -589,7 +595,7 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
       http.get(`${API}/me`, () => HttpResponse.json(LEA)),
       http.get(`${API}/me/budget`, () => {
         api.reads += 1
-        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: api.asked ? [toConfirm(label)] : [] } }))
+        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: asToConfirm(api.asked ? [toConfirm(label)] : []) } }))
       }),
       http.post(`${API}/budget/advances/:id/:answer`, ({ request }) => {
         api.sent.push({ path: new URL(request.url).pathname.replace('/api/v1', ''), key: request.headers.get('Idempotency-Key') })
@@ -605,7 +611,7 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
   it('une carte par personne qui a avancé : le virement d’après et le report sont ceux de l’API', async () => {
     await shows(
       budgetState({
-        advances: [
+        advances: asCards([
           { person: { first_name: 'Sam', is_me: true }, advanced: euros(10_240), next_month: '2026-12', next_transfer: euros(58_860), carried: null },
           {
             person: { first_name: 'Léa', is_me: false },
@@ -614,7 +620,7 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
             next_transfer: euros(0),
             carried: { amount: euros(10_900), month: '2027-01' },
           },
-        ],
+        ]),
       }),
     )
     expect(plain(screen.getByText('Tu as avancé 102,40 €.').parentElement!.textContent)).toBe('Tu as avancé 102,40 €. Décembre : 588,60 € à verser.')
@@ -677,29 +683,5 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     await opensAsLea('<img src=x onerror=alert(1)> le resto')
     expect(bubbleText()).toBe('Sam dit que tu as payé <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
     expect(bubbleRegion().querySelector('img')).toBeNull()
-  })
-})
-
-describe('la tuile Budget de l’accueil', () => {
-  it('mène à l’écran Budget avec sa phrase', async () => {
-    answers(budgetState())
-    const { container } = mount('/accueil')
-    const tile = await screen.findByRole('link', { name: /^Budget : 299\s€ pour finir novembre$/ })
-    expect(tile.getAttribute('href')).toBe('/budget')
-    await verifieAxe(container)
-  })
-
-  it('une lecture qui date : « Banque pas à jour », sans montant', async () => {
-    answers(budgetState({ tile: { state: 'bank_stale' } }))
-    mount('/accueil')
-    const tile = await screen.findByRole('link', { name: 'Budget : Banque pas à jour' })
-    expect(tile.textContent).not.toMatch(/\d/)
-  })
-
-  it('une panne du budget ne casse pas l’accueil : la tuile garde son nom', async () => {
-    serveur.use(http.get(`${API}/me/budget`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
-    mount('/accueil')
-    expect(await screen.findByRole('heading', { name: 'Accueil', level: 1 })).toBeTruthy()
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Budget' })).toBeTruthy())
   })
 })

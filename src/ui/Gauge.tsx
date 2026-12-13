@@ -15,7 +15,8 @@ export type GaugeProps = Omit<HTMLAttributes<HTMLDivElement>, Interactif | `aria
   name: string
   /** De 0 à 100 ; au-delà ou en deçà, elle est bornée, et `NaN` vaut 0. */
   value: number
-  tone?: 'tomate' | 'ciel'
+  /** `trop` : au-delà de l'objectif, la jauge pleine se hachure en rouge (spec « Aujourd'hui », § 4.4) ; le texte dit la vraie valeur. */
+  tone?: 'tomate' | 'ciel' | 'trop'
   'aria-describedby'?: string
 }
 
@@ -40,7 +41,7 @@ export function Gauge({ name, value, tone = 'tomate', className, ...reste }: Gau
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={part}
-      className={classes('jauge', tone === 'ciel' && 'jauge--ciel', className)}
+      className={classes('jauge', tone !== 'tomate' && `jauge--${tone}`, className)}
     >
       <m.i
         {...variantesJauge(part, reduit)}

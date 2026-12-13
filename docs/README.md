@@ -7,6 +7,7 @@
 | [`exploitation-front.md`](exploitation-front.md) | Le déploiement de l'essai, son retour arrière, la PWA et ses mises à jour |
 | [`performance.md`](performance.md) | Les budgets Lighthouse, leurs mesures, comment les relever |
 | [`banc.md`](banc.md) | Le banc des composants et ses contrôles Playwright (`npm run e2e`) |
+| [`ci.md`](ci.md) | La CI : légère sur un brouillon, complète au passage en prêt ; ses mesures |
 | [`../README.md`](../README.md) | Lancer en local, vérifier |
 | [`contrat.md`](contrat.md) | La copie épinglée du contrat de `popote-api`, le client généré, la CI de dérive |
 | [`superpowers/specs/2026-11-12-socle-design.md`](superpowers/specs/2026-11-12-socle-design.md) | La spec du socle (étape 0) : la référence des deux dépôts |
