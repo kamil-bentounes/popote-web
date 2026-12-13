@@ -31,7 +31,7 @@ export function DayScreen({ date }: { date: string }) {
   return (
     <Screen className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-4">
       <header className="flex items-center gap-2">
-        <Link to="/semaine" aria-label={texts.day.back} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+        <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.day.back} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
           <Fleche className="size-5 rotate-180" />
         </Link>
         <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.day.title(formatLongDay(date))}</h1>
