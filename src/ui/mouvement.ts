@@ -162,13 +162,17 @@ export function variantesFermeture(reduit: boolean): MouvementFermeture {
 }
 
 export interface MouvementFeuille {
-  animate: { y: string }
+  animate: { y: string } | { x: string }
   transition: { duration: number; ease?: Courbe }
 }
 
-/** La feuille monte de 105 % à 0 (les `@keyframes monte` du système, que ceci remplace) et redescend de même : la sortie se joue avant que le `<dialog>` se ferme. Réduite, elle se pose et se retire sans glisser. */
-export function variantesFeuille(visible: boolean, reduit: boolean): MouvementFeuille {
-  const animate = { y: visible ? '0%' : '105%' }
+/**
+ * La feuille monte de 105 % à 0 (les `@keyframes monte` du système, que ceci remplace) et redescend de même : la sortie se joue avant que le `<dialog>` se ferme.
+ * En panneau (`cote`), elle glisse de même depuis la droite. Réduite, elle se pose et se retire sans glisser.
+ */
+export function variantesFeuille(visible: boolean, reduit: boolean, cote = false): MouvementFeuille {
+  const ecart = visible ? '0%' : '105%'
+  const animate = cote ? { x: ecart } : { y: ecart }
   if (reduit) return { animate, transition: { duration: DUREE_REDUITE } }
   return { animate, transition: { duration: enSecondes(DUREES.ecran), ease: COURBES.sortie } }
 }
