@@ -55,6 +55,18 @@ export const PROOF_CODE = '482913'
 const SERVICES = [
   { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
 ]
+/** La limite de Popote, celle du foyer : la même pour Sam et Léa. Le retour du jour, 6 h à Paris, est 5 h UTC en hiver. */
+const ASSISTANT_LIMIT = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 62,
+  remaining_month_pct: 18,
+  day_back_at: '2026-11-21T05:00:00Z',
+  month_back_at: '2026-12-01T05:00:00Z',
+  warn_below_pct: 20,
+} satisfies Schemas['AssistantLimit']
 const REPORTS_PER_DAY = 10
 const OPEN_REPORTS = 5
 const WORDS_PER_REPORT = 20
@@ -312,6 +324,7 @@ export class SettingsWorld {
     if (route === `PUT /me/bug-reports/${reportId}/image`) return this.attachImage(me, reportId!, request)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
+    if (route === 'GET /assistant/limite') return { status: 200, json: ASSISTANT_LIMIT }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
