@@ -62,6 +62,7 @@ const BASQUAISE: RecipeSheet = {
       appliance_type: null,
       temperature_c: null,
       needs_check: false,
+      learned_from: null,
     },
     {
       rank: 2,
@@ -72,6 +73,7 @@ const BASQUAISE: RecipeSheet = {
       appliance_type: 'plaques',
       temperature_c: null,
       needs_check: false,
+      learned_from: null,
     },
     {
       rank: 3,
@@ -82,6 +84,7 @@ const BASQUAISE: RecipeSheet = {
       appliance_type: 'four',
       temperature_c: 180,
       needs_check: false,
+      learned_from: null,
     },
   ],
   values: {
