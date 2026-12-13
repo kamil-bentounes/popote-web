@@ -135,5 +135,48 @@ export const cooking = {
     tooManyRecipes: (max: number) => `${max} recettes au plus dans une session.`,
     stale: 'Le menu a changé entre-temps : voici ce qui est posé.',
     tooLate: 'La cuisine a commencé : le menu ne change plus.',
+    /** Sous la cible : Popote propose le menu, ou de compléter celui qui est choisi (§ 6.1, § 6.3). */
+    propose: 'Propose-moi',
+    complete: 'J’en propose',
+  },
+
+  /** Le menu que Popote propose (§ 6.2). */
+  proposal: {
+    loading: 'Je regarde ton frigo, vos objectifs, ce que vous avez aimé…',
+    here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va ?' : ' Ça te va ?' }),
+    /** Proposé : la spec ne dit que la limite de 30 parts ; l'API rend les parts du menu quand la cible ne se fait pas. */
+    reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)} :`, after: ' je n’ai pas de quoi en faire plus. Ça te va ?' }),
+    /** Proposé. */
+    allergiesUnknown: 'Je ne connais pas vos allergies : ce menu n’en tient pas compte.',
+    /** Proposé : la liste des cartes et le résumé, nommés pour un lecteur d'écran. */
+    list: 'Le menu proposé',
+    summary: 'Le menu en bref',
+    servings: (count: number) => parts(count),
+    /** Proposé : le temps du menu, tant que l'API le calcule. */
+    computing: 'Je calcule le temps…',
+    estimate: (amount: string) => `≈ ${amount}`,
+    /**
+     * La raison d'une carte, d'une liste fermée. « Avec tes … » est proposé ainsi : l'API rend l'aliment, pas sa quantité ni son
+     * genre.
+     */
+    reason: {
+      withStock: (food: string) => `Avec ce qui reste : ${food}`,
+      protein: (grams: string) => `${grams} de protéines par part`,
+      neverTried: (duration: string) => `Jamais essayée, ${duration} pour toi`,
+      liked: 'Vous avez aimé',
+      quick: (duration: string) => `Prête en ${duration}`,
+      freezesWell: 'Se congèle bien',
+    },
+    change: 'Changer',
+    changeLabel: (title: string) => `Changer « ${title} »`,
+    fine: 'Ça me va',
+    another: 'Autre menu',
+    choose: 'Je choisis',
+    stamp: 'Menu validé',
+    validated: { strong: 'Menu validé !', after: ' Je prépare la liste de courses.' },
+    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, ou sans rien à proposer. */
+    noMore: 'Je n’ai pas d’autre menu à te proposer.',
+    stale: 'Le menu a changé entre-temps : en voici un à jour.',
+    nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
   },
 } as const

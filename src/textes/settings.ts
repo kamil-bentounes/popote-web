@@ -217,6 +217,48 @@ export const settings = {
         `Noté : ${lunch && dinner ? 'les soirs et les midis' : dinner ? 'les soirs' : lunch ? 'les midis' : 'aucun repas'}.`,
     },
     stale: { strong: 'La cuisine vient de changer.', after: 'Regarde, puis recommence.' },
+    // « Nos produits » (§ 7). Ne sont pas dans la spec, choix par défaut : la forme d'une ligne, les champs de la feuille et leurs
+    // bornes dites, la question avant de retirer, et les phrases des refus autres que celui du complément.
+    products: {
+      title: 'Nos produits',
+      values: (kcal: number, protein: number) => {
+        const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+        return `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines pour 100 g`
+      },
+      perGram: 'Au gramme',
+      perUnit: (unit: string, grams: number) => `1 ${unit}, c’est ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(grams)} g`,
+      empty: { strong: 'Rien d’appris pour l’instant.', after: 'Ça viendra en cuisinant.' },
+      fields: {
+        name: 'Le nom',
+        kcal: 'Calories pour 100 g',
+        protein: 'Protéines pour 100 g, en g',
+        unit: 'L’unité',
+        unitHelp: '« g » pour le compter au gramme, sinon « pot », « tranche »…',
+        weight: 'Le poids d’une unité, en g',
+      },
+      invalid: {
+        name: 'Un nom de 1 à 80 caractères.',
+        kcal: 'Un nombre entre 0 et 900.',
+        protein: 'Un nombre entre 0 et 100.',
+        unit: 'Une unité de 1 à 20 caractères.',
+        weight: 'Un poids entre 1 et 5 000 g.',
+      },
+      save: 'Enregistrer',
+      remove: 'Retirer ce produit',
+      confirm: {
+        question: (name: string) => `Retirer ${name} ?`,
+        after: 'Ce qui est déjà noté ne change pas.',
+        yes: 'Retirer',
+        keep: 'Garder',
+      },
+      nameTaken: 'Un autre produit porte déjà ce nom.',
+      needsProtein: 'C’est ton complément : il lui faut des protéines.',
+      isSupplement: { strong: 'C’est ton complément.', after: 'Choisis-en un autre d’abord.' },
+      stale: { strong: 'Ce produit vient de changer.', after: 'Regarde, puis recommence.' },
+      gone: 'Ce produit a déjà été retiré.',
+      corrected: (name: string) => `Noté : ${name} corrigé.`,
+      removed: (name: string) => `${name} retiré.`,
+    },
   },
 
   // « Ce que j'ai retenu » (§ 7), la partie du foyer. Ne sont pas dans la spec, à confirmer : les titres des genres, la forme des lignes

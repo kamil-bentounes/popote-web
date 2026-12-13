@@ -65,6 +65,36 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
   })
 
   it.each([
+    ['sans recette retenue', 'Propose-moi', []],
+    ['sous la cible', 'J’en propose', [retained(1, 4)]],
+  ])('%s, « %s » mène à la proposition de Popote', async (_, name, recipes) => {
+    fakeCooking(server, [menuOf(...recipes)], { recipes: RECIPES })
+    mount(MENU)
+
+    expect(await screen.findByRole('link', { name })).toHaveAttribute('href', `${MENU}?propose=true`)
+  })
+
+  it('à la cible, Popote ne propose plus rien', async () => {
+    fakeCooking(server, [menuOf(retained(1, 10))], { recipes: RECIPES })
+    mount(MENU)
+
+    await screen.findByText('10 / 10 parts')
+    expect(screen.queryByRole('link', { name: /propose/i })).toBeNull()
+  })
+
+  it('validé (aux courses), le menu ne se propose plus : l’adresse de la proposition montre le menu tel qu’il est', async () => {
+    const api = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 4)], retained_servings: 4, target_servings: 10 })], {
+      recipes: RECIPES,
+    })
+    mount(`${MENU}?propose=true`)
+
+    expect(await screen.findByText('4 / 10 parts')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Ça me va' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /propose/i })).toBeNull()
+    expect(api.writes).toEqual([])
+  })
+
+  it.each([
     [2, 2],
     [5, 20],
   ])('« + » retient la recette %s aux parts qu’elle écrit, 20 au plus (%s)', async (rank, servings) => {
