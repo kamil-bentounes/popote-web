@@ -49,7 +49,11 @@ export function ProposedMenu({ id }: { id: string }) {
     <>
       <Said worried={outcome?.kind === 'failed'}>{outcome === null ? <Here proposal={proposal} /> : <Outcome outcome={outcome} />}</Said>
       {confirmed && <Celebration onDone={menu.celebrated} />}
-      {proposal.allergy_notice === 'unknown' && <p className="text-note">{texts.allergiesUnknown}</p>}
+      {proposal.allergy_notice === 'unknown' && (
+        <p className="text-note">
+          <StrongPhrase phrase={texts.allergiesUnknown} />
+        </p>
+      )}
       <ul aria-label={texts.list} className="flex flex-col gap-2">
         {proposal.menu.map((item) => (
           <Card

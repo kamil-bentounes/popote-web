@@ -1,6 +1,7 @@
 import type { Aisle, Quantity } from '../api/ressources/shopping'
 import { lowerFirst, ofName } from '../shopping/written'
 import type { Phrase } from './budget'
+import { allergiesUnknown } from './cooking'
 
 // Les textes de la liste de courses (spec du monde Cuisiner, § 9), au mot près. Les quantités et l'estimation arrivent déjà écrites
 // (`src/shopping/written.ts`). Les phrases marquées « proposé » manquent à la spec : elles sont demandées au propriétaire.
@@ -154,8 +155,7 @@ export const shopping = {
     proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`} : ça marche pareil.`,
     accept: 'D’accord',
     noProposal: 'Je n’ai pas de remplaçant sûr.',
-    /** Proposé : le foyer n'a pas dit ses allergies (§ 9.4, « Pas d'allergie connue »). */
-    allergiesUnknown: 'Je ne connais pas tes allergies : ce remplaçant n’en tient pas compte.',
+    allergiesUnknown,
   },
 
   /** § 9.5 : « J'ai fini », toujours actif. « Il en reste 1 : muscade. » sans l'article du nom (la liste ne le donne pas). */

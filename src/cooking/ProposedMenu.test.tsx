@@ -136,7 +136,9 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     mount(PROPOSED)
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Je m’arrête à 4 parts : je n’ai pas de quoi en faire plus. Ça te va ?'))
-    expect(screen.getByText('Je ne connais pas vos allergies : ce menu n’en tient pas compte.')).toBeVisible()
+    const unknown = screen.getByText('Je ne connais pas tes allergies :', { selector: 'strong' })
+    expect(unknown.parentElement).toHaveTextContent(/^Je ne connais pas tes allergies : vérifie les ingrédients\.$/)
+    expect(unknown).toBeVisible()
   })
 
   it('« Autre menu » montre le suivant du classement ; au bout, Popote le dit et le menu reste', async () => {

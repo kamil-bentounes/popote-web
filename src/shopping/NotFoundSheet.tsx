@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Proposal, ShoppingLine } from '../api/ressources/shopping'
+import { StrongPhrase } from '../budget/StrongPhrase'
 import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
@@ -65,7 +66,11 @@ export function NotFoundSheet({ line, open, onClose, afterClose, findReplacement
               {texts.notFound.proposal(writtenQuantities(proposal.quantities))}
             </p>
           )}
-          {proposal !== null && !answer.allergiesKnown && <p className="text-note">{texts.notFound.allergiesUnknown}</p>}
+          {proposal !== null && !answer.allergiesKnown && (
+            <p className="text-note">
+              <StrongPhrase phrase={texts.notFound.allergiesUnknown} />
+            </p>
+          )}
         </div>
       )}
       <div key={answer === null ? 'question' : 'answer'} className="flex flex-col gap-3">

@@ -96,7 +96,8 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     const { user } = await opens()
     const sheet = await notFound(user, 'Épinards', 'Pas d’épinards ?')
     await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
-    await waitFor(() => expect(sheetText(sheet)).toContain('Je ne connais pas tes allergies : ce remplaçant n’en tient pas compte.'))
+    const unknown = await within(sheet).findByText('Je ne connais pas tes allergies :', { selector: 'strong' })
+    expect(unknown.parentElement).toHaveTextContent(/^Je ne connais pas tes allergies : vérifie les ingrédients\.$/)
   })
 
   it('sans voisin sûr : « Je n’ai pas de remplaçant sûr. », et les deux autres choix', async () => {

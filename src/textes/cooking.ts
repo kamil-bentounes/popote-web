@@ -10,6 +10,9 @@ const parts = (count: number) => counted(count, 'part', 'parts')
 const trays = (count: number) => counted(count, 'barquette', 'barquettes')
 const items = (count: number) => counted(count, 'article', 'articles')
 
+/** Le foyer n'a pas dit ses allergies (§ 4.7) : au menu proposé comme au remplaçant d'un article. */
+export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies :', after: ' vérifie les ingrédients.' }
+
 export const cooking = {
   heading: 'Cuisiner',
   backHome: 'Retour à l’accueil',
@@ -146,8 +149,7 @@ export const cooking = {
     here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va ?' : ' Ça te va ?' }),
     /** Proposé : la spec ne dit que la limite de 30 parts ; l'API rend les parts du menu quand la cible ne se fait pas. */
     reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)} :`, after: ' je n’ai pas de quoi en faire plus. Ça te va ?' }),
-    /** Proposé. */
-    allergiesUnknown: 'Je ne connais pas vos allergies : ce menu n’en tient pas compte.',
+    allergiesUnknown,
     /** Proposé : la liste des cartes et le résumé, nommés pour un lecteur d'écran. */
     list: 'Le menu proposé',
     summary: 'Le menu en bref',
