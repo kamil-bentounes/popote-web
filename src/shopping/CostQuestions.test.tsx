@@ -34,7 +34,13 @@ function show({ budget = budgetState() }: { budget?: BudgetState } = {}) {
     session(2, { state: 'ready', day: null, created_on: '2026-11-13' }),
     session(3, { state: 'menu' }),
   ])
-  server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budget)))
+  const budgetReads = { count: 0 }
+  server.use(
+    http.get(`${API}/me/budget`, () => {
+      budgetReads.count += 1
+      return HttpResponse.json(budget)
+    }),
+  )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const shown = render(
     <StrictMode>
@@ -43,7 +49,7 @@ function show({ budget = budgetState() }: { budget?: BudgetState } = {}) {
       </QueryClientProvider>
     </StrictMode>,
   )
-  return { user: userEvent.setup(), ...shown }
+  return { user: userEvent.setup(), budgetReads, ...shown }
 }
 
 const questions = () => screen.findByRole('list', { name: 'Les achats de la banque' })
@@ -178,12 +184,13 @@ describe('« C’était ces courses ? »', () => {
     expect(await screen.findByText(ANSWER)).toBeInTheDocument()
   })
 
-  it('rien à demander tant que la banque ne propose rien', async () => {
+  it('rien à demander tant que la banque ne propose rien, et le Budget n’est pas lu pour rien', async () => {
     const cost = fakeCost(server, { candidates: {} })
-    show()
+    const { budgetReads } = show()
 
     await waitFor(() => expect(cost.reads).toEqual(expect.arrayContaining([SUNDAY, TONIGHT])))
     expect(screen.queryByRole('list')).toBeNull()
+    expect(budgetReads.count).toBe(0)
   })
 
   it('l’accessibilité des questions', async () => {

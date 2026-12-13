@@ -15,6 +15,7 @@ import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
 import { AtHomeCard } from './AtHomeCard'
+import { CostQuestions } from './CostQuestions'
 import { ShoppingLineRow } from './ShoppingLineRow'
 import { useShoppingWrites, type ShoppingOutcome } from './useShoppingWrites'
 import { writtenEstimate, writtenQuantities } from './written'
@@ -112,6 +113,7 @@ export function ShoppingScreen() {
           </div>
         ) : (
           <div className="flex flex-col gap-6 pt-14">
+            <CostQuestions />
             {list.counts.total > 0 && (
               <p className="self-end">
                 <span aria-hidden="true" className="pastille bg-papier text-texte shadow-dur-petit">
