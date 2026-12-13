@@ -5,6 +5,7 @@ import { useAnnonce } from '../../etats/useAnnonce'
 import { settings } from '../../textes/settings'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
+import { RememberedSummary } from '../remembered/RememberedSummary'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { Appliances } from './Appliances'
 import { MealsToFill } from './MealsToFill'
@@ -30,6 +31,7 @@ export function KitchenScreen() {
       <Appliances appliances={kitchen.appliances} writer={writer} announce={setSpoken} />
       <SupplementCard supplement={kitchen.supplement} foods={foods} writer={writer} announce={setSpoken} />
       <MealsToFill fillMeals={placement.fill_meals} announce={setSpoken} />
+      <RememberedSummary />
       <output className="sr-seul">{announcement}</output>
     </Screen>
   )
