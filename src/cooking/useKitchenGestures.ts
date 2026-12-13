@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { resumeSession } from '../api/ressources/cooking-end'
 import {
   cancelDone,
   claimStep,
@@ -16,6 +17,7 @@ import {
   type CardAhead,
   type CurrentCard,
   type GestureAnswer,
+  type KitchenGesture,
   type KitchenRead,
   type NotSkippable,
   type OtherCook,
@@ -52,7 +54,7 @@ export type KitchenNotice =
   | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' }
   | { kind: 'timer'; minutes: number }
   | { kind: 'taken'; holder: OtherCook | null }
-  | { kind: 'failed'; gesture: StepGesture['kind'] | TimerGesture['kind'] | Gesture['kind'] }
+  | { kind: 'failed'; gesture: KitchenGesture['kind'] | Gesture['kind'] }
   | { kind: 'finish'; at: string }
   | NotSkippable
   | Recalculated
@@ -82,8 +84,8 @@ interface LastDone {
 }
 
 /**
- * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va et un appareil pris : ils demandent le réseau, et partent l'un après
- * l'autre, après les gestes en attente.
+ * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va, un appareil pris et « Reprendre » : ils demandent le réseau, et
+ * partent l'un après l'autre, après les gestes en attente.
  */
 type Gesture =
   | { kind: 'claim'; cookId: string | null; step: OtherTodo; key: CleIdempotence }
@@ -92,6 +94,7 @@ type Gesture =
   | { kind: 'leave'; cook: OtherCook; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
   | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
+  | { kind: 'resume'; key: CleIdempotence }
 
 /** La place qui prend le focus après la réponse : celle du cuisinier dont la carte change ; aucune pour un geste de « … ». */
 function focusedBy(gesture: Gesture): string | null | undefined {
@@ -104,6 +107,7 @@ function focusedBy(gesture: Gesture): string | null | undefined {
     case 'leave':
     case 'outage':
     case 'timer':
+    case 'resume':
       return undefined
   }
 }
@@ -116,11 +120,12 @@ const isStepOf =
 
 /**
  * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur et un minuteur à la
- * demande (§ 11.3), un cuisinier qui s'en va et un appareil pris (§ 11.4), et la cuisine sans réseau (§ 19 ; K-C14).
+ * demande (§ 11.3), un cuisinier qui s'en va et un appareil pris (§ 11.4), « Pause » et « Reprendre » (§ 11.6), et la cuisine sans
+ * réseau (§ 19 ; K-C14).
  *
- * Un « Fait », un « Passer », un « Sorti » ou un « + 5 min » va en file avec ses clés, gardée sur l'appareil avec la dernière lecture
- * de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de suite, et seulement
- * sous le compte qui l'a posée (`owner`).
+ * Un « Fait », un « Passer », un « Sorti », un « + 5 min » ou « Pause » va en file avec ses clés, gardée sur l'appareil avec la
+ * dernière lecture de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de
+ * suite, et seulement sous le compte qui l'a posée (`owner`).
  * En ligne, le geste dure jusqu'à l'écran relu, si bien qu'un second appui ne vise jamais la carte qui vient d'être faite ; la carte
  * suivante vient de l'API, sans attendre de recalcul (§ 11.4). Sans réseau, elle vient des cartes que l'API a données d'avance, jamais d'un
  * calcul de l'écran ; un geste fait sans réseau porte le jeton de la dernière lecture et le temps écoulé depuis, pour partir à l'heure de
@@ -235,6 +240,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         const answer = await thenReread(startTimer(id, gesture.timerId, gesture.minutes, gesture.key))
         return answer === 'started' ? { kind: 'timer', minutes: gesture.minutes } : { kind: 'too_many_timers' }
       }
+      case 'resume': {
+        await thenReread(resumeSession(id, gesture.key))
+        return null
+      }
     }
   }
 
@@ -268,7 +277,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     },
     onError: (error, { gesture }) => {
       flushing.current = false
-      if (gesture.kind !== 'pause') setNotice({ kind: 'failed', gesture: gesture.kind })
+      setNotice({ kind: 'failed', gesture: gesture.kind })
       if (!reessaie(0, error)) keep((queued) => queued.filter((each) => each.gesture.key !== gesture.key))
       void rereadKitchen(queryClient, id)
     },
@@ -330,12 +339,12 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     if (!online) setFocus({ cookId, leaving: stepId })
   }
 
-  /** Un geste sur un minuteur : il se tait dès l'appui, et l'écran relu dit ce que l'API en a fait. */
-  const queueTimer = (kind: TimerGesture['kind'], timerId: string) => {
+  /** Un geste sur un minuteur, ou « Pause » : la bulle se tait dès l'appui, et l'écran relu dit ce que l'API en a fait. */
+  const queue = (gesture: KitchenGesture) => {
     setNotice(null)
-    const gesture: TimerGesture = { key: crypto.randomUUID(), kind, target_id: timerId }
     keep((queued) => [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }])
   }
+  const queueTimer = (kind: TimerGesture['kind'], timerId: string) => queue({ key: crypto.randomUUID(), kind, target_id: timerId })
 
   /** En ligne, l'API dit si la carte se passe, et ce qui l'attend ; sans réseau, la carte le dit d'avance. */
   const skip = (cookId: string | null, card: CurrentCard | CardAhead) => {
@@ -358,6 +367,9 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     skip,
     out: (timerId: string) => queueTimer('out', timerId),
     plus5: (timerId: string) => queueTimer('plus5', timerId),
+    /** Sans réseau, elle se garde en file comme un « Fait » : l'écran est en pause dès l'appui. */
+    pause: () => queue({ key: crypto.randomUUID(), kind: 'pause' }),
+    resume: () => start({ kind: 'resume', key: nouvelleCle() }),
     claim: (step: OtherTodo) => start({ kind: 'claim', cookId: null, step, key: nouvelleCle() }),
     fail: (cookId: string | null, stepId: string, choice: StepFailed['choice']) =>
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
@@ -372,6 +384,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     shownCard,
     /** Ce cuisinier a des gestes qui attendent le réseau (« En attente. »). */
     waits: (cookId: string | null) => pending.some(({ gesture }) => isStepGesture(gesture) && gesture.cook_id === cookId),
+    /** En pause pour tout le monde, ou une pause d'ici attend le réseau. */
+    paused: read.kitchen.session_state === 'paused' || pending.some(({ gesture }) => gesture.kind === 'pause'),
     /** Les minuteurs de l'écran, avec ce qu'en font les gestes en file. */
     timers: shownTimers(read.kitchen, pending),
     lastDone,

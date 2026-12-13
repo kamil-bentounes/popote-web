@@ -218,7 +218,8 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
 
   it('sonne aussi pendant la pause : les minuteurs continuent', async () => {
     open({ state: 'paused', timers: [lasagnes(1)] })
-    await ready()
+    // En pause, les cartes laissent la place à la pause (§ 11.6) : les minuteurs, eux, restent.
+    await screen.findByRole('region', { name: 'La pause' })
     await elapse(1_000)
     expect(await shownAlarm()).toHaveTextContent('Sors « Lasagnes » du four.')
     expect(ringAlarm).toHaveBeenCalledOnce()

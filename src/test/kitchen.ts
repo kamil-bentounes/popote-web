@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
+import type { components as endComponents } from '../api/cooking-end-schema'
 import type { Crew } from '../api/ressources/plan'
 import type { RecipeSheet } from '../api/ressources/recipes'
 import type { components as kitchenComponents } from '../api/cooking-kitchen-schema'
@@ -96,6 +97,8 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 type Schemas = components['schemas']
 // Les gestes d'une étape (« Fait », « Passer ») et d'un minuteur (« Sorti », « + 5 min ») : ceux que l'écran envoie.
 type GestureSent = kitchenComponents['schemas']['StepGesture'] | kitchenComponents['schemas']['TimerGesture']
+type PauseSent = kitchenComponents['schemas']['PauseGesture']
+type EndSchemas = endComponents['schemas']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
 type ProblemSent = kitchenComponents['schemas']['FailedStep']
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
@@ -114,6 +117,13 @@ interface KitchenScript {
   onDeparture?: Answer<string>
   onOutage?: Answer<string>
   onTimer?: Answer<kitchenComponents['schemas']['CustomTimer']>
+  /** « Pause » : sans lui, la session passe en pause. */
+  onPause?: Answer<PauseSent>
+  onResume?: Answer<null>
+  /** Ce que l'arrêt demande, selon les recettes dites pas cuites ; sans lui, `404`. */
+  stopPreview?: (notCooked: string[]) => EndSchemas['StopPreview'] | Response
+  onStop?: Answer<EndSchemas['SessionStop']>
+  onForcedFinish?: Answer<EndSchemas['ForcedFinish']>
   /** L'équipage de la session : un appareil dit pris n'y est plus disponible. */
   crew?: Crew
 }
@@ -151,6 +161,11 @@ export function fakeKitchen(
     onDeparture,
     onOutage,
     onTimer,
+    onPause,
+    onResume,
+    stopPreview,
+    onStop,
+    onForcedFinish,
     crew,
   }: KitchenScript,
 ) {
@@ -164,6 +179,11 @@ export function fakeKitchen(
   const departures: string[] = []
   const outages: string[] = []
   const timersStarted: { body: kitchenComponents['schemas']['CustomTimer']; idempotencyKey: string | null }[] = []
+  const pauses: PauseSent[] = []
+  const resumptions: (string | null)[] = []
+  const stopPreviews: string[][] = []
+  const stops: { body: EndSchemas['SessionStop']; idempotencyKey: string | null }[] = []
+  const forcedFinishes: { body: EndSchemas['ForcedFinish']; idempotencyKey: string | null }[] = []
   let crewNow = crew
   let crewReads = 0
   const serverNow = () => Date.now() + clockAheadMs
@@ -199,7 +219,14 @@ export function fakeKitchen(
       return found === undefined ? problem(404, 'recette_introuvable') : HttpResponse.json(found)
     }),
     http.post(`${API}/cooking-sessions/:id/gestures`, async ({ request }) => {
-      const gesture = (await request.json()) as GestureSent
+      const gesture = (await request.json()) as GestureSent | PauseSent
+      if (gesture.kind === 'pause') {
+        pauses.push(gesture)
+        const refused = onPause?.(gesture, change)
+        if (refused !== undefined) return refused
+        if (onPause === undefined) change('me', { session_state: 'paused' })
+        return HttpResponse.json({ kind: 'pause', outcome: 'applied', paused_at: at() })
+      }
       gestures.push(gesture)
       return onGesture?.(gesture, change) ?? HttpResponse.json(answerTo(gesture, at()))
     }),
@@ -248,6 +275,29 @@ export function fakeKitchen(
         HttpResponse.json({ id: sent.id, minutes: sent.minutes, label_code: sent.label_code ?? null, started_at: at(), ends_at }, { status: 201 })
       )
     }),
+    http.post(`${API}/cooking-sessions/:id/resumptions`, ({ request }) => {
+      resumptions.push(request.headers.get('Idempotency-Key'))
+      return onResume?.(null, change) ?? HttpResponse.json({ state: 'cooking', finished: null })
+    }),
+    http.get(`${API}/cooking-sessions/:id/stop-preview`, ({ request }) => {
+      const notCooked = new URL(request.url).searchParams.getAll('not_cooked')
+      stopPreviews.push(notCooked)
+      const preview = stopPreview?.(notCooked)
+      if (preview === undefined) return problem(404, 'session_introuvable')
+      return preview instanceof Response ? preview : HttpResponse.json(preview)
+    }),
+    http.post(`${API}/cooking-sessions/:id/stops`, async ({ request }) => {
+      const sent = (await request.json()) as EndSchemas['SessionStop']
+      stops.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const someCooked = Object.values(sent.cooked).some(Boolean)
+      return onStop?.(sent, change) ?? HttpResponse.json({ state: someCooked ? 'to_store' : 'stopped', finished: null })
+    }),
+    http.post(`${API}/cooking-sessions/:id/forced-finishes`, async ({ request }) => {
+      const sent = (await request.json()) as EndSchemas['ForcedFinish']
+      forcedFinishes.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const someCooked = Object.values(sent.cooked).some(Boolean)
+      return onForcedFinish?.(sent, change) ?? HttpResponse.json({ state: someCooked ? 'to_store' : 'stopped', finished: null })
+    }),
   )
 
   return {
@@ -260,6 +310,11 @@ export function fakeKitchen(
     departures,
     outages,
     timersStarted,
+    pauses,
+    resumptions,
+    stopPreviews,
+    stops,
+    forcedFinishes,
     /** Combien de fois l'équipage a été lu. */
     crewReads: () => crewReads,
     change,

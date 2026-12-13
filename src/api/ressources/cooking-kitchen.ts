@@ -24,6 +24,8 @@ export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
 /** Une étape que « C'est raté » remet à faire. */
 export type StepLeft = Schemas['StepLeft']
+/** « Terminer quand même » : les étapes qui restent, et les recettes à demander. */
+export type ForcedFinishOffer = Schemas['ForcedFinishOffer']
 export type StepFailed = Schemas['StepFailed']
 export type CookPresence = Schemas['CookPresence']
 /** « Fait » ou « Passer » : un geste sur une étape d'un cuisinier. */

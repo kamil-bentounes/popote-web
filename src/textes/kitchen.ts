@@ -187,6 +187,57 @@ export const kitchen = {
       out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       timer: { strong: 'Ton minuteur n’est pas lancé.', after: ' Réessaie.' } satisfies Phrase,
+      pause: { strong: 'La pause n’est pas partie.', after: ' Réessaie.' } satisfies Phrase,
+      resume: { strong: `${quoted('Reprendre')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
     },
+  },
+  /** La pause (§ 11.6) : la session est en pause pour tout le monde. */
+  paused: {
+    label: 'La pause',
+    open: 'Pause',
+    said: { strong: 'En pause.', after: ' Les minuteurs continuent. On reprend quand tu veux.' } satisfies Phrase,
+    /** Après plus de 24 heures. */
+    long: { strong: 'On reprend, ou on arrête ?' } satisfies Phrase,
+    resume: 'Reprendre',
+  },
+  /** « Arrêter la session » et « Terminer quand même » (§ 11.6), recette par recette. */
+  end: {
+    stop: 'Arrêter la session',
+    finish: 'Terminer quand même',
+    /** Proposé : la spec dit « Le gratin : il est cuit ? » ; un titre ne dit ni son article ni son genre. */
+    cooked: (title: string): Phrase => ({ strong: `${quoted(title)} :`, after: ' c’est cuit ?' }),
+    yes: 'Oui',
+    no: 'Non',
+    /** « Terminer quand même » nomme d'abord les étapes qui restent (proposé). */
+    stepsLeft: 'Il reste :',
+    // Proposé : la spec ne dit ni la lecture, ni la cuisine qui a bougé, ni l'envoi qui échoue.
+    reading: 'Je regarde où en est la cuisine…',
+    readFailed: 'La cuisine ne se lit pas pour l’instant.',
+    outdated: { strong: 'Ça a bougé en cuisine :', after: ' je redemande.' } satisfies Phrase,
+    failed: { strong: 'Ce n’est pas parti.', after: ' Réessaie.' } satisfies Phrase,
+  },
+  /** Ce que la session a pris au placard (§ 12.4) ; le rangement la reprend telle quelle. */
+  pantry: {
+    intro: 'Je retire du placard ce que la session a pris.',
+    see: 'Voir',
+    line: (label: string, before: string, after: string) => `${label} : ${before}, il en reste ${after}`,
+    /** Proposé : la spec dit « toucher une ligne corrige ce qui reste », sans dire comment. */
+    remaining: (label: string) => `${label} : il en reste combien ?`,
+    keep: 'Garder',
+    bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
+    uncountable: (count: number) =>
+      count > 1 ? `${count} ingrédients que je ne sais pas compter` : 'Un ingrédient que je ne sais pas compter',
+    untouched: 'Ne touche pas au placard',
+  },
+  /** La dernière étape faite (§ 11.6) : la durée réelle et l'écart au plan. */
+  cooked: {
+    title: 'C’est cuit !',
+    line: (duration: string, gap: string) => `${duration}, ${gap}.`,
+    /** Proposé : à moins de 5 minutes du plan. */
+    onTime: 'presque pile',
+    shorter: (gap: string) => `${gap} de moins que prévu`,
+    longer: (gap: string) => `${gap} de plus`,
+    /** Proposé : la spec dit « puis le rangement ». */
+    next: 'On range',
   },
 }

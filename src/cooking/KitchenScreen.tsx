@@ -24,9 +24,11 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
+import { EndSheet } from './EndSheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
 import { cookName, gestureOf, titleIn, waitingPhrase } from './kitchenPhrases'
 import { KitchenAlarms } from './KitchenAlarms'
+import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
 import { formatTime } from './phrases'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
@@ -43,8 +45,10 @@ const MORE =
  * et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre une pour
  * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi qu'un autre cuisinier s'en va
  * ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille ouverte ; et lance un minuteur à la
- * demande (§ 11.3). Sans réseau, il continue sur ce que l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans
- * la session ni le foyer, qui se liront au retour du réseau. Ce que l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19).
+ * demande (§ 11.3). « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la session » et
+ * « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que l'API a donné
+ * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau. Ce que
+ * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19).
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -58,8 +62,11 @@ export function KitchenScreen() {
   const [helping, setHelping] = useState(false)
   const [helped, setHelped] = useState<OtherCook | null>(null)
   const [timing, setTiming] = useState(false)
-  // « Un minuteur » ferme « … » : sa feuille ne s'ouvre qu'une fois l'autre refermée, qui rendrait sinon le focus derrière elle.
-  const timerAsked = useRef(false)
+  const [stopping, setStopping] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  // « Un minuteur » et « Arrêter la session » ferment « … » : leur feuille ne s'ouvre qu'une fois l'autre refermée, qui rendrait sinon
+  // le focus derrière elle.
+  const asked = useRef<(() => void) | null>(null)
   const online = useEnLigne()
   const gestures = useKitchenGestures(id, owner, read)
   const crew = useQuery({ ...crewOptions(id), enabled: actions }).data
@@ -78,6 +85,8 @@ export function KitchenScreen() {
   const guests = kitchen.others.filter(isMyGuest)
   const shownAsCards = shared ? kitchen.others.filter((cook) => !isMyGuest(cook)) : []
   const shownAsLines = shared ? [] : kitchen.others.filter((cook) => !isMyGuest(cook))
+  // L'offre retirée entre-temps (une étape a repris ailleurs) ferme sa feuille : elle ne se rouvrira pas seule.
+  if (finishing && kitchen.forced_finish === null) setFinishing(false)
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
 
@@ -98,38 +107,56 @@ export function KitchenScreen() {
         </button>
       </div>
 
-      <CookSlot
-        cookId={null}
-        owner={null}
-        read={read}
-        nothing={waitingPhrase(kitchen, titleOf, nameOf)}
-        recipes={recipes}
-        gestures={gestures}
-      />
-      {helpable.length > 0 && (
-        <div className="flex flex-wrap gap-2.5">
-          {helpable.map((cook) => (
-            <Button
-              key={cook.cook_id}
-              variant="blanc"
-              size="petit"
-              busy={gestures.busy}
-              onClick={() => {
-                setHelped(cook)
-                setHelping(true)
-              }}
-            >
-              {texts.help(nameOf(cook))}
+      {gestures.paused ? (
+        <KitchenPaused
+          id={id}
+          serverNow={kitchen.server_now}
+          readAt={read.readAt}
+          busy={gestures.busy}
+          onResume={gestures.resume}
+          onStop={() => setStopping(true)}
+        />
+      ) : (
+        <>
+          <CookSlot
+            cookId={null}
+            owner={null}
+            read={read}
+            nothing={waitingPhrase(kitchen, titleOf, nameOf)}
+            recipes={recipes}
+            gestures={gestures}
+          />
+          {online && kitchen.forced_finish !== null && (
+            <Button variant="blanc" onClick={() => setFinishing(true)}>
+              {texts.end.finish}
             </Button>
+          )}
+          {helpable.length > 0 && (
+            <div className="flex flex-wrap gap-2.5">
+              {helpable.map((cook) => (
+                <Button
+                  key={cook.cook_id}
+                  variant="blanc"
+                  size="petit"
+                  busy={gestures.busy}
+                  onClick={() => {
+                    setHelped(cook)
+                    setHelping(true)
+                  }}
+                >
+                  {texts.help(nameOf(cook))}
+                </Button>
+              ))}
+            </div>
+          )}
+          {guests.map((cook) => (
+            <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
           ))}
-        </div>
+          {shownAsCards.map((cook) => (
+            <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
+          ))}
+        </>
       )}
-      {guests.map((cook) => (
-        <GuestSlot key={cook.cook_id} id={id} cook={cook} name={nameOf(cook)} recipes={recipes} gestures={gestures} />
-      ))}
-      {shownAsCards.map((cook) => (
-        <SharedCard key={cook.cook_id} owner={nameOf(cook)} card={cook.current} />
-      ))}
 
       <KitchenTimers timers={gestures.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
 
@@ -144,9 +171,8 @@ export function KitchenScreen() {
         open={actions}
         onClose={() => setActions(false)}
         afterClose={() => {
-          if (!timerAsked.current) return
-          timerAsked.current = false
-          setTiming(true)
+          asked.current?.()
+          asked.current = null
         }}
         title={texts.actions}
       >
@@ -199,14 +225,45 @@ export function KitchenScreen() {
           <Button
             variant="blanc"
             onClick={() => {
-              timerAsked.current = true
+              asked.current = () => setTiming(true)
               setActions(false)
             }}
           >
             {texts.customTimer.open}
           </Button>
         )}
+        {!gestures.paused && (
+          <Button
+            variant="blanc"
+            onClick={() => {
+              gestures.pause()
+              setActions(false)
+            }}
+          >
+            {texts.paused.open}
+          </Button>
+        )}
+        {online && (
+          <Button
+            variant="blanc"
+            onClick={() => {
+              asked.current = () => setStopping(true)
+              setActions(false)
+            }}
+          >
+            {texts.end.stop}
+          </Button>
+        )}
       </Sheet>
+
+      <EndSheet id={id} ending={{ kind: 'stop' }} open={stopping} onClose={() => setStopping(false)} titleOf={titleOf} />
+      <EndSheet
+        id={id}
+        ending={{ kind: 'finish', offer: kitchen.forced_finish }}
+        open={finishing}
+        onClose={() => setFinishing(false)}
+        titleOf={titleOf}
+      />
 
       <Sheet open={timing} onClose={() => setTiming(false)} title={texts.customTimer.open}>
         <CustomTimerForm
