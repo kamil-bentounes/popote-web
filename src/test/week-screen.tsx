@@ -6,14 +6,14 @@ import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
 import { SAM } from './week'
 
-// L'écran Semaine sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par le serveur de chaque fichier de tests.
+// L'écran Semaine (ou l'une de ses routes, `at`) sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par le serveur de chaque fichier de tests.
 
 export const API = 'http://localhost:3000/api/v1'
 export const ME = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
-export function mountWeek({ reducedMotion }: { reducedMotion?: boolean } = {}) {
+export function mountWeek({ reducedMotion, at = '/semaine' }: { reducedMotion?: boolean; at?: string } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/semaine'] }) })
+  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   return render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
