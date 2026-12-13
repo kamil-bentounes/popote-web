@@ -44,6 +44,7 @@
   .curseur-piste > i { display: block; height: 100%; width: calc(20px + (100% - 40px) * var(--part, 0)); border-right: 3px solid var(--color-encre);
     background: repeating-linear-gradient(-55deg, var(--color-tomate) 0 10px, var(--color-tomate-clair) 10px 20px); }
   .curseur--ciel .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-ciel) 0 10px, var(--color-ciel-clair) 10px 20px); }
+  .curseur--gris .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-filet) 0 10px, var(--color-lilas-pale) 10px 20px); }
   .curseur-glissiere > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer; border-radius: var(--radius-pastille); }
   .curseur-glissiere > input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
   .curseur-glissiere > input::-moz-range-track { height: 100%; background: transparent; }
@@ -98,6 +99,23 @@
   .liens-reglages a { display: flex; align-items: center; gap: 8px; min-height: var(--cible); color: var(--color-encre); font-weight: 800; font-size: var(--text-texte); text-decoration: none; }
   .liens-reglages a .icone { margin-left: auto; width: 18px; height: 18px; color: var(--color-gris); }
   .liens-reglages a:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
+
+  /* Les quatre couleurs de membre que le système n'a pas (jaune, le défaut, et menthe sont dans le portage) : « Notre foyer », § 8. */
+  .avatar--ciel { background: var(--color-ciel); }
+  .avatar--rose { background: var(--color-rose); }
+  .avatar--orange { background: var(--color-orange); }
+  .avatar--lilas { background: var(--color-lilas); }
+  /* Un avatar qu'on touche pour choisir sa couleur : le bouton est transparent, l'avatar porte l'anneau de focus du système. */
+  .choix-avatar { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; }
+  .choix-avatar:focus-visible { outline: none; }
+  .choix-avatar:focus-visible .avatar { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+  /* Les six pastilles de couleur (prototype : 44 px, contour encre, ombre dure). Prise par l'autre : à plat, en tirets, à demi effacée ; la coche
+     dit laquelle est choisie, pas seulement la couleur. */
+  .pastille-couleur { display: grid; place-items: center; width: var(--cible); height: var(--cible); padding: 0; border: var(--trait) solid var(--color-encre); border-radius: 50%;
+    box-shadow: var(--shadow-dur-petit); color: var(--color-encre); cursor: pointer; }
+  .pastille-couleur[aria-pressed="true"] { outline: 3px solid var(--color-encre); outline-offset: 3px; }
+  .pastille-couleur[aria-disabled="true"] { opacity: 0.35; border-style: dashed; box-shadow: none; cursor: not-allowed; }
+  .pastille-couleur:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
 
   /* Une pastille éteinte (« Mes appareils », § 7) : lilas pâle, le texte gris, le contour en tirets, posée à plat. Le prototype prend un gris
      plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 // Les mots du monde Cuisiner sont ceux de sa spec (§ 4.1) : session, part, barquette, recette, étape, minuteur, cuisinier.
 const FORBIDDEN = /(?<![\p{L}])(?:cycles?|portions?|hôtes?|convives?)(?![\p{L}])/iu
-const WORLD_TEXTS = ['recipes.ts']
+const WORLD_TEXTS = ['recipes.ts', 'cooking.ts']
 
 describe('les mots du monde Cuisiner', () => {
   it.each(WORLD_TEXTS)('textes/%s n’emploie ni « cycle », ni « portion », ni « hôte », ni « convive »', (file) => {

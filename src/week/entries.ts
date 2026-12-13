@@ -17,6 +17,10 @@ export interface MealEntry {
   notNoted: boolean
   /** Ceux dont c'est le repas, quand les dire apprend quelque chose : vide sinon. */
   eaters: readonly Member[]
+  /** Les membres montrés que la ligne regroupe : ceux que touche un changement de ce repas. */
+  personIds: readonly string[]
+  /** La carte de la ligne, nulle pour un repas vide, « pas là » ou « rien ». */
+  card: MealCard | null
   /** Ce qui suit le nom, en petit : « part de Léa », « à sortir lundi soir ». */
   details: readonly string[]
   eaten: boolean
@@ -31,6 +35,9 @@ export interface MealView {
   /** Les membres montrés : tous, ou moi seul (« Moi seulement »). */
   shown: ReadonlySet<string>
 }
+
+/** Ce qui retrouve le bouton d'une ligne (`[data-entry="…"]`), pour lui rendre le focus. */
+export const entryId = (day: string, meal: WeekMeal['meal'], entryKey: string) => `${day} ${meal} ${entryKey}`
 
 /** Ce qui distingue une carte des autres cartes de son repas : l'API n'en pose qu'une par plat et par étiquette. */
 export const cardKey = (card: MealCard) => `${card.kind}-${card.kind === 'portion' ? card.dish_id : card.text}-${card.label?.code ?? ''}`
@@ -78,6 +85,8 @@ export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
         text,
         notNoted,
         eaters: together ? members(eaters) : [],
+        personIds: eaters,
+        card,
         details: [partOf, label].filter((detail): detail is string => detail !== null),
         eaten,
         sentence: sentence([text, forWhom(eaters), partOf, label, eaten ? texts.label.eaten : null]),
@@ -103,6 +112,8 @@ export function mealEntries(meal: WeekMeal, view: MealView): MealEntry[] {
           text,
           notNoted,
           eaters: together && !everyone ? members(ids) : [],
+          personIds: ids,
+          card: null,
           details,
           eaten,
           sentence: sentence([text, together && !everyone ? forWhom(ids) : null, ...details, eaten ? texts.noted : null]),

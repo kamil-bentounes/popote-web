@@ -18,7 +18,14 @@ const SCREENS = {
   'compte/partir': 'titrePartir',
   'compte/quitter': 'titreQuitter',
   'compte/supprimer': 'titreSupprimer',
+  courses: 'titreCourses',
   cuisiner: 'titreCuisiner',
+  'cuisiner/nouvelle': 'titreNouvelleSession',
+  'cuisiner/session/id': 'titreSession',
+  'cuisiner/session/id/cuisine': 'titreEnCuisine',
+  'cuisiner/session/id/menu': 'titreMenu',
+  'cuisiner/session/id/plan': 'titrePlan',
+  'cuisiner/session/id/ranger': 'titreRanger',
   foyer: 'titreFoyer',
   'foyer/retirer/id': 'titreRetirer',
   frigo: 'titreFrigo',
@@ -34,6 +41,7 @@ const SCREENS = {
   'reglages/foyer': 'titreReglagesFoyer',
   'reglages/notifications': 'titreNotifications',
   'reglages/objectifs': 'titreObjectifs',
+  'reglages/objectifs/memberid': 'titreObjectifsDuMembre',
   'reglages/popote': 'titrePopote',
   'sans-foyer': 'titreSansFoyer',
   semaine: 'titreSemaine',
@@ -45,7 +53,7 @@ export const SCREEN_CODES = Object.keys(SCREENS) as ScreenCode[]
 
 export const isScreen = (code: string): code is ScreenCode => Object.hasOwn(SCREENS, code)
 
-/** Le code de l'écran d'une route : son adresse sans `/` autour ni `$` devant ses paramètres (`/recettes/$id` : `recettes/id`). */
-export const screenCode = (fullPath: string) => fullPath.replaceAll('$', '').replace(/^\/|\/$/g, '') || 'accueil'
+/** Le code de l'écran d'une route : son adresse en minuscules, sans `/` autour ni `$` devant ses paramètres (`/recettes/$id` : `recettes/id`). */
+export const screenCode = (fullPath: string) => fullPath.replaceAll('$', '').replace(/^\/|\/$/g, '').toLowerCase() || 'accueil'
 
 export const screenName = (code: ScreenCode) => navigation[SCREENS[code]].replace(/ · Popote$/, '')

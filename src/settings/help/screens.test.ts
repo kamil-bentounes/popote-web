@@ -14,6 +14,7 @@ describe('les écrans d’où part un signalement (spec « Foyer et réglages »
     expect(screenCode('/recettes/$id')).toBe('recettes/id')
     expect(screenCode('/reglages/')).toBe('reglages')
     expect(screenCode('/reglages/aide/signaler')).toBe('reglages/aide/signaler')
+    expect(screenCode('/reglages/objectifs/$memberId')).toBe('reglages/objectifs/memberid')
     for (const route of connected) expect(screenCode(route.fullPath)).toMatch(/^[a-z0-9_/-]{1,60}$/)
   })
 
