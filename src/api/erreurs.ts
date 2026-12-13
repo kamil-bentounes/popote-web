@@ -42,6 +42,7 @@ export type DonneesErreurApi = {
   errors?: readonly ErreurDeChamp[]
   retryApresS?: number
   hostFirstName?: string
+  neededByRecipes?: readonly string[]
 }
 
 /**
@@ -60,6 +61,8 @@ export class ErreurApi extends Error {
   readonly retryApresS?: number
   /** Le prénom de l'hôte, que l'API joint au `410 invitation_expiree` d'un lien d'invitation : la personne sait qui prévenir. */
   readonly hostFirstName?: string
+  /** Les recettes des étapes qui attendent l'étape qu'un `409 etape_non_passable` refuse de passer (« la sauce en a besoin »). */
+  readonly neededByRecipes?: readonly string[]
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -72,6 +75,7 @@ export class ErreurApi extends Error {
     this.errors = donnees.errors
     this.retryApresS = donnees.retryApresS
     this.hostFirstName = donnees.hostFirstName
+    this.neededByRecipes = donnees.neededByRecipes
   }
 }
 
@@ -132,6 +136,16 @@ function lisErreursDeChamp(valeur: unknown): ErreurDeChamp[] | undefined {
   })
 }
 
+/** Les recettes des étapes `needed_by`, chacune une fois, dans l'ordre où elles viennent. */
+function lisRecettesEnAttente(valeur: unknown): string[] | undefined {
+  if (!Array.isArray(valeur)) return undefined
+  const recettes = valeur
+    .slice(0, 100)
+    .flatMap((etape: unknown) => (estObjet(etape) && Array.isArray(etape.recipe_ids) ? etape.recipe_ids.slice(0, 100) : []))
+    .flatMap((recette: unknown) => texteBorne(recette, 100) ?? [])
+  return [...new Set(recettes)]
+}
+
 const estProbleme = (response: Response) =>
   (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/problem+json'
 
@@ -153,6 +167,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     errors: lisErreursDeChamp(probleme?.errors),
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
     hostFirstName: texteBorne(probleme?.host_first_name),
+    neededByRecipes: lisRecettesEnAttente(probleme?.needed_by),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)

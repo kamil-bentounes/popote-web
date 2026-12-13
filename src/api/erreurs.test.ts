@@ -63,6 +63,14 @@ describe('depuisReponse, corps problem+json', () => {
     expect(echu('x'.repeat(500)).hostFirstName).toBeUndefined()
   })
 
+  it('garde les recettes des étapes qui attendent une étape refusée à « Passer », une fois chacune, et seulement des textes', () => {
+    const refus = (attente: unknown) =>
+      depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'etape_non_passable', needed_by: attente })
+    expect(refus([{ recipe_ids: ['r1'] }, { recipe_ids: ['r2', 'r1'] }]).neededByRecipes).toEqual(['r1', 'r2'])
+    expect(refus([{ recipe_ids: [42, '', 'r1'] }, { recipe_ids: 'r3' }, 'x', null]).neededByRecipes).toEqual(['r1'])
+    expect(refus('x').neededByRecipes).toBeUndefined()
+  })
+
   it('accepte le pointeur de la racine (chaîne vide, RFC 6901) : l’erreur porte sur tout le corps', () => {
     const erreur = depuisReponse(reponse(422, { 'Content-Type': PROBLEME }), { errors: [{ pointer: '', message: 'Corps refusé.' }] })
     expect(erreur.errors).toEqual([{ message: 'Corps refusé.', pointer: '', parameter: null }])

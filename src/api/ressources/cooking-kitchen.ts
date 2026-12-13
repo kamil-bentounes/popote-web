@@ -8,9 +8,9 @@ import { nouvelleCle, type CleIdempotence } from '../idempotence'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs. L'écran et ses gestes ont leurs types dans `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le
- * jeton de synchro d'un geste fait sans réseau (§ 19) n'est pas encore dans le contrat épinglé ; ce transtypage disparaît au
- * `contrat:sync` qui l'apporte.
+ * autres, les minuteurs. L'écran, ses gestes et ses soucis (« C'est raté », un départ, un appareil pris) ont leurs types dans
+ * `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le jeton de synchro d'un geste fait sans réseau (§ 19) et ces routes ne
+ * sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
  */
 const pendingClient = client as unknown as Client<kitchenPaths>
 
@@ -22,8 +22,16 @@ export type OtherCook = Schemas['OtherCook']
 export type OtherCard = Schemas['OtherCard']
 export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
+/** Une étape que « C'est raté » remet à faire. */
+export type StepLeft = Schemas['StepLeft']
+export type StepFailed = Schemas['StepFailed']
+export type CookPresence = Schemas['CookPresence']
+/** « Fait » ou « Passer » : un geste sur une étape d'un cuisinier. */
+export type StepGesture = Schemas['StepGesture']
 /** Un geste tel que l'API le prend : « Fait » ou « Passer » d'une étape, « Sorti » ou « + 5 min » d'un minuteur, « Pause ». */
-export type KitchenGesture = Schemas['StepGesture'] | Schemas['TimerGesture'] | Schemas['PauseGesture']
+export type KitchenGesture = StepGesture | Schemas['TimerGesture'] | Schemas['PauseGesture']
+
+export const isStepGesture = (gesture: KitchenGesture): gesture is StepGesture => gesture.kind === 'done' || gesture.kind === 'skip'
 
 const kitchenKey = (id: string) => ['cuisiner', 'session', id, 'cuisine'] as const
 
@@ -82,21 +90,46 @@ export const isMyGuest = (cook: OtherCook) => cook.person_id === null && cook.di
 export const rereadKitchen = (queryClient: QueryClient, id: string) => queryClient.refetchQueries({ queryKey: kitchenKey(id) })
 
 /**
- * Un geste écrit, ou refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé) ou
- * l'étape est à un autre (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
+ * Refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé) ou l'étape est à un autre
+ * (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
  */
-export type GestureAnswer = 'written' | 'stale' | 'taken'
+export type Outdated = 'stale' | 'taken'
 
-const OUTDATED: Partial<Record<string, GestureAnswer>> = { plan_perime: 'stale', etape_deja_prise: 'taken' }
+/** « Passer » refusé : des étapes à faire attendent celle-là ; leurs recettes, quand l'API les dit. */
+export interface NotSkippable {
+  kind: 'not_skippable'
+  recipeIds: readonly string[]
+}
+
+/** Un geste écrit, refusé parce que l'écran n'était plus à jour, ou « Passer » refusé. */
+export type GestureAnswer = 'written' | Outdated | NotSkippable
+
+const OUTDATED: Partial<Record<string, Outdated>> = { plan_perime: 'stale', etape_deja_prise: 'taken' }
+
+/** Le refus d'un écran qui n'était plus à jour ; toute autre erreur remonte. */
+function outdatedOf(error: unknown): Outdated {
+  const outdated = error instanceof ErreurApi && error.status === 409 ? OUTDATED[error.code ?? ''] : undefined
+  if (outdated === undefined) throw error
+  return outdated
+}
+
+async function outdatedOr<T>(write: Promise<T>): Promise<T | Outdated> {
+  try {
+    return await write
+  } catch (error) {
+    return outdatedOf(error)
+  }
+}
 
 async function answerOf(write: Promise<unknown>): Promise<GestureAnswer> {
   try {
     await write
     return 'written'
   } catch (error) {
-    const outdated = error instanceof ErreurApi && error.status === 409 ? OUTDATED[error.code ?? ''] : undefined
-    if (outdated === undefined) throw error
-    return outdated
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'etape_non_passable') {
+      return { kind: 'not_skippable', recipeIds: error.neededByRecipes ?? [] }
+    }
+    return outdatedOf(error)
   }
 }
 
@@ -169,3 +202,34 @@ export async function cancelDone(id: string, gestureKey: string, key: CleIdempot
     throw error
   }
 }
+
+/**
+ * « C'est raté » sur une étape commencée : la refaire, avec celles qui en dépendent (`redo`), ou laisser tomber ses recettes (`drop`).
+ * `gestureKey` nomme le geste pour toujours : renvoyé, il n'est écrit qu'une fois.
+ */
+export const reportFailure = (id: string, stepId: string, choice: StepFailed['choice'], gestureKey: string, key: CleIdempotence) =>
+  outdatedOr(
+    lit(
+      pendingClient.POST('/api/v1/cooking-sessions/{id}/problems', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: { key: gestureKey, kind: 'failed', step_id: stepId, choice },
+      }),
+    ),
+  )
+
+/** Un cuisinier s'en va : le plan se refait sans lui ; le dernier qui part met la session en pause (`state: paused`). */
+export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =>
+  lit(
+    pendingClient.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/departures', {
+      params: { path: { id, cook_id: cookId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+/** Un appareil de la session n'est plus là (« Le four est pris ») : le plan se refait sans lui. */
+export const reportOutage = (id: string, appliance: string, key: CleIdempotence) =>
+  lit(
+    pendingClient.POST('/api/v1/cooking-sessions/{id}/appliance-outages', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: { appliance },
+    }),
+  )

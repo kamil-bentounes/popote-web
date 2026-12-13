@@ -67,6 +67,8 @@ function open(screen: Partial<Kitchen> = {}) {
 
 const heading = (name: string) => screen.findByRole('heading', { level: 2, name })
 const done = () => screen.getByRole('button', { name: 'Fait' })
+const skip = () => screen.getByRole('button', { name: 'Passer' })
+const said = () => screen.getByRole('status', { name: 'Popote' }).textContent?.replace(/\s+/g, ' ').trim()
 const offline = () => act(() => onlineManager.setOnline(false))
 const online = () => act(() => onlineManager.setOnline(true))
 const elapse = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -133,6 +135,34 @@ describe('« Fait » sans réseau (§ 19)', () => {
     online()
     await waitFor(() => expect(api.gestures).toHaveLength(1))
     expect(api.gestures[0]?.target_id).toBe('c1')
+  })
+
+  it('« Passer » sans réseau : la carte d’avance vient, et le geste part au retour avec le jeton de la dernière lecture', async () => {
+    const { api, user } = open()
+    await heading('Émince 3 oignons.')
+    offline()
+    await user.click(skip())
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Rince le riz.' })).toHaveFocus())
+    expect(screen.getByText('En attente.')).toBeInTheDocument()
+    expect(api.gestures).toEqual([])
+
+    online()
+    await waitFor(() => expect(api.gestures).toEqual([expect.objectContaining({ kind: 'skip', target_id: 'c1', sync_token: SYNC_TOKEN })]))
+    await waitFor(() => expect(screen.queryByText('En attente.')).not.toBeInTheDocument())
+  })
+
+  it('sans réseau, une carte qu’une autre étape attend ne se passe pas : rien en file, la carte reste', async () => {
+    const { api, user } = open({ current: card('c1', { passable: false }) })
+    await heading('Émince 3 oignons.')
+    offline()
+    await user.click(skip())
+
+    expect(said()).toBe('On ne peut pas la passer : une autre étape en a besoin.')
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+    expect(screen.queryByText('En attente.')).not.toBeInTheDocument()
+    online()
+    await elapse(KITCHEN_POLL_MS)
+    expect(api.gestures).toEqual([])
   })
 
   it('le bandeau de l’écran dit que l’écran continue, et qu’écran verrouillé rien ne sonne', async () => {

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
+import type { Crew } from '../api/ressources/plan'
 import type { RecipeSheet } from '../api/ressources/recipes'
 import type { components as kitchenComponents } from '../api/cooking-kitchen-schema'
 import type { components } from '../api/schema'
@@ -96,6 +97,7 @@ type Schemas = components['schemas']
 // Les gestes d'une étape (« Fait », « Passer ») : les seuls que l'écran envoie.
 type GestureSent = kitchenComponents['schemas']['StepGesture']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
+type ProblemSent = kitchenComponents['schemas']['FailedStep']
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
 /** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */
 type Answer<Sent> = (sent: Sent, change: Change) => Response | void
@@ -108,6 +110,11 @@ interface KitchenScript {
   onGesture?: Answer<GestureSent>
   onCancellation?: Answer<Schemas['GestureCancellation']>
   onClaim?: Answer<ClaimSent>
+  onProblem?: Answer<ProblemSent>
+  onDeparture?: Answer<string>
+  onOutage?: Answer<string>
+  /** L'équipage de la session : un appareil dit pris n'y est plus disponible. */
+  crew?: Crew
 }
 
 export interface KitchenRead {
@@ -119,7 +126,18 @@ export interface KitchenRead {
 /** La fausse API de l'écran : `change` fait ce qu'un autre téléphone ferait, et l'`ETag` de cet écran change avec lui. */
 export function fakeKitchen(
   server: SetupServer,
-  { screens: start, clockAheadMs = 0, sheets = [], onGesture, onCancellation, onClaim }: KitchenScript,
+  {
+    screens: start,
+    clockAheadMs = 0,
+    sheets = [],
+    onGesture,
+    onCancellation,
+    onClaim,
+    onProblem,
+    onDeparture,
+    onOutage,
+    crew,
+  }: KitchenScript,
 ) {
   const screens = new Map(Object.entries(start).map(([who, screen]) => [who, { screen, version: 1 }]))
   const reads: KitchenRead[] = []
@@ -127,6 +145,11 @@ export function fakeKitchen(
   const gestures: GestureSent[] = []
   const cancellations: string[] = []
   const claims: ClaimSent[] = []
+  const problems: ProblemSent[] = []
+  const departures: string[] = []
+  const outages: string[] = []
+  let crewNow = crew
+  let crewReads = 0
   const serverNow = () => Date.now() + clockAheadMs
   const at = () => new Date(serverNow()).toISOString()
   const change: Change = (who, overrides) => {
@@ -176,7 +199,43 @@ export function fakeKitchen(
       claims.push(claim)
       return onClaim?.(claim, change) ?? HttpResponse.json({ step_id: claim.stepId })
     }),
+    http.post(`${API}/cooking-sessions/:id/problems`, async ({ request }) => {
+      const sent = (await request.json()) as ProblemSent
+      problems.push(sent)
+      const answer = { step_id: sent.step_id, choice: sent.choice, redo: [], dropped_recipe_ids: [], state: 'cooking', finished: null }
+      return onProblem?.(sent, change) ?? HttpResponse.json(answer)
+    }),
+    http.post(`${API}/cooking-sessions/:id/cooks/:cookId/departures`, ({ params }) => {
+      const cookId = String(params.cookId)
+      departures.push(cookId)
+      return onDeparture?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'cooking' })
+    }),
+    http.get(`${API}/cooking-sessions/:id/crew`, () => {
+      crewReads += 1
+      return crewNow === undefined ? problem(404, 'session_introuvable') : HttpResponse.json(crewNow)
+    }),
+    http.post(`${API}/cooking-sessions/:id/appliance-outages`, async ({ request }) => {
+      const { appliance } = (await request.json()) as kitchenComponents['schemas']['ApplianceOutage']
+      outages.push(appliance)
+      if (crewNow !== undefined) {
+        const appliances = crewNow.appliances.map((each) => (each.code === appliance ? { ...each, available: false } : each))
+        crewNow = { ...crewNow, appliances }
+      }
+      return onOutage?.(appliance, change) ?? HttpResponse.json({ appliance, outcome: 'applied' })
+    }),
   )
 
-  return { reads, sheetReads, gestures, cancellations, claims, change }
+  return {
+    reads,
+    sheetReads,
+    gestures,
+    cancellations,
+    claims,
+    problems,
+    departures,
+    outages,
+    /** Combien de fois l'équipage a été lu. */
+    crewReads: () => crewReads,
+    change,
+  }
 }

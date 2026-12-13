@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { rereadCooking, sessionOptions, type CookingSession } from '../api/ressources/cooking'
-import { isMyGuest, kitchenOptions, type KitchenRead, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { isMyGuest, kitchenOptions, type KitchenRead, type OtherCook, type StepFailed } from '../api/ressources/cooking-kitchen'
 import { foyerOptions } from '../api/ressources/foyer'
+import { crewOptions } from '../api/ressources/plan'
 import { useEnLigne } from '../etats/reseau'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import type { Phrase } from '../textes/budget'
@@ -28,8 +29,10 @@ const MORE =
  * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que font
  * les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes les 3 s
  * et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre une pour
- * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). Sans réseau, il continue sur ce que l'API a donné
- * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau.
+ * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi qu'un autre cuisinier s'en va
+ * ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille ouverte. Sans réseau, il continue sur ce
+ * que l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour
+ * du réseau.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -43,6 +46,8 @@ export function KitchenScreen() {
   const [helping, setHelping] = useState(false)
   const [helped, setHelped] = useState<OtherCook | null>(null)
   const gestures = useKitchenGestures(id, owner, read)
+  const crew = useQuery({ ...crewOptions(id), enabled: actions }).data
+  const appliances = crew?.appliances.filter((appliance) => appliance.available) ?? []
   const queryClient = useQueryClient()
   useWakeLock()
   const recipes = session?.recipes ?? []
@@ -114,7 +119,7 @@ export function KitchenScreen() {
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
       <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
-        {gestures.notice !== null && <StrongPhrase phrase={noticePhrase(gestures.notice, nameOf)} />}
+        {gestures.notice !== null && <NoticeSaid notice={gestures.notice} nameOf={nameOf} titleOf={titleOf} />}
       </Bubble>
 
       <Sheet open={actions} onClose={() => setActions(false)} title={texts.actions}>
@@ -138,6 +143,30 @@ export function KitchenScreen() {
         >
           {shared ? texts.unshare : texts.share}
         </Button>
+        {kitchen.others.map((cook) => (
+          <Button
+            key={cook.cook_id}
+            variant="blanc"
+            onClick={() => {
+              gestures.leave(cook)
+              setActions(false)
+            }}
+          >
+            {texts.leaves(nameOf(cook))}
+          </Button>
+        ))}
+        {appliances.map(({ code }) => (
+          <Button
+            key={code}
+            variant="blanc"
+            onClick={() => {
+              gestures.outage(code)
+              setActions(false)
+            }}
+          >
+            {texts.taken(code)}
+          </Button>
+        ))}
       </Sheet>
 
       <Sheet open={helping} onClose={() => setHelping(false)} title={texts.help(helped === null ? '' : nameOf(helped))}>
@@ -175,15 +204,17 @@ interface CookSlotProps {
 }
 
 /**
- * La place d'un cuisinier : sa carte et son « Fait », ou ce qu'il attend, puis « Annuler » 10 secondes après son « Fait », et « En
- * attente. » tant que ses gestes attendent le réseau. Sa région `status` annonce la carte qui arrive, sans qu'on la cherche. Sans réseau
- * et sans plus aucune carte d'avance, elle le dit (§ 19).
+ * La place d'un cuisinier : sa carte, son « Fait », « Passer » et « Un souci », ou ce qu'il attend, puis « Annuler » 10 secondes après
+ * son « Fait », et « En attente. » tant que ses gestes attendent le réseau. Sa région `status` annonce la carte qui arrive, sans qu'on
+ * la cherche. Sans réseau et sans plus aucune carte d'avance, elle le dit (§ 19).
  */
 function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotProps) {
   const online = useEnLigne()
   const gestureRef = useRef<HTMLHeadingElement>(null)
   const nothingRef = useRef<HTMLParagraphElement>(null)
   const focused = useRef<KitchenFocus | null>(null)
+  // L'étape vue à l'ouverture de « Un souci » : c'est elle qui est ratée, même si la carte change entre-temps.
+  const [troubled, setTroubled] = useState<string | null>(null)
   const card = gestures.shownCard(cookId, read)
   const noCard = !online && read.kitchen.current !== null ? texts.noCardOffline : nothing
   // Sur un écran à plusieurs cartes, le nom dit pour qui ; il commence par le mot affiché (WCAG 2.5.3).
@@ -218,8 +249,30 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
           >
             {texts.done}
           </Button>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <Button
+              variant="blanc"
+              size="petit"
+              busy={gestures.busy}
+              onClick={() => gestures.skip(cookId, card)}
+              aria-label={forOwner(texts.skip)}
+            >
+              {texts.skip}
+            </Button>
+            <Button variant="blanc" size="petit" onClick={() => setTroubled(card.step_id)} aria-label={forOwner(texts.trouble)}>
+              {texts.trouble}
+            </Button>
+          </div>
         </>
       )}
+      <TroubleSheet
+        open={troubled !== null}
+        onClose={() => setTroubled(null)}
+        onFail={(choice) => {
+          if (troubled !== null) gestures.fail(cookId, troubled, choice)
+          setTroubled(null)
+        }}
+      />
       {gestures.undoUnder === cookId && (
         <Button
           variant="blanc"
@@ -259,8 +312,63 @@ function GuestSlot({
   )
 }
 
-/** Ce que dit la bulle (§ 11.2, § 11.4). */
-function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string): Phrase {
+/** « Un souci » sur une carte (§ 11.2) : « C'est raté », puis la refaire ou laisser tomber sa recette. La pause vient avec son écran. */
+function TroubleSheet({ open, onClose, onFail }: { open: boolean; onClose: () => void; onFail: (choice: StepFailed['choice']) => void }) {
+  const [failed, setFailed] = useState(false)
+  const redoRef = useRef<HTMLButtonElement>(null)
+  // « C'est raté » laisse la place à la question : le focus va à sa première réponse.
+  useEffect(() => {
+    if (failed) redoRef.current?.focus()
+  }, [failed])
+
+  return (
+    <Sheet open={open} onClose={onClose} afterClose={() => setFailed(false)} title={texts.trouble}>
+      {failed ? (
+        <>
+          <p>
+            <StrongPhrase phrase={texts.failedQuestion} />
+          </p>
+          <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
+            {texts.redo}
+          </Button>
+          <Button variant="blanc" onClick={() => onFail('drop')}>
+            {texts.drop}
+          </Button>
+        </>
+      ) : (
+        <Button variant="blanc" onClick={() => setFailed(true)}>
+          {texts.failed}
+        </Button>
+      )}
+    </Sheet>
+  )
+}
+
+interface NoticeSaidProps {
+  notice: KitchenNotice
+  nameOf: (cook: OtherCook) => string
+  titleOf: (recipeId: string) => string
+}
+
+/** Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. */
+function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
+  const finishAt = 'finishAt' in notice ? notice.finishAt : null
+  return (
+    <>
+      <StrongPhrase phrase={noticePhrase(notice, nameOf, titleOf)} />
+      {notice.kind === 'redo' &&
+        notice.steps.map((step) => (
+          <Fragment key={step.step_id}>
+            {' '}
+            <span className="block">{gestureOf(step)}</span>
+          </Fragment>
+        ))}
+      {finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
+    </>
+  )
+}
+
+function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
   switch (notice.kind) {
     case 'stale':
       return texts.notices.stale
@@ -274,6 +382,20 @@ function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string
       return texts.notices.failed[notice.gesture]
     case 'finish':
       return texts.notices.finishMoved(formatTime(notice.at))
+    case 'not_skippable':
+      return texts.notices.notSkippable(notice.recipeIds.map(titleOf))
+    case 'skipped':
+      return texts.notices.skipped
+    case 'redo':
+      return texts.notices.redo
+    case 'dropped':
+      return texts.notices.dropped(notice.recipeIds.map(titleOf))
+    case 'left':
+      return texts.notices.left(nameOf(notice.cook), notice.alone)
+    case 'nobody_left':
+      return texts.notices.nobodyLeft
+    case 'outage':
+      return texts.notices.outage(notice.appliance)
   }
 }
 
