@@ -280,9 +280,11 @@ describe('l’écran Budget', () => {
     expect(plain(within(section('Les virements')).getAllByRole('listitem')[0]!.textContent)).toBe('STon virement de décembre691 €Reçu le 30')
   })
 
-  it('montre « Mon compte » avec ses opérations à ranger quand un compte perso est branché', async () => {
+  it('montre « Mon compte » avec ses opérations à ranger quand un compte perso est branché, et y mène', async () => {
     await shows(budgetState({ personal: { any_connected: true, mine: { connected: true, to_sort: 3, read_state: 'fresh' }, partner: { connected: false } } }))
-    expect(plain(screen.getByText('Mon compte').parentElement!.textContent)).toBe('Mon compte3 à ranger')
+    const line = screen.getByRole('link', { name: /^Mon compte/ })
+    expect(plain(line.textContent)).toBe('Mon compte3 à ranger')
+    expect(line.getAttribute('href')).toBe('/budget/perso')
   })
 
   it('des opérations à ranger : la bulle les dit, et « Voir » y mène', async () => {
