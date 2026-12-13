@@ -98,7 +98,7 @@ function dayRead(overrides: Partial<Day> = {}): Day {
 // La réponse décrit aussi l'accueil d'aujourd'hui ; l'écran du jour ne la lit pas (il relit l'accueil).
 const today = todayState()
 const patch: MealPatch = {
-  meal_row: { state: 'planned', dish: null, last_entry: null, other_ate_planned: null },
+  meal_row: { state: 'planned', dish: null, label: null, last_entry: null, other_ate_planned: null },
   journey: today.journey,
   streak: today.streak,
   chore: null,
@@ -236,7 +236,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
     expect(screen.getByRole('link', { name: texts.day.back })).not.toHaveAttribute('aria-current')
-    await verifieAxe(document.body)
+    expect(await verifieAxe(document.body)).toEqual([])
   })
 
   it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
@@ -390,7 +390,7 @@ describe('La feuille d’une ligne', () => {
 
     expect(within(sheet).queryByRole('button', { name: texts.day.line.save })).toBeNull()
     expect(within(sheet).getByRole('button', { name: texts.day.line.remove })).toBeVisible()
-    await verifieAxe(sheet)
+    expect(await verifieAxe(sheet)).toEqual([])
   })
 
   it('« Retirer » une part mangée la rend à son état d’avant : la journée se relit sans elle', async () => {

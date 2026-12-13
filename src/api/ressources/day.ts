@@ -1,17 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../day-schema'
+import type { components } from '../schema'
 
-/*
+/**
  * Le détail d'un jour (S5) : ses trois blocs et ses jauges, pour moi ou l'autre membre du foyer ; changer la quantité d'une ligne, la
- * retirer. Les routes ne sont pas encore dans le contrat épinglé : leurs types viennent de `day-schema.d.ts`, et ce transtypage
- * disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts`.
+ * retirer.
  */
-const dayClient = client as unknown as Client<paths>
 
 export type Day = components['schemas']['Day']
 export type DayLine = components['schemas']['DayLine']
@@ -29,7 +26,7 @@ export const daysKey = ['day'] as const
 export const dayOptions = (day: string, personId: string) =>
   queryOptions({
     queryKey: [...daysKey, day, personId],
-    queryFn: ({ signal }) => lit(dayClient.GET('/api/v1/days/{day}', { params: { path: { day }, query: { person_id: personId } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/days/{day}', { params: { path: { day }, query: { person_id: personId } }, signal })),
   })
 
 /** La ligne a changé depuis sa lecture (`412`, ou `409 saisie_perimee` sans elle) : l'API rend, quand elle le peut, la ligne à jour. */
@@ -80,7 +77,7 @@ const ifMatch = (version: number) => `"v${version}"`
 /** Change la quantité d'une ligne, à sa version lue ; rejouée sous la même clé, la même réponse. */
 export const changeLine = (line: { line_id: string; line_version: number }, quantity: LineQuantity, key: CleIdempotence) =>
   lit(
-    dayClient
+    client
       .PATCH('/api/v1/meal-lines/{line_id}', {
         params: { path: { line_id: line.line_id }, header: { 'If-Match': ifMatch(line.line_version), 'Idempotency-Key': key } },
         body: { quantity },
@@ -91,7 +88,7 @@ export const changeLine = (line: { line_id: string; line_version: number }, quan
 /** Retire une ligne, à sa version lue : une part mangée revient à son état d'avant. */
 export const removeLine = (line: { line_id: string; line_version: number }, key: CleIdempotence) =>
   lit(
-    dayClient
+    client
       .POST('/api/v1/meal-lines/{line_id}/removals', {
         params: { path: { line_id: line.line_id }, header: { 'Idempotency-Key': key } },
         body: { line_version: line.line_version },
