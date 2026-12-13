@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
-import { PROOF_CODE, TODAY } from './parcours/settings-world.ts'
+import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.ts'
 
 /*
  * Les critères d'acceptation de « Foyer et réglages » (spec § 16) que le front prouve : au clic, contre le monde simulé de
@@ -43,6 +43,28 @@ async function askForHelp(page: Page, aim: string, activity: string, weight: num
 
 const goalWrites = <Seen extends { method: string; url: string }>(requests: Seen[]) =>
   requests.filter(({ method, url }) => method === 'POST' && url.endsWith('/me/goal-changes'))
+
+/** Ce que le front a envoyé à une route de Popote, corps relus. */
+const sentTo = (requests: readonly SeenRequest[], route: RegExp) =>
+  requests.filter(({ method, url }) => method === 'POST' && route.test(new URL(url).pathname)).map(({ body }) => JSON.parse(body!) as Record<string, unknown>)
+const turnsSent = (requests: readonly SeenRequest[]) => sentTo(requests, /^\/api\/v1\/threads\/[^/]+\/messages$/)
+const validationsSent = (requests: readonly SeenRequest[]) => sentTo(requests, /^\/api\/v1\/threads\/[^/]+\/blocks\/[^/]+\/validations$/)
+
+/** La barre « Parle-moi » ouvre la feuille de Popote. */
+async function openPopote(page: Page) {
+  await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  await expect(sheet).toBeVisible()
+  return sheet
+}
+
+/** Une phrase écrite à Popote, envoyée par Entrée, jusqu'à sa réponse fixée. */
+async function say(sheet: Locator, text: string, answer: string) {
+  const field = sheet.getByRole('textbox', { name: 'Ta demande' })
+  await field.fill(text)
+  await field.press('Enter')
+  await expect(sheet).toContainText(answer)
+}
 
 test.describe('les réglages et les objectifs', () => {
   test('1. L’avatar de l’accueil ouvre les réglages, et chaque carte dit son état', async ({ page }) => {
@@ -552,6 +574,52 @@ test.describe('Popote et moi', () => {
     await expect(leaSpeaks).toHaveAccessibleDescription('Pas disponible sur cet appareil.')
     await expect(lea.page.getByRole('button', { name: 'Écouter' })).toHaveCount(0)
     expect(world.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/me/preferences/'))).toHaveLength(1)
+  })
+})
+
+test.describe('Popote règle en parlant', () => {
+  test('15. « mets-moi 2 200 kcal » récapitule, et rien ne change avant « Valider » au toucher, pas même un « oui » ; « supprime mon compte » mène à l’écran', async ({
+    page,
+    world,
+  }) => {
+    const before = world.goalsOf(world.sam)
+    await page.goto('/reglages/objectifs')
+    const sheet = await openPopote(page)
+    await say(sheet, 'mets-moi 2 200 kcal', 'Touche « Valider » si c’est bon.')
+    await expect(sheet.locator('[data-block]')).toContainText(spaced('Énergie : 2 200 kcal, à partir de demain.'))
+    await say(sheet, 'oui', 'Pour régler, touche « Valider » sous le récapitulatif.')
+    expect(validationsSent(world.requests)).toEqual([])
+    expect(goalWrites(world.requests)).toEqual([])
+    expect(world.goalsOf(world.sam)).toEqual(before)
+
+    await sheet.getByRole('button', { name: 'Valider' }).click()
+    await expect(sheet.getByRole('button', { name: 'Valider' })).toBeDisabled()
+    expect(validationsSent(world.requests)).toEqual([{ action: 'valider', version: 1 }])
+    expect(world.goalsOf(world.sam)).toEqual({ current: before.current, pending: { energy_kcal: 2200, protein_g: 160, effective_from: TOMORROW } })
+
+    await say(sheet, 'supprime mon compte', 'Ça se décide sur l’écran, pas ici.')
+    await sheet.getByRole('button', { name: 'Supprimer mon compte' }).click()
+    await expect(page).toHaveURL(/\/compte\/supprimer$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    expect(world.requests.filter(({ method }) => method === 'DELETE')).toEqual([])
+  })
+
+  test('26. « je fais 82 kg, perdre un peu » part comme toute phrase et peut mener à « Aide-moi à choisir » ; « 2 kg de farine » n’est pas filtré', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/')
+    const sheet = await openPopote(page)
+    await say(sheet, '2 kg de farine', 'C’est noté.')
+    await say(sheet, 'je fais 82 kg, perdre un peu', 'Je peux t’aider à choisir tes objectifs.')
+    expect(turnsSent(world.requests).map(({ text, screen }) => ({ text, screen }))).toEqual([
+      { text: '2 kg de farine', screen: '/' },
+      { text: 'je fais 82 kg, perdre un peu', screen: '/' },
+    ])
+
+    await sheet.getByRole('button', { name: 'Aide-moi à choisir' }).click()
+    await expect(page).toHaveURL(/\/reglages\/objectifs$/)
+    await expect(page.getByRole('button', { name: 'Aide-moi à choisir' })).toBeVisible()
   })
 })
 
