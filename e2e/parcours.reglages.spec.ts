@@ -558,7 +558,7 @@ test.describe('aide et bugs', () => {
 
   /** Sam dit ce qui s'est passé, depuis l'aide : l'écran récapitule ce qui part, le ticket. */
   async function tell(page: Page, said: string) {
-    await page.goto('/reglages/aide/signaler')
+    await page.goto('/reglages/aide/bug')
     await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill(said)
     await page.getByRole('button', { name: 'Continuer' }).click()
     return page.getByRole('region', { name: 'Signalement' })

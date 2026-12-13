@@ -9,7 +9,7 @@ import { navigation } from '../textes/navigation'
 const HELP: ScreenCode = 'reglages/aide'
 
 // `aide_` : la page n'est pas dessinée dans « Aide et bugs », elle la remplace.
-export const Route = createFileRoute('/_connecte/reglages/aide_/signaler')({
+export const Route = createFileRoute('/_connecte/reglages/aide_/bug')({
   // L'écran d'où l'on signale, par son code. La liste des écrans connus n'est lue que par la page (elle resterait sinon dans le démarrage) :
   // une adresse qui n'en nomme aucun signale depuis l'aide.
   validateSearch: (search: Record<string, unknown>): { ecran: string } => ({ ecran: typeof search.ecran === 'string' ? search.ecran : HELP }),
