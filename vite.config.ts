@@ -5,6 +5,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { versionDuFront } from './scripts/version-du-front.ts'
 
 const page = (nom: string) => fileURLToPath(new URL(nom, import.meta.url))
 
@@ -20,6 +21,7 @@ export default defineConfig(({ mode }) => ({
     tanstackRouter({ target: 'react', autoCodeSplitting: true, routeFileIgnorePattern: '^routes\\.test\\.tsx$' }),
     react(),
     tailwindcss(),
+    versionDuFront(),
     VitePWA({
       // Le service worker est le nôtre (`src/sw/sw.ts`) : il porte le précache, le repli de navigation, la mise à jour sur demande et la
       // passerelle depuis l'ancienne appli ; le plugin n'y injecte que la liste du précache (`self.__WB_MANIFEST`).
@@ -33,7 +35,8 @@ export default defineConfig(({ mode }) => ({
       injectManifest: {
         injectionPoint: 'self.__WB_MANIFEST',
         // Les polices sont précachées (hors ligne, la page s'ouvre avec ses polices) ; les images des mails ne le sont pas.
-        globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+        // `version.json` aussi : la version lue hors ligne, ou derrière une mise à jour en attente, est celle des scripts qui tournent.
+        globPatterns: ['**/*.{js,css,html,woff2,png,svg}', 'version.json'],
         globIgnores: ['mail/**', '**/*.map'],
       },
       manifest: {
