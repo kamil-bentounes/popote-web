@@ -198,8 +198,12 @@ export function fakeCooking(
     change: (id: string, overrides: Partial<CookingSession>) => {
       const found = sessions.get(id)
       if (found === undefined) throw new Error(`session inconnue : ${id}`)
-      sessions.set(id, { ...found, ...overrides, version: found.version + 1 })
+      const changed = { ...found, ...overrides, version: found.version + 1 }
+      sessions.set(id, changed)
+      return changed
     },
+    /** La session telle que l'API la tient. */
+    find: (id: string) => sessions.get(id),
   }
 }
 
