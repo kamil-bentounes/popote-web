@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM, session, sessionId } from '../test/cooking'
+import { fakeMenuProposals, menuItem, proposal } from '../test/menu-proposal'
 
 // « Combien de parts ? » (§ 6.1) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -23,7 +24,7 @@ const choose = () => screen.getByRole('button', { name: 'Je choisis' })
 const other = () => screen.getByRole('textbox', { name: 'Combien de parts, de 1 à 40 ?' })
 
 describe('combien de parts (/cuisiner/nouvelle)', () => {
-  it('demande les parts, 10 d’avance, et dit ce que Popote propose ; « Propose-moi » arrive bientôt', async () => {
+  it('demande les parts, 10 d’avance, et dit ce que Popote propose', async () => {
     fakeCooking(server, [])
     const { container } = mount('/cuisiner/nouvelle')
 
@@ -33,7 +34,7 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     for (const count of ['6', '8', '12', '14', 'Autre']) expect(pill(count)).toHaveAttribute('aria-pressed', 'false')
     expect(pill('10')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('10 parts.').parentElement).toHaveTextContent('10 parts. Je te propose un menu, ou tu choisis ?')
-    expect(screen.getByRole('button', { name: /Propose-moi/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Propose-moi' })).toBeEnabled()
     await verifieAxe(container)
   })
 
@@ -53,6 +54,35 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     expect(id).toMatch(UUID)
     expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${id}/menu`)
     expect(routeur.history.length).toBe(1)
+  })
+
+  it('« Propose-moi » ouvre la session aux parts choisies et mène au menu que Popote propose', async () => {
+    const api = fakeCooking(server, [])
+    fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 4)])] })
+    const { user, routeur } = mount('/cuisiner/nouvelle')
+
+    await user.click(await screen.findByRole('button', { name: '8' }))
+    await user.click(screen.getByRole('button', { name: 'Propose-moi' }))
+
+    expect(await screen.findByRole('list', { name: 'Le menu proposé' })).toBeVisible()
+    const [opened, proposed] = api.writes
+    expect(opened).toMatchObject({ path: 'cooking-sessions', body: { target_servings: 8, reuse: true } })
+    expect(proposed).toMatchObject({ path: `menu-proposals/${openedId(opened)}`, body: { mode: 'propose' } })
+    expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${openedId(opened)}/menu`)
+    expect(routeur.state.location.search).toEqual({ propose: true })
+    expect(routeur.history.length).toBe(1)
+  })
+
+  it('un menu ouvert entre-temps, après « Propose-moi » : « Je le reprends » mène à sa proposition', async () => {
+    fakeCooking(server, [session(1)])
+    const { user } = mount('/cuisiner/nouvelle')
+
+    await user.click(await screen.findByRole('button', { name: 'Propose-moi' }))
+
+    expect(await screen.findByRole('link', { name: 'Je le reprends' })).toHaveAttribute(
+      'href',
+      `/cuisiner/session/${sessionId(1)}/menu?propose=true`,
+    )
   })
 
   it.each([

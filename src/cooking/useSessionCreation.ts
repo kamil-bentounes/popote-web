@@ -10,9 +10,10 @@ import { delaiDeReprise, reessaie } from '../api/reprises'
 export type CreationOutcome = { kind: 'menu_open'; id: string } | { kind: 'failed'; error: Error }
 
 /**
- * Ouvrir une session au menu, puis y aller sans garder l'écran des parts dans l'historique. L'identifiant est tiré une fois pour
- * l'écran : un appui renvoyé après une réponse perdue retrouve la session déjà ouverte au lieu d'en ouvrir une seconde. La clé, elle,
- * est tirée à chaque appui (le corps peut changer : d'autres parts, `reuse` levé) et garde sa valeur aux reprises.
+ * Ouvrir une session au menu, puis y aller sans garder l'écran des parts dans l'historique : au menu que Popote propose (`propose`),
+ * ou à celui qu'on choisit. L'identifiant est tiré une fois pour l'écran : un appui renvoyé après une réponse perdue retrouve la
+ * session déjà ouverte au lieu d'en ouvrir une seconde. La clé, elle, est tirée à chaque appui (le corps peut changer : d'autres
+ * parts, `reuse` levé) et garde sa valeur aux reprises.
  */
 export function useSessionCreation() {
   const queryClient = useQueryClient()
@@ -23,15 +24,15 @@ export function useSessionCreation() {
   // quitte l'écran.
   const sending = useRef(false)
 
-  const mutation = useMutation<CookingSession, Error, { target: number; reuse: boolean; key: CleIdempotence }>({
+  const mutation = useMutation<CookingSession, Error, { target: number; reuse: boolean; propose: boolean; key: CleIdempotence }>({
     scope: { id: `session-${id}` },
     retry: reessaie,
     retryDelay: delaiDeReprise,
     mutationFn: ({ target, reuse, key }) => createSession(id, target, reuse, key),
-    onSuccess: (session) => {
+    onSuccess: (session, { propose }) => {
       queryClient.setQueryData(sessionOptions(id).queryKey, session)
       void rereadCooking(queryClient, id)
-      void navigate({ to: '/cuisiner/session/$id/menu', params: { id }, replace: true })
+      void navigate({ to: '/cuisiner/session/$id/menu', params: { id }, search: propose ? { propose } : {}, replace: true })
     },
     onError: (error) => {
       sending.current = false
@@ -42,11 +43,11 @@ export function useSessionCreation() {
   })
 
   return {
-    create: (target: number, reuse: boolean) => {
+    create: (target: number, reuse: boolean, propose: boolean) => {
       if (sending.current) return
       sending.current = true
       setOutcome(null)
-      mutation.mutate({ target, reuse, key: nouvelleCle() })
+      mutation.mutate({ target, reuse, propose, key: nouvelleCle() })
     },
     busy: mutation.isPending,
     outcome,

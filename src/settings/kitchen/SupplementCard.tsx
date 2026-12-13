@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
-import type { HouseholdFood, Supplement } from '../../api/ressources/kitchen'
+import type { EditableFood } from '../../api/ressources/foods'
+import type { Supplement } from '../../api/ressources/kitchen'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
@@ -10,7 +11,7 @@ const textes = settings.kitchen.supplement
 
 interface SupplementCardProps {
   supplement: Supplement | null
-  foods: readonly HouseholdFood[]
+  foods: readonly EditableFood[]
   writer: KitchenWriter
   announce: (phrase: string) => void
 }
@@ -59,7 +60,7 @@ export function SupplementCard({ supplement, foods, writer, announce }: Suppleme
 
 interface SupplementChoicesProps {
   current: string | null
-  foods: readonly HouseholdFood[]
+  foods: readonly EditableFood[]
   writer: KitchenWriter
   onWritten: (supplement: Supplement | null) => void
   /** Le complément touché est déjà le bon : rien à écrire. */

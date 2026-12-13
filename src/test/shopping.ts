@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
-import type { Aisle, Quantity, ShoppingLine, ShoppingList } from '../api/ressources/shopping'
-import { API, problem, SAM } from './cooking'
+import type { Aisle, NewItem, Quantity, ShoppingLine, ShoppingList } from '../api/ressources/shopping'
+import { API, problem, SAM, sessionId } from './cooking'
 
 // La liste de courses simulée comme l'API la tient : une version par ligne, cocher et décocher à la version vue, et chaque écriture
 // notée telle qu'elle part.
@@ -62,16 +62,26 @@ const sameQuantities = (left: Quantity[] | null, right: Quantity[]) => JSON.stri
 /**
  * La liste du foyer. Cocher écrit la quantité envoyée et met la ligne en bas de son rayon ; recocher de la même quantité rend
  * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Décocher rend tout au placard, sauf ce que
- * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. `hold` retient les réponses des écritures. `Cache-Control: no-store`, comme l'API :
- * sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
+ * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main ;
+ * déjà à acheter, il rend `already_on_list`, et son `id` renvoyé ne l'ajoute pas deux fois. Une ligne qu'une recette demande ne se
+ * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
+ * fois (`409 pas_a_la_main`). `hold` retient les réponses des écritures. `Cache-Control: no-store`, comme l'API : sans lui, happy-dom
+ * servirait de son cache la réponse d'un test précédent.
  */
 export function fakeShopping(
   server: SetupServer,
   start: ShoppingList,
-  { ready = [], used = [], outTo = 'produce' }: { ready?: string[]; used?: Quantity[]; outTo?: Aisle } = {},
+  {
+    ready = [],
+    used = [],
+    outTo = 'produce',
+    addTo = 'other',
+    menu = sessionId(1),
+  }: { ready?: string[]; used?: Quantity[]; outTo?: Aisle; addTo?: Aisle; menu?: string } = {},
 ) {
   let list = structuredClone(start)
   const writes: ShoppingWrite[] = []
+  const added = new Map<string, string>()
   let reads = 0
   let gate = Promise.resolve()
 
@@ -85,6 +95,12 @@ export function fakeShopping(
       }),
     })
   }
+  const place = (aisle: Aisle, placed: ShoppingLine) => {
+    const aisles = list.aisles.some((each) => each.aisle === aisle) ? list.aisles : [...list.aisles, { aisle, lines: [] }]
+    list = withCounts({ ...list, aisles: aisles.map((each) => (each.aisle === aisle ? { ...each, lines: [placed, ...each.lines] } : each)) })
+  }
+  const without = (key: string) =>
+    withCounts({ ...list, aisles: list.aisles.map((aisle) => ({ ...aisle, lines: aisle.lines.filter((each) => each.line_key !== key) })).filter((aisle) => aisle.lines.length > 0) })
   const stale = () => problem(409, 'ligne_changee', { shopping_list: list })
   // L'écriture est notée dès son arrivée ; sa réponse attend la porte, ouverte sauf pendant un `hold`.
   const note = (request: Request, method: ShoppingWrite['method'], path: string, body?: unknown) => {
@@ -127,14 +143,53 @@ export function fakeShopping(
       const found = list.at_home.find((each) => each.line_key === key)
       if (found === undefined) return HttpResponse.json({ line_key: key, outcome: 'already_done', version: 0 })
       if (request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
-      const out: ShoppingLine = { ...found, state: 'to_buy', to_buy: found.at_home, at_home: [] }
-      const aisles = list.aisles.some((aisle) => aisle.aisle === outTo) ? list.aisles : [...list.aisles, { aisle: outTo, lines: [] }]
-      list = withCounts({
-        ...list,
-        at_home: list.at_home.filter((each) => each.line_key !== key),
-        aisles: aisles.map((aisle) => (aisle.aisle === outTo ? { ...aisle, lines: [out, ...aisle.lines] } : aisle)),
-      })
+      list = { ...list, at_home: list.at_home.filter((each) => each.line_key !== key) }
+      place(outTo, { ...found, state: 'to_buy', to_buy: found.at_home, at_home: [] })
       return HttpResponse.json({ line_key: key, outcome: 'taken_out', version: found.version })
+    }),
+    http.post(`${API}/shopping-lines`, async ({ request }) => {
+      const item = (await request.json()) as NewItem
+      await note(request, 'POST', 'shopping-lines', item)
+      const key = `label:${item.name.trim().toLowerCase()}`
+      if (added.get(item.id) === key || find(key)?.state === 'to_buy') return HttpResponse.json({ outcome: 'already_on_list', line_key: key, version: 0 })
+      added.set(item.id, key)
+      const to_buy = item.quantity == null ? [] : [item.quantity]
+      place(addTo, line(item.name.trim(), { line_key: key, to_buy, for: { manual: true, recipes: [] } }))
+      return HttpResponse.json({ outcome: 'added', line_key: key, version: 0 }, { status: 201 })
+    }),
+    http.delete(`${API}/shopping-lines/:key`, async ({ request, params }) => {
+      const key = String(params.key)
+      await note(request, 'DELETE', key)
+      const found = find(key)
+      if (found === undefined) return HttpResponse.json({ outcome: 'already_done', recipes: [], shopping_list: list })
+      if (request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      if (found.for.recipes.length > 0) {
+        const recipes = found.for.recipes.map(({ recipe_id, title }) => ({ session_id: menu, recipe_id, title }))
+        return HttpResponse.json({ outcome: 'remove_recipe', recipes, shopping_list: list })
+      }
+      list = without(key)
+      return HttpResponse.json({ outcome: 'removed', recipes: [], shopping_list: list })
+    }),
+    http.put(`${API}/shopping-lines/:key/recurring`, async ({ request, params }) => {
+      const key = String(params.key)
+      const { recurring } = (await request.json()) as { recurring: boolean }
+      await note(request, 'PUT', `${key}/recurring`, { recurring })
+      const found = find(key)
+      if (found?.recurring === recurring) return HttpResponse.json({ outcome: 'already_done', shopping_list: list })
+      if (found === undefined || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      if (!found.for.manual) return problem(409, 'pas_a_la_main', { shopping_list: list })
+      replace(key, (each) => ({ ...each, recurring, version: each.version + 1 }), false)
+      return HttpResponse.json({ outcome: 'set', shopping_list: list })
+    }),
+    http.put(`${API}/shopping-lines/:key/aisle`, async ({ request, params }) => {
+      const key = String(params.key)
+      const { aisle } = (await request.json()) as { aisle: Aisle }
+      await note(request, 'PUT', `${key}/aisle`, { aisle })
+      const found = find(key)
+      if (found === undefined || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      list = without(key)
+      place(aisle, { ...found, version: found.version + 1 })
+      return HttpResponse.json({ outcome: 'moved', shopping_list: list })
     }),
   )
 
