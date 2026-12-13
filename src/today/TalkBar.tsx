@@ -1,7 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { today as texts } from '../textes/today'
 import { Micro } from '../ui/icones'
+import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { useWideScreen } from '../ui/useWideScreen'
 import { PopoteColumn } from './PopoteColumn'
@@ -21,20 +22,23 @@ type Place = 'conversation' | 'microphone'
  * La largeur qui passe le seuil remplace la barre et sa feuille par la colonne, ou l'inverse ; le focus qui était chez Popote suit :
  * d'un micro à l'autre, de la barre ou de la feuille au champ de la colonne, de la colonne à la barre. Le mode vocal ouvert reste
  * le même.
+ *
+ * Un écran qui écoute autrement (la cuisine, « maintenir pour parler ») pose Popote lui-même avec son `microphone` ; `null` : aucun
+ * micro. Un écran qui prend toute la largeur du PC (la cuisine, spec Cuisiner § 15) garde la barre (`alwaysBar`).
  */
-export function TalkBar() {
-  const wide = useWideScreen()
+export function TalkBar({ microphone, alwaysBar = false }: { microphone?: ReactNode; alwaysBar?: boolean }) {
+  const column = useWideScreen() && !alwaysBar
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
-  const [wideSeen, setWideSeen] = useState(wide)
+  const [columnSeen, setColumnSeen] = useState(column)
   const bar = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
-  const microphone = useRef<HTMLButtonElement>(null)
+  const microphoneButton = useRef<HTMLButtonElement>(null)
   const handOver = useRef<Place | null>(null)
 
-  // La feuille n'existe pas sur PC : elle ne se rouvre pas d'elle-même quand l'écran redevient étroit.
-  if (wideSeen !== wide) {
-    setWideSeen(wide)
+  // La feuille n'existe pas à côté de la colonne : elle ne se rouvre pas d'elle-même quand l'écran redevient étroit.
+  if (columnSeen !== column) {
+    setColumnSeen(column)
     setPopoteOpen(false)
   }
 
@@ -42,7 +46,7 @@ export function TalkBar() {
   // que le ref tenait quand le côté est arrivé (les enfants s'attachent avant leur parent).
   const leaving = useCallback((side: HTMLElement | null) => {
     if (side === null) return
-    const sideMicrophone = microphone.current
+    const sideMicrophone = microphoneButton.current
     return () => {
       const focused = document.activeElement
       if (focused !== null && side.contains(focused)) handOver.current = focused === sideMicrophone ? 'microphone' : 'conversation'
@@ -51,25 +55,28 @@ export function TalkBar() {
   useLayoutEffect(() => {
     const place = handOver.current
     handOver.current = null
-    if (place === 'microphone') microphone.current?.focus()
-    else if (place === 'conversation') (wide ? field : bar).current?.focus()
-  }, [wide])
+    if (place === 'microphone') microphoneButton.current?.focus()
+    else if (place === 'conversation') (column ? field : bar).current?.focus()
+  }, [column])
 
-  const microphoneButton = (
-    <button
-      ref={microphone}
-      type="button"
-      aria-label={texts.talkBar.microphone}
-      onClick={() => setVoiceOpen(true)}
-      className="grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre bg-ciel p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
-    >
-      <Micro className="size-6.5" />
-    </button>
-  )
+  const shownMicrophone =
+    microphone === undefined ? (
+      <button
+        ref={microphoneButton}
+        type="button"
+        aria-label={texts.talkBar.microphone}
+        onClick={() => setVoiceOpen(true)}
+        className={classes(MICROPHONE, 'bg-ciel')}
+      >
+        <Micro className="size-6.5" />
+      </button>
+    ) : (
+      microphone
+    )
   return (
     <>
-      {wide ? (
-        <PopoteColumn ref={leaving} fieldRef={field} microphone={microphoneButton} />
+      {column ? (
+        <PopoteColumn ref={leaving} fieldRef={field} microphone={shownMicrophone} />
       ) : (
         <div ref={leaving} className="contents">
           <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
@@ -82,7 +89,7 @@ export function TalkBar() {
               <Pot etat="repos" className="size-13.5 shrink-0" />
               <span className="truncate">{texts.talkBar.prompt}</span>
             </button>
-            {microphoneButton}
+            {shownMicrophone}
           </div>
           <PopoteSheet open={popoteOpen} onClose={() => setPopoteOpen(false)} />
         </div>
@@ -92,10 +99,10 @@ export function TalkBar() {
           onClose={() => {
             setVoiceOpen(false)
             // Le focus revient au micro qui l'a ouvert, que le navigateur le rende à la fermeture du dialogue ou non.
-            microphone.current?.focus()
+            microphoneButton.current?.focus()
           }}
           onWrite={() => {
-            if (!wide) {
+            if (!column) {
               setVoiceOpen(false)
               setPopoteOpen(true)
               return
@@ -109,3 +116,7 @@ export function TalkBar() {
     </>
   )
 }
+
+/** Le gros micro de Popote, sans sa couleur. */
+export const MICROPHONE =
+  'grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre'

@@ -48,6 +48,7 @@
     "@vitejs/plugin-react": "^6.2.1",
     "acorn": "8.18.0",
     "axe-core": "4.14.0",
+    "fake-indexeddb": "6.2.9",
     "happy-dom": "21.0.4",
     "msw": "3.0.4",
     "openapi-typescript": "7.13.0",
