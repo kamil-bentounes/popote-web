@@ -1,17 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../placement-schema'
+import type { components } from '../schema'
 
 /*
  * Le placement des parts (S2) : la proposition, son écriture, la réponse « Je change » ou « Je le fais », et les repas que chacun veut
- * voir remplis. Les routes ne sont pas encore dans le contrat épinglé : leurs types viennent de `placement-schema.d.ts`, et ce
- * transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans `routes-protegees.ts`.
+ * voir remplis.
  */
-const placementClient = client as unknown as Client<paths>
 
 export type PlacementProposal = components['schemas']['PlacementProposal']
 export type ProposedAssignment = components['schemas']['ProposedAssignment']
@@ -50,15 +47,15 @@ function weekChangedOf<Data>(result: Result<Data>): Result<Data> {
 
 /** La proposition, de tout ce qui est libre ; ou, avec `dishId`, des seules parts de ce plat (« Place-les »). */
 export const readProposal = (dishId: string | null) =>
-  lit(placementClient.GET('/api/v1/me/placement-proposal', { params: { query: dishId === null ? {} : { dish_id: dishId } } }))
+  lit(client.GET('/api/v1/me/placement-proposal', { params: { query: dishId === null ? {} : { dish_id: dishId } } }))
 
 /** « Ça me va » : `placement.id` et la clé naissent au toucher, et se rejouent à l'identique. */
 export const writePlacement = (placement: NewPlacement, key: CleIdempotence) =>
-  lit(placementClient.POST('/api/v1/me/placements', { params: { header: { 'Idempotency-Key': key } }, body: placement }).then(weekChangedOf))
+  lit(client.POST('/api/v1/me/placements', { params: { header: { 'Idempotency-Key': key } }, body: placement }).then(weekChangedOf))
 
 /** « Je change » (`adjust`) ou « Je le fais » (`manual`) : les parts neuves vues ne reviennent plus dans la bulle. */
 export const answerPlacement = (answer: { id: string; choice: PlacementChoice; fresh_cursor: string | null }, key: CleIdempotence) =>
-  lit(placementClient.POST('/api/v1/me/placement-answers', { params: { header: { 'Idempotency-Key': key } }, body: answer }))
+  lit(client.POST('/api/v1/me/placement-answers', { params: { header: { 'Idempotency-Key': key } }, body: answer }))
 
 /**
  * Le choix noté de la personne, nul tant qu'elle n'a pas répondu. Relu à chaque ouverture de « Les repas à remplir » (rien n'est gardé
@@ -66,9 +63,10 @@ export const answerPlacement = (answer: { id: string; choice: PlacementChoice; f
  */
 export const fillMealsOptions = queryOptions({
   queryKey: ['placement-settings'],
-  queryFn: ({ signal }) => lit(placementClient.GET('/api/v1/me/placement-settings', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/me/placement-settings', { signal })),
   gcTime: 0,
 })
 
-/** « Je remplis quels repas ? » : le choix de la personne, que la proposition suit ensuite. Rejouer le même choix ne change rien. */
-export const saveFillMeals = (fill_meals: FillMeals) => lit(placementClient.PUT('/api/v1/me/placement-settings', { body: { fill_meals } }))
+/** « Je remplis quels repas ? » : le choix de la personne, que la proposition suit ensuite. La clé naît au toucher et se rejoue à l'identique. */
+export const saveFillMeals = (fill_meals: FillMeals, key: CleIdempotence) =>
+  lit(client.PUT('/api/v1/me/placement-settings', { params: { header: { 'Idempotency-Key': key } }, body: { fill_meals } }))

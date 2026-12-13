@@ -40,10 +40,18 @@ const NOUVEAUTES = [
   { id: 'quitter', date: '2026-01-01', text: 'Tu peux quitter ton foyer.' },
 ]
 
-function api(aPropos: () => Response = () => HttpResponse.json({ api_version: 'abc123', news: NOUVEAUTES })) {
+const VERSION = { version: '2026.12.13-7e19ef3' }
+
+function api(
+  aPropos: () => Response = () => HttpResponse.json({ api_version: 'abc123', news: NOUVEAUTES }),
+  version: () => Response = () => HttpResponse.json(VERSION),
+) {
   const lectures = { aPropos: 0 }
   serveur.use(
+    http.get('http://localhost:3000/version.json', version),
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/about`, () => {
       lectures.aPropos += 1
       return aPropos()
@@ -84,6 +92,20 @@ describe('« À propos » (§ 11)', () => {
     ])
     expect(container.querySelector('b')).toBeNull()
     await verifieAxe(container)
+  })
+
+  it('la version : celle du front, que le build a écrite, jamais celle de l’API', async () => {
+    api()
+    monte()
+    expect(await screen.findByText(textes.version('2026.12.13-7e19ef3'))).toBeVisible()
+    expect(screen.queryByText(/abc123/)).toBeNull()
+  })
+
+  it('une version illisible est dite inconnue, et le reste de l’écran est là', async () => {
+    api(undefined, () => new HttpResponse(null, { status: 404 }))
+    monte()
+    expect(await screen.findByText(textes.version(null))).toBeVisible()
+    expect(await nouveautes()).toHaveLength(3)
   })
 
   it('moins de trois nouveautés : celles qu’il y a', async () => {

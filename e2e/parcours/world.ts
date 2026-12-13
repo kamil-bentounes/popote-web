@@ -207,6 +207,8 @@ export class World {
         return { status: 204 }
       case 'GET /household':
         return this.household(me)
+      case 'GET /me/settings':
+        return { status: 200, json: this.settings(me) }
       case 'GET /me/invitations':
         return { status: 200, json: { items: this.invitationsOf(me), next_cursor: null } }
       case 'POST /me/invitations':
@@ -356,6 +358,23 @@ export class World {
     return this.sessions
       .filter((session) => session.personId === me.id)
       .map(({ id, browser, os, createdAt }) => ({ id, browser, os, created_at: createdAt, last_seen_at: createdAt, opened_with: 'code', current: id === device.sessionId }))
+  }
+
+  /** L'état des cartes des réglages (popote-api #770) : ces scénarios n'en lisent que la carte du foyer, le reste est celui d'un foyer neuf. */
+  private settings(me: Person) {
+    const inHousehold = me.householdId !== null
+    const household = inHousehold ? { state: this.membersOf(me.householdId).length === 2 ? 'two' : 'alone' } : null
+    return {
+      cards: {
+        goals: inHousehold ? { state: 'to_set', energy_kcal: null, protein_g: null, pending: null } : null,
+        notifications: { state: 'off', devices_activated: 0 },
+        kitchen: inHousehold ? { state: 'to_set', appliances: [], supplement: null } : null,
+        household,
+        popote: null,
+        help: { open_reports: 0, fixed_unseen: 0 },
+      },
+      dots: { to_set: [...(inHousehold ? ['goals', 'kitchen'] : []), 'notifications'], green: [] },
+    }
   }
 
   private household(me: Person): Reply {
