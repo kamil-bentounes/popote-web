@@ -1,0 +1,84 @@
+import type { Phrase } from './budget'
+
+const quoted = (title: string) => `«\u00a0${title}\u00a0»`
+/** Proposé pour un autre que soi : « Rien pour Léa pour l'instant. » */
+const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
+const NOTHING = nothingFor('toi')
+
+/** L'écran de cuisine (spec du monde Cuisiner, § 11.1). */
+export const kitchen = {
+  /** L'anneau : ce qui se voit, et ce qu'entend un lecteur d'écran (proposé). */
+  progress: {
+    shown: (done: number, total: number) => `${done} / ${total}`,
+    said: (done: number, total: number) => `${done} ${done > 1 ? 'étapes faites' : 'étape faite'} sur ${total}`,
+  },
+  finish: (time: string) => `Fin vers ${time}`,
+  /** Ce que fait l'autre : « Léa : rince le riz ». Proposé : quand il n'a pas de carte. */
+  other: (name: string, gesture: string) => `${name} : ${gesture}`,
+  otherWaiting: (name: string) => `${name} : rien pour l’instant`,
+
+  yours: 'À toi',
+  /** Proposé : la carte d'un autre cuisinier, sur cet écran. */
+  theirs: (name: string) => `À ${name}`,
+  /** L'appareil et sa température : « Four · 180 °C ». */
+  appliance: (name: string, temperature: string | null) => (temperature === null ? name : `${name} · ${temperature}`),
+  duration: (duration: string) => `≈ ${duration}`,
+  /** Proposé : une étape de recette sans texte (la recette n'en écrit pas). */
+  untitledStep: 'Une étape sans texte',
+  /** La région `status` : ce qu'un lecteur d'écran entend quand la carte change. */
+  announced: (owner: string, gesture: string) => `${owner} : ${gesture}`,
+
+  /** Le dos de la carte (proposé : le nom du bouton et ses titres) ; une carte d'un autre se nomme par lui. */
+  flip: (name: string | null) => (name === null ? 'Retourner la carte' : `Retourner la carte de ${name}`),
+  ingredientsOf: (title: string) => `Les ingrédients de ${quoted(title)}`,
+  ingredientsLoading: 'Je cherche les ingrédients…',
+  ingredientsFailed: 'Les ingrédients ne se lisent pas pour l’instant.',
+
+  nothing: NOTHING,
+  nothingFor,
+  /** Ce que la prochaine étape attend encore (proposé : la spec dit « Le curry mijote encore 6 min. », un verbe que l'API ne donne pas). */
+  waiting: {
+    timer: (title: string, minutes: string): Phrase => ({ strong: NOTHING, after: ` Encore ${minutes} pour ${quoted(title)}.` }),
+    ringing: (title: string): Phrase => ({ strong: NOTHING, after: ` Le minuteur de ${quoted(title)} sonne.` }),
+    cook: (name: string): Phrase => ({ strong: NOTHING, after: ` ${name} s’en occupe.` }),
+    alone: { strong: NOTHING } satisfies Phrase,
+  },
+
+  meanwhile: 'Pendant ce temps',
+  noTimer: 'Les minuteurs s’affichent ici',
+  /** Proposé : un minuteur à la demande, sans appareil. */
+  timerWithoutAppliance: 'Minuteur',
+  timerName: (where: string, titles: readonly string[]) => [where, ...(titles.length > 0 ? [titles.join(' + ')] : [])].join(' · '),
+  ringing: 'sonne',
+
+  /** « … » et le mode d'un seul écran pour deux. Proposé : le nom du bouton, le titre de la feuille et le retour. */
+  more: 'Plus d’actions',
+  actions: 'En cuisine',
+  share: 'On partage cet écran',
+  unshare: 'Chacun son téléphone',
+
+  /** Les gestes (§ 11.2). Sur un écran à plusieurs cartes, un lecteur d'écran entend pour qui (proposé : « , pour Tom »). */
+  done: 'Fait',
+  undo: 'Annuler',
+  forCook: (name: string) => `, pour ${name}`,
+  undoLast: 'Annuler le dernier Fait',
+  help: (name: string) => `Aider ${name}`,
+
+  /** La bulle de Popote, région `status` (proposé : son nom). */
+  popote: 'Popote',
+  notices: {
+    stale: { strong: 'Le plan a changé.', after: ' Regarde ta nouvelle carte.' } satisfies Phrase,
+    taken: (name: string): Phrase => ({ strong: `${name} l’a déjà prise.` }),
+    /** Proposé : l'étape n'est plus dans ce que l'écran voit des autres. */
+    takenUnknown: { strong: 'Elle est déjà prise.' } satisfies Phrase,
+    finishMoved: (time: string): Phrase => ({ strong: `Fin vers ${time}`, after: ' maintenant.' }),
+    // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
+    undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
+    tooLate: { strong: 'Trop tard pour annuler :', after: ' la suite est déjà donnée.' } satisfies Phrase,
+    failed: {
+      done: { strong: `Ton ${quoted('Fait')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      undo: { strong: `${quoted('Annuler')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
+      claim: { strong: 'Cette étape ne t’est pas donnée.', after: ' Réessaie.' } satisfies Phrase,
+    },
+  },
+}

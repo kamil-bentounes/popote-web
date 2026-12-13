@@ -5,7 +5,7 @@ import type { components } from '../../api/meals-schema'
 import type { Phrase } from '../../textes/budget'
 import { DISHES } from '../../test/placement'
 import { day, LEA, SAM, TODAY, week } from '../../test/week'
-import { changePhrase, refusalPhrase, type ChangeContext } from './phrases'
+import { changePhrase, refusalPhrase, touchedByChange, type ChangeContext } from './phrases'
 
 // Ce que les écrans ne montrent pas d'eux-mêmes : un plat ou un membre que la semaine ne connaît plus, un refus incomplet.
 
@@ -30,7 +30,7 @@ const said = (consequences: MealConsequence[]) => {
 function refused(refusal: RefusalCode, fields: Pick<Problem, 'person_ids' | 'dish_id' | 'due_on'> = {}) {
   const problem: Problem = { type: `https://notre-popote.fr/problemes/${refusal}`, title: refusal, status: 409, code: refusal, detail: refusal, instance: 'req-1', ...fields }
   const error = new ErreurApi({ status: problem.status, title: problem.title, code: problem.code })
-  return text(refusalPhrase(new MealRefused(error, refusal, problem), change, context))
+  return text(refusalPhrase(new MealRefused(error, refusal, problem), touchedByChange(change), context))
 }
 
 describe('ce que Popote dit d’un changement fait (§ 5.2)', () => {

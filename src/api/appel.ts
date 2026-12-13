@@ -23,6 +23,18 @@ export async function lit<Donnees>(promesse: Promise<Resultat<Donnees>>): Promis
   return data
 }
 
+/**
+ * Comme `lit`, pour une relecture conditionnelle (`If-None-Match`) : `null` sur une `304`, la version déjà lue est toujours la bonne ;
+ * sinon les données et leur étiquette (`ETag`), à renvoyer à la relecture suivante.
+ */
+export async function litSiChangee<Donnees>(promesse: Promise<Resultat<Donnees>>): Promise<{ data: Donnees; etag: string | null } | null> {
+  const { data, error, response } = await attends(promesse)
+  if (response.status === 304) return null
+  if (!response.ok) throw depuisReponse(response, error)
+  if (data === undefined) throw new ErreurApi({ status: response.status, title: textes.inattendu })
+  return { data, etag: response.headers.get('ETag') }
+}
+
 /** Comme `lit`, pour une route sans corps de réponse : une `204` est un succès. */
 export async function litVide(promesse: Promise<Resultat<undefined>>): Promise<void> {
   const { error, response } = await attends(promesse)
