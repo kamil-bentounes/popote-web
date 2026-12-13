@@ -320,7 +320,13 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
   const sessionExpired = http.post(`${API}/cooking-sessions/${sessionId(1)}/gestures`, () =>
     expired ? problem(401, 'non_authentifie') : undefined,
   )
-  await connect(page, SAM, [sessionExpired, ...api.handlers, ...cooking.handlers], unexpected)
+  // La `401` ramène à la porte, qui prépare aussitôt l'entrée par empreinte.
+  let challenged = false
+  const door = http.post(`${API}/passkey-challenges`, () => {
+    challenged = true
+    return fresh({ options: { challenge: 'AQID', rpId: 'popote.invalid', userVerification: 'required', allowCredentials: [] } })
+  })
+  await connect(page, SAM, [sessionExpired, door, ...api.handlers, ...cooking.handlers], unexpected)
   await page.goto(kitchenOf(sessionId(1)))
   await done(page)
   await expect(cardSaying(page, STEPS.spices.text)).toBeVisible()
@@ -335,6 +341,7 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
   expired = true
   await done(page)
   await expect.poll(() => keptKitchens(page)).toEqual([])
+  await expect.poll(() => challenged).toBe(true)
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 401/)])
   expect(unexpected).toEqual([])
 })

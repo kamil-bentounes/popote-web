@@ -78,12 +78,18 @@ const everywhere = (): RequestHandler[] => [
  */
 export async function connect(target: Page | BrowserContext, person: Person, handlers: RequestHandler[], unexpected: string[]) {
   const all = [...handlers, ...everywhere()]
+  // Playwright refuse sous WebKit de rendre une `304` (« redirect status ») : la fausse API n'y voit pas l'étiquette de la version
+  // gardée, et rend la version entière. Chromium joue la `304`.
+  const browser = 'context' in target ? target.context().browser() : target.browser()
+  const keepsEtag = browser?.browserType().name() !== 'webkit'
   await target.route('**/api/v1/**', async (route) => {
     const sent = route.request()
     const body = sent.postDataBuffer()
+    const headers: Record<string, string> = { ...(await sent.allHeaders()), [WHO]: person.id }
+    if (!keepsEtag) delete headers['if-none-match']
     const request = new Request(sent.url(), {
       method: sent.method(),
-      headers: { ...(await sent.allHeaders()), [WHO]: person.id },
+      headers,
       body: body === null ? undefined : new Uint8Array(body),
     })
     const response =

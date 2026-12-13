@@ -539,6 +539,7 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
 test('20. Sam touche « Tout ranger » deux fois, et la première réponse se perd : 10 barquettes existent, pas 20 ; le placard a baissé une seule fois', async ({
   page,
   problemes,
+  browserName,
 }) => {
   const unexpected: string[] = []
   const api = toStore()
@@ -555,6 +556,7 @@ test('20. Sam touche « Tout ranger » deux fois, et la première réponse se pe
   expect(end.storages.length).toBeGreaterThan(1)
   expect(new Set(end.storages.map(({ key }) => key)).size).toBe(1)
   expect(new Set(end.storages.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/ERR_CONNECTION_RESET/)])
+  // Chromium note la connexion coupée dans la console ; WebKit, rien.
+  expect(problemes.splice(0)).toEqual(browserName === 'webkit' ? [] : [expect.stringMatching(/ERR_CONNECTION_RESET/)])
   expect(unexpected).toEqual([])
 })
