@@ -96,14 +96,10 @@ export const today = {
   },
 
   /**
-   * § 4.2 : la chose à faire, son bouton et ce que la bulle dit après. Le moment d'une sortie (« demain midi », « jeudi soir ») et la
-   * date d'une décongélation (« 5 novembre ») sont écrits par l'écran à partir des jours de P1.
+   * § 4.2 : la chose à faire, son bouton et ce que la bulle dit après. Le moment d'une sortie (« demain midi », « jeudi soir ») est
+   * écrit par l'écran à partir des jours de P1 ; une part à jeter se dit comme dans la bulle du Frigo.
    */
   chore: {
-    discard: (count: number, dish: string, since: string): Phrase => ({
-      strong: '',
-      after: `${capitalized(portions(count))} de ${dish} ${single(count) ? 'décongelée' : 'décongelées'} depuis le ${since} : à jeter.`,
-    }),
     takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} de ${dish} pour ${when}.` }),
     /** « ce soir », « demain midi », « jeudi soir », « jeudi 26 midi » */
     moment: (meal: Meal) => moment[meal],

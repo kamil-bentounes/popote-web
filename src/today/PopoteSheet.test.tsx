@@ -27,7 +27,6 @@ const THREAD: Thread = {
     { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null },
   ],
   pending_block: null,
-  last_block: null,
   last_turn: null,
 }
 const NORMAL: AssistantLimit = {
@@ -103,7 +102,7 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
     }),
     http.post(`${API}/threads`, ({ request }) => {
       created.push(request.headers.get('Idempotency-Key'))
-      threads.set(NEW_THREAD_ID, { id: NEW_THREAD_ID, messages: [], pending_block: null, last_block: null, last_turn: null })
+      threads.set(NEW_THREAD_ID, { id: NEW_THREAD_ID, messages: [], pending_block: null, last_turn: null })
       latest = { id: NEW_THREAD_ID, last_activity_at: NOW.toISOString(), expires_at: '2026-11-14T23:00:00Z', has_pending_block: false }
       return HttpResponse.json({ id: NEW_THREAD_ID }, { status: 201 })
     }),

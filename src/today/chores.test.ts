@@ -6,14 +6,19 @@ import { chorePhrase, invitationPhrase, resolvedPhrase } from './chores'
 const FRIDAY = '2026-11-13'
 const text = ({ before = '', strong, after = '' }: { before?: string; strong: string; after?: string }) => `${before}${strong}${after}`
 
-const discard = (portions: number, thawed_on = '2026-11-05'): ResolvableChore => ({
-  kind: 'discard_thawed',
+const CHILI = '00000000-0000-4000-8000-0000000000a2'
+const discard = (portions: number, taken_out_on = '2026-11-05'): ResolvableChore => ({
+  kind: 'discard',
+  dish_id: CHILI,
   dish_short_name: 'chili',
   portion_ids: Array.from({ length: portions }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`),
-  thawed_on,
+  origin: 'taken_out',
+  due_on: '2026-11-07',
+  taken_out_on,
 })
 const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): ResolvableChore => ({
   kind: 'take_out',
+  dish_id: CHILI,
   dish_short_name: 'chili',
   portion_ids: Array.from({ length: portions }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`),
   for: { day, meal },
@@ -21,8 +26,7 @@ const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): Resol
 
 describe('la chose à faire, dans la bulle (§ 4.2)', () => {
   it.each<[string, Chore, string]>([
-    ['une part à jeter', discard(1), 'Une part de chili décongelée depuis le 5 novembre : à jeter.'],
-    ['plusieurs', discard(3), '3 parts de chili décongelées depuis le 5 novembre : à jeter.'],
+    ['plusieurs parts à jeter', discard(3), '3 parts de chili décongelées depuis le 5 novembre : à jeter.'],
     ['décongelée le premier du mois', discard(1, '2026-11-01'), 'Une part de chili décongelée depuis le 1er novembre : à jeter.'],
     ['des parts à sortir pour demain midi', takeOut(2, '2026-11-14', 'lunch'), 'Sors 2 parts de chili pour demain midi.'],
     ['une seule, pour demain soir', takeOut(1, '2026-11-14', 'dinner'), 'Sors une part de chili pour demain soir.'],

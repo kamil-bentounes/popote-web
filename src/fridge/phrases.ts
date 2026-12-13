@@ -1,13 +1,21 @@
+import type { IneligibleReason } from '../api/ressources/catch-up'
 import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
 import { week } from '../textes/week'
 import { formatDayMonth, formatWeekdayIn, offsetFrom, parisDay } from '../week/days'
+import { momentIn } from '../week/meal/phrases'
+import type { BubbleGesture } from './useBubbleGesture'
 
 const quantityFormat = new Intl.NumberFormat('fr-FR')
 
 /** Le soir où sortir une part, dit comme dans la semaine : « ce soir », « demain soir », « mardi soir ». */
 const eveningOf = (today: string, day: string) => week.moment(offsetFrom(today, day), formatWeekdayIn(today, day), 'dinner')
+
+const INELIGIBLE: Partial<Record<IneligibleReason, string>> = week.catchUp.ineligible
+
+/** Pourquoi une part refuse son devenir ; une raison sans texte à elle, ou pas de raison, se dit « Pas possible pour cette part. ». */
+export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? INELIGIBLE[reason] : undefined) ?? week.catchUp.ineligible.other
 
 /**
  * Le mot de la porte (§ 8) : le plat seul, ou les parts et les plats ; « à jeter » passe avant « à sortir », et prend la place des
@@ -112,4 +120,15 @@ export function bubblePhrase(view: FridgeView): Phrase {
     case 'nothing_to_take_out':
       return texts.bubble.allFresh(view.door.portions, bubble.kind === 'nothing_to_take_out')
   }
+}
+
+/** Ce que Popote dit d'une écriture de la bulle ; nul : la bulle dit ce que montre le frigo. */
+export function gesturePhrase(gesture: BubbleGesture, today: string): Phrase | null {
+  if (gesture.pending) return { strong: texts.gestures.write.pending }
+  if (gesture.uncertain) return { strong: texts.gestures.write.uncertain }
+  if (gesture.offer !== null) {
+    const { day, meal } = gesture.offer.offer
+    return { strong: week.catchUp.offer(momentIn(today, day, meal), null) }
+  }
+  return gesture.said
 }

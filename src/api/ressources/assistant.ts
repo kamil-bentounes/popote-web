@@ -3,16 +3,17 @@ import type { Client } from 'openapi-fetch'
 import { erreurs as textes } from '../../textes/erreurs'
 import { parisDay } from '../../week/days'
 import { lit } from '../appel'
-import type { components, paths } from '../assistant-schema'
+import type { components as blockComponents, paths as blockPaths } from '../assistant-schema'
+import type { components } from '../schema'
 import { client, creeClient } from '../client'
 import { depuisReponse, ErreurApi, ErreurReseau } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
 
 /*
- * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. Ces routes ont leurs types dans
- * `assistant-schema.d.ts` et passent par le vrai client ; au `contrat:sync` qui les apporte, ce transtypage s'efface. D'ici là,
- * `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
+ * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. Les routes des blocs ne sont
+ * pas encore sur main de popote-api : leurs types sont dans `assistant-schema.d.ts`, et ce transtypage s'efface au `contrat:sync`
+ * qui les apporte. D'ici là, `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
  */
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
@@ -24,12 +25,12 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-export type Block = Schemas['Block']
-export type LineCorrection = Schemas['LineCorrection']
+export type Block = blockComponents['schemas']['Block']
+export type LineCorrection = blockComponents['schemas']['LineCorrection']
 
-const api = client as unknown as Client<paths>
+const blocksApi = client as unknown as Client<blockPaths>
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
-const streamingApi = creeClient({ enFlux: true }) as unknown as Client<paths>
+const streamingApi = creeClient({ enFlux: true })
 
 // L'API envoie un battement toutes les 15 s : deux de manqués, la connexion est morte.
 const SILENCE_MS = 40_000
@@ -41,10 +42,10 @@ const SILENCE_MS = 40_000
 export const todayThreadOptions = queryOptions({
   queryKey: ['popote', 'thread'],
   queryFn: async ({ signal }): Promise<Thread | null> => {
-    const { items } = await lit(api.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
+    const { items } = await lit(client.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
     const latest = items[0]
     if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
-    return lit(api.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
+    return lit(client.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
   },
   staleTime: 0,
 })
@@ -52,13 +53,13 @@ export const todayThreadOptions = queryOptions({
 /** La limite de Popote pour le foyer (P9) : `rest`, elle ne répond plus jusqu'à `back_at`. */
 export const assistantLimitOptions = queryOptions({
   queryKey: ['popote', 'limit'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/assistant/limite', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/assistant/limite', { signal })),
   staleTime: 0,
 })
 
 /** Commence un fil. La clé est gardée par l'appelant jusqu'à la réponse : rejouer la création n'ouvre pas un second fil. */
 export function createThread(key: CleIdempotence): Promise<{ id: string }> {
-  return lit(api.POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
+  return lit(client.POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
 }
 
 /** Ce que le flux dit avant la réponse : son texte (`text`), ou que Popote se repose jusqu'à `backAt` (`rest`). */
@@ -205,12 +206,12 @@ const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, b
  */
 export async function validateBlock(threadId: string, block: Block): Promise<Block> {
   const body = { action: 'valider' as const, version: block.version }
-  const validated = await lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  const validated = await lit(blocksApi.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
   return validated.block
 }
 
 /** Corrige les lignes vues (ou donne le repas demandé) : le serveur recompose le récapitulatif et rend sa version suivante. */
 export function modifyBlock(threadId: string, block: Block, { lines, meal }: { lines: LineCorrection[]; meal: 'lunch' | 'dinner' | null }): Promise<Block> {
   const body = { version: block.version, lines, meal }
-  return lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  return lit(blocksApi.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }
