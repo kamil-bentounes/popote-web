@@ -141,7 +141,7 @@ export function HomeScreen() {
         <header className="flex items-center gap-2 px-4 pt-4">
           <h1 className="sr-seul">{texts.heading}</h1>
           <Streak state={state} />
-          <Link to="/compte" aria-label={texts.account} className="ml-auto shrink-0 rounded-petit">
+          <Link to="/reglages" aria-label={texts.settings} className="ml-auto shrink-0 rounded-petit">
             {state === undefined ? (
               <span aria-hidden="true" className="squelette block size-11.5 rounded-petit" />
             ) : (
