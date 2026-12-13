@@ -55,7 +55,7 @@ export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void 
     <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.day.title(formatLongDay(date))}>
       <div className="mt-4 flex flex-col gap-4">{week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}</div>
       <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
-        {texts.day.back}
+        {texts.backToWeek}
       </button>
     </Sheet>
   )
