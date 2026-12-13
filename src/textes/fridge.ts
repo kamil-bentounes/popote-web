@@ -57,6 +57,80 @@ export const fridge = {
     toTakeOut: (count: number, when: string) => `${count} à sortir ${when}`,
   },
 
+  /**
+   * La fiche d'un plat (§ 9) : « Cuisinées dimanche 15 », « À manger avant jeudi », puis un jeton par part. Le nom de la liste,
+   * le titre d'attente, « Fermer » et les phrases d'un plat illisible ou disparu sont proposés.
+   */
+  dish: {
+    untitled: 'Un plat',
+    close: 'Fermer',
+    portions: 'Les parts',
+    cooked: (day: string) => `Cuisinées ${day}`,
+    bought: (date: string) => `Achetées le ${date}`,
+    eatBefore: (weekday: string) => `À manger avant ${weekday}`,
+    eatBeforeDate: (date: string) => `À manger avant le ${date}`,
+    /** Ce qu'un lecteur d'écran lit d'un jeton : « Une part dressée pour Léa, 255 g, 380 kcal, 22 g de protéines, sortie ». */
+    forMember: (name: string) => `Une part dressée pour ${name}`,
+    forAnyone: 'Une part',
+    forUnnamed: 'Une part dressée pour un membre sans prénom',
+    grams: (grams: string) => `${grams} g`,
+    kcal: (kcal: string) => `${kcal} kcal`,
+    protein: (grams: string) => `${grams} g de protéines`,
+    /** Les valeurs en petit, sur le jeton : « 480 kcal, 28 g ». */
+    values: (kcal: string, protein: string) => `${kcal} kcal, ${protein} g`,
+    state: { freezer: 'au congélateur', taken_out: 'sortie', to_discard: 'à jeter' },
+    planned: (meal: string) => `prévue ${meal}`,
+    gone: 'Ce plat n’est plus là.',
+    unread: 'Je n’ai pas pu lire ce plat.',
+    retry: 'Réessayer',
+  },
+
+  /**
+   * Les gestes de la fiche (§ 9, § 10). « Moins », « Plus », « Retour », les singuliers, « Je la retire de mardi soir. » (ce qu'un
+   * geste vide, dit avant), ce que dit « Annuler » et le refus d'un geste dont les parts ont changé sont proposés.
+   */
+  gestures: {
+    name: { take_out: 'Sortir', freeze: 'Congeler', discard: 'Jeter' },
+    howMany: 'Combien ?',
+    /** Proposé : « Combien ? » n'a pas pu lire les parts que le geste prendrait. */
+    unread: 'Je n’ai pas pu choisir les parts.',
+    /** Proposé : les parts ont changé depuis la lecture de la fiche, plus aucune ne se prête au geste. */
+    noneLeft: 'Plus aucune part ne s’y prête.',
+    less: 'Moins',
+    more: 'Plus',
+    back: 'Retour',
+    confirm: {
+      take_out: (count: number) => `Sortir ${parts(count)}`,
+      freeze: (count: number) => `Congeler ${parts(count)}`,
+      discard: (count: number) => `Jeter ${parts(count)}`,
+    },
+    leaves: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals}.`,
+    askRelease: (count: number, meals: string) => `Je ${isOne(count) ? 'la' : 'les'} retire de ${meals} ?`,
+    release: 'Oui',
+    keep: (count: number) => `Non, je ${isOne(count) ? 'la' : 'les'} ressortirai`,
+    done: {
+      discard: (): Phrase => ({ strong: 'Merci !', after: ' Frigo propre.' }),
+      take_out: (count: number): Phrase => ({ strong: isOne(count) ? 'Une part sortie !' : `${count} parts sorties !` }),
+      /** `date` nulle : la fiche relue ne montre plus ces parts (l'autre membre les a déjà touchées), la date ne se dit pas. */
+      freeze: (count: number, date: string | null): Phrase => ({
+        strong: `${partsInWords(count)} au congélateur.`,
+        after: date === null ? '' : ` ${isOne(count) ? 'Bonne' : 'Bonnes'} avant le ${date}.`,
+      }),
+    },
+    undo: 'Annuler',
+    /** Les repas qu'un geste a vidés ne reviennent pas : la part revient libre, et l'écran le dit (§ 10). */
+    undone: (restored: number, mealsReleased: boolean, notRestored: number): Phrase => ({
+      strong: 'Annulé.',
+      after:
+        (mealsReleased && restored > 0 ? ` ${isOne(restored) ? 'Elle revient' : 'Elles reviennent'} sans repas prévu.` : '') +
+        (notRestored > 0 ? ` ${isOne(notRestored) ? 'Une part avait changé : je la laisse.' : `${notRestored} parts avaient changé : je les laisse.`}` : ''),
+    }),
+    tooLate: { strong: 'Trop tard pour annuler.' } satisfies Phrase,
+    changed: { strong: 'Les parts ont changé.', after: ' Rien n’est fait : voici la fiche à jour.' } satisfies Phrase,
+    /** Les trois cas d'une écriture, avec les textes d'« Aujourd'hui » (§ 16). */
+    write: { pending: 'En attente.', uncertain: 'Pas sûr que ce soit noté.', refused: 'Pas noté.', retry: 'Réessayer' },
+  },
+
   /** Le repas d'une question, toujours avec le nom du jour : « mercredi soir », même pour hier (§ 4.4, règle 3). */
   mealOn: (weekday: string, meal: 'lunch' | 'dinner') => `${weekday} ${meal === 'lunch' ? 'midi' : 'soir'}`,
 

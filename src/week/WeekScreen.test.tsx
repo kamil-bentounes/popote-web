@@ -83,6 +83,21 @@ describe('l’écran Semaine : les repas (§ 4.4, § 16)', () => {
     expect(within(wednesday).getAllByRole('img', { hidden: true }).map((avatar) => avatar.getAttribute('aria-label'))).toEqual(['Sam', 'Léa'])
   })
 
+  it('donne à chacun la couleur choisie dans « Notre foyer »', async () => {
+    await shows(
+      week({
+        meals: { 3: { dinner: [{ people: both, state: 'planned', plan: portion('curry') }] } },
+        people: [
+          { person_id: SAM, first_name: 'Sam', color_slot: 4 },
+          { person_id: LEA, first_name: 'Léa', color_slot: 1 },
+        ],
+      }),
+    )
+    const [sam, lea] = within(dayRegion('mer. 18')).getAllByRole('img', { hidden: true }) as [HTMLElement, HTMLElement]
+    expect(sam).toHaveClass('avatar--rose')
+    expect(lea.className.split(' ').filter((name) => name.startsWith('avatar'))).toEqual(['avatar'])
+  })
+
   it('un repas passé et pas noté le dit, plat compris ; « rien » mangé porte sa coche ; « pas là » passé reste à noter', async () => {
     await shows(
       week({

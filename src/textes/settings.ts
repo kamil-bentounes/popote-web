@@ -291,4 +291,32 @@ export const settings = {
       data: 'Mes données',
     },
   },
+
+  // « Notre foyer » (§ 8, § 8.1). Ne sont pas dans la spec, choix par défaut à confirmer : le nom du crayon, « Annuler », le refus du nom
+  // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom.
+  ourHousehold: {
+    rename: 'Changer le nom',
+    nameField: 'Le nom du foyer',
+    save: 'Enregistrer',
+    clear: 'Effacer le nom',
+    invalidName: 'Un nom de 1 à 40 caractères, sans lien ni caractère invisible.',
+    renamed: (name: string) => `Le foyer s’appelle maintenant ${name}.`,
+    staleName: { strong: 'Le nom vient de changer.', after: 'Regarde, puis recommence.' },
+    color: {
+      open: (name: string) => `Changer la couleur de ${name}`,
+      legend: (name: string) => `La couleur de ${name}`,
+      /** Dans l'ordre des places de l'API (`color_slot`, de 1 à 6). */
+      names: ['Jaune', 'Menthe', 'Ciel', 'Rose', 'Orange', 'Lilas'],
+      takenBy: (color: string, name: string) => `${color}, celle de ${name}`,
+      done: 'Ça te va bien !',
+      taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
+    },
+    freeSeat: 'Une place libre',
+    invite: 'Inviter quelqu’un',
+    full: 'Vous êtes deux, le foyer est complet.',
+    alone: 'Tu es seul(e) dans le foyer.',
+    leave: 'Quitter le foyer',
+    deleteAccount: 'Supprimer mon compte',
+    firstName: { before: 'Ton prénom se change dans ', link: 'Mon compte', after: '.' },
+  },
 } as const

@@ -30,6 +30,13 @@ export const navigation = {
   titreRecette: 'Une recette · Popote',
   titreFrigo: 'Frigo · Popote',
   titreCuisiner: 'Cuisiner · Popote',
+  titreNouvelleSession: 'Nouvelle session · Popote',
+  titreSession: 'Une session · Popote',
+  titreMenu: 'Le menu · Popote',
+  titrePlan: 'Le plan · Popote',
+  titreEnCuisine: 'En cuisine · Popote',
+  titreRanger: 'Dresser et ranger · Popote',
+  titreCourses: 'Les courses · Popote',
   titreObjectifs: 'Mes objectifs · Popote',
   // Sans le prénom : le titre ne peut lire que ce catalogue (`routes.test.tsx`). Choix par défaut, la spec n'en donne pas.
   titreObjectifsDuMembre: 'Ses objectifs · Popote',
