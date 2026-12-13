@@ -28,6 +28,10 @@ export const DUREES = {
   decalageBrique: 45, // l'écart entre deux briques qui s'envolent (prototype « Cuisiner » ; pas un jeton)
   descenteChiffre: 2800, // le grand chiffre du plan descend (prototype « Cuisiner » ; pas un jeton)
   decompte: 850, // un chiffre du décompte 3, 2, 1 de « C'est parti ! » (prototype « Cuisiner » ; pas un jeton)
+  cloche: 420, // un aller-retour de la cloche de l'alarme (prototype « Cuisiner » ; pas un jeton)
+  secousse: 210, // un aller-retour de la marmite qui secoue la cloche (prototype « Cuisiner » ; pas un jeton)
+  envolBarquette: 600, // une barquette rangée s'envole (prototype « Cuisiner », scène `ranger` ; pas un jeton)
+  decalageBarquette: 100, // l'écart entre deux barquettes qui s'envolent (prototype « Cuisiner » ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -263,6 +267,39 @@ export function variantesAgitation(reduit: boolean): MouvementAgitation {
   }
 }
 
+export interface MouvementCloche {
+  animate: { rotate: number | number[] }
+  transition: { duration: number; repeat: number; ease?: 'easeInOut' }
+}
+
+export interface MouvementSecousse {
+  animate: { x: number | number[] }
+  transition: { duration: number; repeat: number; ease?: 'easeInOut' }
+}
+
+// La cloche balance 2,9 s et la marmite secoue 0,8 s, comme au prototype, mais sans la boucle sans fin de sa cloche : un mouvement qui
+// démarre seul doit s'arrêter avant 5 s (WCAG 2.2.2). Le rappel de chaque minute les relance.
+const PASSAGES_CLOCHE = 7
+const PASSAGES_SECOUSSE = 4
+
+/** La cloche de l'alarme balance de −22° à 22° autour de son anneau (§ 11.3) ; en mouvement réduit, elle ne bouge pas. */
+export function variantesCloche(reduit: boolean): MouvementCloche {
+  if (reduit) return { animate: { rotate: 0 }, transition: { duration: DUREE_REDUITE, repeat: 0 } }
+  return {
+    animate: { rotate: [0, -22, 22, 0] },
+    transition: { duration: enSecondes(DUREES.cloche), repeat: PASSAGES_CLOCHE - 1, ease: 'easeInOut' },
+  }
+}
+
+/** La marmite qui secoue la cloche bouge de 6 px de chaque côté ; en mouvement réduit, elle reste en place. */
+export function variantesSecousse(reduit: boolean): MouvementSecousse {
+  if (reduit) return { animate: { x: 0 }, transition: { duration: DUREE_REDUITE, repeat: 0 } }
+  return {
+    animate: { x: [0, -6, 6, 0] },
+    transition: { duration: enSecondes(DUREES.secousse), repeat: PASSAGES_SECOUSSE - 1, ease: 'easeInOut' },
+  }
+}
+
 export interface MouvementEnvol {
   initial: { x: number; y: number; rotate: number; scale: number }
   animate: { x: number; y: number; rotate: number; scale: number }
@@ -279,6 +316,29 @@ export function variantesEnvol(): MouvementEnvol {
     initial: { x: 0, y: 0, rotate: 0, scale: 1.2 },
     animate: { x: 240, y: -730, rotate: 30, scale: 0.5 },
     transition: { duration: enSecondes(DUREES.envol), ease: 'easeIn' },
+  }
+}
+
+export interface MouvementBarquette {
+  initial: { y: number; rotate: number; scale: number; opacity: number }
+  animate: { y: number; rotate: number; scale: number; opacity: number }
+  transition: { duration: number; delay: number; ease: 'easeIn' }
+}
+
+/**
+ * Une barquette rangée par « Tout ranger » monte en tournant, une de chaque côté tour à tour, et s'efface (le prototype : 40 degrés,
+ * le tiers de sa taille) ; au-delà de `RANG_MAX`, elles partent ensemble. Pas de variante réduite : en mouvement réduit les barquettes
+ * ne partent pas, le tampon dit « Rangé ».
+ */
+export function variantesBarquette(rang: number): MouvementBarquette {
+  return {
+    initial: { y: 0, rotate: 0, scale: 1, opacity: 1 },
+    animate: { y: -120, rotate: rang % 2 === 0 ? -40 : 40, scale: 0.3, opacity: 0 },
+    transition: {
+      duration: enSecondes(DUREES.envolBarquette),
+      delay: enSecondes(Math.min(rang, RANG_MAX) * DUREES.decalageBarquette),
+      ease: 'easeIn',
+    },
   }
 }
 

@@ -41,9 +41,15 @@ const REGLES: readonly Regle[] = [
   // (lu dans `framer-motion/dist/es/components/AnimatePresence/PopChild.mjs`, 14.12.0).
   { nom: 'popLayout', motif: /popLayout/, horsDeLApi: false },
   // Rien de la personne ne s'écrit dans le navigateur (une saisie en cours, une donnée du foyer : `useSaisieEnCours` compte en mémoire).
-  // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer.
+  // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer ; et la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14)
+  // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche.
   // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
-  { nom: 'stockage du navigateur', motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/, horsDeLApi: false, sauf: ['ancien-front.ts'] },
+  {
+    nom: 'stockage du navigateur',
+    motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/,
+    horsDeLApi: false,
+    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts'],
+  },
 ]
 
 const EXTENSIONS = /\.[cm]?[jt]sx?$/i
@@ -214,6 +220,11 @@ describe('les leurres de la garde', () => {
   it('laisse le nettoyage de l’ancien front toucher au stockage, et lui seul', () => {
     expect(infractionsDe(faussesSources({ 'ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual([])
     expect(infractionsDe(faussesSources({ 'ecran/ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual(['ecran/ancien-front.ts : stockage du navigateur'])
+  })
+
+  it('laisse la cuisine gardée sur l’appareil ouvrir IndexedDB, et elle seule', () => {
+    expect(infractionsDe(faussesSources({ 'cooking/kitchen-store.ts': "indexedDB.open('popote-cuisine', 1)" }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'cooking/kept-kitchen.ts': "indexedDB.open('popote-cuisine', 1)" }))).toEqual(['cooking/kept-kitchen.ts : stockage du navigateur'])
   })
 
   it('laisse l’enregistrement d’un abonnement par le service worker appeler `fetch`, et lui seul', () => {

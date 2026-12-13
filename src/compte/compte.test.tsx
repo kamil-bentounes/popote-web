@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -8,12 +9,14 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Appareil } from '../api/ressources/appareils'
 import type { Empreinte } from '../api/ressources/cles'
+import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
 import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
 import { erreurs } from '../textes/erreurs'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
+import { keptKitchen } from '../test/kitchen'
 import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION } from '../test/navigateur-cles'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -229,8 +232,9 @@ describe('déconnecter un appareil', () => {
 })
 
 describe('me déconnecter', () => {
-  it('ferme la session de cet appareil, oublie tout ce qui a été lu, puis la porte', async () => {
+  it('ferme la session de cet appareil, oublie tout ce qui a été lu et la cuisine gardée, puis la porte', async () => {
     const fermetures = apiDuCompte()
+    await keepKitchen(keptKitchen('s1'))
     const user = userEvent.setup()
     const { routeur, queryClient } = monte()
     await titre()
@@ -241,6 +245,8 @@ describe('me déconnecter', () => {
     // Le cache se vide une fois la page partie : vidé sous elle, il la ferait relire ses données sans session.
     await waitFor(() => expect(queryClient.getQueryData(['moi'])).toBeUndefined())
     expect(queryClient.getQueryData(['appareils'])).toBeUndefined()
+    // La cuisine gardée sans réseau (§ 19) ne survit pas au compte qui la gardait.
+    expect(await keptKitchenOf('s1')).toBeNull()
   })
 
   it('deux appuis du même instant ne ferment la session qu’une fois', async () => {

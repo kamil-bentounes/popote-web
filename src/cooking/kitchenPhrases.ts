@@ -1,5 +1,5 @@
 import type { CookingSession } from '../api/ressources/cooking'
-import type { Kitchen, KitchenTimer, OtherCook, OtherCookCard } from '../api/ressources/cooking-kitchen'
+import type { Kitchen, KitchenTimer, OtherCook, OtherCard } from '../api/ressources/cooking-kitchen'
 import type { Foyer } from '../api/ressources/foyer'
 import { formatDuration } from '../recipes/format'
 import type { Phrase } from '../textes/budget'
@@ -13,8 +13,12 @@ type SessionRecipe = CookingSession['recipes'][number]
 // Les mots de l'écran de cuisine, écrits à partir de ce que rend l'API : des codes, des identifiants, jamais une phrase.
 
 /** Ce que dit une carte : le nom d'une étape ajoutée par le plan, sinon le texte de la recette, brut. */
-export const gestureOf = ({ label_code, text }: Pick<OtherCookCard, 'label_code' | 'text'>) =>
+export const gestureOf = ({ label_code, text }: Pick<OtherCard, 'label_code' | 'text'>) =>
   label_code === null ? (text ?? texts.untitledStep) : planTexts.timeline.added[label_code]
+
+/** Ce que dit une place sans carte : sans réseau, qu'il n'en reste plus d'avance (§ 19) ; sinon, ce qu'elle attend. */
+export const noCardPhrase = (online: boolean, kitchen: Kitchen, nothing: Phrase) =>
+  !online && kitchen.current !== null ? texts.noCardOffline : nothing
 
 /** Le titre d'une recette de la session, d'après son identifiant. */
 export const titleIn = (recipes: readonly SessionRecipe[]) => (recipeId: string) =>
@@ -27,8 +31,24 @@ export const timerName = (timer: KitchenTimer, titleOf: (recipeId: string) => st
     timer.recipe_ids.map(titleOf),
   )
 
-/** Un cuisinier : le prénom d'un membre du foyer, celui d'un cuisinier sans compte, ou « Quelqu’un ». */
-export function cookName(cook: OtherCook, foyer: Foyer) {
+/**
+ * Ce que dit l'alarme d'un minuteur (§ 11.3) : sortir ses recettes de son appareil, l'appareil chaud d'un préchauffage, ou le temps écoulé
+ * d'une étape sans appareil ; un minuteur à la demande n'a pas d'étape.
+ */
+export function alarmPhrase(timer: KitchenTimer, titleOf: (recipeId: string) => string): string {
+  const titles = timer.recipe_ids.map(titleOf)
+  if (timer.step_id === null) return texts.alarm.yours
+  if (timer.appliance === null) return titles.length > 0 ? texts.alarm.timeUp(titles) : texts.alarm.rang
+  if (timer.label_code === 'preheat') return texts.alarm.hot(timer.appliance)
+  return titles.length > 0 ? texts.alarm.takeOut(titles, timer.appliance) : texts.alarm.applianceDone(timer.appliance)
+}
+
+/**
+ * Un cuisinier : le prénom d'un membre du foyer, celui d'un cuisinier sans compte, ou « Quelqu’un ». Dans la cuisine rouverte sans
+ * réseau, aucun prénom n'est gardé ni lu : « L’autre cuisinier » (§ 19).
+ */
+export function cookName(cook: OtherCook, foyer: Foyer | undefined) {
+  if (foyer === undefined) return cook.display_name ?? texts.otherCook
   const member = foyer.members.find((each) => each.id === cook.person_id)
   return member === undefined ? (cook.display_name ?? planTexts.timeline.someone) : memberName(member)
 }
