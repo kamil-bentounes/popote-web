@@ -60,6 +60,9 @@ export const operations = {
   stillToSay: (count: number) => `Encore ${count} à dire`,
   validateAll: 'Tout valider',
   latestHeading: 'Les dernières opérations',
+  noOperation: 'Aucune opération ce mois-ci.',
+  /** Les colonnes des dernières opérations en tableau, sur PC (§ 14). */
+  table: { holder: 'Titulaire', day: 'Jour', bankLabel: 'Libellé', label: 'Étiquette', amount: 'Montant' },
 
   /** Les trois cas d'une écriture (§ 18), jamais confondus. */
   write: {

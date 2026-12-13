@@ -2,8 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 
-// Sur PC (spec du monde Budget, § 14) : l'écran Budget en deux colonnes à partir de 900 px ; la mise en place, la banque et les
-// réglages gardent leur colonne unique, centrée.
+// Sur PC (spec du monde Budget, § 14) : l'écran Budget en deux colonnes à partir de 900 px, les blocs puis les dernières opérations
+// en tableau ; la mise en place, la banque et les réglages gardent leur colonne unique, centrée.
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
@@ -119,6 +119,29 @@ const partage = (rule: 'income' | 'half') => ({
 })
 const PARTAGES = { total: euros(0), custom_bps: null, rules: [partage('income'), partage('half')] }
 
+const operation = (id: string, date: string, bank_label: string, cents: number, status: 'to_sort' | 'validated') => ({
+  id,
+  version: 1,
+  date,
+  counted_month: '2026-11',
+  direction: 'debit',
+  amount: euros(cents),
+  bank_label,
+  label: { kind: 'post', charge_id: '00000000-0000-4000-8000-0000000000c1', charge_label: 'Courses', seat_id: null, seat_name: null },
+  status,
+  estimated: status === 'to_sort',
+  question: null,
+  validated_at: status === 'validated' ? '2026-11-12T20:00:00Z' : null,
+  validated_by: status === 'validated' ? { first_name: 'Sam', is_me: true } : null,
+  scope: 'household',
+  owner: null,
+  transfer_answers: [],
+})
+const OPERATIONS = {
+  to_sort: { items: [operation('00000000-0000-4000-8000-000000000b01', '2026-11-13', 'CB SUPERMARCHE DU PORT', -6_340, 'to_sort')], next_cursor: null },
+  validated: { items: [operation('00000000-0000-4000-8000-000000000b02', '2026-11-12', 'CB MARCHE DES HALLES', -2_150, 'validated')], next_cursor: null },
+}
+
 const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
 
 async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
@@ -135,7 +158,8 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') 
       '/api/v1/budget/share-options': PARTAGES,
       '/api/v1/budget/leftovers/current': { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null },
     }
-    const reponse = reponses[new URL(route.request().url()).pathname]
+    const url = new URL(route.request().url())
+    const reponse = url.pathname === '/api/v1/budget/operations' ? OPERATIONS[url.searchParams.get('status') as keyof typeof OPERATIONS] : reponses[url.pathname]
     // Toute autre adresse est une lecture que ce test ne prévoit pas : la garde relèvera l'erreur de console.
     return reponse === undefined ? route.abort() : route.fulfill({ json: reponse })
   })
@@ -160,22 +184,26 @@ test.use({ serviceWorkers: 'block' })
 
 const HORS_PC = 'la mise en page du PC se mesure au projet pc ; le téléphone garde sa colonne'
 
-test('l’écran Budget : à gauche le bloc du haut et les virements, à droite les postes ; aucune violation axe', async ({ page, context }, info) => {
+test('l’écran Budget : à gauche le bloc du haut, les virements et les postes, à côté les dernières opérations ; aucune violation axe', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(context, 'posed')
   await page.goto('/budget')
   const haut = bloc(page, 'Pour finir novembre')
   const virements = bloc(page, 'Ton virement')
-  const postes = bloc(page, 'Courses')
-  await expect(postes).toBeVisible()
+  const postes = bloc(page, 'Restaurants')
+  const tableau = page.getByRole('table', { name: 'Les dernières opérations' })
+  await expect(tableau.getByRole('row')).toHaveCount(3)
   await expect(page.locator('[data-entree="en-cours"]')).toHaveCount(0)
 
-  const [h, v, p] = [await boite(haut), await boite(virements), await boite(postes)]
-  expect(p.x, 'les postes à droite du bloc du haut').toBeGreaterThan(h.x + h.width)
-  expect(Math.abs(p.y - h.y), 'les deux colonnes commencent à la même hauteur').toBeLessThanOrEqual(1)
+  const [h, v, p, t] = [await boite(haut), await boite(virements), await boite(postes), await boite(page.locator('.bloc', { has: tableau }))]
   expect(v.x, 'les virements sous le bloc du haut').toBe(h.x)
   expect(v.y).toBeGreaterThan(h.y + h.height)
-  expect(Math.abs(h.width - p.width), 'deux colonnes égales').toBeLessThanOrEqual(1)
+  expect(p.x, 'les postes sous les virements').toBe(h.x)
+  expect(p.y).toBeGreaterThan(v.y + v.height)
+  expect(t.x, 'le tableau à droite des blocs').toBeGreaterThan(h.x + h.width)
+  expect(Math.abs(t.y - h.y), 'les deux colonnes commencent à la même hauteur').toBeLessThanOrEqual(1)
+  expect(t.width, 'le tableau, la plus large').toBeGreaterThan(h.width)
+  await expect(tableau.getByRole('row').nth(1)).toContainText('CB SUPERMARCHE DU PORT')
   const colonnes = page.locator('.bloc').first().locator('xpath=ancestor::div[contains(@class, "grid")][1]')
   await centree(page, colonnes)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
@@ -186,12 +214,13 @@ test('à 899 px, l’écran Budget garde sa colonne de téléphone', async ({ pa
   await simuleLApi(context, 'posed')
   await page.setViewportSize({ width: 899, height: 900 })
   await page.goto('/budget')
-  const postes = bloc(page, 'Courses')
+  const postes = bloc(page, 'Restaurants')
   await expect(postes).toBeVisible()
   await expect(page.locator('[data-entree="en-cours"]')).toHaveCount(0)
   const [h, v, p] = [await boite(bloc(page, 'Pour finir novembre')), await boite(bloc(page, 'Ton virement')), await boite(postes)]
   expect(p.x).toBe(h.x)
   expect(p.y, 'les postes sous les virements').toBeGreaterThan(v.y + v.height)
+  await expect(page.getByRole('table')).toHaveCount(0)
 })
 
 for (const [ecran, adresse, setup, texte] of [
