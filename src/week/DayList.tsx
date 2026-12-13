@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { PointerEvent } from 'react'
 import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
@@ -130,7 +131,9 @@ function Day({
       <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale', word !== null && 'pt-3')}>
         {/* « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. */}
         <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'pastille absolute -top-2.5 left-1 z-10 px-2 py-0')}>
-          {word ?? date}
+          <Link to="/semaine/jour/$date" params={{ date: day.day }} className={classes('lien', word === null && 'block min-w-11')}>
+            {word ?? date}
+          </Link>
         </h2>
         {word !== null && <p aria-hidden="true">{date}</p>}
         {day.marked && <p className="pastille pastille--lilas px-1.5 py-0.5 text-center text-wrap">{texts.dayMarked}</p>}
