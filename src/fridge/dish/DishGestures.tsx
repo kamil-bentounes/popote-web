@@ -1,15 +1,30 @@
-import type { Correction, DishDetail, DishPortion, GestureRequest } from '../../api/ressources/dish'
+import { useQuery } from '@tanstack/react-query'
+import { catchUpOptions } from '../../api/ressources/catch-up'
+import type { Correction, DishDetail, DishPortion, GestureRequest, Meal } from '../../api/ressources/dish'
 import type { MembreDuFoyer } from '../../api/ressources/foyer'
+import { useMoi } from '../../api/ressources/moi'
+import { todayOptions } from '../../api/ressources/today'
 import { fridge } from '../../textes/fridge'
 import { classes } from '../../ui/classes'
 import { formatWeekdayIn, formatWeekdayNumber, shiftDay } from '../../week/days'
-import { allows, buttonOf, type CorrectedField, type CorrectionOption, type GestureButton, type GestureChoice, type Opening } from './useGestureChoice'
+import {
+  allows,
+  buttonOf,
+  type CorrectedField,
+  type CorrectionOption,
+  type CountedOpening,
+  type GestureButton,
+  type GestureChoice,
+  type Opening,
+} from './useGestureChoice'
 import type { DishGestureState, Landing } from './useDishGesture'
 
 const texts = fridge.gestures
-const GESTURES = ['take_out', 'freeze', 'discard'] as const
+const GESTURES = ['eat', 'take_out', 'freeze', 'discard', 'ate_expired'] as const
 /** « Corriger » ne remonte le jour de cuisson que d'une semaine au plus : au-delà, les parts seraient à jeter depuis longtemps. */
 const EARLIER_DAYS = 6
+/** À jeter depuis 7 jours ou plus, une part n'a plus de repas où se noter : « Je l'ai mangée » la retire (§ 9). */
+const NOTABLE_DAYS = 7
 const mealList = new Intl.ListFormat('fr', { type: 'conjunction' })
 
 /** Les repas que ces parts quittent, chacun une fois, dans l'ordre de la semaine : « mardi soir et jeudi midi ». */
@@ -105,7 +120,9 @@ export function DishGestures({ detail, members, today, choice, writing, land }: 
           )}
         </div>
       )}
-      {choice.choice !== null ? (
+      {choice.choice?.gesture === 'ate_expired' ? (
+        <AteIt today={today} choice={choice} writing={writing} land={land} />
+      ) : choice.choice !== null ? (
         <HowMany opening={choice.choice} detail={detail} members={members} today={today} choice={choice} writing={writing} land={land} />
       ) : choice.correcting ? (
         <div className="flex flex-col gap-3">
@@ -161,15 +178,36 @@ function BackButton({ choice, land, to }: { choice: GestureChoice; land: (landin
   )
 }
 
-type HowManyProps = DishGesturesProps & { opening: Opening }
+/** Une lecture dont l'étape a besoin n'a pas abouti : la dire, et la relire. */
+function ReadFailed({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-texte">{text}</p>
+      <button type="button" className="bouton bouton--blanc bouton--petit" onClick={retry}>
+        {fridge.dish.retry}
+      </button>
+    </div>
+  )
+}
+
+const isMeal = (planned: DishPortion['planned_on'], meal: Meal) => planned !== null && planned.day === meal.day && planned.meal === meal.meal
+
+type HowManyProps = DishGesturesProps & { opening: CountedOpening }
 
 function HowMany({ opening, detail, members, today, choice, writing, land }: HowManyProps) {
-  const planned = choice.chosenPortions.filter((portion) => portion.planned_on !== null)
+  const eating = opening.gesture === 'eat'
+  // « En manger une » note le repas qu'« Aujourd'hui » montre (§ 5), jamais déduit de l'heure : le bouton le dit, et c'est lui qui part.
+  const shown = useQuery({ ...todayOptions, enabled: eating })
+  const target: Meal | null = shown.data === undefined ? null : { day: shown.data.day, meal: shown.data.meal }
+  // Les parts mangées au repas même où elles étaient prévues ne le quittent pas.
+  const planned = choice.chosenPortions.filter((portion) => portion.planned_on !== null && !(target !== null && isMeal(portion.planned_on, target)))
   const meals = mealsOf(planned, today)
   const request = (releasePlanned: boolean): GestureRequest | null => {
     const parts = choice.chosen
     if (parts === undefined) return null
     switch (opening.gesture) {
+      case 'eat':
+        return target === null ? null : { gesture: 'eat', parts, meal: target }
       case 'freeze':
         return { gesture: 'freeze', parts, releasePlanned }
       case 'correct':
@@ -189,7 +227,13 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
     } else send(false)
   }
   // Un geste qui vide les repas prévus de ses parts le dit avant ; congeler le demande, corriger ne le sait pas d'avance.
-  const leaves = (opening.gesture === 'discard' || opening.gesture === 'remove') && planned.length > 0
+  const leaves = (opening.gesture === 'eat' || opening.gesture === 'discard' || opening.gesture === 'remove') && planned.length > 0
+  const failed =
+    choice.selection.isError && choice.chosen === undefined
+      ? { text: texts.unread, retry: () => void choice.selection.refetch() }
+      : eating && shown.isError && target === null
+        ? { text: texts.unreadMeals, retry: () => void shown.refetch() }
+        : null
   return (
     <div className="flex flex-col gap-3">
       <h3 data-landing="heading" tabIndex={-1} className="font-titre text-titre-s">
@@ -206,14 +250,9 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
           +
         </button>
       </div>
-      {choice.selection.isError && choice.chosen === undefined ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-texte">{texts.unread}</p>
-          <button type="button" className="bouton bouton--blanc bouton--petit" onClick={() => void choice.selection.refetch()}>
-            {fridge.dish.retry}
-          </button>
-        </div>
-      ) : choice.chosen === undefined ? (
+      {failed !== null ? (
+        <ReadFailed {...failed} />
+      ) : choice.chosen === undefined || (eating && target === null) ? (
         <div aria-hidden="true" className="squelette h-15" />
       ) : choice.chosen.length === 0 ? (
         <p className="text-texte">{texts.noneLeft}</p>
@@ -259,11 +298,67 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
             aria-disabled={opening.gesture === 'correct' ? choice.correction === null : undefined}
             onClick={confirm}
           >
-            {texts.confirm[opening.gesture](choice.count)}
+            {opening.gesture === 'eat' ? target !== null && texts.confirm.eat(choice.count, target.meal) : texts.confirm[opening.gesture](choice.count)}
           </button>
         </>
       )}
       <BackButton choice={choice} land={land} to={buttonOf(opening)} />
+    </div>
+  )
+}
+
+type AteItProps = Pick<DishGesturesProps, 'today' | 'choice' | 'writing' | 'land'>
+
+/**
+ * « Je l'ai mangée » (§ 9, § 10) : la part à jeter se note sur un repas passé, sans être comptée jetée. Liée à un repas pas noté, c'est
+ * « Tu l'as mangée mercredi soir ? » (§ 4.4, règle 3) ; sinon, l'un des repas pas notés de la personne, et « Il y a plus longtemps »
+ * quand elle est à jeter depuis assez longtemps pour n'en avoir plus aucun.
+ */
+function AteIt({ today, choice, writing, land }: AteItProps) {
+  const portion = choice.chosenPortions[0]
+  const linked = portion?.planned_on ?? null
+  const send = (meal: Meal | null) => {
+    if (portion !== undefined) writing.send({ gesture: 'ate_expired', parts: [{ portion_id: portion.portion_id, version: portion.version }], meal })
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 data-landing="heading" tabIndex={-1} className="font-titre text-titre-s">
+        {linked === null ? texts.ateWhen : texts.ateOn(fridge.mealOn(formatWeekdayIn(today, linked.day), linked.meal))}
+      </h3>
+      {portion === undefined ? (
+        <p className="text-texte">{texts.noneLeft}</p>
+      ) : linked !== null ? (
+        <button type="button" className="bouton bouton--jaune" aria-busy={writing.busy} onClick={() => send(linked)}>
+          {texts.ateYes}
+        </button>
+      ) : (
+        <NotNotedMeals today={today} longAgo={portion.due_on <= shiftDay(today, -NOTABLE_DAYS)} busy={writing.busy} send={send} />
+      )}
+      <BackButton choice={choice} land={land} to="ate_expired" />
+    </div>
+  )
+}
+
+/** Les repas pas notés de la personne, lus sur son rattrapage (§ 5.3), les plus récents d'abord (proposé). */
+function NotNotedMeals({ today, longAgo, busy, send }: { today: string; longAgo: boolean; busy: boolean; send: (meal: Meal | null) => void }) {
+  const { data: me } = useMoi()
+  const notNoted = useQuery(catchUpOptions(me.id))
+  if (notNoted.isError && notNoted.data === undefined) return <ReadFailed text={texts.unreadMeals} retry={() => void notNoted.refetch()} />
+  if (notNoted.data === undefined) return <div aria-hidden="true" className="squelette h-15" />
+  const meals = notNoted.data.meals.toReversed()
+  if (meals.length === 0 && !longAgo) return <p className="text-texte">{texts.allNoted}</p>
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {meals.map(({ day, meal }) => (
+        <button key={`${day} ${meal}`} type="button" className="bouton bouton--blanc" aria-busy={busy} onClick={() => send({ day, meal })}>
+          {fridge.mealOn(formatWeekdayIn(today, day), meal)}
+        </button>
+      ))}
+      {longAgo && (
+        <button type="button" className="bouton bouton--blanc" aria-busy={busy} onClick={() => send(null)}>
+          {texts.ateEarlier}
+        </button>
+      )}
     </div>
   )
 }
