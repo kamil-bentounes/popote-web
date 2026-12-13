@@ -17,6 +17,7 @@ import { today } from '../../textes/today'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
 import { IMAGE_MAX_BYTES } from './image'
+import { screenName } from './screens'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
 const serveur = setupServer()
@@ -206,6 +207,17 @@ describe('Signaler un bug (§ 10.1)', () => {
     expect(JSON.stringify(body)).not.toMatch(/Sam|Foyer|@/)
   })
 
+  it('une adresse qui ne nomme aucun écran connu signale depuis l’aide', async () => {
+    const { reports } = api()
+    const user = userEvent.setup()
+    monte('/reglages/aide/signaler?ecran=toString')
+    await tell(user, 'Le minuteur n’a pas sonné')
+    expect((await ticketRows())[help.recap.screen]).toBe(screenName('reglages/aide'))
+    await send(user)
+    expect(await screen.findByText(help.sent.stamp)).toBeVisible()
+    expect(reports).toMatchObject([{ body: { screen: 'reglages/aide' } }])
+  })
+
   it('un texte en HTML ou en consigne est montré tel quel, en texte, et part tel quel', async () => {
     const { reports } = api()
     const user = userEvent.setup()
@@ -340,16 +352,37 @@ describe('l’image (§ 10.1)', () => {
     const user = userEvent.setup()
     const { container } = monte('/reglages/aide/signaler?ecran=reglages%2Faide')
     await tell(user, 'Le minuteur n’a pas sonné')
-    const revoke = vi.spyOn(URL, 'revokeObjectURL')
-    onTestFinished(() => revoke.mockRestore())
-    await user.upload(imageInput()!, new File([PNG], 'capture.jpg', { type: 'image/jpeg' }))
+    // jsdom ne décode ni ne dessine d'image : un décodage de 1600 × 1200 et un contexte qui note ce qu'on y dessine.
+    type Bitmap = { width: number; height: number; close: () => void }
+    const bitmaps: Bitmap[] = []
+    const decode = vi.fn<(file: Blob) => Promise<Bitmap>>(async () => {
+      const bitmap = { width: 1600, height: 1200, close: vi.fn<() => void>() }
+      bitmaps.push(bitmap)
+      return bitmap
+    })
+    vi.stubGlobal('createImageBitmap', decode)
+    const drawImage = vi.fn<CanvasRenderingContext2D['drawImage']>()
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      getContext.mockRestore()
+    })
+    const chosen = new File([PNG], 'capture.jpg', { type: 'image/jpeg' })
+    await user.upload(imageInput()!, chosen)
     const preview = await screen.findByRole('img', { name: help.recap.imageAlt })
-    expect(preview).toHaveAttribute('src', expect.stringMatching(/^blob:/))
+    // Dessinée, jamais posée par une adresse : rien de ce que la personne choisit ne devient un attribut de la page.
+    expect(preview).not.toHaveAttribute('src')
+    await waitFor(() => expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 1600 }), 0, 0, 512, 384))
+    expect(decode).toHaveBeenCalledWith(chosen)
+    expect(preview).toHaveProperty('width', 512)
+    expect(preview).toHaveProperty('height', 384)
+    // Chaque image décodée est rendue au navigateur, dessinée ou non : le fichier ne reste pas en mémoire.
+    await waitFor(() => {
+      for (const bitmap of bitmaps) expect(bitmap.close).toHaveBeenCalledOnce()
+    })
     await verifieAxe(container)
     await user.click(screen.getByRole('button', { name: help.recap.removeImage }))
     expect(screen.queryByRole('img', { name: help.recap.imageAlt })).toBeNull()
-    // L'adresse de l'aperçu est rendue au navigateur : le fichier ne reste pas en mémoire.
-    expect(revoke).toHaveBeenCalledWith(preview.getAttribute('src'))
     await user.upload(imageInput()!, new File([PNG], 'capture.png', { type: 'image/png' }))
     expect(await screen.findByRole('img', { name: help.recap.imageAlt })).toBeVisible()
     // Une image jointe : plus de quoi en joindre une seconde.

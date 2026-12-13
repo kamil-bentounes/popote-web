@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { lit, litVide } from './appel'
+import { lit, litSiChangee, litVide } from './appel'
 import { creeClient } from './client'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from './erreurs'
 import { creeEmetteur, type Evenements } from './evenements'
@@ -101,6 +101,32 @@ describe('en-têtes et réglages de toute requête', () => {
     // @ts-expect-error la route exige l'en-tête : l'oublier ne compile pas
     const sansCle = client.POST('/api/v1/me/invitations', { params: { header: {} }, body: INVITEE })
     await expect(lit(sansCle)).rejects.toMatchObject({ status: 400, code: 'cle_idempotence_manquante' })
+  })
+})
+
+describe('litSiChangee, la relecture conditionnelle', () => {
+  const entetes = { ETag: '"e1"' }
+
+  it('rend les données et leur étiquette ; une 304 rend null ; un refus reste une erreur', async () => {
+    const etiquettes: (string | null)[] = []
+    serveur.use(
+      http.get(URL_MOI, ({ request }) => {
+        etiquettes.push(request.headers.get('If-None-Match'))
+        return request.headers.get('If-None-Match') === '"e1"' ? new HttpResponse(null, { status: 304, headers: entetes }) : HttpResponse.json(MOI, { headers: entetes })
+      }),
+    )
+    const { client } = creeEssai()
+    expect(await litSiChangee(client.GET('/api/v1/me'))).toEqual({ data: MOI, etag: '"e1"' })
+    expect(await litSiChangee(client.GET('/api/v1/me', { headers: { 'If-None-Match': '"e1"' } }))).toBeNull()
+    expect(etiquettes).toEqual([null, '"e1"'])
+
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'Introuvable', status: 404, code: 'introuvable' }, { status: 404, headers: PROBLEME })))
+    await expect(litSiChangee(client.GET('/api/v1/me'))).rejects.toMatchObject({ status: 404, code: 'introuvable' })
+  })
+
+  it('une 200 sans ETag rend une étiquette nulle : la relecture suivante redemande tout', async () => {
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json(MOI)))
+    expect(await litSiChangee(creeEssai().client.GET('/api/v1/me'))).toEqual({ data: MOI, etag: null })
   })
 })
 

@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import type { CookingBubble, CookingSession, CookingState, OpenSession } from '../api/ressources/cooking'
+import type { RecipeItem } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -48,28 +49,63 @@ const openOf = (full: CookingSession): OpenSession => ({
 })
 
 export interface Write {
-  method: 'POST' | 'PATCH'
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   path: string
   key: string | null
   ifMatch?: string | null
   body?: unknown
 }
 
+/** Une recette du foyer, et les parts qu'elle écrit (`null` : elle ne les écrit pas ; `never` : marquée « Plus jamais »). */
+export interface KnownRecipe {
+  item: RecipeItem
+  servings: number | null
+  never?: boolean
+}
+
+export const recipeId = (rank: number) => `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`
+
+export function householdRecipe(rank: number, servings: number | null = 4, never = false): KnownRecipe {
+  const item: RecipeItem = {
+    id: recipeId(rank),
+    title: `Recette ${rank}`,
+    image_id: null,
+    active_min: 15,
+    kcal: 480,
+    protein_g: 36,
+    freezable: null,
+    missing_count: null,
+    provenance: 'catalogue',
+  }
+  return { item, servings, never }
+}
+
+const RECIPES_MAX = 8
+
 /**
- * Les sessions du foyer ; une autre (`stranger`) est d'un autre foyer : `404`, comme l'API. Annuler une session avant la cuisine la
- * passe à « annulée » ; changer son jour avance sa version, et une version périmée rend `412`. Une session se lit avec son `ETag` et
- * `Cache-Control: no-store`, comme l'API la rend : sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
+ * Les sessions du foyer ; une autre (`stranger`) est d'un autre foyer : `404`, comme l'API. Ouvrir une session propose d'abord le
+ * menu déjà ouvert, sauf `reuse: false` ; son identifiant renvoyé la rend telle quelle. Annuler une session avant la cuisine la passe à
+ * « annulée » ; changer son jour ou son menu avance sa version, et une version périmée rend `412`. Les recettes du foyer (`recipes`) se
+ * listent en une page et se lisent en fiche. Une session se lit avec son `ETag` et `Cache-Control: no-store`, comme l'API la rend :
+ * sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
  */
 export function fakeCooking(
   server: SetupServer,
   start: CookingSession[],
-  { bubble = { situation: 'nothing' }, stranger }: { bubble?: CookingBubble; stranger?: string } = {},
+  { bubble = { situation: 'nothing' }, stranger, recipes = [] }: { bubble?: CookingBubble; stranger?: string; recipes?: KnownRecipe[] } = {},
 ) {
   const sessions = new Map(start.map((each) => [each.id, each]))
   const writes: Write[] = []
   const reads: string[] = []
   const stateOf = (): CookingState => ({ bubble, ringing: [], sessions: [...sessions.values()].filter(isOpen).map(openOf) })
   const known = (id: string) => (id === stranger ? undefined : sessions.get(id))
+  const recipeOf = (id: string) => recipes.find((candidate) => candidate.item.id === id)
+  const keyOf = (request: Request) => request.headers.get('Idempotency-Key')
+  const save = (changed: CookingSession) => {
+    const next = { ...changed, retained_servings: changed.recipes.reduce((sum, each) => sum + each.servings, 0), version: changed.version + 1 }
+    sessions.set(next.id, next)
+    return HttpResponse.json(next)
+  }
 
   server.use(
     http.get(`${API}/cooking/state`, () => {
@@ -101,6 +137,58 @@ export function fakeCooking(
       sessions.set(found.id, changed)
       return HttpResponse.json(changed)
     }),
+    http.post(`${API}/cooking-sessions`, async ({ request }) => {
+      const body = (await request.json()) as { id: string; target_servings: number; reuse?: boolean }
+      writes.push({ method: 'POST', path: 'cooking-sessions', key: keyOf(request), body })
+      const replayed = sessions.get(body.id)
+      if (replayed !== undefined) return HttpResponse.json(replayed)
+      const menu = [...sessions.values()].find((each) => each.state === 'menu')
+      if (body.reuse !== false && menu !== undefined) return problem(409, 'session_au_menu_existe', { id: menu.id })
+      const created: CookingSession = { ...session(0), id: body.id, target_servings: body.target_servings, retained_servings: 0, version: 1 }
+      sessions.set(created.id, created)
+      return HttpResponse.json(created, { status: 201 })
+    }),
+    http.post(`${API}/cooking-sessions/:id/recipes`, async ({ request, params }) => {
+      const body = (await request.json()) as { recipe_id: string; servings: number }
+      writes.push({ method: 'POST', path: `recipes/${String(params.id)}`, key: keyOf(request), body })
+      const found = known(String(params.id))
+      if (found === undefined) return problem(404, 'introuvable')
+      const retained = found.recipes.find((each) => each.recipe_id === body.recipe_id)
+      if (retained !== undefined) return problem(409, 'recette_deja_retenue', { servings: retained.servings })
+      if (found.recipes.length >= RECIPES_MAX) return problem(409, 'trop_de_recettes', { max: RECIPES_MAX })
+      const recipe = recipeOf(body.recipe_id)
+      if (recipe === undefined) return problem(404, 'recette_introuvable')
+      if (recipe.never === true) return problem(409, 'recette_ecartee')
+      if (recipe.servings === null) return problem(409, 'recette_sans_parts')
+      const added = { recipe_id: body.recipe_id, title: recipe.item.title, image_id: null, servings: body.servings, recipe_servings: recipe.servings }
+      return save({ ...found, recipes: [...found.recipes, added] })
+    }),
+    http.patch(`${API}/cooking-sessions/:id/recipes/:recipe`, async ({ request, params }) => {
+      const body = (await request.json()) as { servings: number }
+      const ifMatch = request.headers.get('If-Match')
+      writes.push({ method: 'PATCH', path: `recipes/${String(params.recipe)}`, key: keyOf(request), ifMatch, body })
+      const found = known(String(params.id))
+      if (found === undefined) return problem(404, 'introuvable')
+      if (ifMatch !== `"v${found.version}"`) return problem(412, 'precondition_echouee')
+      if (!found.recipes.some((each) => each.recipe_id === params.recipe)) return problem(404, 'recette_introuvable')
+      return save({ ...found, recipes: found.recipes.map((each) => (each.recipe_id === params.recipe ? { ...each, servings: body.servings } : each)) })
+    }),
+    http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, ({ request, params }) => {
+      const ifMatch = request.headers.get('If-Match')
+      writes.push({ method: 'DELETE', path: `recipes/${String(params.recipe)}`, key: keyOf(request), ifMatch })
+      const found = known(String(params.id))
+      if (found === undefined) return problem(404, 'introuvable')
+      if (ifMatch !== `"v${found.version}"`) return problem(412, 'precondition_echouee')
+      if (!found.recipes.some((each) => each.recipe_id === params.recipe)) return problem(404, 'recette_introuvable')
+      return save({ ...found, recipes: found.recipes.filter((each) => each.recipe_id !== params.recipe) })
+    }),
+    http.get(`${API}/recipes`, () => HttpResponse.json({ items: recipes.map((each) => each.item), next_cursor: null })),
+    http.get(`${API}/recipes/:id`, ({ params }) => {
+      reads.push(`recipe/${String(params.id)}`)
+      const recipe = recipeOf(String(params.id))
+      if (recipe === undefined) return problem(404, 'recette_introuvable')
+      return HttpResponse.json({ ...recipe.item, recipe_servings: recipe.servings, servings: recipe.servings })
+    }),
   )
 
   return {
@@ -115,14 +203,14 @@ export function fakeCooking(
   }
 }
 
-/** Le VRAI arbre de routes et le vrai client, à cette adresse : seule l'API est simulée. */
-export function mount(at = '/cuisiner') {
+/** Le VRAI arbre de routes et le vrai client, à cette adresse : seule l'API est simulée. Le mouvement est réduit, sauf demande. */
+export function mount(at = '/cuisiner', { reducedMotion = true }: { reducedMotion?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   const rendu = render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <MotionProvider reduit>
+        <MotionProvider reduit={reducedMotion}>
           <RouterProvider router={routeur} />
         </MotionProvider>
       </QueryClientProvider>

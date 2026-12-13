@@ -49,6 +49,7 @@ export const navigation = {
   titreRetenu: 'Ce que j’ai retenu · Popote',
   titreReglagesFoyer: 'Notre foyer · Popote',
   titrePopote: 'Popote et moi · Popote',
+  titreSavoir: 'Ce que je sais de toi · Popote',
   titreAide: 'Aide et bugs · Popote',
   titreSignaler: 'Signaler un bug · Popote',
   titreSignalement: 'Mon signalement · Popote',

@@ -1,48 +1,32 @@
 import type { Section } from '../section'
-import { NotificationsPanel, WorldSwitches, type NotificationGesture, type NotificationsPanelProps } from '../../notifications/NotificationsPanel'
+import { NotificationsPanel, type NotificationGesture, type NotificationsPanelProps } from '../../notifications/NotificationsPanel'
 
 const nothing = () => undefined
 
 const panel = (props: Partial<NotificationsPanelProps> & Pick<NotificationsPanelProps, 'state'>) => (
-  <NotificationsPanel ios={false} testSent={false} onGesture={nothing} {...props} />
+  <NotificationsPanel noDeviceLeft={false} askReceived={false} onGesture={nothing} onHowTo={nothing} onReceived={nothing} {...props} />
 )
 
 const busy = (state: NotificationsPanelProps['state'], gesture: NotificationGesture) => panel({ state, pending: gesture })
 
 /**
- * L'écran des notifications (N12) : le bloc de cet appareil, un cas par état, puis les réglages par monde. Sans pendant dans
- * `reference.html` : la session design en dessinera la place dans les réglages.
+ * La carte de cet appareil dans l'écran des notifications (spec « Foyer et réglages », § 6), un cas par état. Les sujets, la plage de
+ * silence et les derniers envois lisent l'API : ils se voient dans l'écran, pas au banc.
  */
 export const section: Section = {
   titre: 'Notifications',
   colonne: 320,
   cas: [
-    { legende: 'iPhone dans un onglet : les trois étapes pour installer Popote', rendu: panel({ state: 'install-first', ios: true }) },
+    { legende: 'iPhone dans un onglet : « installe d’abord Popote », et « Comment faire »', rendu: panel({ state: 'install-first' }) },
     { legende: 'Navigateur sans notifications', rendu: panel({ state: 'unsupported' }) },
     { legende: 'Notifications coupées côté serveur', rendu: panel({ state: 'unavailable' }) },
-    { legende: 'À demander : « Activer sur cet appareil »', rendu: panel({ state: 'ask' }) },
+    { legende: '« Je te préviens ici ? » et « Activer »', rendu: panel({ state: 'ask' }) },
     { legende: 'À demander, la permission en cours : le bouton tourne', rendu: busy('ask', 'enable') },
-    { legende: 'Refusées sur iPhone : le chemin des Réglages d’iOS', rendu: panel({ state: 'denied', ios: true }) },
-    { legende: 'Refusées ailleurs : les réglages du navigateur', rendu: panel({ state: 'denied' }) },
-    { legende: 'Actives ici : l’essai et la désactivation', rendu: panel({ state: 'active-here' }) },
-    { legende: 'Actives ici, après un essai : « Rien reçu ? »', rendu: panel({ state: 'active-here', testSent: true }) },
-    { legende: 'Actives ici, la désactivation en cours : l’essai attend', rendu: busy('active-here', 'disable') },
-    { legende: 'À réparer : « Réactiver »', rendu: panel({ state: 'repair' }) },
-    { legende: 'Aucun monde réglable : « Rien à régler pour l’instant »', rendu: <WorldSwitches settings={[]} onToggle={nothing} /> },
-    {
-      legende: 'Un interrupteur par monde, actif ou non, l’un en cours',
-      rendu: (
-        <WorldSwitches
-          settings={[
-            { world: 'budget', enabled: true },
-            { world: 'fridge', enabled: false },
-            { world: 'week', enabled: true },
-            { world: 'household', enabled: false },
-          ]}
-          pending="week"
-          onToggle={nothing}
-        />
-      ),
-    },
+    { legende: 'Coupées sur le dernier appareil : « Plus d’appareil activé. »', rendu: panel({ state: 'ask', noDeviceLeft: true }) },
+    { legende: 'Refusées dans le téléphone : « Comment faire »', rendu: panel({ state: 'denied' }) },
+    { legende: 'Activées ici : l’interrupteur et l’essai', rendu: panel({ state: 'active-here' }) },
+    { legende: 'Activées ici, après un essai : « Reçu ? »', rendu: panel({ state: 'active-here', askReceived: true }) },
+    { legende: 'Activées ici, la coupure en cours : l’essai attend', rendu: busy('active-here', 'disable') },
+    { legende: 'À réactiver, sans plus aucun appareil', rendu: panel({ state: 'repair', noDeviceLeft: true }) },
   ],
 }

@@ -29,6 +29,7 @@ const SCREENS = {
   foyer: 'titreFoyer',
   'foyer/retirer/id': 'titreRetirer',
   frigo: 'titreFrigo',
+  'frigo/plat/dishid': 'titreFrigo',
   recettes: 'titreRecettes',
   'recettes/id': 'titreRecette',
   reglages: 'titreReglages',
@@ -44,6 +45,7 @@ const SCREENS = {
   'reglages/objectifs': 'titreObjectifs',
   'reglages/objectifs/memberid': 'titreObjectifsDuMembre',
   'reglages/popote': 'titrePopote',
+  'reglages/popote/savoir': 'titreSavoir',
   'sans-foyer': 'titreSansFoyer',
   semaine: 'titreSemaine',
 } as const satisfies Record<string, keyof typeof navigation>
@@ -53,8 +55,5 @@ export type ScreenCode = keyof typeof SCREENS
 export const SCREEN_CODES = Object.keys(SCREENS) as ScreenCode[]
 
 export const isScreen = (code: string): code is ScreenCode => Object.hasOwn(SCREENS, code)
-
-/** Le code de l'écran d'une route : son adresse en minuscules, sans `/` autour ni `$` devant ses paramètres (`/recettes/$id` : `recettes/id`). */
-export const screenCode = (fullPath: string) => fullPath.replaceAll('$', '').replace(/^\/|\/$/g, '').toLowerCase() || 'accueil'
 
 export const screenName = (code: ScreenCode) => navigation[SCREENS[code]].replace(/ · Popote$/, '')

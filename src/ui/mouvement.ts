@@ -7,6 +7,7 @@
  * `scale`, `rotate`), jamais l'opacité. Le système veut « plus de rotation ni de saut » mais garde l'apparition, en 1 ms.
  */
 
+import { cubicBezier } from 'motion/react'
 import type { Trajectoire } from './confetti'
 
 /** Les durées des jetons de `jetons.css`, en millisecondes. Un test les compare au fichier : un jeton retouché seul échoue. */
@@ -22,6 +23,11 @@ export const DUREES = {
   fermeture: 450, // une ligne qui se referme, un appareil déconnecté (prototype « Entrer » ; pas un jeton)
   agitation: 1800, // l'icône de la tuile mise en avant s'agite une fois toutes les 1,8 s (spec « Aujourd'hui », § 11 ; pas un jeton)
   envol: 1100, // l'enveloppe de l'invitation qui s'envole (spec « Entrer », § 10 ; pas un jeton)
+  departFrise: 300, // les briques et le grand chiffre partent 0,3 s après le plan (prototype « Cuisiner », scène `plan` ; pas un jeton)
+  envolBrique: 900, // une brique vole de sa recette à sa ligne de la frise (prototype « Cuisiner » ; pas un jeton)
+  decalageBrique: 45, // l'écart entre deux briques qui s'envolent (prototype « Cuisiner » ; pas un jeton)
+  descenteChiffre: 2800, // le grand chiffre du plan descend (prototype « Cuisiner » ; pas un jeton)
+  decompte: 850, // un chiffre du décompte 3, 2, 1 de « C'est parti ! » (prototype « Cuisiner » ; pas un jeton)
 } as const
 
 /** Les courbes des jetons, au format de Motion (quatre nombres d'une Bézier cubique). */
@@ -296,3 +302,48 @@ export function variantesConfetti(particule: Pick<Trajectoire, 'dx' | 'dy' | 'ro
     transition: { duration: particule.duree, ease: COURBE_CONFETTI },
   }
 }
+
+/** Au-delà de ce rang, les briques de la frise partent ensemble : la plus grande frise est posée en 3 s (WCAG 2.2.2 veut moins de 5 s). */
+export const RANG_MAX_FRISE = 40
+
+/** La place d'une brique de la frise : sa ligne (`top`) et son début (`left`), en unités CSS. Un type, non une interface : Motion veut un objet indexable. */
+export type PlaceDeBrique = { top: string; left: string }
+
+export interface MouvementBrique {
+  initial: PlaceDeBrique | false
+  animate: PlaceDeBrique
+  transition: { duration: number; delay: number; ease: Courbe }
+}
+
+/**
+ * Une brique du plan s'envole de sa place dans sa recette (`depart`) vers sa place dans la frise (`arrivee`), `rang` × 45 ms après la
+ * première (le prototype « Cuisiner »). `top` et `left` ne sont pas des transformations : `MotionConfig reducedMotion` ne les coupe
+ * pas, d'où la règle ici. En mouvement réduit, la frise est posée d'un coup.
+ */
+export function variantesBrique(depart: PlaceDeBrique, arrivee: PlaceDeBrique, rang: number, reduit: boolean): MouvementBrique {
+  if (!Number.isInteger(rang) || rang < 0) throw new RangeError(`rang de brique invalide : ${rang}`)
+  if (reduit) return { initial: false, animate: arrivee, transition: { duration: DUREE_REDUITE, delay: 0, ease: COURBES.sortie } }
+  return {
+    initial: depart,
+    animate: arrivee,
+    transition: {
+      duration: enSecondes(DUREES.envolBrique),
+      delay: enSecondes(DUREES.departFrise + Math.min(rang, RANG_MAX_FRISE) * DUREES.decalageBrique),
+      ease: COURBES.sortie,
+    },
+  }
+}
+
+const courbeDeSortie = cubicBezier(...COURBES.sortie)
+
+/**
+ * Le grand chiffre du plan, `ecouleMs` après son apparition : il part du temps « l'une après l'autre » (`depart`, en minutes) avec les
+ * briques et descend au temps du plan (`arrivee`) en 2,8 s, à la courbe de sortie ; il ne montre que des minutes entières.
+ */
+export function chiffreDescendu(depart: number, arrivee: number, ecouleMs: number): number {
+  const avancee = Math.min(Math.max((ecouleMs - DUREES.departFrise) / DUREES.descenteChiffre, 0), 1)
+  return Math.round(depart + (arrivee - depart) * courbeDeSortie(avancee))
+}
+
+/** Quand le grand chiffre a fini de descendre, en ms après son apparition. */
+export const FIN_DU_CHIFFRE = DUREES.departFrise + DUREES.descenteChiffre

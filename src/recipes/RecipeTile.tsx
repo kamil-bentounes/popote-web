@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import type { RecipeItem } from '../api/ressources/recipes'
 import { recipes as texts } from '../textes/recipes'
 import { classes } from '../ui/classes'
@@ -15,8 +16,9 @@ const TILE = classes(
 /**
  * Une vignette de la liste (§ 7.1) : la photo, le titre, le temps pour toi, l'énergie d'une part et, avec le frigo, ce qui manque.
  * Toute la vignette ouvre la fiche, mais le lien est le titre (étendu sur la vignette) : son nom est le titre, pas tout ce qu'elle dit.
+ * Ce que la vignette porte en plus (`children`, « + » au menu) passe au-dessus du lien étendu.
  */
-export function RecipeTile({ recipe, rank }: { recipe: RecipeItem; rank: number }) {
+export function RecipeTile({ recipe, rank, children }: { recipe: RecipeItem; rank: number; children?: ReactNode }) {
   return (
     <Enter as="li" rang={rank} className="min-w-0">
       <article className={TILE}>
@@ -41,6 +43,7 @@ export function RecipeTile({ recipe, rank }: { recipe: RecipeItem; rank: number 
             {texts.missing(recipe.missing_count)}
           </p>
         )}
+        {children !== undefined && <div className="relative z-10 flex">{children}</div>}
       </article>
     </Enter>
   )
