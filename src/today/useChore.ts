@@ -12,11 +12,12 @@ import {
   type ChorePatch,
   type ChoreResolved,
   type DiscardCancelled,
+  type ResolvableChore,
 } from '../api/ressources/today'
 import { isUncertain } from './uncertain'
 
 /** Une écriture de la bulle : la chose que P1 montrait, réglée ; ou le « Jeté » qui vient d'être fait, annulé. */
-type Attempt = { write: 'resolve'; chore: Chore; cle: CleIdempotence } | { write: 'undo'; chore: Chore; resolutionId: string; cle: CleIdempotence }
+type Attempt = { write: 'resolve'; chore: ResolvableChore; cle: CleIdempotence } | { write: 'undo'; chore: ResolvableChore; resolutionId: string; cle: CleIdempotence }
 
 /**
  * Où en est l'écriture (spec, § 4.2) : `sending` (le bouton « … »), `pending` (hors ligne, l'écriture attend le réseau), `checking`
@@ -160,7 +161,7 @@ export function useChore() {
     write: outcome?.attempt.write ?? null,
     since: outcome?.since ?? null,
     hold,
-    resolve(chore: Chore) {
+    resolve(chore: ResolvableChore) {
       if (!busy.current) send({ write: 'resolve', chore, cle: nouvelleCle() })
     },
     /** « Annuler » pendant les 6 s d'un « Jeté » : une nouvelle écriture, avec sa clé. */
