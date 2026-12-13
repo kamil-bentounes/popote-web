@@ -4,13 +4,15 @@ import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { answerQuestion, draftOptions, editDraft, keepDraft, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
-import { rereadRecipes } from '../api/ressources/recipes'
+import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
 
 /**
  * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
- * et il est relu, ou une panne.
+ * et il est relu, ou une panne. Une correction se refuse aussi : sa recette a changé depuis l'ouverture (`recipe_changed`), une
+ * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie).
  */
-export type DraftWriteOutcome = { kind: 'moved' } | { kind: 'failed'; error: Error }
+export type DraftWriteOutcome =
+  { kind: 'moved' | 'recipe_changed' | 'cooking' } | { kind: 'replaced'; recipeId: string } | { kind: 'failed'; error: Error }
 
 /** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
 const MOVED = new Set(['question_changee', 'questions_restantes', 'brouillon_incomplet', 'etape_a_verifier', 'brouillon_non_lu'])
@@ -34,6 +36,12 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
   const failed = async (error: Error) => {
     // Gardé par l'autre cuisinier entre-temps : relu, le brouillon mène à sa recette.
     if (error instanceof ErreurApi && error.status === 409 && error.code === 'brouillon_garde') return reread()
+    if (error instanceof ErreurApi && error.status === 409) {
+      if (error.code === 'recette_modifiee') return setOutcome({ kind: 'recipe_changed' })
+      if (error.code === 'recette_en_cuisine') return setOutcome({ kind: 'cooking' })
+      if (error.code === 'recette_deja_remplacee' && error.existingId !== undefined)
+        return setOutcome({ kind: 'replaced', recipeId: error.existingId })
+    }
     if (!isMoved(error)) return setOutcome({ kind: 'failed', error })
     setOutcome({ kind: 'moved' })
     await reread()
@@ -67,6 +75,8 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
       // Relu maintenant, le brouillon gardé mènerait aussitôt à sa recette : le tampon n'aurait pas le temps de se poser.
       void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
       void rereadRecipes(queryClient)
+      // Une correction gardée change la recette, ou en fait la copie : une fiche déjà lue montrerait l'ancienne.
+      void rereadSheets(queryClient)
       setKeptRecipe(recipe_id)
     },
     onError: failed,

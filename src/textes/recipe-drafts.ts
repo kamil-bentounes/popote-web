@@ -75,6 +75,9 @@ export const recipeDraft = {
   reading: 'Je lis…',
   read: { strong: 'J’ai lu ta recette.', after: ' Regarde si j’ai bon.' },
   written: { strong: 'À toi d’écrire.', after: ' Le titre, les parts, les ingrédients, les étapes.' },
+  // Proposé : la correction d'une recette gardée (spec § 8.4) ; « Retour » revient à sa fiche.
+  correction: { strong: 'Corrige ce qui ne va pas.', after: ' Je recalcule le reste.' },
+  backFromCorrection: 'Retour',
   ticket: 'Le récapitulatif',
   untitled: 'Sans titre',
   servings: (count: number) => `Pour ${count} ${plurals.select(count) === 'one' ? 'part' : 'parts'}`,
@@ -95,6 +98,13 @@ export const recipeDraft = {
   }),
   // Proposé : l'écran montrait une version ou une question que l'API n'a plus.
   moved: { strong: 'Ça a bougé entre-temps.', after: ' Voici où on en est.' },
+  // Proposé : les refus de garder une correction.
+  correctionRefused: {
+    recipeChanged: 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.',
+    cooking: 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.',
+    replaced: 'Tu l’as déjà corrigée : corrige plutôt ta version.',
+    seeCopy: 'Voir ta version',
+  },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
   kept: {

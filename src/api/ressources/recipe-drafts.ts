@@ -83,6 +83,18 @@ export const answerQuestion = (id: string, questionId: string, answer: DraftAnsw
     }),
   )
 
+/**
+ * « Corriger » depuis la fiche (spec § 8.4) : ouvre le brouillon `draftId`, tiré par l'écran, prérempli de la recette à la `version`
+ * lue. Rejouer le même envoi rend le même brouillon.
+ */
+export const openCorrection = (recipeId: string, version: number, draftId: string, key: CleIdempotence) =>
+  lit(
+    draftClient.POST('/api/v1/recipes/{id}/corrections', {
+      params: { path: { id: recipeId }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: { id: draftId },
+    }),
+  )
+
 /** « Garder la recette », sur la version lue ; `force` : « Garder quand même », les questions restantes marquées sur la fiche. */
 export const keepDraft = (id: string, version: number, force: boolean, key: CleIdempotence) =>
   lit(

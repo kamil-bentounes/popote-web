@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { getRouteApi, Link, Navigate } from '@tanstack/react-router'
+import { getRouteApi, Link, Navigate, useCanGoBack, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { draftOptions, type Draft } from '../api/ressources/recipe-drafts'
 import { phraseDErreur } from '../etats/phrase-erreur'
@@ -25,16 +25,50 @@ const ROUND =
 function said(draft: Exclude<Draft, { state: 'kept' }>, outcome: DraftWriteOutcome | null): { pot: EtatMarmite; said: Said | string } {
   if (outcome?.kind === 'moved') return { pot: 'parole', said: texts.moved }
   if (outcome?.kind === 'failed') return { pot: 'inquiet', said: phraseDErreur(outcome.error).phrase }
+  if (outcome?.kind === 'recipe_changed') return { pot: 'inquiet', said: texts.correctionRefused.recipeChanged }
+  if (outcome?.kind === 'cooking') return { pot: 'inquiet', said: texts.correctionRefused.cooking }
+  if (outcome?.kind === 'replaced') return { pot: 'parole', said: texts.correctionRefused.replaced }
   switch (draft.state) {
     case 'reading':
       return { pot: 'reflexion', said: texts.reading }
     case 'failed':
       return { pot: 'inquiet', said: addRecipe.failure(draft.reason, draft.source) }
     case 'ready':
+      // Une correction part d'une recette déjà complète : Popote invite à la corriger plutôt qu'à la garder telle quelle.
+      if (draft.source === 'correction') return { pot: 'parole', said: texts.correction }
       if (draft.questions.length === 0 && draft.missing.length === 0)
         return { pot: 'joie', said: texts.allThere(draft.values === null ? null : formatAmount(draft.values.kcal, 'kcal')) }
       return { pot: 'parole', said: draft.source === 'manual' ? texts.written : texts.read }
   }
+}
+
+/**
+ * Le retour d'un brouillon : à l'ajout d'une recette ; pour une correction, à l'écran d'avant, sa fiche (le brouillon ne dit pas
+ * quelle recette il corrige), ou aux recettes s'il a été ouvert d'un lien.
+ */
+function BackLink({ correction }: { correction: boolean }) {
+  const router = useRouter()
+  const canGoBack = useCanGoBack()
+  if (!correction)
+    return (
+      <Link to="/recettes/ajouter" aria-label={texts.back} className={classes('lien', ROUND)}>
+        <Retour className="size-5" />
+      </Link>
+    )
+  return (
+    <Link
+      to="/recettes"
+      aria-label={texts.backFromCorrection}
+      className={classes('lien', ROUND)}
+      onClick={(event) => {
+        if (!canGoBack) return
+        event.preventDefault()
+        router.history.back()
+      }}
+    >
+      <Retour className="size-5" />
+    </Link>
+  )
 }
 
 /**
@@ -79,9 +113,7 @@ export function RecipeDraftScreen() {
       <Sun variant="ciel" />
       <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
         <header>
-          <Link to="/recettes/ajouter" aria-label={texts.back} className={classes('lien', ROUND)}>
-            <Retour className="size-5" />
-          </Link>
+          <BackLink correction={draft.source === 'correction'} />
         </header>
         <div className="flex items-center gap-2">
           <Pot etat={popote.pot} className="size-24 shrink-0" />
@@ -96,6 +128,11 @@ export function RecipeDraftScreen() {
             )}
           </Bubble>
         </div>
+        {writes.outcome?.kind === 'replaced' && (
+          <Link to="/recettes/$id" params={{ id: writes.outcome.recipeId }} className="bouton self-start">
+            {texts.correctionRefused.seeCopy}
+          </Link>
+        )}
         {question !== undefined && draft.state === 'ready' && (
           <DraftQuestionCard
             key={question.id}

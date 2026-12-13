@@ -116,7 +116,7 @@ function mount(address = `/recettes/brouillon/${ID}`) {
       </QueryClientProvider>
     </StrictMode>,
   )
-  return { routeur, user: userEvent.setup(), ...rendu }
+  return { routeur, queryClient, user: userEvent.setup(), ...rendu }
 }
 
 const bubble = () => document.querySelector('p.bulle[role="status"]')
@@ -792,6 +792,63 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/${RECIPE_ID}`))
+  })
+
+  it('gardée, une recette se relit partout : sa fiche déjà lue montre la correction', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    keeps(() => HttpResponse.json({ recipe_id: RECIPE_ID }))
+    const { user, queryClient } = mount()
+    queryClient.setQueryData(['recettes', 'fiche', RECIPE_ID, null], { id: RECIPE_ID })
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(queryClient.getQueryState(['recettes', 'fiche', RECIPE_ID, null])?.isInvalidated).toBe(true)
+  })
+
+  it.each([
+    ['recette_modifiee', 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.'],
+    ['recette_en_cuisine', 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.'],
+  ])('une correction refusée (409 %s) le dit, et le brouillon reste', async (code, phrase) => {
+    const api = fakeApi({ ...DONE, source: 'correction' })
+    keeps(refusal(409, code))
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await waitFor(() => expect(read(bubble())).toBe(phrase))
+    expect(api.reads()).toBe(1)
+    expect(screen.getByRole('button', { name: 'Garder la recette' })).toBeInTheDocument()
+  })
+
+  it('une correction d’une recette du catalogue déjà corrigée ailleurs mène à la version du foyer', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    keeps(() =>
+      HttpResponse.json(
+        { code: 'recette_deja_remplacee', title: 'Refus', status: 409, recipe_id: RECIPE_ID },
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    )
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Tu l’as déjà corrigée : corrige plutôt ta version.'))
+    expect(screen.getByRole('link', { name: 'Voir ta version' })).toHaveAttribute('href', `/recettes/${RECIPE_ID}`)
+  })
+
+  it('une correction ouverte sans page d’avant : Popote invite à corriger, et « Retour » mène aux recettes', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [], next_cursor: null })))
+    const { user, routeur } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(read(bubble())).toBe('Corrige ce qui ne va pas. Je recalcule le reste.')
+    await user.click(screen.getByRole('link', { name: 'Retour' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
   })
 })
 
