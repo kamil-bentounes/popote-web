@@ -17,6 +17,7 @@ import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
 import { EatMore } from '../eat-more/EatMore'
 import { momentIn } from '../meal/phrases'
+import { PersonToggle } from '../Toggle'
 import { WriteLine } from '../meal/WriteLine'
 import { isEditable, LineSheet } from './LineSheet'
 import { useDayWrites, type DayWrites, type EditableLine } from './useDayWrites'
@@ -33,13 +34,30 @@ export function DayScreen({ date }: { date: string }) {
   return (
     <Screen className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-4">
       <header className="flex items-center gap-2">
-        <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.day.back} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+        <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.backToWeek} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
           <Fleche className="size-5 rotate-180" />
         </Link>
         <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.day.title(formatLongDay(date))}</h1>
       </header>
       {week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}
     </Screen>
+  )
+}
+
+/**
+ * Le même détail sur PC (§ 12), en panneau collé à droite par-dessus la grille, qui reste à sa place. `onLeave` part une fois le panneau
+ * refermé (son bouton, Échap ou le fond) : c'est la route qui dit où revenir.
+ */
+export function DayPanel({ date, onLeave }: { date: string; onLeave: () => void }) {
+  const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
+  const [open, setOpen] = useState(true)
+  return (
+    <Sheet side open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.day.title(formatLongDay(date))}>
+      <div className="mt-4 flex flex-col gap-4">{week === undefined ? <p className="text-note">{texts.day.loading}</p> : <DayOf week={week} date={date} />}</div>
+      <button type="button" className="bouton bouton--blanc mt-4 w-full" onClick={() => setOpen(false)}>
+        {texts.backToWeek}
+      </button>
+    </Sheet>
   )
 }
 
@@ -60,7 +78,6 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   const line = reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : opened
 
   const name = catchUpName(week, personId)
-  const others = week.people.filter((person) => person.person_id !== week.me)
   const actions: DayActions = {
     openLine: (touched) => {
       writes.forget()
@@ -76,22 +93,7 @@ function DayOf({ week, date }: { week: Week; date: string }) {
 
   return (
     <>
-      {others.length > 0 && (
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">{texts.day.whose}</legend>
-          {[{ person_id: week.me, first_name: texts.day.me }, ...others].map((person) => (
-            <Button
-              key={person.person_id}
-              size="petit"
-              variant={person.person_id === personId ? 'jaune' : 'blanc'}
-              aria-pressed={person.person_id === personId}
-              onClick={() => setPersonId(person.person_id)}
-            >
-              {person.first_name}
-            </Button>
-          ))}
-        </fieldset>
-      )}
+      <PersonToggle week={week} legend={texts.day.whose} personId={personId} onChange={setPersonId} />
       {read === undefined ? (
         <p className="text-note">{texts.day.loading}</p>
       ) : (

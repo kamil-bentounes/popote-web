@@ -47,5 +47,7 @@ declare module '@tanstack/history' {
     removedMember?: { firstName: string | null }
     /** La fiche d'un plat s'est ouverte depuis sa carte, au frigo : la fermer revient en arrière. */
     fromFridge?: boolean
+    /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
+    fromWeek?: boolean
   }
 }
