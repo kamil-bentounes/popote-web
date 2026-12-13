@@ -1,20 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { erreurs as textes } from '../../textes/erreurs'
 import { parisDay } from '../../week/days'
 import { lit } from '../appel'
-import type { components as blockComponents, paths as blockPaths } from '../assistant-schema'
 import type { components } from '../schema'
 import { client, creeClient } from '../client'
 import { depuisReponse, ErreurApi, ErreurReseau } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
 
-/*
- * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. Les routes des blocs ne sont
- * pas encore sur main de popote-api : leurs types sont dans `assistant-schema.d.ts`, et ce transtypage s'efface au `contrat:sync`
- * qui les apporte. D'ici là, `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
- */
+/* Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. */
 type Schemas = components['schemas']
 export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
@@ -25,10 +19,9 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-export type Block = blockComponents['schemas']['Block']
-export type LineCorrection = blockComponents['schemas']['LineCorrection']
+export type Block = Schemas['Block']
+export type LineCorrection = Schemas['LineCorrection']
 
-const blocksApi = client as unknown as Client<blockPaths>
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
 const streamingApi = creeClient({ enFlux: true })
 
@@ -216,12 +209,12 @@ const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, b
  */
 export async function validateBlock(threadId: string, block: Block): Promise<Block> {
   const body = { action: 'valider' as const, version: block.version }
-  const validated = await lit(blocksApi.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  const validated = await lit(client.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
   return validated.block
 }
 
 /** Corrige les lignes vues (ou donne le repas demandé) : le serveur recompose le récapitulatif et rend sa version suivante. */
 export function modifyBlock(threadId: string, block: Block, { lines, meal }: { lines: LineCorrection[]; meal: 'lunch' | 'dinner' | null }): Promise<Block> {
   const body = { version: block.version, lines, meal }
-  return lit(blocksApi.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  return lit(client.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }
