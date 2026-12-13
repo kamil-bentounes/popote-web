@@ -21,7 +21,8 @@ export function showsTalkBar(pathname: string): boolean {
   return !PATHS_WITHOUT_TALK_BAR.some((pattern) => matches(segmentsOf(pattern), segments))
 }
 
-function segmentsOf(path: string): string[] {
+/** Les segments d’un chemin, en minuscules, sans la barre finale : « /Foyer/retirer/ » donne `["foyer", "retirer"]`. */
+export function segmentsOf(path: string): string[] {
   return path.toLowerCase().replace(/\/$/, '').split('/').slice(1)
 }
 

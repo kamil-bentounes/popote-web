@@ -271,6 +271,26 @@ export function variantesAgitation(reduit: boolean): MouvementAgitation {
   }
 }
 
+export interface MouvementPoint {
+  animate: { y: number | number[] }
+  transition: { duration: number; delay: number; repeat: number }
+}
+
+// Le dernier point retombe à 4,54 s : comme l'agitation, un mouvement qui démarre seul s'arrête avant 5 s (WCAG 2.2.2).
+const PASSAGES_POINT = 8
+
+/**
+ * Un des trois points de Popote qui cherche (spec « Aujourd'hui », § 11) : il saute de 6 px et retombe, le temps d'une entrée,
+ * `rang` × 70 ms après le précédent. En mouvement réduit, il ne bouge pas : les points et la marmite disent seuls l'attente.
+ */
+export function variantesPoint(rang: number, reduit: boolean): MouvementPoint {
+  if (reduit) return { animate: { y: 0 }, transition: { duration: DUREE_REDUITE, delay: 0, repeat: 0 } }
+  return {
+    animate: { y: [0, -6, 0] },
+    transition: { duration: enSecondes(DUREES.entree), delay: enSecondes(rang * DUREES.decalageEntree), repeat: PASSAGES_POINT - 1 },
+  }
+}
+
 export interface MouvementCloche {
   animate: { rotate: number | number[] }
   transition: { duration: number; repeat: number; ease?: 'easeInOut' }
