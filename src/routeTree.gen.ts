@@ -52,6 +52,7 @@ import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connect
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
+import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -274,6 +275,12 @@ const ConnecteFoyerRetirerIdRoute = ConnecteFoyerRetirerIdRouteImport.update({
   path: '/foyer/retirer/$id',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesCuisineRetenuRoute =
+  ConnecteReglagesCuisineRetenuRouteImport.update({
+    id: '/cuisine_/retenu',
+    path: '/cuisine/retenu',
+    getParentRoute: () => ConnecteReglagesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
@@ -317,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesByTo {
@@ -359,6 +367,7 @@ export interface FileRoutesByTo {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRoutesById {
@@ -405,6 +414,7 @@ export interface FileRoutesById {
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
 }
 export interface FileRouteTypes {
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/cuisine/retenu'
     | '/budget/banque/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/cuisine/retenu'
     | '/budget/banque'
   id:
     | '__root__'
@@ -538,6 +550,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/foyer_/retirer/$id'
+    | '/_connecte/reglages/cuisine_/retenu'
     | '/_connecte/budget/banque/'
   fileRoutesById: FileRoutesById
 }
@@ -854,6 +867,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteFoyerRetirerIdRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/cuisine_/retenu': {
+      id: '/_connecte/reglages/cuisine_/retenu'
+      path: '/cuisine/retenu'
+      fullPath: '/reglages/cuisine/retenu'
+      preLoaderRoute: typeof ConnecteReglagesCuisineRetenuRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
   }
 }
 
@@ -867,6 +887,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
   ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
+  ConnecteReglagesCuisineRetenuRoute: typeof ConnecteReglagesCuisineRetenuRoute
 }
 
 const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
@@ -879,6 +900,7 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
   ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
+  ConnecteReglagesCuisineRetenuRoute: ConnecteReglagesCuisineRetenuRoute,
 }
 
 const ConnecteReglagesRouteWithChildren =

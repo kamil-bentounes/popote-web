@@ -1,22 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Week } from '../api/ressources/week'
-import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { week as texts } from '../textes/week'
 import { verifieAxe } from '../test/axe'
+import { API, bubbleText, ME, mountWeek as mount, plain } from '../test/week-screen'
 import { day, LEA, other, portion, SAM, week } from '../test/week'
-import { MotionProvider } from '../ui/MotionProvider'
-
-// L'écran Semaine sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
-const API = 'http://localhost:3000/api/v1'
-const ME = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -39,23 +31,6 @@ function answers(...states: Week[]) {
   return () => reads
 }
 
-function mount() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: ['/semaine'] }) })
-  return render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <MotionProvider>
-          <RouterProvider router={routeur} />
-        </MotionProvider>
-      </QueryClientProvider>
-    </StrictMode>,
-  )
-}
-
-const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
-// La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
-const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)?.textContent ?? null)
 const dayRegion = (name: string) => screen.getByRole('region', { name })
 const strip = () => screen.getByRole('navigation', { name: texts.strip })
 /** Ce qu'un lecteur d'écran lit des repas d'un jour, ligne à ligne. */

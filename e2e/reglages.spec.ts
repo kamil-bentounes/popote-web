@@ -36,6 +36,44 @@ const CUISINE: { version: number; configured: boolean; supplement: object | null
 const aliment = (id: string, name: string, protein: number) => ({ id, name, per_100g: { kcal: 100, protein_g: protein }, unit: 'g', unit_g: 1, source: 'manual' })
 const PRODUITS = { items: [aliment('a1', 'Blanc de poulet', 25), aliment('a2', 'Skyr', 10)], next_cursor: null }
 
+// Le registre tel que le rend popote-api #534 : ses dix-huit lignes, pour éprouver la mise en page du tableau à sa vraie longueur.
+const garde = (thing: string, unit: string, value: number | null, onDeletion: string) => ({
+  thing,
+  duration: { unit, value },
+  on_account_deletion: onDeletion,
+  in_backups_days: onDeletion === 'erased_now' ? 30 : null,
+})
+const REGISTRE = {
+  items: [
+    garde('meals_and_settings', 'until_account_deletion', null, 'erased_now'),
+    garde('goals_and_history', 'until_account_deletion', null, 'erased_now'),
+    garde('facts_and_habits', 'until_account_deletion', null, 'erased_now'),
+    garde('popote_thread', 'days', 30, 'erased_now'),
+    garde('words_to_popote', 'days', 2, 'erased_now'),
+    garde('usage_counter', 'months', 13, 'anonymised'),
+    garde('bug_report_images', 'until_closed_plus_days', 0, 'erased_now'),
+    garde('closed_bug_report_texts', 'until_closed_plus_days', 90, 'erased_now'),
+    garde('household_data', 'while_household_exists', null, 'stays_with_household'),
+    garde('bank_operations', 'months', 12, 'stays_with_household'),
+    garde('photos_read', 'until_read_end', null, 'not_applicable'),
+    garde('capture_photos', 'days', 30, 'stays_with_household'),
+    garde('signed_in_device', 'days', 90, 'erased_now'),
+    garde('sent_notifications', 'days', 3, 'erased_now'),
+    garde('abandoned_notifications', 'days', 30, 'erased_now'),
+    garde('model_call_log', 'days', 90, 'anonymised'),
+    garde('account_after_departure', 'days', 30, 'not_applicable'),
+    garde('forgotten_snapshot', 'days', 1, 'erased_now'),
+  ],
+}
+const NOUVEAUTES = {
+  api_version: 'abc123',
+  news: [
+    { id: 'telecharger', date: '2026-12-12', text: 'Tu peux télécharger toutes tes données, depuis Réglages.' },
+    { id: 'retirer', date: '2026-11-30', text: 'Tu peux retirer l’autre personne du foyer.' },
+    { id: 'quitter', date: '2026-11-02', text: 'Tu peux quitter ton foyer.' },
+  ],
+}
+
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `moi` dit si la personne a un foyer. */
 async function simuleLApi(page: Page, moi: object = SAM) {
   await page.route('**/api/**', async (route) => {
@@ -49,6 +87,9 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/placement-settings') return route.fulfill({ json: { fill_meals: null } })
     if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
     if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
+    if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
+    if (pathname === '/api/v1/me/data-retention') return route.fulfill({ json: REGISTRE })
+    if (pathname === '/api/v1/about') return route.fulfill({ json: NOUVEAUTES })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -176,6 +217,88 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(changer).toBeFocused()
 })
 
+test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « Annuler » remet, le focus suit', async ({ page }) => {
+  await simuleLApi(page)
+  const POIDS = [
+    { id: 'u1', genre: 'unit_weight', scope: 'household', food_id: 'a3', food_name: 'Yaourt nature', unit: 'pot', grams: 125, kind: 'container', in_use: false },
+    { id: 'u2', genre: 'unit_weight', scope: 'household', food_id: 'a4', food_name: 'Oignon', unit: 'pièce', grams: 110, kind: 'piece', in_use: false },
+  ]
+  const RAYONS = [{ id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['Frais', 'Épicerie'] }]
+  let oublie: string | null = null
+  // Ce que l'API rendrait : la croix retire la chose, « Annuler » la remet.
+  await page.route('**/api/v1/me/remembered**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    const poids = POIDS.filter(({ id }) => id !== oublie)
+    if (pathname.endsWith('/unit_weight')) return route.fulfill({ json: { items: poids, next_cursor: null } })
+    if (pathname.endsWith('/aisle_order')) return route.fulfill({ json: { items: RAYONS, next_cursor: null } })
+    const genres = [
+      { genre: 'unit_weight', scope: 'household', count: poids.length, can_forget_all: false },
+      { genre: 'aisle_order', scope: 'household', count: 1, can_forget_all: true },
+    ]
+    return route.fulfill({ json: { total: poids.length + 1, genres } })
+  })
+  await page.route('**/api/v1/me/forgettings**', (route) => {
+    if (route.request().method() === 'DELETE') {
+      oublie = null
+      return route.fulfill({ status: 204 })
+    }
+    const corps = route.request().postDataJSON() as { id: string; item_id: string }
+    oublie = corps.item_id
+    return route.fulfill({ status: 201, json: { id: corps.id, count: 1, undo_until: '2026-11-20T18:00:10Z' } })
+  })
+  await page.goto('/reglages/cuisine')
+  const resume = page.getByRole('region', { name: 'Ce que j’ai retenu' })
+  await expect(resume).toContainText('3 choses')
+  await resume.getByRole('link', { name: 'Voir ce que j’ai retenu' }).click()
+  await expect(page.getByRole('heading', { name: 'Ce que j’ai retenu', level: 1 })).toBeVisible()
+  const deVous = page.getByRole('region', { name: 'De vous' })
+  await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie'])
+  await verifieLaPage(page)
+  await photographie(page, 'retenu.png', { fullPage: true })
+
+  await deVous.getByRole('button', { name: 'Oublier « Yaourt nature : 1 pot, c’est 125 g »' }).click()
+  await expect(deVous.getByText('Yaourt nature')).toBeHidden()
+  await expect(deVous.getByRole('button', { name: 'Oublier « Oignon : 1 pièce, c’est 110 g »' })).toBeFocused()
+  await verifieLaPage(page)
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await expect(deVous.getByRole('button', { name: 'Oublier « Yaourt nature : 1 pot, c’est 125 g »' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Annuler' })).toBeHidden()
+
+  await page.getByRole('link', { name: 'Retour à la cuisine' }).click()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
+test('une longue liste : « Annuler » reste visible, au-dessus de la barre de Popote', async ({ page }) => {
+  await simuleLApi(page)
+  const poids = Array.from({ length: 30 }, (_, index) => ({
+    id: `u${index}`,
+    genre: 'unit_weight',
+    scope: 'household',
+    food_id: `a${index}`,
+    food_name: `Produit ${index + 1}`,
+    unit: 'pot',
+    grams: 100 + index,
+    kind: 'container',
+    in_use: false,
+  }))
+  await page.route('**/api/v1/me/remembered**', (route) =>
+    route.request().url().includes('/unit_weight')
+      ? route.fulfill({ json: { items: poids, next_cursor: null } })
+      : route.fulfill({ json: { total: 30, genres: [{ genre: 'unit_weight', scope: 'household', count: 30, can_forget_all: false }] } }),
+  )
+  await page.route('**/api/v1/me/forgettings', (route) => {
+    const { id } = route.request().postDataJSON() as { id: string }
+    return route.fulfill({ status: 201, json: { id, count: 1, undo_until: '2026-11-20T18:00:10Z' } })
+  })
+  await page.goto('/reglages/cuisine/retenu')
+  await page.getByRole('button', { name: 'Oublier « Produit 30 : 1 pot, c’est 129 g »' }).click()
+  const annuler = page.getByRole('button', { name: 'Annuler' })
+  await expect(annuler).toBeInViewport()
+  const barre = await page.getByRole('button', { name: 'Parle-moi, ou écris' }).locator('..').boundingBox()
+  const boite = await annuler.boundingBox()
+  expect(boite!.y + boite!.height).toBeLessThan(barre!.y)
+})
+
 test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « Écouter » dit bonjour avec la voix de l’appareil', async ({ page }) => {
   // La voix de l'appareil, simulée sur chaque moteur (WebKit sous Linux n'en a aucune) et écoutée sans haut-parleur : ce qu'elle dirait
   // est gardé dans la page.
@@ -247,4 +370,36 @@ test('notre foyer : le nom, les deux avatars, la palette ouverte, à 320 px comm
   await expect(palette).toBeHidden()
   await expect(avatar).toBeFocused()
   await expect(avatar.locator('.avatar')).toHaveClass(/avatar--ciel/)
+})
+
+test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  await page.goto('/reglages/donnees')
+  const tableau = page.getByRole('table', { name: 'Ce que Popote garde' })
+  await expect(tableau.getByRole('rowheader')).toHaveCount(18)
+  await expect(tableau.getByRole('columnheader')).toHaveText(['La chose', 'Combien de temps', 'Si tu supprimes ton compte'])
+  await verifieLaPage(page)
+  const debordent = await tableau.getByRole('row').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
+  expect(debordent).toEqual([])
+  await photographie(page, 'donnees.png', { fullPage: true })
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  const barre = (await page.getByRole('button', { name: 'Parle-moi, ou écris' }).boundingBox())!
+  const supprimer = (await page.getByRole('link', { name: 'Supprimer mon compte' }).boundingBox())!
+  expect(supprimer.y + supprimer.height).toBeLessThanOrEqual(barre.y)
+})
+
+test('à propos : « Quoi de neuf » daté, et les licences des polices servies par l’appli', async ({ page }) => {
+  await simuleLApi(page)
+  await page.goto('/reglages/a-propos')
+  await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('region', { name: 'Quoi de neuf' }).getByRole('listitem').first()).toHaveText('12 décembre 2026Tu peux télécharger toutes tes données, depuis Réglages.')
+  await verifieLaPage(page)
+  await photographie(page, 'a-propos.png', { fullPage: true })
+  for (const police of ['Fredoka', 'Nunito']) {
+    const adresse = await page.getByRole('link', { name: `La licence de ${police}` }).getAttribute('href')
+    const reponse = await page.request.get(adresse!)
+    expect(reponse.status()).toBe(200)
+    expect(await reponse.text()).toContain('SIL OPEN FONT LICENSE')
+  }
 })

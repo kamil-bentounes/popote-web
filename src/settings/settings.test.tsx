@@ -42,6 +42,9 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
     http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),
     // « Popote et moi » lit les préférences de la personne.
     http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: false }, device: { hands_free: false } })),
+    // « Mes données » lit ce que Popote garde, « À propos » ses nouveautés.
+    http.get(`${API}/me/data-retention`, () => HttpResponse.json({ items: [] })),
+    http.get(`${API}/about`, () => HttpResponse.json({ api_version: 'abc123', news: [] })),
   )
   return lus
 }
@@ -167,7 +170,7 @@ describe('/reglages sans foyer (spec § 3)', () => {
     expect(lus).toEqual([])
   })
 
-  it.each(['/reglages/objectifs', '/reglages/cuisine', '/reglages/foyer', '/reglages/popote'])('%s mène à « /sans-foyer »', async (adresse) => {
+  it.each(['/reglages/objectifs', '/reglages/cuisine', '/reglages/cuisine/retenu', '/reglages/foyer', '/reglages/popote'])('%s mène à « /sans-foyer »', async (adresse) => {
     api({ moi: SAM_SANS_FOYER })
     const { routeur } = monte(adresse)
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/sans-foyer'))
