@@ -1,0 +1,149 @@
+import { getRouteApi, Link } from '@tanstack/react-router'
+import { useRef, useState, type ReactNode } from 'react'
+import { TARGET_MAX, TARGET_MIN } from '../api/ressources/cooking'
+import { StrongPhrase } from '../budget/StrongPhrase'
+import { phraseDErreur } from '../etats/phrase-erreur'
+import { cooking as texts } from '../textes/cooking'
+import { SoonMark } from '../today/SoonMark'
+import { Bubble } from '../ui/Bubble'
+import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
+import { Field } from '../ui/Field'
+import { Ground } from '../ui/Ground'
+import { Fleche } from '../ui/icones'
+import { Pot } from '../ui/Pot'
+import { Screen } from '../ui/Screen'
+import { Sun } from '../ui/Sun'
+import { useSessionCreation, type CreationOutcome } from './useSessionCreation'
+
+const route = getRouteApi('/_connecte/cuisiner/nouvelle')
+
+const PILLS = [6, 8, 10, 12, 14] as const
+// Provisoire : Popote proposera les parts de la semaine (§ 6.1) quand l'API les rendra ; d'ici là, 10.
+const SUGGESTED = 10
+
+const BACK =
+  'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
+
+/** Des chiffres seulement (« 2,5 », « 1e1 » ou « 0x10 » ne sont pas des parts), de 1 à 40. */
+function readTarget(typed: string): number | null {
+  const digits = typed.trim()
+  if (!/^\d+$/.test(digits)) return null
+  const target = Number(digits)
+  return target >= TARGET_MIN && target <= TARGET_MAX ? target : null
+}
+
+/**
+ * « Combien de parts ? » (spec du monde Cuisiner, § 6.1) : des parts d'avance, d'autres d'un appui, « Autre » pour en écrire. « Je
+ * choisis » ouvre la session et mène à son menu. Venue de « J'en ouvre un autre » à l'entrée du monde, la question du menu déjà
+ * ouvert est déjà répondue ; sinon l'API la pose si un menu s'est ouvert entre-temps.
+ */
+export function NewSessionScreen() {
+  const { another = false } = route.useSearch()
+  const creation = useSessionCreation()
+  const [choice, setChoice] = useState<number | 'other'>(SUGGESTED)
+  const [typed, setTyped] = useState('')
+  const [tried, setTried] = useState(false)
+  const otherField = useRef<HTMLInputElement>(null)
+  const target = choice === 'other' ? readTarget(typed) : choice
+  const said = saying(creation.outcome, target)
+
+  const pick = (next: number | 'other') => {
+    setChoice(next)
+    setTried(false)
+  }
+  const choose = (reuse: boolean) => {
+    if (target === null) {
+      setTried(true)
+      return otherField.current?.focus()
+    }
+    creation.create(target, reuse)
+  }
+
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun />
+      <Ground className="top-66" />
+      <div className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">
+        <header className="flex items-center gap-2">
+          <Link to="/cuisiner" aria-label={texts.backToWorld} className={BACK}>
+            <Fleche className="size-5 rotate-180" />
+          </Link>
+          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.newSession}</h1>
+        </header>
+        <div className="flex min-h-30 items-center gap-2">
+          <Pot etat={creation.outcome?.kind === 'failed' ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
+          <Bubble className="min-w-0 flex-auto text-texte">
+            <StrongPhrase phrase={texts.target.ask} />
+          </Bubble>
+        </div>
+        <fieldset className="flex flex-wrap gap-2 pt-14">
+          <legend className="sr-seul">{texts.target.label}</legend>
+          {PILLS.map((count) => (
+            <Pill key={count} on={choice === count} onClick={() => pick(count)}>
+              {count}
+            </Pill>
+          ))}
+          <Pill on={choice === 'other'} onClick={() => pick('other')}>
+            {texts.target.other}
+          </Pill>
+        </fieldset>
+        {choice === 'other' && (
+          <Field
+            ref={otherField}
+            label={texts.target.otherLabel}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            erreur={tried && target === null ? texts.target.outOfBounds : undefined}
+          />
+        )}
+        {/* Toujours montée, cachée tant qu'elle n'a rien à dire : une région annoncée doit exister avant son texte. */}
+        <Bubble announce className={classes('text-texte', said === null && 'sr-seul')}>
+          {said}
+        </Bubble>
+        {creation.outcome?.kind === 'menu_open' ? (
+          <>
+            <Link to="/cuisiner/session/$id/menu" params={{ id: creation.outcome.id }} className="bouton">
+              {texts.menuOpen.resume}
+            </Link>
+            <Button variant="blanc" busy={creation.busy} onClick={() => choose(false)}>
+              {texts.menuOpen.another}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="blanc" disabled className="relative">
+              {texts.target.propose}
+              <SoonMark />
+            </Button>
+            <Button busy={creation.busy} onClick={() => choose(!another)}>
+              {texts.target.choose}
+            </Button>
+          </>
+        )}
+      </div>
+    </Screen>
+  )
+}
+
+function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Button variant={on ? 'jaune' : 'blanc'} size="petit" aria-pressed={on} onClick={onClick}>
+      {children}
+    </Button>
+  )
+}
+
+function saying(outcome: CreationOutcome | null, target: number | null): ReactNode {
+  if (outcome?.kind === 'failed') return phraseDErreur(outcome.error).phrase
+  if (outcome?.kind === 'menu_open')
+    return (
+      <>
+        <strong>{texts.menuOpen.title}</strong> {texts.menuOpen.question}
+      </>
+    )
+  return target === null ? null : <StrongPhrase phrase={texts.target.chosen(target)} />
+}

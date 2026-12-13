@@ -6,6 +6,7 @@ const grams = (value: number) => `${number.format(value)} g`
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
 type Agreement = '' | 'e' | 's' | 'es'
 const count = (value: number) => new Intl.NumberFormat('fr-FR').format(value)
+const plurals = new Intl.PluralRules('fr')
 const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 
 export const settings = {
@@ -24,10 +25,31 @@ export const settings = {
     popote: 'Popote et moi',
     help: 'Aide et bugs',
   },
+  /**
+   * § 4 : la ligne d'état de chaque carte, d'après ce que rend l'API (R1). Choix par défaut, révisables, que la spec ne donne pas :
+   * « Sans appareil », les phrases de « Popote et moi » (son compteur n'existe pas encore, R7) et le pluriel d'« Aide et bugs ».
+   */
+  states: {
+    toSet: 'À régler',
+    goals: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)}`,
+    goalsPending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
+    notifications: { this_device: 'Sur cet appareil', other_device: 'À réactiver', off: 'Coupées' },
+    noAppliance: 'Sans appareil',
+    kitchen: (appliances: string, supplement: string) => `${appliances} · ${supplement}`,
+    household: { two: 'Vous êtes deux', alone: 'Une place libre' },
+    popote: {
+      remaining: (percent: number) => `Il reste ${count(percent)} %`,
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+    },
+    help: {
+      fine: 'Tout va bien',
+      open: (reports: number) => `${count(reports)} ${plurals.select(reports) === 'one' ? 'signalement' : 'signalements'} en cours`,
+      fixed: (bugs: number) => `${count(bugs)} ${plurals.select(bugs) === 'one' ? 'bug réparé' : 'bugs réparés'}`,
+      both: (open: string, fixed: string) => `${open} ; ${fixed}`,
+    },
+  },
   more: 'Ton compte, tes données',
   lines: { account: 'Mon compte', data: 'Mes données', about: 'À propos' },
-
-  soon: 'Bientôt ici.',
 
   /** § 5. Choix par défaut : la première fois, la bulle ne dit pas « Les jours passés gardent l'ancien objectif. » (il n'y en a pas). */
   goals: {
@@ -83,6 +105,70 @@ export const settings = {
         energy: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${kcal(goal)}`,
         protein: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${grams(goal)}`,
       },
+    },
+  },
+
+  /**
+   * « Ce que je mange » : décision du propriétaire du 14/11 (amendement 14), absente de la spec. Choix par défaut, révisables : la page
+   * s'ouvre depuis « Mes objectifs » ; le régime est « Végétarien » ; les allergies sont les quatorze allergènes à déclarer, que le filtre
+   * de « Cuisiner » sait vérifier ; tous les textes ci-dessous.
+   */
+  food: {
+    title: 'Ce que je mange',
+    open: 'Ce que je mange',
+    back: 'Retour à « Mes objectifs »',
+    bubble: { strong: 'Ce que tu me dis ici, je m’en sers pour choisir les recettes.', after: 'L’autre le voit aussi, pour cuisiner pour vous deux.' },
+    tastes: {
+      title: 'Mes goûts',
+      vegetarian: 'Végétarien',
+      vegetarianHint: 'Ni viande ni poisson dans ce que je te propose.',
+      moreProtein: 'Plus protéiné',
+      moreProteinHint: 'Je mets en avant les recettes riches en protéines.',
+    },
+    allergies: {
+      title: 'Mes allergies',
+      unknown: 'Je ne connais pas tes allergies.',
+      tell: 'Dire mes allergies',
+      consent: {
+        strong: 'Tes allergies sont une donnée de santé.',
+        after:
+          'Je m’en sers pour écarter des recettes, et elles partent au service qui me fait réfléchir quand il choisit pour toi. Tu peux les retirer quand tu veux : elles sont alors effacées.',
+        accept: 'J’accepte',
+        decline: 'Pas maintenant',
+      },
+      pick: 'Ce qui m’est interdit',
+      none: 'Aucune allergie',
+      save: 'Enregistrer',
+      saved: 'C’est noté.',
+      withdraw: 'Retirer mes allergies',
+      withdrawQuestion: 'Retirer et effacer tes allergies ? Je ne pourrai plus les écarter de ce que je propose.',
+      withdrawYes: 'Retirer',
+      withdrawNo: 'Garder',
+      withdrawn: 'Tes allergies sont effacées.',
+    },
+    allergens: {
+      peanut: 'Arachides',
+      tree_nut: 'Fruits à coque',
+      milk: 'Lait',
+      egg: 'Œufs',
+      gluten: 'Gluten',
+      fish: 'Poisson',
+      shellfish: 'Crustacés',
+      soy: 'Soja',
+      sesame: 'Sésame',
+      mustard: 'Moutarde',
+      celery: 'Céleri',
+      lupin: 'Lupin',
+      mollusc: 'Mollusques',
+      sulphite: 'Sulfites',
+    },
+    other: {
+      title: (name: string) => `Ce que mange ${name}`,
+      vegetarian: 'Végétarien',
+      moreProtein: 'Plus protéiné',
+      allergies: (names: string) => `Allergies : ${names}.`,
+      noAllergy: 'Aucune allergie.',
+      unknownAllergies: 'Allergies pas encore dites.',
     },
   },
 
@@ -223,8 +309,9 @@ export const settings = {
   },
 
   // « À propos » (§ 11). Ne sont pas dans la spec, à confirmer : « Rien de neuf pour l'instant. », ce que dit une lecture en échec et les
-  // phrases des licences. La version attend `version.json`, l'amendement de la fondation.
+  // phrases des licences, et « Version inconnue. ».
   about: {
+    version: (version: string | null) => (version === null ? 'Version inconnue.' : `Version ${version}`),
     news: 'Quoi de neuf',
     nothingNew: 'Rien de neuf pour l’instant.',
     readFailed: 'Je n’arrive pas à relire les nouveautés.',
@@ -243,6 +330,52 @@ export const settings = {
       listen: 'Écouter',
       hello: (name: string | null) => (name === null ? 'Bonjour !' : `Bonjour ${name} !`),
       unavailable: 'Pas disponible sur cet appareil.',
+    },
+    /**
+     * § 9.3, les deux listes de la spec, sans élément commun. Choix par défaut, révisables : le service est dit avec ce que l'API en
+     * rend (son nom, où il tourne, ce qu'il garde, l'entraînement et la relecture humaine), et la voix, celle de l'appareil (R-A1).
+     */
+    knowledge: {
+      title: 'Ce que je sais de toi',
+      see: 'Voir',
+      back: 'Retour à « Popote et moi »',
+      read: {
+        title: 'Ce que je lis dans l’appli pour te répondre',
+        items: [
+          'Ton prénom',
+          'Tes objectifs, pas ceux de l’autre',
+          'Ce que tu notes avoir mangé',
+          'Tes faits et tes habitudes',
+          'Le frigo et la semaine du foyer',
+          'Vos recettes et vos sessions de cuisine',
+          'Le budget du foyer',
+        ],
+      },
+      sent: {
+        title: 'Ce qui part au service qui me fait réfléchir',
+        items: [
+          'Ta question',
+          'Toute phrase que tu m’écris ou me dis, telle quelle',
+          'Des repas notés',
+          'Tes objectifs, en chiffres',
+          'Le frigo',
+          'Des recettes',
+          'Du budget, seulement ce que le Budget permet d’envoyer',
+        ],
+        never:
+          'Jamais : ton prénom, ton adresse mail, le nom du foyer, les objectifs ni les jauges de l’autre, ni ton poids (il ne quitte pas ton téléphone ; si tu me l’écris, c’est une phrase comme une autre).',
+      },
+      services: {
+        title: (count: number) => (count > 1 ? 'Ces services sont extérieurs à Popote.' : 'Ce service est extérieur à Popote.'),
+        where: (location: string) => `Où il tourne : ${location}.`,
+        kept: (kept: string) => `Ce qu’il en garde : ${kept}.`,
+        trains: 'Il peut s’en servir pour entraîner ses modèles.',
+        humanReview: 'Une personne peut les relire.',
+        readFailed: 'Je n’arrive pas à lire le nom du service.',
+      },
+      voice: 'Ma voix est celle de ton appareil : rien ne part pour me faire parler.',
+      remembered: 'Ce que j’ai retenu',
+      data: 'Mes données',
     },
   },
 

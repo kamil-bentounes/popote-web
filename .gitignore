@@ -1,4 +1,5 @@
-node_modules/
+# Sans barre finale : le lien symbolique vers les dépendances, posé dans chaque worktree, est ignoré lui aussi.
+node_modules
 dist/
 .env
 .env.local
