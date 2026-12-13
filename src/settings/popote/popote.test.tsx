@@ -50,12 +50,37 @@ function voixDeLAppareil() {
 }
 beforeEach(() => vi.unstubAllGlobals())
 
+const SAM_MEMBRE = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 }
+const LEA_MEMBRE = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 }
+const foyerDe = (...members: object[]) => ({ id: 'f1', name: 'Sam et Léa', custom_name: null, name_version: 0, seats: 2, members })
+
+// La limite du foyer (`GET /assistant/limite`) : 6 h à Paris, c'est 5 h UTC en hiver.
+const DEMAIN_6_H = '2026-11-21T05:00:00Z'
+const LE_1ER_DECEMBRE = '2026-12-01T05:00:00Z'
+const limite = (autres: object = {}) => ({
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 62,
+  remaining_month_pct: 80,
+  day_back_at: DEMAIN_6_H,
+  month_back_at: LE_1ER_DECEMBRE,
+  warn_below_pct: 20,
+  ...autres,
+})
+
 /** L'API des préférences ; `envois` garde chaque écriture notée par `note`, `lectures` compte les lectures. */
-function api({ moi = SAM as object, lues = preferences(false) as object } = {}) {
+function api({ moi = SAM as object, lues = preferences(false) as object, compteur = limite() as object, foyer = foyerDe(SAM_MEMBRE, LEA_MEMBRE) as object } = {}) {
   const envois: { url: string; body: unknown; key: string | null }[] = []
-  const lectures = { preferences: 0 }
+  const lectures = { preferences: 0, limite: 0 }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    http.get(`${API}/household`, () => HttpResponse.json(foyer)),
+    http.get(`${API}/assistant/limite`, () => {
+      lectures.limite += 1
+      return HttpResponse.json(compteur)
+    }),
     // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
     http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/me/preferences`, () => {
@@ -211,6 +236,143 @@ describe('/reglages/popote : sa voix', () => {
     monte()
     expect(await screen.findByRole('heading', { name: etats.erreurTitre })).toBeInTheDocument()
     expect(screen.queryByRole('switch')).toBeNull()
+  })
+})
+
+const usage = textes.usage
+const compteur = () => screen.findByRole('region', { name: usage.title })
+const bulle = () => screen.getByTestId('bulle-popote')
+const jauge = (nom: string) => screen.getByRole('progressbar', { name: nom })
+
+describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
+  it('montre le reste d’aujourd’hui et du mois tels que l’API les rend, leurs retours à Paris, et dit que l’usage est celui du foyer, à deux (14)', async () => {
+    voixDeLAppareil()
+    api()
+    const { container } = monte()
+    const region = within(await compteur())
+
+    expect(bulle()).toHaveTextContent(usage.bubble)
+    expect(region.getByText(usage.remaining(62))).toBeInTheDocument()
+    expect(region.getByText('Ça repart à 6 h.')).toBeInTheDocument()
+    expect(region.getByText(usage.remaining(80))).toBeInTheDocument()
+    expect(region.getByText('Ça repart le 1er.')).toBeInTheDocument()
+    expect(region.getByText(usage.shared)).toBeInTheDocument()
+    // La jauge se remplit de ce qui est pris : pleine, la limite est atteinte.
+    expect(jauge(usage.used.day)).toHaveAttribute('aria-valuenow', '38')
+    expect(jauge(usage.used.month)).toHaveAttribute('aria-valuenow', '20')
+    expect(region.queryByText(usage.reached.day)).toBeNull()
+    await verifieAxe(container)
+  })
+
+  it('n’écrit aucun chiffre qui ne vienne de l’API : ni plafond, ni nombre de demandes (14)', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ remaining_day_pct: 37, remaining_month_pct: 91, day_back_at: '2026-11-21T05:30:00Z' }) })
+    monte()
+    const texte = (await compteur()).textContent ?? ''
+
+    expect(texte).toContain(usage.remaining(37))
+    expect(texte).toContain('Ça repart à 6 h 30.')
+    expect(new Set(texte.match(/\d+/g))).toEqual(new Set(['37', '6', '30', '91', '1']))
+  })
+
+  it('seul dans le foyer, le compteur est à toi seul', async () => {
+    voixDeLAppareil()
+    api({ foyer: foyerDe(SAM_MEMBRE) })
+    monte()
+    const region = within(await compteur())
+    expect(region.getByText(usage.alone)).toBeInTheDocument()
+    expect(region.queryByText(usage.shared)).toBeNull()
+  })
+
+  it('sous le seuil de l’API, la jauge passe au jaune et le chiffre reste écrit ; au seuil, non', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ remaining_day_pct: 19, remaining_month_pct: 20 }) })
+    monte()
+    const region = within(await compteur())
+    expect(jauge(usage.used.day)).toHaveClass('jauge--jaune')
+    expect(region.getByText(usage.remaining(19))).toBeInTheDocument()
+    expect(jauge(usage.used.month)).not.toHaveClass('jauge--jaune')
+  })
+
+  it('limite du jour atteinte : la jauge du jour pleine au rose, « Je reviens à 6 h. », la marmite le dit, et le mois n’est pas plein (35)', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ available: false, mode: 'rest', cause: 'day', back_at: DEMAIN_6_H, remaining_day_pct: 0, remaining_month_pct: 40 }) })
+    const { container } = monte()
+    const region = within(await compteur())
+
+    expect(bulle()).toHaveTextContent(`${usage.resting.day} ${usage.resting.after} Je reviens à 6 h.`)
+    expect(jauge(usage.used.day)).toHaveClass('jauge--rose')
+    expect(jauge(usage.used.day)).toHaveAttribute('aria-valuenow', '100')
+    expect(region.getByText(usage.reached.day)).toBeInTheDocument()
+    expect(region.getByText('Je reviens à 6 h.')).toBeInTheDocument()
+    expect(jauge(usage.used.month)).not.toHaveClass('jauge--rose')
+    expect(region.getByText(usage.remaining(40))).toBeInTheDocument()
+    // Tout se règle encore à l'écran.
+    expect(parle()).toBeEnabled()
+    await verifieAxe(container)
+  })
+
+  it('limite du mois atteinte : « J’ai atteint ma limite du mois. », et ça repart le 1er', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ available: false, mode: 'rest', cause: 'month', back_at: LE_1ER_DECEMBRE, remaining_day_pct: 55, remaining_month_pct: 0 }) })
+    monte()
+    const region = within(await compteur())
+
+    expect(bulle()).toHaveTextContent(`${usage.resting.month} ${usage.resting.after} Ça repart le 1er.`)
+    expect(jauge(usage.used.month)).toHaveClass('jauge--rose')
+    expect(region.getByText(usage.reached.month)).toBeInTheDocument()
+  })
+
+  it('en mode réduit, Popote répond encore : la jauge dit la limite atteinte, la marmite ne dit pas qu’elle s’arrête', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ mode: 'reduced', cause: 'day', back_at: DEMAIN_6_H, remaining_day_pct: 0 }) })
+    monte()
+    const region = within(await compteur())
+    expect(region.getByText(usage.reached.day)).toBeInTheDocument()
+    expect(bulle()).toHaveTextContent(usage.bubble)
+  })
+
+  it('au repos pour une autre cause, la marmite dit qu’elle ne répond plus, sans heure inventée', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ available: false, mode: 'rest', cause: 'outage', back_at: null }) })
+    monte()
+    await compteur()
+    expect(bulle()).toHaveTextContent(`${usage.resting.other} ${usage.resting.after}`)
+    expect(bulle().textContent).not.toMatch(/\d/)
+  })
+
+  it('un reste que l’API ne compte pas n’est pas montré ; s’il n’y en a aucun, l’écran le dit', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ remaining_day_pct: null, day_back_at: null }) })
+    const { unmount } = monte()
+    await compteur()
+    expect(screen.queryByRole('progressbar', { name: usage.used.day })).toBeNull()
+    expect(jauge(usage.used.month)).toBeInTheDocument()
+    unmount()
+
+    api({ compteur: limite({ remaining_day_pct: null, remaining_month_pct: null }) })
+    monte()
+    expect(await within(await compteur()).findByText(usage.uncounted)).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
+  it('le compteur illisible : l’écran le dit, la voix reste réglable, et « Réessayer » le relit', async () => {
+    voixDeLAppareil()
+    const { lectures } = api()
+    let illisible = true
+    serveur.use(
+      http.get(`${API}/assistant/limite`, () => (illisible ? HttpResponse.json({ title: 'x' }, { status: 503, headers: PROBLEME }) : undefined)),
+    )
+    const user = userEvent.setup()
+    monte()
+    const region = within(await compteur())
+
+    expect(await region.findByText(usage.readFailed)).toBeInTheDocument()
+    expect(parle()).toBeEnabled()
+    illisible = false
+    await user.click(region.getByRole('button', { name: etats.reessayer }))
+    expect(await region.findByText(usage.remaining(62))).toBeInTheDocument()
+    expect(lectures.limite).toBe(1)
   })
 })
 

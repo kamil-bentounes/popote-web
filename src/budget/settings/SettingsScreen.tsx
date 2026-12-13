@@ -17,6 +17,7 @@ import { BankSetting } from './BankSetting'
 import { PersonalChargesSetting, SharedChargesSetting } from './ChargesSetting'
 import { IncomeSetting } from './IncomeSetting'
 import { LearnedSetting } from './LearnedSetting'
+import { LeftoverSetting } from './LeftoverSetting'
 import { PersonalAccountsSetting } from './PersonalAccountsSetting'
 import { ProposalNote } from './ProposalNote'
 import { ShareSetting } from './ShareSetting'
@@ -74,6 +75,9 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
         </Setting>
         <Setting name={texts.personalAccounts.name}>
           <PersonalAccountsSetting />
+        </Setting>
+        <Setting name={texts.leftover.name}>
+          <LeftoverSetting partner={partner} />
         </Setting>
         <Setting name={texts.share.name}>
           <ShareSetting setup={setup} waiting={waiting} />
