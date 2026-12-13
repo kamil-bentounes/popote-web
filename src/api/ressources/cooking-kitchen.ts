@@ -2,21 +2,36 @@ import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { lit, litSiChangee } from '../appel'
 import { client } from '../client'
 import { ErreurApi } from '../erreurs'
-import type { CleIdempotence } from '../idempotence'
+import { nouvelleCle, type CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs.
+ * autres, les minuteurs ; ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande.
  */
-
 type Schemas = components['schemas']
 export type Kitchen = Schemas['CookingKitchen']
 export type CurrentCard = Schemas['CurrentCard']
+export type CardAhead = Schemas['CardAhead']
+export type CardIngredient = Schemas['CardIngredient']
 export type OtherCook = Schemas['OtherCook']
-export type OtherCookCard = Schemas['OtherCookCard']
+export type OtherCard = Schemas['OtherCookCard']
 export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
+/** Une étape que « C'est raté » remet à faire. */
+export type StepLeft = Schemas['StepLeft']
+/** « Terminer quand même » : les étapes qui restent, et les recettes à demander. */
+export type ForcedFinishOffer = Schemas['ForcedFinishOffer']
+export type StepFailed = Schemas['StepFailed']
+export type CookPresence = Schemas['CookPresence']
+/** « Fait » ou « Passer » : un geste sur une étape d'un cuisinier. */
+export type StepGesture = Schemas['StepGesture']
+/** « Sorti » ou « + 5 min » : un geste sur un minuteur. */
+export type TimerGesture = Schemas['TimerGesture']
+/** Un geste tel que l'API le prend : « Fait » ou « Passer » d'une étape, « Sorti » ou « + 5 min » d'un minuteur, « Pause ». */
+export type KitchenGesture = StepGesture | TimerGesture | Schemas['PauseGesture']
+
+export const isStepGesture = (gesture: KitchenGesture): gesture is StepGesture => gesture.kind === 'done' || gesture.kind === 'skip'
 
 const kitchenKey = (id: string) => ['cuisiner', 'session', id, 'cuisine'] as const
 
@@ -27,13 +42,20 @@ export interface KitchenRead {
   kitchen: Kitchen
   /** L'`ETag` de cette version, renvoyé en `If-None-Match` : tant qu'elle ne change pas, l'API répond `304` sans corps. */
   etag: string | null
-  /** L'avance de l'horloge du serveur sur celle de l'appareil : les minuteurs se décomptent à l'heure du serveur (§ 11.3). */
-  clockOffsetMs: number
+  /**
+   * L'instant de la lecture de `kitchen` sur l'horloge monotone (`performance.now()`) : l'heure du serveur est son `server_now` plus le
+   * temps écoulé depuis, qui ne saute pas si l'on change l'heure du téléphone (§ 11.3, § 19).
+   */
+  readAt: number
 }
+
+/** Le temps qu'un geste fait sans réseau peut dire écoulé depuis la lecture de son jeton : 12 heures (le contrat). */
+const MAX_ELAPSED_MS = 43_200_000
 
 /**
  * L'écran d'un cuisinier : le sien (`cookId` nul), ou celui d'un cuisinier sans compte qu'on a ajouté. Chaque relecture renvoie l'étiquette
- * de la version gardée : une `304` la garde telle quelle, avec l'avance d'horloge lue avec elle (l'étiquette ne dépend pas de `server_now`).
+ * de la version gardée : une `304` la garde telle quelle, avec l'instant de sa lecture (l'étiquette ne dépend pas de `server_now`, et le
+ * jeton de synchro signe l'heure de cette lecture-là).
  */
 export const kitchenOptions = (id: string, cookId: string | null) =>
   queryOptions({
@@ -54,7 +76,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
         if (kept === undefined) throw new Error('Une 304 sans version gardée : l’étiquette envoyée n’était pas la nôtre.')
         return kept
       }
-      return { kitchen: read.data, etag: read.etag, clockOffsetMs: Date.parse(read.data.server_now) - Date.now() }
+      return { kitchen: read.data as Kitchen, etag: read.etag, readAt: performance.now() }
     },
     staleTime: 0,
     refetchInterval: KITCHEN_POLL_MS,
@@ -68,38 +90,97 @@ export const isMyGuest = (cook: OtherCook) => cook.person_id === null && cook.di
 export const rereadKitchen = (queryClient: QueryClient, id: string) => queryClient.refetchQueries({ queryKey: kitchenKey(id) })
 
 /**
- * Un geste écrit, ou refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé) ou
- * l'étape est à un autre (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
+ * Refusé parce que l'écran n'était plus à jour : la carte n'est plus la sienne (`stale`, le plan a changé, ou son minuteur n'est plus)
+ * ou l'étape est à un autre (`taken`). Refusé, rien n'est écrit ; relu, l'écran montre la cuisine à jour.
  */
-export type GestureAnswer = 'written' | 'stale' | 'taken'
+export type Outdated = 'stale' | 'taken'
 
-const OUTDATED: Partial<Record<string, GestureAnswer>> = { plan_perime: 'stale', etape_deja_prise: 'taken' }
+/** « Passer » refusé : des étapes à faire attendent celle-là ; leurs recettes, quand l'API les dit. */
+export interface NotSkippable {
+  kind: 'not_skippable'
+  recipeIds: readonly string[]
+}
+
+/** Un geste écrit, refusé parce que l'écran n'était plus à jour, ou « Passer » refusé. */
+export type GestureAnswer = 'written' | Outdated | NotSkippable
+
+const OUTDATED: Partial<Record<string, { status: number; outdated: Outdated }>> = {
+  plan_perime: { status: 409, outdated: 'stale' },
+  etape_deja_prise: { status: 409, outdated: 'taken' },
+  minuteur_introuvable: { status: 404, outdated: 'stale' },
+}
+
+/** Le refus d'un écran qui n'était plus à jour ; toute autre erreur remonte. */
+function outdatedOf(error: unknown): Outdated {
+  if (error instanceof ErreurApi) {
+    const known = OUTDATED[error.code ?? '']
+    if (known?.status === error.status) return known.outdated
+  }
+  throw error
+}
+
+async function outdatedOr<T>(write: Promise<T>): Promise<T | Outdated> {
+  try {
+    return await write
+  } catch (error) {
+    return outdatedOf(error)
+  }
+}
 
 async function answerOf(write: Promise<unknown>): Promise<GestureAnswer> {
   try {
     await write
     return 'written'
   } catch (error) {
-    const outdated = error instanceof ErreurApi && error.status === 409 ? OUTDATED[error.code ?? ''] : undefined
-    if (outdated === undefined) throw error
-    return outdated
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'etape_non_passable') {
+      return { kind: 'not_skippable', recipeIds: error.neededByRecipes ?? [] }
+    }
+    return outdatedOf(error)
   }
 }
 
 /**
- * « Fait » sur la carte en cours d'un cuisinier : la sienne (`cookId` nul) ou celle d'un cuisinier sans compte qu'on a ajouté. Le geste
- * vise l'étape, pas une version du plan. `gestureKey`, tirée à l'appui, le nomme pour toujours (« Annuler » la rejoue) ;
- * `key` rejoue l'envoi sans le refaire.
+ * Un geste qui attend son envoi, dans l'ordre des appuis : son corps tel qu'il part, et la clé d'idempotence de son envoi. Sa clé de
+ * geste (`gesture.key`), tirée à l'appui, le nomme pour toujours : l'API ne l'écrit qu'une fois, même renvoyé (« Annuler » la rejoue).
  */
-export const markDone = (id: string, cookId: string | null, stepId: string, gestureKey: string, key: CleIdempotence) =>
-  answerOf(
-    lit(
-      client.POST('/api/v1/cooking-sessions/{id}/gestures', {
-        params: { path: { id }, header: { 'Idempotency-Key': key } },
-        body: { key: gestureKey, kind: 'done', target_id: stepId, cook_id: cookId },
-      }),
-    ),
+export interface PendingGesture {
+  gesture: KitchenGesture
+  idempotencyKey: CleIdempotence
+}
+
+/**
+ * Un geste fait sans réseau porte le jeton de la dernière lecture de l'écran et le temps écoulé depuis, sur l'horloge monotone : l'API en
+ * tire l'heure de l'appui (§ 19). Sans jeton (l'API n'en signe pas) ou trop tard pour en avoir un, il partira à l'heure de sa réception.
+ */
+export function timed(gesture: KitchenGesture, read: KitchenRead): KitchenGesture {
+  const elapsed = Math.round(performance.now() - read.readAt)
+  if (read.kitchen.sync_token === null || elapsed > MAX_ELAPSED_MS) return gesture
+  return { ...gesture, sync_token: read.kitchen.sync_token, elapsed_ms: Math.max(0, elapsed) }
+}
+
+const postGesture = (id: string, gesture: KitchenGesture, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/gestures', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: gesture,
+    }),
   )
+
+/**
+ * Envoyer un geste. Le geste vise l'étape (ou le minuteur), pas une version du plan. Une heure hors des bornes de l'API ne perd pas le
+ * geste : il repart sans elle, à l'heure de sa réception, sous une nouvelle clé d'envoi (le corps a changé) ; sa clé de geste le garde
+ * de tout doublon. Un jeton qui n'est pas celui du compte connecté pour cette session (`jeton_de_synchro_invalide`) est un refus : le
+ * geste a été posé sous un autre compte et ne se rejoue pas (§ 19).
+ */
+export async function sendGesture(id: string, { gesture, idempotencyKey }: PendingGesture): Promise<GestureAnswer> {
+  try {
+    return await answerOf(postGesture(id, gesture, idempotencyKey))
+  } catch (error) {
+    if (gesture.sync_token == null || !(error instanceof ErreurApi && error.status === 422 && error.code === 'geste_hors_bornes')) throw error
+    const { sync_token: _token, elapsed_ms: _elapsed, ...untimed } = gesture
+    return answerOf(postGesture(id, untimed, nouvelleCle()))
+  }
+}
 
 /** Prendre pour un cuisinier une étape faisable d'un autre (`others_todo`). De deux prises ensemble, une seule l'obtient. */
 export const claimStep = (id: string, cookId: string | null, step: OtherTodo, key: CleIdempotence) =>
@@ -124,6 +205,59 @@ export async function cancelDone(id: string, gestureKey: string, key: CleIdempot
     return 'cancelled'
   } catch (error) {
     if (error instanceof ErreurApi && error.code === 'annulation_impossible') return 'too_late'
+    throw error
+  }
+}
+
+/**
+ * « C'est raté » sur une étape commencée : la refaire, avec celles qui en dépendent (`redo`), ou laisser tomber ses recettes (`drop`).
+ * `gestureKey` nomme le geste pour toujours : renvoyé, il n'est écrit qu'une fois.
+ */
+export const reportFailure = (id: string, stepId: string, choice: StepFailed['choice'], gestureKey: string, key: CleIdempotence) =>
+  outdatedOr(
+    lit(
+      client.POST('/api/v1/cooking-sessions/{id}/problems', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: { key: gestureKey, kind: 'failed', step_id: stepId, choice },
+      }),
+    ),
+  )
+
+/** Un cuisinier s'en va : le plan se refait sans lui ; le dernier qui part met la session en pause (`state: paused`). */
+export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/departures', {
+      params: { path: { id, cook_id: cookId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+/** Un appareil de la session n'est plus là (« Le four est pris ») : le plan se refait sans lui. */
+export const reportOutage = (id: string, appliance: string, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/appliance-outages', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: { appliance },
+    }),
+  )
+
+/** Les minutes d'un minuteur à la demande, bornes comprises (le contrat). */
+export const CUSTOM_TIMER_MINUTES = { min: 1, max: 600 } as const
+
+/**
+ * Un minuteur à la demande (§ 11.3), sans étape : `timerId`, tiré par l'écran, le nomme pour toujours, si bien qu'un envoi rejoué ne
+ * lance pas un second minuteur. `too_many` : dix tournent déjà, l'API n'en lance pas un de plus.
+ */
+export async function startTimer(id: string, timerId: string, minutes: number, key: CleIdempotence): Promise<'started' | 'too_many'> {
+  try {
+    await lit(
+      client.POST('/api/v1/cooking-sessions/{id}/timers', {
+        params: { path: { id }, header: { 'Idempotency-Key': key } },
+        body: { id: timerId, minutes },
+      }),
+    )
+    return 'started'
+  } catch (error) {
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'trop_de_minuteurs') return 'too_many'
     throw error
   }
 }

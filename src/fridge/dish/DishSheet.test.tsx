@@ -11,7 +11,8 @@ import type { FridgeView } from '../../api/ressources/fridge'
 import { creeRouteur } from '../../router'
 import { fridge as texts } from '../../textes/fridge'
 import { verifieAxe } from '../../test/axe'
-import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM } from '../../test/fridge'
+import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM, TODAY } from '../../test/fridge'
+import { todayState } from '../../test/today'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 // La fiche d'un plat sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -386,13 +387,13 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
   }
 
   it.each([
-    ['des parts bonnes au frigo', [MINE, EXPIRED], ['Congeler', 'Jeter', 'Corriger']],
-    ['une part sortie : « Congeler » n’est pas offert', [dishPortion({ state: 'taken_out', allowed: { ...NONE, eat: true, discard: true } })], ['Jeter']],
+    ['des parts bonnes au frigo', [MINE, EXPIRED], ['En manger une', 'Congeler', 'Jeter', 'Je l’ai mangée', 'Corriger']],
+    ['une part sortie : « Congeler » n’est pas offert', [dishPortion({ state: 'taken_out', allowed: { ...NONE, eat: true, discard: true } })], ['En manger une', 'Jeter']],
     ['des parts au congélateur', [frozen()], ['Sortir', 'Jeter']],
-    ['une recette dont on ne sait pas si elle se congèle', [dishPortion({ allowed: { ...MINE.allowed, freeze: 'check' } })], ['Congeler à vérifier', 'Jeter', 'Corriger']],
-    ['seulement des parts à jeter : rien à corriger', [EXPIRED], ['Jeter']],
+    ['une recette dont on ne sait pas si elle se congèle', [dishPortion({ allowed: { ...MINE.allowed, freeze: 'check' } })], ['En manger une', 'Congeler à vérifier', 'Jeter', 'Corriger']],
+    ['seulement des parts à jeter : rien ne se mange ni ne se corrige, « Je l’ai mangée » à côté de « Jeter »', [EXPIRED], ['Jeter', 'Je l’ai mangée']],
     ['une part qui ne peut que se retirer', [dishPortion({ allowed: { ...NONE, remove: true } })], ['Corriger']],
-    ['une part qui ne se touche plus d’ici', [dishPortion({ allowed: { ...NONE, eat: true } })], []],
+    ['une part qui ne se touche plus d’ici', [dishPortion({ allowed: NONE })], []],
   ] as const)('%s : les gestes que les parts permettent, ni plus ni moins', async (_case, portions, offered) => {
     await opensWith(...portions)
 
@@ -806,6 +807,262 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     await within(sheet()).findByRole('button', { name: 'Jeter 1 part' })
 
     expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  describe('« En manger une » et « Je l’ai mangée » (§ 9, § 10)', () => {
+    const ENTRY = '00000000-0000-4000-8000-0000000000e1'
+    const TONIGHT = dishPortion({ for_person_id: SAM, version: 6, planned_on: { day: TODAY, meal: 'dinner', person_id: SAM, slot_version: 1 } })
+    const toDiscardSince = (since: string, overrides: Partial<DishPortion> = {}) =>
+      dishPortion({ for_person_id: null, version: 5, state: 'to_discard', due_on: since, urgency: { code: 'to_discard', since }, allowed: EXPIRED.allowed, ...overrides })
+    /** À jeter depuis jeudi, liée au repas de mercredi soir, pas noté. */
+    const LINKED = toDiscardSince('2026-11-12', { planned_on: { day: '2026-11-11', meal: 'dinner', person_id: SAM, slot_version: 3 } })
+    /** À jeter depuis sept jours : plus aucun repas où la noter. */
+    const LONG_AGO = toDiscardSince('2026-11-08')
+    const eaten = (after: DishDetail | null) =>
+      HttpResponse.json(
+        { entry: { id: ENTRY, version: 1, kind: 'meal', day: TODAY, meal: 'dinner' }, dish: after, lost_meals: [], replacement_offers: [], release_offer: null, patch: {} },
+        { status: 201 },
+      )
+    const removed = (after: DishDetail | null) => HttpResponse.json({ dish: after, week_patch: {}, released_meals: [] })
+    /** Un repas pas noté des sept derniers jours, tel que le rattrapage le donne. */
+    const notNoted = (day: string, meal: 'lunch' | 'dinner') => ({ day, meal, kind: 'empty', dish: null, portion: null, other_label: null, slot_version: 0 })
+
+    /** Le repas qu'« Aujourd'hui » montre, et les repas pas notés de la personne ; les lectures reçues. */
+    function mealsApi(options: { meal?: 'lunch' | 'dinner'; today?: () => Response; notNoted?: ReturnType<typeof notNoted>[] } = {}) {
+      const reads = { today: 0, catchUp: [] as (string | null)[] }
+      serveur.use(
+        http.get(`${API}/me/today`, () => {
+          reads.today += 1
+          return options.today?.() ?? HttpResponse.json(todayState({ day: TODAY, meal: options.meal ?? 'dinner' }))
+        }),
+        http.get(`${API}/me/catch-up`, ({ request }) => {
+          reads.catchUp.push(new URL(request.url).searchParams.get('for_person_id'))
+          return HttpResponse.json({ meals: options.notNoted ?? [] })
+        }),
+      )
+      return reads
+    }
+
+    it('« En manger une » note les parts choisies sur le repas montré, à leur version, sous une clé ; le plat prévu à ce repas redevient libre', async () => {
+      mealsApi()
+      const api = gestureApi({ selection: () => [MINE], gesture: () => eaten(curryDetail({ portions: [HERS] })) })
+      const { user } = await opensWith(MINE, HERS)
+
+      await user.click(button('En manger une'))
+
+      expect(await within(sheet()).findByRole('heading', { name: gestures.howMany })).toHaveFocus()
+      await user.click(await within(sheet()).findByRole('button', { name: 'Manger 1 part ce soir' }))
+
+      await waitFor(() => expect(said()).toBe('Bon appétit !'))
+      expect(api.selections).toEqual(['eat 1'])
+      expect(api.sent).toHaveLength(1)
+      expect(api.sent[0]!.route).toBe('eatings')
+      expect(api.sent[0]!.key).toMatch(KEY)
+      expect(api.sent[0]!.body).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        parts: chosen(MINE),
+        day: TODAY,
+        meal: 'dinner',
+        part_fate: 'fridge',
+        expired_ok: false,
+      })
+      expect(tokens()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines'])
+      expect(tokenOf(0)).toHaveFocus()
+      // « Annuler » ne suit que « Jeté », « Sortir » et « Congeler » (§ 10).
+      expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+    })
+
+    it('plusieurs parts au même repas, celle de l’autre comprise : « Manger 2 parts ce midi » quand « Aujourd’hui » montre le midi', async () => {
+      mealsApi({ meal: 'lunch' })
+      const api = gestureApi({ selection: (count) => [MINE, HERS].slice(0, count), gesture: () => eaten(null) })
+      const { user } = await opensWith(MINE, HERS)
+      await user.click(button('En manger une'))
+      await within(sheet()).findByRole('button', { name: 'Manger 1 part ce midi' })
+
+      await user.click(button(gestures.more))
+      await user.click(await within(sheet()).findByRole('button', { name: 'Manger 2 parts ce midi' }))
+
+      await waitFor(() => expect(said()).toBe('Bon appétit !'))
+      expect(api.sent[0]!.body).toMatchObject({ parts: chosen(MINE, HERS), day: TODAY, meal: 'lunch' })
+    })
+
+    it('dit avant les repas que les parts quittent, sauf celui où on les mange', async () => {
+      mealsApi()
+      gestureApi({ selection: () => [PLANNED, TONIGHT], gesture: () => eaten(curryDetail({ portions: [MINE] })) })
+      const { user } = await opensWith(MINE, PLANNED, TONIGHT)
+      await user.click(button('En manger une'))
+      await user.click(button(gestures.more))
+
+      expect(await within(sheet()).findByRole('button', { name: 'Manger 2 parts ce soir' })).toBeInTheDocument()
+      expect(within(sheet()).getByText('Je la retire de mardi soir.')).toBeInTheDocument()
+    })
+
+    it('le repas montré pas lu : rien ne se mange, et « Réessayer » le relit', async () => {
+      let fails = true
+      mealsApi({ today: () => (fails ? problem(503) : HttpResponse.json(todayState({ day: TODAY, meal: 'dinner' }))) })
+      const api = gestureApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE)
+      await user.click(button('En manger une'))
+
+      expect(await within(sheet()).findByText(gestures.unreadMeals)).toBeInTheDocument()
+      expect(within(sheet()).queryByRole('button', { name: /^Manger/ })).toBeNull()
+      fails = false
+      await user.click(button(texts.dish.retry))
+
+      expect(await within(sheet()).findByRole('button', { name: 'Manger 1 part ce soir' })).toBeInTheDocument()
+      expect(api.sent).toEqual([])
+    })
+
+    it.each([
+      ['parts_changees', 'Les parts ont changé. Rien n’est fait : voici la fiche à jour.'],
+      ['part_non_eligible', 'Les parts ont changé. Rien n’est fait : voici la fiche à jour.'],
+      ['repas_change', 'Le repas a changé. Rien n’est fait : voici la fiche à jour.'],
+      ['repas_deja_note', 'Ce repas est déjà noté. Rien n’est fait.'],
+    ])('refusé (%s) : rien n’est mangé, la fiche relue se montre et la phrase dit pourquoi', async (code, phrase) => {
+      mealsApi()
+      gestureApi({ selection: () => [MINE], gesture: () => refusal(code, { dish: curryDetail({ portions: [HERS] }) }) })
+      const { user } = await opensWith(MINE, HERS)
+
+      await performs(user, 'En manger une', 'Manger 1 part ce soir')
+
+      await waitFor(() => expect(said()).toBe(phrase))
+      expect(tokens()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines'])
+      expect(within(sheet()).queryByRole('heading', { name: gestures.howMany })).toBeNull()
+    })
+
+    it('« Je l’ai mangée » d’une part liée à un repas passé pas noté : « Tu l’as mangée mercredi soir ? », « Oui » la note sur ce repas', async () => {
+      const reads = mealsApi()
+      const api = gestureApi({ gesture: () => eaten(curryDetail({ portions: [MINE] })) })
+      const { user } = await opensWith(MINE, LINKED)
+
+      await user.click(button('Je l’ai mangée'))
+
+      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir ?' })).toHaveFocus()
+      await user.click(button(gestures.ateYes))
+
+      await waitFor(() => expect(said()).toBe('C’est noté.'))
+      expect(api.sent).toHaveLength(1)
+      expect(api.sent[0]!.route).toBe('eatings')
+      expect(api.sent[0]!.key).toMatch(KEY)
+      expect(api.sent[0]!.body).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        parts: chosen(LINKED),
+        day: '2026-11-11',
+        meal: 'dinner',
+        part_fate: 'fridge',
+        expired_ok: true,
+      })
+      expect(api.selections).toEqual([])
+      expect(reads.catchUp).toEqual([])
+      expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+    })
+
+    it.each([
+      ['à jeter depuis aujourd’hui : les repas pas notés, les plus récents d’abord', EXPIRED, [notNoted('2026-11-13', 'lunch'), notNoted('2026-11-14', 'dinner')], ['samedi soir', 'vendredi midi']],
+      ['à jeter depuis sept jours : « Il y a plus longtemps » en plus', LONG_AGO, [notNoted('2026-11-14', 'dinner')], ['samedi soir', 'Il y a plus longtemps']],
+      ['à jeter depuis sept jours, tous les repas notés', LONG_AGO, [], ['Il y a plus longtemps']],
+    ])('« Je l’ai mangée » d’une part liée à aucun repas, %s', async (_case, portion, meals, offered) => {
+      const reads = mealsApi({ notNoted: meals })
+      gestureApi()
+      const { user } = await opensWith(MINE, portion)
+
+      await user.click(button('Je l’ai mangée'))
+
+      expect(within(sheet()).getByRole('heading', { name: gestures.ateWhen })).toHaveFocus()
+      await within(sheet()).findByRole('button', { name: offered[0] })
+      const answers = within(sheet())
+        .getAllByRole('button')
+        .filter((shown) => !tokenList().contains(shown))
+        .map((shown) => plain(shown.textContent))
+        .filter((name) => name !== gestures.back && name !== texts.dish.close)
+      expect(answers).toEqual(offered)
+      expect(pressed()).toEqual(['Une part, 324 g, 480 kcal, 28 g de protéines, à jeter'])
+      expect(reads.catchUp).toEqual([SAM])
+    })
+
+    it('« Je l’ai mangée » prend une part à la fois : toucher un autre jeton à jeter la remplace, et la question suit', async () => {
+      mealsApi()
+      const api = gestureApi({ gesture: () => eaten(curryDetail({ portions: [MINE] })) })
+      const { user } = await opensWith(EXPIRED, LINKED, MINE)
+      await user.click(button('Je l’ai mangée'))
+      expect(within(sheet()).getByRole('heading', { name: gestures.ateWhen })).toBeInTheDocument()
+
+      await user.click(within(tokenOf(1)).getByRole('button'))
+
+      expect(pressed()).toHaveLength(1)
+      expect(within(tokenOf(1)).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir ?' })).toBeInTheDocument()
+      expect(within(tokenOf(2)).queryByRole('button')).toBeNull()
+      await user.click(button(gestures.ateYes))
+
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]!.body).toMatchObject({ parts: chosen(LINKED), day: '2026-11-11', meal: 'dinner', expired_ok: true })
+    })
+
+    it('« Je l’ai mangée » sur un repas pas noté la note sur ce repas, comptée mangée, pas jetée', async () => {
+      mealsApi({ notNoted: [notNoted('2026-11-13', 'lunch'), notNoted('2026-11-14', 'dinner')] })
+      const api = gestureApi({ gesture: () => eaten(curryDetail({ portions: [MINE] })) })
+      const { user } = await opensWith(MINE, EXPIRED)
+      await user.click(button('Je l’ai mangée'))
+
+      await user.click(await within(sheet()).findByRole('button', { name: 'vendredi midi' }))
+
+      await waitFor(() => expect(said()).toBe('C’est noté.'))
+      expect(api.sent[0]!.route).toBe('eatings')
+      expect(api.sent[0]!.body).toMatchObject({ parts: chosen(EXPIRED), day: '2026-11-13', meal: 'lunch', expired_ok: true })
+    })
+
+    it('« Il y a plus longtemps » retire la part sans repas, pas comptée jetée (cas 52)', async () => {
+      mealsApi()
+      const api = gestureApi({ gesture: () => removed(curryDetail({ portions: [MINE] })) })
+      const { user } = await opensWith(MINE, LONG_AGO)
+      await user.click(button('Je l’ai mangée'))
+
+      await user.click(await within(sheet()).findByRole('button', { name: gestures.ateEarlier }))
+
+      await waitFor(() => expect(said()).toBe('C’est noté.'))
+      expect(api.sent).toHaveLength(1)
+      expect(api.sent[0]!.route).toBe('removals')
+      expect(api.sent[0]!.key).toMatch(KEY)
+      expect(api.sent[0]!.body).toEqual({ parts: chosen(LONG_AGO), reason: 'ate_it' })
+    })
+
+    it('à jeter depuis peu et tous les repas notés : rien à choisir, la phrase le dit', async () => {
+      mealsApi()
+      gestureApi()
+      const { user } = await opensWith(MINE, EXPIRED)
+
+      await user.click(button('Je l’ai mangée'))
+
+      expect(await within(sheet()).findByText(gestures.allNoted)).toBeInTheDocument()
+    })
+
+    it('« Retour » revient aux gestes, le focus sur « Je l’ai mangée », sans rien écrire', async () => {
+      mealsApi()
+      const api = gestureApi()
+      const { user } = await opensWith(MINE, LINKED)
+      await user.click(button('Je l’ai mangée'))
+
+      await user.click(button(gestures.back))
+
+      expect(button('Je l’ai mangée')).toHaveFocus()
+      expect(api.sent).toEqual([])
+    })
+
+    it('n’a aucune violation axe, « Combien ? » d’« En manger une » puis « Tu l’as mangée quand ? » ouverts', async () => {
+      mealsApi({ notNoted: [notNoted('2026-11-14', 'dinner')] })
+      gestureApi({ selection: () => [MINE] })
+      const { user } = await opensWith(MINE, EXPIRED)
+      await user.click(button('En manger une'))
+      await within(sheet()).findByRole('button', { name: 'Manger 1 part ce soir' })
+      expect(await verifieAxe(document.body)).toEqual([])
+
+      await user.click(button(gestures.back))
+      await user.click(button('Je l’ai mangée'))
+      await within(sheet()).findByRole('button', { name: 'samedi soir' })
+
+      expect(await verifieAxe(document.body)).toEqual([])
+    })
   })
 
   describe('« Corriger » : le jour de cuisson, pour qui, « Il y en a moins » (§ 9)', () => {

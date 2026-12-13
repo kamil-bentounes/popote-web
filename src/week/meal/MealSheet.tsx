@@ -9,13 +9,14 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
 import { classes } from '../../ui/classes'
+import { EatMore } from '../eat-more/EatMore'
 import { momentIn } from './phrases'
 import { versionOf, type MealChangeState, type MealTarget } from './useMealChange'
 import { WriteLine } from './WriteLine'
 
 const WORD_MAX_LENGTH = 80
 
-type View = 'choices' | 'dishes' | 'other'
+type View = 'choices' | 'dishes' | 'other' | 'eatMore'
 
 /** Le même plan pour chacun des convives, avec la version de sa case lue : le serveur refuse tout si l'une a bougé depuis. */
 const guests = (meal: WeekMeal, personIds: readonly string[], plan: GuestPlan): MealGuest[] =>
@@ -27,7 +28,8 @@ const samePlan = (card: MealCard): GuestPlan => (card.kind === 'portion' ? { kin
 /**
  * La feuille d'un repas (§ 5.2), au nom du moment (« Mardi soir ») : ce qui y est prévu, puis « Un autre plat », « Autre chose », « Je ne
  * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée ;
- * « Déplacer » ferme la feuille pour qu'on touche le repas visé.
+ * « Déplacer » ferme la feuille pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis, « + Manger autre chose en plus »
+ * (§ 6.1) : les jours passés se notent depuis leur détail.
  */
 export function MealSheet({ week, change }: { week: Week; change: MealChangeState }) {
   const { target } = change
@@ -63,6 +65,10 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
       </Panel>
     )
   }
+  if (view === 'eatMore') {
+    const eatMoreTarget = { today: week.today, me: week.me, people: week.people, day: target.day, meal: meal.meal }
+    return <EatMore target={eatMoreTarget} onBack={back} onDone={change.close} />
+  }
   if (view === 'other') {
     return (
       <Panel change={change} onBack={back}>
@@ -97,6 +103,11 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
           </Button>
         )}
       </div>
+      {target.day === week.today && entry.personIds.includes(week.me) && (
+        <Button variant="blanc" onClick={() => setView('eatMore')}>
+          {texts.eatMore.open}
+        </Button>
+      )}
       {target.together && entry.card !== null && <ForWhom week={week} target={target} card={entry.card} busy={change.busy} onChange={write} />}
     </Panel>
   )

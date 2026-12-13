@@ -29,8 +29,8 @@ export function PlacementNotes({ placement }: { placement: Placement }) {
   )
 }
 
-/** Les choix du placement à chaque étape (§ 5.1), côte à côte, au-dessus de la barre « Parle-moi ». */
-export function PlacementChoices({ week, placement }: { week: Week; placement: Placement }) {
+/** Les choix du placement à chaque étape (§ 5.1), et le « Oui » des repas pas notés (§ 5.3), côte à côte, au-dessus de la barre « Parle-moi ». */
+export function PlacementChoices({ week, placement, onCatchUp }: { week: Week; placement: Placement; onCatchUp: () => void }) {
   const { step, busy } = placement
   const { bubble } = week
   if (!hasChoices(step, week)) return null
@@ -49,6 +49,11 @@ export function PlacementChoices({ week, placement }: { week: Week; placement: P
       {step.kind === 'idle' && bubble.kind === 'unplaced_portions' && (
         <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
           {texts.placement.placeThese}
+        </Button>
+      )}
+      {step.kind === 'idle' && bubble.kind === 'uncaught_meals' && (
+        <Button aria-haspopup="dialog" onClick={onCatchUp}>
+          {texts.catchUp.open}
         </Button>
       )}
       {step.kind === 'unread' && <Button onClick={() => placement.place(step.dishId)}>{texts.write.retry}</Button>}

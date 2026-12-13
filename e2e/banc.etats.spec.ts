@@ -66,10 +66,17 @@ test('« Réessayer » en attente reçoit le focus au clavier (aria-disabled ne 
   await expect(bouton).toBeFocused()
 })
 
-test('le bandeau du réseau et la session expirée n’ont chacun qu’une région annoncée, avec leur phrase', async ({ page }) => {
+test('le bandeau du réseau, ailleurs et en cuisine, et la session expirée n’ont chacun qu’une région annoncée, avec leur phrase', async ({
+  page,
+}) => {
   const reseau = page.locator('[data-section="Perte de réseau"] .cas')
-  await expect(reseau.getByRole('status')).toHaveCount(1)
-  await expect(reseau.getByRole('status')).toHaveText('Tu n’as plus de réseau. Popote reprend toute seule quand il revient.')
+  await expect(reseau).toHaveCount(2)
+  await expect(reseau.first().getByRole('status')).toHaveCount(1)
+  await expect(reseau.first().getByRole('status')).toHaveText('Tu n’as plus de réseau. Popote reprend toute seule quand il revient.')
+  await expect(reseau.last().getByRole('status')).toHaveCount(1)
+  await expect(reseau.last().getByRole('status')).toHaveText(
+    'Pas de réseau. Je continue ici ; garde l’écran allumé. Écran verrouillé, aucune alarme ne sonne sans réseau.',
+  )
   const session = page.locator('[data-section="Session expirée"] .cas')
   await expect(session.getByRole('status')).toHaveCount(1)
   await expect(session.getByRole('status')).toHaveText('Ta session a expiré. Reconnecte-toi pour continuer.')
