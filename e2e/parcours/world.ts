@@ -360,8 +360,14 @@ export class World {
 
   private household(me: Person): Reply {
     if (me.householdId === null) return problem(403, 'aucun_foyer')
-    const members = this.membersOf(me.householdId).map((person) => ({ id: person.id, first_name: person.firstName, role: person.role, is_me: person.id === me.id }))
-    return { status: 200, json: { id: me.householdId, name: this.households.get(me.householdId), seats: 2, members } }
+    const members = this.membersOf(me.householdId).map((person, index) => ({
+      id: person.id,
+      first_name: person.firstName,
+      role: person.role,
+      is_me: person.id === me.id,
+      color_slot: index + 1,
+    }))
+    return { status: 200, json: { id: me.householdId, name: this.households.get(me.householdId), custom_name: null, name_version: 0, seats: 2, members } }
   }
 
   private statusOf(invitation: Invitation) {

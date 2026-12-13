@@ -9,10 +9,12 @@ const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household:
 const FOYER = {
   id: 'f1',
   name: 'Sam et Léa',
+  custom_name: null,
+  name_version: 0,
   seats: 2,
   members: [
-    { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true },
-    { id: 'p2', first_name: 'Léa', role: 'member', is_me: false },
+    { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 },
+    { id: 'p2', first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 },
   ],
 }
 const appareil = (code: string, owned: boolean, capacity: number | null, defaultCapacity = 1) => ({ code, owned, capacity, default_capacity: defaultCapacity })
@@ -361,6 +363,33 @@ test('les notifications : la carte, les quatre sujets et la cuisine sans interru
   await expect(region.getByText('L’accès à ta banque te préviendra quand même', { exact: false })).toBeVisible()
   await expect(budget).toBeFocused()
   await photographie(page, 'notifications.png', { fullPage: true })
+})
+
+test('notre foyer : le nom, les deux avatars, la palette ouverte, à 320 px comme ailleurs ; la couleur choisie revient sur l’avatar', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  // Ce que l'API écrirait : Sam prend le ciel, et le foyer relu le dit.
+  let foyer = FOYER
+  await page.route('**/api/v1/household', (route) => route.fulfill({ json: foyer }))
+  await page.route('**/api/v1/household/members/p1/color', async (route) => {
+    foyer = { ...FOYER, members: FOYER.members.map((membre) => (membre.id === 'p1' ? { ...membre, color_slot: 3 } : membre)) }
+    await route.fulfill({ json: { colors: foyer.members.map((membre) => ({ member_id: membre.id, color_slot: membre.color_slot })), patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } } })
+  })
+  await page.goto('/reglages/foyer')
+  await expect(page.getByRole('heading', { name: 'Notre foyer', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('nom-du-foyer')).toHaveText('Foyer Sam et Léa')
+  await verifieLaPage(page)
+
+  const avatar = page.getByRole('button', { name: 'Changer la couleur de Sam' })
+  await avatar.click()
+  const palette = page.getByRole('group', { name: 'La couleur de Sam' })
+  await expect(palette.getByRole('button')).toHaveCount(6)
+  await verifieLaPage(page)
+  await photographie(page, 'foyer-palette.png', { fullPage: true })
+  await palette.getByRole('button', { name: 'Ciel' }).click()
+  await expect(palette).toBeHidden()
+  await expect(avatar).toBeFocused()
+  await expect(avatar.locator('.avatar')).toHaveClass(/avatar--ciel/)
 })
 
 test('mes données : les dix-huit lignes du registre lisibles à 320 px, et « Supprimer mon compte » au-dessus de la barre', async ({ page }) => {

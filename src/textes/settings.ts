@@ -1,4 +1,8 @@
-// Les phrases des réglages (spec « Foyer et réglages », § 3 et § 4), au mot près. Ne sont pas dans la spec, à confirmer : les noms que lit un
+const number = new Intl.NumberFormat('fr-FR')
+const kcal = (value: number) => `${number.format(value)} kcal`
+const grams = (value: number) => `${number.format(value)} g`
+
+// Les phrases des réglages (spec « Foyer et réglages », § 3 à § 5), au mot près. Ne sont pas dans la spec, à confirmer : les noms que lit un
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
 type Agreement = '' | 'e' | 's' | 'es'
 const count = (value: number) => new Intl.NumberFormat('fr-FR').format(value)
@@ -24,6 +28,63 @@ export const settings = {
   lines: { account: 'Mon compte', data: 'Mes données', about: 'À propos' },
 
   soon: 'Bientôt ici.',
+
+  /** § 5. Choix par défaut : la première fois, la bulle ne dit pas « Les jours passés gardent l'ancien objectif. » (il n'y en a pas). */
+  goals: {
+    bubble: { strong: 'Tes objectifs.', after: 'Rien d’autre à suivre : l’énergie et les protéines.' },
+    perDay: 'par jour',
+    energy: { name: 'Énergie', unit: 'kcal', spokenUnit: 'kilocalories par jour', between: (min: number, max: number) => `Entre ${number.format(min)} et ${kcal(max)}.` },
+    protein: { name: 'Protéines', unit: 'g', spokenUnit: 'grammes par jour', between: (min: number, max: number) => `Entre ${number.format(min)} et ${grams(max)}.` },
+    perMeal: { before: 'Un repas : environ ', energy: kcal, and: ' et ', protein: grams, after: '.' },
+    notSet: 'Pas encore réglés',
+    helpMe: 'Aide-moi à choisir',
+    asBefore: 'Comme avant',
+    seeOther: (name: string) => `Voir ceux de ${name}`,
+    save: 'Enregistrer',
+    confirm: {
+      question: (energy: number, protein: number, firstTime: boolean) =>
+        `${kcal(energy)} et ${grams(protein)}, ${firstTime ? 'dès aujourd’hui' : 'à partir de demain'} ?`,
+      after: 'Les jours passés gardent l’ancien objectif.',
+      yes: 'Oui',
+      no: 'Non',
+    },
+    done: { bubble: 'Réglé !', stamp: 'Réglé' },
+    /**
+     * § 5.1. Choix par défaut, révisables : le bouton qui mène du poids à la proposition (« Proposer ») et les noms lus des boutons du
+     * compteur, que la spec ne donne pas.
+     */
+    help: {
+      bubble: { strong: 'Trois questions, et je propose.', after: 'Je ne garde pas tes réponses. Ce calcul est fait pour les adultes.' },
+      aim: { question: 'Tu veux…', keep: 'Tenir mon poids', lose: 'Perdre un peu', muscle: 'Prendre du muscle' },
+      activity: { question: 'Tu bouges…', low: 'Peu', some: 'Un peu', high: 'Beaucoup' },
+      weight: {
+        question: 'Ton poids, à peu près ?',
+        unit: 'kg',
+        less: 'Un kilo de moins',
+        more: 'Un kilo de plus',
+        between: (min: number, max: number) => `Entre ${min} et ${max} kg.`,
+        propose: 'Proposer',
+      },
+      proposal: {
+        strong: (energy: number, protein: number) => `Je propose ${kcal(energy)} et ${grams(protein)}.`,
+        after: 'C’est un repère pour un adulte, pas un avis médical.',
+        minimum: 'C’est le minimum que je propose.',
+        maximum: 'C’est le maximum que je propose.',
+        take: 'Je prends',
+        myself: 'Je règle moi-même',
+      },
+    },
+    other: {
+      title: (name: string) => `Les objectifs de ${name}`,
+      goal: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)}`,
+      pending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
+      notSet: (name: string) => `${name} n’a pas encore réglé les siens.`,
+      today: {
+        energy: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${kcal(goal)}`,
+        protein: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${grams(goal)}`,
+      },
+    },
+  },
 
   // « La cuisine » (§ 7). Ne sont pas dans la spec, à confirmer : ce qui est annoncé après une écriture (`on`, `off`, `chosen…`), la
   // question de « … », le refus du nombre, « C'est bon », la feuille du complément sans produit, et la cuisine changée entre-temps
@@ -183,5 +244,33 @@ export const settings = {
       hello: (name: string | null) => (name === null ? 'Bonjour !' : `Bonjour ${name} !`),
       unavailable: 'Pas disponible sur cet appareil.',
     },
+  },
+
+  // « Notre foyer » (§ 8, § 8.1). Ne sont pas dans la spec, choix par défaut à confirmer : le nom du crayon, « Annuler », le refus du nom
+  // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom.
+  ourHousehold: {
+    rename: 'Changer le nom',
+    nameField: 'Le nom du foyer',
+    save: 'Enregistrer',
+    clear: 'Effacer le nom',
+    invalidName: 'Un nom de 1 à 40 caractères, sans lien ni caractère invisible.',
+    renamed: (name: string) => `Le foyer s’appelle maintenant ${name}.`,
+    staleName: { strong: 'Le nom vient de changer.', after: 'Regarde, puis recommence.' },
+    color: {
+      open: (name: string) => `Changer la couleur de ${name}`,
+      legend: (name: string) => `La couleur de ${name}`,
+      /** Dans l'ordre des places de l'API (`color_slot`, de 1 à 6). */
+      names: ['Jaune', 'Menthe', 'Ciel', 'Rose', 'Orange', 'Lilas'],
+      takenBy: (color: string, name: string) => `${color}, celle de ${name}`,
+      done: 'Ça te va bien !',
+      taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
+    },
+    freeSeat: 'Une place libre',
+    invite: 'Inviter quelqu’un',
+    full: 'Vous êtes deux, le foyer est complet.',
+    alone: 'Tu es seul(e) dans le foyer.',
+    leave: 'Quitter le foyer',
+    deleteAccount: 'Supprimer mon compte',
+    firstName: { before: 'Ton prénom se change dans ', link: 'Mon compte', after: '.' },
   },
 } as const

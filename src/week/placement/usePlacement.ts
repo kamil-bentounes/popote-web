@@ -141,20 +141,17 @@ export function usePlacement() {
     mutation.mutate(write, { onSettled: () => void (sending.current = false) })
   }
 
-  const settings = useMutation<unknown, Error, { fillMeals: FillMeals; dishId: string | null }>({
-    retry: reessaie,
-    mutationFn: ({ fillMeals }) => saveFillMeals(fillMeals),
-    onSuccess: async (_saved, { dishId }) => {
-      try {
-        const proposal = await readProposal(dishId)
-        // Le choix est noté : une proposition qui le redemande encore ne rouvre pas la question en boucle.
-        if (proposal.state === 'needs_meals') setStep({ kind: 'unread', dishId })
-        else settle(proposal, dishId, false)
-      } catch {
-        setStep({ kind: 'unread', dishId })
-      }
-    },
-  })
+  const settings = useFillMealsSave()
+  const proposeAfterChoice = async (dishId: string | null) => {
+    try {
+      const proposal = await readProposal(dishId)
+      // Le choix est noté : une proposition qui le redemande encore ne rouvre pas la question en boucle.
+      if (proposal.state === 'needs_meals') setStep({ kind: 'unread', dishId })
+      else settle(proposal, dishId, false)
+    } catch {
+      setStep({ kind: 'unread', dishId })
+    }
+  }
 
   return {
     step,
@@ -174,7 +171,8 @@ export function usePlacement() {
     /** « C'est ça » : les repas que la personne veut voir remplis, puis la proposition qui les suit. */
     chooseMeals: (fillMeals: FillMeals) => {
       if (step.kind !== 'asking' || settings.isPending) return
-      settings.mutate({ fillMeals, dishId: step.dishId })
+      const { dishId } = step
+      settings.mutate(fillMeals, { onSuccess: () => void proposeAfterChoice(dishId) })
     },
     choosing: settings.isPending,
     chooseFailed: settings.isError,
@@ -209,3 +207,13 @@ export function usePlacement() {
 }
 
 export type Placement = ReturnType<typeof usePlacement>
+
+/** « C'est ça » : noter les repas à remplir. La bulle de la semaine ne regarde que ceux-là (§ 5) : elle se relit avec le choix. */
+export function useFillMealsSave() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    retry: reessaie,
+    mutationFn: saveFillMeals,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: weekOptions.queryKey }),
+  })
+}
