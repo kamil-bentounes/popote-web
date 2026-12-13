@@ -6,9 +6,9 @@ import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 /*
  * Le monde des scénarios « Foyer et réglages » (spec § 16) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et
  * de Léa ; ce que l'un écrit, l'autre le lit à sa requête suivante. Le service de notifications est celui de ce monde : un essai arrive dans
- * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; `GET /me/settings` (popote-api #770) et « Les derniers
- * envois » (#639), encore hors du contrat, suivent les formes que le front a recopiées de leurs branches. Le monde garde chaque requête
- * reçue (`requests`) : le critère 27 y cherche le poids.
+ * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; `GET /me/settings` (popote-api #770), « Les derniers
+ * envois » (#639) et ce que mange chacun, encore hors du contrat, suivent les formes que le front a recopiées de leurs branches. Le
+ * monde garde chaque requête reçue (`requests`) : le critère 27 y cherche le poids.
  */
 
 type Schemas = components['schemas']
@@ -145,6 +145,7 @@ export class SettingsWorld {
     if (route === 'GET /me/data-retention') return { status: 200, json: RETENTION }
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
+    if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
     if (route === `PUT /household/members/${memberId}/color`) return this.setColor(memberId!, body)
@@ -204,6 +205,18 @@ export class SettingsWorld {
       seats: 2,
       members: this.members().map((person) => ({ id: person.id, first_name: person.firstName, role: person.role, is_me: person === me, color_slot: person.colorSlot })),
     }
+  }
+
+  /** Personne n'a encore rien dit de ce qu'il mange. */
+  private foodPreferences(me: Person) {
+    return this.members().map((person) => ({
+      member_id: person.id,
+      first_name: person.firstName,
+      is_me: person === me,
+      vegetarian: false,
+      more_protein: false,
+      allergies: { consented: false, allergens: [] },
+    }))
   }
 
   private today(me: Person) {
