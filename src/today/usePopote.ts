@@ -11,6 +11,7 @@ import {
   type AssistantLimit,
   type Segment,
   type Thread,
+  type TurnReply,
   type TurnRequest,
 } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
@@ -36,6 +37,8 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
   const thread = useQuery({ ...todayThreadOptions, enabled: open })
   const limit = useQuery({ ...assistantLimitOptions, enabled: open })
   const [exchange, setExchange] = useState<Exchange | null>(null)
+  // Le bouton ou la question de la dernière réponse : le prochain envoi l'efface.
+  const [action, setAction] = useState<TurnReply['action']>(null)
   const playing = useRef(false)
   // Gardée jusqu'à la réponse : une création rejouée après une coupure rend le même fil.
   const threadKey = useRef<CleIdempotence | null>(null)
@@ -59,6 +62,7 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
   async function play(request: TurnRequest) {
     if (playing.current) return
     playing.current = true
+    setAction(null)
     setExchange({ request, reply: null, status: 'waiting' })
     try {
       const id = await threadId()
@@ -70,6 +74,7 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
       await queryClient.cancelQueries({ queryKey: THREAD })
       queryClient.setQueryData(THREAD, (known) => known && { ...known, messages: [...known.messages, ...turnMessages(request, reply.segments)] })
       setExchange(null)
+      setAction(reply.action)
       // Le fil relu donne aux messages leur heure et leur bloc ; jusque-là, ceux du tour tiennent leur place.
       void queryClient.invalidateQueries({ queryKey: THREAD })
     } catch (error) {
@@ -108,7 +113,7 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     if (exchange?.status === 'failed') void play(exchange.request)
   }
 
-  return { thread: thread.data ?? null, threadLoading: thread.isLoading, limit: limit.data, exchange, send, retry }
+  return { thread: thread.data ?? null, threadLoading: thread.isLoading, limit: limit.data, exchange, action, send, retry }
 }
 
 // Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture.

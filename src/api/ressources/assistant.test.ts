@@ -1,8 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { ErreurReseau, TropDeDemandes } from '../erreurs'
-import { sendTurn, TurnInterrupted, type TurnProgress, type TurnRequest } from './assistant'
+import { ErreurApi, ErreurReseau, TropDeDemandes } from '../erreurs'
+import { BlockRefused, modifyBlock, sendTurn, TurnInterrupted, validateBlock, type Block, type TurnProgress, type TurnRequest } from './assistant'
 
 // Un tour de Popote, en flux : les événements de l'API (`popote-api`, `ia/sse.py`), tels qu'elle les écrit.
 
@@ -65,10 +65,32 @@ describe('sendTurn', () => {
 
   it('écarte un segment mal formé et garde le texte tel quel, balises comprises', async () => {
     const segments = [{ t: 'gras', v: '<img src=x onerror=alert(1)>' }, { t: 'lien', v: 'https://ailleurs.example' }, { t: 'txt', v: 42 }, { t: 'txt', v: 'fin' }]
-    serveur.use(http.post(MESSAGES, () => stream([event('fin', { ...REPLY, segments, action: { type: 'go', screen: '/frigo', title: 'Ouvrir', params: {} } })])))
+    serveur.use(http.post(MESSAGES, () => stream([event('fin', { ...REPLY, segments })])))
     const { reply } = await play()
     expect(reply.segments).toEqual([{ t: 'gras', v: '<img src=x onerror=alert(1)>' }, { t: 'txt', v: 'fin' }])
-    expect(reply.action).toBeNull()
+  })
+
+  it('rend l’action de la réponse : un bouton vers un écran, ou une question dont les choix mal formés sont écartés', async () => {
+    const go = { type: 'go', screen: '/foyer/retirer/$id', title: 'M’y emmener', params: { id: 'm2', page: 2 } }
+    const ask = { type: 'ask', question: 'Lequel ?', choices: [go, { type: 'go', screen: '/frigo', title: 42, params: {} }, { ...go, params: { id: { nested: true } } }] }
+    serveur.use(
+      http.post(MESSAGES, async ({ request }) => {
+        const { text } = (await request.json()) as TurnRequest
+        return HttpResponse.json({ ...REPLY, action: text === 'go' ? go : ask })
+      }),
+    )
+    expect((await sendTurn('f1', { ...TURN, text: 'go' }, () => undefined)).action).toEqual(go)
+    expect((await sendTurn('f1', { ...TURN, text: 'ask' }, () => undefined)).action).toEqual({ type: 'ask', question: 'Lequel ?', choices: [go] })
+  })
+
+  it.each([
+    ['un genre inconnu', { type: 'run', screen: '/frigo', title: 'Lancer', params: {} }],
+    ['un titre vide', { type: 'go', screen: '/frigo', title: '', params: {} }],
+    ['des paramètres absents', { type: 'go', screen: '/frigo', title: 'Ouvrir' }],
+    ['une question sans texte', { type: 'ask', question: null, choices: [] }],
+  ])('écarte une action mal formée : %s', async (_case, action) => {
+    serveur.use(http.post(MESSAGES, () => HttpResponse.json({ ...REPLY, action })))
+    expect((await play()).reply.action).toBeNull()
   })
 
   it.each(['panne', 'delai', 'fil_perdu'])('lève TurnInterrupted quand le flux se clôt par `erreur` (%s)', async (issue) => {
@@ -91,5 +113,89 @@ describe('sendTurn', () => {
       ),
     )
     await expect(play()).rejects.toSatisfy((error) => error instanceof TropDeDemandes && error.code === 'limite_assistant' && error.retryApresS === 3600)
+  })
+})
+
+const BLOCK: Block = {
+  id: '00000000-0000-4000-8000-0000000000b1',
+  version: 2,
+  kind: 'recapitulatif',
+  day: '2026-11-13',
+  expires_at: '2026-11-13T23:00:00Z',
+  state: 'pending',
+  can_validate: true,
+  recompose_reason: null,
+  content: {},
+}
+const VALIDATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/validations'
+const MODIFICATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/modifications'
+const refusal = (status: number, code: string, block?: Block) =>
+  HttpResponse.json(
+    { type: `https://notre-popote.fr/problemes/${code}`, title: code, status, code, ...(block && { block }) },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+describe('validateBlock', () => {
+  it('valide le bloc à la version vue, et rend le bloc validé', async () => {
+    let received: unknown
+    const validated = { ...BLOCK, state: 'validated' }
+    serveur.use(
+      http.post(VALIDATIONS, async ({ request, params }) => {
+        received = { thread: params.id, block: params.block, body: await request.json() }
+        return HttpResponse.json({ block: validated, meal_entry: null })
+      }),
+    )
+    expect(await validateBlock('f1', BLOCK)).toEqual(validated)
+    expect(received).toEqual({ thread: 'f1', block: BLOCK.id, body: { action: 'valider', version: 2 } })
+  })
+
+  it.each([
+    [409, 'bloc_version_perimee'],
+    [409, 'bloc_deja_traite'],
+    [409, 'moment_change'],
+    [410, 'bloc_expire'],
+    [422, 'bloc_incomplet'],
+  ])('lève BlockRefused avec le bloc à jour sur un refus %i %s', async (status, code) => {
+    const current = { ...BLOCK, version: 3 }
+    serveur.use(http.post(VALIDATIONS, () => refusal(status, code, current)))
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy((error) => error instanceof BlockRefused && error.code === code && error.status === status && error.block?.version === 3)
+  })
+
+  it('lève BlockRefused sans bloc pour `404 bloc_introuvable`', async () => {
+    serveur.use(http.post(VALIDATIONS, () => refusal(404, 'bloc_introuvable')))
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy((error) => error instanceof BlockRefused && error.block === null)
+  })
+
+  it('ne garde pas le bloc mal formé d’un refus : le refus reste, sans bloc', async () => {
+    serveur.use(http.post(VALIDATIONS, () => refusal(409, 'bloc_version_perimee', { ...BLOCK, version: '3' } as unknown as Block)))
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy((error) => error instanceof BlockRefused && error.refusal === 'bloc_version_perimee' && error.block === null)
+  })
+
+  it('ne prend pas pour un refus du bloc un autre code, ni un corps qui n’est pas un problème', async () => {
+    serveur.use(http.post(VALIDATIONS, () => refusal(409, 'autre_chose', BLOCK)))
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy((error) => error instanceof ErreurApi && !(error instanceof BlockRefused))
+    serveur.use(http.post(VALIDATIONS, () => HttpResponse.json({ code: 'bloc_expire', block: BLOCK }, { status: 410 })))
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy((error) => error instanceof ErreurApi && !(error instanceof BlockRefused))
+  })
+})
+
+describe('modifyBlock', () => {
+  it('envoie les corrections à la version vue, et rend le bloc recomposé', async () => {
+    let received: unknown
+    const recomposed = { ...BLOCK, version: 3 }
+    serveur.use(
+      http.post(MODIFICATIONS, async ({ request, params }) => {
+        received = { block: params.block, body: await request.json() }
+        return HttpResponse.json(recomposed)
+      }),
+    )
+    const lines = [{ id: '00000000-0000-4000-8000-0000000000c1', remove: false, quantity: { value: 30, unit: 'g' as const } }]
+    expect(await modifyBlock('f1', BLOCK, { lines, meal: null })).toEqual(recomposed)
+    expect(received).toEqual({ block: BLOCK.id, body: { version: 2, lines, meal: null } })
+  })
+
+  it('lève BlockRefused avec le bloc à jour quand sa version est dépassée', async () => {
+    serveur.use(http.post(MODIFICATIONS, () => refusal(409, 'bloc_version_perimee', { ...BLOCK, version: 4 })))
+    await expect(modifyBlock('f1', BLOCK, { lines: [], meal: 'dinner' })).rejects.toSatisfy((error) => error instanceof BlockRefused && error.block?.version === 4)
   })
 })

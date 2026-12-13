@@ -1,7 +1,10 @@
-import type { ScreenId } from '../api/ressources/assistant'
+import type { GoAction, ScreenId } from '../api/ressources/assistant'
 import { segmentsOf } from './talk-bar-paths'
 
-/** Les écrans que l'API connaît (`ScreenId`) : le type refuse un écran qu'elle ne connaît pas, et en oublier un. */
+/**
+ * Les écrans que l'API connaît (`ScreenId`) : le type refuse un écran qu'elle ne connaît pas, et en oublier un. C'est aussi la liste
+ * fermée des écrans où Popote peut emmener.
+ */
 const SCREENS: Record<ScreenId, true> = {
   '/': true,
   '/semaine': true,
@@ -40,4 +43,24 @@ export function screenOf(pathname: string): ScreenId {
     pattern.length <= segments.length && pattern.every((part, index) => (part.startsWith('$') ? segments[index] !== '' : part === segments[index])),
   )
   return found?.screen ?? '/'
+}
+
+const isScreen = (screen: string): screen is ScreenId => Object.hasOwn(SCREENS, screen)
+
+/**
+ * Le chemin où emmène un bouton de Popote : un écran de la liste, chaque `$nom` rempli par son paramètre (échappé, ni vide ni `..`), sans
+ * paramètre de trop ; sinon rien, et pas de bouton.
+ */
+export function destinationOf({ screen, params }: GoAction): string | null {
+  if (!isScreen(screen)) return null
+  const names = screen.split('/').filter((part) => part.startsWith('$'))
+  if (Object.keys(params).length !== names.length) return null
+  let path: string = screen
+  for (const name of names) {
+    const value = params[name.slice(1)]
+    // `.` et `..` passeraient l'échappement et changeraient d'écran.
+    if (value === undefined || value === '' || value === '.' || value === '..') return null
+    path = path.replace(name, encodeURIComponent(String(value)))
+  }
+  return path
 }

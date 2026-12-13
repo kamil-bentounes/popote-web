@@ -10,7 +10,7 @@ import type { CleIdempotence } from '../idempotence'
 import { readServerSentEvents } from '../sse'
 
 /*
- * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, sa limite. Ces routes ont leurs types dans
+ * Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, ses blocs, sa limite. Ces routes ont leurs types dans
  * `assistant-schema.d.ts` et passent par le vrai client ; au `contrat:sync` qui les apporte, ce transtypage s'efface. D'ici là,
  * `routes-protegees.ts` ne les connaît pas : une `401` n'y mène pas à « Session expirée ».
  */
@@ -22,7 +22,10 @@ export type ScreenId = Schemas['ScreenId']
 export type TurnTarget = Schemas['TurnTarget']
 export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
+export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
+export type Block = Schemas['Block']
+export type LineCorrection = Schemas['LineCorrection']
 
 const api = client as unknown as Client<paths>
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
@@ -128,9 +131,86 @@ function replyOf(value: unknown): TurnReply {
   return {
     turn_id: String(field(value, 'turn_id') ?? ''),
     segments: segmentsOf(field(value, 'segments')),
-    // Une action (un bouton vers un écran) vient avec les blocs (H5b) : d'ici là, la réponse est son texte.
-    action: null,
+    action: actionOf(field(value, 'action')),
     mode: mode === 'reduced' || mode === 'rest' ? mode : 'normal',
     back_at: instantOf(field(value, 'back_at')),
   }
+}
+
+/** Un bouton vers un écran, ou une question à deux boutons ; une action mal formée n'en est pas une, un choix mal formé est écarté. */
+function actionOf(value: unknown): TurnReply['action'] {
+  if (field(value, 'type') === 'go') return goOf(value)
+  const question = field(value, 'question')
+  const choices = field(value, 'choices')
+  if (field(value, 'type') !== 'ask' || typeof question !== 'string' || !Array.isArray(choices)) return null
+  return { type: 'ask', question, choices: choices.flatMap((choice: unknown) => goOf(choice) ?? []) }
+}
+
+function goOf(value: unknown): GoAction | null {
+  const screen = field(value, 'screen')
+  const title = field(value, 'title')
+  const params = field(value, 'params')
+  if (field(value, 'type') !== 'go' || typeof screen !== 'string' || typeof title !== 'string' || title === '') return null
+  if (typeof params !== 'object' || params === null) return null
+  const entries = Object.entries(params)
+  if (!entries.every(([, param]) => typeof param === 'string' || typeof param === 'number')) return null
+  return { type: 'go', screen, title, params: Object.fromEntries(entries) as GoAction['params'] }
+}
+
+const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet'] as const
+export type BlockRefusal = (typeof BLOCK_REFUSALS)[number]
+
+const isBlockRefusal = (code: unknown): code is BlockRefusal => BLOCK_REFUSALS.includes(code as BlockRefusal)
+
+/**
+ * Une validation ou une correction refusée : rien n'est écrit. Le refus porte le bloc tel qu'il est, à montrer sans relire le fil ;
+ * `bloc_introuvable` n'en porte pas (le bloc n'est plus à la personne, ou plus du tout).
+ */
+export class BlockRefused extends ErreurApi {
+  override readonly name: string = 'BlockRefused'
+  readonly refusal: BlockRefusal
+  readonly block: Block | null
+
+  constructor(error: ErreurApi, refusal: BlockRefusal, block: Block | null) {
+    super(error)
+    this.refusal = refusal
+    this.block = block
+  }
+}
+
+type Result<Data> = { data?: Data; error?: unknown; response: Response }
+
+// `lit` ne garde d'un problème que ses champs communs : le bloc d'un refus se lit avant lui.
+function blockRefusalOf<Data>(result: Result<Data>): Result<Data> {
+  const { error, response } = result
+  const code = field(error, 'code')
+  if (!response.ok && isBlockRefusal(code)) {
+    const failure = depuisReponse(response, error)
+    // Seul un vrai problème (`application/problem+json`) porte un code : un corps quelconque n'est pas un refus.
+    if (failure.code === code) throw new BlockRefused(failure, code, blockOf(field(error, 'block')))
+  }
+  return result
+}
+
+// Le bloc d'un refus prend la place du bloc montré : sans son identité et sa version, il n'en est pas un (sa charge se relit à part).
+function blockOf(value: unknown): Block | null {
+  return typeof field(value, 'id') === 'string' && typeof field(value, 'version') === 'number' ? (value as Block) : null
+}
+
+const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, block_id: block.id } })
+
+/**
+ * Valide le bloc à la version que la personne a vue, et rend le bloc validé. Sans clé d'idempotence : la même validation rejouée
+ * rend ce qui a été écrit, une version dépassée est refusée. Lève `BlockRefused`.
+ */
+export async function validateBlock(threadId: string, block: Block): Promise<Block> {
+  const body = { action: 'valider' as const, version: block.version }
+  const validated = await lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+  return validated.block
+}
+
+/** Corrige les lignes vues (ou donne le repas demandé) : le serveur recompose le récapitulatif et rend sa version suivante. */
+export function modifyBlock(threadId: string, block: Block, { lines, meal }: { lines: LineCorrection[]; meal: 'lunch' | 'dinner' | null }): Promise<Block> {
+  const body = { version: block.version, lines, meal }
+  return lit(api.POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }

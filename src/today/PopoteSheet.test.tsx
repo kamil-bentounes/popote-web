@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AssistantLimit, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
+import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
 import { API, mountHome, plain } from '../test/home'
 import { todayState } from '../test/today'
 
@@ -343,6 +344,51 @@ describe('la feuille de Popote', () => {
       await screen.findByRole('heading', { name: texts.popote.resting.title })
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('De retour demain à 6 h 30.'))
       expect(bubbles()).toContain('popote : Je file me reposer.')
+    })
+  })
+
+  describe('les actions d’une réponse', () => {
+    const go = (screen: string, title: string, params: Record<string, string> = {}) => ({ type: 'go' as const, screen, title, params })
+
+    it('une question porte ses choix connus ; un bouton emmène vers l’écran et ferme la feuille', async () => {
+      // L'écran visé garde sa propre règle : seul le responsable y entre, pour l'autre personne du foyer.
+      server.use(
+        http.get(`${API}/me`, () => HttpResponse.json(SAM_MOI)),
+        http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM_MEMBER, LEA))),
+      )
+      const actions = [
+        { type: 'ask' as const, question: 'Tes objectifs, ou ceux du foyer ?', choices: [go('/reglages/objectifs', 'Mes objectifs'), go('/adieu', 'Partir')] },
+        go('/foyer/retirer/$id', 'M’y emmener', { id: LEA_ID }),
+      ]
+      assistant({
+        answer: (turn, index, keep) => {
+          keep([{ t: 'txt', v: 'Voilà.' }])
+          return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: actions[index] })
+        },
+      })
+      const { user, routeur } = await openPopote()
+      await user.type(field(), 'Mes objectifs ?{Enter}')
+      await waitFor(() => expect(plain(log().textContent)).toContain('Tes objectifs, ou ceux du foyer ?'))
+      expect(within(log()).getByRole('button', { name: 'Mes objectifs' })).toBeTruthy()
+      expect(within(log()).queryByRole('button', { name: 'Partir' })).toBeNull()
+      await user.type(field(), 'Retirer Léa ?{Enter}')
+      await waitFor(() => expect(within(log()).queryByRole('button', { name: 'Mes objectifs' })).toBeNull())
+      await user.click(await within(log()).findByRole('button', { name: 'M’y emmener' }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe(`/foyer/retirer/${LEA_ID}`))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
+    })
+
+    it('une destination inconnue n’a pas de bouton', async () => {
+      assistant({
+        answer: (turn, _index, keep) => {
+          keep([{ t: 'txt', v: 'Par là.' }])
+          return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Par là.' }]), action: go('/adieu', 'Partir') })
+        },
+      })
+      const { user } = await openPopote()
+      await user.type(field(), 'Je veux partir{Enter}')
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Par là.'))
+      expect(within(log()).queryByRole('button', { name: 'Partir' })).toBeNull()
     })
   })
 

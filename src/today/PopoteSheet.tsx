@@ -1,6 +1,7 @@
+import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import type { AssistantLimit, Segment } from '../api/ressources/assistant'
+import type { AssistantLimit, Segment, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatTime } from '../cooking/phrases'
 import { annonces } from '../textes/marmite'
@@ -14,17 +15,18 @@ import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { parisDay, shiftDay } from '../week/days'
+import { destinationOf } from './popote-screen'
 import type { usePopote } from './usePopote'
 
 const words = texts.popote
 
 /**
- * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`), les raccourcis et le champ.
- * Popote au repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec
- * le mode vocal (H7).
+ * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) et le bouton de la dernière
+ * réponse, les raccourcis et le champ. Popote au repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli
+ * marche. Le micro de la feuille vient avec le mode vocal (H7).
  */
 export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose: () => void; popote: ReturnType<typeof usePopote> }) {
-  const { thread, threadLoading, limit, exchange, send, retry } = popote
+  const { thread, threadLoading, limit, exchange, action, send, retry } = popote
   const resting = limit?.mode === 'rest'
   const backTime = resting ? backTomorrowAt(limit) : null
   const waiting = exchange?.status === 'waiting'
@@ -67,6 +69,7 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
             </Button>
           </Bubble>
         )}
+        {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onClose} />}
         {resting && (
           <Bubble key="resting" from="popote">
             <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
@@ -84,6 +87,36 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
       )}
       <RequestForm disabled={resting} onSend={send} />
     </Sheet>
+  )
+}
+
+/**
+ * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran et ferme la feuille ; ou la question qu'elle pose, avec ses
+ * choix. Un écran hors de la liste fermée n'a pas de bouton.
+ */
+function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo: () => void }) {
+  const navigate = useNavigate()
+  const choices = action.type === 'go' ? [action] : action.choices
+  const buttons = choices.flatMap((choice, index) => {
+    const href = destinationOf(choice)
+    if (href === null) return []
+    const go = () => {
+      onGo()
+      void navigate({ href })
+    }
+    return (
+      // oxlint-disable-next-line react/no-array-index-key -- les choix d'une réponse ne bougent pas
+      <Button key={index} size="petit" variant="blanc" onClick={go}>
+        {choice.title}
+      </Button>
+    )
+  })
+  if (action.type === 'go') return buttons.length === 0 ? null : <div className="mr-8 flex flex-wrap gap-2 self-start">{buttons}</div>
+  return (
+    <Bubble from="popote">
+      <strong>{action.question}</strong>
+      {buttons.length > 0 && <div className="mt-2.5 flex flex-wrap gap-2">{buttons}</div>}
+    </Bubble>
   )
 }
 
