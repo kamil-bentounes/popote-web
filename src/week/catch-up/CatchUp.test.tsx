@@ -132,7 +132,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
       expect(within(sheet).getByRole('button', { name })).toBeVisible()
     }
     expect(api.reads[0]!.searchParams.get('for_person_id')).toBe(SAM)
-    await verifieAxe(sheet)
+    expect(await verifieAxe(sheet)).toEqual([])
   })
 
   it('la bulle 4 n’offre « Oui » qu’à elle : une autre bulle n’ouvre pas le rattrapage', async () => {
