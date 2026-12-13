@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { SessionState } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, SAM, session, sessionId } from '../test/cooking'
+import { fakePlan } from '../test/plan'
 
 // Une session et ses étapes (§ 3) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -21,6 +22,7 @@ const ID = sessionId(1)
 const at = (page: string) => `/cuisiner/session/${ID}${page}`
 const stages = () => within(screen.getByRole('navigation', { name: 'Les étapes de la session' })).getAllByRole('listitem')
 const soon = () => screen.findByText('Cet écran arrive bientôt.')
+const planStep = () => screen.findByRole('button', { name: 'Préparer le plan' })
 
 describe('une session (/cuisiner/session/:id)', () => {
   // Une adresse à une étape qui n'est pas la sienne mène à l'étape en cours ; le menu se reprend jusqu'à « C'est parti ! ».
@@ -39,6 +41,7 @@ describe('une session (/cuisiner/session/:id)', () => {
     ['cancelled', '/menu', '/cuisiner'],
   ])('une session « %s » demandée à « %s » mène à %s, sans garder l’adresse quittée', async (state, page, expected) => {
     fakeCooking(server, [session(1, { state })])
+    fakePlan(server)
     const { routeur } = mount(at(page))
     await waitFor(() => expect(routeur.state.location.pathname).toBe(expected))
     expect(routeur.history.length).toBe(1)
@@ -60,8 +63,9 @@ describe('une session (/cuisiner/session/:id)', () => {
 
   it('prête, les courses faites se touchent encore ; en cuisine, les étapes faites ne se touchent plus', async () => {
     const api = fakeCooking(server, [session(1, { state: 'ready' })])
+    fakePlan(server)
     const { routeur, queryClient } = mount(at('/plan'))
-    await soon()
+    await planStep()
     expect(within(stages()[1]!).getByRole('link', { name: 'Courses (faite)' }).getAttribute('href')).toBe('/courses')
     expect(within(stages()[2]!).getByText('Cuisine')).toHaveAttribute('aria-current', 'step')
 
@@ -99,8 +103,9 @@ describe('une session (/cuisiner/session/:id)', () => {
 
   it('passe axe', async () => {
     fakeCooking(server, [session(1, { state: 'ready' })])
+    fakePlan(server)
     const { container } = mount(at('/plan'))
-    await soon()
+    await planStep()
     expect(await verifieAxe(container)).toEqual([])
   })
 })
