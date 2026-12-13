@@ -104,11 +104,11 @@ export async function connect(target: Page | BrowserContext, person: Person, han
 export const sessionId = (rank: number) => `00000000-0000-4000-8000-${String(rank).padStart(12, '0')}`
 export const recipeId = (rank: number) => `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`
 
-/** Les recettes du foyer : un titre, et les parts qu'elle écrit. */
-const RECIPES = [
+/** Les recettes du foyer : un titre, et les parts qu'elle écrit. Le gratin a un ingrédient sans quantité : ses valeurs sont inconnues. */
+const RECIPES: { rank: number; title: string; servings: number; withoutQuantity?: string }[] = [
   { rank: 1, title: 'Lasagnes aux épinards et ricotta', servings: 4 },
   { rank: 2, title: 'Curry de pois chiches', servings: 4 },
-  { rank: 3, title: 'Gratin de courge', servings: 2 },
+  { rank: 3, title: 'Gratin de courge', servings: 2, withoutQuantity: 'crème fraîche' },
   { rank: 4, title: 'Chili sin carne', servings: 6 },
   { rank: 5, title: 'Soupe de lentilles corail', servings: 4 },
 ]
@@ -152,10 +152,13 @@ function sheetOf(recipe: (typeof RECIPES)[number], servings: number): RecipeShee
       },
       { rank: 2, text: '250 g de ricotta', quantity: 250 * factor, unit: 'g', state: 'recognized', food: { id: 'a2', name: 'ricotta' } },
       { rank: 3, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null },
+      ...(recipe.withoutQuantity === undefined
+        ? []
+        : [{ rank: 4, text: recipe.withoutQuantity, quantity: null, unit: null, state: 'no_quantity' as const, food: null }]),
     ],
     steps: [],
     values: null,
-    values_unknown: null,
+    values_unknown: recipe.withoutQuantity === undefined ? null : { reason: 'no_quantity', count: 1 },
   }
 }
 

@@ -1,4 +1,4 @@
-import type { Browser, Locator, Page, TestInfo } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   connect,
   household,
@@ -16,8 +16,25 @@ import {
   titleOf,
 } from './aides/cuisiner.ts'
 import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
+import {
+  alarm,
+  bubbleSaying,
+  cardSaying,
+  containerWeights,
+  dressingCard,
+  EXAMPLE,
+  inKitchen,
+  kitchenOf,
+  OVEN_TIMER,
+  ring,
+  secondPhone,
+  storingOf,
+  sum,
+  timers,
+  toStore,
+} from './aides/ecrans-cuisiner.ts'
 import { COOK, kitchen, network, plan, STEPS } from './aides/plan-et-cuisine.ts'
-import { expect, surveille, test } from './garde.ts'
+import { expect, test } from './garde.ts'
 
 // Les scénarios au clic du monde Cuisiner (spec § 20, critères 1 à 20), joués de bout en bout dans le navigateur contre la fausse API de
 // `aides/cuisiner.ts`, aux réponses fixées. Les critères 3 (« Le dire ») et 5 à 7 (photo, texte collé, « avec mon frigo ») attendent leurs
@@ -103,27 +120,10 @@ test('4. une fiche écrite pour 4, à 6 parts : les quantités par 1,5 ; retenue
 })
 
 /** Le téléphone de Léa : un second navigateur, de l'appareil du projet, sous la même garde. */
-async function secondPhone(browser: Browser, info: TestInfo) {
-  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL } = info.project.use
-  const context = await browser.newContext({
-    viewport,
-    userAgent,
-    deviceScaleFactor,
-    isMobile,
-    hasTouch,
-    locale,
-    timezoneId,
-    baseURL,
-    serviceWorkers: 'block',
-  })
-  const page = await context.newPage()
-  return { context, page, problems: await surveille(page) }
-}
 
 const box = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
 const lineRow = (page: Page, name: string) => page.getByRole('listitem').filter({ has: box(page, name) })
 const aisle = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const bubbleSaying = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text })
 
 /** Glisser la ligne au doigt, de `dx` pixels : le geste du téléphone, que la souris ne fait pas. */
 async function swipe(row: Locator, dx: number) {
@@ -321,7 +321,6 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
   expect(unexpected).toEqual([])
 })
 
-const EXAMPLE = [retained(1, 6), retained(2, 4)]
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
 
 test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({
@@ -351,12 +350,6 @@ test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
-const inKitchen = () => household([session(1, { state: 'cooking', recipes: EXAMPLE })])
-const kitchenOf = (id: string) => `/cuisiner/session/${id}/cuisine`
-const cardSaying = (page: Page, text: string) => page.getByRole('heading', { level: 2, name: text })
-const ring = (page: Page, done: number, total: number) =>
-  page.getByText(`${done} ${done > 1 ? 'étapes faites' : 'étape faite'} sur ${total}`, { exact: true })
-
 test('14. « Fait » : la carte suivante arrive et l’anneau avance ; « Annuler » dans les 10 secondes remet l’étape', async ({ page }) => {
   const unexpected: string[] = []
   const api = inKitchen()
@@ -376,10 +369,6 @@ test('14. « Fait » : la carte suivante arrive et l’anneau avance ; « Annule
   await expect(ring(page, 0, 3)).toBeAttached()
   expect(unexpected).toEqual([])
 })
-
-const timers = (page: Page) => page.getByRole('list', { name: 'Pendant ce temps' }).getByRole('listitem')
-const alarm = (page: Page) => page.getByRole('dialog', { name: 'Un minuteur sonne' })
-const OVEN_TIMER = `Four · ${titleOf(1)}`
 
 test('15. Sam finit « Enfourne les lasagnes » : un minuteur de 35 minutes sur les deux téléphones ; à zéro il sonne sur les deux ; « Sorti » sur l’un l’arrête sur l’autre', async ({
   page,
@@ -540,17 +529,6 @@ test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sor
   expect(out!.receivedAt - out!.pressedAt).toBeGreaterThanOrEqual(10 * 60_000)
   expect(unexpected).toEqual([])
 })
-
-const toStore = () => household([session(1, { state: 'to_store', recipes: EXAMPLE })])
-const storingOf = (id: string) => `/cuisiner/session/${id}/ranger`
-const dressingCard = (page: Page, rank: number) => page.getByRole('region', { name: titleOf(rank) })
-
-/** Les poids d'une carte du dressage, « Sam : 3 × 246 g · Léa : 148 g + 148 g + 146 g », barquette par barquette. */
-async function containerWeights(card: Locator) {
-  const shares = (await card.getByRole('paragraph').first().textContent()) ?? ''
-  return [...shares.matchAll(/(?:(\d+) × )?(\d+)\sg/g)].flatMap(([, count, grams]) => Array(Number(count ?? 1)).fill(Number(grams)))
-}
-const sum = (weights: number[]) => weights.reduce((total, weight) => total + weight, 0)
 
 test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et leur somme fait 1 180 g', async ({ page }) => {
   const unexpected: string[] = []
