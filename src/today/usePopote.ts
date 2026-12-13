@@ -1,0 +1,131 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { ErreurApi, TropDeDemandes } from '../api/erreurs'
+import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import {
+  assistantLimitOptions,
+  createThread,
+  sendTurn,
+  TurnInterrupted,
+  todayThreadOptions,
+  type AssistantLimit,
+  type Segment,
+  type Thread,
+  type TurnRequest,
+} from '../api/ressources/assistant'
+import { todayOptions } from '../api/ressources/today'
+import { screenOf } from './popote-screen'
+
+/** Le tour qui n'est pas encore dans le fil : le message de la personne, puis ce que Popote en a déjà écrit. */
+export interface Exchange {
+  request: TurnRequest
+  reply: Segment[] | null
+  status: 'waiting' | 'failed'
+}
+
+const THREAD = todayThreadOptions.queryKey
+const LIMIT = assistantLimitOptions.queryKey
+
+/**
+ * La conversation avec Popote (spec § 6, § 8). Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti
+ * continue la feuille fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à
+ * la fois. Une panne garde le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
+ */
+export function usePopote({ open, pathname }: { open: boolean; pathname: string }) {
+  const queryClient = useQueryClient()
+  const thread = useQuery({ ...todayThreadOptions, enabled: open })
+  const limit = useQuery({ ...assistantLimitOptions, enabled: open })
+  const [exchange, setExchange] = useState<Exchange | null>(null)
+  const playing = useRef(false)
+  // Gardée jusqu'à la réponse : une création rejouée après une coupure rend le même fil.
+  const threadKey = useRef<CleIdempotence | null>(null)
+
+  function rest(backAt: string | null) {
+    queryClient.setQueryData(LIMIT, (known) => ({ ...(known ?? UNKNOWN_LIMIT), available: false, mode: 'rest' as const, back_at: backAt }))
+    void queryClient.invalidateQueries({ queryKey: LIMIT })
+  }
+
+  async function threadId(): Promise<string> {
+    const current = await queryClient.ensureQueryData(todayThreadOptions)
+    if (current !== null) return current.id
+    threadKey.current ??= nouvelleCle()
+    const { id } = await createThread(threadKey.current)
+    threadKey.current = null
+    const created: Thread = { id, messages: [], pending_block: null, last_turn: null }
+    queryClient.setQueryData(THREAD, created)
+    return id
+  }
+
+  async function play(request: TurnRequest) {
+    if (playing.current) return
+    playing.current = true
+    setExchange({ request, reply: null, status: 'waiting' })
+    try {
+      const id = await threadId()
+      const reply = await sendTurn(id, request, (progress) => {
+        if (progress.kind === 'text') setExchange({ request, reply: progress.segments, status: 'waiting' })
+        else rest(progress.backAt)
+      })
+      if (reply.mode === 'rest') rest(reply.back_at)
+      await queryClient.cancelQueries({ queryKey: THREAD })
+      queryClient.setQueryData(THREAD, (known) => known && { ...known, messages: [...known.messages, ...turnMessages(request, reply.segments)] })
+      setExchange(null)
+      // Le fil relu donne aux messages leur heure et leur bloc ; jusque-là, ceux du tour tiennent leur place.
+      void queryClient.invalidateQueries({ queryKey: THREAD })
+    } catch (error) {
+      if (error instanceof TropDeDemandes && error.code === 'limite_assistant') {
+        rest(new Date(Date.now() + error.retryApresS * 1000).toISOString())
+        setExchange(null)
+        return
+      }
+      if (error instanceof ErreurApi && error.code === 'assistant_indisponible') void queryClient.invalidateQueries({ queryKey: LIMIT })
+      // Le fil n'existe plus (échu à minuit, ou perdu) : le prochain essai en commence un autre, avec un tour neuf.
+      const lost = (error instanceof ErreurApi && error.code === 'fil_introuvable') || (error instanceof TurnInterrupted && error.issue === 'fil_perdu')
+      if (lost) queryClient.setQueryData(THREAD, null)
+      setExchange({ request: lost ? { ...request, turn_id: crypto.randomUUID() } : request, reply: null, status: 'failed' })
+    } finally {
+      playing.current = false
+    }
+  }
+
+  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). */
+  function send(text: string): boolean {
+    const content = text.trim()
+    if (content === '' || playing.current) return false
+    const screen = screenOf(pathname)
+    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null })
+    return true
+  }
+
+  /** Le repas que montre l'accueil : « ce soir » se comprend de lui, jamais de l'heure de l'appareil. */
+  function homeTarget(): TurnRequest['target'] {
+    const today = queryClient.getQueryData(todayOptions.queryKey)
+    if (today === undefined) return null
+    return { day: today.day, meal: today.meal, portion_id: today.meal_row.dish?.portion_id ?? null }
+  }
+
+  const retry = () => {
+    if (exchange?.status === 'failed') void play(exchange.request)
+  }
+
+  return { thread: thread.data ?? null, threadLoading: thread.isLoading, limit: limit.data, exchange, send, retry }
+}
+
+// Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture.
+const UNKNOWN_LIMIT: AssistantLimit = {
+  available: false,
+  mode: 'rest',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: null,
+  remaining_month_pct: null,
+  day_back_at: null,
+  month_back_at: null,
+  warn_below_pct: null,
+}
+
+function turnMessages(request: TurnRequest, segments: Segment[]): Thread['messages'] {
+  const at = new Date().toISOString()
+  const person = { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: request.text }], block_ref: null }
+  return segments.length === 0 ? [person] : [person, { role: 'assistant' as const, at, segments, block_ref: null }]
+}

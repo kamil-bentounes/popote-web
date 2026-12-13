@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement, variantesBrique, RANG_MAX_FRISE, chiffreDescendu, FIN_DU_CHIFFRE, variantesCloche, variantesSecousse } from './mouvement'
+import { COURBES, DUREES, RANG_MAX, variantesEntree, variantesJauge, variantesMaintien, variantesRemplissage, variantesFeuille, variantesTampon, variantesTremblement, dureeSortieFeuille, variantesConfetti, COURBE_CONFETTI, variantesAnneau, variantesFermeture, variantesAgitation, variantesEnvol, variantesChangement, variantesBrique, variantesPoint, RANG_MAX_FRISE, chiffreDescendu, FIN_DU_CHIFFRE, variantesCloche, variantesSecousse } from './mouvement'
 
 const jetons = readFileSync(resolve(process.cwd(), 'src/styles/jetons.css'), 'utf8')
 const jeton = (nom: string): string => {
@@ -291,6 +291,25 @@ describe('variantesChangement', () => {
 
   it('en mouvement réduit, elle change sans rebondir', () => {
     expect(variantesChangement(true, true).initial).toBe(false)
+  })
+})
+
+describe('variantesPoint', () => {
+  const fin = ({ transition }: ReturnType<typeof variantesPoint>) => transition.delay + (transition.repeat + 1) * transition.duration
+
+  it('chaque point saute de 6 px et retombe, avec la durée d’une entrée, l’un après l’autre', () => {
+    expect(variantesPoint(0, false).animate.y).toEqual([0, -6, 0])
+    expect(variantesPoint(0, false).transition.duration).toBe(DUREES.entree / 1000)
+    expect([0, 1, 2].map((rang) => variantesPoint(rang, false).transition.delay)).toEqual([0, 0.07, 0.14])
+  })
+
+  it('s’arrête avant 5 s, même le dernier point (WCAG 2.2.2) : Popote qui cherche encore garde sa marmite', () => {
+    expect(fin(variantesPoint(2, false))).toBeLessThan(5)
+    expect(fin(variantesPoint(2, false))).toBeGreaterThan(4)
+  })
+
+  it('en mouvement réduit, les points ne bougent pas', () => {
+    expect(variantesPoint(1, true)).toEqual({ animate: { y: 0 }, transition: { duration: 0.001, delay: 0, repeat: 0 } })
   })
 })
 
