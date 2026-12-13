@@ -1,0 +1,222 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ErreurApi } from '../api/erreurs'
+import { useSession } from '../api/ressources/cooking'
+import { isComputing, menuMinutesOptions, type MenuItem, type MenuProposal, type MenuReason } from '../api/ressources/menu-proposal'
+import { formatAmount } from '../budget/amount'
+import { StrongPhrase } from '../budget/StrongPhrase'
+import { phraseDErreur } from '../etats/phrase-erreur'
+import { formatDuration, formatQuantity } from '../recipes/format'
+import { RecipePicture } from '../recipes/RecipePicture'
+import { cooking } from '../textes/cooking'
+import { recipes as recipeTexts } from '../textes/recipes'
+import { Bubble } from '../ui/Bubble'
+import { Button } from '../ui/Button'
+import { Confetti } from '../ui/Confetti'
+import { Pot } from '../ui/Pot'
+import { Stamp } from '../ui/Stamp'
+import { useProposedMenu, type PendingPress, type ProposalOutcome } from './useProposedMenu'
+
+const texts = cooking.proposal
+
+/** La pause qui laisse lire le tampon « Menu validé » avant l'étape suivante. */
+const CELEBRATION_MS = 1200
+
+/**
+ * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : une carte par recette, ses parts et sa raison, le résumé à trois
+ * chiffres, « Ça me va », « Autre menu » et « Changer ». « Je choisis » mène au menu choisi à la main, où « J'en propose » ramène.
+ */
+export function ProposedMenu({ id }: { id: string }) {
+  const session = useSession(id)
+  const menu = useProposedMenu(session)
+  const { shown, outcome } = menu
+
+  if (shown.isPending) return <Said worried={false}>{texts.loading}</Said>
+  if (shown.isError) {
+    const nothing = shown.error instanceof ErreurApi && shown.error.code === 'plus_de_menu'
+    return (
+      <>
+        <Said worried>{nothing ? <StrongPhrase phrase={texts.nothing} /> : phraseDErreur(shown.error).phrase}</Said>
+        <ToChosen />
+      </>
+    )
+  }
+
+  const { proposal } = shown.data
+  const confirmed = outcome?.kind === 'confirmed'
+  return (
+    <>
+      <Said worried={outcome?.kind === 'failed'}>{outcome === null ? <Here proposal={proposal} /> : <Outcome outcome={outcome} />}</Said>
+      {confirmed && <Celebration onDone={menu.celebrated} />}
+      {proposal.allergy_notice === 'unknown' && <p className="text-note">{texts.allergiesUnknown}</p>}
+      <ul aria-label={texts.list} className="flex flex-col gap-2">
+        {proposal.menu.map((item) => (
+          <Card
+            key={item.recipe_id}
+            item={item}
+            busy={isPending(menu.pending, item.recipe_id)}
+            change={confirmed ? undefined : () => menu.change(item.recipe_id)}
+          />
+        ))}
+      </ul>
+      <Summary id={session.id} summary={proposal.summary} />
+      {!confirmed && (
+        <>
+          <Button busy={menu.pending?.kind === 'confirm' || shown.isFetching} onClick={menu.confirm}>
+            {texts.fine}
+          </Button>
+          <Button variant="blanc" busy={menu.pending?.kind === 'another'} onClick={menu.another}>
+            {texts.another}
+          </Button>
+          <ToChosen />
+        </>
+      )}
+    </>
+  )
+}
+
+const isPending = (pending: PendingPress | null, card: string) => pending?.kind === 'change' && pending.card === card
+
+function Said({ worried, children }: { worried: boolean; children: ReactNode }) {
+  return (
+    <div className="flex min-h-30 items-center gap-2">
+      <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
+      <Bubble announce className="min-w-0 flex-auto text-texte">
+        {children}
+      </Bubble>
+    </div>
+  )
+}
+
+function Here({ proposal }: { proposal: MenuProposal }) {
+  return <StrongPhrase phrase={proposal.reduced_to === null ? texts.here(proposal.all_freeze) : texts.reducedTo(proposal.reduced_to)} />
+}
+
+function Outcome({ outcome }: { outcome: ProposalOutcome }) {
+  switch (outcome.kind) {
+    case 'confirmed':
+      return <StrongPhrase phrase={texts.validated} />
+    case 'no_more':
+      return texts.noMore
+    case 'stale':
+      return texts.stale
+    case 'failed':
+      return phraseDErreur(outcome.error).phrase
+  }
+}
+
+function ToChosen() {
+  return (
+    <Link from="/cuisiner/session/$id/menu" to="." search={{}} className="bouton bouton--blanc">
+      {texts.choose}
+    </Link>
+  )
+}
+
+/** Une carte : la photo et le titre (ils ouvrent la fiche), ses parts, sa raison, et « Changer » tant que le menu n'est pas validé. */
+function Card({ item, busy, change }: { item: MenuItem; busy: boolean; change: (() => void) | undefined }) {
+  const title = item.title ?? recipeTexts.untitled
+  const reason = reasonOf(item.reason)
+  return (
+    <li className="bloc relative flex items-center gap-3 px-3 py-2.5">
+      <RecipePicture
+        recipe={{ id: item.recipe_id, title: item.title, image_id: item.image_id }}
+        className="size-16 shrink-0 rounded-petit border-[length:var(--trait)] border-encre text-titre-m"
+      />
+      <div className="flex min-w-0 flex-auto flex-col items-start gap-1">
+        <Link
+          to="/recettes/$id"
+          params={{ id: item.recipe_id }}
+          className="titre text-texte break-words after:absolute after:inset-0 after:content-['']"
+        >
+          {title}
+        </Link>
+        <span className="text-note font-extrabold">{texts.servings(item.servings)}</span>
+        {reason !== null && <span className="pastille pastille--menthe max-w-full whitespace-normal">{reason}</span>}
+      </div>
+      {change !== undefined && (
+        <Button
+          size="petit"
+          variant="blanc"
+          className="relative z-10 shrink-0"
+          aria-label={texts.changeLabel(title)}
+          busy={busy}
+          onClick={change}
+        >
+          {texts.change}
+        </Button>
+      )}
+    </li>
+  )
+}
+
+/** La raison d'une carte, prise dans la liste fermée ; une autre, que l'API ne rend pas, ne s'affiche pas. */
+function reasonOf(reason: MenuReason): string | null {
+  switch (reason.code) {
+    case 'with_stock':
+      return texts.reason.withStock(reason.food_name)
+    case 'protein':
+      return texts.reason.protein(formatQuantity(reason.grams, 'g'))
+    case 'never_tried':
+      return texts.reason.neverTried(formatDuration(reason.minutes))
+    case 'liked':
+      return texts.reason.liked
+    case 'quick':
+      return texts.reason.quick(formatDuration(reason.minutes))
+    case 'freezes_well':
+      return texts.reason.freezesWell
+    default:
+      return null
+  }
+}
+
+/** « 10 parts », le temps du plan de ce menu (absent si aucun plan ne tient), « ≈ 62 € » s'il est connu. */
+function Summary({ id, summary }: { id: string; summary: MenuProposal['summary'] }) {
+  return (
+    <ul aria-label={texts.summary} className="flex flex-wrap gap-2">
+      <li className="pastille">{texts.servings(summary.servings)}</li>
+      {summary.minutes_two !== null ? (
+        <li className="pastille">{formatDuration(summary.minutes_two)}</li>
+      ) : (
+        summary.minutes_job_id !== null && <ComputedMinutes id={id} jobId={summary.minutes_job_id} />
+      )}
+      {summary.estimate_cents !== null && (
+        <li className="pastille">{texts.estimate(formatAmount(Math.round(summary.estimate_cents / 100) * 100))}</li>
+      )}
+    </ul>
+  )
+}
+
+/** Le temps que l'API calcule encore : relu jusqu'à la fin du calcul, puis écrit ; rien si le calcul échoue ou si aucun plan ne tient. */
+function ComputedMinutes({ id, jobId }: { id: string; jobId: string }) {
+  const { data: job } = useQuery(menuMinutesOptions(id, jobId))
+  if (isComputing(job)) return <li className="pastille texte-doux">{texts.computing}</li>
+  if (job?.state !== 'done' || job.minutes_two === null) return null
+  return <li className="pastille">{formatDuration(job.minutes_two)}</li>
+}
+
+/** Le tampon « Menu validé », les confettis qui partent de lui (aucun en mouvement réduit), puis la pause avant l'étape suivante. */
+function Celebration({ onDone }: { onDone: () => void }) {
+  const stampRef = useRef<HTMLDivElement>(null)
+  const [burst, setBurst] = useState({ count: 0, origin: { x: 0, y: 0 } })
+  useEffect(() => {
+    if (burst.count === 0) return
+    const timer = setTimeout(onDone, CELEBRATION_MS)
+    return () => clearTimeout(timer)
+  }, [burst.count, onDone])
+  const arrive = () => {
+    const box = stampRef.current?.getBoundingClientRect()
+    setBurst({ count: 1, origin: box === undefined ? { x: 0, y: 0 } : { x: box.left + box.width / 2, y: box.top + box.height / 2 } })
+  }
+  return (
+    <>
+      <div ref={stampRef} className="pointer-events-none self-center">
+        <Stamp className="bg-menthe" onArrive={arrive}>
+          {texts.stamp}
+        </Stamp>
+      </div>
+      <Confetti className="fixed z-30" declencheur={burst.count} origine={burst.origin} />
+    </>
+  )
+}
