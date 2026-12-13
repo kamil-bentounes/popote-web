@@ -38,6 +38,8 @@ export const navigation = {
   titreRanger: 'Dresser et ranger · Popote',
   titreCourses: 'Les courses · Popote',
   titreObjectifs: 'Mes objectifs · Popote',
+  // Sans le prénom : le titre ne peut lire que ce catalogue (`routes.test.tsx`). Choix par défaut, la spec n'en donne pas.
+  titreObjectifsDuMembre: 'Ses objectifs · Popote',
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',
   titrePartir: 'Tu pars ? · Popote',
