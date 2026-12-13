@@ -33,7 +33,7 @@ function ConnectedShell() {
       <div className={withTalkBar ? TALK_BAR_CLEARANCE : undefined}>
         <Outlet />
       </div>
-      {withTalkBar && <TalkBar />}
+      {withTalkBar && <TalkBar pathname={pathname} />}
     </TalkBarHiders>
   )
 }

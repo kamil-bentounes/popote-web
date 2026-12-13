@@ -1,0 +1,176 @@
+import * as m from 'motion/react-m'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import type { AssistantLimit, Segment } from '../api/ressources/assistant'
+import { StrongPhrase } from '../budget/StrongPhrase'
+import { formatTime } from '../cooking/phrases'
+import { annonces } from '../textes/marmite'
+import { today as texts } from '../textes/today'
+import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
+import type { EtatMarmite } from '../ui/etatsMarmite'
+import { Croix } from '../ui/icones'
+import { variantesEntree, variantesPoint } from '../ui/mouvement'
+import { Pot } from '../ui/Pot'
+import { Sheet } from '../ui/Sheet'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { parisDay, shiftDay } from '../week/days'
+import type { usePopote } from './usePopote'
+
+const words = texts.popote
+
+/**
+ * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`), les raccourcis et le champ.
+ * Popote au repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec
+ * le mode vocal (H7).
+ */
+export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose: () => void; popote: ReturnType<typeof usePopote> }) {
+  const { thread, threadLoading, limit, exchange, send, retry } = popote
+  const resting = limit?.mode === 'rest'
+  const backTime = resting ? backTomorrowAt(limit) : null
+  const waiting = exchange?.status === 'waiting'
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={resting ? words.resting.title : words.title}
+      header={(title) => (
+        <div className="flex items-center gap-2.5">
+          <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, waiting && exchange?.reply === null)} className="size-21 shrink-0" />
+          <div className="min-w-0">
+            {title}
+            {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{words.line}</p>}
+          </div>
+          <button
+            type="button"
+            aria-label={words.close}
+            onClick={onClose}
+            className="ml-auto grid size-11 shrink-0 cursor-pointer place-items-center self-start rounded-petit border-0 bg-transparent p-0 text-encre focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-encre"
+          >
+            <Croix className="size-6.5" />
+          </button>
+        </div>
+      )}
+    >
+      <div role="log" aria-busy={threadLoading} className="flex flex-col gap-2.5 py-4">
+        {thread?.messages.map((message, index) => (
+          // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
+          // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
+          <Bubble key={index} from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
+        ))}
+        {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
+        {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
+        {exchange?.status === 'failed' && (
+          <Bubble key="failed" from="popote">
+            <StrongPhrase phrase={words.failed} />
+            <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={retry}>
+              {words.retry}
+            </Button>
+          </Bubble>
+        )}
+        {resting && (
+          <Bubble key="resting" from="popote">
+            <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
+          </Bubble>
+        )}
+      </div>
+      {!resting && (
+        <div className="flex flex-wrap gap-2">
+          {words.shortcuts.map((shortcut) => (
+            <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
+              {shortcut}
+            </Button>
+          ))}
+        </div>
+      )}
+      <RequestForm disabled={resting} onSend={send} />
+    </Sheet>
+  )
+}
+
+function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => boolean }) {
+  const [text, setText] = useState('')
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (onSend(text)) setText('')
+  }
+  return (
+    <form onSubmit={submit} className="sticky bottom-0 mt-3 bg-papier pt-2">
+      <div className="champ">
+        <input
+          type="text"
+          aria-label={words.request}
+          placeholder={words.placeholder}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={MAX_LENGTH}
+          autoComplete="off"
+          enterKeyHint="send"
+          disabled={disabled}
+          // Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose).
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- le focus initial d'un dialogue modal, posé par `showModal()`
+          autoFocus={!disabled}
+        />
+      </div>
+    </form>
+  )
+}
+
+// La longueur d'une demande que l'API accepte (`TurnRequest.text`).
+const MAX_LENGTH = 2000
+
+function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segments?: Segment[]; children?: ReactNode }) {
+  const reduced = useMouvementReduit()
+  const { initial, animate, transition } = variantesEntree(0, reduced)
+  return (
+    <m.div
+      data-from={from}
+      initial={initial}
+      animate={animate}
+      transition={transition}
+      className={classes(
+        'rounded-bouton border-[length:var(--trait)] border-encre px-3.5 py-2.5 shadow-dur-petit',
+        from === 'person' ? 'ml-8 self-end bg-jaune-pale' : 'mr-8 self-start bg-papier',
+      )}
+    >
+      {segments?.map((segment, index) =>
+        // oxlint-disable-next-line react/no-array-index-key -- les segments d'un message ne bougent pas
+        segment.t === 'gras' ? <strong key={index}>{segment.v}</strong> : <span key={index}>{segment.v}</span>,
+      )}
+      {children}
+    </m.div>
+  )
+}
+
+function Dots() {
+  const reduced = useMouvementReduit()
+  return (
+    <div data-waiting aria-hidden="true" className="mr-8 flex gap-1.25 self-start rounded-bouton border-[length:var(--trait)] border-encre bg-papier px-3.5 py-3.5 shadow-dur-petit">
+      {[0, 1, 2].map((rank) => (
+        <m.i key={rank} className="size-2.25 rounded-pastille bg-encre" {...variantesPoint(rank, reduced)} />
+      ))}
+    </div>
+  )
+}
+
+function potState(resting: boolean, exchange: ReturnType<typeof usePopote>['exchange']): EtatMarmite {
+  if (resting) return 'sommeil'
+  if (exchange?.status === 'failed') return 'inquiet'
+  if (exchange?.status === 'waiting') return exchange.reply === null ? 'reflexion' : 'parole'
+  return 'repos'
+}
+
+/**
+ * Ce que la marmite annonce : qu'elle cherche (le `log` dira la réponse), et le repos jusqu'à demain par sa propre phrase, jamais par
+ * celle du réveil. Un retour plus lointain n'a pas de phrase dans la spec : la marmite se tait, le titre le dit. Une phrase vide
+ * garde la région, pour que la suivante soit annoncée.
+ */
+function announcement(resting: boolean, backTime: string | null, thinking: boolean): string {
+  if (resting) return backTime === null ? '' : words.resting.announce
+  return thinking ? annonces.reflexion : ''
+}
+
+/** L'heure du retour de Popote (« 6 h ») s'il est demain, jour de Paris ; sinon rien (la spec ne connaît que « demain »). */
+function backTomorrowAt({ back_at: backAt }: AssistantLimit): string | null {
+  if (backAt === null) return null
+  return parisDay(backAt) === shiftDay(parisDay(new Date().toISOString()), 1) ? formatTime(backAt) : null
+}
