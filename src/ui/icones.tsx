@@ -81,7 +81,7 @@ export const Minus = (props: IconeProps) => <Icone {...props} trace="M5 12h14" /
 export const Flocon = (props: IconeProps) => <Icone {...props} trace="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5" />
 export const Placard = (props: IconeProps) => <Icone {...props} trace="M4 4h16v16H4zM12 4v16M9 11v2M15 11v2" />
 
-/** Une durée : celle d'une étape, un minuteur. */
+/** Une durée : celle d'une étape, un minuteur ; et ce qui attend le réseau (« En attente. »). */
 export const Horloge = (props: IconeProps) => <Icone {...props} trace="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2" />
 
 /** « … » : trois points, que les bouts ronds du trait dessinent. */

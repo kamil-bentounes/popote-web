@@ -1,11 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { shoppingListOptions } from '../api/ressources/shopping'
 import { ErreurRoute } from '../etats/ErreurRoute'
+import { ShoppingScreen } from '../shopping/ShoppingScreen'
 import { navigation } from '../textes/navigation'
-import { SoonScreen } from '../today/SoonScreen'
 
-// La liste de courses du foyer (§ 9) arrive avec ses routes : d'ici là, la bulle et l'étape Courses ne mènent jamais à une erreur.
 export const Route = createFileRoute('/_connecte/courses')({
-  component: SoonScreen,
+  // Sans attendre : Popote, sa bulle et le titre s'affichent avant la réponse.
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(shoppingListOptions)
+  },
+  component: ShoppingScreen,
   head: () => ({ meta: [{ title: navigation.titreCourses }] }),
   errorComponent: ErreurRoute,
 })
