@@ -1,0 +1,50 @@
+import { queryOptions } from '@tanstack/react-query'
+import type { Client } from 'openapi-fetch'
+import { lit } from '../appel'
+import { client, creeClient } from '../client'
+import type { CleIdempotence } from '../idempotence'
+import type { components, paths } from '../recipe-draft-schema'
+
+/*
+ * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, ou l'écrire soi-même, dans un brouillon
+ * gardé par le serveur. Ces routes ont leurs types dans `recipe-draft-schema.d.ts` et passent par `draftClient` : elles ne sont pas
+ * encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y ouvre pas « session expirée »). Ce transtypage
+ * disparaît au `contrat:sync` qui les apporte.
+ */
+const draftClient = client as unknown as Client<paths>
+// Une lecture attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s, l'écran un peu plus.
+const readingClient = creeClient({ delaiMs: 95_000 }) as unknown as Client<paths>
+type Schemas = components['schemas']
+
+export type Draft = paths['/api/v1/recipe-drafts/{id}']['get']['responses'][200]['content']['application/json']
+export type ReadyDraft = Schemas['ReadyDraft']
+export type DraftIngredient = Schemas['DraftIngredient']
+export type DraftStep = Schemas['DraftStep']
+export type DraftSource = Draft['source']
+export type DraftFailure = Schemas['FailedDraft']['reason']
+export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+
+/** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
+export const TEXT_MIN = 40
+export const TEXT_MAX = 24_000
+export const URL_MAX = 2048
+
+// La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
+const READING_POLL_MS = 2000
+
+export const draftOptions = (id: string) =>
+  queryOptions({
+    queryKey: ['recettes', 'brouillon', id],
+    queryFn: ({ signal }) => lit(draftClient.GET('/api/v1/recipe-drafts/{id}', { params: { path: { id } }, signal })),
+    refetchInterval: (query) => (query.state.data?.state === 'reading' ? READING_POLL_MS : false),
+  })
+
+/**
+ * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
+ * lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué.
+ */
+export const readRecipe = (reading: Reading) => lit(readingClient.POST('/api/v1/recipe-readings', { body: reading }))
+
+/** « L'écrire moi-même » : un brouillon vide, sans modèle ni quota. Sa clé rejoue la même ouverture. */
+export const openManualDraft = (id: string, key: CleIdempotence) =>
+  lit(draftClient.PUT('/api/v1/recipe-drafts/{id}', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: {} }))

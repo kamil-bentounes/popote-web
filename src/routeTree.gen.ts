@@ -39,6 +39,7 @@ import { Route as ConnecteCuisinerIndexRouteImport } from './routes/_connecte.cu
 import { Route as ConnecteCuisinerNouvelleRouteImport } from './routes/_connecte.cuisiner.nouvelle'
 import { Route as ConnecteRecettesIndexRouteImport } from './routes/_connecte.recettes.index'
 import { Route as ConnecteRecettesIdRouteImport } from './routes/_connecte.recettes.$id'
+import { Route as ConnecteRecettesAjouterRouteImport } from './routes/_connecte.recettes.ajouter'
 import { Route as ConnecteReglagesIndexRouteImport } from './routes/_connecte.reglages.index'
 import { Route as ConnecteReglagesAProposRouteImport } from './routes/_connecte.reglages.a-propos'
 import { Route as ConnecteReglagesAideRouteImport } from './routes/_connecte.reglages.aide'
@@ -58,6 +59,7 @@ import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_con
 import { Route as ConnecteCuisinerSessionIdRouteImport } from './routes/_connecte.cuisiner.session.$id'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
 import { Route as ConnecteFrigoPlatDishIdRouteImport } from './routes/_connecte.frigo.plat.$dishId'
+import { Route as ConnecteRecettesBrouillonIdRouteImport } from './routes/_connecte.recettes.brouillon.$id'
 import { Route as ConnecteReglagesAideIdRouteImport } from './routes/_connecte.reglages.aide_.$id'
 import { Route as ConnecteReglagesAideSignalerRouteImport } from './routes/_connecte.reglages.aide_.signaler'
 import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
@@ -221,6 +223,11 @@ const ConnecteRecettesIdRoute = ConnecteRecettesIdRouteImport.update({
   path: '/recettes/$id',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteRecettesAjouterRoute = ConnecteRecettesAjouterRouteImport.update({
+  id: '/recettes/ajouter',
+  path: '/recettes/ajouter',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const ConnecteReglagesIndexRoute = ConnecteReglagesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -274,9 +281,9 @@ const ConnecteSemaineIndexRoute = ConnecteSemaineIndexRouteImport.update({
   getParentRoute: () => ConnecteSemaineRoute,
 } as any)
 const ConnecteSemaineBilanRoute = ConnecteSemaineBilanRouteImport.update({
-  id: '/semaine/bilan',
-  path: '/semaine/bilan',
-  getParentRoute: () => ConnecteRoute,
+  id: '/bilan',
+  path: '/bilan',
+  getParentRoute: () => ConnecteSemaineRoute,
 } as any)
 const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
   id: '/budget/banque/retour',
@@ -323,6 +330,12 @@ const ConnecteFrigoPlatDishIdRoute = ConnecteFrigoPlatDishIdRouteImport.update({
   path: '/plat/$dishId',
   getParentRoute: () => ConnecteFrigoRoute,
 } as any)
+const ConnecteRecettesBrouillonIdRoute =
+  ConnecteRecettesBrouillonIdRouteImport.update({
+    id: '/recettes/brouillon/$id',
+    path: '/recettes/brouillon/$id',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const ConnecteReglagesAideIdRoute = ConnecteReglagesAideIdRouteImport.update({
   id: '/aide_/$id',
   path: '/aide/$id',
@@ -415,6 +428,7 @@ export interface FileRoutesByFullPath {
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
+  '/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
   '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -436,6 +450,7 @@ export interface FileRoutesByFullPath {
   '/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
+  '/recettes/brouillon/$id': typeof ConnecteRecettesBrouillonIdRoute
   '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
@@ -473,6 +488,7 @@ export interface FileRoutesByTo {
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
+  '/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
   '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -494,6 +510,7 @@ export interface FileRoutesByTo {
   '/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
+  '/recettes/brouillon/$id': typeof ConnecteRecettesBrouillonIdRoute
   '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
@@ -536,6 +553,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
   '/_connecte/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
+  '/_connecte/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
   '/_connecte/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/_connecte/reglages/aide': typeof ConnecteReglagesAideRoute
   '/_connecte/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -557,6 +575,7 @@ export interface FileRoutesById {
   '/_connecte/cuisiner/session/$id': typeof ConnecteCuisinerSessionIdRouteWithChildren
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
   '/_connecte/frigo/plat/$dishId': typeof ConnecteFrigoPlatDishIdRoute
+  '/_connecte/recettes/brouillon/$id': typeof ConnecteRecettesBrouillonIdRoute
   '/_connecte/reglages/aide_/$id': typeof ConnecteReglagesAideIdRoute
   '/_connecte/reglages/aide_/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
@@ -599,6 +618,7 @@ export interface FileRouteTypes {
     | '/compte/supprimer'
     | '/cuisiner/nouvelle'
     | '/recettes/$id'
+    | '/recettes/ajouter'
     | '/reglages/a-propos'
     | '/reglages/aide'
     | '/reglages/cuisine'
@@ -620,6 +640,7 @@ export interface FileRouteTypes {
     | '/cuisiner/session/$id'
     | '/foyer/retirer/$id'
     | '/frigo/plat/$dishId'
+    | '/recettes/brouillon/$id'
     | '/reglages/aide/$id'
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
@@ -657,6 +678,7 @@ export interface FileRouteTypes {
     | '/compte/supprimer'
     | '/cuisiner/nouvelle'
     | '/recettes/$id'
+    | '/recettes/ajouter'
     | '/reglages/a-propos'
     | '/reglages/aide'
     | '/reglages/cuisine'
@@ -678,6 +700,7 @@ export interface FileRouteTypes {
     | '/cuisiner/session/$id'
     | '/foyer/retirer/$id'
     | '/frigo/plat/$dishId'
+    | '/recettes/brouillon/$id'
     | '/reglages/aide/$id'
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
@@ -719,6 +742,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/supprimer'
     | '/_connecte/cuisiner/nouvelle'
     | '/_connecte/recettes/$id'
+    | '/_connecte/recettes/ajouter'
     | '/_connecte/reglages/a-propos'
     | '/_connecte/reglages/aide'
     | '/_connecte/reglages/cuisine'
@@ -740,6 +764,7 @@ export interface FileRouteTypes {
     | '/_connecte/cuisiner/session/$id'
     | '/_connecte/foyer_/retirer/$id'
     | '/_connecte/frigo/plat/$dishId'
+    | '/_connecte/recettes/brouillon/$id'
     | '/_connecte/reglages/aide_/$id'
     | '/_connecte/reglages/aide_/signaler'
     | '/_connecte/reglages/cuisine_/retenu'
@@ -976,6 +1001,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteRecettesIdRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/recettes/ajouter': {
+      id: '/_connecte/recettes/ajouter'
+      path: '/recettes/ajouter'
+      fullPath: '/recettes/ajouter'
+      preLoaderRoute: typeof ConnecteRecettesAjouterRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/_connecte/reglages/': {
       id: '/_connecte/reglages/'
       path: '/'
@@ -1048,10 +1080,10 @@ declare module '@tanstack/react-router' {
     }
     '/_connecte/semaine/bilan': {
       id: '/_connecte/semaine/bilan'
-      path: '/semaine/bilan'
+      path: '/bilan'
       fullPath: '/semaine/bilan'
       preLoaderRoute: typeof ConnecteSemaineBilanRouteImport
-      parentRoute: typeof ConnecteRoute
+      parentRoute: typeof ConnecteSemaineRoute
     }
     '/budget/banque/retour': {
       id: '/budget/banque/retour'
@@ -1108,6 +1140,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/frigo/plat/$dishId'
       preLoaderRoute: typeof ConnecteFrigoPlatDishIdRouteImport
       parentRoute: typeof ConnecteFrigoRoute
+    }
+    '/_connecte/recettes/brouillon/$id': {
+      id: '/_connecte/recettes/brouillon/$id'
+      path: '/recettes/brouillon/$id'
+      fullPath: '/recettes/brouillon/$id'
+      preLoaderRoute: typeof ConnecteRecettesBrouillonIdRouteImport
+      parentRoute: typeof ConnecteRoute
     }
     '/_connecte/reglages/aide_/$id': {
       id: '/_connecte/reglages/aide_/$id'
@@ -1243,11 +1282,13 @@ const ConnecteReglagesRouteWithChildren =
   ConnecteReglagesRoute._addFileChildren(ConnecteReglagesRouteChildren)
 
 interface ConnecteSemaineRouteChildren {
+  ConnecteSemaineBilanRoute: typeof ConnecteSemaineBilanRoute
   ConnecteSemaineIndexRoute: typeof ConnecteSemaineIndexRoute
   ConnecteSemaineJourDateRoute: typeof ConnecteSemaineJourDateRoute
 }
 
 const ConnecteSemaineRouteChildren: ConnecteSemaineRouteChildren = {
+  ConnecteSemaineBilanRoute: ConnecteSemaineBilanRoute,
   ConnecteSemaineIndexRoute: ConnecteSemaineIndexRoute,
   ConnecteSemaineJourDateRoute: ConnecteSemaineJourDateRoute,
 }
@@ -1296,7 +1337,7 @@ interface ConnecteRouteChildren {
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
-  ConnecteSemaineBilanRoute: typeof ConnecteSemaineBilanRoute
+  ConnecteRecettesAjouterRoute: typeof ConnecteRecettesAjouterRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteCuisinerIndexRoute: typeof ConnecteCuisinerIndexRoute
   ConnecteRecettesIndexRoute: typeof ConnecteRecettesIndexRoute
@@ -1305,6 +1346,7 @@ interface ConnecteRouteChildren {
   ConnecteBudgetBanqueReprendreRoute: typeof ConnecteBudgetBanqueReprendreRoute
   ConnecteCuisinerSessionIdRoute: typeof ConnecteCuisinerSessionIdRouteWithChildren
   ConnecteFoyerRetirerIdRoute: typeof ConnecteFoyerRetirerIdRoute
+  ConnecteRecettesBrouillonIdRoute: typeof ConnecteRecettesBrouillonIdRoute
   ConnecteBudgetBanqueIndexRoute: typeof ConnecteBudgetBanqueIndexRoute
 }
 
@@ -1327,7 +1369,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
-  ConnecteSemaineBilanRoute: ConnecteSemaineBilanRoute,
+  ConnecteRecettesAjouterRoute: ConnecteRecettesAjouterRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteCuisinerIndexRoute: ConnecteCuisinerIndexRoute,
   ConnecteRecettesIndexRoute: ConnecteRecettesIndexRoute,
@@ -1336,6 +1378,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteBudgetBanqueReprendreRoute: ConnecteBudgetBanqueReprendreRoute,
   ConnecteCuisinerSessionIdRoute: ConnecteCuisinerSessionIdRouteWithChildren,
   ConnecteFoyerRetirerIdRoute: ConnecteFoyerRetirerIdRoute,
+  ConnecteRecettesBrouillonIdRoute: ConnecteRecettesBrouillonIdRoute,
   ConnecteBudgetBanqueIndexRoute: ConnecteBudgetBanqueIndexRoute,
 }
 
