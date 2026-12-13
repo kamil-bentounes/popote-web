@@ -13,6 +13,7 @@ import { fridge as texts } from '../textes/fridge'
 import { verifieAxe } from '../test/axe'
 import { dish, door, fridgeView, portionIds, product, SAM, TODAY } from '../test/fridge'
 import { todayState } from '../test/today'
+import { DESKTOP, setViewport } from '../test/viewport'
 import { day, other, week } from '../test/week'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -581,5 +582,47 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
     fridgeApi({ kind: 'all_fresh' })
     await opens()
     expect(bubbleButtons()).toEqual([])
+
+describe('l’écran Frigo sur PC (§ 12)', () => {
+  const full = () =>
+    fridgeView({
+      fridge: { dishes: [dish('lasagnes', { to_discard: 1, urgency: { code: 'to_discard', since: day(-1) } })], products: [product('Skyr', { to_check: true })] },
+      freezer: { dishes: [dish('curry', { urgency: { code: 'freezer_until', until: '2027-02-13' } })] },
+      pantry: [product('Riz', { quantity: 1, unit: 'kg' })],
+    })
+  /** Ce qu'un lecteur d'écran lit d'une étagère d'une colonne. */
+  const columnShelf = (column: string, name: string) =>
+    within(within(screen.getByRole('region', { name: column })).getByRole('list', { name }))
+      .getAllByRole('listitem')
+      .map((item) => plain(item.querySelector('.sr-seul')?.textContent ?? null))
+
+  it.each([900, DESKTOP.width])('à %i px, les trois coins s’ouvrent côte à côte, chacun sous son titre, sans onglets', async (width) => {
+    setViewport({ ...DESKTOP, width })
+    const { container } = await shows(full())
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('tabpanel')).toBeNull()
+    expect(screen.getAllByRole('region', { name: /^(Frigo|Congélateur|Placard)$/ }).map((region) => region.getAttribute('aria-labelledby'))).toEqual(
+      ['Frigo', 'Congélateur', 'Placard'].map((name) => screen.getByRole('heading', { level: 2, name }).id),
+    )
+    expect(columnShelf('Frigo', texts.dishes)).toEqual(['lasagnes, 4 parts, à jeter, 1 à jeter'])
+    expect(columnShelf('Congélateur', texts.dishes)).toEqual(['curry, 4 parts, avant le 13 février'])
+    expect(columnShelf('Placard', texts.products)).toEqual(['Riz 1 kg'])
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('à 899 px, le frigo garde ses onglets de téléphone', async () => {
+    setViewport({ ...DESKTOP, width: 899 })
+    await shows(full())
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.queryByRole('region', { name: 'Congélateur' })).toBeNull()
+  })
+
+  it('avant la réponse, chaque colonne pose son titre et ses formes vides', async () => {
+    setViewport(DESKTOP)
+    serveur.use(http.get(`${API}/me/fridge`, () => new Promise<Response>(() => {})))
+    mount()
+    await waitFor(() => expect(bubbleText()).toBe(texts.loading))
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Frigo', 'Congélateur', 'Placard'])
+    expect(screen.getAllByRole('region', { name: /^(Frigo|Congélateur|Placard)$/ }).every((region) => region.querySelector('.squelette') !== null)).toBe(true)
   })
 })

@@ -34,7 +34,6 @@ export function PlaceTabs({ selected, onSelect }: { selected: Place; onSelect: (
   return (
     <div role="tablist" aria-label={texts.places} className="flex min-w-0 flex-auto overflow-hidden rounded-champ border-[length:var(--trait)] border-encre bg-papier shadow-dur-petit">
       {PLACES.map((place) => {
-        const Icon = ICONS[place]
         const isSelected = place === selected
         return (
           <button
@@ -49,11 +48,21 @@ export function PlaceTabs({ selected, onSelect }: { selected: Place; onSelect: (
             onKeyDown={move}
             className="flex h-11.5 min-w-0 flex-auto items-center justify-center gap-1.5 px-2 font-titre text-effet whitespace-nowrap text-encre focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-encre aria-selected:bg-jaune [&+&]:border-l-[length:var(--trait-fin)] [&+&]:border-encre"
           >
-            <Icon className="size-4.5" />
-            {texts.place[place]}
+            <PlaceName place={place} />
           </button>
         )
       })}
     </div>
+  )
+}
+
+/** Le nom d'un coin et son dessin : celui de son onglet, ou du titre de sa colonne sur PC. */
+export function PlaceName({ place }: { place: Place }) {
+  const Icon = ICONS[place]
+  return (
+    <>
+      <Icon className="size-4.5" />
+      {texts.place[place]}
+    </>
   )
 }
