@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import {
   connect,
   household,
@@ -18,19 +18,23 @@ import {
 import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
 import {
   alarm,
+  box,
   bubbleSaying,
   cardSaying,
+  check,
   containerWeights,
   dressingCard,
   EXAMPLE,
   HOB_TIMER,
   inKitchen,
   kitchenOf,
+  lineRow,
   OVEN_TIMER,
   ring,
   secondPhone,
   storingOf,
   sum,
+  swipe,
   timers,
   toStore,
 } from './aides/ecrans-cuisiner.ts'
@@ -120,20 +124,7 @@ test('4. une fiche écrite pour 4, à 6 parts : les quantités par 1,5 ; retenue
   expect(unexpected).toEqual([])
 })
 
-/** Le téléphone de Léa : un second navigateur, de l'appareil du projet, sous la même garde. */
-
-const box = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true })
-const lineRow = (page: Page, name: string) => page.getByRole('listitem').filter({ has: box(page, name) })
 const aisle = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-
-/** Glisser la ligne au doigt, de `dx` pixels : le geste du téléphone, que la souris ne fait pas. */
-async function swipe(row: Locator, dx: number) {
-  const { x, y, width, height } = (await row.boundingBox())!
-  const at = (clientX: number) => ({ pointerType: 'touch', pointerId: 1, isPrimary: true, clientX, clientY: y + height / 2 })
-  await row.dispatchEvent('pointerdown', at(x + width / 2))
-  await row.dispatchEvent('pointermove', at(x + width / 2 + dx))
-  await row.dispatchEvent('pointerup', at(x + width / 2 + dx))
-}
 
 test('8. un menu validé : la liste existe sans autre geste, le placard dans « Déjà chez toi » ; retirer une recette retire ses articles pas encore pris', async ({
   page,
@@ -230,14 +221,6 @@ const CURRY_AND_GRATIN: [number, number][] = [
   [2, 4],
   [3, 2],
 ]
-
-/** Coche ces articles, un à un, chacun attendu coché avant le suivant. */
-async function check(page: Page, ...names: string[]) {
-  for (const name of names) {
-    await box(page, name).click()
-    await expect(box(page, name)).toBeChecked()
-  }
-}
 
 /** « J'ai fini » : la feuille dit ce qui reste, la personne choisit. */
 async function finish(page: Page, left: string, choice: string) {

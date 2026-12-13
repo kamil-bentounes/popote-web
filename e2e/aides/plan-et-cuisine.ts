@@ -13,6 +13,7 @@ type PlanTimeline = Schemas['PlanTimeline']
 type KitchenSchemas = kitchenComponents['schemas']
 type Kitchen = KitchenSchemas['Kitchen']
 type KitchenTimer = KitchenSchemas['KitchenTimer']
+type CookingEnd = NonNullable<Kitchen['finished']>
 type GestureSent = KitchenSchemas['StepGesture'] | KitchenSchemas['TimerGesture'] | KitchenSchemas['PauseGesture']
 
 // Le plan et la cuisine de l'exemple du monde Cuisiner (spec § 20), pour Sam et Léa : des lasagnes et un curry. La fausse API tient les
@@ -224,12 +225,14 @@ export interface Received {
  * « Annuler » est refusé dès qu'une étape qui attend la sienne est donnée ou faite ; « Passer » remet l'étape en fin de file ; « Pause »
  * met la session en pause ; `replan` donne de nouvelles files, comme un plan refait par l'API. Le jeton de synchro signe l'heure de la
  * lecture : un geste fait sans réseau dit l'heure de son appui. `now` est l'horloge de l'API : celle du navigateur, quand le scénario
- * fait passer le temps d'un coup. `guestNames` donne le prénom que l'API rend, à qui l'a ajouté, d'un cuisinier sans compte.
+ * fait passer le temps d'un coup. `guestNames` donne le prénom que l'API rend, à qui l'a ajouté, d'un cuisinier sans compte. La
+ * dernière étape finie, sans minuteur qui tourne encore, finit la cuisine : la lecture porte le bilan (`finished`) et la session du
+ * foyer `api`, si elle est donnée, passe à ranger.
  */
 export function kitchen(
   id: string,
   start: Record<string, Step[]>,
-  { now = Date.now, guestNames = {} }: { now?: () => number; guestNames?: Record<string, string> } = {},
+  { now = Date.now, guestNames = {}, api }: { now?: () => number; guestNames?: Record<string, string>; api?: Household } = {},
 ) {
   const steps = new Map(Object.values(start).flatMap((queue) => queue.map((each) => [each.id, each])))
   const queues = new Map(Object.entries(start).map(([cook, queue]) => [cook, queue.map((each) => each.id)]))
@@ -239,6 +242,8 @@ export function kitchen(
   const timers = new Map<string, { timer: Omit<KitchenTimer, 'ends_at' | 'state'>; endsAt: number }>()
   const received: Received[] = []
   let version = 1
+  const startedAt = now()
+  let finished: CookingEnd | null = null
 
   const left = (cook: string) => queues.get(cook)!.filter((stepId) => !done.has(stepId))
   const currentOf = (cook: string) => left(cook)[0] ?? null
@@ -257,11 +262,19 @@ export function kitchen(
     }
   }
   const minutesOf = (cook: string) => queues.get(cook)!.reduce((sum, stepId) => sum + steps.get(stepId)!.minutes, 0)
+  const finishIfLast = (at: number) => {
+    if (done.size < steps.size || timers.size > 0) return null
+    const realMin = Math.round((at - startedAt) / 60_000)
+    const plannedMin = Math.max(...[...queues.keys()].map(minutesOf))
+    finished = { real_min: realMin, planned_min: plannedMin, delta_min: realMin - plannedMin }
+    api?.change(id, { state: 'to_store' })
+    return finished
+  }
   const screenOf = (me: string, at: number): Kitchen => {
     const [current = null, ...ahead] = left(me)
     const others = [...present].filter((cook) => cook !== me)
     return {
-      session_state: paused || present.size === 0 ? 'paused' : 'cooking',
+      session_state: finished !== null ? 'to_store' : paused || present.size === 0 ? 'paused' : 'cooking',
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
@@ -286,7 +299,7 @@ export function kitchen(
         ends_at: new Date(endsAt).toISOString(),
         state: endsAt <= at ? 'ringing' : 'running',
       })),
-      finished: null,
+      finished,
       forced_finish: null,
       server_now: new Date(at).toISOString(),
       sync_token: `jeton-${at}`,
@@ -317,18 +330,18 @@ export function kitchen(
           if (done.get(gesture.target_id) === gesture.key) return fresh({ step_id: gesture.target_id, done_at: doneAt })
           if (currentOf(cook) !== gesture.target_id) return problem(409, 'plan_perime')
           done.set(gesture.target_id, gesture.key)
-          const finished = steps.get(gesture.target_id)!
-          if (finished.timer !== undefined) {
+          const step = steps.get(gesture.target_id)!
+          if (step.timer !== undefined) {
             const timer = {
-              id: `t-${finished.id}`,
-              step_id: finished.id,
+              id: `t-${step.id}`,
+              step_id: step.id,
               label_code: null,
-              appliance: finished.appliance,
-              recipe_ids: [recipeId(finished.recipe)],
+              appliance: step.appliance,
+              recipe_ids: [recipeId(step.recipe)],
             }
-            timers.set(timer.id, { timer, endsAt: at + finished.timer * 60_000 })
+            timers.set(timer.id, { timer, endsAt: at + step.timer * 60_000 })
           }
-          return changed({ step_id: gesture.target_id, done_at: doneAt })
+          return changed({ step_id: gesture.target_id, done_at: doneAt, finished: finishIfLast(at) })
         }
         case 'skip': {
           const cook = gesture.cook_id ?? cookOf(request)
@@ -343,7 +356,14 @@ export function kitchen(
         }
         case 'out': {
           if (!timers.delete(gesture.target_id)) return problem(404, 'minuteur_introuvable')
-          return changed({ kind: 'out', timer_id: gesture.target_id, outcome: 'applied', step_id: null, done_at: doneAt, finished: null })
+          return changed({
+            kind: 'out',
+            timer_id: gesture.target_id,
+            outcome: 'applied',
+            step_id: null,
+            done_at: doneAt,
+            finished: finishIfLast(at),
+          })
         }
         case 'plus5': {
           const running = timers.get(gesture.target_id)

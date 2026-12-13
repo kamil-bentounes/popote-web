@@ -24,6 +24,7 @@ import {
   bubbleSaying,
   cardSaying,
   containerWeights,
+  deviceSpeech,
   dressingCard,
   EXAMPLE,
   HOB_TIMER,
@@ -245,52 +246,6 @@ test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvel
   // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
-
-/**
- * La reconnaissance de la parole de l'appareil, simulée : elle écoute de `start` à `stop`, et entend alors la phrase suivante de
- * `heard`. Ce que dit la voix de l'appareil va dans `said`.
- */
-async function deviceSpeech(page: Page) {
-  await page.addInitScript(() => {
-    const heard: string[] = []
-    const said: string[] = []
-    const microphone = { listening: false }
-    Object.assign(window, { heard, said, microphone })
-    speechSynthesis.speak = (utterance) => void said.push(utterance.text)
-    class Recognition {
-      onresult: ((event: unknown) => void) | null = null
-      onerror: ((event: unknown) => void) | null = null
-      onend: (() => void) | null = null
-      start() {
-        microphone.listening = true
-      }
-      stop() {
-        microphone.listening = false
-        const transcript = heard.shift() ?? ''
-        this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] })
-        this.onend?.()
-      }
-      abort() {
-        microphone.listening = false
-      }
-    }
-    Object.assign(window, { SpeechRecognition: Recognition })
-  })
-  type Speech = { heard: string[]; said: string[]; microphone: { listening: boolean } }
-  const listening = () => page.evaluate(() => (window as unknown as Speech).microphone.listening)
-  return {
-    /** Garder le doigt sur le micro le temps de dire `sentence`. */
-    say: async (sentence: string) => {
-      await page.evaluate((each) => (window as unknown as Speech).heard.push(each), sentence)
-      await page.getByRole('button', { name: 'Maintenir pour parler' }).hover()
-      await page.mouse.down()
-      expect(await listening()).toBe(true)
-      await page.mouse.up()
-      expect(await listening()).toBe(false)
-    },
-    said: () => page.evaluate(() => (window as unknown as Speech).said),
-  }
-}
 
 test('23 et 39. au micro maintenu, « c’est fait » finit l’étape et le micro n’écoute plus une fois le doigt levé ; Popote dit des durées et des quantités, jamais un montant, et aucune phrase n’arrête la session', async ({
   page,
