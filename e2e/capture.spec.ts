@@ -2,7 +2,8 @@ import { test, expect } from './garde.ts'
 import { ouvreLeBanc } from './banc.ts'
 import { screenshotWholePage, settle } from './parcours/journey.ts'
 
-test('la capture de toute la page garde la largeur de la fenêtre : un écran qui change avec elle ne bouge pas', async ({ page }, info) => {
+test('la capture de toute la page garde la largeur de la fenêtre : un écran qui change avec elle ne bouge pas', async ({ page, browserName }, info) => {
+  test.skip(browserName === 'webkit', 'les parcours ne capturent pas sous WebKit (capturesOf)')
   await ouvreLeBanc(page)
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), 'la page dépasse la fenêtre').toBe(true)
   await page.evaluate(() => {
