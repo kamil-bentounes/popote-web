@@ -2,21 +2,21 @@ import { queryOptions, useQuery, useSuspenseQuery, type QueryClient } from '@tan
 import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components as cookingComponents, paths as cookingPaths } from '../cooking-schema'
+import type { paths as cookingPaths } from '../cooking-schema'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
  * Le monde Cuisiner (spec du monde Cuisiner, § 3 à § 5) : son état (les sessions ouvertes, la bulle, les minuteurs qui sonnent) et ses
- * sessions. Les routes encore absentes du contrat épinglé (ici, l'état et les recettes d'une session) ont leurs types dans
- * `cooking-schema.d.ts` et passent par `pendingClient` : ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne
- * sont pas non plus dans `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
+ * sessions. Les recettes d'une session, encore absentes du contrat épinglé, ont leurs types dans `cooking-schema.d.ts` et passent par
+ * `pendingClient` : ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles ne sont pas non plus dans
+ * `routes-protegees.ts` : une 401 sur l'une d'elles n'ouvre pas « session expirée ».
  */
 const pendingClient = client as unknown as Client<cookingPaths>
 
-export type CookingState = cookingComponents['schemas']['CookingState']
+export type CookingState = components['schemas']['CookingState']
 export type CookingBubble = CookingState['bubble']
-export type OpenSession = cookingComponents['schemas']['OpenSession']
+export type OpenSession = components['schemas']['OpenSession']
 export type CookingSession = components['schemas']['CookingSession']
 export type SessionState = CookingSession['state']
 export type SessionRecipe = CookingSession['recipes'][number]
@@ -31,7 +31,7 @@ const REFRESH_MS = 60_000
 /** L'état du monde : relu toutes les minutes tant que l'écran est visible, et à chaque retour sur la fenêtre ou sur l'écran. */
 export const cookingStateOptions = queryOptions({
   queryKey: ['cuisiner', 'etat'],
-  queryFn: ({ signal }) => lit(pendingClient.GET('/api/v1/cooking/state', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/cooking/state', { signal })),
   staleTime: 0,
   refetchInterval: REFRESH_MS,
   refetchOnWindowFocus: 'always',
