@@ -52,7 +52,7 @@ export function withPatch(state: Today, { meal_row, journey, streak, chore, worl
   return { ...state, meal_row, journey, streak, chore, worlds: { ...state.worlds, ...worlds } }
 }
 
-export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard_thawed'
+export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard'
 
 /** P1 après une chose réglée ou un « Jeté » annulé : la chose suivante et la tuile Frigo. */
 export function withChorePatch(state: Today, { chore, worlds }: ChorePatch): Today {
