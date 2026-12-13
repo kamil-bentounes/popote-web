@@ -258,6 +258,17 @@ describe('une route inconnue', () => {
   })
 })
 
+describe('les écrans où Popote emmène', () => {
+  // Le contrat nomme chacun par « le chemin de l'écran dans le front » (`ScreenId`) : un chemin qu'aucune route ne porte mènerait au 404.
+  it('chaque `ScreenId` du contrat est l’adresse d’une route', () => {
+    const contract = JSON.parse(readFileSync(resolve(process.cwd(), 'contrat/openapi.json'), 'utf8')) as { components: { schemas: { ScreenId: { enum: string[] } } } }
+    const paths = new Set(Object.keys(creeRouteur({ queryClient: new QueryClient(), history: createMemoryHistory() }).routesByPath))
+    const screens = contract.components.schemas.ScreenId.enum
+    expect(screens.length).toBeGreaterThan(10)
+    expect(screens.filter((screen) => !paths.has(screen))).toEqual([])
+  })
+})
+
 describe('chaque route déclare sa frontière d’erreur et son titre', () => {
   it('à l’exécution : un errorComponent et un titre sur toute route sauf la racine', () => {
     const routeur = creeRouteur({ queryClient: new QueryClient(), history: createMemoryHistory() })
