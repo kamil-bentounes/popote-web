@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { BudgetState } from '../api/ressources/budget'
 import type { BankConnection } from '../api/ressources/budget-bank'
+import type { CurrentLeftover } from '../api/ressources/budget-leftover'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
 import type { Charge, ChargeChange, ChargeSaid, Setup, ShareRule } from '../api/ressources/budget-setup'
@@ -32,6 +33,33 @@ export function posedSetup(overrides: Partial<Setup> = {}): Setup {
 }
 
 export const PROPOSAL = '00000000-0000-4000-8000-0000000000d1'
+export const RULE_PROPOSAL = '00000000-0000-4000-8000-0000000000d2'
+
+/** Le reste du mois sans question ouverte, avec la règle « on demande » et aucun changement de règle en attente. */
+export function currentLeftover(overrides: Partial<CurrentLeftover> = {}): CurrentLeftover {
+  return { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null, ...overrides }
+}
+
+/** Les 60 € de novembre, dont Sam a proposé que faire : la réponse de Léa attend. */
+export function leftoverQuestion(overrides: Partial<NonNullable<CurrentLeftover['leftover']>> = {}): NonNullable<CurrentLeftover['leftover']> {
+  return {
+    id: '00000000-0000-4000-8000-0000000000e1',
+    version: 2,
+    state: 'proposed',
+    months: ['2026-11-01'],
+    amount: euros(6_000),
+    shares: [],
+    to_cushion: euros(0),
+    deduct_month: '2027-01-01',
+    proposer: { first_name: 'Sam', is_me: true },
+    proposal_id: '00000000-0000-4000-8000-0000000000d3',
+    choice: null,
+    by_rule: false,
+    effective_month: null,
+    last_refusal: null,
+    ...overrides,
+  }
+}
 
 type Plan = Pick<Setup, 'places' | 'share_rule' | 'charges'>
 
@@ -78,7 +106,8 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
  * a déjà dit « D'accord » (sinon, accord d'office), une seule à la fois (`409 proposition_en_cours`) ; la retirer rend le dernier
  * budget accepté. Une charge à soi change seule, sans proposition ; chaque charge tient sa version (`If-Match`, `412`). `effectiveMonth` : le
  * premier virement pas encore préparé, que l'API choisit. `labelRules` : ce que le classement a retenu, la plus récente d'abord.
- * `bank` : la banque du foyer et l'état du budget (`fakeBank`).
+ * `bank` : la banque du foyer et l'état du budget (`fakeBank`). `leftover` : le reste du mois ; changer sa règle est une proposition à
+ * l'autre, qui attend tant qu'une autre sur le reste ou sur sa règle attend (`409 proposition_en_cours`) ; la même, rejouée, rend `200`.
  */
 export function fakeSettings(
   serveur: SetupServer,
@@ -88,9 +117,16 @@ export function fakeSettings(
     effectiveMonth = '2026-12-01',
     labelRules = [] as LabelRule[],
     bank = {} as Parameters<typeof fakeBank>[1],
+    leftover = currentLeftover(),
   } = {},
 ) {
-  const api = { setup: structuredClone(setup), current: structuredClone(current), labelRules: structuredClone(labelRules), sent: [] as Sent[] }
+  const api = {
+    setup: structuredClone(setup),
+    current: structuredClone(current),
+    labelRules: structuredClone(labelRules),
+    leftover: structuredClone(leftover),
+    sent: [] as Sent[],
+  }
   // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte (un revenu ou la règle).
   const changes = current.proposal?.changes ?? []
   const ruleChange = changes.find((change) => change.type === 'share_rule')
@@ -212,8 +248,25 @@ export function fakeSettings(
       api.labelRules = api.labelRules.filter((rule) => rule.id !== params.id)
       return new HttpResponse(null, { status: 204 })
     }),
+    http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(api.leftover)),
+    http.post(`${API}/budget/settings/leftover-rule-proposals`, async ({ request }) => {
+      await note(request)
+      const { rule } = (await request.json()) as { rule: CurrentLeftover['rule'] }
+      const waiting = api.leftover.rule_proposal
+      if (waiting?.proposer.is_me && waiting.rule === rule) return HttpResponse.json(api.leftover)
+      if (api.leftover.leftover?.proposal_id || (waiting && !waiting.proposer.is_me)) return problem(409, 'proposition_en_cours')
+      if (rule === api.leftover.rule) return problem(409, 'regle_inchangee')
+      api.leftover = { ...api.leftover, rule_proposal: { id: RULE_PROPOSAL, rule, proposer: { first_name: 'Sam', is_me: true } } }
+      return HttpResponse.json(api.leftover, { status: 201 })
+    }),
     http.post(`${API}/budget/proposals/:id/withdrawals`, async ({ request, params }) => {
       await note(request)
+      const ruleProposal = api.leftover.rule_proposal
+      if (ruleProposal !== null && ruleProposal.id === params.id) {
+        if (!ruleProposal.proposer.is_me) return problem(403, 'seul_l_auteur_retire')
+        api.leftover = { ...api.leftover, rule_proposal: null }
+        return HttpResponse.json({ state: 'withdrawn' }, { status: 201 })
+      }
       const { proposal: open, last_answered } = api.current
       if (open === null || open.id !== params.id) {
         return last_answered !== null && last_answered.id === params.id && last_answered.state === 'withdrawn' ? HttpResponse.json({ state: 'withdrawn' }) : problem(404, 'proposition_introuvable')
@@ -241,6 +294,12 @@ export function fakeSettings(
     },
     get labelRules() {
       return api.labelRules
+    },
+    get leftover() {
+      return api.leftover
+    },
+    set leftover(leftover: CurrentLeftover) {
+      api.leftover = leftover
     },
     set labelRules(labelRules: LabelRule[]) {
       api.labelRules = labelRules
