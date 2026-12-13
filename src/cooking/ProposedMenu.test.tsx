@@ -206,6 +206,17 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     ])
   })
 
+  it('« Ça me va » sur un menu que le placard couvre en entier : la session est prête, Popote mène à son plan sans passer par les courses', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST], pantryCovers: true })
+    const { user, routeur } = mount(PROPOSED)
+
+    await user.click(await screen.findByRole('button', { name: 'Ça me va' }))
+
+    await untilElapsed(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/plan`))
+    expect(api.find(ID)?.state).toBe('ready')
+  })
+
   it('« Ça me va » pendant qu’un autre menu arrive ne valide pas celui qui s’en va', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
     fakeMenuProposals(server, api, { ranking: [FIRST, SECOND] })

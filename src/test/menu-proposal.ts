@@ -42,13 +42,19 @@ const OPEN_MENU: CookingSession['state'][] = ['menu']
 /**
  * Le classement (`ranking`) : `propose` et `complete` rendent le premier, `another` et `complete` avec `rank` celui qui suit, au-delà
  * `409 plus_de_menu`. « Changer » prend la remplaçante suivante (`replacements`) pour la carte, à ses parts, dans un menu sans rang.
- * Un menu servi se valide (la session passe aux courses, avec ses recettes) ; la même clé rejoue ; un menu jamais servi est périmé.
+ * Un menu servi se valide (la session passe aux courses avec ses recettes, ou est prête si `pantryCovers`) ; la même clé rejoue ; un
+ * menu jamais servi est périmé.
  * Les calculs de temps (`jobs`) rendent leurs états l'un après l'autre, le dernier ensuite. Chaque envoi est noté dans `api.writes`.
  */
 export function fakeMenuProposals(
   server: SetupServer,
   api: ReturnType<typeof fakeCooking>,
-  { ranking, replacements = [], jobs = {} }: { ranking: MenuProposal[]; replacements?: MenuItem[]; jobs?: Record<string, MenuJob[]> },
+  {
+    ranking,
+    replacements = [],
+    jobs = {},
+    pantryCovers = false,
+  }: { ranking: MenuProposal[]; replacements?: MenuItem[]; jobs?: Record<string, MenuJob[]>; pantryCovers?: boolean },
 ) {
   const served = new Map<string, MenuProposal>()
   const confirmed = new Map<string, { id: string; version: number; state: CookingSession['state'] }>()
@@ -106,7 +112,8 @@ export function fakeMenuProposals(
         servings,
         recipe_servings: servings,
       }))
-      const changed = api.change(id, { state: 'shopping', recipes, retained_servings: menu.summary.servings })
+      const state = pantryCovers ? 'ready' : 'shopping'
+      const changed = api.change(id, { state, recipes, retained_servings: menu.summary.servings })
       const answer = { id, version: changed.version, state: changed.state }
       confirmed.set(body.key, answer)
       return HttpResponse.json(answer)

@@ -30,8 +30,8 @@ export type PendingPress = { kind: 'another' | 'confirm' } | { kind: 'change'; c
 /**
  * Le menu que Popote propose (§ 6.2) : le menu affiché, « Autre menu », « Changer » et « Ça me va ». Un envoi à la fois, rien ne
  * change à l'écran avant la réponse. « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la même validation.
- * Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, à la place de la proposition (un retour
- * arrière ne la redemanderait pas).
+ * Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, ou à son plan si rien n'est à acheter, à la
+ * place de la proposition (un retour arrière ne la redemanderait pas).
  */
 export function useProposedMenu(session: CookingSession) {
   const queryClient = useQueryClient()
@@ -98,10 +98,14 @@ export function useProposedMenu(session: CookingSession) {
     if (current !== undefined) send(() => demand.mutate({ shown: current, card }))
   }
 
+  const confirmedState = confirmation.data?.state
   const celebrated = useCallback(() => {
-    void rereadCooking(queryClient, session.id)
-    void navigate({ to: '/courses', replace: true })
-  }, [queryClient, navigate, session.id])
+    const reread = rereadCooking(queryClient, session.id)
+    if (confirmedState === 'shopping') return void navigate({ to: '/courses', replace: true })
+    // Rien à acheter : la session est déjà prête (§ 4.2) ; rejouée, la validation rend l'état du moment, et l'écran du plan mène à
+    // l'étape de la session. Il attend la session relue, sinon il la croirait encore au menu.
+    void reread.then(() => navigate({ to: '/cuisiner/session/$id/plan', params: { id: session.id }, replace: true }))
+  }, [queryClient, navigate, session.id, confirmedState])
 
   let pending: PendingPress | null = null
   if (demand.isPending) pending = demand.variables.card === null ? { kind: 'another' } : { kind: 'change', card: demand.variables.card }
