@@ -4337,6 +4337,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-recaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ranger : lire une phrase
+         * @description Ce que Popote comprend d'une phrase (« j'ai rangé 4 yaourts et il reste 200 g de café ») : des plats tout prêts, des produits et des changements de stock, sans rien écrire. Le serveur dit seul ce qui est « connu » (le nom est dans Nos produits, dont un plat prend alors les valeurs) et, pour un changement de stock, quel produit du lieu et ce qu'il en reste (`before`), lus dans le foyer ; une quantité hors bornes revient nulle (« Combien ? »). Au-delà de 30 lignes, les 30 premières et `truncated`. `id` est tiré par le client ; une même phrase envoyée deux fois est lue deux fois. `409 popote_au_repos` (avec `back_at`) quand Popote se repose ; `429 limite_assistant` (avec `back_at` et `Retry-After`) quand sa limite est atteinte ; `503 lecture_indisponible` quand elle ne peut pas lire la phrase.
+         */
+        post: operations["create_stock_recap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads": {
         parameters: {
             query?: never;
@@ -10618,7 +10638,7 @@ export interface components {
         MenuSummary: {
             /**
              * Estimate Cents
-             * @description L'estimation de ce qu'il faut acheter ; nulle quand un prix manque.
+             * @description Ce que le menu ajoute à la liste du foyer, en centimes, aux derniers prix du foyer ; nulle quand un aliment à acheter n'a pas de prix de moins de 12 mois, ou quand le menu ne fait rien acheter.
              */
             estimate_cents: number | null;
             /**
@@ -12751,7 +12771,7 @@ export interface components {
         };
         /**
          * PopoteResting
-         * @description `popote_au_repos` dit quand Popote revient : sans elle, pas de dosage proposé.
+         * @description `popote_au_repos` dit quand Popote revient : sans elle, ni dosage proposé ni phrase lue.
          */
         PopoteResting: {
             /**
@@ -14280,6 +14300,106 @@ export interface components {
              * @enum {string}
              */
             method: "email_code";
+        };
+        /** RecapAmount */
+        RecapAmount: {
+            /**
+             * Quantity
+             * @description Nulle : la ligne demande « Combien ? ».
+             */
+            quantity: number | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** RecapDish */
+        RecapDish: {
+            /** Kcal Per Part */
+            kcal_per_part: number;
+            /**
+             * Label
+             * @description 1 à 80 caractères une fois retirés les caractères de contrôle et les espaces du bord ; gardé tel quel.
+             */
+            label: string;
+            /** Parts */
+            parts: number;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "fridge" | "freezer";
+            /** Protein Per Part */
+            protein_per_part: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "dish";
+            /**
+             * Values
+             * @description `known` : les valeurs de Nos produits ; `estimated` : celles du modèle.
+             * @enum {string}
+             */
+            values: "known" | "estimated";
+        };
+        /** RecapProduct */
+        RecapProduct: {
+            /**
+             * Name
+             * @description 1 à 80 caractères une fois retirés les caractères de contrôle et les espaces du bord ; gardé tel quel.
+             */
+            name: string;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "fridge" | "freezer" | "pantry";
+            /**
+             * Quantity
+             * @description Nulle : la ligne demande « Combien ? ».
+             */
+            quantity: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "product";
+            /** Unit */
+            unit: string | null;
+            /**
+             * Values
+             * @description `known` : le produit est dans Nos produits.
+             * @enum {string}
+             */
+            values: "known" | "none";
+        };
+        /** RecapStockChange */
+        RecapStockChange: {
+            /** @description Nul : le produit est fini. */
+            after: components["schemas"]["RecapAmount"] | null;
+            /** @description Ce que le stock en dit, jamais le modèle. */
+            before: components["schemas"]["StockAmount"] | null;
+            /**
+             * Name
+             * @description 1 à 80 caractères une fois retirés les caractères de contrôle et les espaces du bord ; gardé tel quel.
+             */
+            name: string;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "fridge" | "freezer" | "pantry";
+            /**
+             * Product Id
+             * @description Nul : Popote n'a pas trouvé ce produit dans ce lieu.
+             */
+            product_id: string | null;
+            /** Product Version */
+            product_version: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stock_change";
         };
         /**
          * RecipeItem
@@ -16475,6 +16595,35 @@ export interface components {
              * @enum {string}
              */
             state: "au_frais" | "decongelee";
+        };
+        /** StockRecap */
+        StockRecap: {
+            /** Items */
+            items: (components["schemas"]["RecapDish"] | components["schemas"]["RecapProduct"] | components["schemas"]["RecapStockChange"])[];
+            /**
+             * Understood
+             * @description Faux : rien n'est reconnu dans la phrase, et `items` est vide.
+             */
+            understood: boolean;
+            /**
+             * Warnings
+             * @description `truncated` : la phrase disait plus de 30 choses, seules les premières sont gardées.
+             */
+            warnings: "truncated"[];
+        };
+        /** StockRecapRequest */
+        StockRecapRequest: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Tiré par le client : il désigne la lecture dans la trace de Popote.
+             */
+            id: string;
+            /**
+             * Text
+             * @description Ce que la personne a rangé, en 1 à 500 caractères une fois les blancs réduits.
+             */
+            text: string;
         };
         /** StopPreview */
         StopPreview: {
@@ -54478,6 +54627,152 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_stock_recap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockRecapRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockRecap"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Popote se repose (`popote_au_repos`). */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PopoteResting"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description La limite de Popote est atteinte (`limite_assistant`). */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes jusqu'au retour de Popote, quand on le connaît. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AssistantLimited"];
                 };
             };
             /** @description Erreur interne */

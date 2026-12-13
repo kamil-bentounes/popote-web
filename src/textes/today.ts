@@ -143,6 +143,8 @@ export const today = {
       name: 'Protéines',
       value: (value: number, goal: number) => `${number.format(value)} / ${number.format(goal)} g`,
       label: (value: number, goal: number) => `Protéines : ${number.format(value)} sur ${number.format(goal)} g`,
+      /** Sous la jauge d'un jour (spec « Semaine et frigo », § 7) : ce qui manque pour atteindre l'objectif. */
+      left: (grams: number) => `encore ${number.format(grams)} g`,
     },
     noGoals: { strong: 'Tes objectifs ?', after: ' Je doserai tes parts pour toi.' } satisfies Phrase,
     setGoals: 'Régler',
