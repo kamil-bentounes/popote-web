@@ -104,6 +104,7 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
       expect(within(question).getByRole('link', { name: 'Je le reprends' }).getAttribute('href')).toBe(`/cuisiner/session/${sessionId(1)}/menu`)
       await user.click(within(question).getByRole('link', { name: 'J’en ouvre un autre' }))
       await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner/nouvelle'))
+      expect(routeur.state.location.search).toEqual({ another: true })
     })
 
     it('sans menu en cours : elle ouvre une nouvelle session, sans question', async () => {
