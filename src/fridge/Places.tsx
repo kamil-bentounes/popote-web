@@ -77,7 +77,7 @@ function ProductLabel({ product, className, onOpen }: { product: Product; classN
   const text = productText(product)
   return (
     <li className="flex">
-      <button type="button" data-product-id={product.product_id} className={classes('cursor-pointer text-left text-encre', className)} onClick={() => onOpen(product)}>
+      <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre', className)} onClick={() => onOpen(product)}>
         <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
         <span aria-hidden="true" className="flex flex-wrap items-center gap-1">
           {text}
