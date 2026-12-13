@@ -100,7 +100,9 @@ export function Sheet({ open, onClose, afterClose, title, header = (heading) => 
       {...variantesFeuille(phase === 'ouverte' && affichee, reduit, side)}
       className={classes('feuille', side && 'feuille--cote', className)}
       aria-labelledby={identifiantTitre}
+      // React fait remonter `cancel` et `close` d'une feuille emboîtée (la ligne dans le panneau du jour) : seuls les siens la ferment.
       onCancel={(evenement) => {
+        if (evenement.target !== evenement.currentTarget) return
         evenement.preventDefault()
         demande()
       }}
@@ -112,7 +114,8 @@ export function Sheet({ open, onClose, afterClose, title, header = (heading) => 
         appuiSurLeFond.current = null
         if (evenement.target === evenement.currentTarget && appui !== false) demande()
       }}
-      onClose={() => {
+      onClose={(evenement) => {
+        if (evenement.target !== evenement.currentTarget) return
         if (fermeParNous.current) {
           fermeParNous.current = false
           return

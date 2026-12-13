@@ -280,9 +280,9 @@ const ConnecteSemaineIndexRoute = ConnecteSemaineIndexRouteImport.update({
   getParentRoute: () => ConnecteSemaineRoute,
 } as any)
 const ConnecteSemaineBilanRoute = ConnecteSemaineBilanRouteImport.update({
-  id: '/semaine/bilan',
-  path: '/semaine/bilan',
-  getParentRoute: () => ConnecteRoute,
+  id: '/bilan',
+  path: '/bilan',
+  getParentRoute: () => ConnecteSemaineRoute,
 } as any)
 const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
   id: '/budget/banque/retour',
@@ -1067,10 +1067,10 @@ declare module '@tanstack/react-router' {
     }
     '/_connecte/semaine/bilan': {
       id: '/_connecte/semaine/bilan'
-      path: '/semaine/bilan'
+      path: '/bilan'
       fullPath: '/semaine/bilan'
       preLoaderRoute: typeof ConnecteSemaineBilanRouteImport
-      parentRoute: typeof ConnecteRoute
+      parentRoute: typeof ConnecteSemaineRoute
     }
     '/budget/banque/retour': {
       id: '/budget/banque/retour'
@@ -1262,11 +1262,13 @@ const ConnecteReglagesRouteWithChildren =
   ConnecteReglagesRoute._addFileChildren(ConnecteReglagesRouteChildren)
 
 interface ConnecteSemaineRouteChildren {
+  ConnecteSemaineBilanRoute: typeof ConnecteSemaineBilanRoute
   ConnecteSemaineIndexRoute: typeof ConnecteSemaineIndexRoute
   ConnecteSemaineJourDateRoute: typeof ConnecteSemaineJourDateRoute
 }
 
 const ConnecteSemaineRouteChildren: ConnecteSemaineRouteChildren = {
+  ConnecteSemaineBilanRoute: ConnecteSemaineBilanRoute,
   ConnecteSemaineIndexRoute: ConnecteSemaineIndexRoute,
   ConnecteSemaineJourDateRoute: ConnecteSemaineJourDateRoute,
 }
@@ -1316,7 +1318,6 @@ interface ConnecteRouteChildren {
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
-  ConnecteSemaineBilanRoute: typeof ConnecteSemaineBilanRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteCuisinerIndexRoute: typeof ConnecteCuisinerIndexRoute
   ConnecteRecettesIndexRoute: typeof ConnecteRecettesIndexRoute
@@ -1348,7 +1349,6 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
-  ConnecteSemaineBilanRoute: ConnecteSemaineBilanRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteCuisinerIndexRoute: ConnecteCuisinerIndexRoute,
   ConnecteRecettesIndexRoute: ConnecteRecettesIndexRoute,
