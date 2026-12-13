@@ -1,12 +1,183 @@
+import type { Page } from '@playwright/test'
 import { connect, household, LEA, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
 import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
-import { bubbleSaying, containerWeights, dressingCard, secondPhone, storingOf, sum, toStore } from './aides/ecrans-cuisiner.ts'
+import {
+  alarm,
+  bubbleSaying,
+  cardSaying,
+  containerWeights,
+  dressingCard,
+  HOB_TIMER,
+  inKitchen,
+  kitchenOf,
+  OVEN_TIMER,
+  ring,
+  secondPhone,
+  storingOf,
+  sum,
+  timers,
+  toStore,
+} from './aides/ecrans-cuisiner.ts'
+import { COOK, kitchen, network, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { expect, test } from './garde.ts'
 
 // Les scénarios au clic du monde Cuisiner, critères 21 à 55 (spec § 20), joués contre les fausses API de `aides/`, aux réponses fixées.
 // Les critères que l'API tient se rejouent ici avec ses réponses, sans les recalculer.
 
 test.use({ serviceWorkers: 'block' })
+
+const done = (page: Page) => page.getByRole('button', { name: 'Fait', exact: true }).click()
+
+async function moreActions(page: Page) {
+  await page.getByRole('button', { name: 'Plus d’actions' }).click()
+  return page.getByRole('dialog', { name: 'En cuisine' })
+}
+
+test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étape qui en dépendait donnée à Léa, « Annuler » n’est plus offert, ni dans « … »', async ({
+  page,
+  browser,
+  problemes,
+}, info) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const spicesAfterOnions = { ...STEPS.spices, after: [STEPS.onions.id] }
+  const cooking = kitchen(sessionId(1), {
+    [COOK.sam]: [STEPS.bake, STEPS.onions, STEPS.parmesan],
+    [COOK.lea]: [STEPS.assemble, spicesAfterOnions],
+  })
+  const lea = await secondPhone(browser, info)
+  // « … » lit l'équipage : c'est la fausse API du plan qui le tient.
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
+  await connect(lea.page, LEA, [...api.handlers, ...cooking.handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await lea.page.goto(kitchenOf(sessionId(1)))
+
+  await done(page)
+  await expect(timers(lea.page)).toContainText(OVEN_TIMER)
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(bubbleSaying(page, 'annulé')).toHaveText('Ton « Fait » est annulé.')
+  await expect(cardSaying(page, STEPS.bake.text)).toBeVisible()
+  await expect(timers(page)).toHaveCount(0)
+  await expect(timers(lea.page)).toHaveCount(0)
+
+  await done(page)
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  await done(page)
+  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
+  await done(lea.page)
+  await expect(cardSaying(lea.page, STEPS.spices.text)).toBeVisible()
+  await (await moreActions(page)).getByRole('button', { name: 'Annuler le dernier Fait' }).click()
+  await expect(bubbleSaying(page, 'Trop tard')).toHaveText('Trop tard pour annuler : la suite est déjà donnée.')
+  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
+  await expect((await moreActions(page)).getByRole('button', { name: 'Annuler le dernier Fait' })).toHaveCount(0)
+  await lea.context.close()
+  expect(lea.problems).toEqual([])
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `409 annulation_impossible` : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+})
+
+test('32. le plan refait pendant que Sam regardait l’ancien : son « Fait » sur une étape qui n’est plus la sienne n’écrit rien, et sa nouvelle carte s’affiche', async ({
+  page,
+  problemes,
+}) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.onions, STEPS.spices], [COOK.lea]: [STEPS.assemble, STEPS.parmesan] })
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  // L'écran de Sam ne relit pas la cuisine avant son appui : il montre encore l'ancien plan.
+  let reread = () => {}
+  const rereading = new Promise<void>((resolve) => (reread = resolve))
+  await page.route('**/kitchen', async (route) => {
+    await rereading
+    await route.fallback()
+  })
+  cooking.replan({ [COOK.sam]: [STEPS.parmesan, STEPS.spices], [COOK.lea]: [STEPS.assemble, STEPS.onions] })
+
+  const answer = page.waitForResponse((response) => response.url().endsWith('/gestures'))
+  await done(page)
+  expect((await answer).status()).toBe(409)
+  reread()
+  await expect(bubbleSaying(page, 'Le plan a changé.')).toHaveText('Le plan a changé. Regarde ta nouvelle carte.')
+  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
+  await expect(ring(page, 0, 4)).toBeAttached()
+  expect(unexpected).toEqual([])
+  // Le navigateur journalise lui-même le `409 plan_perime` : c'est le seul message admis.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+})
+
+test('43. sans réseau, l’heure de l’appareil avancée de 10 minutes ne décale ni un décompte ni l’heure d’un geste ; « Fait » montre la carte donnée d’avance ; « Passer », « Pause », « Sorti » et « + 5 min » partent au retour du réseau, dans l’ordre, sans doublon', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  // Le temps passe d'un coup dans le navigateur, et du même coup pour la fausse API ; l'heure de l'appareil, elle, avance seule.
+  let skipped = 0
+  const pass = async (minutes: number) => {
+    skipped += minutes * 60_000
+    await page.clock.fastForward(minutes * 60_000)
+  }
+  const cooking = kitchen(
+    sessionId(1),
+    { [COOK.sam]: [STEPS.bake, STEPS.simmer, STEPS.onions, STEPS.spices], [COOK.lea]: [STEPS.assemble] },
+    { now: () => Date.now() + skipped },
+  )
+  // « … » lit l'équipage : c'est la fausse API du plan qui le tient.
+  await connect(page, SAM, [...api.handlers, ...cooking.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
+  const line = await network(page)
+  await page.clock.install()
+  await page.goto(kitchenOf(sessionId(1)))
+  await done(page)
+  await expect(cardSaying(page, STEPS.simmer.text)).toBeVisible()
+  await done(page)
+  await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
+  const oven = timers(page).filter({ hasText: OVEN_TIMER }).locator('time')
+  await expect(oven).toHaveText(/^3[45]:\d\d$/)
+
+  await line.cut()
+  await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 10 * 60_000)
+  await page.clock.runFor(2_000)
+  await expect(oven).toHaveText(/^3[45]:\d\d$/)
+  await done(page)
+  await expect(cardSaying(page, STEPS.spices.text)).toBeVisible()
+  // Deux appuis à moins d'une demi-seconde ne font qu'un : « Passer » vient après.
+  await page.clock.runFor(1_000)
+  await page.getByRole('button', { name: 'Passer', exact: true }).click()
+  await expect(page.getByRole('strong').filter({ hasText: 'Pas d’autre carte sans réseau.' })).toBeVisible()
+  // La feuille « … » s'ouvre avant que le temps saute : l'horloge simulée figerait son glissement.
+  await (await moreActions(page)).getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'La pause' })).toContainText('En pause.')
+  await pass(25)
+  await alarm(page)
+    .getByRole('button', { name: `Sorti, ${HOB_TIMER}` })
+    .click()
+  await expect(alarm(page)).toBeHidden()
+  await pass(10)
+  await alarm(page)
+    .getByRole('button', { name: `+ 5 min, ${OVEN_TIMER}` })
+    .click()
+  await expect(alarm(page)).toBeHidden()
+  expect(cooking.received.map(({ kind }) => kind)).toEqual(['done', 'done'])
+
+  await line.restore()
+  await expect.poll(() => cooking.received.map(({ kind }) => kind)).toEqual(['done', 'done', 'done', 'skip', 'pause', 'out', 'plus5'])
+  const offline = cooking.received.slice(2)
+  expect(offline.map(({ target }) => target)).toEqual([
+    STEPS.onions.id,
+    STEPS.spices.id,
+    null,
+    `t-${STEPS.simmer.id}`,
+    `t-${STEPS.bake.id}`,
+  ])
+  // L'heure de chaque appui vient du jeton de la dernière lecture et de l'horloge monotone : l'API reçoit tout au retour, 35, 10 et 0
+  // minutes après les appuis, sans les 10 minutes de l'appareil.
+  expect(offline.map(({ pressedAt, receivedAt }) => Math.round(Math.abs(receivedAt - pressedAt) / 60_000))).toEqual([35, 35, 35, 10, 0])
+  await expect(page.getByRole('region', { name: 'La pause' })).toContainText('En pause.')
+  expect(unexpected).toEqual([])
+})
 
 test('36. un ingrédient sans quantité qui n’est pas un assaisonnement : les valeurs sont inconnues sur la fiche et au dressage', async ({
   page,

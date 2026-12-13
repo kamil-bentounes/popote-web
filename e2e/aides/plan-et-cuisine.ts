@@ -31,6 +31,8 @@ interface Step {
   temperature: number | null
   /** Les minutes du minuteur que son « Fait » démarre. */
   timer?: number
+  /** Les étapes qu'elle attend : une fois elle-même donnée, leur « Fait » ne s'annule plus. */
+  after?: string[]
 }
 
 const step = (id: string, text: string, recipe: number, minutes: number, overrides: Partial<Step> = {}): Step => ({
@@ -213,15 +215,18 @@ export interface Received {
 /**
  * La cuisine de la session `id` : la file de chaque cuisinier, dans l'ordre que le plan lui donne. Sa carte est la première étape pas
  * faite ; les autres viennent d'avance. Un « Fait » d'une étape à minuteur le démarre ; « Annuler » remet l'étape ; une étape d'un autre
- * se prend tant qu'elle ne lui est pas donnée ; un cuisinier qui s'en va laisse ses étapes au premier qui reste, après les siennes. Le
- * jeton de synchro signe l'heure de la lecture : un geste fait sans réseau dit l'heure de son appui. `now` est l'horloge de l'API : celle du
- * navigateur, quand le scénario fait passer le temps d'un coup.
+ * se prend tant qu'elle ne lui est pas donnée ; un cuisinier qui s'en va laisse ses étapes au premier qui reste, après les siennes.
+ * « Annuler » est refusé dès qu'une étape qui attend la sienne est donnée ou faite ; « Passer » remet l'étape en fin de file ; « Pause »
+ * met la session en pause ; `replan` donne de nouvelles files, comme un plan refait par l'API. Le jeton de synchro signe l'heure de la
+ * lecture : un geste fait sans réseau dit l'heure de son appui. `now` est l'horloge de l'API : celle du navigateur, quand le scénario
+ * fait passer le temps d'un coup.
  */
 export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.now }: { now?: () => number } = {}) {
   const steps = new Map(Object.values(start).flatMap((queue) => queue.map((each) => [each.id, each])))
   const queues = new Map(Object.entries(start).map(([cook, queue]) => [cook, queue.map((each) => each.id)]))
   const present = new Set(queues.keys())
   const done = new Map<string, string>()
+  let paused = false
   const timers = new Map<string, { timer: Omit<KitchenTimer, 'ends_at' | 'state'>; endsAt: number }>()
   const received: Received[] = []
   let version = 1
@@ -247,7 +252,7 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
     const [current = null, ...ahead] = left(me)
     const others = [...present].filter((cook) => cook !== me)
     return {
-      session_state: present.size === 0 ? 'paused' : 'cooking',
+      session_state: paused || present.size === 0 ? 'paused' : 'cooking',
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
@@ -316,6 +321,17 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
           }
           return changed({ step_id: gesture.target_id, done_at: doneAt })
         }
+        case 'skip': {
+          const cook = gesture.cook_id ?? cookOf(request)
+          if (currentOf(cook) !== gesture.target_id) return problem(409, 'plan_perime')
+          queues.set(cook, [...queues.get(cook)!.filter((stepId) => stepId !== gesture.target_id), gesture.target_id])
+          return changed({ kind: 'skip', step_id: gesture.target_id })
+        }
+        case 'pause': {
+          if (paused) return fresh({ kind: 'pause', outcome: 'already_done', paused_at: doneAt })
+          paused = true
+          return changed({ kind: 'pause', outcome: 'applied', paused_at: doneAt })
+        }
         case 'out': {
           if (!timers.delete(gesture.target_id)) return problem(404, 'minuteur_introuvable')
           return changed({ kind: 'out', timer_id: gesture.target_id, outcome: 'applied', step_id: null, done_at: doneAt, finished: null })
@@ -331,14 +347,16 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
             ends_at: new Date(running.endsAt).toISOString(),
           })
         }
-        default:
-          return undefined
       }
     }),
     http.post(`${API}/cooking-sessions/${id}/gesture-cancellations`, async ({ request }) => {
       const { key } = (await request.json()) as Schemas['GestureCancellation']
       const stepId = [...done].find(([, doneKey]) => doneKey === key)?.[0]
       if (stepId === undefined) return problem(404, 'geste_introuvable')
+      const given = new Set([...done.keys(), ...[...present].map(currentOf)])
+      if ([...steps.values()].some((each) => each.after?.includes(stepId) && given.has(each.id))) {
+        return problem(409, 'annulation_impossible')
+      }
       done.delete(stepId)
       timers.delete(`t-${stepId}`)
       return changed({ step_id: stepId, cancelled_at: new Date(now()).toISOString() })
@@ -372,7 +390,17 @@ export function kitchen(id: string, start: Record<string, Step[]>, { now = Date.
     }),
   ]
 
-  return { handlers, received }
+  const replan = (next: Record<string, Step[]>) => {
+    for (const [cook, queue] of Object.entries(next)) {
+      queues.set(
+        cook,
+        queue.map((each) => each.id),
+      )
+    }
+    version += 1
+  }
+
+  return { handlers, received, replan }
 }
 
 /**

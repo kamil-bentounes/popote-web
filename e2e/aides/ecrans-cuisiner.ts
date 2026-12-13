@@ -41,6 +41,7 @@ export const timers = (page: Page) => page.getByRole('list', { name: 'Pendant ce
 export const alarm = (page: Page) => page.getByRole('dialog', { name: 'Un minuteur sonne' })
 
 export const OVEN_TIMER = `Four · ${titleOf(1)}`
+export const HOB_TIMER = `Plaques · ${titleOf(2)}`
 
 export const toStore = () => household([session(1, { state: 'to_store', recipes: EXAMPLE })])
 

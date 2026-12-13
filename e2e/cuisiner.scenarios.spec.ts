@@ -23,6 +23,7 @@ import {
   containerWeights,
   dressingCard,
   EXAMPLE,
+  HOB_TIMER,
   inKitchen,
   kitchenOf,
   OVEN_TIMER,
@@ -464,8 +465,6 @@ test('17. Sam et Léa touchent la même étape : Léa l’obtient, Sam lit « L�
   // Le navigateur journalise lui-même le `409 etape_deja_prise` de la prise arrivée trop tard : c'est le seul message admis.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
-
-const HOB_TIMER = `Plaques · ${titleOf(2)}`
 
 test('18. sans réseau, les minuteurs restent et l’alarme s’affiche ; « Sorti » et « + 5 min » partent au retour du réseau à l’heure de l’appui, et le minuteur rallongé finit à l’heure affichée', async ({
   page,
