@@ -1,0 +1,221 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import { reviewOptions, type Review, type ReviewedDay, type ReviewPeriod } from '../../api/ressources/review'
+import { weekOptions } from '../../api/ressources/week'
+import { StrongPhrase } from '../../budget/StrongPhrase'
+import type { Phrase } from '../../textes/budget'
+import { week as texts } from '../../textes/week'
+import { NoGoals } from '../../today/Journey'
+import { Bubble } from '../../ui/Bubble'
+import { classes } from '../../ui/classes'
+import { Flamme, Fleche } from '../../ui/icones'
+import { Pot } from '../../ui/Pot'
+import { Screen } from '../../ui/Screen'
+import { catchUpName } from '../catch-up/useCatchUp'
+import { formatLongDay, formatShortWeekday } from '../days'
+import { PersonToggle, Toggle } from '../Toggle'
+
+// Une première lecture qui échoue va à la frontière de la route ; une relecture qui échoue garde ce qui est montré.
+const firstReadOnly = (_error: Error, query: { state: { data: unknown } }) => query.state.data === undefined
+
+const PERIODS = (['last_7_days', 'last_28_days'] as const).map((period) => ({ value: period, label: texts.review.periods[period] }))
+
+/** La semaine en chiffres (§ 7) : les 7 jours ou les 4 semaines jusqu'à hier, pour moi ou l'autre membre du foyer. */
+export function ReviewScreen() {
+  const week = useQuery({ ...weekOptions, throwOnError: firstReadOnly }).data
+  // `null` : moi, avant même que la semaine dise qui je suis.
+  const [personId, setPersonId] = useState<string | null>(null)
+  const [period, setPeriod] = useState<ReviewPeriod>('last_7_days')
+  const name = week === undefined || personId === null ? null : catchUpName(week, personId)
+  return (
+    <Screen className="mx-auto flex min-h-dvh w-full max-w-180 flex-col gap-4 p-4">
+      <header className="flex items-center gap-2">
+        <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.backToWeek} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
+          <Fleche className="size-5 rotate-180" />
+        </Link>
+        <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{name === null ? texts.review.title : texts.review.titleFor(name)}</h1>
+      </header>
+      {week === undefined ? (
+        <p className="text-note">{texts.review.loading}</p>
+      ) : (
+        <>
+          <PersonToggle week={week} legend={texts.review.whose} personId={personId ?? week.me} onChange={setPersonId} />
+          <Toggle legend={texts.review.period} options={PERIODS} value={period} onChange={setPeriod} />
+          <ReviewOf personId={personId ?? week.me} period={period} name={name} />
+        </>
+      )}
+    </Screen>
+  )
+}
+
+function ReviewOf({ personId, period, name }: { personId: string; period: ReviewPeriod; name: string | null }) {
+  const read = useQuery({ ...reviewOptions(period, personId), throwOnError: firstReadOnly }).data
+  if (read === undefined) return <p className="text-note">{texts.review.loading}</p>
+  const phrase = phraseOf(read.phrase)
+  return (
+    <>
+      {phrase !== null && (
+        <div className="flex items-center gap-2">
+          <Pot etat={read.phrase === 'great_week' ? 'joie' : 'repos'} className="size-20 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            <StrongPhrase phrase={phrase} />
+          </Bubble>
+        </div>
+      )}
+      {read.period === 'last_7_days' ? <Columns days={read.days} /> : <Dots days={read.days} name={name} />}
+      <DaysTable read={read} name={name} />
+      <Figures read={read} name={name} />
+    </>
+  )
+}
+
+/** La phrase de Popote ; un code hors de la liste fermée (une API plus récente que ce front) n'en dit aucune. */
+function phraseOf(code: string): Phrase | null {
+  return Object.hasOwn(texts.review.phrases, code) ? texts.review.phrases[code as keyof typeof texts.review.phrases] : null
+}
+
+/** Les deux mini-jauges de chaque jour, à l'échelle de son objectif ou, sans objectif, du plus haut de la période. */
+function Columns({ days }: { days: readonly ReviewedDay[] }) {
+  const highest = {
+    energy: Math.max(1, ...days.map((day) => day.energy_kcal)),
+    protein: Math.max(1, ...days.map((day) => day.protein_g)),
+  }
+  return (
+    <ol className="bloc grid grid-cols-7 gap-1 p-2">
+      {days.map((day) => (
+        <li key={day.day}>
+          <Link
+            to="/semaine/jour/$date"
+            params={{ date: day.day }}
+            aria-label={formatLongDay(day.day)}
+            className="lien flex min-h-cible flex-col items-center gap-1 rounded-petit px-0.5 py-1 text-note"
+          >
+            <span aria-hidden="true" className="font-extrabold">
+              {formatShortWeekday(day.day)}
+            </span>
+            <span aria-hidden="true" className="flex h-20 items-end gap-0.75">
+              <MiniGauge share={day.energy_kcal / (day.goal?.energy_kcal ?? highest.energy)} complete={day.complete} tone="bg-tomate" />
+              <MiniGauge share={day.protein_g / (day.goal?.protein_g ?? highest.protein)} complete={day.complete} tone="bg-ciel" />
+            </span>
+            {!day.complete && (
+              <span aria-hidden="true" className="font-extrabold">
+                {texts.review.unknown}
+              </span>
+            )}
+            {day.marked && (
+              <span aria-hidden="true" className="text-center leading-tight">
+                {texts.review.marked}
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+// Au-delà de l'objectif, la jauge dépasse un peu son repère sans écraser les autres jours.
+const CEILING = 1.25
+
+function MiniGauge({ share, complete, tone }: { share: number; complete: boolean; tone: string }) {
+  return (
+    <span className="flex h-full w-2.5 items-end rounded-pastille border-2 border-encre bg-papier">
+      <span className={classes('w-full rounded-pastille', complete ? tone : 'jour-incomplet')} style={{ height: `${(Math.min(share, CEILING) / CEILING) * 100}%` }} />
+    </span>
+  )
+}
+
+/** Les 4 semaines : une ligne de sept points par semaine, chacun avec son signe, et la légende qui les dit. */
+function Dots({ days, name }: { days: readonly ReviewedDay[]; name: string | null }) {
+  const { signs, states } = texts.review
+  return (
+    <div className="bloc flex flex-col gap-3 p-3">
+      <ol aria-hidden="true" className="grid grid-cols-7 gap-1.5">
+        {days.map((day) => {
+          const sign = !day.complete ? signs.incomplete : day.in_goals === true ? signs.inGoals : signs.outOfGoals
+          return (
+            <li
+              key={day.day}
+              className={classes(
+                'grid aspect-square place-items-center rounded-pastille border-2 border-encre font-extrabold',
+                !day.complete ? 'jour-incomplet' : day.in_goals === true ? 'bg-menthe' : 'bg-papier',
+              )}
+            >
+              {sign}
+            </li>
+          )
+        })}
+      </ol>
+      <ul aria-label={texts.review.legend} className="flex flex-wrap gap-x-4 gap-y-1 text-note">
+        <li>{`${signs.inGoals} ${states.inGoals(name)}`}</li>
+        <li>{`${signs.outOfGoals} ${states.outOfGoals(name)}`}</li>
+        <li>{`${signs.incomplete} ${states.incomplete}`}</li>
+      </ul>
+    </div>
+  )
+}
+
+/** Ce que les colonnes et les points montrent, dit à un lecteur d'écran. */
+function DaysTable({ read, name }: { read: Review; name: string | null }) {
+  const { table } = texts.review
+  return (
+    <table className="sr-seul">
+      <caption>{table.caption(read.period)}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{table.day}</th>
+          <th scope="col">{table.energy}</th>
+          <th scope="col">{table.protein}</th>
+          <th scope="col">{table.state}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {read.days.map((day) => (
+          <tr key={day.day}>
+            <td>{formatLongDay(day.day)}</td>
+            <td>{table.kcal(day.energy_kcal)}</td>
+            <td>{table.grams(day.protein_g)}</td>
+            <td>{stateOf(day, name)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function stateOf(day: ReviewedDay, name: string | null): string {
+  const { states } = texts.review
+  if (!day.complete) return day.marked ? states.marked : states.incomplete
+  if (day.in_goals === null) return states.complete
+  return day.in_goals ? states.inGoals(name) : states.outOfGoals(name)
+}
+
+/** Les moyennes des jours complets, les jours dans les objectifs, la série et ce qu'on a jeté : chacun seulement s'il a de quoi se dire. */
+function Figures({ read, name }: { read: Review; name: string | null }) {
+  const { averages } = read
+  const goal = (value: number | undefined) => (averages.variable_goal ? 'variable' : (value ?? null))
+  const withoutGoals = read.days.every((day) => day.goal === null)
+  return (
+    <div className="flex flex-col gap-3">
+      {averages.energy_kcal !== null && averages.protein_g !== null && (
+        <div className="bloc flex flex-col gap-1 px-3.5 py-2.25">
+          <p>{texts.review.energy(averages.energy_kcal, goal(averages.goal?.energy_kcal))}</p>
+          <p>{texts.review.protein(averages.protein_g, goal(averages.goal?.protein_g))}</p>
+        </div>
+      )}
+      {withoutGoals && (name === null ? <NoGoals /> : <p>{texts.day.noGoals(name)}</p>)}
+      {read.in_goals.out_of > 0 && <p>{texts.review.inGoals(read.in_goals.days, read.in_goals.out_of, name)}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {read.streak.days > 0 && (
+          <p className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">
+            <Flamme className="size-5 fill-tomate stroke-2" />
+            <span className="sr-seul">{texts.review.streakLabel}</span>
+            <span>{texts.review.streak(read.streak.days)}</span>
+          </p>
+        )}
+        {read.discarded > 0 && <p className="text-note">{texts.review.discarded(read.discarded, read.period)}</p>}
+      </div>
+    </div>
+  )
+}

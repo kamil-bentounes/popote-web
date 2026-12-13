@@ -47,6 +47,10 @@ export const week = {
   days: 'Les repas',
   today: 'Aujourd’hui',
   tomorrow: 'Demain',
+  /** Soi, dans l'interrupteur du détail d'un jour et du bilan. */
+  me: 'Moi',
+  /** Le retour du détail d'un jour et du bilan. */
+  backToWeek: 'Retour à la semaine',
   dayMarked: 'je ne note pas ce jour',
   meals: { lunch: 'Midi', dinner: 'Soir' },
   dayWord,
@@ -312,10 +316,8 @@ export const week = {
    */
   day: {
     title: (day: string) => capitalized(day),
-    back: 'Retour à la semaine',
     /** Proposé, sur le modèle de « Je lis la semaine… ». */
     loading: 'Je lis la journée…',
-    me: 'Moi',
     /** Proposé : le nom du groupe de l'interrupteur. */
     whose: 'La journée de',
     blocks: { lunch: 'Midi', dinner: 'Soir', rest: 'Le reste de la journée' },
@@ -364,6 +366,64 @@ export const week = {
       question: 'Tu as les vraies valeurs ?',
       fine: 'Non, ça ira',
       give: 'Je les donne',
+    },
+  },
+
+  /**
+   * La semaine en chiffres (§ 7). `name` est le prénom de l'autre membre, `null` pour moi. Les phrases de Popote sont celles de la table
+   * du § 7, une par code de l'API ; un code inconnu n'en a pas.
+   */
+  review: {
+    link: 'Le bilan',
+    title: 'Ta semaine',
+    titleFor: (name: string) => `La semaine de ${name}`,
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    loading: 'Je fais les comptes…',
+    /** Proposé : le nom du groupe de l'interrupteur. */
+    whose: 'Le bilan de',
+    period: 'La période',
+    periods: { last_7_days: '7 derniers jours', last_28_days: '4 semaines' },
+    phrases: {
+      no_complete_day: { strong: 'Rien à mesurer encore.', after: ' Note tes repas, et je te montre ta semaine.' },
+      few_complete_days: { strong: 'Peu de jours complets :', after: ' note tes midis, je verrai mieux.' },
+      energy_above: { strong: 'Un peu au-dessus en énergie,', after: ' rien de grave.' },
+      protein_below: { strong: 'Les protéines,', after: ' il manque un petit quelque chose.' },
+      great_week: { strong: 'Belle semaine !' },
+    } satisfies Record<string, Phrase>,
+    /** `goal` : le chiffre, `'variable'` s'il a changé dans la période, `null` sans objectif. */
+    energy: (average: number, goal: number | 'variable' | null) =>
+      `Énergie : ${number.format(average)} par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : number.format(goal)}`}`,
+    protein: (average: number, goal: number | 'variable' | null) =>
+      `Protéines : ${number.format(average)} g par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : `${number.format(goal)} g`}`}`,
+    inGoals: (days: number, outOf: number, name: string | null) =>
+      `${days} ${isOne(days) ? 'jour' : 'jours'} dans ${name === null ? 'tes' : 'ses'} objectifs sur ${outOf} ${isOne(outOf) ? 'jour complet' : 'jours complets'}.`,
+    streak: (days: number) => `${days} ${isOne(days) ? 'jour' : 'jours'} de suite`,
+    streakLabel: 'Série : ',
+    discarded: (count: number, period: 'last_7_days' | 'last_28_days') =>
+      `${count} ${isOne(count) ? 'part jetée' : 'parts jetées'} ${period === 'last_7_days' ? 'cette semaine' : 'ces 4 semaines'}.`,
+    /** Un jour incomplet ; la couleur n'est jamais le seul signe. */
+    unknown: '?',
+    marked: 'je ne note pas',
+    /** Les signes des points des 4 semaines, chacun avec son état. */
+    legend: 'Légende',
+    signs: { inGoals: '✓', outOfGoals: '•', incomplete: '?' },
+    /** L'équivalent des colonnes pour un lecteur d'écran. */
+    table: {
+      caption: (period: 'last_7_days' | 'last_28_days') => (period === 'last_7_days' ? 'Les 7 derniers jours, jusqu’à hier' : 'Les 4 dernières semaines, jusqu’à hier'),
+      day: 'Jour',
+      energy: 'Énergie',
+      protein: 'Protéines',
+      state: 'État',
+      kcal: (value: number) => `${number.format(value)} kcal`,
+      grams: (value: number) => `${number.format(value)} g`,
+    },
+    /** L'état d'un jour, dans le tableau et la légende des 4 semaines. */
+    states: {
+      inGoals: (name: string | null) => `complet, dans ${name === null ? 'tes' : 'ses'} objectifs`,
+      outOfGoals: (name: string | null) => `complet, hors de ${name === null ? 'tes' : 'ses'} objectifs`,
+      complete: 'complet',
+      incomplete: 'incomplet',
+      marked: 'incomplet, je ne note pas',
     },
   },
 

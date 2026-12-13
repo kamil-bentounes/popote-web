@@ -48,6 +48,7 @@ import { Route as ConnecteReglagesNotificationsRouteImport } from './routes/_con
 import { Route as ConnecteReglagesObjectifsRouteImport } from './routes/_connecte.reglages.objectifs'
 import { Route as ConnecteReglagesPopoteRouteImport } from './routes/_connecte.reglages.popote'
 import { Route as ConnecteSemaineIndexRouteImport } from './routes/_connecte.semaine.index'
+import { Route as ConnecteSemaineBilanRouteImport } from './routes/_connecte.semaine.bilan'
 import { Route as BudgetBanqueRetourRouteImport } from './routes/budget.banque.retour'
 import { Route as ConnecteBudgetBanqueIndexRouteImport } from './routes/_connecte.budget.banque.index'
 import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connecte.budget.banque.perso'
@@ -266,6 +267,11 @@ const ConnecteSemaineIndexRoute = ConnecteSemaineIndexRouteImport.update({
   path: '/semaine/',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteSemaineBilanRoute = ConnecteSemaineBilanRouteImport.update({
+  id: '/semaine/bilan',
+  path: '/semaine/bilan',
+  getParentRoute: () => ConnecteRoute,
+} as any)
 const BudgetBanqueRetourRoute = BudgetBanqueRetourRouteImport.update({
   id: '/budget/banque/retour',
   path: '/budget/banque/retour',
@@ -410,6 +416,7 @@ export interface FileRoutesByFullPath {
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/reglages/popote': typeof ConnecteReglagesPopoteRoute
+  '/semaine/bilan': typeof ConnecteSemaineBilanRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget/': typeof ConnecteBudgetIndexRoute
   '/cuisiner/': typeof ConnecteCuisinerIndexRoute
@@ -467,6 +474,7 @@ export interface FileRoutesByTo {
   '/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/reglages/popote': typeof ConnecteReglagesPopoteRoute
+  '/semaine/bilan': typeof ConnecteSemaineBilanRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/budget': typeof ConnecteBudgetIndexRoute
   '/cuisiner': typeof ConnecteCuisinerIndexRoute
@@ -528,6 +536,7 @@ export interface FileRoutesById {
   '/_connecte/reglages/notifications': typeof ConnecteReglagesNotificationsRoute
   '/_connecte/reglages/objectifs': typeof ConnecteReglagesObjectifsRoute
   '/_connecte/reglages/popote': typeof ConnecteReglagesPopoteRoute
+  '/_connecte/semaine/bilan': typeof ConnecteSemaineBilanRoute
   '/budget/banque/retour': typeof BudgetBanqueRetourRoute
   '/_connecte/budget/': typeof ConnecteBudgetIndexRoute
   '/_connecte/cuisiner/': typeof ConnecteCuisinerIndexRoute
@@ -589,6 +598,7 @@ export interface FileRouteTypes {
     | '/reglages/notifications'
     | '/reglages/objectifs'
     | '/reglages/popote'
+    | '/semaine/bilan'
     | '/budget/banque/retour'
     | '/budget/'
     | '/cuisiner/'
@@ -646,6 +656,7 @@ export interface FileRouteTypes {
     | '/reglages/notifications'
     | '/reglages/objectifs'
     | '/reglages/popote'
+    | '/semaine/bilan'
     | '/budget/banque/retour'
     | '/budget'
     | '/cuisiner'
@@ -706,6 +717,7 @@ export interface FileRouteTypes {
     | '/_connecte/reglages/notifications'
     | '/_connecte/reglages/objectifs'
     | '/_connecte/reglages/popote'
+    | '/_connecte/semaine/bilan'
     | '/budget/banque/retour'
     | '/_connecte/budget/'
     | '/_connecte/cuisiner/'
@@ -1017,6 +1029,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteSemaineIndexRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/semaine/bilan': {
+      id: '/_connecte/semaine/bilan'
+      path: '/semaine/bilan'
+      fullPath: '/semaine/bilan'
+      preLoaderRoute: typeof ConnecteSemaineBilanRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
     '/budget/banque/retour': {
       id: '/budget/banque/retour'
       path: '/budget/banque/retour'
@@ -1245,6 +1264,7 @@ interface ConnecteRouteChildren {
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
+  ConnecteSemaineBilanRoute: typeof ConnecteSemaineBilanRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteCuisinerIndexRoute: typeof ConnecteCuisinerIndexRoute
   ConnecteRecettesIndexRoute: typeof ConnecteRecettesIndexRoute
@@ -1276,6 +1296,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
+  ConnecteSemaineBilanRoute: ConnecteSemaineBilanRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteCuisinerIndexRoute: ConnecteCuisinerIndexRoute,
   ConnecteRecettesIndexRoute: ConnecteRecettesIndexRoute,

@@ -11,8 +11,9 @@ import { SAM } from './week'
 export const API = 'http://localhost:3000/api/v1'
 export const ME = { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 
-export function mountWeek({ reducedMotion, at = '/semaine' }: { reducedMotion?: boolean; at?: string } = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+// `staleTime` : celui de l'appli (30 s), pour vérifier qu'une écriture fait bien relire ce qu'elle touche.
+export function mountWeek({ reducedMotion, at = '/semaine', staleTime = 0 }: { reducedMotion?: boolean; at?: string; staleTime?: number } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } })
   const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   return render(
     <StrictMode>

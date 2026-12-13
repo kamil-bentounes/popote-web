@@ -213,7 +213,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     expect(rest).toEqual(['yaourt nature 2 pot 120 kcal · 8 g de protéines', 'pomme 150 g 78 kcal · 0,4 g de protéines estimé'])
     expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
-    expect(screen.getByRole('link', { name: texts.day.back })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: texts.backToWeek })).not.toHaveAttribute('aria-current')
     await verifieAxe(document.body)
   })
 
