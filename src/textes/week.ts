@@ -121,6 +121,8 @@ export const week = {
   placement: {
     placeThem: 'Oui, place-les',
     placeThese: 'Place-les',
+    /** La bulle 3, quand « Congeler » est permis : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9). */
+    freezeThem: 'Congèle-les',
     myself: 'Je le fais',
     /** Proposé, sur le modèle de « Je lis la semaine… ». */
     reading: 'Je prépare ma proposition…',
