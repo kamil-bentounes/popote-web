@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { Week } from '../../api/ressources/week'
 import { week as texts } from '../../textes/week'
 import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
@@ -48,9 +49,16 @@ export function PlacementChoices({ week, placement, onCatchUp }: { week: Week; p
         </>
       )}
       {step.kind === 'idle' && bubble.kind === 'unplaced_portions' && (
-        <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
-          {texts.placement.placeThese}
-        </Button>
+        <>
+          <Button busy={busy} onClick={() => placement.place(bubble.dish_id)}>
+            {texts.placement.placeThese}
+          </Button>
+          {bubble.freezable !== 'no' && (
+            <Link to="/frigo/plat/$dishId" params={{ dishId: bubble.dish_id }} className="bouton bouton--blanc">
+              {texts.placement.freezeThem}
+            </Link>
+          )}
+        </>
       )}
       {step.kind === 'idle' && bubble.kind === 'uncaught_meals' && (
         <Button aria-haspopup="dialog" onClick={onCatchUp}>

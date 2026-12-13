@@ -269,6 +269,27 @@ describe('Popote place les parts (§ 5.1)', () => {
     await waitFor(() => expect(bubbleText()).toBe('Vos dîners jusqu’à mardi. Ça te va ?'))
     expect(api.reads.map((url) => url.searchParams.get('dish_id'))).toEqual([DISHES.gratin.dish_id])
   })
+
+  it.each(['yes', 'check'] as const)('« Congèle-les » mène à la fiche du plat quand « Congeler » est permis (%s), sans rien écrire', async (freezable) => {
+    const bubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.lasagnes.dish_id, dish_short_name: 'lasagnes', due_on: day(3), freezable } as const
+    const api = placementApi({ weeks: [week({ bubble })] })
+    mountWeek()
+
+    const freeze = await screen.findByRole('link', { name: texts.placement.freezeThem })
+
+    expect(freeze).toHaveAttribute('href', `/frigo/plat/${DISHES.lasagnes.dish_id}`)
+    expect(screen.getByRole('button', { name: texts.placement.placeThese })).toBeVisible()
+    expect(api.sent).toEqual([])
+  })
+
+  it('« Congèle-les » n’est pas offert quand le plat ne se congèle pas', async () => {
+    const bubble = { kind: 'unplaced_portions', count: 2, dish_id: DISHES.gratin.dish_id, dish_short_name: 'gratin', due_on: day(3), freezable: 'no' } as const
+    placementApi({ weeks: [week({ bubble })] })
+    mountWeek()
+
+    expect(await screen.findByRole('button', { name: texts.placement.placeThese })).toBeVisible()
+    expect(screen.queryByRole('link', { name: texts.placement.freezeThem })).toBeNull()
+  })
 })
 
 describe('Popote place les parts : la première fois (§ 5.1)', () => {

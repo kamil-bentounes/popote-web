@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
+import { keptKitchenToReopen, ownerOf } from '../cooking/kept-kitchen'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { exigeUneSession } from '../etats/garde-session'
 import { usePushReconciliation } from '../push/reconcile'
@@ -11,14 +12,23 @@ import { TalkBarHiders } from '../today/talk-bar-visibility'
 import { PopoteConversation, usePopote } from '../today/usePopote'
 
 /**
- * La porte des écrans connectés : une route sans chemin dont toute route enfant a besoin d'une session (`exigeUneSession`). Elle
- * réenregistre l'abonnement push de l'appareil (`usePushReconciliation`). Elle pose la barre « Parle-moi » sous l'écran d'une
- * personne qui a un foyer, sauf sur les routes de `talk-bar-paths.ts` et sous un écran d'erreur (`useHidesTalkBar`). Elle tient la
- * conversation avec Popote, que la barre et l'accueil ouvrent tous deux.
+ * La porte des écrans connectés : une route sans chemin dont toute route enfant a besoin d'une session (`exigeUneSession`), sauf la cuisine
+ * rouverte sans réseau (`keptKitchenToReopen`). Elle passe aux écrans le foyer et la personne connectés (`owner`, sous qui la cuisine se
+ * garde) et la cuisine rouverte, s'il y en a une. Elle réenregistre l'abonnement push de l'appareil (`usePushReconciliation`). Elle pose
+ * la barre « Parle-moi » sous l'écran d'une personne qui a un foyer, sauf sur les routes de `talk-bar-paths.ts` et sous un écran
+ * d'erreur (`useHidesTalkBar`). Elle tient la conversation avec Popote, que la barre et l'accueil ouvrent tous deux.
  */
 export const Route = createFileRoute('/_connecte')({
   // Le foyer passe aux écrans par le contexte de la route, lu à chaque navigation : un abonnement à `moi` la relirait de l'API (`moi.ts`).
-  beforeLoad: async ({ context, location }) => ({ inHousehold: (await exigeUneSession(context.queryClient, location)).household !== null }),
+  beforeLoad: async ({ context, location }) => {
+    const reopenedKitchen = await keptKitchenToReopen(context.queryClient, location.pathname)
+    if (reopenedKitchen !== null) {
+      const { household, person } = reopenedKitchen
+      return { inHousehold: true, owner: { household, person }, reopenedKitchen }
+    }
+    const moi = await exigeUneSession(context.queryClient, location)
+    return { inHousehold: moi.household !== null, owner: ownerOf(moi), reopenedKitchen: null }
+  },
   component: ConnectedShell,
   head: () => ({ meta: [{ title: navigation.titreAccueil }] }),
   errorComponent: ErreurRoute,

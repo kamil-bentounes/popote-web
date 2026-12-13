@@ -68,6 +68,56 @@ export const SEMAINE = {
   fresh: { count: 0, cursor: null },
 }
 
+/** Le détail d'aujourd'hui pour Sam (§ 6) : ses jauges, un yaourt à midi, les lasagnes prévues ce soir, une pomme estimée hors des repas. */
+const AUJOURDHUI = {
+  person_id: SAM,
+  day: TODAY,
+  future: false,
+  editable: true,
+  complete: false,
+  marked: false,
+  gauges: { energy_kcal: 1850, protein_g: 96, goal: { energy_kcal: 2400, protein_g: 160 } },
+  blocks: {
+    lunch: {
+      meal: { person_id: SAM, version: 1, state: 'eaten', needs_noting: false, plan: null, set_by: null, skipped: false },
+      lines: [
+        {
+          line_id: '00000000-0000-4000-8000-0000000000c1',
+          kind: 'food',
+          provenance: 'known_food',
+          label: 'yaourt nature',
+          quantity: { amount: 2, unit: 'pot' },
+          kcal: 120,
+          protein_g: 8,
+          estimated: false,
+          entry_id: '00000000-0000-4000-8000-0000000000b1',
+          line_version: 1,
+          editable: true,
+        },
+      ],
+    },
+    dinner: { meal: SEMAINE.days[7]!.meals[1]!.slots[0], lines: [] },
+    rest: {
+      lines: [
+        {
+          line_id: '00000000-0000-4000-8000-0000000000c2',
+          kind: 'food',
+          provenance: 'estimate',
+          label: 'pomme',
+          quantity: { amount: 150, unit: 'g' },
+          kcal: 78,
+          protein_g: 0.4,
+          estimated: true,
+          entry_id: '00000000-0000-4000-8000-0000000000b2',
+          line_version: 1,
+          editable: true,
+        },
+      ],
+    },
+  },
+  server_now: `${TODAY}T19:00:00Z`,
+}
+
 /** La même semaine, dîners à venir encore vides, et dix parts toutes fraîches que Popote propose de placer (§ 5.1). */
 const VIDE = {
   ...SEMAINE,
@@ -148,7 +198,7 @@ export async function simuleLApi(context: BrowserContext) {
 }
 
 /**
- * L'API d'un repas changé (§ 5.2) : la semaine de référence, deux plats libres pour mardi soir (le gratin au frigo, le curry au
+ * L'API d'un repas changé (§ 5.2) : la semaine de référence et le détail d'aujourd'hui, deux plats libres pour mardi soir (le gratin au frigo, le curry au
  * congélateur) ; poser le curry mardi soir rend la semaine relue, et ce qu'il entraîne ; déplacer un repas pose le gratin de mardi
  * soir mercredi midi. Rend les écritures reçues.
  */
@@ -160,6 +210,7 @@ export async function simuleLesRepas(context: BrowserContext) {
     if (requete.method() !== 'GET') envois.push({ chemin, cle: await requete.headerValue('Idempotency-Key'), corps: requete.postDataJSON() })
     if (chemin === '/me') return route.fulfill({ json: MOI })
     if (chemin === '/me/week') return route.fulfill({ json: SEMAINE })
+    if (chemin === `/days/${TODAY}`) return route.fulfill({ json: AUJOURDHUI })
     if (chemin === '/meal-choices') {
       const choix = (plan: ReturnType<typeof dish>, place: string, take_out_on: string | null) => ({
         dish: plan.dish,

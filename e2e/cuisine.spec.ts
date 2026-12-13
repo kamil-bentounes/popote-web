@@ -72,7 +72,10 @@ const FICHE = {
   values_unknown: null,
 }
 
-/** L'écran de cuisine de Sam : une étape fusionnée, Léa au riz, un minuteur au four et un minuteur qui sonne. */
+/**
+ * L'écran de cuisine de Sam : une étape fusionnée, Léa au riz, un minuteur au four et un minuteur à la demande. Aucun ne sonne :
+ * l'alarme couvrirait l'écran (`KitchenAlarms`).
+ */
 const cuisine = () => {
   const now = Date.now()
   return {
@@ -97,10 +100,21 @@ const cuisine = () => {
     others_todo: [],
     timers: [
       { id: 't1', step_id: `${LASAGNES}:4`, label_code: null, appliance: 'four', recipe_ids: [LASAGNES], state: 'running', ends_at: new Date(now + 24 * 60_000).toISOString() },
-      { id: 't2', step_id: null, label_code: null, appliance: null, recipe_ids: [], state: 'ringing', ends_at: new Date(now - 5_000).toISOString() },
+      { id: 't2', step_id: null, label_code: null, appliance: null, recipe_ids: [], state: 'running', ends_at: new Date(now + 6 * 60_000).toISOString() },
     ],
     server_now: new Date(now).toISOString(),
   }
+}
+
+// Ce que « … » lit à son ouverture : les appareils qu'on peut dire pris.
+const EQUIPAGE = {
+  version: 3,
+  source: 'session',
+  cooks: [
+    { person_id: 'p1', name: null },
+    { person_id: 'p2', name: null },
+  ],
+  appliances: [{ code: 'four', places: 2, available: true }],
 }
 
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. */
@@ -112,6 +126,7 @@ async function simuleLApi(page: Page) {
     if (pathname === '/api/v1/cooking/state') return route.fulfill({ json: BULLE })
     if (pathname === `/api/v1/cooking-sessions/${ID}`) return route.fulfill({ json: SESSION })
     if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: cuisine(), headers: { ETag: '"k1"' } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
     if (pathname === `/api/v1/recipes/${CURRY}`) return route.fulfill({ json: FICHE })
     if (pathname === `/api/v1/recipes/${LASAGNES}`) return route.fulfill({ json: { ...FICHE, id: LASAGNES, title: 'Lasagnes', servings: 6 } })
     if (pathname === '/api/v1/push-config') return route.fulfill({ json: { enabled: false, public_key: null } })
@@ -167,6 +182,7 @@ async function etapesLisibles(page: Page) {
 test.use({ serviceWorkers: 'block' })
 
 test('l’écran de cuisine : la nuit, l’anneau, la carte et son dos, « Pendant ce temps » ; axe, 44 px', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
   await simuleLApi(page)
   await page.goto(`/cuisiner/session/${ID}/cuisine`)
   await expect(page.getByRole('heading', { level: 2, name: /Émince finement les oignons/ })).toBeVisible()
