@@ -290,6 +290,34 @@ export const settings = {
     tooLate: 'Trop tard pour annuler : c’est oublié.',
     relearned: 'Je l’ai déjà réappris entre-temps.',
     gone: 'Ce que j’avais retenu n’existe plus.',
+    // « De toi » (§ 7) : la bulle et le vide sont de la spec ; le reste est choisi par défaut, à relire.
+    aboutYou: {
+      title: 'De toi',
+      intro: { strong: 'Voilà ce que je sais de toi.', after: 'Corrige ou retire ce qui est faux.' },
+      empty: 'Rien d’appris pour l’instant.',
+      readFailed: 'Je n’arrive pas à relire ce que je sais de toi.',
+      habits: 'Tes habitudes',
+      habitItems: (items: readonly { name: string; usual_quantity: number; unit: string }[]) =>
+        items.map(({ name, usual_quantity: quantity, unit }) => `${name} ${quantity} ${unit}`).join(' · '),
+      name: 'Le nom',
+      nameInvalid: 'De 1 à 80 caractères.',
+      nameTaken: 'Tu as déjà une habitude de ce nom.',
+      quantity: (food: string, unit: string) => `${food}, en ${unit}`,
+      quantityRange: (step: number) => (step === 5 ? 'De 5 à 200, de 5 en 5.' : 'De 1 à 20.'),
+      outdated: 'Un aliment a changé depuis : seul le nom se corrige.',
+      stale: { strong: 'Ça vient de changer.', after: 'Regarde, puis recommence.' },
+      save: 'Enregistrer',
+      forgetHabit: 'Oublier cette habitude',
+      confirm: {
+        question: (line: string) => `Oublier « ${line} » ?`,
+        habit: 'Les repas déjà notés ne changent pas.',
+        yes: 'Oublier',
+        keep: 'Garder',
+      },
+      corrected: 'C’est corrigé.',
+      forgotten: 'Oublié.',
+      alreadyGone: 'C’était déjà oublié.',
+    },
   },
 
   // « Mes données » (§ 11). Les choses et les colonnes sont celles du tableau de la spec ; l'API rend des codes, l'écran n'écrit aucune
