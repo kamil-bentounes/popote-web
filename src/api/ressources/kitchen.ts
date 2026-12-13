@@ -7,7 +7,7 @@ import { optionsEcriture } from '../reprises'
 import type { components } from '../schema'
 
 /*
- * La cuisine du foyer (popote-api #486), les repas que la personne remplit et les produits du foyer. Les routes de la cuisine sont ABSENTES
+ * La cuisine du foyer (popote-api #486) et les repas que la personne remplit. Les routes de la cuisine sont ABSENTES
  * DU CONTRAT ÉPINGLÉ, encore en demande de fusion : leurs formes sont recopiées de ce contrat et passent par le vrai client ; au
  * `contrat:sync` qui les apporte, `MissingPaths` s'efface au profit de `paths` et le type dira ce qui a changé. D'ici là,
  * `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session expirée ».
@@ -37,8 +37,6 @@ export interface Kitchen {
   appliances: Appliance[]
   supplement: Supplement | null
 }
-
-export type HouseholdFood = components['schemas']['HouseholdFood']
 
 /** Nul tant que la personne n'a pas répondu : le placement remplit alors ses soirs. */
 export type FillMeals = components['schemas']['PlacementSettings']['fill_meals']
@@ -81,23 +79,6 @@ export const kitchenOptions = queryOptions({
 export const placementOptions = queryOptions({
   queryKey: ['moi', 'repas-a-remplir'],
   queryFn: ({ signal }) => lit(client.GET('/api/v1/me/placement-settings', { signal })),
-})
-
-// Cent par page, le plus que l'API rende : un foyer n'en apprend que quelques dizaines, toutes lues pour choisir le complément.
-const FOODS_PER_PAGE = 100
-
-export const foodsOptions = queryOptions({
-  queryKey: ['foyer', 'produits'],
-  queryFn: async ({ signal }) => {
-    const foods: HouseholdFood[] = []
-    let cursor: string | undefined
-    do {
-      const page = await lit(client.GET('/api/v1/foods', { params: { query: { limit: FOODS_PER_PAGE, cursor } }, signal }))
-      foods.push(...page.items)
-      cursor = page.next_cursor ?? undefined
-    } while (cursor !== undefined)
-    return foods
-  },
 })
 
 /** La cuisine a changé depuis sa lecture (`412`) : l'API rend la cuisine à jour, que l'écran montre. */

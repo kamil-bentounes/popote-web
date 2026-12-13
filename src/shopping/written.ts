@@ -13,9 +13,12 @@ export const writtenEstimate = (cents: number) => euros.format(cents / 100)
 /** Le h aspiré de ce qu'on achète : « de haricots », pas « d'haricots ». */
 const ASPIRATED_H = /^h(?:ach|addock|amburger|ampe|areng|aricot|omard|oumous)/
 
+/** « épinards » : un nom de ligne ou de recette, pris dans une phrase. */
+export const lowerFirst = (name: string) => name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+
 /** « d’oignons », « d’herbes », « de riz », « de haricots » : le nom de la ligne, en minuscule, après « de ». */
 export function ofName(name: string): string {
-  const lower = name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+  const lower = lowerFirst(name)
   const elided = /^[aeiouyàâéèêëîïôöûüœh]/.test(lower) && !ASPIRATED_H.test(lower)
   return elided ? `d’${lower}` : `de ${lower}`
 }
