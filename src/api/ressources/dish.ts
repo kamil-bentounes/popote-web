@@ -52,8 +52,11 @@ export const dishOptions = (dishId: string) =>
     queryFn: ({ signal }) => lit(client.GET('/api/v1/dishes/{dish_id}', { params: { path: { dish_id: dishId } }, signal })),
   })
 
-/** Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. */
-export const selectionOptions = (dishId: string, gesture: Gesture, count: number) =>
+/**
+ * Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. « Manger » (`eat`) n'a pas
+ * de route sur la fiche, mais choisit ses parts de la même façon (« Manger en plus », § 6.1).
+ */
+export const selectionOptions = (dishId: string, gesture: Gesture | 'eat', count: number) =>
   queryOptions({
     queryKey: [...dishKey(dishId), 'selection', gesture, count],
     queryFn: ({ signal }) =>
