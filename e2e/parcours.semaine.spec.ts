@@ -716,6 +716,8 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     await expect(sheet.getByText('Il t’en manquera une mardi soir.')).toBeVisible()
     await accessible(page)
     await sheet.getByRole('button', { name: 'Noter' }).click()
+    await expect(sheet.getByRole('heading', { name: 'Je te mets une part de lasagnes mardi soir ?' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Je verrai' }).click()
     await expect(bubble(page)).toContainText('C’est noté.')
     await expect(meals(page).getByText(/^mardi 17, soir : rien de prévu/)).toBeVisible()
 
