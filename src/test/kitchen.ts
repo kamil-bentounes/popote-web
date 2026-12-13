@@ -1,8 +1,10 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CurrentCard, Kitchen, KitchenTimer } from '../api/ressources/cooking-kitchen'
+import type { Crew } from '../api/ressources/plan'
 import type { RecipeSheet } from '../api/ressources/recipes'
 import type { components } from '../api/schema'
+import type { KeptKitchen, Owner } from '../cooking/kitchen-store'
 import { API, problem } from './cooking'
 import { foyerDe, LEA, SAM } from './foyer'
 
@@ -13,6 +15,8 @@ export const CURRY = '00000000-0000-4000-8000-0000000c0001'
 export const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
 export const TOM = '00000000-0000-4000-8000-0000000d0003'
 export const LEA_COOK = '00000000-0000-4000-8000-0000000d0002'
+/** Le jeton de synchro que rend la fausse API ; un geste fait sans réseau le renvoie. */
+export const SYNC_TOKEN = 'jeton-de-synchro'
 
 /** Un écran sans l'heure du serveur, que la fausse API pose à chaque lecture, ni l'échéance de ses minuteurs : `timersIn` la dit en durée. */
 type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
@@ -29,9 +33,19 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   timers: [],
   finished: null,
   forced_finish: null,
-  sync_token: null,
+  sync_token: SYNC_TOKEN,
   my_cook_id: null,
   ...overrides,
+})
+
+/** Une cuisine gardée sur l'appareil, sans geste en attente ; Sam la garde, sauf autre `owner`. */
+export const keptKitchen = (session: string, owner: Owner = { household: 'f1', person: 'p1' }, savedOn = Date.now()): KeptKitchen => ({
+  ...owner,
+  session,
+  kitchen: { ...kitchen({ current: card('c1') }), server_now: '2026-11-14T10:00:00Z' },
+  readOn: savedOn,
+  pending: [],
+  savedOn,
 })
 
 export const card = (step_id: string, overrides: Partial<CurrentCard> = {}): CurrentCard => ({
@@ -81,8 +95,12 @@ export const sheet = (id: string, title: string, ingredients: RecipeSheet['ingre
 })
 
 type Schemas = components['schemas']
+// Les gestes d'une étape (« Fait », « Passer ») et d'un minuteur (« Sorti », « + 5 min ») : ceux que l'écran envoie.
 type GestureSent = Schemas['StepGesture'] | Schemas['TimerGesture']
+type PauseSent = Schemas['PauseGesture']
+type EndSchemas = components['schemas']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
+type ProblemSent = components['schemas']['FailedStep']
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
 /** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */
 type Answer<Sent> = (sent: Sent, change: Change) => Response | void
@@ -95,6 +113,19 @@ interface KitchenScript {
   onGesture?: Answer<GestureSent>
   onCancellation?: Answer<Schemas['GestureCancellation']>
   onClaim?: Answer<ClaimSent>
+  onProblem?: Answer<ProblemSent>
+  onDeparture?: Answer<string>
+  onOutage?: Answer<string>
+  onTimer?: Answer<components['schemas']['CustomTimer']>
+  /** « Pause » : sans lui, la session passe en pause. */
+  onPause?: Answer<PauseSent>
+  onResume?: Answer<null>
+  /** Ce que l'arrêt demande, selon les recettes dites pas cuites ; sans lui, `404`. */
+  stopPreview?: (notCooked: string[]) => EndSchemas['StopPreview'] | Response
+  onStop?: Answer<EndSchemas['SessionStop']>
+  onForcedFinish?: Answer<EndSchemas['ForcedFinish']>
+  /** L'équipage de la session : un appareil dit pris n'y est plus disponible. */
+  crew?: Crew
 }
 
 export interface KitchenRead {
@@ -103,10 +134,40 @@ export interface KitchenRead {
   status: number
 }
 
+/** Ce que l'API rend d'un geste accepté, selon son genre. */
+function answerTo(gesture: GestureSent, at: string) {
+  switch (gesture.kind) {
+    case 'done':
+    case 'skip':
+      return { step_id: gesture.target_id, done_at: at }
+    case 'out':
+      return { kind: 'out', timer_id: gesture.target_id, outcome: 'applied', step_id: null, done_at: at, finished: null }
+    case 'plus5':
+      return { kind: 'plus5', timer_id: gesture.target_id, outcome: 'applied', ends_at: null }
+  }
+}
+
 /** La fausse API de l'écran : `change` fait ce qu'un autre téléphone ferait, et l'`ETag` de cet écran change avec lui. */
 export function fakeKitchen(
   server: SetupServer,
-  { screens: start, clockAheadMs = 0, sheets = [], onGesture, onCancellation, onClaim }: KitchenScript,
+  {
+    screens: start,
+    clockAheadMs = 0,
+    sheets = [],
+    onGesture,
+    onCancellation,
+    onClaim,
+    onProblem,
+    onDeparture,
+    onOutage,
+    onTimer,
+    onPause,
+    onResume,
+    stopPreview,
+    onStop,
+    onForcedFinish,
+    crew,
+  }: KitchenScript,
 ) {
   const screens = new Map(Object.entries(start).map(([who, screen]) => [who, { screen, version: 1 }]))
   const reads: KitchenRead[] = []
@@ -114,6 +175,17 @@ export function fakeKitchen(
   const gestures: GestureSent[] = []
   const cancellations: string[] = []
   const claims: ClaimSent[] = []
+  const problems: ProblemSent[] = []
+  const departures: string[] = []
+  const outages: string[] = []
+  const timersStarted: { body: components['schemas']['CustomTimer']; idempotencyKey: string | null }[] = []
+  const pauses: PauseSent[] = []
+  const resumptions: (string | null)[] = []
+  const stopPreviews: string[][] = []
+  const stops: { body: EndSchemas['SessionStop']; idempotencyKey: string | null }[] = []
+  const forcedFinishes: { body: EndSchemas['ForcedFinish']; idempotencyKey: string | null }[] = []
+  let crewNow = crew
+  let crewReads = 0
   const serverNow = () => Date.now() + clockAheadMs
   const at = () => new Date(serverNow()).toISOString()
   const change: Change = (who, overrides) => {
@@ -147,9 +219,16 @@ export function fakeKitchen(
       return found === undefined ? problem(404, 'recette_introuvable') : HttpResponse.json(found)
     }),
     http.post(`${API}/cooking-sessions/:id/gestures`, async ({ request }) => {
-      const gesture = (await request.json()) as GestureSent
+      const gesture = (await request.json()) as GestureSent | PauseSent
+      if (gesture.kind === 'pause') {
+        pauses.push(gesture)
+        const refused = onPause?.(gesture, change)
+        if (refused !== undefined) return refused
+        if (onPause === undefined) change('me', { session_state: 'paused' })
+        return HttpResponse.json({ kind: 'pause', outcome: 'applied', paused_at: at() })
+      }
       gestures.push(gesture)
-      return onGesture?.(gesture, change) ?? HttpResponse.json({ step_id: gesture.target_id, done_at: at() })
+      return onGesture?.(gesture, change) ?? HttpResponse.json(answerTo(gesture, at()))
     }),
     http.post(`${API}/cooking-sessions/:id/gesture-cancellations`, async ({ request }) => {
       const cancellation = (await request.json()) as Schemas['GestureCancellation']
@@ -163,7 +242,81 @@ export function fakeKitchen(
       claims.push(claim)
       return onClaim?.(claim, change) ?? HttpResponse.json({ step_id: claim.stepId })
     }),
+    http.post(`${API}/cooking-sessions/:id/problems`, async ({ request }) => {
+      const sent = (await request.json()) as ProblemSent
+      problems.push(sent)
+      const answer = { step_id: sent.step_id, choice: sent.choice, redo: [], dropped_recipe_ids: [], state: 'cooking', finished: null }
+      return onProblem?.(sent, change) ?? HttpResponse.json(answer)
+    }),
+    http.post(`${API}/cooking-sessions/:id/cooks/:cookId/departures`, ({ params }) => {
+      const cookId = String(params.cookId)
+      departures.push(cookId)
+      return onDeparture?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'cooking' })
+    }),
+    http.get(`${API}/cooking-sessions/:id/crew`, () => {
+      crewReads += 1
+      return crewNow === undefined ? problem(404, 'session_introuvable') : HttpResponse.json(crewNow)
+    }),
+    http.post(`${API}/cooking-sessions/:id/appliance-outages`, async ({ request }) => {
+      const { appliance } = (await request.json()) as components['schemas']['ApplianceOutage']
+      outages.push(appliance)
+      if (crewNow !== undefined) {
+        const appliances = crewNow.appliances.map((each) => (each.code === appliance ? { ...each, available: false } : each))
+        crewNow = { ...crewNow, appliances }
+      }
+      return onOutage?.(appliance, change) ?? HttpResponse.json({ appliance, outcome: 'applied' })
+    }),
+    http.post(`${API}/cooking-sessions/:id/timers`, async ({ request }) => {
+      const sent = (await request.json()) as components['schemas']['CustomTimer']
+      timersStarted.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const ends_at = new Date(serverNow() + sent.minutes * 60_000).toISOString()
+      return (
+        onTimer?.(sent, change) ??
+        HttpResponse.json({ id: sent.id, minutes: sent.minutes, label_code: sent.label_code ?? null, started_at: at(), ends_at }, { status: 201 })
+      )
+    }),
+    http.post(`${API}/cooking-sessions/:id/resumptions`, ({ request }) => {
+      resumptions.push(request.headers.get('Idempotency-Key'))
+      return onResume?.(null, change) ?? HttpResponse.json({ state: 'cooking', finished: null })
+    }),
+    http.get(`${API}/cooking-sessions/:id/stop-preview`, ({ request }) => {
+      const notCooked = new URL(request.url).searchParams.getAll('not_cooked')
+      stopPreviews.push(notCooked)
+      const preview = stopPreview?.(notCooked)
+      if (preview === undefined) return problem(404, 'session_introuvable')
+      return preview instanceof Response ? preview : HttpResponse.json(preview)
+    }),
+    http.post(`${API}/cooking-sessions/:id/stops`, async ({ request }) => {
+      const sent = (await request.json()) as EndSchemas['SessionStop']
+      stops.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const someCooked = Object.values(sent.cooked).some(Boolean)
+      return onStop?.(sent, change) ?? HttpResponse.json({ state: someCooked ? 'to_store' : 'stopped', finished: null })
+    }),
+    http.post(`${API}/cooking-sessions/:id/forced-finishes`, async ({ request }) => {
+      const sent = (await request.json()) as EndSchemas['ForcedFinish']
+      forcedFinishes.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
+      const someCooked = Object.values(sent.cooked).some(Boolean)
+      return onForcedFinish?.(sent, change) ?? HttpResponse.json({ state: someCooked ? 'to_store' : 'stopped', finished: null })
+    }),
   )
 
-  return { reads, sheetReads, gestures, cancellations, claims, change }
+  return {
+    reads,
+    sheetReads,
+    gestures,
+    cancellations,
+    claims,
+    problems,
+    departures,
+    outages,
+    timersStarted,
+    pauses,
+    resumptions,
+    stopPreviews,
+    stops,
+    forcedFinishes,
+    /** Combien de fois l'équipage a été lu. */
+    crewReads: () => crewReads,
+    change,
+  }
 }

@@ -45,6 +45,8 @@
     background: repeating-linear-gradient(-55deg, var(--color-tomate) 0 10px, var(--color-tomate-clair) 10px 20px); }
   .curseur--ciel .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-ciel) 0 10px, var(--color-ciel-clair) 10px 20px); }
   .curseur--gris .curseur-piste > i { background-image: repeating-linear-gradient(-55deg, var(--color-filet) 0 10px, var(--color-lilas-pale) 10px 20px); }
+  /* Un jour pas fini, dans le bilan : hachuré, et jamais sans son « ? » (la couleur n'est pas le seul signe). */
+  .jour-incomplet { background: repeating-linear-gradient(-55deg, var(--color-filet) 0 4px, var(--color-papier) 4px 8px); }
   .curseur-glissiere > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer; border-radius: var(--radius-pastille); }
   .curseur-glissiere > input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
   .curseur-glissiere > input::-moz-range-track { height: 100%; background: transparent; }
@@ -131,6 +133,11 @@
   /* Le compteur de Popote (« Popote et moi », § 9.1) : la jauge passe au jaune sous le seuil de l'API, au rose quand elle est pleine. */
   .jauge--jaune > i { background-image: repeating-linear-gradient(-55deg, var(--color-jaune) 0 10px, var(--color-jaune-pale) 10px 20px); }
   .jauge--rose > i { background-image: repeating-linear-gradient(-55deg, var(--color-rose) 0 10px, var(--color-rose-pale) 10px 20px); }
+
+  /* La feuille en panneau (le détail d'un jour sur PC, spec du monde Semaine, § 12) : collée à droite, de toute la hauteur, la grille
+     reste lisible à sa gauche. Seul son bord gauche, côté page, porte le trait et l'arrondi. */
+  .feuille--cote { width: 100%; max-width: 480px; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-width: 0 0 0 var(--trait);
+    border-radius: var(--radius-feuille) 0 0 var(--radius-feuille); }
 
   @media (prefers-reduced-motion: reduce) {
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
