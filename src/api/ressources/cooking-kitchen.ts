@@ -76,7 +76,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
         if (kept === undefined) throw new Error('Une 304 sans version gardée : l’étiquette envoyée n’était pas la nôtre.')
         return kept
       }
-      return { kitchen: read.data, etag: read.etag, readAt: performance.now() }
+      return { kitchen: read.data as Kitchen, etag: read.etag, readAt: performance.now() }
     },
     staleTime: 0,
     refetchInterval: KITCHEN_POLL_MS,

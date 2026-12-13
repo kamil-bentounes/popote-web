@@ -55,6 +55,7 @@ export function cookName(cook: OtherCook, foyer: Foyer | undefined) {
 
 /** La première chose que la prochaine étape attend : un minuteur qui tourne ou sonne, l'étape d'un autre cuisinier, ou rien de dit. */
 export function waitingPhrase(kitchen: Kitchen, titleOf: (recipeId: string) => string, nameOf: (cook: OtherCook) => string): Phrase {
+  if (kitchen.my_cook_id === null) return texts.waiting.away
   const awaited = kitchen.waiting_for[0]
   if (awaited === undefined) return texts.waiting.alone
   if (awaited.ready_in_min !== null) {

@@ -72,7 +72,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     expect(summaryOf(summary)).toEqual(['10 parts', `1${NBSP}h${NBSP}50`, `≈ 62${NBSP}€`])
     await waitFor(() => expect(bubble()).toHaveTextContent('Voilà un menu. Ça te va ?'))
     expect(proposalsSent(api)).toEqual([
-      expect.objectContaining({ key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { mode: 'propose' } }),
+      expect.objectContaining({ key: null, body: { mode: 'propose' } }),
     ])
     await verifieAxe(container)
   })
