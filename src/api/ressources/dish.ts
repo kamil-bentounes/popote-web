@@ -4,15 +4,17 @@ import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
+import type { IneligibleReason } from './catch-up'
 
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
- * parts qu'un geste prendrait ; jeter, sortir, congeler, annuler, corriger et retirer.
+ * parts qu'un geste prendrait ; jeter, sortir, congeler, annuler, corriger et retirer ; le devenir d'une part prévue pas mangée.
  */
 export type DishDetail = components['schemas']['DishDetail']
 export type DishPortion = components['schemas']['DishPortion']
 export type ChosenPortion = components['schemas']['SelectedPortion']
 export type GestureCancelled = components['schemas']['popote_api__schemas__plats__GestureCancelled']
+export type PortionFateAnswer = components['schemas']['PortionFateAnswer']
 type Problem = components['schemas']['ProblemeDuGeste']
 
 /** Les gestes de la fiche qui ont leur route : jeter, sortir, congeler, corriger et retirer (« Il y en a moins ») (§ 9, § 10). */
@@ -67,16 +69,21 @@ export type GestureRefusal = (typeof REFUSALS)[number]
 
 const isRefusal = (code: unknown): code is GestureRefusal => REFUSALS.includes(code as GestureRefusal)
 
-/** Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire. */
+/**
+ * Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire ;
+ * `part_non_eligible`, pourquoi les parts refusent le geste.
+ */
 export class GestureRefused extends ErreurApi {
   override readonly name: string = 'GestureRefused'
   readonly refusal: GestureRefusal
   readonly dish: DishDetail | null
+  readonly reasons: readonly IneligibleReason[]
 
   constructor(error: ErreurApi, refusal: GestureRefusal, problem: Problem) {
     super(error)
     this.refusal = refusal
     this.dish = problem.dish ?? null
+    this.reasons = (problem.parts ?? []).map((part) => part.reason)
   }
 }
 
@@ -124,5 +131,13 @@ export const cancelGesture = (gestureId: string, key: CleIdempotence) =>
   lit(
     client
       .POST('/api/v1/gestures/{gesture_id}/cancellations', { params: { path: { gesture_id: gestureId }, header: { 'Idempotency-Key': key } } })
+      .then(refusalOf),
+  )
+
+/** « Et ta part de lasagnes ? » : le devenir d'une part prévue qu'on n'a pas mangée, à sa version lue. `answer.id` et la clé se rejouent. */
+export const answerPortionFate = (portionId: string, answer: PortionFateAnswer, key: CleIdempotence) =>
+  lit(
+    client
+      .POST('/api/v1/parts/{portion_id}/fates', { params: { path: { portion_id: portionId }, header: { 'Idempotency-Key': key } }, body: answer })
       .then(refusalOf),
   )
