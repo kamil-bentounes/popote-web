@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ErreurApi } from '../../api/erreurs'
 import { dishOptions, type DishDetail, type DishPortion } from '../../api/ressources/dish'
 import { foyerOptions, type MembreDuFoyer } from '../../api/ressources/foyer'
@@ -9,6 +9,9 @@ import { classes } from '../../ui/classes'
 import { Flocon } from '../../ui/icones'
 import { Sheet } from '../../ui/Sheet'
 import { formatDayMonth, formatWeekdayIn, formatWeekdayNumber, parisDay } from '../../week/days'
+import { DishGestures } from './DishGestures'
+import { useDishGesture, type Landing } from './useDishGesture'
+import { useGestureChoice } from './useGestureChoice'
 
 const texts = fridge.dish
 const wholeNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
@@ -26,8 +29,8 @@ interface DishSheetProps {
 }
 
 /**
- * La fiche d'un plat (spec du monde Semaine et Frigo, § 9), en lecture : son nom, ses dates, un jeton par part. Un jeton dit pour qui la
- * part est dressée : sans le foyer, la fiche ne montre aucun jeton plutôt qu'un jeton sans son prénom.
+ * La fiche d'un plat (spec du monde Semaine et Frigo, § 9) : son nom, ses dates, un jeton par part, et les gestes que ses parts permettent.
+ * Un jeton dit pour qui la part est dressée : sans le foyer, la fiche ne montre aucun jeton plutôt qu'un jeton sans son prénom.
  */
 export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
   const [open, setOpen] = useState(true)
@@ -66,12 +69,27 @@ export function DishSheet({ dishId, arrival, onLeave }: DishSheetProps) {
   )
 }
 
+const selectorOf = (landing: Landing) =>
+  landing.on === 'token' ? `[data-portion-id="${CSS.escape(landing.portionId)}"]` : landing.on === 'gesture' ? `[data-gesture="${landing.gesture}"]` : `[data-landing="${landing.on}"]`
+
 function DishContent({ detail, members, today }: { detail: DishDetail; members: readonly MembreDuFoyer[]; today: string }) {
   const { dish, portions } = detail
+  const root = useRef<HTMLDivElement>(null)
+  // La fiche relue se rend après la phrase (le cache prévient ses lecteurs plus tard) : le focus attend que sa cible soit là.
+  const [landing, land] = useState<Landing | null>(null)
+  useEffect(() => {
+    if (landing === null) return
+    const target = root.current?.querySelector<HTMLElement>(selectorOf(landing))
+    if (target === null || target === undefined) return
+    target.focus()
+    land(null)
+  }, [landing, portions])
+  const choice = useGestureChoice(detail)
+  const writing = useDishGesture(dish.dish_id, { land, closeChoice: choice.close })
   // Les parts arrivent les plus pressées d'abord : la première encore bonne dit jusqu'à quand le plat se mange.
   const firstGood = portions.find((portion) => portion.state !== 'to_discard')
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={root} className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         {/* Sans route d'image, la vignette porte l'initiale, comme la carte du frigo. */}
         <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-[14px] border-[length:var(--trait-fin)] border-encre bg-jaune-pale font-titre text-titre-m uppercase">
@@ -86,20 +104,38 @@ function DishContent({ detail, members, today }: { detail: DishDetail; members: 
           )}
         </div>
       </div>
-      <ul aria-label={texts.portions} className="flex flex-wrap gap-2">
-        {portions.map((portion) => (
-          <PortionToken key={portion.portion_id} portion={portion} member={members.find((member) => member.id === portion.for_person_id)} today={today} />
-        ))}
-      </ul>
+      {portions.length > 0 && (
+        <ul aria-label={texts.portions} className="flex flex-wrap gap-2">
+          {portions.map((portion) => (
+            <PortionToken
+              key={portion.portion_id}
+              portion={portion}
+              member={members.find((member) => member.id === portion.for_person_id)}
+              today={today}
+              choosing={choice.isEligible(portion) ? { pressed: choice.isChosen(portion), toggle: () => choice.toggle(portion) } : null}
+            />
+          ))}
+        </ul>
+      )}
+      <DishGestures portions={portions} today={today} choice={choice} writing={writing} land={land} />
     </div>
   )
 }
 
+interface PortionTokenProps {
+  portion: DishPortion
+  member: MembreDuFoyer | undefined
+  today: string
+  /** « Combien ? » est ouvert et le geste peut prendre cette part : le jeton se touche pour la prendre ou la laisser. */
+  choosing: { pressed: boolean; toggle: () => void } | null
+}
+
 /**
  * Un jeton : un lecteur d'écran lit sa phrase ; le dessin (l'initiale et le poids, les valeurs en petit, puis l'état s'il n'est pas « au
- * frigo », un flocon pour le congélateur) lui est caché. Une part dressée pour un ancien membre se lit comme une part pour tous.
+ * frigo », un flocon pour le congélateur) lui est caché. Une part dressée pour un ancien membre se lit comme une part pour tous. Après un
+ * geste, le focus peut s'y poser (`tabIndex` -1, hors de l'ordre de tabulation).
  */
-function PortionToken({ portion, member, today }: { portion: DishPortion; member: MembreDuFoyer | undefined; today: string }) {
+function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
   const grams = texts.grams(whole(portion.grams))
   const state = portion.state === 'fridge' ? null : texts.state[portion.state]
   const planned = portion.planned_on === null ? null : texts.planned(fridge.mealOn(formatWeekdayIn(today, portion.planned_on.day), portion.planned_on.meal))
@@ -107,8 +143,8 @@ function PortionToken({ portion, member, today }: { portion: DishPortion; member
   const spoken = [forWhom, grams, texts.kcal(whole(portion.kcal)), texts.protein(whole(portion.protein_g)), state, planned]
   // Le flocon dit « au congélateur » sur le dessin : seuls « sortie » et « à jeter » s'y écrivent.
   const written = [portion.state === 'freezer' ? null : state, planned].filter((word) => word !== null)
-  return (
-    <li className={classes('rounded-champ border-[length:var(--trait-fin)] border-encre px-3 py-1.5 shadow-dur-petit', TOKEN_TONE[portion.state])}>
+  const content = (
+    <>
       <span className="sr-seul">{spoken.filter((part) => part !== null).join(', ')}</span>
       <span aria-hidden="true" className="flex flex-col">
         <span className="flex items-center gap-1 font-titre text-tampon">
@@ -123,6 +159,25 @@ function PortionToken({ portion, member, today }: { portion: DishPortion; member
           </span>
         ))}
       </span>
+    </>
+  )
+  return (
+    <li
+      data-portion-id={portion.portion_id}
+      tabIndex={-1}
+      className={classes(
+        'rounded-champ border-[length:var(--trait-fin)] border-encre shadow-dur-petit',
+        TOKEN_TONE[portion.state],
+        choosing?.pressed && 'ring-4 ring-jaune',
+      )}
+    >
+      {choosing === null ? (
+        <span className="block px-3 py-1.5">{content}</span>
+      ) : (
+        <button type="button" aria-pressed={choosing.pressed} className="block rounded-champ px-3 py-1.5 text-left" onClick={choosing.toggle}>
+          {content}
+        </button>
+      )}
     </li>
   )
 }

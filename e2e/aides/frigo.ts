@@ -91,9 +91,35 @@ export const CURRY = {
   ],
 }
 
+/** « Sortir » sur le curry : les parts sorties sont au frigo, à manger demain ; « Annuler » les rend au congélateur. */
+export const GESTE = '00000000-0000-4000-8000-0000000000b1'
+const sortie = (portion: (typeof CURRY.portions)[number]) => ({
+  ...portion,
+  version: 2,
+  place: 'fridge',
+  state: 'taken_out',
+  due_on: '2026-11-16',
+  urgency: { code: 'taken_out_today' },
+  allowed: { ...ALLOWED, take_out: false },
+})
+
 export async function simuleLApi(context: BrowserContext) {
+  const fiche = `/api/v1/dishes/${CURRY.dish.dish_id}`
   await context.route('**/api/**', async (route) => {
-    const chemin = new URL(route.request().url()).pathname
+    const url = new URL(route.request().url())
+    const chemin = url.pathname
+    if (chemin === `${fiche}/selections`) {
+      const choisies = CURRY.portions.slice(0, Number(url.searchParams.get('count')))
+      return route.fulfill({ json: { portions: choisies.map(({ portion_id, version }) => ({ portion_id, version })) } })
+    }
+    if (chemin === `${fiche}/take-outs` && route.request().method() === 'POST') {
+      const prises = new Set((route.request().postDataJSON() as { parts: { portion_id: string }[] }).parts.map((part) => part.portion_id))
+      const relue = { ...CURRY, portions: CURRY.portions.map((portion) => (prises.has(portion.portion_id) ? sortie(portion) : portion)) }
+      return route.fulfill({ status: 201, json: { outcome: 'done', gesture_id: GESTE, undo_until: '2026-11-15T19:00:30Z', dish: relue, week_patch: {}, offers: [] } })
+    }
+    if (chemin === `/api/v1/gestures/${GESTE}/cancellations` && route.request().method() === 'POST') {
+      return route.fulfill({ json: { dish: CURRY, restored: CURRY.portions.slice(0, 2).map((portion) => portion.portion_id), not_restored: [] } })
+    }
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/fridge') return route.fulfill({ json: FRIGO })
     if (chemin === '/api/v1/me/week') return route.fulfill({ json: SEMAINE })
