@@ -46,11 +46,19 @@ export const test = guarded.extend<{ resendAfterSeconds: number; world: World; p
 
 export { expect }
 
-/** La page posée : rendue (chaque écran a son titre), polices chargées, éléments arrivés (ils entrent en grandissant). */
+/**
+ * La page posée : rendue (chaque écran a son titre), polices chargées, éléments arrivés (ils entrent en grandissant), feuilles ouvertes
+ * arrivées à leur place (Motion les fait glisser et ne laisse aucun `transform` au repos) : mesurée avant, une cible n'y a pas sa taille
+ * exacte, et la capture montre une feuille à moitié montée.
+ */
 export async function settle(page: Page) {
   await page.getByRole('heading', { level: 1 }).first().waitFor()
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-entree="en-cours"]') === null &&
+      [...document.querySelectorAll('dialog[open]')].every((sheet) => getComputedStyle(sheet).transform === 'none'),
+  )
 }
 
 /**
