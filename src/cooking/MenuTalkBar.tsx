@@ -1,0 +1,74 @@
+import { useState, type FormEvent } from 'react'
+import { cooking } from '../textes/cooking'
+import { TalkBar } from '../today/TalkBar'
+import { useHidesTalkBar } from '../today/talk-bar-visibility'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Sheet } from '../ui/Sheet'
+import { HoldMicrophone } from './HoldMicrophone'
+import { useHoldToTalk, type Heard } from './useHoldToTalk'
+import { PHRASE_MAX } from './useProposedMenu'
+
+const texts = cooking.proposal.say
+
+interface MenuTalkBarProps {
+  say: (phrase: string) => void
+  heard: (heard: Heard) => void
+}
+
+/**
+ * La barre « Parle-moi, ou écris » du menu proposé (spec du monde Cuisiner, § 6.2, « Le dire »), à la place de celle de la coque : la
+ * barre ouvre la feuille où écrire sa phrase, le micro maintenu l'écoute. Sans reconnaissance de la parole sur l'appareil, elle n'a
+ * pas de micro.
+ */
+export function MenuTalkBar({ say, heard }: MenuTalkBarProps) {
+  useHidesTalkBar()
+  const [open, setOpen] = useState(false)
+  // Chaque ouverture repart d'une phrase vide.
+  const [opening, setOpening] = useState(0)
+  const hold = useHoldToTalk(heard)
+  return (
+    <>
+      <TalkBar
+        prompt={() => setOpen(true)}
+        microphone={hold.supported ? <HoldMicrophone listening={hold.listening} press={hold.press} release={hold.release} /> : null}
+      />
+      <Sheet open={open} onClose={() => setOpen(false)} afterClose={() => setOpening((count) => count + 1)} title={texts.title}>
+        <SayForm
+          key={opening}
+          onSay={(phrase) => {
+            setOpen(false)
+            say(phrase)
+          }}
+        />
+      </Sheet>
+    </>
+  )
+}
+
+function SayForm({ onSay }: { onSay: (phrase: string) => void }) {
+  const [phrase, setPhrase] = useState('')
+  const [error, setError] = useState<string>()
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const said = phrase.trim()
+    if (said === '') return setError(texts.empty)
+    onSay(said)
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field
+        label={texts.phrase}
+        autoComplete="off"
+        maxLength={PHRASE_MAX}
+        placeholder={texts.example}
+        value={phrase}
+        erreur={error}
+        onChange={(event) => setPhrase(event.target.value)}
+      />
+      <Button type="submit">{texts.send}</Button>
+    </form>
+  )
+}

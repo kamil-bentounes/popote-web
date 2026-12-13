@@ -9,16 +9,17 @@ import { SoonSheet } from './SoonSheet'
  * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvrira la feuille de Popote (H5), le micro le
  * mode vocal (H7). Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au clavier. En attendant ces deux tâches, l'un
  * et l'autre ouvrent la feuille « Bientôt ». La coque réserve sa hauteur sous le contenu (`TALK_BAR_CLEARANCE`). Un écran qui écoute
- * autrement (la cuisine, « maintenir pour parler ») pose la barre lui-même avec son `microphone` ; `null` : aucun micro.
+ * autrement (la cuisine, « maintenir pour parler ») pose la barre lui-même avec son `microphone` ; `null` : aucun micro. Un écran qui
+ * écoute déjà ce qu'on écrit (le menu proposé) donne à la barre ce qu'elle ouvre (`prompt`).
  */
-export function TalkBar({ microphone }: { microphone?: ReactNode }) {
+export function TalkBar({ microphone, prompt }: { microphone?: ReactNode; prompt?: () => void }) {
   const [soonOpen, setSoonOpen] = useState(false)
   return (
     <>
       <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
         <button
           type="button"
-          onClick={() => setSoonOpen(true)}
+          onClick={prompt ?? (() => setSoonOpen(true))}
           className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-petit border-0 bg-transparent p-0 text-left text-tampon text-gris focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-encre"
         >
           <Pot etat="repos" className="size-13.5 shrink-0" />
