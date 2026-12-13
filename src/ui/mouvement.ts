@@ -166,13 +166,17 @@ export function variantesFermeture(reduit: boolean): MouvementFermeture {
 }
 
 export interface MouvementFeuille {
-  animate: { y: string }
+  animate: { y: string } | { x: string }
   transition: { duration: number; ease?: Courbe }
 }
 
-/** La feuille monte de 105 % à 0 (les `@keyframes monte` du système, que ceci remplace) et redescend de même : la sortie se joue avant que le `<dialog>` se ferme. Réduite, elle se pose et se retire sans glisser. */
-export function variantesFeuille(visible: boolean, reduit: boolean): MouvementFeuille {
-  const animate = { y: visible ? '0%' : '105%' }
+/**
+ * La feuille monte de 105 % à 0 (les `@keyframes monte` du système, que ceci remplace) et redescend de même : la sortie se joue avant que le `<dialog>` se ferme.
+ * En panneau (`cote`), elle glisse de même depuis la droite. Réduite, elle se pose et se retire sans glisser.
+ */
+export function variantesFeuille(visible: boolean, reduit: boolean, cote = false): MouvementFeuille {
+  const ecart = visible ? '0%' : '105%'
+  const animate = cote ? { x: ecart } : { y: ecart }
   if (reduit) return { animate, transition: { duration: DUREE_REDUITE } }
   return { animate, transition: { duration: enSecondes(DUREES.ecran), ease: COURBES.sortie } }
 }
@@ -264,6 +268,26 @@ export function variantesAgitation(reduit: boolean): MouvementAgitation {
   return {
     animate: { rotate: [0, -9, 7, 0], scale: [1, 1.12, 1.12, 1] },
     transition: { duration, delay: 0, repeat: PASSAGES_AGITATION - 1, repeatDelay: enSecondes(DUREES.agitation) - duration, ease: COURBES.rebond },
+  }
+}
+
+export interface MouvementPoint {
+  animate: { y: number | number[] }
+  transition: { duration: number; delay: number; repeat: number }
+}
+
+// Le dernier point retombe à 4,54 s : comme l'agitation, un mouvement qui démarre seul s'arrête avant 5 s (WCAG 2.2.2).
+const PASSAGES_POINT = 8
+
+/**
+ * Un des trois points de Popote qui cherche (spec « Aujourd'hui », § 11) : il saute de 6 px et retombe, le temps d'une entrée,
+ * `rang` × 70 ms après le précédent. En mouvement réduit, il ne bouge pas : les points et la marmite disent seuls l'attente.
+ */
+export function variantesPoint(rang: number, reduit: boolean): MouvementPoint {
+  if (reduit) return { animate: { y: 0 }, transition: { duration: DUREE_REDUITE, delay: 0, repeat: 0 } }
+  return {
+    animate: { y: [0, -6, 0] },
+    transition: { duration: enSecondes(DUREES.entree), delay: enSecondes(rang * DUREES.decalageEntree), repeat: PASSAGES_POINT - 1 },
   }
 }
 

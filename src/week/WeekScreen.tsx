@@ -94,7 +94,10 @@ export function WeekScreen() {
             <Fleche className="size-5 rotate-180" />
           </Link>
           <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.heading}</h1>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link to="/semaine/bilan" className="bouton bouton--blanc bouton--petit">
+              {texts.review.link}
+            </Link>
             <WeekMenu week={read} placement={placement} onCatchUp={(personId) => setCatchUp({ personId, open: true })} />
           </div>
         </header>
