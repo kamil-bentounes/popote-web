@@ -49,7 +49,7 @@ const openOf = (full: CookingSession): OpenSession => ({
 })
 
 export interface Write {
-  method: 'POST' | 'PATCH' | 'DELETE'
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   path: string
   key: string | null
   ifMatch?: string | null
@@ -203,14 +203,14 @@ export function fakeCooking(
   }
 }
 
-/** Le VRAI arbre de routes et le vrai client, à cette adresse : seule l'API est simulée. */
-export function mount(at = '/cuisiner') {
+/** Le VRAI arbre de routes et le vrai client, à cette adresse : seule l'API est simulée. Le mouvement est réduit, sauf demande. */
+export function mount(at = '/cuisiner', { reducedMotion = true }: { reducedMotion?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const routeur = creeRouteur({ queryClient, history: createMemoryHistory({ initialEntries: [at] }) })
   const rendu = render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <MotionProvider reduit>
+        <MotionProvider reduit={reducedMotion}>
           <RouterProvider router={routeur} />
         </MotionProvider>
       </QueryClientProvider>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { Avatar } from './Avatar'
+import { memberTone } from './memberTone'
 
 describe('Avatar', () => {
   it('est une image nommée par la personne : la lettre est le dessin, le nom est celui qu’on lit', () => {
@@ -16,6 +17,12 @@ describe('Avatar', () => {
   it('est jaune par défaut', () => {
     render(<Avatar name="Sam" letter="S" />)
     expect(screen.getByRole('img', { name: 'Sam' }).className.split(' ')).toEqual(['avatar'])
+  })
+
+  it('prend la couleur de la place du membre ; une place hors du contrat prend le jaune', () => {
+    expect([1, 2, 3, 4, 5, 6, 0, 7].map(memberTone)).toEqual(['jaune', 'menthe', 'ciel', 'rose', 'orange', 'lilas', 'jaune', 'jaune'])
+    render(<Avatar name="Léa" letter="L" tone={memberTone(6)} />)
+    expect(screen.getByRole('img', { name: 'Léa' })).toHaveClass('avatar', 'avatar--lilas')
   })
 
   it('la place libre est nommée « Place libre » sans que l’appelant le dise, et porte un signe, non une lettre', () => {

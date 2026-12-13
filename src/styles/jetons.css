@@ -40,6 +40,8 @@
   --color-menthe: #2FD6A3;       /* action principale, réussite */
   --color-ciel: #4D8DFF;         /* fond des écrans d'attente et de voix */
   --color-rose: #FF8FC7;         /* étiquettes de mission, enveloppe */
+  --color-orange: #FF9A3D;       /* couleur de membre (avatar) */
+  --color-lilas: #B79CFF;        /* couleur de membre (avatar) */
 
   /* Versions foncées : les seules qui portent du texte blanc (4,5:1 au moins) */
   --color-tomate-fonce: #D93A27; /* bouton de danger */
