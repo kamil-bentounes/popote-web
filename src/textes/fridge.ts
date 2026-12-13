@@ -196,6 +196,14 @@ export const fridge = {
       after: noted === null ? '' : { eaten_other: ' Tu as mangé dehors.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
     }),
     eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${of(dish)}`, after: ' à manger aujourd’hui.' }),
+    /** « Je la mange ce soir », « Je la mange ce midi » : le repas que montre l'accueil. */
+    eatNow: (meal: 'lunch' | 'dinner') => `Je la mange ${meal === 'lunch' ? 'ce midi' : 'ce soir'}`,
+    /** Proposé : « Oui » à « Tu l'as mangée ? ». */
+    noted: { strong: 'C’est noté.' } satisfies Phrase,
+    /** Proposé : « Au frigo », sans repas vide où la remettre. */
+    staysInFridge: (dish: string): Phrase => ({ strong: `Ta part ${of(dish)} reste au frigo.` }),
+    /** Proposé : les parts ont changé entre la lecture et l'appui. */
+    changed: { strong: 'Ça a changé.', after: ' Rien n’est fait.' } satisfies Phrase,
     /** « Une part au frais. » et « Le frigo est vide. » sont proposés. */
     allFresh: (count: number, nothingToTakeOut: boolean): Phrase => {
       if (count === 0) return { strong: 'Le frigo est vide.', after: nothingToTakeOut ? ' Rien à sortir.' : '' }

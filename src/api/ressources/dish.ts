@@ -6,10 +6,11 @@ import type { paths as eatingPaths } from '../eating-schema'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
+import type { IneligibleReason } from './catch-up'
 
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
- * parts qu'un geste prendrait ; manger, jeter, sortir, congeler, annuler, corriger et retirer.
+ * parts qu'un geste prendrait ; manger, jeter, sortir, congeler, annuler, corriger et retirer ; le devenir d'une part prévue pas mangée.
  *
  * Manger (`POST /dishes/{dish_id}/eatings`, popote-api #844) a ses types dans `eating-schema.d.ts` et passe par `eatingClient` : la route
  * n'est pas encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce
@@ -21,6 +22,7 @@ export type DishDetail = components['schemas']['DishDetail']
 export type DishPortion = components['schemas']['DishPortion']
 export type ChosenPortion = components['schemas']['SelectedPortion']
 export type GestureCancelled = components['schemas']['popote_api__schemas__plats__GestureCancelled']
+export type PortionFateAnswer = components['schemas']['PortionFateAnswer']
 type Problem = components['schemas']['ProblemeDuGeste']
 
 /** Les gestes de la fiche (§ 9, § 10) : « En manger une », sortir, congeler, jeter, « Je l'ai mangée », corriger et retirer (« Il y en a moins »). */
@@ -73,7 +75,10 @@ export const dishOptions = (dishId: string) =>
     queryFn: ({ signal }) => lit(client.GET('/api/v1/dishes/{dish_id}', { params: { path: { dish_id: dishId } }, signal })),
   })
 
-/** Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. */
+/**
+ * Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. « Manger en plus » (§ 6.1)
+ * choisit ses parts de la même façon que « En manger une ».
+ */
 export const selectionOptions = (dishId: string, gesture: CountedGesture, count: number) =>
   queryOptions({
     queryKey: [...dishKey(dishId), 'selection', gesture, count],
@@ -88,16 +93,21 @@ export type GestureRefusal = (typeof REFUSALS)[number]
 
 const isRefusal = (code: unknown): code is GestureRefusal => REFUSALS.includes(code as GestureRefusal)
 
-/** Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire. */
+/**
+ * Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire ;
+ * `part_non_eligible`, pourquoi les parts refusent le geste.
+ */
 export class GestureRefused extends ErreurApi {
   override readonly name: string = 'GestureRefused'
   readonly refusal: GestureRefusal
   readonly dish: DishDetail | null
+  readonly reasons: readonly IneligibleReason[]
 
   constructor(error: ErreurApi, refusal: GestureRefusal, problem: Problem) {
     super(error)
     this.refusal = refusal
     this.dish = problem.dish ?? null
+    this.reasons = (problem.parts ?? []).map((part) => part.reason)
   }
 }
 
@@ -155,5 +165,13 @@ export const cancelGesture = (gestureId: string, key: CleIdempotence) =>
   lit(
     client
       .POST('/api/v1/gestures/{gesture_id}/cancellations', { params: { path: { gesture_id: gestureId }, header: { 'Idempotency-Key': key } } })
+      .then(refusalOf),
+  )
+
+/** « Et ta part de lasagnes ? » : le devenir d'une part prévue qu'on n'a pas mangée, à sa version lue. `answer.id` et la clé se rejouent. */
+export const answerPortionFate = (portionId: string, answer: PortionFateAnswer, key: CleIdempotence) =>
+  lit(
+    client
+      .POST('/api/v1/parts/{portion_id}/fates', { params: { path: { portion_id: portionId }, header: { 'Idempotency-Key': key } }, body: answer })
       .then(refusalOf),
   )
