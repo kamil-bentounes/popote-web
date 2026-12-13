@@ -582,6 +582,8 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
     fridgeApi({ kind: 'all_fresh' })
     await opens()
     expect(bubbleButtons()).toEqual([])
+  })
+})
 
 describe('l’écran Frigo sur PC (§ 12)', () => {
   const full = () =>
