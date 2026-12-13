@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -15,6 +15,7 @@ import { verifieAxe } from '../../test/axe'
 import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
 import { refusal } from '../../test/meals'
 import { todayState } from '../../test/today'
+import { DESKTOP, setViewport } from '../../test/viewport'
 import { API, ME, mountWeek, plain } from '../../test/week-screen'
 import { day, LEA, SAM, week } from '../../test/week'
 
@@ -246,6 +247,8 @@ describe('Le détail d’un jour (§ 6)', () => {
     await user.click(await screen.findByRole('link', { name: 'Aujourd’hui' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Dimanche 15 novembre' })).toBeVisible()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('region', { name: texts.days })).toBeNull()
   })
 
   it('« Léa » montre sa journée et ses jauges, à lire : ses objectifs ne se règlent pas d’ici', async () => {
@@ -617,5 +620,66 @@ describe('Ce que le jour offre encore', () => {
 
     await screen.findAllByRole('button', { name: texts.day.addFor('Léa') })
     expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+  })
+})
+
+describe('Sur PC, le jour s’ouvre en panneau (§ 12)', () => {
+  beforeEach(() => setViewport(DESKTOP))
+
+  const panel = (name = 'Dimanche 15 novembre') => screen.findByRole('dialog', { name })
+  const grid = () => screen.queryByRole('region', { name: texts.days, hidden: true })
+
+  async function opensFromWeek() {
+    dayApi({ days: { [SAM]: [dayRead({ day: day(0) })] } })
+    const user = userEvent.setup()
+    const { router } = mountWeek()
+    await user.click(await screen.findByRole('link', { name: 'Aujourd’hui' }))
+    const sheet = await panel()
+    await within(sheet).findByRole('region', { name: texts.day.blocks.lunch })
+    return { user, router, sheet }
+  }
+
+  it('le nom d’un jour ouvre son panneau par-dessus la grille, qui reste là', async () => {
+    const { router, sheet } = await opensFromWeek()
+
+    expect(sheet).toHaveClass('feuille--cote')
+    expect(router.state.location.pathname).toBe(`/semaine/jour/${day(0)}`)
+    expect(grid()).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Dimanche 15 novembre' })).toBeNull()
+  })
+
+  it('« Retour à la semaine » le referme en revenant en arrière : « Précédent » ne le rouvre pas, et le focus revient au jour', async () => {
+    const { user, router, sheet } = await opensFromWeek()
+
+    await user.click(within(sheet).getByRole('button', { name: texts.day.back }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.pathname).toBe('/semaine')
+    expect(router.history.canGoBack()).toBe(false)
+    expect(grid()).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Aujourd’hui' })).toHaveFocus())
+  })
+
+  it('Échap le referme aussi', async () => {
+    const { router, sheet } = await opensFromWeek()
+
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/semaine'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('ouvert par son adresse, il est posé sur la semaine, et s’y referme', async () => {
+    dayApi()
+    const user = userEvent.setup()
+    const { router } = mountWeek({ at: `/semaine/jour/${YESTERDAY}` })
+    const sheet = await panel('Samedi 14 novembre')
+    expect(await screen.findByRole('region', { name: texts.days, hidden: true })).toBeInTheDocument()
+
+    await user.click(within(sheet).getByRole('button', { name: texts.day.back }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/semaine'))
+    expect(router.history.canGoBack()).toBe(false)
+    expect(grid()).toBeInTheDocument()
   })
 })
