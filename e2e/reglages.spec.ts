@@ -176,6 +176,28 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
 })
 
+test('de 899 à 900 px : le sujet ouvert reste le même, et la colonne des sujets n’apparaît qu’à 900 px', async ({ page }) => {
+  await simuleLApi(page)
+  await page.setViewportSize({ width: 899, height: 800 })
+  await page.goto('/reglages/cuisine')
+  const titre = page.getByRole('heading', { name: 'La cuisine', level: 1 })
+  const sujets = page.getByRole('navigation', { name: 'Réglages' })
+  await expect(titre).toBeVisible()
+  await expect(sujets).toBeHidden()
+
+  await page.setViewportSize({ width: 900, height: 800 })
+  await expect(sujets).toBeVisible()
+  await expect(sujets.getByRole('link', { name: 'La cuisine' })).toHaveAttribute('aria-current', 'page')
+  await expect(titre).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+  await verifieLaPage(page)
+
+  await page.setViewportSize({ width: 899, height: 800 })
+  await expect(sujets).toBeHidden()
+  await expect(titre).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
 test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }) => {
   await simuleLApi(page)
   let cuisine = CUISINE
