@@ -8,7 +8,9 @@ import {
   sendTurn,
   TurnInterrupted,
   todayThreadOptions,
+  voiceTodayThreadOptions,
   type AssistantLimit,
+  type Asker,
   type Segment,
   type Thread,
   type TurnReply,
@@ -47,28 +49,33 @@ export function usePopote({ pathname }: { pathname: string }) {
     void queryClient.invalidateQueries({ queryKey: LIMIT })
   }
 
-  async function threadId(): Promise<string> {
-    const current = await queryClient.ensureQueryData(todayThreadOptions)
+  async function threadId(asker: Asker): Promise<string> {
+    const current = await queryClient.ensureQueryData(asker === 'voice' ? voiceTodayThreadOptions : todayThreadOptions)
     if (current !== null) return current.id
     threadKey.current ??= nouvelleCle()
-    const { id } = await createThread(threadKey.current)
+    const { id } = await createThread(threadKey.current, asker)
     threadKey.current = null
     const created: Thread = { id, messages: [], pending_block: null, last_block: null, last_turn: null }
     queryClient.setQueryData(THREAD, created)
     return id
   }
 
-  async function play(request: TurnRequest) {
+  async function play(request: TurnRequest, asker: Asker) {
     if (playing.current) return
     playing.current = true
     setAction(null)
     setExchange({ request, reply: null, status: 'waiting' })
     try {
-      const id = await threadId()
-      const reply = await sendTurn(id, request, (progress) => {
-        if (progress.kind === 'text') setExchange({ request, reply: progress.segments, status: 'waiting' })
-        else rest(progress.backAt)
-      })
+      const id = await threadId(asker)
+      const reply = await sendTurn(
+        id,
+        request,
+        (progress) => {
+          if (progress.kind === 'text') setExchange({ request, reply: progress.segments, status: 'waiting' })
+          else rest(progress.backAt)
+        },
+        { asker },
+      )
       if (reply.mode === 'rest') rest(reply.back_at)
       await queryClient.cancelQueries({ queryKey: THREAD })
       queryClient.setQueryData(THREAD, (known) => known && { ...known, messages: [...known.messages, ...turnMessages(request, reply.segments)] })
@@ -92,12 +99,12 @@ export function usePopote({ pathname }: { pathname: string }) {
     }
   }
 
-  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). */
-  function send(text: string): boolean {
+  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). Le mode vocal se nomme (`Asker`) : il dit lui-même le réveil. */
+  function send(text: string, { asker = 'app' }: { asker?: Asker } = {}): boolean {
     const content = text.trim()
     if (content === '' || playing.current) return false
     const screen = screenOf(pathname)
-    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null })
+    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null }, asker)
     return true
   }
 
@@ -108,8 +115,8 @@ export function usePopote({ pathname }: { pathname: string }) {
     return { day: today.day, meal: today.meal, portion_id: today.meal_row.dish?.portion_id ?? null }
   }
 
-  const retry = () => {
-    if (exchange?.status === 'failed') void play(exchange.request)
+  const retry = ({ asker = 'app' }: { asker?: Asker } = {}) => {
+    if (exchange?.status === 'failed') void play(exchange.request, asker)
   }
 
   return { exchange, action, send, retry }

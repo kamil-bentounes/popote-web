@@ -66,16 +66,15 @@ describe('TalkBar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('le micro ouvre au clavier la feuille « Bientôt », que « Fermer » referme', async () => {
+  it('le micro ouvre au clavier le mode vocal, que sa croix referme en rendant le focus au micro', async () => {
     const user = userEvent.setup()
     renderBar()
     microphone().focus()
     await user.keyboard('{Enter}')
-    const sheet = await screen.findByRole('dialog', { name: texts.soon.title })
-    expect(sheet).toHaveTextContent(texts.soon.listening)
-    await user.click(screen.getByRole('button', { name: texts.soon.close }))
-    await waitFor(() => expect(sheet).not.toHaveAttribute('open'))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await screen.findByRole('dialog', { name: texts.voice.name })
+    await user.click(screen.getByRole('button', { name: texts.voice.close }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(microphone()).toHaveFocus()
   })
 
   it('montre la marmite sans la faire parler : la barre se nomme par ce qu’elle dit', () => {

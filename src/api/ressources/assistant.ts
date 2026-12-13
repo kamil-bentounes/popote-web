@@ -27,9 +27,14 @@ export type AssistantLimit = Schemas['AssistantLimit']
 export type Block = Schemas['Block']
 export type LineCorrection = Schemas['LineCorrection']
 
+/** Qui attend la réponse : l'appli, sous l'écran de réveil, ou le mode vocal, qui dit lui-même le réveil de l'API (spec § 7). */
+export type Asker = 'app' | 'voice'
+
 const api = client as unknown as Client<paths>
 // Le tour arrive en flux : ce client rend la réponse dès ses en-têtes, et la lecture borne son silence (`SILENCE_MS`).
 const streamingApi = creeClient({ enFlux: true }) as unknown as Client<paths>
+const voiceApi = creeClient({ reveilGere: true }) as unknown as Client<paths>
+const voiceStreamingApi = creeClient({ enFlux: true, reveilGere: true }) as unknown as Client<paths>
 
 // L'API envoie un battement toutes les 15 s : deux de manqués, la connexion est morte.
 const SILENCE_MS = 40_000
@@ -40,14 +45,19 @@ const SILENCE_MS = 40_000
  */
 export const todayThreadOptions = queryOptions({
   queryKey: ['popote', 'thread'],
-  queryFn: async ({ signal }): Promise<Thread | null> => {
-    const { items } = await lit(api.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
-    const latest = items[0]
-    if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
-    return lit(api.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
-  },
+  queryFn: ({ signal }) => readTodayThread(api, signal),
   staleTime: 0,
 })
+
+/** Le même fil, lu pour le mode vocal (`Asker`). */
+export const voiceTodayThreadOptions = queryOptions({ ...todayThreadOptions, queryFn: ({ signal }) => readTodayThread(voiceApi, signal) })
+
+async function readTodayThread(source: Client<paths>, signal: AbortSignal): Promise<Thread | null> {
+  const { items } = await lit(source.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
+  const latest = items[0]
+  if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
+  return lit(source.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
+}
 
 /** La limite de Popote pour le foyer (P9) : `rest`, elle ne répond plus jusqu'à `back_at`. */
 export const assistantLimitOptions = queryOptions({
@@ -56,9 +66,30 @@ export const assistantLimitOptions = queryOptions({
   staleTime: 0,
 })
 
+/** La même limite, lue pour le mode vocal (`Asker`) : à son ouverture, elle réveille aussi l'API pendant que la personne parle. */
+export const voiceAssistantLimitOptions = queryOptions({ ...assistantLimitOptions, queryFn: ({ signal }) => lit(voiceApi.GET('/api/v1/assistant/limite', { signal })) })
+
 /** Commence un fil. La clé est gardée par l'appelant jusqu'à la réponse : rejouer la création n'ouvre pas un second fil. */
-export function createThread(key: CleIdempotence): Promise<{ id: string }> {
-  return lit(api.POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
+export function createThread(key: CleIdempotence, asker: Asker = 'app'): Promise<{ id: string }> {
+  return lit((asker === 'voice' ? voiceApi : api).POST('/api/v1/threads', { params: { header: { 'Idempotency-Key': key } } }))
+}
+
+/**
+ * La dictée (P8) : le son d'une phrase, en WAV (`voice/wav.ts`), rend le texte compris, à relire avant de l'envoyer comme message.
+ * La clé rejoue la même dictée sans la refaire. Le son ne part que dans ce corps : rien ne le garde, ni ici ni côté serveur.
+ */
+export async function transcribe(audio: Blob, key: CleIdempotence, signal?: AbortSignal): Promise<string> {
+  const { text } = await lit(
+    voiceApi.POST('/api/v1/assistant/transcriptions', {
+      params: { header: { 'Idempotency-Key': key } },
+      // Le son part tel quel, en corps brut : le contrat type ce corps binaire en chaîne.
+      body: audio as unknown as string,
+      bodySerializer: (body) => body,
+      headers: { 'Content-Type': 'audio/wav' },
+      signal,
+    }),
+  )
+  return text
 }
 
 /** Ce que le flux dit avant la réponse : son texte (`text`), ou que Popote se repose jusqu'à `backAt` (`rest`). */
@@ -80,8 +111,13 @@ export class TurnInterrupted extends Error {
  * corps reprend le tour sans doubler le message, ou rend la réponse gardée, en JSON. Lève `ErreurApi` (refus), `TurnInterrupted`,
  * ou `ErreurReseau` (coupure, flux muet, flux clos sans réponse).
  */
-export async function sendTurn(threadId: string, turn: TurnRequest, onProgress: (progress: TurnProgress) => void, signal?: AbortSignal): Promise<TurnReply> {
-  const { data, error, response } = await streamingApi.POST('/api/v1/threads/{id}/messages', {
+export async function sendTurn(
+  threadId: string,
+  turn: TurnRequest,
+  onProgress: (progress: TurnProgress) => void,
+  { signal, asker = 'app' }: { signal?: AbortSignal; asker?: Asker } = {},
+): Promise<TurnReply> {
+  const { data, error, response } = await (asker === 'voice' ? voiceStreamingApi : streamingApi).POST('/api/v1/threads/{id}/messages', {
     params: { path: { id: threadId } },
     body: turn,
     parseAs: 'stream',

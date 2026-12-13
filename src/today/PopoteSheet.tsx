@@ -2,9 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
-import { assistantLimitOptions, todayThreadOptions, type AssistantLimit, type Block, type Segment, type Thread, type TurnReply } from '../api/ressources/assistant'
+import { assistantLimitOptions, todayThreadOptions, type Segment, type TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
-import { formatTime } from '../cooking/phrases'
 import { annonces } from '../textes/marmite'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
@@ -15,7 +14,7 @@ import { variantesEntree, variantesPoint } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
-import { parisDay, shiftDay } from '../week/days'
+import { backTomorrowAt, blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
 import { useConversation, type Conversation } from './usePopote'
@@ -105,7 +104,7 @@ export function PopoteSheet({
         {exchange?.status === 'failed' && (
           <Bubble key="failed" from="popote">
             <StrongPhrase phrase={words.failed} />
-            <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={retry}>
+            <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={() => retry()}>
               {words.retry}
             </Button>
           </Bubble>
@@ -121,12 +120,6 @@ export function PopoteSheet({
       <RequestForm disabled={resting} onSend={send} />
     </Sheet>
   )
-}
-
-/** Le bloc que montre un message : seuls le bloc en attente et le dernier bloc du fil viennent avec lui, entiers. */
-function blockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): Block | null {
-  if (ref === null) return null
-  return [thread.pending_block, thread.last_block].find((block) => block?.id === ref.id) ?? null
 }
 
 /**
@@ -239,10 +232,4 @@ function potState(resting: boolean, exchange: Conversation['exchange']): EtatMar
 function announcement(resting: boolean, backTime: string | null, thinking: boolean): string {
   if (resting) return backTime === null ? '' : words.resting.announce
   return thinking ? annonces.reflexion : ''
-}
-
-/** L'heure du retour de Popote (« 6 h ») s'il est demain, jour de Paris ; sinon rien (la spec ne connaît que « demain »). */
-function backTomorrowAt({ back_at: backAt }: AssistantLimit): string | null {
-  if (backAt === null) return null
-  return parisDay(backAt) === shiftDay(parisDay(new Date().toISOString()), 1) ? formatTime(backAt) : null
 }

@@ -1,19 +1,20 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { today as texts } from '../textes/today'
 import { Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { PopoteSheet } from './PopoteSheet'
-import { SoonSheet } from './SoonSheet'
+import { VoiceMode } from './VoiceMode'
 
 /**
- * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvre la feuille de Popote, le micro ouvrira le
- * mode vocal (H7) et ouvre en attendant la feuille « Bientôt ». Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au
- * clavier. La conversation vit dans la coque, au-dessus de la feuille : un tour continue la feuille fermée. La coque réserve sa
- * hauteur sous le contenu (`TALK_BAR_CLEARANCE`).
+ * La barre « Parle-moi, ou écris » (spec § 4.6), fixée en bas de l'écran : la barre ouvre la feuille de Popote, le micro le mode
+ * vocal (§ 7). Deux boutons voisins, jamais l'un dans l'autre, pour deux actions au clavier. La conversation vit dans la coque,
+ * au-dessus de la feuille et du mode vocal : un tour continue l'un et l'autre fermés. La coque réserve sa hauteur sous le contenu
+ * (`TALK_BAR_CLEARANCE`).
  */
 export function TalkBar() {
   const [popoteOpen, setPopoteOpen] = useState(false)
-  const [soonOpen, setSoonOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const microphone = useRef<HTMLButtonElement>(null)
   return (
     <>
       <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
@@ -26,18 +27,29 @@ export function TalkBar() {
           <span className="truncate">{texts.talkBar.prompt}</span>
         </button>
         <button
+          ref={microphone}
           type="button"
           aria-label={texts.talkBar.microphone}
-          onClick={() => setSoonOpen(true)}
+          onClick={() => setVoiceOpen(true)}
           className="grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre bg-ciel p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
         >
           <Micro className="size-6.5" />
         </button>
       </div>
       <PopoteSheet open={popoteOpen} onClose={() => setPopoteOpen(false)} />
-      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)}>
-        <p className="mt-2">{texts.soon.listening}</p>
-      </SoonSheet>
+      {voiceOpen && (
+        <VoiceMode
+          onClose={() => {
+            setVoiceOpen(false)
+            // Le focus revient au micro qui l'a ouvert, que le navigateur le rende à la fermeture du dialogue ou non.
+            microphone.current?.focus()
+          }}
+          onWrite={() => {
+            setVoiceOpen(false)
+            setPopoteOpen(true)
+          }}
+        />
+      )}
     </>
   )
 }

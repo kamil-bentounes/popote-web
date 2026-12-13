@@ -201,8 +201,27 @@ export const today = {
   talkBar: {
     /** § 4.6 : le texte de la barre, qui la nomme aussi (le nom accessible contient ce qu'on lit). */
     prompt: 'Parle-moi, ou écris',
-    /** Le micro de la barre : le nom du micro du prototype. */
+    /** Le micro de la barre : le nom du micro du prototype. Il ouvre le mode vocal. */
     microphone: 'Parler',
+  },
+  /** § 7 : le mode vocal, plein écran, ouvert par le micro de la barre. */
+  voice: {
+    /** La pastille, qui nomme aussi l'écran. */
+    name: 'Mode vocal',
+    close: 'Fermer',
+    /** Le gros micro rouge : il coupe ou reprend l'écoute. */
+    microphone: 'Écouter',
+    listening: 'Je t’écoute…',
+    noting: 'Je note…',
+    /** Le serveur dort : le mode vocal le dit lui-même, l'écran de réveil ne le recouvre pas. */
+    waking: 'Je me réveille…',
+    answering: 'Je te réponds',
+    paused: 'Touche le micro pour reprendre.',
+    refused: { strong: 'Je n’ai pas accès au micro.', after: ' Écris-moi, ou autorise le micro dans les réglages de ton téléphone.' } satisfies Phrase,
+    /** La dictée coupée côté serveur (`dictee_indisponible`) : la phrase de l'API. */
+    unheard: { strong: 'Écris-moi, je ne t’entends pas pour le moment.' } satisfies Phrase,
+    /** Ferme le mode vocal et ouvre la feuille de Popote. */
+    write: 'Écrire',
   },
   /** § 6 et § 8 : la feuille de Popote, ouverte par la barre. */
   popote: {
@@ -329,7 +348,7 @@ export const today = {
       after: `${over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`}${kept === null ? '' : ` Ta part ${of(kept)} reste au frigo.`}`,
     }),
   },
-  /** La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7). */
+  /** La feuille d'attente de ce qui n'existe pas encore (le rattrapage de la semaine y renvoie la voix). */
   soon: {
     title: 'Bientôt',
     listening: 'Popote apprend à t’écouter : ce sera là très vite.',
