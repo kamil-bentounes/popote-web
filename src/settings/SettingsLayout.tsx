@@ -9,6 +9,8 @@ import { SettingsTopics } from './SettingsTopics'
  */
 export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
   const atHub = useMatch({ from: '/_connecte/reglages/', shouldThrow: false }) !== undefined
+  // « Ce que j'ai retenu » s'ouvre depuis « La cuisine » : son retour y mène.
+  const atRemembered = useMatch({ from: '/_connecte/reglages/cuisine_/retenu', shouldThrow: false }) !== undefined
   if (atHub) return <Outlet />
   return (
     <div className="mx-auto min-[900px]:grid min-[900px]:max-w-300 min-[900px]:grid-cols-[300px_minmax(0,1fr)] min-[900px]:gap-7 min-[900px]:px-7 min-[900px]:pt-6">
@@ -17,7 +19,11 @@ export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
       </div>
       <div className="min-w-0">
         <div className="px-4.5 pt-4 min-[900px]:px-0 min-[900px]:pt-0">
-          <Link to="/reglages" aria-label={textes.back} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link
+            to={atRemembered ? '/reglages/cuisine' : '/reglages'}
+            aria-label={atRemembered ? textes.remembered.back : textes.back}
+            className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]"
+          >
             <Retour />
           </Link>
         </div>
