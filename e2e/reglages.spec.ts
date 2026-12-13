@@ -46,8 +46,20 @@ const ETAT = {
   },
   dots: { to_set: ['notifications'], green: ['help'] },
 }
-const aliment = (id: string, name: string, protein: number) => ({ id, name, per_100g: { kcal: 100, protein_g: protein }, unit: 'g', unit_g: 1, source: 'manual' })
-const PRODUITS = { items: [aliment('a1', 'Blanc de poulet', 25), aliment('a2', 'Skyr', 10)], next_cursor: null }
+const aliment = (id: string, name: string, protein: number, unit = 'g', unitWeight = 1) => ({
+  id,
+  name,
+  per_100g: { kcal: 100, protein_g: protein },
+  unit,
+  unit_g: unitWeight,
+  source: 'manual',
+  version: 1,
+  eligible_as_supplement: protein > 0,
+})
+const PRODUITS = {
+  items: [aliment('a1', 'Blanc de poulet', 25), aliment('a2', 'Skyr', 10, 'pot', 125), aliment('a3', 'Pain de mie', 9, 'tranche', 25)],
+  next_cursor: null,
+}
 
 // Le registre tel que le rend popote-api #534 : ses dix-huit lignes, pour éprouver la mise en page du tableau à sa vraie longueur.
 const garde = (thing: string, unit: string, value: number | null, onDeletion: string) => ({
@@ -279,6 +291,50 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   await expect(choix).toBeHidden()
   await expect(complement).toContainText('Aucun')
   await expect(changer).toBeFocused()
+})
+
+test('nos produits : une ligne corrigée, le complément qui ne se retire pas, un retrait ; le focus suit la ligne', async ({ page }) => {
+  await simuleLApi(page)
+  const corrections: unknown[] = []
+  // Ce que l'API écrirait : la correction rend le produit à sa version suivante, le retrait ne rend rien.
+  await page.route('**/api/v1/foods/*', async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)
+    if (route.request().method() === 'DELETE') return route.fulfill({ status: 204 })
+    const corps = route.request().postDataJSON() as { kcal?: number }
+    corrections.push(corps)
+    const lu = PRODUITS.items.find((un) => un.id === id)!
+    return route.fulfill({ json: { ...lu, version: lu.version + 1, per_100g: { ...lu.per_100g, kcal: corps.kcal ?? lu.per_100g.kcal } } })
+  })
+  await page.goto('/reglages/cuisine')
+  const produits = page.getByRole('region', { name: 'Nos produits' })
+  const ligne = (nom: string) => produits.getByRole('button', { name: new RegExp(`^${nom}`) })
+  await expect(ligne('Skyr')).toContainText('1 pot, c’est 125 g')
+
+  await ligne('Blanc de poulet').click()
+  const feuille = page.getByRole('dialog', { name: 'Blanc de poulet' })
+  await feuille.getByRole('textbox', { name: 'Calories pour 100 g' }).fill('120')
+  await verifieLaPage(page)
+  await feuille.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(feuille).toBeHidden()
+  expect(corrections).toEqual([{ kcal: 120 }])
+  await expect(ligne('Blanc de poulet')).toContainText('120 kcal')
+  await expect(ligne('Blanc de poulet')).toBeFocused()
+
+  await ligne('Skyr').click()
+  const complement = page.getByRole('dialog', { name: 'Skyr' })
+  await complement.getByRole('button', { name: 'Retirer ce produit' }).click()
+  await expect(complement.getByRole('alert')).toHaveText('C’est ton complément. Choisis-en un autre d’abord.')
+  await complement.getByRole('button', { name: 'Annuler' }).click()
+  await expect(ligne('Skyr')).toBeFocused()
+
+  await ligne('Pain de mie').click()
+  const pain = page.getByRole('dialog', { name: 'Pain de mie' })
+  await pain.getByRole('button', { name: 'Retirer ce produit' }).click()
+  await expect(pain.getByRole('button', { name: 'Garder' })).toBeFocused()
+  await pain.getByRole('button', { name: 'Retirer', exact: true }).click()
+  await expect(pain).toBeHidden()
+  await expect(ligne('Pain de mie')).toHaveCount(0)
+  await expect(ligne('Skyr')).toBeFocused()
 })
 
 test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « Annuler » remet, le focus suit', async ({ page }) => {

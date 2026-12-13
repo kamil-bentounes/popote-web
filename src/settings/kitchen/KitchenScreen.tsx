@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { foodsOptions, kitchenOptions, placementOptions } from '../../api/ressources/kitchen'
+import { foodsOptions } from '../../api/ressources/foods'
+import { kitchenOptions, placementOptions } from '../../api/ressources/kitchen'
 import { useAnnonce } from '../../etats/useAnnonce'
 import { settings } from '../../textes/settings'
 import { Pot } from '../../ui/Pot'
@@ -9,12 +10,13 @@ import { RememberedSummary } from '../remembered/RememberedSummary'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { Appliances } from './Appliances'
 import { MealsToFill } from './MealsToFill'
+import { ProductsCard } from './ProductsCard'
 import { SupplementCard } from './SupplementCard'
 import { useKitchenWriter } from './useKitchenWriter'
 
 /**
- * « La cuisine » (spec § 7) : les appareils et le complément du foyer, que les deux voient et changent, et les repas que la personne
- * remplit. Chaque réglage ne change qu'à la réponse de l'API, qui est annoncée.
+ * « La cuisine » (spec § 7) : les appareils, le complément et les produits du foyer, que les deux voient et changent, et les repas que la
+ * personne remplit. Chaque réglage ne change qu'à la réponse de l'API, qui est annoncée.
  */
 export function KitchenScreen() {
   const { data: kitchen } = useSuspenseQuery(kitchenOptions)
@@ -31,6 +33,7 @@ export function KitchenScreen() {
       <Appliances appliances={kitchen.appliances} writer={writer} announce={setSpoken} />
       <SupplementCard supplement={kitchen.supplement} foods={foods} writer={writer} announce={setSpoken} />
       <MealsToFill fillMeals={placement.fill_meals} announce={setSpoken} />
+      <ProductsCard foods={foods} supplementId={kitchen.supplement?.food_id ?? null} announce={setSpoken} />
       <RememberedSummary />
       <output className="sr-seul">{announcement}</output>
     </Screen>

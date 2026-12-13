@@ -13,6 +13,12 @@ export type Quantity = components['schemas']['Quantity-Output']
 export type CheckedLine = components['schemas']['CheckedLine']
 export type UncheckedLine = components['schemas']['UncheckedLine']
 export type AtHomeOut = components['schemas']['AtHomeOut']
+export type NewItem = components['schemas']['NewItem']
+export type AddedLine = components['schemas']['AddedLine']
+export type RemovedLine = components['schemas']['RemovedLine']
+export type RecipeToRemove = components['schemas']['RecipeToRemove']
+export type RecurringLine = components['schemas']['RecurringLine']
+export type MovedLine = components['schemas']['MovedLine']
 
 // Quinze secondes, et non la minute du monde Cuisiner : à deux dans le magasin, chacun voit vite ce que l'autre a coché.
 const REFRESH_MS = 15_000
@@ -57,35 +63,44 @@ function throwingChanges<Result extends { response: Response; error?: unknown }>
 }
 
 const ifMatch = (line: ShoppingLine) => `"v${line.version}"`
+/** La ligne telle que la personne l'a vue : `If-Match` porte sa version. */
+const seen = (line: ShoppingLine) => ({ path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line) } })
+/** De même pour un geste rejouable : sa clé repart telle quelle à chaque reprise, et l'API ne l'écrit qu'une fois. */
+const seenOnce = (line: ShoppingLine, key: CleIdempotence) => ({
+  path: { line_key: line.line_key },
+  header: { 'If-Match': ifMatch(line), 'Idempotency-Key': key },
+})
 
 /**
  * Cocher la ligne telle que la personne l'a vue : sa version et la quantité qu'elle affichait. Rejouer est sans danger : la même
  * clé ne prend l'article qu'une fois, et la même quantité rend `already_done`, d'ici ou d'un autre téléphone.
  */
 export const checkLine = (line: ShoppingLine, taken: Quantity[], key: CleIdempotence) =>
-  lit(
-    client
-      .PUT('/api/v1/shopping-lines/{line_key}/taken', {
-        params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line), 'Idempotency-Key': key } },
-        body: { taken },
-      })
-      .then(throwingChanges),
-  )
+  lit(client.PUT('/api/v1/shopping-lines/{line_key}/taken', { params: seenOnce(line, key), body: { taken } }).then(throwingChanges))
 
 /** Décocher, à la version vue. Une ligne déjà décochée rend `already_done`. */
 export const uncheckLine = (line: ShoppingLine) =>
-  lit(
-    client
-      .DELETE('/api/v1/shopping-lines/{line_key}/taken', { params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line) } } })
-      .then(throwingChanges),
-  )
+  lit(client.DELETE('/api/v1/shopping-lines/{line_key}/taken', { params: seen(line) }).then(throwingChanges))
 
 /** « Je n'en ai plus » sur une ligne de « Déjà chez toi ». L'API ne rend pas la liste : l'écran la relit. */
 export const reportAtHomeOut = (line: ShoppingLine, key: CleIdempotence) =>
-  lit(
-    client
-      .POST('/api/v1/shopping-lines/{line_key}/at-home-outs', {
-        params: { path: { line_key: line.line_key }, header: { 'If-Match': ifMatch(line), 'Idempotency-Key': key } },
-      })
-      .then(throwingChanges),
-  )
+  lit(client.POST('/api/v1/shopping-lines/{line_key}/at-home-outs', { params: seenOnce(line, key) }).then(throwingChanges))
+
+/**
+ * Ajouter un article : l'API devine son rayon et ne rend pas la liste, que l'écran relit. `id` identifie le geste : rejoué, même sous
+ * une autre clé, il n'ajoute rien de plus.
+ */
+export const addLine = (item: NewItem, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/shopping-lines', { params: { header: { 'Idempotency-Key': key } }, body: item }))
+
+/** Retirer la ligne vue. Un ingrédient qu'une recette du menu demande ne se retire pas : `remove_recipe` nomme ces recettes. */
+export const removeLine = (line: ShoppingLine) =>
+  lit(client.DELETE('/api/v1/shopping-lines/{line_key}', { params: seen(line) }).then(throwingChanges))
+
+/** « Le remettre à chaque fois », pour un article ajouté à la main seulement (`409 pas_a_la_main` sinon). */
+export const setRecurring = (line: ShoppingLine, recurring: boolean, key: CleIdempotence) =>
+  lit(client.PUT('/api/v1/shopping-lines/{line_key}/recurring', { params: seenOnce(line, key), body: { recurring } }).then(throwingChanges))
+
+/** Ranger la ligne dans un autre rayon que celui que l'API a deviné ; elle le garde. */
+export const moveLine = (line: ShoppingLine, aisle: Aisle, key: CleIdempotence) =>
+  lit(client.PUT('/api/v1/shopping-lines/{line_key}/aisle', { params: seenOnce(line, key), body: { aisle } }).then(throwingChanges))
