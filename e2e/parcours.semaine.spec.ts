@@ -625,10 +625,10 @@ test.describe('lundi 16, 8 h', () => {
   })
 })
 
-/** « Manger en plus » ouvert depuis un bloc du jour : la feuille, une fois le frigo lu. */
-async function eatMoreFrom(page: Page, block: string) {
+/** « Manger en plus » ouvert depuis un bloc du jour : la feuille, nommée par son repas (« Ce soir »), une fois le frigo lu. */
+async function eatMoreFrom(page: Page, block: string, title: string) {
   await page.getByRole('region', { name: block }).getByRole('button', { name: '+ Manger autre chose en plus' }).click()
-  const sheet = page.getByRole('dialog')
+  const sheet = page.getByRole('dialog', { name: title })
   await expect(sheet.getByRole('heading', { name: 'Tu as mangé quoi en plus ?' })).toBeVisible()
   return sheet
 }
@@ -651,8 +651,8 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     world.plan(world.day(0), 'dinner', 'gratin', [SAM])
     await page.goto('/semaine')
     await meals(page).getByRole('button', { name: /^dimanche 15, soir : gratin, pour Sam/ }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '+ Manger autre chose en plus' }).click()
-    const sheet = page.getByRole('dialog')
+    const sheet = page.getByRole('dialog', { name: 'Ce soir' })
+    await sheet.getByRole('button', { name: '+ Manger autre chose en plus' }).click()
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await accessible(page)
@@ -679,7 +679,7 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     world.stock('lasagnes', 1, 'fridge', world.day(1))
     world.stock('lasagnes', 1, 'fridge', world.day(-1))
     await page.goto(`/semaine/jour/${world.day(0)}`)
-    const sheet = await eatMoreFrom(page, 'Soir')
+    const sheet = await eatMoreFrom(page, 'Soir', 'Ce soir')
     await onePartMore(sheet, 'Au frigo', 'lasagnes')
     await expect(sheet.getByRole('button', { name: 'Une part de lasagnes en plus' })).toHaveAttribute('aria-disabled', 'true')
     await sheet.getByRole('button', { name: 'Une part de lasagnes en plus' }).click({ force: true })
@@ -706,8 +706,8 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     world.plan(world.day(2), 'dinner', 'gratin', [SAM])
     await page.goto('/semaine')
     await meals(page).getByRole('button', { name: /^dimanche 15, soir : lasagnes, pour Sam et Léa/ }).click()
-    await page.getByRole('dialog').getByRole('button', { name: '+ Manger autre chose en plus' }).click()
-    const sheet = page.getByRole('dialog')
+    const sheet = page.getByRole('dialog', { name: 'Ce soir' })
+    await sheet.getByRole('button', { name: '+ Manger autre chose en plus' }).click()
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await sheet.getByRole('button', { name: 'C’est tout' }).click()
@@ -745,7 +745,7 @@ test.describe('mardi 17, midi, manger en plus', () => {
     world.stock('gratin', 2, 'fridge', world.day(2))
     world.plan(world.day(0), 'dinner', 'gratin')
     await page.goto(`/semaine/jour/${world.day(0)}`)
-    const sheet = await eatMoreFrom(page, 'Midi')
+    const sheet = await eatMoreFrom(page, 'Midi', 'Ce midi')
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await onePartMore(sheet, 'Au frigo', 'gratin')
     await sheet.getByRole('button', { name: 'C’est tout' }).click()
@@ -780,7 +780,7 @@ test.describe('mercredi 18, midi, manger en plus', () => {
   }) => {
     world.stock('curry', 2, 'freezer', '2027-02-13')
     await page.goto(`/semaine/jour/${world.day(0)}`)
-    let sheet = await eatMoreFrom(page, 'Midi')
+    let sheet = await eatMoreFrom(page, 'Midi', 'Ce midi')
     await expect(sheet.getByRole('list', { name: 'Au congélateur' })).toContainText('à décongeler')
     await onePartMore(sheet, 'Au congélateur', 'curry')
     await sheet.getByRole('button', { name: 'C’est tout' }).click()
@@ -796,7 +796,7 @@ test.describe('mercredi 18, midi, manger en plus', () => {
     await expect(page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: /^curry/ })).toHaveCount(0)
 
     await page.goto(`/semaine/jour/${world.day(-3)}`)
-    sheet = await eatMoreFrom(page, 'Soir')
+    sheet = await eatMoreFrom(page, 'Soir', 'Dimanche soir')
     await onePartMore(sheet, 'Au congélateur', 'curry')
     await sheet.getByRole('button', { name: 'C’est tout' }).click()
     await sheet.getByRole('button', { name: 'Noter' }).click()
