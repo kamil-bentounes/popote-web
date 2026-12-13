@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecipeSheet } from '../api/ressources/recipes'
-import { lineFor, understood } from './kitchenVoice'
+import { addressesPopote, lineFor, understood } from './kitchenVoice'
 
 describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
   it.each([
@@ -44,6 +44,14 @@ describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
     'popote',
   ])('« %s » : rien, aucune phrase n’arrête, ne retire, ni ne parle d’argent', (heard) => {
     expect(understood(heard)).toBeNull()
+  })
+
+  it.each(['Popote, c’est fait', 'popote répète', 'POPOTE ! pause', 'Popote'])('« %s » s’adresse à Popote', (heard) => {
+    expect(addressesPopote(heard)).toBe(true)
+  })
+
+  it.each(['c’est fait', 'Je lui ai dit : Popote, c’est fait', 'Popotes, pause', 'pas Popote', ''])('« %s » ne s’adresse pas à elle', (heard) => {
+    expect(addressesPopote(heard)).toBe(false)
   })
 })
 
