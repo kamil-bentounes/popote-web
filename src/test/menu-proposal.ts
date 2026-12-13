@@ -33,6 +33,8 @@ export function proposal(rank: number, menu: MenuItem[], overrides: Partial<Menu
     reduced_to: null,
     all_freeze: false,
     allergy_notice: null,
+    filters: { exclude_dish_types: [], exclude_foods: [], max_minutes: null, want_appliance: null },
+    understood: null,
     ...rest,
   }
 }

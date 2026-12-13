@@ -120,10 +120,13 @@ function Card({ item, busy, change }: { item: MenuItem; busy: boolean; change: (
   const reason = reasonOf(item.reason)
   return (
     <li className="bloc relative flex items-center gap-3 px-3 py-2.5">
-      <RecipePicture
-        recipe={{ id: item.recipe_id, title: item.title, image_id: item.image_id }}
-        className="size-16 shrink-0 rounded-petit border-[length:var(--trait)] border-encre text-titre-m"
-      />
+      {/* Le carré se pose sur son cadre : la photo, elle, prend toute la largeur qu'on lui donne. */}
+      <div className="size-16 shrink-0">
+        <RecipePicture
+          recipe={{ id: item.recipe_id, title: item.title, image_id: item.image_id }}
+          className="aspect-square rounded-petit border-[length:var(--trait)] border-encre text-titre-m"
+        />
+      </div>
       <div className="flex min-w-0 flex-auto flex-col items-start gap-1">
         <Link
           to="/recettes/$id"

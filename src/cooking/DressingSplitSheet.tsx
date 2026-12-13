@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { CONTAINERS_MAX, type DressedRecipe, type DressingChange } from '../api/ressources/cooking-dressing'
+import type { MembreDuFoyer } from '../api/ressources/foyer'
+import { kitchen } from '../textes/kitchen'
+import { Button } from '../ui/Button'
+import { Minus, Plus } from '../ui/icones'
+import { Sheet } from '../ui/Sheet'
+import { memberName } from './phrases'
+
+const texts = kitchen.dressing
+
+interface DressingSplitSheetProps {
+  open: boolean
+  onClose: () => void
+  recipe: DressedRecipe
+  /** Le foyer, dans son ordre : une ligne par membre. */
+  members: readonly MembreDuFoyer[]
+  onChange: (change: DressingChange) => void
+}
+
+/**
+ * « 3 pour moi, 1 pour Léa » (§ 12.1) : les barquettes de chacun, dont la somme fait celles de la recette. Seule dans son foyer, une
+ * personne n'y règle que leur nombre : tout est pour elle. « Parts égales » garde le nombre et rend le partage à l'API.
+ */
+export function DressingSplitSheet({ open, onClose, recipe, members, onChange }: DressingSplitSheetProps) {
+  const [counts, setCounts] = useState(() => startingCounts(recipe, members))
+  const total = counts.reduce((sum, count) => sum + count, 0)
+  const alone = members.length === 1
+  const changed = (split: DressingChange['split']) => onChange({ recipe_id: recipe.recipe_id, containers: total, split })
+  const add = (rank: number, step: 1 | -1) => setCounts(counts.map((count, each) => (each === rank ? count + step : count)))
+
+  return (
+    <Sheet open={open} onClose={onClose} title={alone ? texts.countTitle : texts.splitTitle}>
+      <div className="flex flex-col gap-4">
+        {members.map((member, rank) => (
+          <div key={member.id} className="flex items-center gap-3">
+            <span className="min-w-0 flex-auto font-extrabold">{memberName(member)}</span>
+            <Button
+              size="petit"
+              variant="blanc"
+              className="w-11.5 px-0"
+              aria-label={texts.fewer(memberName(member))}
+              disabled={counts[rank] === 0 || total === 1}
+              onClick={() => add(rank, -1)}
+            >
+              <Minus className="size-5" />
+            </Button>
+            <span className="w-8 text-center text-titre-s tabular-nums">{counts[rank]}</span>
+            <Button
+              size="petit"
+              variant="blanc"
+              className="w-11.5 px-0"
+              aria-label={texts.more(memberName(member))}
+              disabled={total === CONTAINERS_MAX}
+              onClick={() => add(rank, 1)}
+            >
+              <Plus className="size-5" />
+            </Button>
+          </div>
+        ))}
+        <output className="block">{texts.total(total)}</output>
+        <div className="flex flex-wrap gap-2.5">
+          <Button
+            variant="jaune"
+            onClick={() => changed(alone ? null : Object.fromEntries(members.map((member, rank) => [member.id, counts[rank] ?? 0])))}
+          >
+            {texts.noted}
+          </Button>
+          {!alone && (
+            <Button variant="blanc" onClick={() => changed(null)}>
+              {texts.equal}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+/**
+ * Le partage lu : celui posé à la main, sinon les barquettes de chacun. Un plat qui attend la balance n'en a pas encore : la feuille
+ * part alors de parts égales, la barquette de reste à la première personne.
+ */
+function startingCounts({ containers, split, shares }: DressedRecipe, members: readonly MembreDuFoyer[]): number[] {
+  if (split !== null) return members.map((member) => split[member.id] ?? 0)
+  if (shares.length > 0) return members.map((member) => shares.find(({ person_id }) => person_id === member.id)?.grams.length ?? 0)
+  return members.map((_, rank) => Math.floor(containers / members.length) + (rank < containers % members.length ? 1 : 0))
+}

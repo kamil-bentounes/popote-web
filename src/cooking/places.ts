@@ -6,7 +6,10 @@ export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 /** Une session ni rangée, ni arrêtée, ni annulée : celle qui a une étape en cours. */
 export type OpenState = Exclude<SessionState, 'stored' | 'stopped' | 'cancelled'>
 
-export const isOpen = (state: SessionState): state is OpenState => state !== 'stored' && state !== 'stopped' && state !== 'cancelled'
+/** Une session qui a ses étapes à l'écran : ouverte, ou rangée sous les yeux du rangement, qui montre ce qu'il a rangé. */
+export type StagedState = OpenState | 'stored'
+
+export const isStaged = (state: SessionState): state is StagedState => state !== 'stopped' && state !== 'cancelled'
 
 /** Une session s'annule et change de jour avant la cuisine seulement (§ 4.2) : au menu, aux courses ou prête. */
 export const isBeforeCooking = (state: SessionState) => state === 'menu' || state === 'shopping' || state === 'ready'
@@ -31,12 +34,13 @@ const DESTINATION: Record<SessionState, Destination> = {
 
 export const destinationOf = (state: SessionState): Destination => DESTINATION[state]
 
-// Le menu se reprend jusqu'à « C'est parti ! » (§ 4.2) ; les autres écrans n'agissent que sur la session à leur étape.
+// Le menu se reprend jusqu'à « C'est parti ! » (§ 4.2) ; les autres écrans n'agissent que sur la session à leur étape. Le rangement
+// garde la session qu'il vient de ranger, le temps de sa fin (§ 12.3) ; il renvoie lui-même à l'entrée celle qu'il n'a pas rangée.
 const SHOWN_IN: Record<SessionPage, readonly SessionState[]> = {
   menu: ['menu', 'shopping', 'ready'],
   plan: ['ready'],
   cuisine: ['cooking', 'paused'],
-  ranger: ['to_store'],
+  ranger: ['to_store', 'stored'],
 }
 
 /** Cet écran agit-il sur une session dans cet état ? Sinon, l'adresse redirige vers l'étape en cours. */
@@ -64,9 +68,9 @@ export interface StageView {
 
 const BACK: Partial<Record<Stage, 'menu' | 'courses'>> = { menu: 'menu', shopping: 'courses' }
 
-/** Les étapes d'une session ouverte : faites avant la sienne, la sienne en cours, les autres à venir. */
-export function stagesOf(state: OpenState): StageView[] {
-  const current = STAGES.indexOf(STAGE[state])
+/** Les étapes d'une session : faites avant la sienne, la sienne en cours, les autres à venir ; rangée, toutes faites. */
+export function stagesOf(state: StagedState): StageView[] {
+  const current = state === 'stored' ? STAGES.length : STAGES.indexOf(STAGE[state])
   const beforeCooking = isBeforeCooking(state)
   return STAGES.map((stage, rank) => {
     const status = rank < current ? 'done' : rank === current ? 'current' : 'upcoming'
