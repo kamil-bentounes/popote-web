@@ -108,7 +108,10 @@ const chiliEaten = (state: Today, entryId: string): Today => ({
 })
 
 /** La fausse API : P1, le fil, les plats d'un repas, la fiche d'un plat, et la note d'un plat du stock. */
-function kitchen(start: Today, { choices = CHOICES, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response } = {}) {
+function kitchen(
+  start: Today,
+  { choices = CHOICES, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response, limit = NORMAL } = {},
+) {
   const api = {
     state: start,
     choiceQueries: [] as string[],
@@ -120,7 +123,7 @@ function kitchen(start: Today, { choices = CHOICES, dish = (() => HttpResponse.j
   server.use(
     http.get(`${API}/me/today`, () => HttpResponse.json(api.state)),
     http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
-    http.get(`${API}/assistant/limite`, () => HttpResponse.json(NORMAL)),
+    http.get(`${API}/assistant/limite`, () => HttpResponse.json(limit)),
     http.get(`${API}/meal-choices`, ({ request }) => {
       api.choiceQueries.push(new URL(request.url).search)
       return HttpResponse.json({ choices })
@@ -262,6 +265,27 @@ describe('« Autre chose ? »', () => {
     expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe'])
     await waitFor(() => expect(api.choiceQueries).toHaveLength(2))
     expect(api.posts).toEqual([])
+  })
+
+  it('à midi : les plats du déjeuner, et Popote propose de le noter pour ce midi', async () => {
+    const { api, user } = await opens(todayState({ meal: 'lunch', greeting: 'daytime' }))
+    const sheet = await openOther(user)
+    await chooseChili(user, sheet)
+    expect(api.choiceQueries).toEqual(['?day=2026-11-13&meal=lunch'])
+    expect(bubbles().at(-1)).toBe('popote : Chili : 540 kcal et 31 g de protéines. Je le note pour ce midi ?NoterCorriger')
+    await user.click(within(sheet).getByRole('button', { name: 'Noter' }))
+    await waitFor(() => expect(api.posts).toHaveLength(1))
+    expect(api.posts[0]!.body.meal).toBe('lunch')
+  })
+
+  it('Popote au repos : la feuille s’endort (§ 8), mais les plats du frigo restent là et le plat se note sans elle', async () => {
+    const resting: AssistantLimit = { ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z' }
+    const { api, user } = await opens(todayState(), { limit: resting })
+    await user.click(within(row()).getByRole('button', { name: 'Autre chose ?' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
+    await user.click(await chooseChili(user, sheet))
+    await waitFor(() => expect(api.posts).toHaveLength(1))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ta part de lasagnes reste au frigo.'))
   })
 
   it('le plat pris entre-temps : la bulle dit que le repas a changé, jamais qui a pris la part prévue', async () => {
