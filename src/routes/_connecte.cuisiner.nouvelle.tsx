@@ -1,11 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { NewSessionScreen } from '../cooking/NewSessionScreen'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { navigation } from '../textes/navigation'
-import { SoonScreen } from '../today/SoonScreen'
 
-// « Combien de parts ? » (§ 6.1) arrive avec le menu : d'ici là, « Nouvelle session » ne mène jamais à une erreur.
 export const Route = createFileRoute('/_connecte/cuisiner/nouvelle')({
-  component: SoonScreen,
+  // `another` : la personne a déjà répondu « J'en ouvre un autre » au menu ouvert, à l'entrée du monde.
+  validateSearch: (search: Record<string, unknown>): { another?: true } => (search.another === true ? { another: true } : {}),
+  component: NewSessionScreen,
   head: () => ({ meta: [{ title: navigation.titreNouvelleSession }] }),
   errorComponent: ErreurRoute,
 })

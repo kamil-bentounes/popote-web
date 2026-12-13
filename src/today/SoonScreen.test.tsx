@@ -34,7 +34,6 @@ function mount(path: string) {
 describe('les pages d’attente des mondes (plan, « Bientôt »)', () => {
   it.each([
     ['/courses', 'Les courses · Popote'],
-    ['/cuisiner/nouvelle', 'Nouvelle session · Popote'],
   ])('« %s » est une page « Bientôt » à son titre, jamais une erreur, avec le retour à l’accueil', async (path, title) => {
     const { container, router } = mount(path)
     expect(await screen.findByRole('heading', { level: 1, name: 'Bientôt' })).toBeInTheDocument()
