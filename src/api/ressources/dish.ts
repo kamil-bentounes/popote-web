@@ -1,23 +1,20 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../fridge-schema'
+import type { components } from '../schema'
+import type { IneligibleReason } from './catch-up'
 
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
- * parts qu'un geste prendrait ; jeter, sortir, congeler, annuler, corriger et retirer. Les routes ne sont pas encore dans le contrat
- * épinglé : leurs types viennent de `fridge-schema.d.ts`, et ce transtypage disparaît au `contrat:sync` qui les apporte. D'ici là, elles
- * ne sont pas non plus dans `routes-protegees.ts` : une 401 n'ouvre pas « session expirée ».
+ * parts qu'un geste prendrait ; jeter, sortir, congeler, annuler, corriger et retirer ; le devenir d'une part prévue pas mangée.
  */
-const dishClient = client as unknown as Client<paths>
-
 export type DishDetail = components['schemas']['DishDetail']
 export type DishPortion = components['schemas']['DishPortion']
 export type ChosenPortion = components['schemas']['SelectedPortion']
-export type GestureCancelled = components['schemas']['GestureCancelled']
+export type GestureCancelled = components['schemas']['popote_api__schemas__plats__GestureCancelled']
+export type PortionFateAnswer = components['schemas']['PortionFateAnswer']
 type Problem = components['schemas']['ProblemeDuGeste']
 
 /** Les gestes de la fiche qui ont leur route : jeter, sortir, congeler, corriger et retirer (« Il y en a moins ») (§ 9, § 10). */
@@ -54,15 +51,18 @@ export const dishKey = (dishId: string) => ['dish', dishId] as const
 export const dishOptions = (dishId: string) =>
   queryOptions({
     queryKey: dishKey(dishId),
-    queryFn: ({ signal }) => lit(dishClient.GET('/api/v1/dishes/{dish_id}', { params: { path: { dish_id: dishId } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/dishes/{dish_id}', { params: { path: { dish_id: dishId } }, signal })),
   })
 
-/** Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. */
-export const selectionOptions = (dishId: string, gesture: Gesture, count: number) =>
+/**
+ * Les `count` premières parts qui permettent le geste, dans l'ordre du serveur (§ 9) : l'écran ne trie rien. « Manger » (`eat`) n'a pas
+ * de route sur la fiche, mais choisit ses parts de la même façon (« Manger en plus », § 6.1).
+ */
+export const selectionOptions = (dishId: string, gesture: Gesture | 'eat', count: number) =>
   queryOptions({
     queryKey: [...dishKey(dishId), 'selection', gesture, count],
     queryFn: ({ signal }) =>
-      lit(dishClient.GET('/api/v1/dishes/{dish_id}/selections', { params: { path: { dish_id: dishId }, query: { gesture, count } }, signal })),
+      lit(client.GET('/api/v1/dishes/{dish_id}/selections', { params: { path: { dish_id: dishId }, query: { gesture, count } }, signal })),
     // Les parts changent à chaque geste : le choix se relit à chaque « Combien ? », rien n'est gardé.
     gcTime: 0,
   })
@@ -72,16 +72,21 @@ export type GestureRefusal = (typeof REFUSALS)[number]
 
 const isRefusal = (code: unknown): code is GestureRefusal => REFUSALS.includes(code as GestureRefusal)
 
-/** Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire. */
+/**
+ * Un geste ou une annulation refusé (`409`), rien n'est écrit : le refus porte la fiche relue, à montrer sans relire ;
+ * `part_non_eligible`, pourquoi les parts refusent le geste.
+ */
 export class GestureRefused extends ErreurApi {
   override readonly name: string = 'GestureRefused'
   readonly refusal: GestureRefusal
   readonly dish: DishDetail | null
+  readonly reasons: readonly IneligibleReason[]
 
   constructor(error: ErreurApi, refusal: GestureRefusal, problem: Problem) {
     super(error)
     this.refusal = refusal
     this.dish = problem.dish ?? null
+    this.reasons = (problem.parts ?? []).map((part) => part.reason)
   }
 }
 
@@ -104,22 +109,22 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
   const params = { path: { dish_id: write.dishId }, header: { 'Idempotency-Key': key } }
   const parts = [...write.parts]
   if (write.gesture === 'correct') {
-    const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/corrections', { params, body: { parts, ...write.correction } }).then(refusalOf))
+    const done = await lit(client.POST('/api/v1/dishes/{dish_id}/corrections', { params, body: { parts, ...write.correction } }).then(refusalOf))
     return { gestureId: null, dish: done.dish, releasedMeals: 0 }
   }
   if (write.gesture === 'remove') {
-    const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/removals', { params, body: { parts, reason: 'fewer' } }).then(refusalOf))
+    const done = await lit(client.POST('/api/v1/dishes/{dish_id}/removals', { params, body: { parts, reason: 'fewer' } }).then(refusalOf))
     return { gestureId: null, dish: done.dish, releasedMeals: done.released_meals.length }
   }
   const body = { id: write.id, parts }
   if (write.gesture === 'take_out') {
-    const done = await lit(dishClient.POST('/api/v1/dishes/{dish_id}/take-outs', { params, body }).then(refusalOf))
+    const done = await lit(client.POST('/api/v1/dishes/{dish_id}/take-outs', { params, body }).then(refusalOf))
     return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: 0 }
   }
   const done = await lit(
     write.gesture === 'discard'
-      ? dishClient.POST('/api/v1/dishes/{dish_id}/discards', { params, body }).then(refusalOf)
-      : dishClient.POST('/api/v1/dishes/{dish_id}/freezings', { params, body: { ...body, release_planned: write.releasePlanned } }).then(refusalOf),
+      ? client.POST('/api/v1/dishes/{dish_id}/discards', { params, body }).then(refusalOf)
+      : client.POST('/api/v1/dishes/{dish_id}/freezings', { params, body: { ...body, release_planned: write.releasePlanned } }).then(refusalOf),
   )
   return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: done.released_meals.length }
 }
@@ -127,7 +132,15 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
 /** « Annuler » un geste par son identifiant ; rejouée, la même réponse. */
 export const cancelGesture = (gestureId: string, key: CleIdempotence) =>
   lit(
-    dishClient
+    client
       .POST('/api/v1/gestures/{gesture_id}/cancellations', { params: { path: { gesture_id: gestureId }, header: { 'Idempotency-Key': key } } })
+      .then(refusalOf),
+  )
+
+/** « Et ta part de lasagnes ? » : le devenir d'une part prévue qu'on n'a pas mangée, à sa version lue. `answer.id` et la clé se rejouent. */
+export const answerPortionFate = (portionId: string, answer: PortionFateAnswer, key: CleIdempotence) =>
+  lit(
+    client
+      .POST('/api/v1/parts/{portion_id}/fates', { params: { path: { portion_id: portionId }, header: { 'Idempotency-Key': key } }, body: answer })
       .then(refusalOf),
   )

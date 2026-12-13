@@ -55,6 +55,18 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     expect(found?.kitchen).not.toHaveProperty('goal_kcal')
   })
 
+  it('garde le dos de la carte, ligne par ligne, sans un champ que l’API ajouterait', async () => {
+    const line = { recipe_id: 'r1', text: '3 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'oignon, cru' } }
+    const widened = { ...line, food: { ...line.food, kcal: 40 }, stock: 2 }
+    const { given_at: _givenAt, ...ahead } = card('c2', { ingredients: [widened] })
+    const screen = screenOf({ current: card('c1', { ingredients: [widened] }), ahead: [{ ...ahead, not_before: null }] })
+    await keepKitchen({ ...keptKitchen('s1'), kitchen: screen })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.current?.ingredients).toEqual([line])
+    expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
+  })
+
   it('de deux comptes qui gardent la même session, rend la plus récente', async () => {
     await keepKitchen(keptKitchen('s1', SAM, 1_000))
     await keepKitchen(keptKitchen('s1', LEA, 2_000))
@@ -63,6 +75,17 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
 })
 
 describe('watchKeptKitchens : la purge (§ 19)', () => {
+  it('sur un appareil qui n’a jamais rien gardé, ni la purge ni la lecture ne créent la base ; la première cuisine gardée, si', async () => {
+    const { stop } = watch()
+    await forgetKitchens(() => true)
+    expect(await keptKitchenOf('s1')).toBeNull()
+    expect(await indexedDB.databases()).toEqual([])
+
+    await keepKitchen(keptKitchen('s1'))
+    expect(await sessionsKept('s1')).toEqual(['s1'])
+    stop()
+  })
+
   it('au démarrage, oublie ce qui a plus de 24 heures, d’un côté ou de l’autre de l’horloge', async () => {
     const now = Date.now()
     await keepKitchen(keptKitchen('ancienne', SAM, now - KEPT_FOR_MS - 1_000))
@@ -100,6 +123,14 @@ describe('watchKeptKitchens : la purge (§ 19)', () => {
     const { queryClient, stop } = watch()
     queryClient.setQueryData(moiOptions.queryKey, { id: LEA.person, household: { id: LEA.household } } as never)
     expect(await sessionsKept('s1', 's2')).toEqual(['s2'])
+    stop()
+  })
+
+  it('une autre lecture rangée sous « moi » (les objectifs) n’est pas un changement de compte', async () => {
+    await keepKitchen(keptKitchen('s1', SAM))
+    const { queryClient, stop } = watch()
+    expect(() => queryClient.setQueryData(['moi', 'objectifs'], { current: null })).not.toThrow()
+    expect(await sessionsKept('s1')).toEqual(['s1'])
     stop()
   })
 

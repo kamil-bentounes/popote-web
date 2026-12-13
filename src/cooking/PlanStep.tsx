@@ -1,12 +1,13 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { Fragment, useRef, useState, type FormEvent } from 'react'
-import { useSession } from '../api/ressources/cooking'
+import { useRef, useState, type FormEvent } from 'react'
+import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
 import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal } from '../api/ressources/plan'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import type { Phrase } from '../textes/budget'
+import { cooking as cookingTexts } from '../textes/cooking'
 import { plan as texts } from '../textes/plan'
 import { recipes as recipeTexts } from '../textes/recipes'
 import { Bubble } from '../ui/Bubble'
@@ -15,6 +16,7 @@ import { Field } from '../ui/Field'
 import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
+import { useWideScreen } from '../ui/useWideScreen'
 import { unlockAlarmSound } from './alarmSound'
 import {
   addGuest,
@@ -40,6 +42,12 @@ import { usePlanRequests, type PlanOutcome } from './usePlanRequests'
 const route = getRouteApi('/_connecte/cuisiner/session/$id/plan')
 
 const STEP = 'w-11.5 px-0'
+// Sur PC (§ 15), le menu et les choix à gauche, le plan en grand au centre ; au téléphone, une colonne, dans l'ordre du DOM.
+const COLUMNS =
+  'flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[18rem_minmax(0,1fr)] min-[900px]:grid-rows-[auto_1fr] min-[900px]:items-start min-[900px]:gap-x-7'
+const LEFT_TOP = 'flex flex-col gap-4 min-[900px]:col-start-1 min-[900px]:row-start-1'
+const LEFT_BOTTOM = 'flex flex-col gap-4 min-[900px]:col-start-1 min-[900px]:row-start-2'
+const CENTRE = 'flex flex-col gap-4 min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1'
 const MORE =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier titre shadow-dur-petit'
 
@@ -47,7 +55,7 @@ const MORE =
  * Le plan d'une session (spec du monde Cuisiner, § 10) : qui cuisine, avec quoi, puis « Préparer le plan » ; le plan préparé, sa
  * frise et ce qu'il a gagné ; puis « C'est parti ! ». L'équipage se choisit à l'écran et ne part qu'à « Préparer le plan » ; un plan
  * calculé (ou « aucun plan »), chaque changement le refait aussitôt. Ce que Popote dit vient de l'API : le plan calculé, ou pourquoi il
- * ne l'est pas.
+ * ne l'est pas. Sur PC, le menu de la session se lit à gauche du plan.
  */
 export function PlanStep() {
   const { id } = route.useParams()
@@ -59,6 +67,7 @@ export function PlanStep() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const requests = usePlanRequests(id, () => setDraft(null))
+  const wide = useWideScreen()
   const countdown = useCountdown(() => {
     if (current?.plan) requests.start(current.version)
   })
@@ -113,29 +122,32 @@ export function PlanStep() {
   )
 
   return (
-    <>
-      <div className="flex min-h-30 items-center gap-2">
-        <Pot etat={requests.preparing ? 'reflexion' : outcome === null && !noPlan ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
-          {said}
-        </Bubble>
+    <div className={COLUMNS}>
+      <div className={LEFT_TOP}>
+        {wide && <MenuAside recipes={session.recipes} />}
+        <div className="flex min-h-30 items-center gap-2">
+          <Pot etat={requests.preparing ? 'reflexion' : outcome === null && !noPlan ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            {said}
+          </Bubble>
+        </div>
+        {!requests.busy && outcome?.kind === 'refused' && <RefusalActions id={id} refusal={outcome.refusal} titleOf={titleOf} turnOn={turnOn} />}
+        {!requests.busy && outcome?.kind === 'elsewhere' && (
+          <p>
+            <Link to="/cuisiner/session/$id" params={{ id: outcome.sessionId }} className="lien">
+              {texts.goThere}
+            </Link>
+          </p>
+        )}
+        {!requests.busy && noPlan && outcome === null && computed.exits.includes('add_cook') && shown.cooks.length < COOKS_MAX && (
+          <Button size="petit" variant="jaune" className="self-start" onClick={() => setAdding(true)}>
+            {texts.addCook}
+          </Button>
+        )}
       </div>
-      {!requests.busy && outcome?.kind === 'refused' && <RefusalActions id={id} refusal={outcome.refusal} titleOf={titleOf} turnOn={turnOn} />}
-      {!requests.busy && outcome?.kind === 'elsewhere' && (
-        <p>
-          <Link to="/cuisiner/session/$id" params={{ id: outcome.sessionId }} className="lien">
-            {texts.goThere}
-          </Link>
-        </p>
-      )}
-      {!requests.busy && noPlan && outcome === null && computed.exits.includes('add_cook') && shown.cooks.length < COOKS_MAX && (
-        <Button size="petit" variant="jaune" className="self-start" onClick={() => setAdding(true)}>
-          {texts.addCook}
-        </Button>
-      )}
       {shownPlan !== null && (
         // Un autre plan s'envole de nouveau, et son grand chiffre redescend.
-        <Fragment key={shownPlan.version}>
+        <div key={shownPlan.version} className={CENTRE}>
           <Gained phrases={gainedPhrases(shownPlan.timeline.phrases, { titleOf, cookOf: (ref) => (memberOf(ref)?.is_me ? texts.gained.you : cookNameOf(ref)) })} />
           <Summary timeline={shownPlan.timeline} />
           {shownPlan.timeline.bottleneck !== null && <Bottleneck bottleneck={shownPlan.timeline.bottleneck} open={setEditing} />}
@@ -145,28 +157,44 @@ export function PlanStep() {
             titleOf={titleOf}
             cookNameOf={cookNameOf}
           />
-        </Fragment>
+        </div>
       )}
-      <Cooks members={foyer.members} change={shown} busy={busy} onChange={change} memberIds={memberIds} adding={adding} setAdding={setAdding} />
-      <Appliances change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
-      {shownPlan !== null ? (
-        <Button
-          busy={requests.busy}
-          pause={countdown.count !== null}
-          onClick={() => {
-            // Le geste qui lance la cuisine permet au navigateur de jouer, plus tard, le son des minuteurs (§ 11.3).
-            unlockAlarmSound()
-            countdown.begin()
-          }}
-        >
-          {texts.start}
-        </Button>
-      ) : (
-        <Button busy={requests.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
-          {texts.prepare}
-        </Button>
-      )}
-    </>
+      <div className={LEFT_BOTTOM}>
+        <Cooks members={foyer.members} change={shown} busy={busy} onChange={change} memberIds={memberIds} adding={adding} setAdding={setAdding} />
+        <Appliances change={shown} busy={busy} onChange={change} editing={editing} setEditing={setEditing} />
+        {shownPlan !== null ? (
+          <Button
+            busy={requests.busy}
+            pause={countdown.count !== null}
+            onClick={() => {
+              // Le geste qui lance la cuisine permet au navigateur de jouer, plus tard, le son des minuteurs (§ 11.3).
+              unlockAlarmSound()
+              countdown.begin()
+            }}
+          >
+            {texts.start}
+          </Button>
+        ) : (
+          <Button busy={requests.busy} disabled={shown.cooks.length === 0} onClick={() => prepare(shown)}>
+            {texts.prepare}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Le menu de la session, à lire à côté du plan (§ 15) : il se change à l'étape d'avant. */
+function MenuAside({ recipes }: { recipes: readonly SessionRecipe[] }) {
+  return (
+    <ul aria-label={cookingTexts.menu.retained} className="flex flex-col gap-2">
+      {recipes.map((recipe) => (
+        <li key={recipe.recipe_id} className="bloc flex items-baseline gap-3 px-4 py-3">
+          <span className="min-w-0 flex-auto titre text-texte break-words">{recipe.title ?? recipeTexts.untitled}</span>
+          <span className="shrink-0 text-texte font-extrabold">{cookingTexts.menu.servings(recipe.servings)}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -1,13 +1,21 @@
-import type { Door, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
+import type { IneligibleReason } from '../api/ressources/catch-up'
+import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
 import { week } from '../textes/week'
 import { formatDayMonth, formatWeekdayIn, offsetFrom, parisDay } from '../week/days'
+import { momentIn } from '../week/meal/phrases'
+import type { BubbleGesture } from './useBubbleGesture'
 
 const quantityFormat = new Intl.NumberFormat('fr-FR')
 
 /** Le soir où sortir une part, dit comme dans la semaine : « ce soir », « demain soir », « mardi soir ». */
 const eveningOf = (today: string, day: string) => week.moment(offsetFrom(today, day), formatWeekdayIn(today, day), 'dinner')
+
+const INELIGIBLE: Partial<Record<IneligibleReason, string>> = week.catchUp.ineligible
+
+/** Pourquoi une part refuse son devenir ; une raison sans texte à elle, ou pas de raison, se dit « Pas possible pour cette part. ». */
+export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? INELIGIBLE[reason] : undefined) ?? week.catchUp.ineligible.other
 
 /**
  * Le mot de la porte (§ 8) : le plat seul, ou les parts et les plats ; « à jeter » passe avant « à sortir », et prend la place des
@@ -71,6 +79,25 @@ export function productText(product: Product): string {
   return `${product.label} ${quantity}`
 }
 
+/** Les choses à faire d'une part que la bulle du frigo et celle de l'accueil disent au mot près (§ 4.4, § 8). */
+export type PortionChore = Extract<FridgeBubble, { kind: 'discard' | 'ask_eaten' | 'ask_fate' }>
+
+/** `today` : le jour de l'API à Paris, d'où se dit le jour d'un repas passé. */
+export function portionChorePhrase(chore: PortionChore, today: string): Phrase {
+  const count = chore.portion_ids.length
+  switch (chore.kind) {
+    case 'discard': {
+      // Sortie du congélateur, la part se dit décongelée depuis sa sortie ; sinon, périmée depuis sa date.
+      const thawedOn = chore.origin === 'taken_out' ? chore.taken_out_on : null
+      return texts.bubble.discard(count, chore.dish_short_name, formatDayMonth(thawedOn ?? chore.due_on), thawedOn !== null)
+    }
+    case 'ask_eaten':
+      return texts.bubble.askEaten(count, chore.dish_short_name, texts.mealOn(formatWeekdayIn(today, chore.meal.day), chore.meal.meal))
+    case 'ask_fate':
+      return texts.bubble.askFate(count, chore.dish_short_name, chore.noted)
+  }
+}
+
 /**
  * La bulle : la chose à faire que l'API a choisie (§ 8), un plat à la fois. Les moments se disent depuis le jour de l'API à Paris
  * (`server_now`), jamais depuis l'horloge de l'appareil.
@@ -79,23 +106,29 @@ export function bubblePhrase(view: FridgeView): Phrase {
   const { bubble } = view
   const today = parisDay(view.server_now)
   switch (bubble.kind) {
-    case 'discard': {
-      // Sortie du congélateur, la part se dit décongelée depuis sa sortie ; sinon, périmée depuis sa date.
-      const thawedOn = bubble.origin === 'taken_out' ? bubble.taken_out_on : null
-      return texts.bubble.discard(bubble.portion_ids.length, bubble.dish_short_name, formatDayMonth(thawedOn ?? bubble.due_on), thawedOn !== null)
-    }
+    case 'discard':
     case 'ask_eaten':
-      return texts.bubble.askEaten(bubble.portion_ids.length, bubble.dish_short_name, texts.mealOn(formatWeekdayIn(today, bubble.meal.day), bubble.meal.meal))
+    case 'ask_fate':
+      return portionChorePhrase(bubble, today)
     case 'take_out': {
       const { day, meal } = bubble.for
       return texts.bubble.takeOut(bubble.portion_ids.length, bubble.dish_short_name, week.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal))
     }
-    case 'ask_fate':
-      return texts.bubble.askFate(bubble.portion_ids.length, bubble.dish_short_name, bubble.noted)
     case 'eat_today':
       return texts.bubble.eatToday(bubble.portion_ids.length, bubble.dish_short_name)
     case 'all_fresh':
     case 'nothing_to_take_out':
       return texts.bubble.allFresh(view.door.portions, bubble.kind === 'nothing_to_take_out')
   }
+}
+
+/** Ce que Popote dit d'une écriture de la bulle ; nul : la bulle dit ce que montre le frigo. */
+export function gesturePhrase(gesture: BubbleGesture, today: string): Phrase | null {
+  if (gesture.pending) return { strong: texts.gestures.write.pending }
+  if (gesture.uncertain) return { strong: texts.gestures.write.uncertain }
+  if (gesture.offer !== null) {
+    const { day, meal } = gesture.offer.offer
+    return { strong: week.catchUp.offer(momentIn(today, day, meal), null) }
+  }
+  return gesture.said
 }

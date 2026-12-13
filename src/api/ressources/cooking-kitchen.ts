@@ -1,25 +1,21 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit, litSiChangee } from '../appel'
 import { client } from '../client'
-import type { components as kitchenComponents, paths as kitchenPaths } from '../cooking-kitchen-schema'
 import { ErreurApi } from '../erreurs'
 import { nouvelleCle, type CleIdempotence } from '../idempotence'
+import type { components } from '../schema'
 
 /*
  * L'écran de cuisine d'une session (spec du monde Cuisiner, § 11.1), tel que le voit un cuisinier : sa carte, ce qu'elle attend, les
- * autres, les minuteurs. L'écran, ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande
- * ont leurs types dans `cooking-kitchen-schema.d.ts` et passent par `pendingClient` : le jeton de synchro d'un geste fait sans réseau
- * (§ 19) et ces routes ne sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
+ * autres, les minuteurs ; ses gestes, ses soucis (« C'est raté », un départ, un appareil pris) et ses minuteurs à la demande.
  */
-const pendingClient = client as unknown as Client<kitchenPaths>
-
-type Schemas = kitchenComponents['schemas']
-export type Kitchen = Schemas['Kitchen']
+type Schemas = components['schemas']
+export type Kitchen = Schemas['CookingKitchen']
 export type CurrentCard = Schemas['CurrentCard']
 export type CardAhead = Schemas['CardAhead']
+export type CardIngredient = Schemas['CardIngredient']
 export type OtherCook = Schemas['OtherCook']
-export type OtherCard = Schemas['OtherCard']
+export type OtherCard = Schemas['OtherCookCard']
 export type KitchenTimer = Schemas['KitchenTimer']
 export type OtherTodo = Schemas['OtherTodo']
 /** Une étape que « C'est raté » remet à faire. */
@@ -67,7 +63,7 @@ export const kitchenOptions = (id: string, cookId: string | null) =>
     queryFn: async ({ client: queryClient, queryKey, signal }): Promise<KitchenRead> => {
       const kept = queryClient.getQueryData<KitchenRead>(queryKey)
       const read = await litSiChangee(
-        pendingClient.GET('/api/v1/cooking-sessions/{id}/kitchen', {
+        client.GET('/api/v1/cooking-sessions/{id}/kitchen', {
           params: {
             path: { id },
             query: cookId === null ? {} : { cook_id: cookId },
@@ -164,7 +160,7 @@ export function timed(gesture: KitchenGesture, read: KitchenRead): KitchenGestur
 
 const postGesture = (id: string, gesture: KitchenGesture, key: CleIdempotence) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/gestures', {
+    client.POST('/api/v1/cooking-sessions/{id}/gestures', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: gesture,
     }),
@@ -220,7 +216,7 @@ export async function cancelDone(id: string, gestureKey: string, key: CleIdempot
 export const reportFailure = (id: string, stepId: string, choice: StepFailed['choice'], gestureKey: string, key: CleIdempotence) =>
   outdatedOr(
     lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/problems', {
+      client.POST('/api/v1/cooking-sessions/{id}/problems', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { key: gestureKey, kind: 'failed', step_id: stepId, choice },
       }),
@@ -230,7 +226,7 @@ export const reportFailure = (id: string, stepId: string, choice: StepFailed['ch
 /** Un cuisinier s'en va : le plan se refait sans lui ; le dernier qui part met la session en pause (`state: paused`). */
 export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/departures', {
+    client.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/departures', {
       params: { path: { id, cook_id: cookId }, header: { 'Idempotency-Key': key } },
     }),
   )
@@ -238,7 +234,7 @@ export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =
 /** Un appareil de la session n'est plus là (« Le four est pris ») : le plan se refait sans lui. */
 export const reportOutage = (id: string, appliance: string, key: CleIdempotence) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/appliance-outages', {
+    client.POST('/api/v1/cooking-sessions/{id}/appliance-outages', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: { appliance },
     }),
@@ -254,7 +250,7 @@ export const CUSTOM_TIMER_MINUTES = { min: 1, max: 600 } as const
 export async function startTimer(id: string, timerId: string, minutes: number, key: CleIdempotence): Promise<'started' | 'too_many'> {
   try {
     await lit(
-      pendingClient.POST('/api/v1/cooking-sessions/{id}/timers', {
+      client.POST('/api/v1/cooking-sessions/{id}/timers', {
         params: { path: { id }, header: { 'Idempotency-Key': key } },
         body: { id: timerId, minutes },
       }),

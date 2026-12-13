@@ -34,6 +34,8 @@ export const today = {
     hello: { daytime: 'Bonjour', evening: 'Bonsoir' },
     planned: (hello: string, name: string, meal: Meal, dish: string): Phrase => ({ strong: `${hello} ${name} !`, after: ` ${capitalized(moment[meal])}, c’est ${dish}.` }),
     nothingPlanned: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name} !`, after: ` Rien au menu ${moment[meal]}.` }),
+    /** Proposé : « pas là » est prévu, jamais « rien au menu » (cas 59). */
+    away: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name} !`, after: ` Tu ne manges pas là ${moment[meal]}.` }),
     otherAte: (hello: string, name: string, meal: Meal, dish: string, other: string): Phrase => ({
       strong: `${hello} ${name} !`,
       after: ` ${capitalized(dish)} ${moment[meal]}. ${other} a déjà mangé sa part.`,
@@ -49,7 +51,9 @@ export const today = {
     noted: 'Noté.',
     added: 'Ajouté.',
     nothingPlanned: 'Rien de prévu',
-    /** Les carrés qui remplacent la photo : un repas noté « autre chose », un repas sans rien de prévu. */
+    /** Le mot de la semaine pour « pas là » (§ 4.4). */
+    away: 'Je ne mange pas là',
+    /** Les carrés qui remplacent la photo : un repas « autre chose », noté ou prévu, aux valeurs estimées ; un repas sans plat. */
     estimateMark: '≈',
     unknownMark: '?',
     eat: 'Mangé',
@@ -92,14 +96,10 @@ export const today = {
   },
 
   /**
-   * § 4.2 : la chose à faire, son bouton et ce que la bulle dit après. Le moment d'une sortie (« demain midi », « jeudi soir ») et la
-   * date d'une décongélation (« 5 novembre ») sont écrits par l'écran à partir des jours de P1.
+   * § 4.2 : la chose à faire, son bouton et ce que la bulle dit après. Le moment d'une sortie (« demain midi », « jeudi soir ») est
+   * écrit par l'écran à partir des jours de P1 ; une part à jeter se dit comme dans la bulle du Frigo.
    */
   chore: {
-    discard: (count: number, dish: string, since: string): Phrase => ({
-      strong: '',
-      after: `${capitalized(portions(count))} de ${dish} ${single(count) ? 'décongelée' : 'décongelées'} depuis le ${since} : à jeter.`,
-    }),
     takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} de ${dish} pour ${when}.` }),
     /** « ce soir », « demain midi », « jeudi soir », « jeudi 26 midi » */
     moment: (meal: Meal) => moment[meal],
@@ -157,6 +157,8 @@ export const today = {
       weekday: capitalized,
       upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),
       nothingPlanned: 'Rien de prévu',
+      /** Proposé : le mot de la carte de la semaine (« pas là »). */
+      away: 'pas là',
     },
     fridge: {
       name: 'Frigo',

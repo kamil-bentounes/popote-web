@@ -210,7 +210,7 @@ describe('Léger, copieux (§ 12.1)', () => {
       {
         method: 'PUT',
         path: 'dressing',
-        key: null,
+        key: expect.stringMatching(KEY),
         ifMatch: '"v7"',
         body: { recipes: [{ recipe_id: LASAGNES, containers: diagnosis.proposed_count, split: null }] },
       },

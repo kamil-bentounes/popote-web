@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import type { Chore, Today } from '../api/ressources/today'
+import type { Chore, ResolvableChore, Today } from '../api/ressources/today'
 import { chorePhrase, invitationPhrase, resolvedPhrase } from './chores'
 
 // Vendredi 13 novembre 2026 : le jour que rend P1 dans `todayState`.
 const FRIDAY = '2026-11-13'
 const text = ({ before = '', strong, after = '' }: { before?: string; strong: string; after?: string }) => `${before}${strong}${after}`
 
-const discard = (portions: number, thawed_on = '2026-11-05'): Chore => ({
-  kind: 'discard_thawed',
+const CHILI = '00000000-0000-4000-8000-0000000000a2'
+const discard = (portions: number, taken_out_on = '2026-11-05'): ResolvableChore => ({
+  kind: 'discard',
+  dish_id: CHILI,
   dish_short_name: 'chili',
   portion_ids: Array.from({ length: portions }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`),
-  thawed_on,
+  origin: 'taken_out',
+  due_on: '2026-11-07',
+  taken_out_on,
 })
-const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): Chore => ({
+const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): ResolvableChore => ({
   kind: 'take_out',
+  dish_id: CHILI,
   dish_short_name: 'chili',
   portion_ids: Array.from({ length: portions }, (_, index) => `00000000-0000-4000-8000-00000000000${index}`),
   for: { day, meal },
@@ -21,8 +26,7 @@ const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): Chore
 
 describe('la chose à faire, dans la bulle (§ 4.2)', () => {
   it.each<[string, Chore, string]>([
-    ['une part à jeter', discard(1), 'Une part de chili décongelée depuis le 5 novembre : à jeter.'],
-    ['plusieurs', discard(3), '3 parts de chili décongelées depuis le 5 novembre : à jeter.'],
+    ['plusieurs parts à jeter', discard(3), '3 parts de chili décongelées depuis le 5 novembre : à jeter.'],
     ['décongelée le premier du mois', discard(1, '2026-11-01'), 'Une part de chili décongelée depuis le 1er novembre : à jeter.'],
     ['des parts à sortir pour demain midi', takeOut(2, '2026-11-14', 'lunch'), 'Sors 2 parts de chili pour demain midi.'],
     ['une seule, pour demain soir', takeOut(1, '2026-11-14', 'dinner'), 'Sors une part de chili pour demain soir.'],
@@ -43,8 +47,29 @@ describe('la chose à faire, dans la bulle (§ 4.2)', () => {
   })
 })
 
+const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000a1', dish_short_name: 'lasagnes', portion_ids: ['00000000-0000-4000-8000-0000000000b1'] }
+
+describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.4, § 8)', () => {
+  it.each<[string, Chore, string]>([
+    ['une part à jeter, périmée', { ...LASAGNES, kind: 'discard', origin: 'fridge', due_on: '2026-11-12', taken_out_on: null }, 'Une part de lasagnes périmée depuis le 12 novembre : à jeter.'],
+    ['une part sortie du congélateur', { ...LASAGNES, kind: 'discard', origin: 'taken_out', due_on: '2026-11-12', taken_out_on: '2026-11-10' }, 'Une part de lasagnes décongelée depuis le 10 novembre : à jeter.'],
+    [
+      'une part à jeter encore liée à un repas passé pas noté',
+      { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: 'p1', slot_version: 3 },
+      'Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.',
+    ],
+    [
+      'une part prévue qu’on n’a pas mangée',
+      { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'eaten_other', freeze: 'yes', freeze_refusal: null },
+      'Et ta part de lasagnes ? Tu as mangé dehors.',
+    ],
+  ])('%s', (_case, chore, phrase) => {
+    expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
+  })
+})
+
 describe('la confirmation d’une chose réglée (§ 4.2)', () => {
-  it.each<[string, Chore, number, string]>([
+  it.each<[string, ResolvableChore, number, string]>([
     ['une part jetée', discard(1), 1, 'Merci ! Frigo propre.'],
     ['des parts sorties', takeOut(2, '2026-11-14', 'lunch'), 2, '2 parts sorties ! Prêtes pour demain midi.'],
     ['une seule', takeOut(1, '2026-11-14', 'dinner'), 1, 'Une part sortie ! Prête pour demain soir.'],
