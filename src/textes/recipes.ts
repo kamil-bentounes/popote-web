@@ -7,8 +7,7 @@ const partWord = (count: number) => (plurals.select(count) === 'one' ? 'part' : 
 
 export const recipes = {
   heading: 'Les recettes',
-  // Jusqu'à l'entrée du monde (`/cuisiner`, M1 du plan), la liste s'ouvre depuis l'accueil et y revient.
-  backHome: 'Retour à l’accueil',
+  backToWorld: 'Retour à Cuisiner',
   search: 'Cherche une recette, un ingrédient',
   filtersLabel: 'Filtres',
   filters: {
