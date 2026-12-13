@@ -56,6 +56,8 @@ function api({ moi = SAM as object, lues = preferences(false) as object } = {}) 
   const lectures = { preferences: 0 }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/me/preferences`, () => {
       lectures.preferences += 1
       return HttpResponse.json(lues)

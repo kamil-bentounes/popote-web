@@ -52,6 +52,7 @@ import { Route as ConnecteBudgetBanquePersoRouteImport } from './routes/_connect
 import { Route as ConnecteBudgetBanqueRenouvelerRouteImport } from './routes/_connecte.budget.banque.renouveler'
 import { Route as ConnecteBudgetBanqueReprendreRouteImport } from './routes/_connecte.budget.banque.reprendre'
 import { Route as ConnecteFoyerRetirerIdRouteImport } from './routes/_connecte.foyer_.retirer.$id'
+import { Route as ConnecteReglagesAideIdRouteImport } from './routes/_connecte.reglages.aide_.$id'
 import { Route as ConnecteReglagesAideSignalerRouteImport } from './routes/_connecte.reglages.aide_.signaler'
 import { Route as ConnecteReglagesCuisineRetenuRouteImport } from './routes/_connecte.reglages.cuisine_.retenu'
 
@@ -276,6 +277,11 @@ const ConnecteFoyerRetirerIdRoute = ConnecteFoyerRetirerIdRouteImport.update({
   path: '/foyer/retirer/$id',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteReglagesAideIdRoute = ConnecteReglagesAideIdRouteImport.update({
+  id: '/aide_/$id',
+  path: '/aide/$id',
+  getParentRoute: () => ConnecteReglagesRoute,
+} as any)
 const ConnecteReglagesAideSignalerRoute =
   ConnecteReglagesAideSignalerRouteImport.update({
     id: '/aide_/signaler',
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -375,6 +382,7 @@ export interface FileRoutesByTo {
   '/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/foyer/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/reglages/aide/$id': typeof ConnecteReglagesAideIdRoute
   '/reglages/aide/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/reglages/cuisine/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/budget/banque': typeof ConnecteBudgetBanqueIndexRoute
@@ -423,6 +431,7 @@ export interface FileRoutesById {
   '/_connecte/budget/banque/renouveler': typeof ConnecteBudgetBanqueRenouvelerRoute
   '/_connecte/budget/banque/reprendre': typeof ConnecteBudgetBanqueReprendreRoute
   '/_connecte/foyer_/retirer/$id': typeof ConnecteFoyerRetirerIdRoute
+  '/_connecte/reglages/aide_/$id': typeof ConnecteReglagesAideIdRoute
   '/_connecte/reglages/aide_/signaler': typeof ConnecteReglagesAideSignalerRoute
   '/_connecte/reglages/cuisine_/retenu': typeof ConnecteReglagesCuisineRetenuRoute
   '/_connecte/budget/banque/': typeof ConnecteBudgetBanqueIndexRoute
@@ -471,6 +480,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/aide/$id'
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
     | '/budget/banque/'
@@ -515,6 +525,7 @@ export interface FileRouteTypes {
     | '/budget/banque/renouveler'
     | '/budget/banque/reprendre'
     | '/foyer/retirer/$id'
+    | '/reglages/aide/$id'
     | '/reglages/aide/signaler'
     | '/reglages/cuisine/retenu'
     | '/budget/banque'
@@ -562,6 +573,7 @@ export interface FileRouteTypes {
     | '/_connecte/budget/banque/renouveler'
     | '/_connecte/budget/banque/reprendre'
     | '/_connecte/foyer_/retirer/$id'
+    | '/_connecte/reglages/aide_/$id'
     | '/_connecte/reglages/aide_/signaler'
     | '/_connecte/reglages/cuisine_/retenu'
     | '/_connecte/budget/banque/'
@@ -880,6 +892,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteFoyerRetirerIdRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/reglages/aide_/$id': {
+      id: '/_connecte/reglages/aide_/$id'
+      path: '/aide/$id'
+      fullPath: '/reglages/aide/$id'
+      preLoaderRoute: typeof ConnecteReglagesAideIdRouteImport
+      parentRoute: typeof ConnecteReglagesRoute
+    }
     '/_connecte/reglages/aide_/signaler': {
       id: '/_connecte/reglages/aide_/signaler'
       path: '/aide/signaler'
@@ -907,6 +926,7 @@ interface ConnecteReglagesRouteChildren {
   ConnecteReglagesObjectifsRoute: typeof ConnecteReglagesObjectifsRoute
   ConnecteReglagesPopoteRoute: typeof ConnecteReglagesPopoteRoute
   ConnecteReglagesIndexRoute: typeof ConnecteReglagesIndexRoute
+  ConnecteReglagesAideIdRoute: typeof ConnecteReglagesAideIdRoute
   ConnecteReglagesAideSignalerRoute: typeof ConnecteReglagesAideSignalerRoute
   ConnecteReglagesCuisineRetenuRoute: typeof ConnecteReglagesCuisineRetenuRoute
 }
@@ -921,6 +941,7 @@ const ConnecteReglagesRouteChildren: ConnecteReglagesRouteChildren = {
   ConnecteReglagesObjectifsRoute: ConnecteReglagesObjectifsRoute,
   ConnecteReglagesPopoteRoute: ConnecteReglagesPopoteRoute,
   ConnecteReglagesIndexRoute: ConnecteReglagesIndexRoute,
+  ConnecteReglagesAideIdRoute: ConnecteReglagesAideIdRoute,
   ConnecteReglagesAideSignalerRoute: ConnecteReglagesAideSignalerRoute,
   ConnecteReglagesCuisineRetenuRoute: ConnecteReglagesCuisineRetenuRoute,
 }

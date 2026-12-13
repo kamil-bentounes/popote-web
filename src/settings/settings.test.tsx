@@ -32,6 +32,8 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
   const lus: string[] = []
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(moi)),
+    // La carte « Aide et bugs » lit « Mes signalements » : son point vert.
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/household`, ({ request }) => {
       lus.push(new URL(request.url).pathname)
       return foyer()

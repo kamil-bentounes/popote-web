@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { estRefus } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { recentErrors } from '../../api/recent-errors'
@@ -16,16 +16,15 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Stamp } from '../../ui/Stamp'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
+import { characters } from './characters'
 import { checkImage, type ImageCheck } from './image'
 import { screenName, type ScreenCode } from './screens'
+import { Ticket, TicketRow } from './Ticket'
 
 const TEXT_MIN = 5
 const TEXT_MAX = 1000
 // Ce qui part quand la version du front ne se lit pas : la forme que l'API attend, et ce que le ticket montre.
 const UNKNOWN_VERSION = 'inconnue'
-
-/** La longueur que l'API compte : des caractères, non les unités de JavaScript (un emoji en vaut deux). */
-const characters = (text: string) => [...text].length
 
 /** Le signalement tel qu'il partira, figé à « Continuer » : le ticket le montre, l'envoi le rejoue sans y toucher. */
 interface Draft {
@@ -54,15 +53,6 @@ function ImagePreview({ file }: { file: File }) {
     return () => URL.revokeObjectURL(url)
   }, [file])
   return <img ref={image} alt={help.recap.imageAlt} className="max-h-48 rounded-[10px] border-[length:var(--trait)] border-encre" />
-}
-
-function TicketRow({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5 py-1.5">
-      <dt className="text-note text-gris">{term}</dt>
-      <dd className="font-extrabold break-words whitespace-pre-wrap">{children}</dd>
-    </div>
-  )
 }
 
 /** Ce qu'un envoi en échec dit : les deux refus du parcours ont leur phrase, le reste celle de son état commun. */
@@ -94,7 +84,6 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const fieldId = useId()
-  const ticketId = useId()
 
   // Chaque étape remplace la précédente : le focus va à ce que Popote dit, ou au champ quand on revient l'écrire.
   const shownStep = useRef(step)
@@ -211,44 +200,44 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
 
       {step === 'recap' && draft !== null && (
         <>
-          <section aria-labelledby={ticketId} className="bloc flex flex-col px-3 pt-2.5 pb-3">
-            <h2 id={ticketId} className="titre border-b-[3px] border-dashed border-encre pb-1.5 text-titre-s">
-              {help.recap.ticket}
-            </h2>
-            <dl className="flex flex-col divide-y-[length:var(--trait-fin)] divide-filet">
-              <TicketRow term={help.recap.said}>{draft.report.text}</TicketRow>
-              <TicketRow term={help.recap.screen}>{screenName(screen)}</TicketRow>
-              <TicketRow term={help.recap.device}>{deviceName}</TicketRow>
-              <TicketRow term={help.recap.version}>{draft.report.app_version}</TicketRow>
-              <TicketRow term={help.recap.errors}>
-                <span className="break-all">{draft.report.error_refs.join(', ') || help.recap.noErrors}</span>
-              </TicketRow>
-              <TicketRow term={help.recap.image}>
-                {image === null ? (
-                  <>
-                    <Button variant="blanc" size="petit" onClick={() => imageInput.current?.click()}>
-                      {help.recap.attach}
-                    </Button>
-                    {/* Ni `capture` ni `multiple` : une image que la personne choisit, jamais prise d'office. */}
-                    <input ref={imageInput} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => void choose(event)} />
-                  </>
-                ) : (
-                  <span className="flex flex-col items-start gap-2">
-                    <ImagePreview file={image.file} />
-                    <Button variant="blanc" size="petit" onClick={() => setImage(null)}>
-                      {help.recap.removeImage}
-                    </Button>
-                  </span>
+          <Ticket
+            after={
+              <>
+                {imageRefusal !== null && (
+                  <p role="alert" className="text-note text-erreur">
+                    {help.recap.imageRefused[imageRefusal]}
+                  </p>
                 )}
-              </TicketRow>
-            </dl>
-            {imageRefusal !== null && (
-              <p role="alert" className="text-note text-erreur">
-                {help.recap.imageRefused[imageRefusal]}
-              </p>
-            )}
-            <p className="mt-1 text-note text-gris">{help.recap.imageWarning}</p>
-          </section>
+                <p className="mt-1 text-note text-gris">{help.recap.imageWarning}</p>
+              </>
+            }
+          >
+            <TicketRow term={help.recap.said}>{draft.report.text}</TicketRow>
+            <TicketRow term={help.recap.screen}>{screenName(screen)}</TicketRow>
+            <TicketRow term={help.recap.device}>{deviceName}</TicketRow>
+            <TicketRow term={help.recap.version}>{draft.report.app_version}</TicketRow>
+            <TicketRow term={help.recap.errors}>
+              <span className="break-all">{draft.report.error_refs.join(', ') || help.recap.noErrors}</span>
+            </TicketRow>
+            <TicketRow term={help.recap.image}>
+              {image === null ? (
+                <>
+                  <Button variant="blanc" size="petit" onClick={() => imageInput.current?.click()}>
+                    {help.recap.attach}
+                  </Button>
+                  {/* Ni `capture` ni `multiple` : une image que la personne choisit, jamais prise d'office. */}
+                  <input ref={imageInput} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => void choose(event)} />
+                </>
+              ) : (
+                <span className="flex flex-col items-start gap-2">
+                  <ImagePreview file={image.file} />
+                  <Button variant="blanc" size="petit" onClick={() => setImage(null)}>
+                    {help.recap.removeImage}
+                  </Button>
+                </span>
+              )}
+            </TicketRow>
+          </Ticket>
           <div className="flex flex-col gap-1 text-note text-gris">
             <p>{help.recap.onlyWhat}</p>
             <p>{help.recap.noAdditions}</p>
@@ -275,7 +264,7 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
       {step === 'sent' && (
         <>
           {imageRefused && <p>{help.sent.withoutImage}</p>}
-          <Link to="/reglages/aide" className="lien self-start">
+          <Link to="/reglages/aide" search={{ signalement: sending.data?.report.id }} className="lien self-start">
             {help.sent.back}
           </Link>
         </>

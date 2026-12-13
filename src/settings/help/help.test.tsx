@@ -46,37 +46,50 @@ interface Sent {
   body: Record<string, unknown>
 }
 
+interface Line {
+  id: string
+  text_start: string | null
+  state: 'received' | 'seen' | 'fixed' | 'closed'
+  created_at: string
+  state_at: string
+  fixed_unseen: boolean
+}
+
 /**
  * L'API d'un signalement : ce qui arrive, dans l'ordre. `answer` choisit la réponse au n-ième envoi (le premier est 1) ; `held` retient
  * les réponses jusqu'à ce qu'il se résolve.
  */
-function api({ me = SAM, answer, held }: { me?: object; answer?: (attempt: number) => Response; held?: Promise<void> } = {}) {
+function api({ me = SAM, answer, held, mine = [] }: { me?: object; answer?: (attempt: number) => Response; held?: Promise<void>; mine?: Line[] } = {}) {
   const reports: Sent[] = []
+  // « Mes signalements » : ce que l'API rend, le plus récent d'abord ; un signalement reçu y entre en tête.
+  const lines = [...mine]
   const images: { id: string; type: string | null; bytes: Uint8Array }[] = []
+  const views: number[] = []
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(me)),
     http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: [{ ...APPAREIL, id: 's0', current: false, os: 'windows' }, APPAREIL], next_cursor: null })),
     http.get('http://localhost:3000/version.json', () => HttpResponse.json({ version: VERSION })),
+    http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: lines, next_cursor: null })),
     http.post(`${API}/me/bug-reports`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       reports.push({ key: request.headers.get('Idempotency-Key'), body })
       await held
-      const done = HttpResponse.json(
-        {
-          outcome: 'done',
-          report: { id: body.id, text_start: body.text, state: 'received', created_at: '2026-12-13T10:00:00+01:00', state_at: '2026-12-13T10:00:00+01:00', fixed_unseen: false },
-          patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } },
-        },
-        { status: 201 },
-      )
-      return answer?.(reports.length) ?? done
+      const report: Line = { id: String(body.id), text_start: String(body.text), state: 'received', created_at: '2026-12-13T10:00:00+01:00', state_at: '2026-12-13T10:00:00+01:00', fixed_unseen: false }
+      const response = answer?.(reports.length) ?? HttpResponse.json({ outcome: 'done', report, patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } }, { status: 201 })
+      if (response.ok && !lines.some((line) => line.id === report.id)) lines.unshift(report)
+      return response
+    }),
+    http.post(`${API}/me/bug-report-views`, () => {
+      views.push(views.length)
+      lines.splice(0, lines.length, ...lines.map((line) => ({ ...line, fixed_unseen: false })))
+      return HttpResponse.json({ patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } })
     }),
     http.put(`${API}/me/bug-reports/:id/image`, async ({ request, params }) => {
       images.push({ id: String(params.id), type: request.headers.get('Content-Type'), bytes: new Uint8Array(await request.arrayBuffer()) })
       return HttpResponse.json({ outcome: 'done' }, { status: 201 })
     }),
   )
-  return { reports, images }
+  return { reports, images, views }
 }
 
 function monte(adresse: string) {
@@ -430,5 +443,307 @@ describe('les autres entrées du parcours', () => {
     expect(routeur.state.location.pathname).toBe('/reglages/aide/signaler')
     expect(reports).toHaveLength(1)
     expect(document.title).toBe(navigation.titreSignaler)
+  })
+})
+
+const problem = (status: number, code: string) =>
+  HttpResponse.json({ type: 'x', title: 'Refus', status, detail: '', instance: 'r1', code }, { status, headers: PROBLEME })
+const reportId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+const line = (n: number, state: Line['state'], stateAt: string, overrides: Partial<Line> = {}): Line => ({
+  id: reportId(n),
+  text_start: `Signalement ${n}`,
+  state,
+  created_at: '2026-11-01T10:00:00+01:00',
+  state_at: stateAt,
+  fixed_unseen: false,
+  ...overrides,
+})
+const ERROR_REF = '0123456789abcdef0123456789abcdef'
+const word = (n: number, author: 'person' | 'owner', body: string | null) => ({ id: `10000000-0000-4000-8000-00000000000${n}`, author, body, created_at: '2026-11-15T10:00:00+01:00' })
+const report = (n: number, overrides: Record<string, unknown> = {}) => ({
+  id: reportId(n),
+  text: 'Le minuteur des lasagnes n’a pas sonné',
+  screen: 'recettes/id',
+  app_version: VERSION,
+  error_refs: [ERROR_REF],
+  device_os: 'windows',
+  device_browser: 'firefox',
+  state: 'seen',
+  created_at: '2026-11-13T10:00:00+01:00',
+  state_at: '2026-11-14T10:00:00+01:00',
+  messages: [] as ReturnType<typeof word>[],
+  ...overrides,
+})
+
+/** Le jour de l'appareil : la date d'une ligne se dit par rapport à lui. */
+function today13December() {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-13T12:00:00+01:00'))
+  onTestFinished(() => void vi.useRealTimers())
+}
+
+const myReports = () => screen.findByRole('list', { name: help.mine.title })
+
+describe('Mes signalements (§ 10.2)', () => {
+  it('sous les tuiles, le plus récent en haut : son début, son état et sa date ; « réparé » a sa coche verte', async () => {
+    today13December()
+    api({
+      mine: [
+        line(1, 'received', '2026-12-13T09:00:00+01:00'),
+        line(2, 'seen', '2026-11-14T10:00:00+01:00'),
+        line(3, 'fixed', '2026-11-09T10:00:00+01:00'),
+        line(4, 'closed', '2026-11-09T23:30:00+01:00', { text_start: '<b>gras</b>' }),
+        line(5, 'closed', '2026-11-09T10:00:00+01:00', { text_start: null }),
+      ],
+    })
+    const { container } = monte('/reglages/aide')
+    const items = within(await myReports()).getAllByRole('listitem')
+    expect(items.map((item) => within(item).getByRole('link').textContent)).toEqual([
+      'Signalement 1reçu, aujourd’hui',
+      'Signalement 2vu le 14 novembre',
+      'Signalement 3réparé le 9 novembre',
+      '<b>gras</b>fermé le 9 novembre',
+      'fermé le 9 novembre, texte effacé',
+    ])
+    expect(items.map((item) => item.querySelector('svg') !== null)).toEqual([false, false, true, false, false])
+    expect(container.querySelector('b')).toBeNull()
+    await verifieAxe(container)
+  })
+
+  it('sans signalement : « Aucun bug signalé. Tant mieux ! »', async () => {
+    api()
+    monte('/reglages/aide')
+    expect(await screen.findByText(help.mine.empty.title)).toBeVisible()
+    expect(screen.getByText(help.mine.empty.text)).toBeVisible()
+    expect(screen.queryByRole('list', { name: help.mine.title })).toBeNull()
+  })
+
+  it('une liste illisible le dit et se relit, sans retirer les tuiles', async () => {
+    api({ mine: [line(1, 'seen', '2026-11-14T10:00:00+01:00')] })
+    let failures = 1
+    serveur.use(http.get(`${API}/me/bug-reports`, () => (failures-- > 0 ? problem(500, 'x') : undefined)))
+    const user = userEvent.setup()
+    monte('/reglages/aide')
+    expect(await screen.findByText(help.mine.readFailed)).toBeVisible()
+    expect(screen.getByRole('link', { name: help.report })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: etats.reessayer }))
+    expect(within(await myReports()).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('« Voir les plus anciens » lit la page suivante, à la suite', async () => {
+    api()
+    const cursors: (string | null)[] = []
+    serveur.use(
+      http.get(`${API}/me/bug-reports`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor')
+        cursors.push(cursor)
+        return cursor === null
+          ? HttpResponse.json({ items: [line(1, 'seen', '2026-11-14T10:00:00+01:00')], next_cursor: 'page-2' })
+          : HttpResponse.json({ items: [line(2, 'seen', '2026-11-10T10:00:00+01:00')], next_cursor: null })
+      }),
+    )
+    const user = userEvent.setup()
+    monte('/reglages/aide')
+    await user.click(await screen.findByRole('button', { name: help.mine.older }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: help.mine.title })).getAllByRole('listitem')).toHaveLength(2))
+    expect(cursors).toEqual([null, 'page-2'])
+    expect(screen.queryByRole('button', { name: help.mine.older })).toBeNull()
+  })
+
+  it('un signalement envoyé apparaît « reçu » en tête de la liste, le focus sur sa ligne', async () => {
+    today13December()
+    api({ mine: [line(2, 'seen', '2026-11-14T10:00:00+01:00')] })
+    const user = userEvent.setup()
+    monte('/reglages/aide/signaler?ecran=reglages%2Faide')
+    await tell(user, 'Le minuteur n’a pas sonné')
+    await send(user)
+    await user.click(await screen.findByRole('link', { name: help.sent.back }))
+    const [first] = within(await myReports()).getAllByRole('link')
+    expect(first).toHaveTextContent('Le minuteur n’a pas sonnéreçu, aujourd’hui')
+    await waitFor(() => expect(first).toHaveFocus())
+  })
+})
+
+describe('le point vert de « Aide et bugs » (§ 10.2)', () => {
+  it('un signalement réparé et pas encore vu allume le point ; ouvrir l’aide le dit vu, et le point s’éteint', async () => {
+    // Sans foyer : la page des réglages ne lit que la personne et ses signalements.
+    const { views } = api({
+      me: { ...SAM, household: null, role: null },
+      mine: [line(1, 'fixed', '2026-12-12T10:00:00+01:00', { fixed_unseen: true }), line(2, 'seen', '2026-11-14T10:00:00+01:00')],
+    })
+    const user = userEvent.setup()
+    monte('/reglages')
+    const card = await screen.findByRole('link', { name: `${settings.cards.help} ${help.mine.fixedDot}` })
+    await user.click(card)
+    await myReports()
+    await waitFor(() => expect(screen.queryByText(help.mine.fixedDot)).toBeNull())
+    await user.click(screen.getByRole('link', { name: settings.back }))
+    expect(await screen.findByRole('link', { name: settings.cards.help })).toBeVisible()
+    expect(screen.queryByText(help.mine.fixedDot)).toBeNull()
+    expect(views).toHaveLength(1)
+  })
+
+  it('rien de réparé à voir : ni point, ni écriture', async () => {
+    api({ mine: [line(1, 'fixed', '2026-12-12T10:00:00+01:00')] })
+    let views = 0
+    serveur.use(http.post(`${API}/me/bug-report-views`, () => void views++))
+    monte('/reglages/aide')
+    await myReports()
+    expect(screen.queryByText(help.mine.fixedDot)).toBeNull()
+    expect(views).toBe(0)
+  })
+})
+
+interface Word {
+  key: string | null
+  body: Record<string, unknown>
+}
+
+/** Le détail d'un signalement, et ses mots ajoutés : `answer` choisit la réponse au n-ième ajout, `held` les retient. */
+function detail(content: ReturnType<typeof report>, { answer, held }: { answer?: (attempt: number) => Response | undefined; held?: Promise<void> } = {}) {
+  let current = content
+  const words: Word[] = []
+  const reads: number[] = []
+  serveur.use(
+    http.get(`${API}/me/bug-reports/:id`, ({ params }) => {
+      reads.push(reads.length)
+      return params.id === current.id ? HttpResponse.json(current) : problem(404, 'x')
+    }),
+    http.post(`${API}/me/bug-reports/:id/words`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      words.push({ key: request.headers.get('Idempotency-Key'), body })
+      await held
+      const response = answer?.(words.length)
+      if (response !== undefined) return response
+      const message = { id: String(body.id), author: 'person' as const, body: String(body.text), created_at: '2026-12-13T10:00:00+01:00' }
+      current = { ...current, messages: [...current.messages, message] }
+      return HttpResponse.json({ outcome: 'done', message }, { status: 201 })
+    }),
+  )
+  return { words, reads, close: (state: 'fixed' | 'closed') => void (current = { ...current, state }) }
+}
+
+const wordField = () => screen.findByRole('textbox', { name: help.detail.wordLabel })
+async function addWord(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const field = await wordField()
+  await user.clear(field)
+  await user.click(field)
+  if (text !== '') await user.paste(text)
+  await user.click(screen.getByRole('button', { name: help.detail.add }))
+}
+
+describe('le détail d’un signalement (§ 10.2)', () => {
+  it('toucher une ligne montre ce qui a été envoyé et les mots, en texte', async () => {
+    api({ mine: [line(2, 'seen', '2026-11-14T10:00:00+01:00')] })
+    detail(report(2, { text: '<b>gras</b> et une consigne', messages: [word(1, 'person', 'Encore ce matin'), word(2, 'owner', 'Je regarde'), word(3, 'person', null)] }))
+    const user = userEvent.setup()
+    const { container, routeur } = monte('/reglages/aide')
+    await user.click(within(await myReports()).getByRole('link'))
+    expect(await screen.findByRole('heading', { name: help.detail.title, level: 1 })).toBeVisible()
+    expect(routeur.state.location.pathname).toBe(`/reglages/aide/${reportId(2)}`)
+    expect(screen.getByText('vu le 14 novembre')).toBeVisible()
+    expect(await ticketRows()).toEqual({
+      [help.recap.said]: '<b>gras</b> et une consigne',
+      [help.recap.screen]: 'Une recette',
+      [help.recap.device]: compte.surSysteme('Firefox', 'Windows'),
+      [help.recap.version]: VERSION,
+      [help.recap.errors]: ERROR_REF,
+    })
+    const words = within(screen.getByRole('list', { name: help.detail.words })).getAllByRole('listitem')
+    expect(words.map((item) => [within(item).getByRole('term').textContent, within(item).getByRole('definition').textContent])).toEqual([
+      [help.detail.you, 'Encore ce matin'],
+      [help.detail.owner, 'Je regarde'],
+      [help.detail.you, help.detail.wordErased],
+    ])
+    expect(container.querySelector('b')).toBeNull()
+    expect(await wordField()).toBeVisible()
+    await verifieAxe(container)
+  })
+
+  it.each(['fixed', 'closed'] as const)('« %s » est définitif : ni « Ajouter un mot », ni champ', async (state) => {
+    api()
+    detail(report(3, { state, text: null, messages: [word(1, 'owner', 'Ce n’est pas un bug : le minuteur suit la recette.')] }))
+    monte(`/reglages/aide/${reportId(3)}`)
+    expect(await screen.findByText(help.detail.final)).toBeVisible()
+    expect(screen.getByText('Ce n’est pas un bug : le minuteur suit la recette.')).toBeVisible()
+    expect(within(await ticket()).getByText(help.detail.textErased)).toBeVisible()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: help.detail.add })).toBeNull()
+  })
+
+  it('« Ajouter un mot » : vide refusé, 1 001 caractères refusés, 1 et 1 000 passent, chacun avec son identifiant et sa clé', async () => {
+    api()
+    const { words } = detail(report(2))
+    const user = userEvent.setup()
+    monte(`/reglages/aide/${reportId(2)}`)
+    await addWord(user, '   ')
+    expect(await wordField()).toHaveAccessibleDescription(help.detail.wordEmpty)
+    await addWord(user, 'a'.repeat(1001))
+    expect(await wordField()).toHaveAccessibleDescription(help.detail.wordTooLong)
+    expect(words).toHaveLength(0)
+    await addWord(user, '  ?  ')
+    expect(await screen.findByText(help.detail.added)).toHaveRole('status')
+    expect(await wordField()).toHaveValue('')
+    await addWord(user, 'b'.repeat(1000))
+    await waitFor(() => expect(words).toHaveLength(2))
+    expect(words.map(({ body }) => body)).toEqual([
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), text: '?' },
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), text: 'b'.repeat(1000) },
+    ])
+    expect(new Set(words.map(({ key }) => key)).size).toBe(2)
+    expect(new Set(words.map(({ body }) => body.id)).size).toBe(2)
+    const shown = within(screen.getByRole('list', { name: help.detail.words })).getAllByRole('definition')
+    expect(shown.map((item) => item.textContent)).toEqual(['?', 'b'.repeat(1000)])
+  })
+
+  it('double appui sur « Ajouter un mot » : un seul mot', async () => {
+    api()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const { words } = detail(report(2), { held })
+    const user = userEvent.setup()
+    monte(`/reglages/aide/${reportId(2)}`)
+    await addWord(user, 'Encore ce matin')
+    await user.click(screen.getByRole('button', { name: help.detail.add }))
+    release()
+    expect(await screen.findByText(help.detail.added)).toHaveRole('status')
+    expect(words).toHaveLength(1)
+  })
+
+  it('un ajout incertain (le réseau coupe) se rejoue avec le même mot et la même clé', { timeout: 15_000 }, async () => {
+    api()
+    const { words } = detail(report(2), { answer: (attempt) => (attempt === 1 ? HttpResponse.error() : undefined) })
+    const user = userEvent.setup()
+    monte(`/reglages/aide/${reportId(2)}`)
+    await addWord(user, 'Encore ce matin')
+    expect(await screen.findByText(help.detail.added, {}, { timeout: 5000 })).toHaveRole('status')
+    expect(words).toHaveLength(2)
+    expect(words[1]).toEqual(words[0])
+  })
+
+  it('réparé entre-temps : l’ajout est refusé avec sa phrase, et le détail relu n’a plus de champ', async () => {
+    api()
+    // Réparé juste avant l'ajout : le détail relu le dit.
+    const conflict = detail(report(2), {
+      answer: () => {
+        conflict.close('fixed')
+        return problem(409, 'signalement_clos')
+      },
+    })
+    const user = userEvent.setup()
+    monte(`/reglages/aide/${reportId(2)}`)
+    await addWord(user, 'Encore ce matin')
+    expect(await screen.findByText(help.detail.refused.closed)).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  })
+
+  it('vingt mots déjà : l’ajout est refusé avec sa phrase, le texte reste', async () => {
+    api()
+    detail(report(2), { answer: () => problem(409, 'trop_de_mots') })
+    const user = userEvent.setup()
+    monte(`/reglages/aide/${reportId(2)}`)
+    await addWord(user, 'Encore ce matin')
+    expect(await screen.findByText(help.detail.refused.tooManyWords)).toBeVisible()
+    expect(await wordField()).toHaveValue('Encore ce matin')
   })
 })

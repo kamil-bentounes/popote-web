@@ -88,6 +88,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
     if (pathname === '/api/v1/me/data-retention') return route.fulfill({ json: REGISTRE })
     if (pathname === '/api/v1/about') return route.fulfill({ json: NOUVEAUTES })
+    if (pathname === '/api/v1/me/bug-reports') return route.fulfill({ json: { items: [], next_cursor: null } })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -378,16 +379,33 @@ test('à propos : « Quoi de neuf » daté, et les licences des polices servies 
 // Une vraie image de 1 × 1 : l'aperçu se décode, et passe la CSP (`img-src blob:`).
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 
-test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choisie, envoyer ; rien sous la barre', async ({ page }) => {
+test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choisie, envoyer, le retrouver et y ajouter un mot ; rien sous la barre', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await simuleLApi(page)
   const envoyes: { report: unknown; image: { type: string | undefined; octets: number } | null } = { report: null, image: null }
   await page.route('**/api/v1/me/sessions?*', (route) => route.fulfill({ json: { items: [{ id: 's1', browser: 'safari', os: 'ios', current: true, created_at: '2026-12-01T10:00:00+01:00', last_seen_at: '2026-12-13T10:00:00+01:00', opened_with: 'code', seat_id: null, cancelled_at: null }], next_cursor: null } }))
-  await page.route('**/api/v1/me/bug-reports', async (route) => {
-    envoyes.report = route.request().postDataJSON()
-    const { id, text } = envoyes.report as { id: string; text: string }
-    const ligne = { id, text_start: text, state: 'received', created_at: '2026-12-13T10:00:00+01:00', state_at: '2026-12-13T10:00:00+01:00', fixed_unseen: false }
-    await route.fulfill({ status: 201, json: { outcome: 'done', report: ligne, patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } } })
+  const lignes: { id: string; text_start: string; state: string; created_at: string; state_at: string; fixed_unseen: boolean }[] = []
+  const mots: { id: string; author: string; body: string; created_at: string }[] = []
+  await page.route(
+    (url) => url.pathname === '/api/v1/me/bug-reports',
+    async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { items: lignes, next_cursor: null } })
+      envoyes.report = route.request().postDataJSON()
+      const { id, text } = envoyes.report as { id: string; text: string }
+      const maintenant = new Date().toISOString()
+      lignes.unshift({ id, text_start: text, state: 'received', created_at: maintenant, state_at: maintenant, fixed_unseen: false })
+      await route.fulfill({ status: 201, json: { outcome: 'done', report: lignes[0], patch: { cards: { help: { open_reports: 1, fixed_unseen: 0 } } } } })
+    },
+  )
+  await page.route('**/api/v1/me/bug-reports/*', async (route) => {
+    const [ligne] = lignes
+    const { text } = envoyes.report as { text: string }
+    await route.fulfill({ json: { ...ligne, text, screen: 'reglages/aide', app_version: 'abc123', error_refs: [], device_os: 'ios', device_browser: 'safari', messages: mots } })
+  })
+  await page.route('**/api/v1/me/bug-reports/*/words', async (route) => {
+    const { id, text } = route.request().postDataJSON() as { id: string; text: string }
+    mots.push({ id, author: 'person', body: text, created_at: new Date().toISOString() })
+    await route.fulfill({ status: 201, json: { outcome: 'done', message: mots.at(-1) } })
   })
   await page.route('**/api/v1/me/bug-reports/*/image', async (route) => {
     envoyes.image = { type: await route.request().headerValue('Content-Type') ?? undefined, octets: route.request().postDataBuffer()?.length ?? 0 }
@@ -417,4 +435,18 @@ test('signaler un bug à 320 px : dire, relire le ticket, joindre une image choi
   await verifieLaPage(page)
   expect(envoyes.report).toMatchObject({ text: 'Le minuteur des lasagnes n’a pas sonné', screen: 'reglages/aide', error_refs: [] })
   expect(envoyes.image).toEqual({ type: 'image/png', octets: PNG.length })
+
+  await page.getByRole('link', { name: 'Revenir à l’aide' }).click()
+  const ligne = page.getByRole('list', { name: 'Mes signalements' }).getByRole('link')
+  await expect(ligne).toHaveText('Le minuteur des lasagnes n’a pas sonnéreçu, aujourd’hui')
+  await expect(ligne).toBeFocused()
+  await verifieLaPage(page)
+  await ligne.click()
+  await expect(page.getByRole('heading', { name: 'Mon signalement', level: 1 })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Ton mot' }).fill('Encore ce matin')
+  await page.getByRole('button', { name: 'Ajouter un mot' }).click()
+  await expect(page.getByText('Ton mot est ajouté.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Les mots' }).getByRole('definition')).toHaveText(['Encore ce matin'])
+  await verifieLaPage(page)
+  await photographie(page, 'signalement.png', { fullPage: true })
 })

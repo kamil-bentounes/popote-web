@@ -1,8 +1,12 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ComponentType } from 'react'
+import { bugReportsOptions } from '../api/ressources/bug-reports'
+import { help } from '../textes/help'
 import { settings as textes } from '../textes/settings'
 import { classes } from '../ui/classes'
 import { Bell, Casserole, Fleche, Help, House, Sparkle, Target } from '../ui/icones'
+import { hasFixedUnseen } from './help/report-state'
 
 type Card = {
   to: '/reglages/objectifs' | '/reglages/notifications' | '/reglages/cuisine' | '/reglages/foyer' | '/reglages/popote' | '/reglages/aide'
@@ -32,8 +36,12 @@ const LINES = [
 /**
  * Les sujets des réglages : les six cartes, puis « Mon compte », « Mes données » et « À propos ». Sans foyer, les cartes du foyer sont absentes.
  * En grand sur la page des réglages ; `compact`, en colonne à gauche du sujet ouvert sur un grand écran, le sujet ouvert en couleur.
+ * « Aide et bugs » porte un point vert tant qu'un bug réparé n'a pas été vu (§ 4), lu dans « Mes signalements » : l'API ne dit pas encore
+ * l'état des cartes en un appel (R1). Une liste illisible n'allume rien.
  */
 export function SettingsTopics({ inHousehold, compact = false }: { inHousehold: boolean; compact?: boolean }) {
+  const { data: reports } = useInfiniteQuery(bugReportsOptions)
+  const fixedUnseen = reports !== undefined && hasFixedUnseen(reports.pages)
   return (
     <nav aria-label={textes.title} className="flex flex-col gap-3">
       <ul aria-label={textes.topics} className={classes('cartes-reglages', compact && 'cartes-reglages--compactes')}>
@@ -44,6 +52,14 @@ export function SettingsTopics({ inHousehold, compact = false }: { inHousehold: 
                 <Icon />
               </span>
               {name}
+              {to === '/reglages/aide' && fixedUnseen && (
+                <>
+                  {' '}
+                  <span className="carte-reglage-point">
+                    <span className="sr-only">{help.mine.fixedDot}</span>
+                  </span>
+                </>
+              )}
             </Link>
           </li>
         ))}
