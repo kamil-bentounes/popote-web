@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CatchUpAnswered, CatchUpCard } from '../../api/ressources/catch-up'
+import type { Review, ReviewPhrase } from '../../api/ressources/review'
 import type { Week } from '../../api/ressources/week'
 import { estCleIdempotence } from '../../api/idempotence'
 import { today as todayTexts } from '../../textes/today'
@@ -36,6 +37,20 @@ function card(overrides: Partial<CatchUpCard> = {}): CatchUpCard {
   }
 }
 const nothingPlanned = (overrides: Partial<CatchUpCard>) => card({ kind: 'empty', dish: null, portion: null, ...overrides })
+
+/** Un bilan sans jours, réduit à sa phrase : ce test ne regarde que s'il se relit. */
+const reviewOf = (phrase: ReviewPhrase): Review => ({
+  person_id: SAM,
+  period: 'last_7_days',
+  days: [],
+  complete_days: 0,
+  averages: { energy_kcal: null, protein_g: null, goal: null, variable_goal: false },
+  in_goals: { days: 0, out_of: 0 },
+  streak: { days: 0, counts_today: false },
+  discarded: 0,
+  phrase,
+  server_now: '2026-11-15T19:00:00Z',
+})
 
 const uncaught = (count: number): Week => week({ bubble: { kind: 'uncaught_meals', count, oldest_day: day(-2), newest_day: day(-1) } })
 
@@ -279,6 +294,32 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await waitFor(() => expect(api.weekReads()).toBe(2))
     await tap(user, sheet, texts.catchUp.close)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('un repas rattrapé fait relire le bilan, même lu il y a moins de 30 s', async () => {
+    catchUpApi({ cards: [card()] })
+    let reviewReads = 0
+    serveur.use(
+      http.get(`${API}/me/review`, () => {
+        reviewReads += 1
+        return HttpResponse.json(reviewOf(reviewReads === 1 ? 'no_complete_day' : 'great_week'))
+      }),
+    )
+    const user = userEvent.setup()
+    mountWeek({ at: '/semaine/bilan', staleTime: 30_000 })
+    expect(await screen.findByText(texts.review.phrases.no_complete_day.strong)).toBeVisible()
+    await user.click(screen.getByRole('link', { name: texts.backToWeek }))
+    await user.click(await screen.findByRole('button', { name: texts.catchUp.open }))
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.forgot)
+    await within(sheet).findByText(texts.catchUp.done)
+    await tap(user, sheet, texts.catchUp.close)
+    await user.click(screen.getByRole('link', { name: texts.review.link }))
+
+    expect(await screen.findByText(texts.review.phrases.great_week.strong)).toBeVisible()
+    expect(reviewReads).toBe(2)
   })
 
   it('« Je ne note pas ce jour » écarte les cartes du jour ; « Je le note finalement » les rend (cas 57)', async () => {
