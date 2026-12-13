@@ -68,9 +68,28 @@ export function capturesOf(world: string, desktop: Record<string, string>) {
     const folder = resolve(ROOT, 'captures', world, project.name)
     await mkdir(folder, { recursive: true })
     await settle(page)
-    await page.screenshot({ path: resolve(folder, `${name}.png`), fullPage: true, caret: 'initial' })
+    await screenshotWholePage(page, resolve(folder, `${name}.png`))
     const reference = resolve(ROOT, '.design', world, 'captures', `${(project.name === 'pc' && desktop[name]) || name}.png`)
     await copyFile(reference, resolve(folder, `${name}.reference.png`))
+  }
+}
+
+/**
+ * La capture de toute la page, sans la déranger : pour une page plus haute que la fenêtre, `fullPage` fait passer Chromium, le temps de la
+ * prise, par une fenêtre d'un pixel. La page y franchit le seuil du PC (900 px), et un écran qui change de structure avec la largeur (le
+ * panneau du jour sur PC devient sa page) perd ce qu'il avait d'ouvert. La fenêtre prend donc la hauteur de la page, à sa largeur, le temps
+ * de la prise.
+ */
+export async function screenshotWholePage(page: Page, path: string) {
+  const viewport = page.viewportSize()
+  if (viewport === null) throw new Error('capture : la page n’a pas de taille de fenêtre')
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  const taller = height > viewport.height
+  if (taller) await page.setViewportSize({ width: viewport.width, height })
+  try {
+    await page.screenshot({ path, caret: 'initial' })
+  } finally {
+    if (taller) await page.setViewportSize(viewport)
   }
 }
 
