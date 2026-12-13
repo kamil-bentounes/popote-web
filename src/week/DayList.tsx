@@ -2,6 +2,7 @@ import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
 import { Enter } from '../ui/Enter'
+import { memberTone } from '../ui/memberTone'
 import { Coche } from '../ui/icones'
 import { classes } from '../ui/classes'
 import { dayHeadingId, dayNumber, formatShortWeekday, formatWeekdayNumber, offsetFrom } from './days'
@@ -182,7 +183,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           key={person.person_id}
           name={person.first_name}
           letter={person.first_name.charAt(0).toUpperCase()}
-          tone={person.color_slot === 1 ? 'jaune' : 'menthe'}
+          tone={memberTone(person.color_slot)}
           className="size-5 border-2 text-[0.625rem]"
         />
       ))}
