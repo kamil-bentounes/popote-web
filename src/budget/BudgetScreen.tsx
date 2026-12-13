@@ -12,6 +12,7 @@ import { Ground } from '../ui/Ground'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { useWideScreen } from '../ui/useWideScreen'
 import { AdvanceCards } from './advances/AdvanceCards'
 import { AdvanceToConfirm } from './advances/AdvanceToConfirm'
 import { BudgetBubble, TieQuestion } from './BudgetBubble'
@@ -19,6 +20,7 @@ import { BudgetColumn } from './BudgetColumn'
 import { formatDayHeader } from './calendar'
 import { bubblePhrase } from './phrases'
 import { Posts } from './Posts'
+import { RecentOperations } from './RecentOperations'
 import { StrongPhrase } from './StrongPhrase'
 import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
@@ -48,6 +50,7 @@ export function BudgetScreen() {
     void router.navigate({ to: '/budget', replace: true, resetScroll: false, state: (previous) => ({ ...previous, sorted: undefined }) })
   }, [router])
   const writes = useBudgetWrites()
+  const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
   const read = state ? bubblePhrase(state, myName) : null
@@ -91,18 +94,26 @@ export function BudgetScreen() {
             </Link>
           </div>
         )}
-        <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
-          {state ? <Blocks state={state} writes={writes} focusOnArrival={sorted} /> : <EmptyBlocks />}
+        <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6 min-[900px]:grid min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[900px]:items-start">
+          {state ? <Blocks state={state} writes={writes} focusOnArrival={sorted} wide={wide} /> : <EmptyBlocks wide={wide} />}
         </div>
       </BudgetColumn>
     </Screen>
   )
 }
 
-// Sur PC, deux colonnes (§ 14) : à gauche ce qui reste, les virements et les avances, à droite les postes. Sur téléphone, elles se suivent.
+// Sur PC, deux colonnes (§ 14) : à gauche ce qui reste, les virements, les avances et les postes ; à côté, les dernières opérations
+// en tableau. Sur téléphone, une colonne, sans tableau : les opérations se rangent dans « À ranger ».
 const COLUMN = 'flex flex-col gap-2.25'
 
-function Blocks({ state, writes, focusOnArrival }: { state: BudgetState; writes: BudgetWrites; focusOnArrival: boolean }) {
+interface BlocksProps {
+  state: BudgetState
+  writes: BudgetWrites
+  focusOnArrival: boolean
+  wide: boolean
+}
+
+function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
   const notStarted = state.to_finish?.mode === 'not_started'
   return (
     <>
@@ -123,8 +134,6 @@ function Blocks({ state, writes, focusOnArrival }: { state: BudgetState; writes:
             <AdvanceCards state={state} />
           </Enter>
         )}
-      </div>
-      <div className={COLUMN}>
         <Enter rang={2}>
           <Posts state={state} />
         </Enter>
@@ -139,21 +148,25 @@ function Blocks({ state, writes, focusOnArrival }: { state: BudgetState; writes:
           </Enter>
         )}
       </div>
+      {wide && (
+        <Enter rang={1}>
+          <RecentOperations month={state.month} />
+        </Enter>
+      )}
     </>
   )
 }
 
 /** Les formes des blocs, sans un chiffre : rien d'inventé avant que l'API réponde. */
-function EmptyBlocks() {
+function EmptyBlocks({ wide }: { wide: boolean }) {
   return (
     <>
       <div aria-hidden="true" className={COLUMN}>
         <div className="squelette h-32" />
         <div className="squelette h-16" />
-      </div>
-      <div aria-hidden="true" className={COLUMN}>
         <div className="squelette h-48" />
       </div>
+      {wide && <div aria-hidden="true" className="squelette h-48" />}
     </>
   )
 }
