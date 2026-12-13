@@ -66,6 +66,7 @@ function creeIntergiciel(emetteur: Emetteur): Middleware {
     async onResponse({ request, response, schemaPath, id }) {
       const route = { methode: request.method, chemin: schemaPath }
       emetteur.emet('requete:fin', { id, ...route, issue: 'reponse', statut: response.status })
+      if (!response.ok) emetteur.emet('reponse:echec', { ...route, statut: response.status, reference: response.headers.get('X-Request-Id') })
       if (response.status === 429) emetteur.emet('limite', { ...route, retryApresS: retryApresDeLimite(response) })
       if (response.status === 401) emetteur.emet('non-authentifie', route)
       if (response.status === 403 && (await ditAucunFoyer(response))) emetteur.emet('aucun-foyer', route)
