@@ -6,12 +6,16 @@ import { API, fresh, type household, LEA, problem, recipeId, SAM, titleOf } from
 type Schemas = endComponents['schemas']
 type DressedRecipe = Schemas['DressedRecipe']
 type Dressing = Schemas['Dressing']
+type PantryItem = Schemas['PantryItem']
+type SessionStop = Schemas['SessionStop']
+type StopPreview = Schemas['StopPreview']
 type StoragePlacement = Schemas['StoragePlacement']
 type StoragePreview = Schemas['StoragePreview']
 type Kitchen = kitchenComponents['schemas']['Kitchen']
 
 // Le dressage et le rangement de l'exemple du monde Cuisiner (spec § 20) : les lasagnes et le curry cuits, pour Sam et Léa. La fausse
 // API partage le poids d'un plat entre ses barquettes selon l'appétit de chacun, et range une seule fois, quel que soit le téléphone.
+// L'arrêt d'une session en cuisine y mène, ou la ferme.
 
 /** La part du poids d'une barquette de chacun, selon ses objectifs : celles de Sam sont plus lourdes. */
 const APPETITE: Record<string, number> = { [SAM.id]: 1.25, [LEA.id]: 0.75 }
@@ -162,5 +166,48 @@ export function dressingAndStoring(
       held = promise
       return resolve
     },
+  }
+}
+
+/** Ce qu'une recette demande à l'arrêt : son rang, et si la cuisine l'a commencée. */
+interface Question {
+  rank: number
+  started: boolean
+}
+
+/**
+ * L'arrêt de la session `id`, en cuisine : la lecture demande chaque recette de `questions`, et, avec celles dites pas cuites, ce que
+ * les commencées ont pris au placard (`taken`). L'arrêt passe la session à ranger si une recette est cuite, arrêtée sinon.
+ */
+export function stopping(api: ReturnType<typeof household>, id: string, questions: Question[], taken: PantryItem[]) {
+  const previews: string[][] = []
+  const stops: SessionStop[] = []
+  const begun = new Set(questions.filter((each) => each.started).map(({ rank }) => recipeId(rank)))
+
+  const handlers = [
+    http.get(`${API}/cooking-sessions/${id}/stop-preview`, ({ request }) => {
+      const notCooked = new URL(request.url).searchParams.getAll('not_cooked')
+      previews.push(notCooked)
+      const preview: StopPreview = {
+        recipes: questions.map(({ rank, started }) => ({ recipe_id: recipeId(rank), started })),
+        pantry: { items: notCooked.some((recipe) => begun.has(recipe)) ? taken : [], uncountable: 0 },
+      }
+      return fresh(preview)
+    }),
+    http.post(`${API}/cooking-sessions/${id}/stops`, async ({ request }) => {
+      const stop = (await request.json()) as SessionStop
+      stops.push(stop)
+      const state = Object.values(stop.cooked).some(Boolean) ? 'to_store' : 'stopped'
+      api.change(id, { state })
+      return fresh({ state, finished: null })
+    }),
+  ]
+
+  return {
+    handlers,
+    /** Chaque lecture de l'arrêt : les recettes dites pas cuites qu'elle demandait. */
+    previews,
+    /** Chaque arrêt reçu, tel quel. */
+    stops,
   }
 }

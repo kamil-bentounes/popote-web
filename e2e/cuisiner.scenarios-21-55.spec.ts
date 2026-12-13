@@ -1,7 +1,7 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { http } from 'msw'
 import { API, connect, household, LEA, problem, recipeId, retained, SAM, session, sessionId, titleOf } from './aides/cuisiner.ts'
-import { dressingAndStoring } from './aides/dresser-et-ranger.ts'
+import { dressingAndStoring, stopping } from './aides/dresser-et-ranger.ts'
 import {
   alarm,
   bubbleSaying,
@@ -54,6 +54,106 @@ test('21. une session en cuisine : « C’est parti ! » d’une autre propose d
   expect(unexpected).toEqual([])
   // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan, et le `409 autre_session_en_cuisine`.
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/), expect.stringMatching(/status of 409/)])
+})
+
+/** Répondre « Oui » ou « Non » à « « Le gratin » : c’est cuit ? », recette par recette, dans l’ordre de la feuille. */
+async function answer(sheet: Locator, answers: [rank: number, said: 'Oui' | 'Non'][]) {
+  for (const [rank, said] of answers) {
+    await expect(sheet.getByText(`«\u00a0${titleOf(rank)}\u00a0» :`)).toBeVisible()
+    await sheet.getByRole('button', { name: said, exact: true }).click()
+  }
+}
+
+test('22. Sam arrête une session dont le gratin n’est pas cuit : le gratin n’est pas dressé, ses ingrédients restent au placard', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { state: 'cooking', recipes: [retained(1, 6), retained(3, 2)] })])
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.parmesan] })
+  const stop = stopping(
+    api,
+    sessionId(1),
+    [
+      { rank: 1, started: true },
+      { rank: 3, started: false },
+    ],
+    [],
+  )
+  const end = dressingAndStoring(api, sessionId(1), { dishes: [{ rank: 1, containers: 6, estimated: 1130 }] })
+  await connect(
+    page,
+    SAM,
+    [...api.handlers, ...plan(api, sessionId(1)).handlers, ...stop.handlers, ...cooking.handlers, ...end.handlers],
+    unexpected,
+  )
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
+
+  await (await moreActions(page)).getByRole('button', { name: 'Arrêter la session' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Arrêter la session' })
+  await answer(sheet, [
+    [1, 'Oui'],
+    [3, 'Non'],
+  ])
+  await expect(sheet.getByText('Je retire du placard ce que la session a pris.')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Arrêter la session' }).click()
+
+  await expect(dressingCard(page, 1)).toBeVisible()
+  await expect(dressingCard(page, 3)).toHaveCount(0)
+  expect(stop.stops).toEqual([{ cooked: { [recipeId(1)]: true, [recipeId(3)]: false }, pantry_corrections: [], touch_pantry: true }])
+  // Le gratin pas commencé n'a rien pris au placard : l'arrêt ne relit pas ce qu'il en retirerait.
+  expect(stop.previews).toEqual([[]])
+  expect(unexpected).toEqual([])
+})
+
+test('33. Sam arrête une session dont aucune recette n’est cuite : elle est arrêtée, Popote demande ce qui a été utilisé, « Nouvelle session » est libre', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = inKitchen()
+  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.spices] })
+  const onions = { food_id: '00000000-0000-4000-b000-000000000001', label: 'Oignons', measure: 'count', before: 5, after: 2 } as const
+  const stop = stopping(
+    api,
+    sessionId(1),
+    [
+      { rank: 1, started: false },
+      { rank: 2, started: true },
+    ],
+    [onions],
+  )
+  await connect(page, SAM, [...api.handlers, ...plan(api, sessionId(1)).handlers, ...stop.handlers, ...cooking.handlers], unexpected)
+  await page.goto(kitchenOf(sessionId(1)))
+  await expect(cardSaying(page, STEPS.spices.text)).toBeVisible()
+
+  await (await moreActions(page)).getByRole('button', { name: 'Arrêter la session' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Arrêter la session' })
+  await answer(sheet, [
+    [1, 'Non'],
+    [2, 'Non'],
+  ])
+  await expect(sheet.getByText('Je retire du placard ce que la session a pris.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Voir' }).click()
+  await sheet.getByRole('button', { name: 'Oignons : 5, il en reste 2' }).click()
+  await sheet.getByRole('textbox', { name: 'Oignons : il en reste combien ?' }).fill('3')
+  await sheet.getByRole('button', { name: 'Garder' }).click()
+  await sheet.getByRole('button', { name: 'Arrêter la session' }).click()
+
+  await expect(page).toHaveURL('/cuisiner')
+  expect(api.find(sessionId(1))!.state).toBe('stopped')
+  expect(stop.stops).toEqual([
+    {
+      cooked: { [recipeId(1)]: false, [recipeId(2)]: false },
+      pantry_corrections: [{ food_id: onions.food_id, remaining: 3 }],
+      touch_pantry: true,
+    },
+  ])
+  // Seul le curry commencé a pris au placard : la seconde lecture ne demande que lui.
+  expect(stop.previews).toEqual([[], [recipeId(2)]])
+  await expect(page.getByRole('list', { name: 'Les sessions ouvertes' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Nouvelle session' }).first().click()
+  await expect(page.getByRole('group', { name: 'Combien de parts ?' })).toBeVisible()
+  expect(unexpected).toEqual([])
 })
 
 test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étape qui en dépendait donnée à Léa, « Annuler » n’est plus offert, ni dans « … »', async ({
