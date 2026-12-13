@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
 import { OfferQuestion } from '../add/OfferQuestion'
-import { useProductSheet, type ProductSheetState } from './useProductSheet'
+import { MAX_LABEL, useProductSheet, type ProductSheetState } from './useProductSheet'
 
 const texts = fridge.product
 const write = fridge.gestures.write
@@ -19,7 +19,7 @@ interface ProductSheetProps {
   onLeave: () => void
 }
 
-/** La feuille d'un produit (spec du monde Semaine et Frigo, § 11.4) : changer sa quantité, son lieu, sa date, ou le dire fini. */
+/** La feuille d'un produit (spec du monde Semaine et Frigo, § 11.4) : changer son nom, sa quantité, son lieu, sa date, ou le dire fini. */
 export function ProductSheet({ productId, label, onLeave }: ProductSheetProps) {
   const [open, setOpen] = useState(true)
   const sheet = useProductSheet(productId, { onSaved: () => setOpen(false) })
@@ -104,16 +104,26 @@ function ProductContent({ sheet }: { sheet: ProductSheetState }) {
 
 function ProductForm({ sheet }: { sheet: ProductSheetState }) {
   const placeName = useId()
+  const name = useRef<HTMLInputElement>(null)
   const quantity = useRef<HTMLInputElement>(null)
+  const { form, product, refused } = sheet
   useEffect(() => {
-    if (sheet.invalidAttempts > 0) quantity.current?.focus()
-  }, [sheet.invalidAttempts])
-  const { form, product } = sheet
+    if (refused.count > 0) (refused.field === 'label' ? name : quantity).current?.focus()
+  }, [refused])
   if (form === null || product === undefined) return null
   return (
     // Figée à l'issue inconnue : un autre geste, parti avant de savoir, pourrait viser un produit déjà fini.
     <fieldset disabled={sheet.failure === 'uncertain'} className="flex flex-col gap-3">
       {product.to_check && <p className="text-texte font-extrabold">{texts.toCheck}</p>}
+      <Field
+        ref={name}
+        label={texts.name}
+        autoComplete="off"
+        maxLength={MAX_LABEL}
+        value={form.label}
+        onChange={(event) => sheet.edit({ label: event.target.value })}
+        erreur={sheet.labelError}
+      />
       <div className="flex items-end gap-2">
         <button
           type="button"

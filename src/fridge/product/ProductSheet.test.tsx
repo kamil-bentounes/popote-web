@@ -135,6 +135,7 @@ const plain = (text: string | null | undefined) => (text ?? '').replace(/[\u00a0
 const sheet = () => screen.getByRole('dialog', { name: 'Café' })
 const button = (name: string | RegExp) => within(sheet()).getByRole('button', { name })
 const quantity = () => within(sheet()).getByRole('textbox', { name: texts.product.quantity })
+const name = () => within(sheet()).getByRole('textbox', { name: texts.product.name })
 const said = () =>
   within(sheet())
     .getAllByRole('status')
@@ -194,6 +195,37 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(received.keys[0]).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(shelf('pantry')).not.toContain('Café')
     expect(shelf('freezer')).toContain('Café 200 g')
+  })
+
+  it('le nom se change : seul le nom, sans ses espaces autour, part, et l’étagère montre le nouveau', async () => {
+    const renamed = coffee({ version: 4, label: 'Café moulu' })
+    const received = answers({ change: () => saved(renamed) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    expect(name()).toHaveValue('Café')
+    await user.clear(name())
+    await user.type(name(), '  Café moulu ')
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Café' })).toBeNull())
+    expect(received.changes).toEqual([{ label: 'Café moulu' }])
+    expect(shelf('pantry')).toContain('Café moulu')
+  })
+
+  it('un nom vide, ou de blancs : rien ne part, le champ dit pourquoi et prend le focus avant la quantité', async () => {
+    const received = answers()
+    const user = userEvent.setup()
+    await opens(user)
+    await user.clear(name())
+    await user.type(name(), '   ')
+    await user.clear(quantity())
+    await user.click(button(texts.product.save))
+
+    expect(name()).toHaveAccessibleDescription(texts.add.error.name)
+    expect(name()).toHaveFocus()
+    expect(quantity()).toHaveAccessibleDescription(texts.add.error.unitWithoutQuantity)
+    expect(received.changes).toEqual([])
   })
 
   it('le compteur ajoute ou retire un, sans descendre sous un', async () => {

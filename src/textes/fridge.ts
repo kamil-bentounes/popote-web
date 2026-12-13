@@ -256,6 +256,7 @@ export const fridge = {
     gone: 'Ce produit n’est plus là.',
     unavailable: { strong: 'Popote ne répond pas.', after: ' Réessaie dans un moment.' } satisfies Phrase,
     toCheck: 'Sa date est passée : à vérifier.',
+    name: 'Nom',
     quantity: 'Combien ?',
     inUnit: (unit: string) => `En ${unit}.`,
     less: 'Un de moins',
