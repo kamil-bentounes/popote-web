@@ -366,9 +366,10 @@ const rankOf = (recipeIdentifier: string) => RECIPES.find((recipe) => recipeId(r
 /**
  * La liste de courses du foyer, telle que l'API la tient : elle suit les recettes des sessions en courses ou prêtes. Chaque ligne a sa
  * version : un geste sur une version périmée rend `409 ligne_changee` avec la liste à jour. Une session dont toutes les lignes sont
- * prises, ou chez soi, devient prête ; « J'ai fini » la rend prête quand rien de ce qui compte ne la retient plus.
+ * prises, ou chez soi, devient prête ; « J'ai fini » la rend prête quand rien de ce qui compte ne la retient plus. Le remplaçant
+ * proposé dit si le foyer a donné ses allergies (`allergiesKnown`).
  */
-export function shopping(api: ReturnType<typeof household>) {
+export function shopping(api: ReturnType<typeof household>, { allergiesKnown = true } = {}) {
   const foods = FOODS.map((food) => ({ ...food }))
   const fates = new Map<string, LineFate>()
   let lastCheck: { aisle: Aisle; checked_at: string; person_id: string } | null = null
@@ -482,7 +483,7 @@ export function shopping(api: ReturnType<typeof household>) {
       const found = seen(request, String(params.key))
       if (found instanceof Response) return found
       const { choice } = (await request.json()) as { choice: NotFoundChoice }
-      const answer = { allergies_known: true, proposal: null, ready_sessions: [], recipes: [] }
+      const answer = { allergies_known: allergiesKnown, proposal: null, ready_sessions: [], recipes: [] }
       if (choice === 'replace') {
         const substitute = SUBSTITUTES[found.food.key]
         const proposal =

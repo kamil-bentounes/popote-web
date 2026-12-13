@@ -15,6 +15,7 @@ import {
   SAM,
   session,
   sessionId,
+  shopping,
   titleOf,
 } from './aides/cuisiner.ts'
 import { dressingAndStoring, stopping } from './aides/dresser-et-ranger.ts'
@@ -93,6 +94,24 @@ test('27. un menu que le placard couvre en entier : « Ça me va » rend la sess
   expect(api.find(sessionId(1))!.state).toBe('ready')
   expect(unexpected).toEqual([])
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
+})
+
+test('50. sans allergie enregistrée, Popote le dit au menu proposé comme au remplaçant d’un article', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { target_servings: 4 })])
+  const unchecked = { ...proposal(0, [menuItem(1, 4, { code: 'freezes_well' })]), allergy_notice: 'unknown' as const }
+  await connect(page, SAM, [...api.handlers, ...menus(api, [unchecked]), ...shopping(api, { allergiesKnown: false })], unexpected)
+  const allergiesUnknown = (where: Locator) => where.getByText('Je ne connais pas tes allergies : vérifie les ingrédients.')
+  await page.goto(`/cuisiner/session/${sessionId(1)}/menu?propose=true`)
+  await expect(allergiesUnknown(page.getByRole('main'))).toBeVisible()
+
+  await page.getByRole('button', { name: 'Ça me va' }).click()
+  await page.getByRole('button', { name: 'Plus d’actions pour Épinards' }).click()
+  await page.getByRole('dialog', { name: 'Épinards' }).getByRole('button', { name: 'Pas trouvé' }).click()
+  const notFound = page.getByRole('dialog', { name: 'Pas d’épinards ?' })
+  await notFound.getByRole('button', { name: 'Remplacer' }).click()
+  await expect(allergiesUnknown(notFound)).toBeVisible()
+  expect(unexpected).toEqual([])
 })
 
 /** Répondre « Oui » ou « Non » à « « Le gratin » : c’est cuit ? », recette par recette, dans l’ordre de la feuille. */
