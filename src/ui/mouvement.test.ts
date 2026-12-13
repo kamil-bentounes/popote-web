@@ -234,6 +234,11 @@ describe('variantesFeuille', () => {
     expect(transition.ease).toEqual([0.22, 1, 0.36, 1])
   })
 
+  it('en panneau, elle glisse de côté, de 105 % à droite à 0, avec la même durée et la même courbe', () => {
+    expect(variantesFeuille(true, false, true)).toEqual({ ...variantesFeuille(true, false), animate: { x: '0%' } })
+    expect(variantesFeuille(false, false, true)).toEqual({ ...variantesFeuille(false, false), animate: { x: '105%' } })
+  })
+
   it('en mouvement réduit elle se pose et se retire en 1 ms, sans glisser', () => {
     for (const visible of [true, false]) {
       const { transition } = variantesFeuille(visible, true)
