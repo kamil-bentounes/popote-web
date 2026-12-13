@@ -1,0 +1,539 @@
+import { onlineManager } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CatchUpCard } from '../../api/ressources/catch-up'
+import type { Day, DayLine, LineChanged, LineRemoved, MealPatch } from '../../api/ressources/day'
+import { estCleIdempotence } from '../../api/idempotence'
+import { etats } from '../../textes/etats'
+import { today as todayTexts } from '../../textes/today'
+import { week as texts } from '../../textes/week'
+import { verifieAxe } from '../../test/axe'
+import { refusal } from '../../test/meals'
+import { todayState } from '../../test/today'
+import { API, ME, mountWeek, plain } from '../../test/week-screen'
+import { day, LEA, SAM, week } from '../../test/week'
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(ME))))
+afterEach(() => {
+  serveur.resetHandlers()
+  onlineManager.setOnline(true)
+})
+afterAll(() => serveur.close())
+
+const YESTERDAY = day(-1)
+const LASAGNES = '00000000-0000-4000-8000-0000000000d1'
+const PART = '00000000-0000-4000-8000-0000000000e1'
+
+function line(overrides: Partial<DayLine> & Pick<DayLine, 'line_id' | 'label'>): DayLine {
+  return {
+    kind: 'food',
+    provenance: 'known_food',
+    quantity: null,
+    kcal: 100,
+    protein_g: 5,
+    estimated: false,
+    entry_id: '00000000-0000-4000-8000-0000000000b1',
+    line_version: 1,
+    editable: true,
+    ...overrides,
+  }
+}
+
+const PORTION_LINE = line({ line_id: PART, kind: 'portion', provenance: 'portion', label: 'lasagnes', kcal: 620, protein_g: 32 })
+const YOGURT = line({ line_id: '00000000-0000-4000-8000-0000000000c1', label: 'yaourt nature', quantity: { amount: 2, unit: 'pot' }, kcal: 120, protein_g: 8, line_version: 2 })
+const APPLE = line({
+  line_id: '00000000-0000-4000-8000-0000000000c2',
+  provenance: 'estimate',
+  label: 'pomme',
+  quantity: { amount: 150, unit: 'g' },
+  kcal: 78,
+  protein_g: 0.4,
+  estimated: true,
+  line_version: 3,
+})
+
+/** La ligne telle que la rend une écriture : notée, donc avec sa saisie et sa version. */
+const noted = (from: DayLine, overrides: Partial<LineChanged['line']>): LineChanged['line'] => ({ ...from, entry_id: from.entry_id!, line_version: from.line_version! + 1, ...overrides })
+
+type Slot = Day['blocks']['lunch']['meal']
+const slot = (overrides: Partial<Slot> = {}): Slot => ({
+  person_id: SAM,
+  version: 1,
+  state: 'nothing_planned',
+  needs_noting: false,
+  plan: null,
+  set_by: null,
+  skipped: false,
+  ...overrides,
+})
+
+/** Hier, pour Sam : les lasagnes au midi, un soir pas noté, un yaourt et une pomme estimée hors des repas. */
+function dayRead(overrides: Partial<Day> = {}): Day {
+  return {
+    person_id: SAM,
+    day: YESTERDAY,
+    future: false,
+    editable: true,
+    complete: false,
+    marked: false,
+    gauges: { energy_kcal: 1850, protein_g: 96, goal: { energy_kcal: 2400, protein_g: 160 } },
+    blocks: {
+      lunch: { meal: slot({ state: 'eaten' }), lines: [PORTION_LINE] },
+      dinner: { meal: slot({ needs_noting: true }), lines: [] },
+      rest: { lines: [YOGURT, APPLE] },
+    },
+    server_now: '2026-11-15T19:00:00Z',
+    ...overrides,
+  }
+}
+
+// La réponse décrit aussi l'accueil d'aujourd'hui ; l'écran du jour ne la lit pas (il relit l'accueil).
+const today = todayState()
+const patch: MealPatch = {
+  meal_row: { state: 'planned', dish: null, last_entry: null, other_ate_planned: null },
+  journey: today.journey,
+  streak: today.streak,
+  chore: null,
+  worlds: { week: { state: 'nothing_planned' }, fridge: today.worlds.fridge },
+  server_now: '2026-11-15T19:00:00Z',
+}
+
+const restored = (askDiscarded: boolean): LineRemoved => ({
+  removed: 'entry',
+  restored_portion: { portion_id: PART, dish_id: LASAGNES, version: 5 },
+  ask_discarded: askDiscarded,
+  patch,
+})
+
+type Sent = { key: string | null; ifMatch?: string | null; url: string; body: unknown }
+
+/**
+ * Le détail d'un jour côté serveur : `days` rend le jour de chaque membre, une réponse par lecture (la dernière ensuite) ; `change` et
+ * `remove` répondent aux écritures d'une ligne (par défaut, faites) ; `cards`, les cartes du rattrapage.
+ */
+function dayApi(
+  options: {
+    days?: Record<string, (Day | (() => Response))[]>
+    change?: (body: { quantity: NonNullable<DayLine['quantity']> }) => Response
+    remove?: () => Response
+    cards?: readonly CatchUpCard[]
+  } = {},
+) {
+  const { days = { [SAM]: [dayRead()] } } = options
+  const reads: URL[] = []
+  const sent: Sent[] = []
+  serveur.use(
+    http.get(`${API}/me/week`, () => HttpResponse.json(week())),
+    http.get(`${API}/days/:day`, ({ request }) => {
+      const url = new URL(request.url)
+      reads.push(url)
+      const person = url.searchParams.get('person_id') ?? SAM
+      const replies = days[person] ?? []
+      const count = reads.filter((read) => (read.searchParams.get('person_id') ?? SAM) === person).length
+      const reply = replies[Math.min(count, replies.length) - 1]
+      if (reply === undefined) return refusal(404, 'introuvable')
+      return typeof reply === 'function' ? reply() : HttpResponse.json(reply)
+    }),
+    http.patch(`${API}/meal-lines/:lineId`, async ({ request }) => {
+      const body = (await request.json()) as { quantity: NonNullable<DayLine['quantity']> }
+      sent.push({ key: request.headers.get('Idempotency-Key'), ifMatch: request.headers.get('If-Match'), url: request.url, body })
+      if (options.change) return options.change(body)
+      const changed: LineChanged = {
+        line: noted(APPLE, { quantity: body.quantity, kcal: 104 }),
+        gauges: { energy_kcal: 1876, protein_g: 97, goal: { energy_kcal: 2400, protein_g: 160 } },
+        patch,
+      }
+      return HttpResponse.json(changed)
+    }),
+    http.post(`${API}/meal-lines/:lineId/removals`, async ({ request }) => {
+      sent.push({ key: request.headers.get('Idempotency-Key'), url: request.url, body: await request.json() })
+      return options.remove?.() ?? HttpResponse.json(restored(false))
+    }),
+    http.post(`${API}/dishes/:dishId/discards`, async ({ request }) => {
+      sent.push({ key: request.headers.get('Idempotency-Key'), url: request.url, body: await request.json() })
+      return HttpResponse.json({ gesture_id: '00000000-0000-4000-8000-000000000091', dish: null, released_meals: [] }, { status: 201 })
+    }),
+    http.put(`${API}/me/day-marks/:day`, ({ request }) => {
+      sent.push({ key: request.headers.get('Idempotency-Key'), url: `PUT ${request.url}`, body: null })
+      return HttpResponse.json({ outcome: 'done', day: YESTERDAY, marked: true, week_patch: null })
+    }),
+    http.delete(`${API}/me/day-marks/:day`, ({ request }) => {
+      sent.push({ key: null, url: `DELETE ${request.url}`, body: null })
+      return HttpResponse.json({ outcome: 'done', day: YESTERDAY, marked: false, week_patch: null })
+    }),
+    http.get(`${API}/me/catch-up`, () => HttpResponse.json({ meals: options.cards ?? [] })),
+  )
+  return { reads, sent }
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+async function opens(at = YESTERDAY, title = 'Samedi 14 novembre') {
+  const user = userEvent.setup()
+  mountWeek({ at: `/semaine/jour/${at}` })
+  await screen.findByRole('heading', { level: 1, name: title })
+  await screen.findByRole('region', { name: texts.day.blocks.lunch })
+  return { user }
+}
+
+const block = (name: string) => screen.getByRole('region', { name })
+const gaugeNames = () => screen.queryAllByRole('progressbar').map((gauge) => plain(gauge.getAttribute('aria-label')))
+const lineButton = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) })
+const GAUGES_BEFORE = ['Énergie : 1 850 sur 2 400 kcal', 'Protéines : 96 sur 160 g']
+
+async function openLine(user: User, label: string) {
+  await user.click(lineButton(label))
+  return screen.findByRole('dialog', { name: label })
+}
+
+async function setGrams(user: User, sheet: HTMLElement, grams: string) {
+  const field = within(sheet).getByLabelText(texts.day.line.grams)
+  await user.clear(field)
+  await user.type(field, grams)
+}
+
+const tap = (user: User, sheet: HTMLElement, name: string) => user.click(within(sheet).getByRole('button', { name }))
+
+describe('Le détail d’un jour (§ 6)', () => {
+  it('se lit : les jauges du jour, puis Midi, Soir et le reste, chaque ligne avec sa quantité, ses valeurs et « estimé »', async () => {
+    const api = dayApi()
+    await opens()
+
+    expect(gaugeNames()).toEqual(GAUGES_BEFORE)
+    expect(plain(within(block('Midi')).getByRole('listitem').textContent)).toBe('lasagnes 620 kcal · 32 g de protéines')
+    expect(within(block('Soir')).getByText(texts.day.nothing)).toBeVisible()
+    const rest = within(block(texts.day.blocks.rest))
+      .getAllByRole('listitem')
+      .map((item) => plain(item.textContent))
+    expect(rest).toEqual(['yaourt nature 2 pot 120 kcal · 8 g de protéines', 'pomme 150 g 78 kcal · 0,4 g de protéines estimé'])
+    expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
+    expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
+    await verifieAxe(document.body)
+  })
+
+  it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ day: day(0) })] } })
+    const user = userEvent.setup()
+    mountWeek()
+
+    await user.click(await screen.findByRole('link', { name: 'Aujourd’hui' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dimanche 15 novembre' })).toBeVisible()
+  })
+
+  it('« Léa » montre sa journée et ses jauges, à lire : ses objectifs ne se règlent pas d’ici', async () => {
+    const api = dayApi({
+      days: {
+        [SAM]: [dayRead()],
+        [LEA]: [dayRead({ person_id: LEA, gauges: { energy_kcal: 1400, protein_g: 70, goal: null } })],
+      },
+    })
+    const { user } = await opens()
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    expect(await screen.findByText(texts.day.noGoals('Léa'))).toBeVisible()
+    expect(screen.getByText(plain(texts.day.totals(1400, 70)))).toBeVisible()
+    expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true')
+    expect(api.reads.at(-1)!.searchParams.get('person_id')).toBe(LEA)
+    expect(screen.getAllByRole('button', { name: texts.day.addFor('Léa') })).toHaveLength(3)
+  })
+
+  it('sans mes objectifs : « Tes objectifs ? » et « Régler », comme l’accueil', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ gauges: { energy_kcal: 1850, protein_g: 96, goal: null } })] } })
+    await opens()
+
+    expect(screen.getByRole('link', { name: todayTexts.journey.setGoals })).toHaveAttribute('href', '/reglages/objectifs')
+    expect(gaugeNames()).toEqual([])
+  })
+
+  it('un jour à venir n’a pas de jauges : ses repas prévus, et « Prévoir ce repas » sur un repas vide', async () => {
+    const tomorrow = day(1)
+    const empty = { lunch: { meal: slot(), lines: [] }, dinner: { meal: slot(), lines: [] }, rest: { lines: [] } }
+    dayApi({ days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: empty })] } })
+    await opens(tomorrow, 'Lundi 16 novembre')
+
+    expect(gaugeNames()).toEqual([])
+    expect(screen.queryByText(todayTexts.journey.noGoals.strong)).toBeNull()
+    expect(within(block('Midi')).getByRole('link', { name: texts.day.planMeal })).toHaveAttribute('href', '/semaine')
+    expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+  })
+
+  it('au-delà de 7 jours, tout se lit et rien ne se change', async () => {
+    const readOnly = (from: DayLine) => ({ ...from, editable: false })
+    const blocks = dayRead().blocks
+    dayApi({
+      days: {
+        [SAM]: [
+          dayRead({
+            editable: false,
+            blocks: { lunch: { ...blocks.lunch, lines: [readOnly(PORTION_LINE)] }, dinner: blocks.dinner, rest: { lines: [readOnly(APPLE)] } },
+          }),
+        ],
+      },
+    })
+    await opens()
+
+    expect(screen.getByText('pomme')).toBeVisible()
+    expect(screen.getByText(texts.day.estimated)).toBeVisible()
+    for (const name of [texts.day.blocks.lunch, texts.day.blocks.dinner, texts.day.blocks.rest]) expect(within(block(name)).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+  })
+
+  it('une personne d’un autre foyer : la lecture est refusée, l’écran le dit', async () => {
+    dayApi({ days: { [SAM]: [() => refusal(404, 'introuvable')] } })
+    mountWeek({ at: `/semaine/jour/${YESTERDAY}` })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(etats.erreurTitre)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Samedi 14 novembre' })).toBeNull()
+  })
+
+  it('une adresse qui ne nomme pas un jour est une page introuvable, sans appel', async () => {
+    const api = dayApi()
+    mountWeek({ at: '/semaine/jour/2026-13-45' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: /introuvable/i })).toBeVisible()
+    expect(api.reads).toEqual([])
+  })
+})
+
+describe('La feuille d’une ligne', () => {
+  it('changer les grammes envoie la quantité à la version lue, et les jauges suivent l’API', async () => {
+    const api = dayApi()
+    const { user } = await opens()
+    const sheet = await openLine(user, 'pomme')
+
+    await setGrams(user, sheet, '200')
+    await tap(user, sheet, texts.day.line.save)
+
+    await waitFor(() => expect(gaugeNames()).toEqual(['Énergie : 1 876 sur 2 400 kcal', 'Protéines : 97 sur 160 g']))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(plain(lineButton('pomme').textContent)).toBe('pomme 200 g 104 kcal · 0,4 g de protéines')
+    const [sent] = api.sent as [Sent]
+    expect(sent.url).toBe(`${API}/meal-lines/${APPLE.line_id}`)
+    expect(sent.ifMatch).toBe('"v3"')
+    expect(estCleIdempotence(sent.key)).toBe(true)
+    expect(sent.body).toEqual({ quantity: { amount: 200, unit: 'g' } })
+  })
+
+  it('une ligne en pièces se change au compteur, dans son unité', async () => {
+    const api = dayApi({ change: ({ quantity }) => HttpResponse.json({ line: noted(YOGURT, { quantity }), gauges: dayRead().gauges!, patch } satisfies LineChanged) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'yaourt nature')
+
+    await tap(user, sheet, texts.day.line.more)
+    await tap(user, sheet, texts.day.line.save)
+
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toEqual({ quantity: { amount: 3, unit: 'pot' } })
+    expect(api.sent[0]!.ifMatch).toBe('"v2"')
+  })
+
+  it('le compteur s’arrête à 1 et à 20', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [{ ...YOGURT, quantity: { amount: 1, unit: 'pot' } }] } } })] } })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'yaourt nature')
+
+    expect(within(sheet).getByRole('button', { name: texts.day.line.fewer })).toBeDisabled()
+    for (let count = 1; count < 20; count += 1) await tap(user, sheet, texts.day.line.more)
+    expect(within(sheet).getByRole('button', { name: texts.day.line.more })).toBeDisabled()
+    expect(within(sheet).getByText('20 pot')).toBeVisible()
+  })
+
+  it('des grammes hors de 0,1 à 5 000 ne partent pas', async () => {
+    const api = dayApi()
+    const { user } = await opens()
+    const sheet = await openLine(user, 'pomme')
+
+    await setGrams(user, sheet, '6000')
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(within(sheet).getByText(texts.day.line.gramsInvalid)).toBeVisible()
+    expect(api.sent).toEqual([])
+  })
+
+  it('une part se retire seulement : sa feuille n’a pas de quantité', async () => {
+    dayApi()
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+
+    expect(within(sheet).queryByRole('button', { name: texts.day.line.save })).toBeNull()
+    expect(within(sheet).getByRole('button', { name: texts.day.line.remove })).toBeVisible()
+    await verifieAxe(sheet)
+  })
+
+  it('« Retirer » une part mangée la rend à son état d’avant : la journée se relit sans elle', async () => {
+    const without = dayRead({ blocks: { ...dayRead().blocks, lunch: { meal: slot(), lines: [] } } })
+    const api = dayApi({ days: { [SAM]: [dayRead(), without] } })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+
+    await tap(user, sheet, texts.day.line.remove)
+
+    expect(await screen.findByText(texts.day.restored('lasagnes').strong)).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^lasagnes/ })).toBeNull())
+    const [sent] = api.sent as [Sent]
+    expect(sent.url).toBe(`${API}/meal-lines/${PART}/removals`)
+    expect(sent.body).toEqual({ line_version: 1 })
+    expect(estCleIdempotence(sent.key)).toBe(true)
+  })
+
+  it('la part revenue a passé sa date : « Tu l’as jetée ? », et « Oui » la jette à sa version', async () => {
+    const api = dayApi({ remove: () => HttpResponse.json(restored(true)) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+    await tap(user, sheet, texts.day.line.remove)
+
+    expect(await within(sheet).findByText(texts.day.discarded.strong)).toBeVisible()
+    await tap(user, sheet, texts.day.discardedYes)
+
+    expect(await screen.findByText(texts.day.thrown.strong)).toBeVisible()
+    const discard = api.sent[1]!
+    expect(discard.url).toBe(`${API}/dishes/${LASAGNES}/discards`)
+    expect(discard.body).toMatchObject({ parts: [{ portion_id: PART, version: 5 }] })
+    expect(estCleIdempotence(discard.key)).toBe(true)
+  })
+
+  it('« Non, je l’ai encore » ne jette rien', async () => {
+    const api = dayApi({ remove: () => HttpResponse.json(restored(true)) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'lasagnes')
+    await tap(user, sheet, texts.day.line.remove)
+    await user.click(await within(sheet).findByRole('button', { name: texts.day.discardedNo }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('la ligne a changé ailleurs (412) : rien n’est écrit, la feuille montre la ligne à jour', async () => {
+    dayApi({ change: () => refusal(412, 'ligne_perimee', { current: noted(APPLE, { quantity: { amount: 180, unit: 'g' } }) }) })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'pomme')
+    await setGrams(user, sheet, '200')
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.day.stale.strong)).toBeVisible()
+    expect(within(sheet).getByLabelText(texts.day.line.grams)).toHaveValue(180)
+    expect(plain(lineButton('pomme').textContent)).toContain('180 g')
+    expect(gaugeNames()).toEqual(GAUGES_BEFORE)
+  })
+
+  it('refusée (409) : la raison est dite, rien n’est écrit', async () => {
+    dayApi({ change: () => refusal(409, 'ligne_non_modifiable') })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'yaourt nature')
+    await tap(user, sheet, texts.day.line.more)
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.day.refusals.ligne_non_modifiable.strong)).toBeVisible()
+    expect(gaugeNames()).toEqual(GAUGES_BEFORE)
+  })
+
+  it('l’issue inconnue : « Pas sûr que ce soit noté. » ; « Réessayer » renvoie le même changement sous la même clé', async () => {
+    let calls = 0
+    const api = dayApi({
+      change: ({ quantity }) =>
+        ++calls === 1 ? refusal(409, 'requete_en_cours') : HttpResponse.json({ line: noted(YOGURT, { quantity }), gauges: dayRead().gauges!, patch } satisfies LineChanged),
+    })
+    const { user } = await opens()
+    const sheet = await openLine(user, 'yaourt nature')
+    await tap(user, sheet, texts.day.line.more)
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.write.uncertain)).toBeVisible()
+    await tap(user, sheet, texts.write.retry)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toHaveLength(2)
+    expect(api.sent[1]).toEqual(api.sent[0])
+  })
+
+  it('hors ligne : « En attente. », puis le changement part au retour du réseau', async () => {
+    const api = dayApi()
+    const { user } = await opens()
+    const sheet = await openLine(user, 'pomme')
+    await setGrams(user, sheet, '200')
+    onlineManager.setOnline(false)
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.write.pending)).toBeVisible()
+    expect(api.sent).toEqual([])
+    onlineManager.setOnline(true)
+
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+  })
+
+  it('un double appui sur « Enregistrer » n’envoie qu’un changement', async () => {
+    const api = dayApi()
+    const { user } = await opens()
+    const sheet = await openLine(user, 'pomme')
+    await setGrams(user, sheet, '200')
+
+    await user.dblClick(within(sheet).getByRole('button', { name: texts.day.line.save }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent).toHaveLength(1)
+  })
+})
+
+describe('Ce que le jour offre encore', () => {
+  it('« estimé » demande les vraies valeurs : « Je les donne » ouvre « Bientôt »', async () => {
+    dayApi()
+    const { user } = await opens()
+
+    await user.click(screen.getByRole('button', { name: texts.day.estimated }))
+    const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
+    expect(within(sheet).getByText(texts.day.estimate.question)).toBeVisible()
+    await tap(user, sheet, texts.day.estimate.give)
+
+    expect(await screen.findByRole('dialog', { name: todayTexts.soon.title })).toBeVisible()
+  })
+
+  it('« Noter ce repas » ouvre la carte de ce repas seulement', async () => {
+    const card = (meal: 'lunch' | 'dinner', when: string): CatchUpCard => ({ day: when, meal, slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null })
+    dayApi({ cards: [card('dinner', day(-2)), card('dinner', YESTERDAY)] })
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.day.noteMeal }))
+
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
+  })
+
+  it('« + Ajouter » ouvre « Bientôt » : la saisie d’« Aujourd’hui » n’est pas encore là', async () => {
+    dayApi()
+    const { user } = await opens()
+
+    await user.click(within(block(texts.day.blocks.rest)).getByRole('button', { name: texts.day.add }))
+
+    expect(await screen.findByRole('dialog', { name: todayTexts.soon.title })).toBeVisible()
+  })
+
+  it('« Je ne note pas ce jour », puis « Je le note finalement » quand il est marqué', async () => {
+    const api = dayApi({ days: { [SAM]: [dayRead(), dayRead({ marked: true })] } })
+    const { user } = await opens()
+
+    await user.click(screen.getByRole('button', { name: texts.catchUp.skipDay }))
+    await user.click(await screen.findByRole('button', { name: texts.catchUp.unskipDay }))
+
+    await waitFor(() => expect(api.sent.map((sent) => sent.url)).toEqual([`PUT ${API}/me/day-marks/${YESTERDAY}`, `DELETE ${API}/me/day-marks/${YESTERDAY}`]))
+    expect(estCleIdempotence(api.sent[0]!.key)).toBe(true)
+  })
+
+  it('« Je ne note pas ce jour » ne se dit que pour soi, et pas d’un jour complet', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ complete: true })], [LEA]: [dayRead({ person_id: LEA })] } })
+    const { user } = await opens()
+    expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    await screen.findAllByRole('button', { name: texts.day.addFor('Léa') })
+    expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+  })
+})
