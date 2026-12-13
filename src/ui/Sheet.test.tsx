@@ -34,6 +34,23 @@ describe('Sheet', () => {
     expect(dialogue()).toHaveAttribute('aria-labelledby', screen.getByRole('heading').id)
   })
 
+  it('`header` pose un en-tête autour du titre, qui nomme toujours le dialogue', () => {
+    render(
+      feuille({
+        header: (title) => (
+          <header data-testid="en-tete">
+            {title}
+            <p>Une ligne</p>
+          </header>
+        ),
+      }),
+    )
+    const heading = screen.getByRole('heading', { name: TITRE, level: 2 })
+    expect(screen.getByTestId('en-tete')).toContainElement(heading)
+    expect(screen.getByTestId('en-tete')).toHaveTextContent('Une ligne')
+    expect(screen.getByRole('dialog', { name: TITRE })).toHaveAttribute('aria-labelledby', heading.id)
+  })
+
   it('s’ouvre par `showModal()` (piège de focus, Échap, retour du focus : c’est le navigateur), non par `show()`', () => {
     const modale = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
     const simple = vi.spyOn(HTMLDialogElement.prototype, 'show')
@@ -229,6 +246,49 @@ describe('Sheet', () => {
       avance(500)
       avance(100)
       expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('une feuille dans une autre (la ligne dans le panneau du jour)', () => {
+    // React fait remonter `close` et `cancel` d'un dialogue à ceux qui l'englobent, alors que le navigateur ne les fait pas buller.
+    const emboitees = (interieure: boolean, props: { onClose?: () => void; onCloseInterieure?: () => void } = {}) => (
+      <MotionProvider reduit={false}>
+        <Sheet open onClose={props.onClose ?? (() => undefined)} title="Le jour">
+          <Sheet open={interieure} onClose={props.onCloseInterieure ?? (() => undefined)} title="La ligne">
+            <button type="button">Dedans</button>
+          </Sheet>
+        </Sheet>
+      </MotionProvider>
+    )
+    const dialogues = () => [...document.querySelectorAll('dialog')]
+
+    it('l’intérieure fermée par son parent laisse l’autre ouverte, sans `onClose`', () => {
+      const onClose = vi.fn<() => void>()
+      const { rerender } = render(emboitees(true, { onClose }))
+      rerender(emboitees(false, { onClose }))
+      avance(1000)
+      expect(dialogues().map((element) => element.open)).toEqual([true, false])
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('Échap sur l’intérieure ne ferme qu’elle', () => {
+      const onClose = vi.fn<() => void>()
+      const onCloseInterieure = vi.fn<() => void>()
+      render(emboitees(true, { onClose, onCloseInterieure }))
+      act(() => void dialogues()[1]!.dispatchEvent(new Event('cancel', { cancelable: true })))
+      avance(1000)
+      expect(onCloseInterieure).toHaveBeenCalledTimes(1)
+      expect(dialogues()[0]!.open).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('l’intérieure fermée par le navigateur laisse l’autre ouverte', () => {
+      const onClose = vi.fn<() => void>()
+      render(emboitees(true, { onClose }))
+      act(() => void dialogues()[1]!.close())
+      avance(1000)
+      expect(dialogues()[0]!.open).toBe(true)
+      expect(onClose).not.toHaveBeenCalled()
     })
   })
 
