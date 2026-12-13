@@ -348,7 +348,7 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
   })
 })
 
-describe('La fin (§ 12.3)', () => {
+describe('La fin (§ 12.3, § 12.5)', () => {
   const stored = async () => {
     const opened = open()
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -381,6 +381,77 @@ describe('La fin (§ 12.3)', () => {
 
     expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
     expect(screen.getByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))).toBeInTheDocument()
+  })
+
+  it('la carte « La session » : le temps passé en cuisine, et « On refait ? » pour chaque recette', async () => {
+    await stored()
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    expect(await within(card).findByText('1 h 52 en cuisine', { normalizer: plain })).toBeInTheDocument()
+    expect(within(card).getAllByText('On refait ?')).toHaveLength(2)
+    expect(within(card).getByRole('button', { name: 'Lasagnes : on aime' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(card).getByRole('button', { name: 'Curry : pas pour nous' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('un pouce levé : « On aime », une écriture avec sa clé', async () => {
+    const { storing, user } = await stored()
+    const card = await screen.findByRole('region', { name: 'La session' })
+
+    await user.click(within(card).getByRole('button', { name: 'Lasagnes : on aime' }))
+
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Lasagnes : on aime' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(storing.writes.filter((write) => write.path === 'thumbs')).toEqual([
+      { method: 'POST', path: 'thumbs', key: expect.stringMatching(KEY), body: { recipe_id: LASAGNES, kind: 'up', reason: null } },
+    ])
+  })
+
+  it('un pouce baissé demande : plus jamais, ou juste pas tout de suite ?', async () => {
+    const { storing, user } = await stored()
+    const card = await screen.findByRole('region', { name: 'La session' })
+
+    await user.click(within(card).getByRole('button', { name: 'Curry : pas pour nous' }))
+    expect(within(card).getByText('Plus jamais, ou juste pas tout de suite ?')).toBeInTheDocument()
+    expect(storing.writes.filter((write) => write.path === 'thumbs')).toEqual([])
+    await user.click(within(card).getByRole('button', { name: 'Plus jamais' }))
+
+    await waitFor(() => expect(within(card).queryByText('Plus jamais, ou juste pas tout de suite ?')).not.toBeInTheDocument())
+    expect(within(card).getByRole('button', { name: 'Curry : pas pour nous' })).toHaveAttribute('aria-pressed', 'true')
+    expect(storing.writes.filter((write) => write.path === 'thumbs').map(({ body }) => body)).toEqual([
+      { recipe_id: CURRY, kind: 'down', reason: 'never' },
+    ])
+  })
+
+  it('« Pas tout de suite » : rien n’est écrit, la question se ferme', async () => {
+    const { storing, user } = await stored()
+    const card = await screen.findByRole('region', { name: 'La session' })
+
+    await user.click(within(card).getByRole('button', { name: 'Curry : pas pour nous' }))
+    await user.click(within(card).getByRole('button', { name: 'Pas tout de suite' }))
+
+    expect(within(card).queryByText('Plus jamais, ou juste pas tout de suite ?')).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Curry : pas pour nous' })).toHaveFocus()
+    expect(storing.writes.filter((write) => write.path === 'thumbs')).toEqual([])
+  })
+
+  it('un pouce refusé : la carte le dit, et rien n’est montré comme posé', async () => {
+    const { user } = await stored()
+    server.use(http.post(`${API}/cooking-sessions/${ID}/thumbs`, () => problem(404, 'recette_introuvable')))
+    const card = await screen.findByRole('region', { name: 'La session' })
+
+    await user.click(within(card).getByRole('button', { name: 'Lasagnes : on aime' }))
+
+    expect(await within(card).findByText('Ce n’est pas parti. Réessaie.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Lasagnes : on aime' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('rien n’est obligatoire : la carte se ferme, le focus revient à ce que dit Popote', async () => {
+    const { user } = await stored()
+    const card = await screen.findByRole('region', { name: 'La session' })
+
+    await user.click(within(card).getByRole('button', { name: 'Fermer' }))
+
+    expect(screen.queryByRole('region', { name: 'La session' })).not.toBeInTheDocument()
+    expect(screen.getByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))).toHaveFocus()
   })
 
   it('en mouvement réduit, l’état final s’affiche d’un coup : aucun jeton ne s’envole', async () => {

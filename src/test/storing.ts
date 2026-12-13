@@ -5,14 +5,18 @@ import type { StoragePlacement, StoragePreview } from '../api/ressources/cooking
 import { offsetFrom, shiftDay } from '../week/days'
 import { API, problem, type fakeCooking, type Write } from './cooking'
 import type { fakeDressing } from './dressing'
+import { kitchen } from './kitchen'
 
 // Le rangement simulé comme l'API le tient : la proposition lit le dressage du moment (sa version, les barquettes de chacun) ; au frigo,
 // `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas. « Tout ranger » range
 // tout ou rien, une fois : rejoué, même sous une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
+// La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) ; un pouce levé dit « On aime », baissé « Plus jamais ».
 
 /** Le jour de l'API : un dimanche. */
 export const TODAY = '2026-11-15'
 const DAYS_BACK = 3
+/** Le temps passé en cuisine : « 1 h 52 ». */
+const REAL_MIN = 112
 
 const daysBack = (day: string) => -offsetFrom(TODAY, day)
 
@@ -90,6 +94,18 @@ export function fakeStoring(
         return HttpResponse.error()
       }
       return HttpResponse.json({ portion_ids: stored })
+    }),
+    http.get(`${API}/cooking-sessions/${session}/kitchen`, () =>
+      HttpResponse.json({
+        ...kitchen({ session_state: 'stored', finished: { real_min: REAL_MIN, planned_min: 105, delta_min: REAL_MIN - 105 } }),
+        server_now: new Date().toISOString(),
+      }),
+    ),
+    http.post(`${API}/cooking-sessions/${session}/thumbs`, async ({ request }) => {
+      const body = (await request.json()) as { recipe_id: string; kind: 'up' | 'down'; reason: 'never' | 'not_now' | null }
+      writes.push({ method: 'POST', path: 'thumbs', key: request.headers.get('Idempotency-Key'), body })
+      const preference = body.kind === 'up' ? 'like' : body.reason === 'never' ? 'never' : null
+      return HttpResponse.json({ recipe_id: body.recipe_id, preference })
     }),
   )
 

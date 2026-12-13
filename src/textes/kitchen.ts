@@ -328,6 +328,22 @@ export const kitchen = {
     later: 'Plus tard',
   },
   /**
+   * La carte « La session », à la fin (§ 12.5). Proposé : le nom des pouces, la réponse « Pas tout de suite », la fermeture et l'envoi
+   * qui échoue ; le coût par part vient avec le coût de la session (§ 13).
+   */
+  sessionEnd: {
+    title: 'La session',
+    duration: (duration: string) => `${duration} en cuisine`,
+    again: 'On refait ?',
+    up: (title: string) => `${title} : on aime`,
+    down: (title: string) => `${title} : pas pour nous`,
+    ask: 'Plus jamais, ou juste pas tout de suite ?',
+    never: 'Plus jamais',
+    notNow: 'Pas tout de suite',
+    close: 'Fermer',
+    failed: 'Ce n’est pas parti. Réessaie.',
+  },
+  /**
    * Parler à Popote en cuisine (§ 11.5). Proposé : tout, sauf la quantité (« **40 cl**, pour 4 parts. ») ; la spec ne dit ni le nom du
    * micro, ni les réponses autres que la quantité, ni ce qu'elle répond à une phrase qu'elle ne comprend pas.
    */

@@ -7,7 +7,8 @@ import { estRefus } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 
 /*
- * Ranger une session dressée (spec du monde Cuisiner, § 12.2 à § 12.4) : où va chaque barquette, et « Tout ranger » en une écriture.
+ * Ranger une session dressée (spec du monde Cuisiner, § 12.2 à § 12.5) : où va chaque barquette, « Tout ranger » en une écriture, et
+ * le pouce de la fin.
  * Ces routes ont leurs types dans `cooking-end-schema.d.ts` et passent par `pendingClient` : elles ne sont pas encore dans le contrat
  * épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
  */
@@ -17,6 +18,7 @@ type Schemas = endComponents['schemas']
 export type StoragePreview = Schemas['StoragePreview']
 export type StoragePlacement = Schemas['StoragePlacement']
 type PantryCorrection = Schemas['PantryCorrection']
+export type Thumb = Schemas['ThumbRequest']
 
 /** « Cuit le » : aujourd'hui, ou jusqu'à trois jours en arrière, selon l'API. */
 export const COOKED_ON_DAYS_BACK = 3
@@ -98,3 +100,15 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
     throw error
   }
 }
+
+/**
+ * Le pouce de la fin : levé, « On aime » ; baissé, « Plus jamais » (`reason: never`). Le même pouce redonné ne change rien. Rend la
+ * préférence du foyer pour la recette après lui.
+ */
+export const giveThumb = (id: string, thumb: Thumb, key: CleIdempotence) =>
+  lit(
+    pendingClient.POST('/api/v1/cooking-sessions/{id}/thumbs', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: thumb,
+    }),
+  )

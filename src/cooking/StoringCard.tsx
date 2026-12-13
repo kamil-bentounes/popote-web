@@ -103,6 +103,7 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
             initial: initiale(nameOf(person_id)),
           })),
         ),
+        recipes: recipeIds.map((recipeId) => ({ recipeId, title: titleOf(recipeId) })),
       })
     },
     onError: () => onEvent('failed'),
