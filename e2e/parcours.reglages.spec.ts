@@ -435,6 +435,33 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText('Banane : 1 pièce, c’est 120 g')).toBeVisible()
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
+
+  test('39. Léa prend le skyr comme complément pendant que Sam le retire : c’est refusé, « C’est ton complément. »', async ({ page, lea, world, problemes }) => {
+    const refusal = 'C’est ton complément. Choisis-en un autre d’abord.'
+    const supplementCard = (on: Page) => on.getByRole('region', { name: 'Le complément' })
+    const removals = () => world.requests.filter(({ method, url }) => method === 'DELETE' && url.includes('/foods/'))
+    await page.goto('/reglages/cuisine')
+    await expect(supplementCard(page)).toContainText('Aucun')
+
+    await lea.page.goto('/reglages/cuisine')
+    await supplementCard(lea.page).getByRole('button', { name: 'Changer' }).click()
+    await lea.page.getByRole('dialog', { name: 'Le complément' }).getByRole('button', { name: /^Skyr/ }).click()
+    await expect(supplementCard(lea.page)).toContainText('10 g de protéines pour 100 g')
+
+    await page.getByRole('region', { name: 'Nos produits' }).getByRole('button', { name: /^Skyr/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Skyr' })
+    await sheet.getByRole('button', { name: 'Retirer ce produit' }).click()
+    await sheet.getByRole('button', { name: 'Retirer', exact: true }).click()
+    await expect(sheet.getByRole('alert')).toHaveText(refusal)
+    expect(removals()).toHaveLength(1)
+    problemes.splice(0)
+    await expect(supplementCard(page)).toContainText('Skyr')
+
+    await sheet.getByRole('button', { name: 'Garder' }).click()
+    await sheet.getByRole('button', { name: 'Retirer ce produit' }).click()
+    await expect(sheet.getByRole('alert')).toHaveText(refusal)
+    expect(removals()).toHaveLength(1)
+  })
 })
 
 test.describe('Popote et moi', () => {

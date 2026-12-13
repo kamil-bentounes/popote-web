@@ -59,6 +59,16 @@ const REPORTS_PER_DAY = 10
 const OPEN_REPORTS = 5
 const WORDS_PER_REPORT = 20
 const appliance = (code: string, capacity: number | null, defaultCapacity = 1): Appliance => ({ code, owned: capacity !== null, capacity, default_capacity: defaultCapacity })
+const food = (name: string, protein: number, unit = 'g', unitWeight = 1): Schemas['EditableFood'] => ({
+  id: randomUUID(),
+  name,
+  per_100g: { kcal: 100, protein_g: protein },
+  unit,
+  unit_g: unitWeight,
+  source: 'manual',
+  version: 1,
+  eligible_as_supplement: protein > 0,
+})
 const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWeight['kind']): UnitWeight => ({
   id: randomUUID(),
   genre: 'unit_weight',
@@ -148,8 +158,10 @@ export class SettingsWorld {
     version: 1,
     configured: true,
     appliances: [appliance('four', 2, 2), appliance('plaques', 4, 4), appliance('micro_ondes', null)],
-    supplement: null as null,
+    supplement: null as { food_id: string; name: string; protein_100g: number } | null,
   }
+  /** « Nos produits » : ce que le foyer a appris. */
+  private foods = [food('Blanc de poulet', 25), food('Skyr', 10, 'pot', 125)]
   /** Ce que Popote a retenu du foyer, et ce que chaque oubli a retiré, le temps d'« Annuler ». */
   private remembered = [unitWeight('Yaourt nature', 'pot', 125, 'container'), unitWeight('Banane', 'pièce', 120, 'piece')]
   private readonly forgettings = new Map<string, UnitWeight[]>()
@@ -248,6 +260,7 @@ export class SettingsWorld {
     const [, appliance] = /^\/household\/kitchen\/appliances\/([^/]+)$/.exec(path) ?? []
     const [, genre] = /^\/me\/remembered\/([^/]+)$/.exec(path) ?? []
     const [, forgettingId] = /^\/me\/forgettings\/([^/]+)$/.exec(path) ?? []
+    const [, foodId] = /^\/foods\/([^/]+)$/.exec(path) ?? []
     const [, reportId] = /^\/me\/bug-reports\/([^/]+)/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
@@ -288,8 +301,10 @@ export class SettingsWorld {
     if (route === `PUT /household/members/${memberId}/color`) return this.setColor(memberId!, body)
     if (route === 'GET /household/kitchen') return { status: 200, json: this.kitchen }
     if (route === `PUT /household/kitchen/appliances/${appliance}`) return this.setAppliance(request, appliance!, body)
+    if (route === 'PUT /household/kitchen/supplement') return this.setSupplement(request, body)
     if (route === 'GET /me/placement-settings') return { status: 200, json: { fill_meals: { dinner: true, lunch: false } } satisfies Schemas['PlacementSettings'] }
-    if (route === 'GET /foods') return { status: 200, json: { items: [], next_cursor: null } }
+    if (route === 'GET /foods') return { status: 200, json: { items: this.foods, next_cursor: null } }
+    if (route === `DELETE /foods/${foodId}`) return this.removeFood(request, foodId!)
     if (route === 'GET /me/remembered') return { status: 200, json: this.rememberedSummary() }
     if (route === `GET /me/remembered/${genre}`) return { status: 200, json: { items: genre === 'unit_weight' ? this.remembered : [], next_cursor: null } }
     if (route === 'POST /me/forgettings') return this.forget(body)
@@ -438,7 +453,7 @@ export class SettingsWorld {
       cards: {
         goals,
         notifications: { state: notifications, devices_activated: mine.length },
-        kitchen: me.inHousehold ? { state: 'set', appliances: this.ownedAppliances(), supplement: null } : null,
+        kitchen: me.inHousehold ? { state: 'set', appliances: this.ownedAppliances(), supplement: this.kitchen.supplement } : null,
         household: me.inHousehold ? { state: this.members().length === 2 ? 'two' : 'alone' } : null,
         popote: null,
         help,
@@ -599,6 +614,25 @@ export class SettingsWorld {
       appliances: appliances.map((candidate) => (candidate === target ? { ...candidate, owned: body.owned as boolean, capacity } : candidate)),
     }
     return { status: 200, json: { ...this.kitchen, patch: { cards: {}, server_now: this.now } } }
+  }
+
+  /** Le complément est choisi pour tout le foyer, parmi ses produits. */
+  private setSupplement(request: Request, body: Record<string, unknown>): Reply {
+    const { version } = this.kitchen
+    if (request.headers()['if-match'] !== `"v${version}"`) return problem(412, 'precondition_echouee', 'La cuisine vient de changer.', { current: this.kitchen })
+    const chosen = this.foods.find(({ id }) => id === body.food_id)
+    const supplement = chosen ? { food_id: chosen.id, name: chosen.name, protein_100g: chosen.per_100g.protein_g } : null
+    this.kitchen = { ...this.kitchen, version: version + 1, supplement }
+    return { status: 200, json: { ...this.kitchen, patch: { cards: {}, server_now: this.now } } }
+  }
+
+  /** Le complément du foyer ne se retire pas : il faut d'abord en choisir un autre. */
+  private removeFood(request: Request, id: string): Reply {
+    const removed = this.foods.find((candidate) => candidate.id === id)!
+    if (request.headers()['if-match'] !== `"v${removed.version}"`) return problem(412, 'precondition_echouee', 'Ce produit vient de changer.', { current: removed })
+    if (this.kitchen.supplement?.food_id === id) return problem(409, 'produit_complement', 'C’est le complément du foyer.')
+    this.foods = this.foods.filter((candidate) => candidate !== removed)
+    return { status: 204 }
   }
 
   private rememberedSummary() {
