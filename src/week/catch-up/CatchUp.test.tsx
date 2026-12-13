@@ -1,0 +1,409 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CatchUpAnswered, CatchUpCard } from '../../api/ressources/catch-up'
+import type { Week } from '../../api/ressources/week'
+import { estCleIdempotence } from '../../api/idempotence'
+import { today as todayTexts } from '../../textes/today'
+import { week as texts } from '../../textes/week'
+import { verifieAxe } from '../../test/axe'
+import { refusal, weekPatchOf } from '../../test/meals'
+import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
+import { day, LEA, SAM, week } from '../../test/week'
+
+const serveur = setupServer()
+beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(ME))))
+afterEach(() => serveur.resetHandlers())
+afterAll(() => serveur.close())
+
+const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000d1', short_name: 'lasagnes', image_id: null }
+const PART = '00000000-0000-4000-8000-0000000000e1'
+
+/** Une carte de rattrapage ; par défaut, vendredi soir, une part de lasagnes prévue et encore là. */
+function card(overrides: Partial<CatchUpCard> = {}): CatchUpCard {
+  return {
+    day: day(-2),
+    meal: 'dinner',
+    slot_version: 3,
+    kind: 'planned_portion',
+    dish: LASAGNES,
+    portion: { portion_id: PART, version: 2, to_discard: false, still_there: true },
+    other_label: null,
+    ...overrides,
+  }
+}
+const nothingPlanned = (overrides: Partial<CatchUpCard>) => card({ kind: 'empty', dish: null, portion: null, ...overrides })
+
+const uncaught = (count: number): Week => week({ bubble: { kind: 'uncaught_meals', count, oldest_day: day(-2), newest_day: day(-1) } })
+
+function answered(overrides: Partial<CatchUpAnswered> = {}): CatchUpAnswered {
+  return { outcome: 'done', day_complete: false, release_offer: null, week_patch: weekPatchOf(week()), ...overrides }
+}
+
+type Sent = { key: string | null; body: Record<string, unknown> }
+
+/**
+ * La semaine et le rattrapage côté serveur : `cards` à chaque lecture des cartes (une liste, ou une réponse par lecture, la dernière
+ * ensuite), `answer` à chaque réponse (par défaut : notée).
+ */
+function catchUpApi(options: { cards: readonly CatchUpCard[] | (() => Response)[]; answer?: (body: Record<string, unknown>) => Response; before?: Week }) {
+  const { before = uncaught(2) } = options
+  const reads: URL[] = []
+  const sent: Sent[] = []
+  const marks: { method: string; day: string }[] = []
+  const changes: Record<string, unknown>[] = []
+  let weekReads = 0
+  const replies = typeof options.cards[0] === 'function' ? (options.cards as (() => Response)[]) : [() => HttpResponse.json({ meals: options.cards })]
+  serveur.use(
+    http.get(`${API}/me/week`, () => {
+      weekReads += 1
+      return HttpResponse.json(before)
+    }),
+    http.get(`${API}/me/catch-up`, ({ request }) => {
+      reads.push(new URL(request.url))
+      return replies[Math.min(reads.length, replies.length) - 1]!()
+    }),
+    http.post(`${API}/catch-up-answers`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      sent.push({ key: request.headers.get('Idempotency-Key'), body })
+      return options.answer?.(body) ?? HttpResponse.json(answered(), { status: 201 })
+    }),
+    http.put(`${API}/me/day-marks/:day`, ({ params }) => {
+      marks.push({ method: 'PUT', day: String(params.day) })
+      return HttpResponse.json({ outcome: 'done', day: params.day, marked: true, week_patch: weekPatchOf(week()) })
+    }),
+    http.delete(`${API}/me/day-marks/:day`, ({ params }) => {
+      marks.push({ method: 'DELETE', day: String(params.day) })
+      return HttpResponse.json({ outcome: 'done', day: params.day, marked: false, week_patch: weekPatchOf(week()) })
+    }),
+    http.post(`${API}/meal-changes`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      changes.push(body)
+      return HttpResponse.json(
+        { outcome: 'done', meals: [{ day: body.day, meal: body.meal }], consequences: [], week_patch: weekPatchOf(week()) },
+        { status: 201 },
+      )
+    }),
+  )
+  return { reads, sent, marks, changes, weekReads: () => weekReads }
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+async function opens(title = texts.catchUp.title) {
+  const user = userEvent.setup()
+  mountWeek()
+  await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+  await user.click(screen.getByRole('button', { name: texts.catchUp.open }))
+  const sheet = await screen.findByRole('dialog', { name: title })
+  return { user, sheet }
+}
+
+/** La question de la carte montrée. */
+const question = async (sheet: HTMLElement) => plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)
+const tap = (user: User, sheet: HTMLElement, name: string) => user.click(within(sheet).getByRole('button', { name }))
+const fateGroup = (sheet: HTMLElement, name = 'Et ta part de lasagnes ?') => within(sheet).getByRole('group', { name })
+
+describe('Rattraper les repas pas notés (§ 5.3)', () => {
+  it('le « Oui » de la bulle ouvre les cartes, de la plus ancienne à la plus récente, avec leurs quatre réponses', async () => {
+    const api = catchUpApi({ cards: [card(), nothingPlanned({ day: day(-1), meal: 'lunch' })] })
+    const { sheet } = await opens()
+
+    expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?')
+    for (const name of [texts.catchUp.eaten, texts.catchUp.otherThing, texts.catchUp.nothing, texts.catchUp.forgot, texts.catchUp.skipDay]) {
+      expect(within(sheet).getByRole('button', { name })).toBeVisible()
+    }
+    expect(api.reads[0]!.searchParams.get('for_person_id')).toBe(SAM)
+    expect(await verifieAxe(sheet)).toEqual([])
+  })
+
+  it('la bulle 4 n’offre « Oui » qu’à elle : une autre bulle n’ouvre pas le rattrapage', async () => {
+    catchUpApi({ cards: [card()], before: week() })
+    mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+    expect(screen.queryByRole('button', { name: texts.catchUp.open })).toBeNull()
+  })
+
+  it('« Oui, mangé » note la part prévue sous une clé, et la carte suivante prend le focus', async () => {
+    const api = catchUpApi({ cards: [card(), nothingPlanned({ day: day(-1), meal: 'lunch', slot_version: 0 })] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.eaten)
+
+    await waitFor(async () => expect(await question(sheet)).toBe('Hier midi : tu as mangé quoi ?'))
+    await waitFor(() => expect(within(sheet).getByRole('heading', { level: 3 })).toHaveFocus())
+    expect(api.sent).toHaveLength(1)
+    const [{ key, body }] = api.sent as [Sent]
+    expect(estCleIdempotence(key)).toBe(true)
+    expect(body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), person_id: SAM, day: day(-2), meal: 'dinner', slot_version: 3, answer: 'eaten_planned' })
+  })
+
+  it('« Rien » : le récapitulatif demande ce que devient la part prévue ; sans réponse, elle reste où elle est (cas 39)', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.nothing)
+
+    expect(within(sheet).getByText('Vendredi soir : rien.')).toBeVisible()
+    const fates = fateGroup(sheet)
+    expect(within(fates).getAllByRole('button').map((button) => button.textContent)).toEqual(['Au frigo', 'Au congélateur', 'À la poubelle'])
+    expect(api.sent).toEqual([])
+    await tap(user, sheet, texts.catchUp.note)
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toMatchObject({ answer: 'nothing', part_fate: null })
+  })
+
+  it('« Rien », puis « Au congélateur » : la part prévue part au congélateur (cas 40)', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.nothing)
+
+    await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' }))
+    expect(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' })).toHaveAttribute('aria-pressed', 'true')
+    await tap(user, sheet, texts.catchUp.note)
+
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toMatchObject({ answer: 'nothing', part_fate: 'freezer' })
+  })
+
+  it('« Au frigo » : Popote propose un repas vide, et « Oui » y pose la part', async () => {
+    const offer = { portion_id: PART, day: day(0), meal: 'dinner' as const, person_id: SAM, slot_version: 0 }
+    const api = catchUpApi({ cards: [card()], answer: () => HttpResponse.json(answered({ release_offer: offer }), { status: 201 }) })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.nothing)
+    await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'Au frigo' }))
+    await tap(user, sheet, texts.catchUp.note)
+
+    expect(await within(sheet).findByText('Je te la mets ce soir ?')).toBeVisible()
+    await tap(user, sheet, texts.catchUp.yes)
+
+    await waitFor(() => expect(api.changes).toHaveLength(1))
+    expect(api.changes[0]).toMatchObject({
+      day: day(0),
+      meal: 'dinner',
+      persons: [{ person_id: SAM, slot_version: 0, plan: { kind: 'portion', dish_id: LASAGNES.dish_id, portion_id: PART } }],
+    })
+    expect(await within(sheet).findByText('Lasagnes ce soir.')).toBeVisible()
+  })
+
+  it('« Non » à la proposition : rien n’est posé, la carte suivante vient', async () => {
+    const offer = { portion_id: PART, day: day(0), meal: 'dinner' as const, person_id: SAM, slot_version: 0 }
+    const api = catchUpApi({ cards: [card()], answer: () => HttpResponse.json(answered({ release_offer: offer }), { status: 201 }) })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.nothing)
+    await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'Au frigo' }))
+    await tap(user, sheet, texts.catchUp.note)
+    await within(sheet).findByText('Je te la mets ce soir ?')
+
+    await tap(user, sheet, texts.catchUp.no)
+
+    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(api.changes).toEqual([])
+  })
+
+  it('le congélateur refusé dit sa raison et s’éteint ; un autre devenir part sous une autre clé', async () => {
+    const api = catchUpApi({
+      cards: [card()],
+      answer: (body) =>
+        body.part_fate === 'freezer'
+          ? refusal(409, 'part_non_eligible', { parts: [{ portion_id: PART, reason: 'taken_out' }], week_patch: weekPatchOf(week()) })
+          : HttpResponse.json(answered(), { status: 201 }),
+    })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.nothing)
+    await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' }))
+    await tap(user, sheet, texts.catchUp.note)
+
+    expect(await within(sheet).findByText('Elle a déjà été décongelée.')).toBeVisible()
+    expect(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' })).toBeDisabled()
+    await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'À la poubelle' }))
+    await tap(user, sheet, texts.catchUp.note)
+
+    await waitFor(() => expect(api.sent).toHaveLength(2))
+    expect(api.sent[1]!.body).toMatchObject({ answer: 'nothing', part_fate: 'trash' })
+    expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
+  })
+
+  it('une part à jeter ne se garde ni au frigo ni au congélateur', async () => {
+    catchUpApi({ cards: [card({ portion: { portion_id: PART, version: 2, to_discard: true, still_there: true } })] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.nothing)
+
+    expect(within(fateGroup(sheet)).getByRole('button', { name: 'Au frigo' })).toBeDisabled()
+    expect(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' })).toBeDisabled()
+    expect(within(fateGroup(sheet)).getByRole('button', { name: 'À la poubelle' })).toBeEnabled()
+    expect(within(sheet).getByText('Elle est à jeter.')).toBeVisible()
+  })
+
+  it('la part d’origine n’est plus là : « Rien » ne demande rien, et « Oui, mangé » sans part libre dit « Il n’y a plus de lasagnes. »', async () => {
+    const api = catchUpApi({
+      cards: [card({ portion: { portion_id: PART, version: 2, to_discard: false, still_there: false } })],
+      answer: (body) =>
+        body.answer === 'eaten_planned'
+          ? refusal(409, 'plus_de_part', { dish_id: LASAGNES.dish_id, week_patch: weekPatchOf(week()) })
+          : HttpResponse.json(answered(), { status: 201 }),
+    })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.eaten)
+
+    expect(await within(sheet).findByText('Il n’y a plus de lasagnes.')).toBeVisible()
+    expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?')
+    await tap(user, sheet, texts.catchUp.nothing)
+    await waitFor(() => expect(api.sent).toHaveLength(2))
+    expect(api.sent[1]!.body).toMatchObject({ answer: 'nothing' })
+    expect(within(sheet).queryByRole('group')).toBeNull()
+  })
+
+  it('« Je ne sais plus » : la carte ne revient pas (cas 42) ; à la fin, tout est rattrapé et la semaine se relit', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.forgot)
+
+    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(api.sent[0]!.body).toMatchObject({ answer: 'skip' })
+    await waitFor(() => expect(api.weekReads()).toBe(2))
+    await tap(user, sheet, texts.catchUp.close)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('« Je ne note pas ce jour » écarte les cartes du jour ; « Je le note finalement » les rend (cas 57)', async () => {
+    const api = catchUpApi({ cards: [card(), nothingPlanned({ day: day(-1), meal: 'lunch' })] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.skipDay)
+
+    await waitFor(async () => expect(await question(sheet)).toBe('Hier midi : tu as mangé quoi ?'))
+    expect(within(sheet).getByText('Vendredi : je ne le note pas.')).toBeVisible()
+    expect(api.marks).toEqual([{ method: 'PUT', day: day(-2) }])
+    await tap(user, sheet, texts.catchUp.unskipDay)
+
+    await waitFor(() => expect(api.marks).toEqual([{ method: 'PUT', day: day(-2) }, { method: 'DELETE', day: day(-2) }]))
+    await waitFor(async () => expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?'))
+    expect(within(sheet).queryByText('Vendredi : je ne le note pas.')).toBeNull()
+  })
+
+  it('un repas « pas là » : « Je le dis », « Rien », « Je ne sais plus » ; « Je le dis » ouvre « Bientôt », « Rien » note tout de suite', async () => {
+    const api = catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
+    const { user, sheet } = await opens()
+
+    expect(await question(sheet)).toBe('Hier midi, tu n’étais pas là : tu as mangé quoi ?')
+    expect(within(sheet).queryByRole('button', { name: texts.catchUp.eaten })).toBeNull()
+    await tap(user, sheet, texts.catchUp.sayIt)
+    expect(within(sheet).getByText(todayTexts.soon.listening)).toBeVisible()
+    await tap(user, sheet, texts.catchUp.back)
+
+    await tap(user, sheet, texts.catchUp.nothing)
+
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toMatchObject({ answer: 'nothing', day: day(-1), meal: 'lunch' })
+  })
+
+  it('« autre chose » prévu se rappelle ; le jour complet se dit', async () => {
+    catchUpApi({
+      cards: [card({ kind: 'planned_other', dish: null, portion: null, other_label: 'Resto' })],
+      answer: () => HttpResponse.json(answered({ day_complete: true }), { status: 201 }),
+    })
+    const { user, sheet } = await opens()
+
+    expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu « Resto ». Tu as mangé quoi ?')
+    await tap(user, sheet, texts.catchUp.nothing)
+
+    expect(await within(sheet).findByText('Vendredi est complet.')).toBeVisible()
+  })
+
+  it('« Rattraper pour Léa » : ses cartes et sa part, sans « Je ne note pas ce jour »', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const user = userEvent.setup()
+    mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await user.click(await screen.findByRole('button', { name: 'Rattraper pour Léa' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Les repas de Léa' })
+
+    expect(await question(sheet)).toBe('Vendredi soir : Léa avait prévu une part de lasagnes : mangée ?')
+    expect(api.reads.at(-1)!.searchParams.get('for_person_id')).toBe(LEA)
+    expect(within(sheet).queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
+    await tap(user, sheet, texts.catchUp.nothing)
+    expect(fateGroup(sheet, 'Et la part de lasagnes de Léa ?')).toBeVisible()
+    await tap(user, sheet, texts.catchUp.note)
+
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]!.body).toMatchObject({ person_id: LEA, answer: 'nothing' })
+  })
+
+  it('seul au foyer, « … » n’offre pas de rattraper pour un autre', async () => {
+    catchUpApi({ cards: [], before: week({ household: [SAM] }) })
+    const user = userEvent.setup()
+    mountWeek()
+    await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
+    await user.click(screen.getByRole('button', { name: texts.more }))
+    await screen.findByRole('dialog', { name: texts.more })
+    expect(screen.queryByRole('button', { name: /^Rattraper pour/ })).toBeNull()
+  })
+
+  it('la case a changé depuis la lecture : les cartes se relisent, et Popote le dit', async () => {
+    const api = catchUpApi({ cards: [card()], answer: () => refusal(409, 'semaine_changee', { week_patch: weekPatchOf(week()) }) })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await tap(user, sheet, texts.catchUp.eaten)
+
+    expect(plain((await within(sheet).findByText('Ce repas vient de changer.')).parentElement!.textContent)).toBe('Ce repas vient de changer. Regarde, et réessaie.')
+    await waitFor(() => expect(api.reads).toHaveLength(2))
+  })
+
+  it('l’issue inconnue : « Pas sûr que ce soit noté. » ; « Réessayer » renvoie la même réponse sous la même clé', async () => {
+    let answers = 0
+    const api = catchUpApi({
+      cards: [card()],
+      answer: () => (++answers === 1 ? refusal(409, 'requete_en_cours') : HttpResponse.json(answered(), { status: 201 })),
+    })
+    const { user, sheet } = await opens()
+    await question(sheet)
+    await tap(user, sheet, texts.catchUp.eaten)
+
+    expect(await within(sheet).findByText(texts.write.uncertain)).toBeVisible()
+    await tap(user, sheet, texts.write.retry)
+
+    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(api.sent).toHaveLength(2)
+    expect(api.sent[1]).toEqual(api.sent[0])
+  })
+
+  it('un double appui n’envoie qu’une réponse', async () => {
+    const api = catchUpApi({ cards: [card(), nothingPlanned({ day: day(-1), meal: 'lunch' })] })
+    const { user, sheet } = await opens()
+    await question(sheet)
+
+    await user.dblClick(within(sheet).getByRole('button', { name: texts.catchUp.forgot }))
+
+    await waitFor(async () => expect(await question(sheet)).toBe('Hier midi : tu as mangé quoi ?'))
+    expect(api.sent).toHaveLength(1)
+  })
+
+  it('les cartes ne se lisent pas : la feuille le dit, et « Réessayer » les relit', async () => {
+    catchUpApi({ cards: [() => HttpResponse.json({}, { status: 500 }), () => HttpResponse.json({ meals: [card()] })] })
+    const { user, sheet } = await opens()
+
+    expect(await within(sheet).findByText(texts.catchUp.unread)).toBeVisible()
+    await tap(user, sheet, texts.write.retry)
+
+    expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?')
+  })
+})
