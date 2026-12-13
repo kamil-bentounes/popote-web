@@ -53,6 +53,10 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
 function donePhrase(write: GestureWrite, dish: DishDetail | null): Phrase {
   const count = write.parts.length
   switch (write.gesture) {
+    case 'eat':
+      return texts.done.eat
+    case 'ate_expired':
+      return texts.done.ate_expired
     case 'discard':
       return texts.done.discard()
     case 'take_out':
@@ -72,9 +76,9 @@ const firstToken = (dish: DishDetail | null, among?: readonly string[]): Landing
 }
 
 /**
- * Sortir, congeler, jeter, annuler, corriger, retirer (§ 9, § 10), tout ou rien sur les parts montrées. Fait, la fiche se montre telle que
+ * Manger, sortir, congeler, jeter, annuler, corriger, retirer (§ 9, § 10), tout ou rien sur les parts montrées. Fait, la fiche se montre telle que
  * le serveur l'a relue, le frigo et la semaine sont à relire, Popote dit ce qui est fait et « Annuler » reste offert un moment après les
- * gestes qui s'annulent. Refusé parce que les parts ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois,
+ * gestes qui s'annulent. Refusé parce que les parts ou le repas ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois,
  * même sous un double appui.
  */
 export function useDishGesture(dishId: string, { land, closeChoice }: { land: (landing: Landing) => void; closeChoice: () => void }) {
@@ -131,7 +135,7 @@ export function useDishGesture(dishId: string, { land, closeChoice }: { land: (l
           setSaid(texts.tooLate)
           setUndoable(null)
         } else {
-          setSaid(texts.changed)
+          setSaid(error.refusal === 'repas_change' ? texts.mealChanged : error.refusal === 'repas_deja_note' ? texts.mealNoted : texts.changed)
           closeChoice()
         }
         land({ on: 'phrase' })
