@@ -3,6 +3,8 @@
 export type Evenements = {
   'requete:debut': { id: string; methode: string; chemin: string }
   'requete:fin': { id: string; methode: string; chemin: string; issue: 'reponse' | 'coupure' | 'delai' | 'annulee'; statut?: number }
+  /** Une réponse en échec ; `reference` est son `X-Request-Id`, tel que reçu : les dernières erreurs en gardent le numéro (§ 10.1). */
+  'reponse:echec': { methode: string; chemin: string; statut: number; reference: string | null }
   limite: { methode: string; chemin: string; retryApresS: number }
   'non-authentifie': { methode: string; chemin: string }
   /** Une route du foyer a répondu `403 aucun_foyer` : la personne est connectée mais n'a plus de foyer. */
@@ -21,6 +23,7 @@ export function creeEmetteur(signale: (erreur: unknown) => void = relance) {
   const ecouteurs: Ecouteurs = {
     'requete:debut': new Set(),
     'requete:fin': new Set(),
+    'reponse:echec': new Set(),
     limite: new Set(),
     'non-authentifie': new Set(),
     'aucun-foyer': new Set(),

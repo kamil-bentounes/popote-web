@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayNumber, formatDayMonth, formatShortDay, formatWeekdayIn, formatWeekdayNumber, offsetFrom, parisDay, weekdayInitial } from './days'
+import { dayNumber, formatDayMonth, formatShortDay, formatWeekdayIn, formatWeekdayNumber, offsetFrom, parisDay, shiftDay, weekdayInitial } from './days'
 
 describe('les jours civils de la semaine', () => {
   it('comptent les écarts en jours entiers, à travers le passage à l’heure d’hiver et un changement de mois', () => {
@@ -22,8 +22,16 @@ describe('les jours civils de la semaine', () => {
     expect(formatWeekdayIn('2026-11-15', '2026-11-08')).toBe('dimanche 8')
   })
 
+  it('se décalent d’un nombre de jours du calendrier, à travers le passage à l’heure d’hiver et un changement de mois ou d’année', () => {
+    expect(shiftDay('2026-11-15', -2)).toBe('2026-11-13')
+    expect(shiftDay('2026-10-26', -1)).toBe('2026-10-25')
+    expect(shiftDay('2026-12-01', -1)).toBe('2026-11-30')
+    expect(shiftDay('2026-12-31', 1)).toBe('2027-01-01')
+  })
+
   it('refusent un jour qui n’en est pas un', () => {
     expect(() => offsetFrom('2026-11-15', '2026-13-01')).toThrow(RangeError)
+    expect(() => shiftDay('2026-11', 1)).toThrow(RangeError)
     expect(() => formatShortDay('15/11/2026')).toThrow(RangeError)
     expect(() => formatDayMonth('2026-11')).toThrow(RangeError)
   })

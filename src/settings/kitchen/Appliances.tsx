@@ -4,16 +4,13 @@ import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { Slider } from '../../ui/Slider'
+import { applianceName, applianceRank } from './appliance-names'
 import type { KitchenWriter } from './useKitchenWriter'
 import { refusalText } from './refusal'
 import { Refusal, WriteStatus } from './WriteStatus'
 
 const textes = settings.kitchen.appliances
-const ORDER = Object.keys(textes.names)
 const CAPACITY = { min: 1, max: 8, step: 1 }
-
-const nameOf = (code: string) => textes.names[code] ?? code
-const rankOf = (code: string) => (ORDER.includes(code) ? ORDER.indexOf(code) : ORDER.length)
 
 function unitOf(code: string, count: number): string | undefined {
   const unit = textes.units[code]
@@ -24,7 +21,7 @@ function unitOf(code: string, count: number): string | undefined {
 /** « Four · 2 plats », « Autocuiseur · 2 à la fois », « Micro-ondes » : ce qu'un appareil allumé prend à la fois, s'il se compte. */
 function labelOf({ code, owned, capacity }: Appliance): string {
   const unit = owned && capacity !== null ? unitOf(code, capacity) : undefined
-  return unit === undefined ? nameOf(code) : textes.labelled(nameOf(code), `${capacity} ${unit}`)
+  return unit === undefined ? applianceName(code) : textes.labelled(applianceName(code), `${capacity} ${unit}`)
 }
 
 interface AppliancesProps {
@@ -43,7 +40,7 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
   const [adjustedCode, setAdjustedCode] = useState<string>()
   const [sheetOpen, setSheetOpen] = useState(false)
   const pills = useRef(new Map<string, HTMLButtonElement>())
-  const sorted = [...appliances].sort((first, second) => rankOf(first.code) - rankOf(second.code))
+  const sorted = [...appliances].sort((first, second) => applianceRank(first.code) - applianceRank(second.code))
   const adjusted = appliances.find(({ code }) => code === adjustedCode)
   const { pending, failure } = writer
   const touched = pending?.kind === 'appliance' ? pending.code : undefined
@@ -51,7 +48,7 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
   const toggle = (appliance: Appliance) =>
     writer.send({ kind: 'appliance', code: appliance.code, owned: !appliance.owned }, (kitchen) => {
       const written = kitchen.appliances.find(({ code }) => code === appliance.code)
-      announce(written?.owned === true ? textes.on(labelOf(written)) : textes.off(nameOf(appliance.code)))
+      announce(written?.owned === true ? textes.on(labelOf(written)) : textes.off(applianceName(appliance.code)))
     })
 
   const openSheet = (code: string) => {
@@ -98,7 +95,7 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
               <Button
                 variant="blanc"
                 size="petit"
-                aria-label={textes.capacityOf(nameOf(appliance.code))}
+                aria-label={textes.capacityOf(applianceName(appliance.code))}
                 pause={pending !== undefined}
                 onClick={() => openSheet(appliance.code)}
               >
@@ -112,7 +109,7 @@ export function Appliances({ appliances, writer, announce }: AppliancesProps) {
       <WriteStatus pending={touched !== undefined && !sheetOpen} onCancel={cancel} />
       {failure?.change.kind === 'appliance' && !sheetOpen && <Refusal error={failure.error} />}
       {adjusted !== undefined && (
-        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={textes.capacityOf(nameOf(adjusted.code))}>
+        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={textes.capacityOf(applianceName(adjusted.code))}>
           <CapacityForm appliance={adjusted} writer={writer} onWritten={onCapacityWritten} />
         </Sheet>
       )}
@@ -149,7 +146,7 @@ function CapacityForm({ appliance, writer, onWritten }: CapacityFormProps) {
   return (
     <div className="flex flex-col gap-4">
       <Slider
-        name={nameOf(appliance.code)}
+        name={applianceName(appliance.code)}
         unit={unit}
         spokenUnit={unit}
         value={capacity}

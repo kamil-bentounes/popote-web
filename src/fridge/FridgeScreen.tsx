@@ -12,7 +12,7 @@ import { Sun } from '../ui/Sun'
 import { parisDay } from '../week/days'
 import { Door } from './Door'
 import { bubblePhrase, doorWord } from './phrases'
-import { FreezerDrawer, FridgeShelves, PantryShelves } from './Places'
+import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from './Places'
 import { panelId, PLACES, PlaceTabs, tabId } from './PlaceTabs'
 
 // Le soleil du frigo est menthe (§ 8) : le système n'a que ses soleils jaune, ciel et rose.
@@ -26,6 +26,8 @@ const MINT_SUN = 'bg-[repeating-conic-gradient(var(--color-menthe)_0_12deg,var(-
 export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const { data: view } = useFridge(arrival)
   const [selected, setSelected] = useState<Place>('fridge')
+  // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée reprend le focus.
+  const [opened, setOpened] = useState<{ place: Place; dishId: string } | null>(null)
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -55,7 +57,15 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             hidden={place !== selected}
             className="relative z-10 px-4 pt-3"
           >
-            {view === undefined ? <PlaceSkeleton /> : <PlaceContent place={place} view={view} />}
+            {view === undefined ? (
+              <PlaceSkeleton />
+            ) : (
+              <PlaceContent
+                place={place}
+                view={view}
+                opening={{ openedDishId: opened?.place === place ? opened.dishId : null, onOpen: (dishId) => setOpened({ place, dishId }) }}
+              />
+            )}
           </section>
         ))}
         <p className="relative z-10 flex justify-center px-4 py-6">
@@ -68,7 +78,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   )
 }
 
-function PlaceContent({ place, view }: { place: Place; view: FridgeView }) {
+function PlaceContent({ place, view, opening }: { place: Place; view: FridgeView; opening: DishOpening }) {
   const today = parisDay(view.server_now)
   switch (place) {
     case 'fridge': {
@@ -77,14 +87,14 @@ function PlaceContent({ place, view }: { place: Place; view: FridgeView }) {
         <>
           <p className="sr-seul">{texts.doorSays(word)}</p>
           <div className="relative mx-auto max-w-80 rounded-[30px] border-[length:var(--trait)] border-encre bg-menthe p-3 shadow-dur">
-            <FridgeShelves place={view.places.fridge} today={today} />
+            <FridgeShelves place={view.places.fridge} today={today} opening={opening} />
             <Door word={word} />
           </div>
         </>
       )
     }
     case 'freezer':
-      return <FreezerDrawer place={view.places.freezer} today={today} />
+      return <FreezerDrawer place={view.places.freezer} today={today} opening={opening} />
     case 'pantry':
       return <PantryShelves products={view.places.pantry.products} />
   }
