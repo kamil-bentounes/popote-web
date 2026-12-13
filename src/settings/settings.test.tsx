@@ -42,6 +42,9 @@ function api({ moi = SAM as object, foyer = (() => HttpResponse.json(FOYER)) as 
     http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),
     // « Popote et moi » lit les préférences de la personne.
     http.get(`${API}/me/preferences`, () => HttpResponse.json({ person: { speak_replies: false }, device: { hands_free: false } })),
+    // « Mes données » lit ce que Popote garde, « À propos » ses nouveautés.
+    http.get(`${API}/me/data-retention`, () => HttpResponse.json({ items: [] })),
+    http.get(`${API}/about`, () => HttpResponse.json({ api_version: 'abc123', news: [] })),
   )
   return lus
 }
