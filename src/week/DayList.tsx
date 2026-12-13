@@ -1,7 +1,9 @@
+import type { PointerEvent } from 'react'
 import type { Week, WeekDay, WeekMeal } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { Avatar } from '../ui/Avatar'
 import { Enter } from '../ui/Enter'
+import { memberTone } from '../ui/memberTone'
 import { Coche } from '../ui/icones'
 import { classes } from '../ui/classes'
 import { dayHeadingId, dayNumber, formatShortWeekday, formatWeekdayNumber, offsetFrom } from './days'
@@ -11,17 +13,22 @@ import { proposedKey } from './placement/plan'
 
 const NOTHING_PROPOSED: ReadonlySet<string> = new Set()
 
-/** On déplace une carte : le repas d'où elle part, et ce que fait le toucher d'un repas visé. */
+/** On déplace une carte : le repas d'où elle part, ce que fait le toucher d'un repas visé, et celui que survole la carte glissée. */
 export interface MealPicking {
   from: { day: string; meal: WeekMeal['meal'] }
   onPick: (day: string, meal: WeekMeal) => void
+  over: string | null
 }
+
+/** Ce qui nomme la cible d'un repas (`data-move-target`) : la carte glissée la reconnaît sous le pointeur. */
+const moveTargetOf = (day: string, meal: WeekMeal['meal']) => `${day} ${meal}`
 
 /**
  * La liste des jours (§ 5) : aujourd'hui et les six jours à venir, et au-dessus, à la demande, les sept jours d'avant ; à deux,
  * « Moi seulement » ne garde que mes repas. Un bloc par jour, son nom puis le midi et le soir ; chaque ligne se lit d'une phrase (§ 16),
  * et ce qu'elle montre est caché du lecteur d'écran. Une ligne d'un repas à venir, pas encore mangé, ouvre sa feuille (§ 5.2). Pendant
  * qu'on déplace une carte, aucune ligne ne s'ouvre : chaque repas à venir, sauf celui d'où elle part, se touche en entier pour l'y mettre.
+ * Une ligne qui s'ouvre sur une carte se prend aussi au pointeur (`onGrab`), pour la glisser.
  */
 export function DayList({
   week,
@@ -32,6 +39,7 @@ export function DayList({
   onToggleOnlyMe,
   proposed = NOTHING_PROPOSED,
   onOpenMeal,
+  onGrab,
   picking = null,
 }: {
   week: Week
@@ -44,6 +52,7 @@ export function DayList({
   proposed?: ReadonlySet<string>
   /** Ouvre la feuille d'un repas ; absent, aucune ligne ne s'ouvre (l'aperçu du placement n'est pas encore écrit). */
   onOpenMeal?: (target: MealTarget) => void
+  onGrab?: (target: MealTarget, event: PointerEvent) => void
   picking?: MealPicking | null
 }) {
   const days = week.days.filter((day) => pastOpen || offsetFrom(week.today, day.day) >= 0)
@@ -73,6 +82,7 @@ export function DayList({
               view={{ today: week.today, day: day.day, people: week.people, shown }}
               arrivals={arrivals}
               onOpenMeal={picking === null ? onOpenMeal : undefined}
+              onGrab={onGrab}
               picking={picking}
             />
           </li>
@@ -87,12 +97,14 @@ function Day({
   view,
   arrivals,
   onOpenMeal,
+  onGrab,
   picking,
 }: {
   day: WeekDay
   view: MealView
   arrivals: readonly string[]
   onOpenMeal?: (target: MealTarget) => void
+  onGrab?: (target: MealTarget, event: PointerEvent) => void
   picking: MealPicking | null
 }) {
   const offset = offsetFrom(view.today, day.day)
@@ -114,6 +126,7 @@ function Day({
       </div>
       {day.meals.map((meal) => {
         const pickable = picking !== null && !meal.passed && !(picking.from.day === day.day && picking.from.meal === meal.meal)
+        const moveTarget = moveTargetOf(day.day, meal.meal)
         return (
           <div key={meal.meal} className="relative min-w-0">
             <ul className="flex flex-col gap-1.5">
@@ -128,14 +141,17 @@ function Day({
                       <Entry entry={entry} meal={texts.meals[meal.meal]} />
                     </>
                   )
+                  const target = { day: day.day, meal, entry, together: view.shown.size > 1 }
+                  const grab = onGrab && entry.card !== null ? onGrab : undefined
                   return (
                     <li key={entry.key}>
                       {open ? (
                         <button
                           type="button"
                           data-entry={entryId(day.day, meal.meal, entry.key)}
-                          onClick={() => open({ day: day.day, meal, entry, together: view.shown.size > 1 })}
-                          className="block w-full rounded-petit text-left"
+                          onClick={() => open(target)}
+                          onPointerDown={grab && ((event) => grab(target, event))}
+                          className={classes('block w-full rounded-petit text-left', grab && 'select-none [-webkit-touch-callout:none]')}
                         >
                           {line}
                         </button>
@@ -160,8 +176,10 @@ function Day({
               <button
                 type="button"
                 aria-label={texts.meal.moveHere(formatWeekdayNumber(day.day), meal.meal)}
+                data-move-target={moveTarget}
+                data-over={picking.over === moveTarget ? '' : undefined}
                 onClick={() => picking.onPick(day.day, meal)}
-                className="absolute inset-0 cursor-pointer rounded-petit border-[length:var(--trait)] border-dashed border-encre bg-jaune/25 focus-visible:shadow-[0_0_0_11px_var(--color-jaune)] focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
+                className="absolute inset-0 cursor-pointer rounded-petit border-[length:var(--trait)] border-dashed border-encre bg-jaune/25 data-over:border-solid data-over:bg-jaune/60 focus-visible:shadow-[0_0_0_11px_var(--color-jaune)] focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre"
               >
                 {/* Ce qui est prévu reste lisible sous la cible : c'est avec lui que la carte s'échangera. */}
                 <span className="pastille absolute -top-3 right-1.5 z-10 bg-jaune px-2 py-0 text-pastille font-extrabold">{texts.meal.moveHereShort}</span>
@@ -182,7 +200,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           key={person.person_id}
           name={person.first_name}
           letter={person.first_name.charAt(0).toUpperCase()}
-          tone={person.color_slot === 1 ? 'jaune' : 'menthe'}
+          tone={memberTone(person.color_slot)}
           className="size-5 border-2 text-[0.625rem]"
         />
       ))}

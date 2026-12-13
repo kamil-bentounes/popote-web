@@ -1,8 +1,11 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useFoyer } from '../api/ressources/foyer'
+import type { ReactNode } from 'react'
+import { householdOptions } from '../api/ressources/household-settings'
 import { useMoi } from '../api/ressources/moi'
 import { settings as textes } from '../textes/settings'
 import { Avatar } from '../ui/Avatar'
+import { memberTone, type MemberTone } from '../ui/memberTone'
 import { Bubble } from '../ui/Bubble'
 import { Enter } from '../ui/Enter'
 import { Ground } from '../ui/Ground'
@@ -10,6 +13,7 @@ import { Retour } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { householdTitle } from './household/name'
 import { SettingsTopics } from './SettingsTopics'
 
 const initial = (name: string) => (Array.from(name)[0] ?? '').toLocaleUpperCase('fr')
@@ -30,11 +34,7 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
           <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{textes.title}</h1>
         </Enter>
         <Enter rang={1} className="flex items-center gap-3">
-          <Avatar name={name} letter={initial(name)} className="size-17.5 shrink-0 text-[34px]" />
-          <div className="min-w-0">
-            <p className="titre truncate text-titre-s">{name}</p>
-            {inHousehold && <HouseholdLine myName={name} />}
-          </div>
+          {inHousehold ? <HouseholdIdentity myName={name} /> : <Identity name={name} />}
         </Enter>
         <Enter rang={2} className="flex min-h-23 items-center gap-2">
           <Pot etat="repos" className="size-21 shrink-0" />
@@ -50,16 +50,32 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
   )
 }
 
-/** « Foyer Sam et Léa » et ses membres : soi en jaune, l'autre en menthe (les couleurs choisies viendront avec « Notre foyer », R6). */
-function HouseholdLine({ myName }: { myName: string }) {
-  const { data: household } = useFoyer()
+/** La personne : son grand avatar, à sa couleur, et son nom ; dessous, son foyer quand elle en a un. */
+function Identity({ name, tone, children }: { name: string; tone?: MemberTone; children?: ReactNode }) {
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-libelle text-gris">
-      <span className="min-w-0 break-words">{textes.household(household.name)}</span>
-      {household.members.map((member) => {
-        const name = member.first_name ?? (member.is_me ? myName : textes.unnamed)
-        return <Avatar key={member.id} name={name} letter={initial(name)} tone={member.is_me ? 'jaune' : 'menthe'} className="size-8 text-[15px] shadow-none" />
-      })}
-    </p>
+    <>
+      <Avatar name={name} letter={initial(name)} tone={tone} className="size-17.5 shrink-0 text-[34px]" />
+      <div className="min-w-0">
+        <p className="titre truncate text-titre-s">{name}</p>
+        {children}
+      </div>
+    </>
+  )
+}
+
+/** Le nom du foyer et ses membres, chacun à la couleur choisie dans « Notre foyer » (R6). */
+function HouseholdIdentity({ myName }: { myName: string }) {
+  const { data: household } = useSuspenseQuery(householdOptions)
+  const me = household.members.find((member) => member.is_me)
+  return (
+    <Identity name={myName} tone={me === undefined ? undefined : memberTone(me.color_slot)}>
+      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-libelle text-gris">
+        <span className="min-w-0 break-words">{householdTitle(household, myName)}</span>
+        {household.members.map((member) => {
+          const name = member.first_name ?? (member.is_me ? myName : textes.unnamed)
+          return <Avatar key={member.id} name={name} letter={initial(name)} tone={memberTone(member.color_slot)} className="size-8 text-[15px] shadow-none" />
+        })}
+      </p>
+    </Identity>
   )
 }

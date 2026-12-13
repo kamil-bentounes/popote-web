@@ -1,0 +1,296 @@
+import { onlineManager } from '@tanstack/react-query'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { CookingBubble } from '../api/ressources/cooking'
+import { verifieAxe } from '../test/axe'
+import { API, fakeCooking, mount, problem, SAM, session, sessionId } from '../test/cooking'
+import { bubbleText } from '../test/home'
+
+// L'entrée du monde Cuisiner sur le VRAI arbre de routes et le vrai client : seule l'API est simulée.
+const server = setupServer()
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => {
+  onlineManager.setOnline(true)
+  server.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+})
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+async function opens() {
+  const mounted = mount()
+  await waitFor(() => expect(bubbleText()).not.toBe('Je regarde où on en est…'))
+  return mounted
+}
+
+const SUNDAY = session(1, { day: '2026-11-15', state: 'shopping', target_servings: 10 })
+const TONIGHT = session(2, { created_on: '2026-11-13', state: 'cooking', target_servings: 2 })
+const cards = () => within(screen.getByRole('list', { name: 'Les sessions ouvertes' })).getAllByRole('listitem')
+const more = (name: string) => screen.getByRole('button', { name: `Plus d’actions pour la ${name}` })
+const dialog = (name: string) => screen.findByRole('dialog', { name })
+
+describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
+  // Chaque ligne du tableau de la bulle (§ 5) : sa phrase, et son bouton mène à la chose à faire.
+  it.each<[CookingBubble, string, string, string]>([
+    [{ situation: 'ringing', session_id: sessionId(1) }, 'Dring ! Un minuteur sonne.', 'Voir', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'cooking', session_id: sessionId(1), done: 7, total: 31 }, 'On est en cuisine. 7 étapes sur 31.', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'to_store', session_id: sessionId(1), portions: 10 }, 'C’est cuit ! 10 barquettes à ranger.', 'Ranger', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'paused', session_id: sessionId(1), since: '2026-11-15T10:40:00Z' }, 'En pause depuis 11 h 40. On reprend ?', 'Reprendre', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'ready', session_id: sessionId(1) }, 'Tout est là. On cuisine quand tu veux.', 'C’est parti', `/cuisiner/session/${sessionId(1)}`],
+    [{ situation: 'shopping', session_id: sessionId(1), to_buy: 12 }, '12 articles à prendre.', 'Voir la liste', '/courses'],
+    [{ situation: 'menu', session_id: sessionId(1), servings: 4, target: 10 }, 'Il manque 6 parts au menu.', 'Finir le menu', `/cuisiner/session/${sessionId(1)}`],
+  ])('la bulle « %j » et son bouton', async (bubble, text, action, href) => {
+    fakeCooking(server, [], { bubble })
+    await opens()
+    expect(bubbleText()).toBe(text)
+    expect(screen.getByRole('link', { name: action }).getAttribute('href')).toBe(href)
+  })
+
+  it('rien en cours : « On cuisine quoi ? », aucune carte, et la bulle ouvre une nouvelle session', async () => {
+    fakeCooking(server, [])
+    const { user, routeur } = await opens()
+    expect(bubbleText()).toBe('On cuisine quoi ?')
+    expect(screen.queryByRole('list', { name: 'Les sessions ouvertes' })).not.toBeInTheDocument()
+    const [fromBubble, fromList] = screen.getAllByRole('button', { name: 'Nouvelle session' })
+    expect(fromList).toBeEnabled()
+    await user.click(fromBubble!)
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner/nouvelle'))
+  })
+
+  it('deux sessions ouvertes : une carte chacune, son nom, son étape, ses parts ; le « … » avant la cuisine seulement', async () => {
+    fakeCooking(server, [
+      { ...SUNDAY, recipes: [{ recipe_id: sessionId(9), image_id: null, recipe_servings: 4, servings: 4, title: 'Chili' }] },
+      TONIGHT,
+    ])
+    await opens()
+    const [sunday, tonight] = cards()
+    expect(within(sunday!).getByRole('link', { name: 'Session de dimanche' }).getAttribute('href')).toBe(`/cuisiner/session/${sessionId(1)}`)
+    expect(sunday).toHaveTextContent('Courses')
+    expect(sunday).toHaveTextContent('10 parts')
+    expect(sunday!.querySelectorAll('[data-recipe-initial]')).toHaveLength(1)
+    expect(within(tonight!).getByRole('link', { name: 'Session du 13 nov.' })).toBeInTheDocument()
+    expect(tonight).toHaveTextContent('En cuisine')
+    expect(tonight).toHaveTextContent('2 parts')
+    expect(more('Session de dimanche')).toBeInTheDocument()
+    expect(within(tonight!).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('avant la réponse : Popote le dit, « Nouvelle session » est là, et les cartes ne sont que des formes vides', async () => {
+    server.use(http.get(`${API}/cooking/state`, () => new Promise<never>(() => {})))
+    const { container } = mount()
+    await waitFor(() => expect(bubbleText()).toBe('Je regarde où on en est…'))
+    expect(screen.getByRole('button', { name: 'Nouvelle session' })).toBeEnabled()
+    expect(container.querySelectorAll('.squelette').length).toBeGreaterThan(0)
+    expect(container.querySelector('.squelette')!.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('un état qui ne se lit pas : l’écran d’erreur, et « Réessayer » relit', async () => {
+    server.use(http.get(`${API}/cooking/state`, () => problem(503, 'indisponible')))
+    const { user } = mount()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fakeCooking(server, [])
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(bubbleText()).toBe('On cuisine quoi ?'))
+  })
+
+  describe('« Nouvelle session » (§ 5)', () => {
+    it('un menu en cours : Popote demande s’il le reprend ou en ouvre un autre', async () => {
+      fakeCooking(server, [session(1, { state: 'menu' })], { bubble: { situation: 'menu', session_id: sessionId(1), servings: 4, target: 10 } })
+      const { user, routeur } = await opens()
+      await user.click(screen.getByRole('button', { name: 'Nouvelle session' }))
+      const question = await dialog('Tu as déjà un menu en cours.')
+      expect(question).toHaveTextContent('Je le reprends, ou j’en ouvre un autre ?')
+      expect(within(question).getByRole('link', { name: 'Je le reprends' }).getAttribute('href')).toBe(`/cuisiner/session/${sessionId(1)}/menu`)
+      await user.click(within(question).getByRole('link', { name: 'J’en ouvre un autre' }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner/nouvelle'))
+    })
+
+    it('sans menu en cours : elle ouvre une nouvelle session, sans question', async () => {
+      fakeCooking(server, [SUNDAY], { bubble: { situation: 'shopping', session_id: sessionId(1), to_buy: 3 } })
+      const { user, routeur } = await opens()
+      await user.click(screen.getByRole('button', { name: 'Nouvelle session' }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner/nouvelle'))
+    })
+  })
+
+  describe('annuler une session (§ 4.2, § 5)', () => {
+    it('demande confirmation, part une fois avec sa clé, et la carte s’en va ; le focus reste sur l’écran', async () => {
+      const api = fakeCooking(server, [SUNDAY, session(3, { state: 'ready', created_on: '2026-11-10' })], {
+        bubble: { situation: 'ready', session_id: sessionId(3) },
+      })
+      const { user } = await opens()
+      await user.click(more('Session de dimanche'))
+      const actions = await dialog('Session de dimanche')
+      await user.click(within(actions).getByRole('button', { name: 'Annuler la session' }))
+      const confirm = await dialog('Annuler la session ?')
+      expect(confirm).toHaveTextContent('Ce que tu as déjà acheté reste au placard.')
+      const yes = within(confirm).getByRole('button', { name: 'Oui, l’annuler' })
+      await user.dblClick(yes)
+      await waitFor(() => expect(cards()).toHaveLength(1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(api.writes).toHaveLength(1)
+      expect(api.writes[0]).toMatchObject({ method: 'POST', path: `cancellations/${sessionId(1)}` })
+      expect(api.writes[0]!.key).toMatch(/^"[0-9a-f-]{36}"$/)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Nouvelle session' })).toHaveFocus())
+    })
+
+    it('« La garder » ne touche à rien', async () => {
+      const api = fakeCooking(server, [SUNDAY])
+      const { user } = await opens()
+      await user.click(more('Session de dimanche'))
+      await user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'Annuler la session' }))
+      await user.click(within(await dialog('Annuler la session ?')).getByRole('button', { name: 'La garder' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(api.writes).toEqual([])
+      expect(cards()).toHaveLength(1)
+    })
+
+    it('la cuisine a commencé entre-temps : Popote le dit, et la carte suit', async () => {
+      const api = fakeCooking(server, [SUNDAY])
+      const { user } = await opens()
+      api.change(sessionId(1), { state: 'cooking' })
+      await user.click(more('Session de dimanche'))
+      await user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'Annuler la session' }))
+      const confirm = await dialog('Annuler la session ?')
+      await user.click(within(confirm).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(confirm).toHaveTextContent('La cuisine a commencé : elle ne s’annule plus.'))
+      expect(within(confirm).queryByRole('button', { name: 'Oui, l’annuler' })).not.toBeInTheDocument()
+      await waitFor(() => expect(cards()[0]).toHaveTextContent('En cuisine'))
+    })
+    it('une panne passagère : la même annulation repart avec la même clé, et la carte s’en va', async () => {
+      const api = fakeCooking(server, [SUNDAY])
+      server.use(
+        http.post(`${API}/cooking-sessions/:id/cancellations`, ({ request }) => {
+          api.writes.push({ method: 'POST', path: 'panne', key: request.headers.get('Idempotency-Key') })
+          return problem(503, 'service_indisponible')
+        }, { once: true }),
+      )
+      const { user } = await opens()
+      await user.click(more('Session de dimanche'))
+      await user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'Annuler la session' }))
+      await user.click(within(await dialog('Annuler la session ?')).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(screen.queryByRole('list', { name: 'Les sessions ouvertes' })).not.toBeInTheDocument(), { timeout: 3000 })
+      expect(api.writes).toHaveLength(2)
+      expect(api.writes[1]!.key).toBe(api.writes[0]!.key)
+    })
+
+    it('une panne : Popote le dit, la feuille reste ouverte, et « Oui, l’annuler » repart avec une nouvelle clé', async () => {
+      const api = fakeCooking(server, [SUNDAY])
+      server.use(
+        http.post(`${API}/cooking-sessions/:id/cancellations`, ({ request }) => {
+          api.writes.push({ method: 'POST', path: 'panne', key: request.headers.get('Idempotency-Key') })
+          return problem(500, 'erreur_interne')
+        }, { once: true }),
+      )
+      const { user } = await opens()
+      await user.click(more('Session de dimanche'))
+      await user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'Annuler la session' }))
+      const confirm = await dialog('Annuler la session ?')
+      await user.click(within(confirm).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(confirm).toHaveTextContent('Popote a un souci de son côté.'))
+      expect(cards()).toHaveLength(1)
+      await user.click(within(confirm).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(screen.queryByRole('list', { name: 'Les sessions ouvertes' })).not.toBeInTheDocument())
+      expect(api.writes).toHaveLength(2)
+      expect(api.writes[1]!.key).not.toBe(api.writes[0]!.key)
+    })
+
+    it('une session qui n’est plus du foyer (404) quitte l’écran comme annulée', async () => {
+      fakeCooking(server, [SUNDAY])
+      server.use(http.post(`${API}/cooking-sessions/:id/cancellations`, () => problem(404, 'introuvable')))
+      const { user } = await opens()
+      await user.click(more('Session de dimanche'))
+      await user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'Annuler la session' }))
+      await user.click(within(await dialog('Annuler la session ?')).getByRole('button', { name: 'Oui, l’annuler' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+  })
+
+  describe('« C’est pour quand ? » (§ 4.2)', () => {
+    async function opensDay() {
+      const mounted = await opens()
+      await mounted.user.click(more('Session du 13 nov.'))
+      await mounted.user.click(within(await dialog('Session du 13 nov.')).getByRole('button', { name: 'C’est pour quand ?' }))
+      const sheet = await dialog('C’est pour quand ?')
+      const field = within(sheet).getByLabelText('Le jour')
+      return { ...mounted, sheet, field }
+    }
+
+    /** Le jour tapé part dès que la session est lue : sa version va avec. */
+    async function saves(sheet: HTMLElement, field: HTMLElement, day: string, user: ReturnType<typeof mount>['user']) {
+      fireEvent.change(field, { target: { value: day } })
+      const save = within(sheet).getByRole('button', { name: 'C’est noté' })
+      await waitFor(() => expect(save).toBeEnabled())
+      await user.click(save)
+    }
+
+    it('pose le jour à la version lue, avec sa clé : la carte prend le nom du jour', async () => {
+      const api = fakeCooking(server, [session(1)])
+      const { user, sheet, field } = await opensDay()
+      expect(field).toHaveFocus()
+      await saves(sheet, field, '2026-11-15', user)
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Session de dimanche' })).toBeInTheDocument())
+      expect(api.writes).toEqual([
+        { method: 'PATCH', path: sessionId(1), key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), ifMatch: '"v3"', body: { day: '2026-11-15' } },
+      ])
+    })
+
+    it('« Sans jour » retire le jour posé', async () => {
+      const api = fakeCooking(server, [session(1, { day: '2026-11-15' })])
+      const mounted = await opens()
+      await mounted.user.click(more('Session de dimanche'))
+      await mounted.user.click(within(await dialog('Session de dimanche')).getByRole('button', { name: 'C’est pour quand ?' }))
+      const sheet = await dialog('C’est pour quand ?')
+      await mounted.user.click(await within(sheet).findByRole('button', { name: 'Sans jour' }))
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Session du 13 nov.' })).toBeInTheDocument())
+      expect(api.writes[0]).toMatchObject({ ifMatch: '"v3"', body: { day: null } })
+    })
+
+    it('un jour passé : Popote le dit, et la feuille reste ouverte', async () => {
+      fakeCooking(server, [session(1)])
+      server.use(http.patch(`${API}/cooking-sessions/:id`, () => problem(422, 'jour_passe')))
+      const { user, sheet, field } = await opensDay()
+      await saves(sheet, field, '2026-11-01', user)
+      await waitFor(() => expect(sheet).toHaveTextContent('Ce jour est déjà passé.'))
+      expect(sheet).toBeVisible()
+    })
+
+    it('une panne : Popote le dit, et le jour tapé reste pour redemander', async () => {
+      fakeCooking(server, [session(1)])
+      server.use(http.patch(`${API}/cooking-sessions/:id`, () => problem(500, 'erreur_interne')))
+      const { user, sheet, field } = await opensDay()
+      await saves(sheet, field, '2026-11-15', user)
+      await waitFor(() => expect(sheet).toHaveTextContent('Popote a un souci de son côté.'))
+      expect(field).toHaveValue('2026-11-15')
+      expect(within(sheet).getByRole('button', { name: 'C’est noté' })).toBeEnabled()
+    })
+
+    it('la session a changé entre-temps : Popote le dit, et le champ montre le jour posé par l’autre', async () => {
+      const api = fakeCooking(server, [session(1)])
+      const { user, sheet, field } = await opensDay()
+      await waitFor(() => expect(api.reads).toContain(sessionId(1)))
+      api.change(sessionId(1), { day: '2026-11-22' })
+      await saves(sheet, field, '2026-11-15', user)
+      await waitFor(() => expect(sheet).toHaveTextContent('Elle a changé entre-temps : voici ce qui est posé.'))
+      await waitFor(() => expect(field).toHaveValue('2026-11-22'))
+      expect(api.writes[0]).toMatchObject({ ifMatch: '"v3"' })
+    })
+  })
+
+  it('« Mes recettes » : toutes les recettes, et l’ajout à venir', async () => {
+    fakeCooking(server, [])
+    await opens()
+    const recipes = screen.getByRole('region', { name: 'Mes recettes' })
+    expect(within(recipes).getByRole('link', { name: 'Toutes les recettes' }).getAttribute('href')).toBe('/recettes')
+    expect(within(recipes).getByRole('button', { name: /Ajouter une recette/ })).toBeDisabled()
+  })
+
+  it('passe axe, avec des sessions et le « … » ouvert', async () => {
+    fakeCooking(server, [SUNDAY, TONIGHT], { bubble: { situation: 'cooking', session_id: sessionId(2), done: 3, total: 9 } })
+    const { container, user } = await opens()
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(more('Session de dimanche'))
+    expect(await verifieAxe(await dialog('Session de dimanche'))).toEqual([])
+  })
+})
