@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -63,15 +63,20 @@ const CUISINE: Cuisine = {
     appareil('robot_cuiseur', false, null),
   ],
 }
-const aliment = (id: string, name: string, protein: number) => ({
+const aliment = (id: string, name: string, protein: number, { unit = 'g', unit_g = 1, version = 1 } = {}) => ({
   id,
   name,
   per_100g: { kcal: 100, protein_g: protein },
-  unit: 'g',
-  unit_g: 1,
+  unit,
+  unit_g,
   source: 'manual',
+  version,
+  eligible_as_supplement: protein > 0,
 })
-const PRODUITS = { items: [aliment(POULET, '<b>Poulet</b>', 25), aliment(SIROP, 'Sirop', 0), aliment(SKYR, 'Skyr', 10)], next_cursor: null }
+const PRODUITS = {
+  items: [aliment(POULET, '<b>Poulet</b>', 25), aliment(SIROP, 'Sirop', 0), aliment(SKYR, 'Skyr', 10, { unit: 'pot', unit_g: 125 })],
+  next_cursor: null,
+}
 const ecrite = (cuisine: Cuisine) => ({ ...cuisine, patch: { cards: {}, server_now: '2026-11-20T18:00:00Z' } })
 const avec = (cuisine: Cuisine, code: string, owned: boolean, capacity: number | null): Cuisine => ({
   ...cuisine,
@@ -490,5 +495,315 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     await user.click(within(repas).getByRole('button', { name: textes.meals.dinner }))
     expect(await within(repas).findByRole('alert')).not.toBeEmptyDOMElement()
     expect(within(repas).getByRole('button', { name: textes.meals.dinner })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('/reglages/cuisine : « Nos produits »', () => {
+  const produits = () => carte(textes.products.title)
+  const lignes = () => within(produits()).getAllByRole('button')
+  const ligne = (nom: string) => within(produits()).getByRole('button', { name: (accessibleName) => accessibleName.startsWith(nom) })
+  const feuille = (nom: string) => screen.findByRole('dialog', { name: nom })
+  const champ = (dans: HTMLElement, nom: string) => within(dans).getByRole<HTMLInputElement>('textbox', { name: nom })
+  const champs = textes.products.fields
+  const corrige = (produit: ReturnType<typeof aliment>, valeurs: Partial<ReturnType<typeof aliment>>) => ({ ...produit, ...valeurs, version: produit.version + 1 })
+  const [POULET_LU, , SKYR_LU] = PRODUITS.items as [ReturnType<typeof aliment>, ReturnType<typeof aliment>, ReturnType<typeof aliment>]
+
+  /** `PATCH /foods/{id}` : `reponse` dit ce que l'API rend ; chaque envoi est noté. */
+  function correction(reponse: (body: Record<string, unknown>) => Response | Promise<Response>) {
+    const { envois, note, lectures } = api()
+    serveur.use(
+      http.patch(`${API}/foods/:id`, async ({ request }) => {
+        await note(request)
+        return reponse(envois.at(-1)?.body as Record<string, unknown>)
+      }),
+    )
+    return { envois, lectures }
+  }
+
+  /** `DELETE /foods/{id}` : `reponse` dit ce que l'API rend ; chaque envoi est noté. */
+  function retrait(reponse: () => Response | Promise<Response>, options?: Parameters<typeof api>[0]) {
+    const { lectures } = api(options)
+    const retraits: { url: string; ifMatch: string | null }[] = []
+    serveur.use(
+      http.delete(`${API}/foods/:id`, ({ request }) => {
+        retraits.push({ url: new URL(request.url).pathname, ifMatch: request.headers.get('If-Match') })
+        return reponse()
+      }),
+    )
+    return { retraits, lectures }
+  }
+
+  async function ouvre(nom: string) {
+    const user = userEvent.setup()
+    const vue = monte()
+    await titre()
+    await user.click(ligne(nom))
+    return { user, vue, dialogue: await feuille(nom) }
+  }
+
+  async function remplace(user: ReturnType<typeof userEvent.setup>, input: HTMLInputElement, valeur: string) {
+    await user.clear(input)
+    if (valeur !== '') await user.type(input, valeur)
+  }
+
+  it('chaque produit : son nom tel quel, ses valeurs pour 100 g et son unité', async () => {
+    api()
+    const { container } = monte()
+    await titre()
+    expect(lignes().map((bouton) => bouton.textContent)).toEqual([
+      `<b>Poulet</b>${textes.products.values(100, 25)}${textes.products.perGram}`,
+      `Sirop${textes.products.values(100, 0)}${textes.products.perGram}`,
+      `Skyr${textes.products.values(100, 10)}${textes.products.perUnit('pot', 125)}`,
+    ])
+    expect(produits().querySelector('b')).toBeNull()
+    await verifieAxe(container)
+  })
+
+  it('sans produit : « Rien d’appris pour l’instant. »', async () => {
+    api({ produits: { items: [], next_cursor: null } })
+    monte()
+    await titre()
+    expect(produits()).toHaveTextContent(`${textes.products.empty.strong} ${textes.products.empty.after}`)
+    expect(within(produits()).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('corriger : seules les valeurs changées partent, sur la version lue ; la liste suit la réponse et le focus revient à la ligne', async () => {
+    const { envois } = correction((body) =>
+      HttpResponse.json(corrige(POULET_LU, { name: 'Poulet rôti', per_100g: { kcal: 100, protein_g: 27.5 }, ...body })),
+    )
+    const { user, vue, dialogue } = await ouvre('<b>Poulet</b>')
+    expect(champ(dialogue, champs.name)).toHaveValue('<b>Poulet</b>')
+    expect(champ(dialogue, champs.kcal)).toHaveValue('100')
+    expect(champ(dialogue, champs.protein)).toHaveValue('25')
+    expect(champ(dialogue, champs.unit)).toHaveValue('g')
+    expect(within(dialogue).queryByRole('textbox', { name: champs.weight })).not.toBeInTheDocument()
+    await verifieAxe(vue.container)
+
+    await remplace(user, champ(dialogue, champs.name), '  Poulet rôti ')
+    await remplace(user, champ(dialogue, champs.protein), '27,5')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois).toEqual([
+      {
+        url: `/api/v1/foods/${POULET}`,
+        body: { name: 'Poulet rôti', protein_g: 27.5 },
+        ifMatch: '"v1"',
+        key: expect.stringMatching(/^"[0-9a-f-]{36}"$/),
+      },
+    ])
+    expect(lignes()[0]).toHaveTextContent(`Poulet rôti${textes.products.values(100, 27.5)}`)
+    await annonce(textes.products.corrected('Poulet rôti'))
+    await waitFor(() => expect(lignes()[0]).toHaveFocus())
+  })
+
+  it('l’unité part avec son poids ; « g » se compte au gramme, sans poids à dire', async () => {
+    const { envois } = correction((body) => HttpResponse.json(corrige(POULET_LU, body)))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.unit), 'tranche')
+    await remplace(user, champ(dialogue, champs.weight), '30')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(envois).toHaveLength(1))
+    expect(envois[0]?.body).toEqual({ unit: 'tranche', unit_g: 30 })
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(ligne('Skyr'))
+    const skyr = await feuille('Skyr')
+    expect(champ(skyr, champs.weight)).toHaveValue('125')
+    await remplace(user, champ(skyr, champs.unit), 'G')
+    expect(within(skyr).queryByRole('textbox', { name: champs.weight })).not.toBeInTheDocument()
+    await user.click(within(skyr).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(envois).toHaveLength(2))
+    expect(envois[1]).toMatchObject({ url: `/api/v1/foods/${SKYR}`, body: { unit: 'g', unit_g: 1 } })
+  })
+
+  it('une valeur hors des bornes de l’API est dite à son champ, et rien ne part', async () => {
+    const { envois } = correction(() => HttpResponse.json(POULET_LU))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.name), '   ')
+    await remplace(user, champ(dialogue, champs.kcal), '901')
+    await remplace(user, champ(dialogue, champs.protein), 'beaucoup')
+    await remplace(user, champ(dialogue, champs.unit), 'tranche')
+    await remplace(user, champ(dialogue, champs.weight), '0,5')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+
+    expect(champ(dialogue, champs.name)).toHaveAccessibleDescription(textes.products.invalid.name)
+    expect(champ(dialogue, champs.kcal)).toHaveAccessibleDescription(textes.products.invalid.kcal)
+    expect(champ(dialogue, champs.protein)).toHaveAccessibleDescription(textes.products.invalid.protein)
+    expect(champ(dialogue, champs.weight)).toHaveAccessibleDescription(textes.products.invalid.weight)
+    expect(champ(dialogue, champs.unit)).not.toHaveAttribute('aria-invalid')
+    expect(envois).toEqual([])
+  })
+
+  it('« Enregistrer » sans rien changer ferme la feuille sans rien écrire', async () => {
+    const { envois } = correction(() => HttpResponse.json(POULET_LU))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois).toEqual([])
+  })
+
+  it('un nom déjà pris est dit au champ du nom', async () => {
+    correction(() => probleme(409, 'aliment_existe'))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.name), 'Skyr')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(champ(dialogue, champs.name)).toHaveAccessibleDescription(textes.products.nameTaken))
+  })
+
+  it('le complément ramené à 0 g de protéines est refusé à son champ', async () => {
+    correction(() => probleme(422, 'complement_sans_proteines'))
+    const { user, dialogue } = await ouvre('Skyr')
+    await remplace(user, champ(dialogue, champs.protein), '0')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(champ(dialogue, champs.protein)).toHaveAccessibleDescription(textes.products.needsProtein))
+  })
+
+  it('changé entre-temps (412) : la feuille montre le produit à jour, et l’envoi suivant part sur sa version', async () => {
+    const aJour = corrige(POULET_LU, { per_100g: { kcal: 100, protein_g: 30 } })
+    let premier = true
+    const { envois } = correction((body) => {
+      if (!premier)
+        return HttpResponse.json({ ...aJour, ...body, version: aJour.version + 1 })
+      premier = false
+      return probleme(412, 'precondition_echouee', { current: aJour })
+    })
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.kcal), '120')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+
+    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(`${textes.products.stale.strong} ${textes.products.stale.after}`)
+    expect(champ(dialogue, champs.protein)).toHaveValue('30')
+    expect(champ(dialogue, champs.kcal)).toHaveValue('100')
+    expect(lignes()[0]).toHaveTextContent(textes.products.values(100, 30))
+
+    await remplace(user, champ(dialogue, champs.kcal), '120')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois.map(({ body, ifMatch }) => [body, ifMatch])).toEqual([[{ kcal: 120 }, '"v1"'], [{ kcal: 120 }, '"v2"']])
+    expect(envois[0]?.key).not.toBe(envois[1]?.key)
+  })
+
+  it('deux appuis sur « Enregistrer » n’envoient qu’une correction', async () => {
+    const { envois } = correction(async (body) => {
+      await delay(50)
+      return HttpResponse.json(corrige(POULET_LU, body))
+    })
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.kcal), '120')
+    const enregistrer = within(dialogue).getByRole('button', { name: textes.products.save })
+    // Deux appuis dans la même image : le bouton n'a pas encore été rendu occupé.
+    act(() => {
+      enregistrer.click()
+      enregistrer.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois).toHaveLength(1)
+  })
+
+  it('une réponse incertaine : « Enregistrer » rejoue la même correction, sous la même clé', async () => {
+    let premier = true
+    const { envois } = correction((body) => {
+      if (!premier) return HttpResponse.json(corrige(POULET_LU, body))
+      premier = false
+      return probleme(409, 'requete_en_cours')
+    })
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.kcal), '120')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    expect(await within(dialogue).findByRole('alert')).not.toBeEmptyDOMElement()
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(envois).toHaveLength(2)
+    expect(envois[1]?.key).toBe(envois[0]?.key)
+  })
+
+  it('corriger le complément relit la cuisine, qui en garde le nom', async () => {
+    const { lectures } = correction((body) => HttpResponse.json(corrige(SKYR_LU, body)))
+    const { user, dialogue } = await ouvre('Skyr')
+    const avant = lectures.cuisine
+    await remplace(user, champ(dialogue, champs.name), 'Skyr nature')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(lectures.cuisine).toBe(avant + 1))
+  })
+
+  it('retirer : la question d’abord, puis le retrait sur la version lue ; la ligne part et le focus va à la suivante', async () => {
+    const { retraits } = retrait(() => new HttpResponse(null, { status: 204 }))
+    const { user, dialogue } = await ouvre('Sirop')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    expect(within(dialogue).getByText(textes.products.confirm.question('Sirop'))).toBeInTheDocument()
+    expect(within(dialogue).getByRole('button', { name: textes.products.confirm.keep })).toHaveFocus()
+    expect(retraits).toEqual([])
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.keep }))
+    expect(within(dialogue).getByRole('button', { name: textes.products.remove })).toHaveFocus()
+
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.yes }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(retraits).toEqual([{ url: `/api/v1/foods/${SIROP}`, ifMatch: '"v1"' }])
+    expect(lignes().map((bouton) => bouton.textContent?.slice(0, 5))).toEqual(['<b>Po', 'Skyr1'])
+    await annonce(textes.products.removed('Sirop'))
+    await waitFor(() => expect(ligne('Skyr')).toHaveFocus())
+  })
+
+  it('retirer la dernière ligne : le focus va à la précédente, puis au titre de la carte quand il n’en reste aucune', async () => {
+    retrait(() => new HttpResponse(null, { status: 204 }), { produits: { items: [POULET_LU, PRODUITS.items[1]], next_cursor: null } })
+    const { user, dialogue } = await ouvre('Sirop')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.yes }))
+    await waitFor(() => expect(ligne('<b>Poulet</b>')).toHaveFocus())
+
+    await user.click(ligne('<b>Poulet</b>'))
+    const suivante = await feuille('<b>Poulet</b>')
+    await user.click(within(suivante).getByRole('button', { name: textes.products.remove }))
+    await user.click(within(suivante).getByRole('button', { name: textes.products.confirm.yes }))
+    await waitFor(() => expect(within(produits()).getByRole('heading', { name: textes.products.title })).toHaveFocus())
+    expect(produits()).toHaveTextContent(textes.products.empty.strong)
+  })
+
+  it('le complément ne se retire pas : dit sans rien envoyer', async () => {
+    const { retraits } = retrait(() => new HttpResponse(null, { status: 204 }))
+    const { user, dialogue } = await ouvre('Skyr')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    expect(within(dialogue).getByRole('alert')).toHaveTextContent(`${textes.products.isSupplement.strong} ${textes.products.isSupplement.after}`)
+    expect(within(dialogue).queryByRole('button', { name: textes.products.confirm.yes })).not.toBeInTheDocument()
+    expect(retraits).toEqual([])
+  })
+
+  it('devenu le complément entre-temps (409) : le même refus, et la cuisine relue', async () => {
+    const { lectures } = retrait(() => probleme(409, 'produit_complement'))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    const avant = lectures.cuisine
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.yes }))
+    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(textes.products.isSupplement.strong)
+    await waitFor(() => expect(lectures.cuisine).toBe(avant + 1))
+    expect(lignes()).toHaveLength(3)
+  })
+
+  it('déjà retiré par l’autre (404) : le retrait est fait, la feuille se ferme', async () => {
+    retrait(() => probleme(404, 'produit_introuvable'))
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.yes }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(lignes()).toHaveLength(2)
+  })
+
+  it('corriger un produit retiré par l’autre (404) : la feuille se ferme, le dit, et la liste est relue', async () => {
+    let lecturesProduits = 0
+    correction(() => probleme(404, 'produit_introuvable'))
+    serveur.use(
+      http.get(`${API}/foods`, () => {
+        lecturesProduits += 1
+        return HttpResponse.json(lecturesProduits === 1 ? PRODUITS : { items: PRODUITS.items.slice(1), next_cursor: null })
+      }),
+    )
+    const { user, dialogue } = await ouvre('<b>Poulet</b>')
+    await remplace(user, champ(dialogue, champs.kcal), '120')
+    await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await annonce(textes.products.gone)
+    await waitFor(() => expect(lignes()).toHaveLength(2))
   })
 })
