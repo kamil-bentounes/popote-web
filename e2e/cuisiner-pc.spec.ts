@@ -5,7 +5,8 @@ import { capture, expect, test } from './garde.ts'
 
 // Sur PC (spec du monde Cuisiner, § 15) : à partir de 900 px, le menu à gauche et les recettes en grille au centre (le menu
 // proposé, sans grille, garde sa colonne) ; le menu à gauche et la frise en grand au centre ; la cuisine sur toute la largeur, une colonne par cuisinier, les minuteurs à droite ;
-// le rangement garde sa colonne unique, centrée. Popote ouverte à droite, sauf en cuisine, où elle reste la barre.
+// le rangement garde sa colonne unique, centrée. Popote ouverte à droite, sauf en cuisine et sur le menu proposé (« Le dire » passe par
+// sa barre), où elle reste la barre.
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -255,17 +256,19 @@ test('le menu : la session et Popote à gauche, les recettes au centre en cinq c
   await capture(page, info, 'cuisiner-menu-pc.png')
 })
 
-test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté', async ({ page }, info) => {
+test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté ; Popote y reste la barre de « Le dire »', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(page, 'menu')
   await page.goto(`/cuisiner/session/${ID}/menu?propose=true`)
   const propose = page.getByRole('list', { name: 'Le menu proposé' })
   await expect(propose.getByRole('listitem')).toHaveCount(RECETTES.length)
   await verifieLaPage(page)
+  await expect(page.getByRole('button', { name: 'Parle-moi, ou écris' })).toBeVisible()
+  await expect(popoteColumn(page)).toHaveCount(0)
 
   const colonne = await boite(propose)
   expect(colonne.largeur, 'une colonne').toBeLessThanOrEqual(720)
-  expect(Math.abs(colonne.gauche - ((await boite(popoteColumn(page))).gauche - colonne.droite)), 'centrée à gauche de Popote').toBeLessThan(2)
+  expect(Math.abs(colonne.gauche - (1440 - colonne.droite)), 'centrée').toBeLessThan(2)
   expect((await boite(page.getByRole('button', { name: 'Ça me va' }))).largeur, 'le bouton à la largeur de la colonne').toBeLessThanOrEqual(720)
   for (const carte of await propose.getByRole('listitem').all()) {
     const cadre = await boite(carte)

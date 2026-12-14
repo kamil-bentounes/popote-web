@@ -2,6 +2,7 @@ import type { BrowserContext, Request, Route } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 import { CURRY as CURRY_SHEET, FRIGO } from '../aides/frigo.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios « Semaine et frigo » (spec § 17) : une seule API simulée, avec son état, que partagent les
@@ -732,6 +733,7 @@ export class WeekWorld {
     if (path === '/household') return route.fulfill({ json: this.household(person) })
     if (path === '/me/today') return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
     if (path === '/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill(problem(404, 'introuvable'))
   }
 

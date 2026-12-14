@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { popoteColumn } from './aides/popote.ts'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
 import { PROOF_CODE, TODAY } from './parcours/settings-world.ts'
 
@@ -514,7 +515,7 @@ test.describe('Popote et moi', () => {
     }
   })
 
-  test('35. Limite du jour atteinte : la barre ne répond plus, Popote le dit avec son retour, le mois n’est pas plein, et tout se règle à l’écran', async ({ page, world }) => {
+  test('35. Limite du jour atteinte : Popote ne répond plus et le dit avec son retour, le mois n’est pas plein, et tout se règle à l’écran', async ({ page, world, isMobile }) => {
     world.reachDayLimit()
     // La feuille ne dit « demain » que d'un retour au lendemain du jour de l'appareil : celui du monde, un soir.
     await page.clock.setSystemTime(new Date(`${TODAY}T19:00:00Z`))
@@ -526,12 +527,16 @@ test.describe('Popote et moi', () => {
     await expect(usage).toContainText('Il reste 40 %')
     await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveAttribute('aria-valuenow', '60')
 
-    await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
-    const sheet = page.getByRole('dialog', { name: 'Je me repose' })
-    await expect(sheet).toContainText('De retour demain à 6 h.')
-    await expect(sheet.getByRole('textbox', { name: 'Ta demande' })).toBeDisabled()
-    await page.keyboard.press('Escape')
-    await expect(sheet).toBeHidden()
+    // Sur un téléphone, Popote est la barre et sa feuille ; sur PC, sa colonne (spec § 9).
+    if (isMobile) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+    const popote = isMobile ? page.getByRole('dialog', { name: 'Je me repose' }) : popoteColumn(page)
+    await expect(popote.getByRole('heading', { name: 'Je me repose' })).toBeVisible()
+    await expect(popote).toContainText('De retour demain à 6 h.')
+    await expect(popote.getByRole('textbox', { name: 'Ta demande' })).toBeDisabled()
+    if (isMobile) {
+      await page.keyboard.press('Escape')
+      await expect(popote).toBeHidden()
+    }
 
     await page.goto('/reglages/cuisine')
     await page.getByRole('button', { name: 'Four · 2 plats' }).click()
