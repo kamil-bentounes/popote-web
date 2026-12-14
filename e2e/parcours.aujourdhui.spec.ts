@@ -258,12 +258,12 @@ test.describe('Popote parle', () => {
   })
 })
 
-test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo » y mène ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
+test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
   await page.goto('/')
   let popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
   await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
-  await popote.getByRole('button', { name: 'Ouvrir le frigo' }).click()
+  await popote.getByRole('button', { name: 'M’y emmener' }).click()
   await expect(page).toHaveURL(/\/frigo$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
 
@@ -281,7 +281,7 @@ test('9. le stock réel : des petits pois rangés depuis la photo du congélateu
   let popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
   await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
-  await popote.getByRole('button', { name: 'Ouvrir le frigo' }).click()
+  await popote.getByRole('button', { name: 'M’y emmener' }).click()
 
   await page.getByRole('link', { name: 'Ajouter', exact: true }).click()
   const add = page.getByRole('dialog', { name: 'Ajouter' })
@@ -493,7 +493,7 @@ test('14. un nom qui porte une consigne s’affiche tel quel, et rien d’autre 
     await tellPopote(page, isMobile, request)
     await expect(popote).toContainText(refusals[index]!)
   }
-  await expect(popote.getByRole('button', { name: 'Ouvrir mon compte' })).toBeVisible()
+  await expect(popote.getByRole('button', { name: 'M’y emmener' })).toBeVisible()
   await closePopote(page, isMobile)
   await gauges(page, '1 240 sur 2 000', '68 sur 120')
   // Popote n'a fait que répondre : un fil, puis quatre tours ; aucune autre écriture, aucune fenêtre ouverte par le nom.
