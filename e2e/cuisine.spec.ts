@@ -278,16 +278,17 @@ test('« Arrêter la session » : sa question, focalisée, aérée sous le titre
   await capture(page, info, 'cuisine-arret.png')
 })
 
-/** « Fait » est dans l'écran et rien ne le couvre en son centre (la barre de Popote, fixe, passe au-dessus du contenu). */
-async function faitATouche(page: Page, nom: string) {
-  const fait = page.getByRole('button', { name: nom, exact: true })
-  await expect(fait).toBeInViewport({ ratio: 1 })
-  const touche = await fait.evaluate((bouton) => {
-    const { left, top, width, height } = bouton.getBoundingClientRect()
-    return bouton.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+/** L'élément est dans l'écran et rien ne le couvre en son centre (la barre de Popote, fixe, passe au-dessus du contenu). */
+async function aDecouvert(element: Locator, nom: string) {
+  await expect(element).toBeInViewport({ ratio: 1 })
+  const decouvert = await element.evaluate((cible) => {
+    const { left, top, width, height } = cible.getBoundingClientRect()
+    return cible.contains(document.elementFromPoint(left + width / 2, top + height / 2))
   })
-  expect(touche, `« ${nom} » se touche en son centre`).toBe(true)
+  expect(decouvert, `« ${nom} » n'est couvert de rien en son centre`).toBe(true)
 }
+
+const faitATouche = (page: Page, nom: string) => aDecouvert(page.getByRole('button', { name: nom, exact: true }), nom)
 
 test('sur un iPhone 14 (390×664), chaque « Fait » se touche sans défiler sous sa carte, au-dessus de la barre « Parle-moi »', async ({
   page,
@@ -310,6 +311,33 @@ test('sur un iPhone 14 (390×664), chaque « Fait » se touche sans défiler sou
 
   await page.getByRole('heading', { level: 2, name: 'Râpe le fromage.' }).scrollIntoViewIfNeeded()
   await faitATouche(page, 'Fait, pour Noé')
+})
+
+test('sur un iPhone 14 (390×664), avec deux minuteurs, la bulle de Popote se lit sans défiler, et reste en haut quand on descend', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'pc', 'un petit téléphone')
+  let ecran = cuisine()
+  await simuleLApi(page, () => ecran)
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await expect(page.getByRole('list', { name: 'Pendant ce temps' }).getByRole('listitem')).toHaveCount(2)
+  await pose(page)
+
+  ecran = cuisine({ finishIn: 110 })
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  const bulle = page.getByRole('status', { name: 'Popote' })
+  await expect(bulle).toHaveText(/^Fin vers .+ maintenant\.$/)
+  await aDecouvert(bulle, 'la bulle de Popote')
+
+  // Descendu jusqu'aux minuteurs (un geste sur l'un d'eux fait parler Popote), la bulle reste en haut de l'écran.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await aDecouvert(bulle, 'la bulle de Popote, descendu aux minuteurs')
+  // Ce qui revient à l'écran en remontant (le focus sur la nouvelle carte) s'arrête sous la bulle, pas derrière elle.
+  const carte = page.getByRole('heading', { level: 2, name: /Émince finement les oignons/ })
+  await carte.evaluate((titre) => titre.scrollIntoView({ block: 'start' }))
+  const [titre, sousLaBulle] = await Promise.all([carte.boundingBox(), bulle.boundingBox()])
+  expect(titre!.y, 'le titre de la carte commence sous la bulle').toBeGreaterThanOrEqual(sousLaBulle!.y + sousLaBulle!.height)
 })
 
 test('à 320 px, puis le texte à 200 % sur 640 px : la carte reste lisible, rien ne déborde', async ({ page }, info) => {
