@@ -80,17 +80,39 @@ describe('la confirmation d’une chose réglée (§ 4.2)', () => {
 })
 
 describe('l’invitation à cuisiner (§ 4.2)', () => {
-  const kitchen = (state: Today['worlds']['kitchen']['state'], suggested_day = '2026-11-15'): Today['worlds']['kitchen'] => ({ state, highlight: state === 'suggest', suggested_day })
+  const newSession = (highlight: boolean, suggested_day = '2026-11-15'): Today['worlds']['kitchen'] => ({ state: 'new_session', highlight, suggested_day })
 
-  it('plus rien de prévu et aucune session en cours : le jour proposé', () => {
-    expect(text(invitationPhrase(kitchen('suggest'), FRIDAY)!)).toBe('On cuisine dimanche ? Touche « Cuisiner », ou dis-le-moi.')
+  it('plus rien de prévu et aucune session : le jour proposé', () => {
+    expect(text(invitationPhrase(newSession(true), FRIDAY)!)).toBe('On cuisine dimanche ? Touche « Cuisiner », ou dis-le-moi.')
   })
 
   it('le jour proposé est aujourd’hui', () => {
-    expect(text(invitationPhrase(kitchen('suggest', FRIDAY), FRIDAY)!)).toBe('On cuisine aujourd’hui ? Touche « Cuisiner », ou dis-le-moi.')
+    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY)!)).toBe('On cuisine aujourd’hui ? Touche « Cuisiner », ou dis-le-moi.')
   })
 
-  it.each(['new_session', 'in_progress'] as const)('aucune invitation quand Cuisiner dit « %s »', (state) => {
-    expect(invitationPhrase(kitchen(state), FRIDAY)).toBeNull()
+  it.each<[string, Today['worlds']['kitchen']]>([
+    ['des repas encore prévus', newSession(false)],
+    ['une session ouverte', { state: 'menu', servings: 4, target: 10 }],
+    ['un minuteur qui sonne', { state: 'ringing' }],
+  ])('aucune invitation : %s', (_case, kitchen) => {
+    expect(invitationPhrase(kitchen, FRIDAY)).toBeNull()
+  })
+})
+
+describe('les choses à faire du monde Cuisiner (monde Cuisiner, § 14)', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000e1'
+  const toStore = (portions: number): Chore => ({ kind: 'to_store', session_id: SESSION, portions, since: '2026-11-13T16:00:00Z' })
+  const paused = (since: string): Chore => ({ kind: 'paused', session_id: SESSION, since })
+
+  it.each<[string, Chore, string]>([
+    ['une session à ranger depuis plus d’une heure', toStore(10), 'À ranger : les 10 barquettes de la session.'],
+    ['une seule barquette', toStore(1), 'À ranger : la barquette de la session.'],
+    ['en pause depuis hier', paused('2026-11-12T10:40:00Z'), 'En pause depuis hier. On reprend, ou on arrête ?'],
+    ['en pause depuis quelques jours : son jour', paused('2026-11-10T08:00:00Z'), 'En pause depuis mardi. On reprend, ou on arrête ?'],
+    ['en pause depuis plus d’une semaine : son jour et sa date', paused('2026-11-03T08:00:00Z'), 'En pause depuis mardi 3. On reprend, ou on arrête ?'],
+    // Le jour de la pause est celui de Paris : 0 h 30 le mercredi 11 à Paris, c'est encore mardi en UTC.
+    ['le jour de la pause se lit à l’heure de Paris', paused('2026-11-10T23:30:00Z'), 'En pause depuis mercredi. On reprend, ou on arrête ?'],
+  ])('%s', (_case, chore, phrase) => {
+    expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
   })
 })

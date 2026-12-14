@@ -226,6 +226,7 @@ export const routesProtegees = [
   'POST /api/v1/recipe-drafts/{id}/adjustments',
   'POST /api/v1/recipe-drafts/{id}/answers',
   'POST /api/v1/recipe-drafts/{id}/keeps',
+  'POST /api/v1/recipe-drafts/{id}/splits',
   'POST /api/v1/recipe-inventions',
   'POST /api/v1/recipe-readings',
   'POST /api/v1/recipes/{id}/corrections',

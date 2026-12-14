@@ -11,6 +11,11 @@ export interface Env {
   /** `enforce` sur l'essai comme sur la prod : la garde du banc (F8) a prouvé l'absence de violation. `report-only` n'est qu'un repli. */
   CSP_MODE: 'enforce' | 'report-only'
   CSP: string
+  /**
+   * The Sentry DSN of the front (D4), a secret of the Worker (`wrangler secret put SENTRY_DSN`), never in `wrangler.jsonc`: the repository is
+   * public. Absent, nothing is sent (`docs/exploitation-front.md`).
+   */
+  SENTRY_DSN?: string
 }
 
 /**
@@ -69,11 +74,61 @@ const SECURITE: Record<string, string> = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
 
+/** Only an ingestion host of the EU region (D4): any other value is ignored, whatever its source. */
+const EU_DSN = /^https:\/\/[0-9a-f]{32}@(o\d{1,20}\.ingest\.de\.sentry\.io)\/\d{1,20}$/
+const CONNECT_SRC = /^\s*connect-src\s/
+const ERROR_TRACKING_PATH = '/suivi-des-erreurs.json'
+
+interface ErrorTracking {
+  dsn: string
+  ingestionOrigin: string
+  environment: Env['ENVIRONNEMENT']
+}
+
+/**
+ * What the front needs to send its errors, or `null` when nothing must leave: no DSN, a DSN outside the EU region, an unknown environment,
+ * or a CSP without `connect-src` (the browser would refuse the sending under `default-src`).
+ */
+function errorTracking(env: Env): ErrorTracking | null {
+  const dsn = env.SENTRY_DSN ?? ''
+  const host = EU_DSN.exec(dsn)?.[1]
+  if (host === undefined) return null
+  if (env.ENVIRONNEMENT !== 'essai' && env.ENVIRONNEMENT !== 'prod') return null
+  if (!env.CSP.split(';').some((directive) => CONNECT_SRC.test(directive))) return null
+  return { dsn, ingestionOrigin: `https://${host}`, environment: env.ENVIRONNEMENT }
+}
+
+/** The CSP of the site, whose `connect-src` admits the exact ingestion host: never a wildcard. */
+function contentSecurityPolicy(env: Env, tracking: ErrorTracking | null): string {
+  if (tracking === null) return env.CSP
+  return env.CSP.split(';')
+    .map((directive) => (CONNECT_SRC.test(directive) ? `${directive.trimEnd()} ${tracking.ingestionOrigin}` : directive))
+    .join(';')
+}
+
+/**
+ * Read by the front at its first reportable error only (`src/error-tracking/report.ts`). `204` when nothing must be sent: no error in the
+ * console of a browser, and nothing to parse. Never cached, so that removing the secret stops the sending at the next page.
+ */
+function errorTrackingSettings(env: Env, tracking: ErrorTracking | null): Response {
+  if (tracking === null) {
+    // Never the value: it holds the key of the project.
+    if (env.SENTRY_DSN) console.error('relais : SENTRY_DSN ignoré (DSN hors de la région UE, environnement inconnu ou CSP sans connect-src)')
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+  }
+  return new Response(JSON.stringify({ dsn: tracking.dsn, environment: tracking.environment }), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  })
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) return relaie(request, url, env)
-    const fichier = await env.ASSETS.fetch(request)
+    const tracking = errorTracking(env)
+    const fichier = url.pathname === ERROR_TRACKING_PATH && request.method === 'GET'
+      ? errorTrackingSettings(env, tracking)
+      : await env.ASSETS.fetch(request)
     const reponse = new Response(fichier.body, fichier)
     reponse.headers.set('Strict-Transport-Security', hsts(env))
     for (const [k, v] of Object.entries(SECURITE)) reponse.headers.set(k, v)
@@ -81,7 +136,7 @@ export default {
     if (cache !== undefined) reponse.headers.set('Cache-Control', cache)
     else if (reponse.status === 304) reponse.headers.delete('Cache-Control')
     reponse.headers.set(env.CSP_MODE === 'enforce' ? 'Content-Security-Policy'
-      : 'Content-Security-Policy-Report-Only', env.CSP)
+      : 'Content-Security-Policy-Report-Only', contentSecurityPolicy(env, tracking))
     return reponse
   },
 }

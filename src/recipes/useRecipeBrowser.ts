@@ -6,6 +6,9 @@ import { phraseDErreur } from '../etats/phrase-erreur'
 const SETTLE_MS = 250
 export const PAGE_SIZE = 10
 
+/** Pourquoi la liste est vide : des filtres posés, une recherche sans filtre, ou aucune recette du tout. */
+export type EmptyReason = 'filtered' | 'searched' | 'none'
+
 export type ShowRecipes = (next: { q?: string; filters?: readonly RecipeFilter[] }) => void
 
 /**
@@ -30,9 +33,14 @@ export function useRecipeBrowser(search: RecipeSearch, show: ShowRecipes) {
       clearTimeout(settle.current)
       settle.current = setTimeout(() => show({ q: value }), SETTLE_MS)
     },
-    nothing: recipes.isSuccess && !recipes.isPlaceholderData && items.length === 0,
+    nothing: recipes.isSuccess && !recipes.isPlaceholderData && items.length === 0 ? emptyReason(search) : null,
     failure: recipes.isFetchNextPageError ? phraseDErreur(recipes.error).phrase : null,
   }
+}
+
+function emptyReason({ q, filters }: RecipeSearch): EmptyReason {
+  if (filters.length > 0) return 'filtered'
+  return q === '' ? 'none' : 'searched'
 }
 
 export type RecipeBrowser = ReturnType<typeof useRecipeBrowser>

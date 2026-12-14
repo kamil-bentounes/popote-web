@@ -89,8 +89,9 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     }
     await waitFor(() => expect(bubbleText()).toBe('7 thèmes passés. Un dernier tour : les oublis.'))
     expect(rail()).toEqual(catalog().themes.map((theme) => `${theme.label}, fait`))
+    // L'étape ne change pas la version du brouillon : chaque avancée part sur celle qu'on a lue.
     expect(api.sent.map(({ method, path, ifMatch, key, body }) => ({ method, path, ifMatch, key, body }))).toEqual(
-      [2, 3, 4, 5, 6, 7, null].map((theme, index) => ({ method: 'PATCH', path: '/budget/plan', ifMatch: `"v${5 + index}"`, key: KEY, body: { step: 'charges', theme } })),
+      [2, 3, 4, 5, 6, 7, null].map((theme) => ({ method: 'PATCH', path: '/budget/plan', ifMatch: '"v5"', key: KEY, body: { step: 'charges', theme } })),
     )
   })
 
