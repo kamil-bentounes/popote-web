@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
 import { aboutOptions } from '../../api/ressources/about'
 import { frontVersionOptions } from '../../api/ressources/version'
+import { LegalLinks } from '../../legal/LegalLinks'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Screen } from '../../ui/Screen'
@@ -59,9 +61,10 @@ function Version() {
   return <p className="text-note text-gris">{textes.version(data ?? null)}</p>
 }
 
-/** « À propos » (spec § 11) : la version du front, « Quoi de neuf », que rend l'API, et les licences de ce que l'appli sert. */
+/** « À propos » (spec § 11) : la version du front, « Quoi de neuf », que rend l'API, les licences de ce que l'appli sert, et les pages publiques. */
 export function AboutScreen() {
   const licencesId = useId()
+  const legalId = useId()
   return (
     <Screen className={SUBJECT_SCREEN}>
       <h1 className="titre text-titre-m">{settings.lines.about}</h1>
@@ -82,6 +85,12 @@ export function AboutScreen() {
           ))}
         </ul>
         <p>{textes.drawings}</p>
+      </section>
+      <section aria-labelledby={legalId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">
+        <h2 id={legalId} className="titre text-titre-s">
+          {legalLinks.heading}
+        </h2>
+        <LegalLinks className="flex-col" />
       </section>
     </Screen>
   )

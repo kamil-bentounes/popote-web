@@ -91,11 +91,9 @@ verifie_fichiers() {
       esac
     fi
   fi
-  # Une adresse inconnue sous /assets/ retombe sur la page de l'appli (repli SPA) : elle ne doit JAMAIS être immuable.
-  recupere "$BASE/assets/inexistant-fumee-00000000.js" >/dev/null
-  case "$(entete Cache-Control)" in
-    *immutable*) echo "  /assets/inexistant-... : Cache-Control immuable sur une adresse qui n'existe pas (le repli SPA serait gardé un an)"; ecarts=1 ;;
-  esac
+  # Un fichier absent de /assets/ (retiré par un déploiement) est un 404 : la page de l'appli à sa place, Safari la lirait comme un module.
+  statut="$(recupere "$BASE/assets/inexistant-fumee-00000000.js")"
+  [ "$statut" = 404 ] || { echo "  /assets/inexistant-... : statut $statut au lieu de 404"; ecarts=1; }
   return "$ecarts"
 }
 

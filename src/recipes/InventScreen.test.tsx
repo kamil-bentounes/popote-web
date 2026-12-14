@@ -37,6 +37,7 @@ const amount = (value: number) => ({ value, low: value, high: value })
 const CREAM = { id: 'a2', name: 'crème' }
 const GRUYERE = { id: 'a3', name: 'gruyère' }
 const SKYR = { id: 'a4', name: 'skyr' }
+const POULET = { id: 'a5', name: 'poulet' }
 
 const invented = (id: string, title: string, version = 1): ReadyDraft => ({
   id,
@@ -284,6 +285,11 @@ describe('Inventer une recette (/recettes/inventer)', () => {
       'Je n’y arrive pas sans risque pour vos allergies : « gruyère » pourrait en contenir.',
     ],
     [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Libre',
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
+    ],
+    [
       () => problem(409, 'invention_non_tenue', { why: 'implausible', food: null }),
       'Libre',
       'Je n’ai pas trouvé de recette qui tienne : essaie une autre envie.',
@@ -398,6 +404,10 @@ describe('La recette inventée', () => {
     [
       () => problem(409, 'invention_non_tenue', { why: 'needs_ingredient', food: GRUYERE }),
       'Je n’y arrive pas avec ton frigo seul : il faut « gruyère ».',
+    ],
+    [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
     ],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
