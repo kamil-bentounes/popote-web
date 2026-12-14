@@ -6,7 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Croix } from '../../ui/icones'
 import { numberOf, type ChangeLine, type DishValues, type LineErrors, type NewLine, type TicketLine } from './ticketLines'
-import type { AddSheetState } from './useAddSheet'
+import type { AddSheetState, TicketOrigin } from './useAddSheet'
 
 const texts = fridge.add
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -18,6 +18,9 @@ const lineStart = (id: string) => {
   return `${line} input:not([type="checkbox"]), ${line} button`
 }
 
+/** Une photo du frigo, d'un ticket de caisse ou d'une étiquette : ses lignes, que Popote a pu inventer, se comptent et s'enlèvent. */
+const readOnPhoto = (origin: TicketOrigin) => origin === 'photo' || origin === 'label'
+
 const amount = (quantity: number | null, unit: string | null) => [quantity === null ? null : number.format(quantity), unit].filter(Boolean).join('\u00a0')
 
 /** Ce qu'il reste d'un produit changé, tel qu'écrit : « fini », « Combien ? » ou la quantité et son unité. */
@@ -28,7 +31,7 @@ function leftText(line: ChangeLine) {
 }
 
 /**
- * Le ticket (§ 11.1 et § 11.2) : une ligne par chose, cochée pour être rangée. « Modifier », ou toucher une ligne, rouvre ses champs ;
+ * Le ticket (§ 11.1 à § 11.3) : une ligne par chose, cochée pour être rangée. « Modifier », ou toucher une ligne, rouvre ses champs ;
  * une ligne s'enlève, une autre s'ajoute à la main. « Ranger » (« Ajouter N produits » pour une photo, qui suit le compte des lignes
  * cochées) écrit les lignes cochées, tout d'un coup. Un lot à l'issue inconnue fige le ticket : seul « Réessayer » le rejoue tel quel,
  * un lot corrigé le rangerait deux fois.
@@ -42,17 +45,17 @@ export function Ticket({ add }: { add: AddSheetState }) {
   const frozen = add.failure === 'uncertain'
   const editing = add.editing && !frozen
   const onlyPantry = lines.length > 0 && lines.every((line) => line.kind === 'change' && line.place === 'pantry')
-  const fromPhoto = add.origin === 'photo'
+  const fromPhoto = readOnPhoto(add.origin)
   const checkedCount = lines.filter((line) => line.checked).length
 
   useEffect(() => {
     if (add.invalidAttempts > 0) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [add.invalidAttempts])
 
-  // Où va le focus une fois les lignes rendues : à l'arrivée, ce que Popote a compris ou vu, ou le nom de la ligne à écrire ; puis la
+  // Où va le focus une fois les lignes rendues : à l'arrivée, ce que Popote a compris, vu ou gardé, ou le nom de la ligne à écrire ; puis la
   // ligne touchée, la nouvelle, ou celle qui prend la place d'une ligne enlevée (la précédente pour la dernière, l'ajout s'il n'en reste
   // aucune). Gardé hors de l'état : le poser ne doit rien rendre de plus.
-  const nextFocus = useRef<number | 'intro' | null>(add.editing ? 0 : 'intro')
+  const nextFocus = useRef<number | 'intro' | null>(add.origin === 'hand' ? 0 : 'intro')
   useEffect(() => {
     const target = nextFocus.current
     if (target === null) return
@@ -79,7 +82,12 @@ export function Ticket({ add }: { add: AddSheetState }) {
           {texts.ticket.understood}
         </p>
       )}
-      {fromPhoto && (
+      {add.origin === 'label' && (
+        <p ref={intro} tabIndex={-1}>
+          <StrongPhrase phrase={texts.ticket.kept} />
+        </p>
+      )}
+      {add.origin === 'photo' && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p ref={intro} tabIndex={-1}>
             <StrongPhrase phrase={texts.ticket.seen(add.seenCount)} />
@@ -212,7 +220,7 @@ const PLACES = ['fridge', 'freezer', 'pantry'] as const
 /** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé, et suivent ce qui s'écrit ensuite. */
 function LineFields({ line, add, onRemove }: { line: TicketLine; add: AddSheetState; onRemove: () => void }) {
   const choiceName = useId()
-  const fromPhoto = add.origin === 'photo'
+  const fromPhoto = readOnPhoto(add.origin)
   const errors = add.showErrors ? add.lineErrors(line) : {}
   const legend = line.name.trim() || texts.field.name
   return (
