@@ -45,6 +45,9 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
   const boutonAnnuler = useRef<HTMLButtonElement>(null)
   const boutonNon = useRef<HTMLButtonElement>(null)
   const champDuLien = useRef<HTMLInputElement>(null)
+  // `busy` ne retient le bouton qu'au rendu suivant : deux appuis dans le même instant passeraient tous les deux, d'où ces gardes.
+  const renvoiEnVol = useRef(false)
+  const lienEnVol = useRef(false)
   const restant = useCompteARebours(attente?.retryApresS ?? 0, attente)
   const plusDeRenvoi = epuisee || invitation.resend_count >= RENVOIS_MAX
   const renvoiEnAvant = invitation.status === 'expired' || invitation.renewal_requested_at !== null
@@ -75,6 +78,8 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
   }
 
   async function renvoie() {
+    if (renvoiEnVol.current) return
+    renvoiEnVol.current = true
     commence()
     try {
       await renvoi.mutateAsync({ cle: nouvelleCle(), id: invitation.id })
@@ -82,16 +87,21 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
       if (cause instanceof TropDeDemandes && cause.code === 'renvoi_trop_proche') return setAttente(cause)
       if (cause instanceof TropDeDemandes && cause.code === 'renvois_epuises') return setEpuisee(true)
       return echoue(cause)
+    } finally {
+      renvoiEnVol.current = false
     }
     relisLeSuivi()
     surRenvoyee()
   }
 
   async function copieLeLien() {
+    if (lienEnVol.current) return
+    lienEnVol.current = true
     commence()
     const demande = lien.mutateAsync({ cle: nouvelleCle(), id: invitation.id }).then(({ link }) => link)
     // Le presse-papiers reçoit la promesse du lien dans le geste même : attendre la réponse d'abord, Safari refuserait l'écriture.
     const [donne, copie] = await Promise.allSettled([demande, ecrisDansLePressePapiers(demande)])
+    lienEnVol.current = false
     if (donne.status === 'rejected') return echoue(donne.reason)
     // Un rejeu de la même demande : le lien a été donné à la première, qui ne nous est pas revenue.
     if (donne.value === null) return setAlerte(textes.lienPerdu)

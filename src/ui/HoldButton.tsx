@@ -11,7 +11,7 @@ export const DUREE_MAINTIEN_MS = 2000
 export interface HoldButtonProps {
   /**
    * Appelé une seule fois par maintien abouti. Le bouton reste armé ensuite : un second maintien rappelle `onHold`. Un écran dont l'action est
-   * asynchrone passe donc `preuveFaite` à faux ou démonte le bouton, sinon deux maintiens feraient deux fois l'action.
+   * asynchrone passe donc `occupe` pendant l'action, sinon deux maintiens feraient deux fois l'action.
    */
   onHold: () => void
   /** Ce que dit le bouton au repos (« Maintiens pour supprimer »). */
@@ -27,6 +27,11 @@ export interface HoldButtonProps {
    * (parcours « Mon compte ») ; obligatoire pour qu'un appelant ne l'oublie pas.
    */
   preuveFaite: boolean
+  /**
+   * Le geste lancé par `onHold` est en cours : le bouton est en pause sans changer ce qu'il dit (« Supprimé », « C'est fait »). Quand il
+   * retombe à faux (le geste a échoué), le bouton revient au repos.
+   */
+  occupe?: boolean
   className?: string
   /**
    * Réservé au banc : montre un état sans interaction ni minuteur (`tenu` : le voile figé à 50 %). Aucun écran ne s'en sert : un test
@@ -66,7 +71,17 @@ const aUnModificateur = (evenement: KeyboardEvent): boolean => evenement.ctrlKey
  * La région d'annonce (`<output>`, de rôle `status`) est dans le premier rendu et ne change que de texte : une région montée avec son texte n'est pas annoncée de façon fiable.
  * Hors d'un `<form>` : `form.reset()` en vide le contenu.
  */
-export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_MAINTIEN_MS, preuveFaite, className, forceEtat }: HoldButtonProps) {
+export function HoldButton({
+  onHold,
+  label,
+  doneLabel,
+  hint,
+  durationMs = DUREE_MAINTIEN_MS,
+  preuveFaite,
+  occupe = false,
+  className,
+  forceEtat,
+}: HoldButtonProps) {
   if (!(durationMs > 0 && durationMs <= MINUTEUR_MAX_MS)) throw new RangeError(`HoldButton : durée invalide (${durationMs})`)
   const reduit = useMouvementReduit()
   const idIndication = useId()
@@ -117,13 +132,22 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     // Vide, sinon le prochain armement redirait le même texte, que la région n'annonce pas.
     setAnnonce(phase === 'tenu' ? maintien.relache : '')
   }
+  const [occupeVu, setOccupeVu] = useState(occupe)
+  if (occupeVu !== occupe) {
+    setOccupeVu(occupe)
+    if (!occupe) {
+      setPhase('repos')
+      setAnnonce('')
+    }
+  }
+  const enPause = !preuveFaite || occupe
 
   const demarre = (origine: Source) => {
     if (!preuveFaite) {
       setAnnonce(maintien.preuveRequise)
       return
     }
-    if (minuteur.current !== null) return
+    if (occupe || minuteur.current !== null) return
     source.current = origine
     debutLe.current = performance.now()
     minuteur.current = setTimeout(() => confirmeDuDernierRendu.current(), durationMs)
@@ -176,13 +200,13 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     setAnnonce(maintien.relache)
   }
 
-  // Une preuve retirée ou un démontage : aucun minuteur ne survit.
+  // Une preuve retirée, un geste lancé ou un démontage : aucun minuteur ne survit.
   useEffect(() => {
-    if (!preuveFaite) {
+    if (enPause) {
       arreteMaintien()
       arreteArmement()
     }
-  }, [preuveFaite])
+  }, [enPause])
   useEffect(
     () => () => {
       arreteMaintien()
@@ -218,7 +242,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
   // Un clic que ni le pointeur ni une touche n'ont produit : l'activation d'un lecteur d'écran ou d'une commande vocale.
   const auClic = () => {
     const maintenant = performance.now()
-    if (maintenant - pointeurRelacheLe.current < SUITE_DU_POINTEUR_MS) return
+    if (occupe || maintenant - pointeurRelacheLe.current < SUITE_DU_POINTEUR_MS) return
     // Après une réussite le bouton montre « Supprimé » : un nouveau geste repart du repos, sans quoi le libellé contredirait l'annonce.
     setPhase('repos')
     appuiBref(maintenant)
@@ -238,7 +262,7 @@ export function HoldButton({ onHold, label, doneLabel, hint, durationMs = DUREE_
     <>
       <Button
         variant="danger"
-        pause={!preuveFaite}
+        pause={enPause}
         className={className === undefined ? 'maintenir' : `maintenir ${className}`}
         aria-describedby={idIndication}
         data-tenu={phaseAffichee === 'tenu' ? '' : undefined}
