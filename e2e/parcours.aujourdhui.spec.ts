@@ -53,6 +53,8 @@ test('1. un soir de semaine : la salutation, puis la chose à faire ; le plat, l
   await expect(tile(page, 'Cuisiner')).toHaveAccessibleName('Cuisiner : Nouvelle session')
   await capture(page, '09-soir-mission')
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+  // Survolée, une tuile précharge son écran (`defaultPreload: 'intent'`) ; sous WebKit, une ligne qui rétrécit la glisse sous le pointeur.
+  await Promise.all([page.waitForResponse('**/api/v1/me/budget'), tile(page, 'Budget').hover()])
 })
 
 test('2 et 3. « Mangé » : le tampon, les jauges, une part de moins, « + Dessert », et la même chose au rechargement ; « Annuler » rend tout', async ({ page, world }) => {
