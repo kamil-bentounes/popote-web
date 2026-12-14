@@ -187,8 +187,33 @@ export const fridge = {
       notUnderstood: 'Je n’ai pas compris ce que tu ranges. Dis-le autrement ?',
       unavailable: { strong: 'Popote ne répond pas.', after: ' Ajoute à la main, ou réessaie dans un moment.' } satisfies Phrase,
     },
+    /** La photo (§ 11.2). Proposés : le choix de ce qu'on photographie, ses deux boutons, et l'illisible d'un ticket de caisse. */
+    photo: {
+      kind: 'Ce que tu photographies',
+      inside: 'Le frigo, le congélateur ou le placard',
+      receipt: 'Un ticket de caisse',
+      take: 'Prendre la photo',
+      retake: 'Reprendre',
+      looking: 'Je regarde…',
+      provider:
+        'Popote ne garde pas la photo : elle est réduite sur ton appareil, puis effacée après la lecture. Le fournisseur du modèle, lui, peut garder un contenu signalé jusqu’à 2 ans, aux États-Unis.',
+      unreadable: {
+        inside: { strong: 'Je ne vois pas bien.', after: ' Reprends la photo, porte grande ouverte.' },
+        receipt: { strong: 'Je ne vois pas bien.', after: ' Reprends la photo, le ticket bien à plat.' },
+      } satisfies Record<'inside' | 'receipt', Phrase>,
+      tooHeavy: { strong: 'Cette photo est trop lourde.', after: ' Reprends-en une plus petite.' } satisfies Phrase,
+      quota: { strong: 'Plus de photos pour le moment.', after: ' Ajoute à la main, ou reviens plus tard.' } satisfies Phrase,
+    },
     ticket: {
       understood: 'Si j’ai bien compris :',
+      seen: (count: number): Phrase => ({ strong: `J’en vois ${count}.`, after: ' Coche ce qui est juste.' }),
+      checkAll: 'Tout cocher',
+      sure: 'vu',
+      guess: (name: string) => `deviné : ${name} ?`,
+      alreadyThere: 'déjà là',
+      /** Le bouton final d'une photo suit le compte des lignes cochées : « Ajouter 6 produits », « Ajouter 1 produit ». */
+      addProducts: (count: number) => `Ajouter ${count} ${isOne(count) ? 'produit' : 'produits'}`,
+      removeProduct: 'Enlever ce produit',
       truncated: { strong: 'Trop de choses d’un coup :', after: ' je n’en garde que 30.' } satisfies Phrase,
       toStore: 'À ranger',
       inPantry: 'Dans le placard',
