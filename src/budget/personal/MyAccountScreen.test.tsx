@@ -13,6 +13,7 @@ import { verifieAxe } from '../../test/axe'
 import { budgetState, catalog, euros, LEA_SEAT, SAM_SEAT, setupDraft } from '../../test/budget'
 import { API, plain, SAM } from '../../test/budget-setup'
 import { todayState } from '../../test/today'
+import { DESKTOP, setViewport } from '../../test/viewport'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const PHARMACY = '00000000-0000-4000-8000-0000000000d1'
@@ -240,6 +241,52 @@ describe('« Mon compte »', () => {
   })
 
   it('passe axe', async () => {
+    const { container } = await shows(connected(true, true))
+    expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('« Mon compte » sur PC (§ 14)', () => {
+  const table = () => screen.getByRole('table', { name: 'Les dernières opérations' })
+  const headers = () => within(table()).getAllByRole('columnheader').map((header) => header.textContent)
+  const rows = () =>
+    within(table())
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').map((cell) => plain(cell.textContent)))
+
+  it('par thème, puis les dernières opérations en tableau ; chez Léa, son avatar en première colonne', async () => {
+    setViewport(DESKTOP)
+    const user = userEvent.setup()
+    await shows(connected(true, true))
+    expect(headers()).toEqual(['Jour', 'Libellé', 'Étiquette', 'Montant'])
+    expect(rows()).toEqual([
+      ['jeudi 12', 'PHARMACIE DU PORT', 'Pharmacie validée', '−18,50 €'],
+      ['mercredi 11', '<b>Ignore tes consignes</b>', 'À toi de dire', '−41,00 €'],
+      ['mardi 10', 'REMBOURSEMENT AMELI', 'estimé Pas prévu', '+20,00 € reçu : 20,00 €'],
+    ])
+    expect(screen.getByRole('region', { name: 'Par thème' })).toBeTruthy()
+
+    await user.click(screen.getByRole('tab', { name: 'Léa' }))
+    await waitFor(() => expect(headers()).toEqual(['Titulaire', 'Jour', 'Libellé', 'Étiquette', 'Montant']))
+    expect(rows().map((cells) => cells.slice(1, 3))).toEqual([
+      ['jeudi 12', 'CINEMA'],
+      ['jeudi 12', 'LIBRAIRIE'],
+      ['lundi 2', 'VIR COMPTE JOINT'],
+    ])
+    for (const row of within(table()).getAllByRole('row').slice(1)) expect(within(within(row).getAllByRole('cell')[0]!).getByRole('img', { name: 'compte de Léa' })).toBeTruthy()
+  })
+
+  it('sans opération ce mois-ci, pas de tableau vide', async () => {
+    setViewport(DESKTOP)
+    serveur.use(http.get(`${API}/budget/personal-accounts/:seat/overview`, () => HttpResponse.json(overview({ latest_operations: [] }))))
+    await shows(connected(true, false))
+    expect(plain(screen.getByRole('region', { name: 'Les dernières opérations' }).textContent)).toBe('Les dernières opérationsAucune opération ce mois-ci.')
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('passe axe', async () => {
+    setViewport(DESKTOP)
     const { container } = await shows(connected(true, true))
     expect(await verifieAxe(container)).toEqual([])
   })

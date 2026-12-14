@@ -22,6 +22,4 @@ export const budgetPersonal = {
   per: { month: '', quarter: ' par trimestre', year: ' par an' },
   unplanned: 'Pas prévu',
   unplannedCount: (count: number) => (plurals.select(count) === 'one' ? `${count} opération` : `${count} opérations`),
-  latest: 'Les dernières opérations',
-  noOperation: 'Aucune opération ce mois-ci.',
 }
