@@ -90,18 +90,20 @@ const PERSONAL_DATA = [
 
 afterEach(() => {
   document.cookie = 'popote_session=; max-age=0'
+  history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
 })
 
 describe('le suivi des erreurs du navigateur (Sentry, D4)', () => {
   it('une erreur qui porte chaque donnée personnelle n’en laisse sortir aucune', async () => {
     document.cookie = 'popote_session=secret-du-cookie'
+    history.replaceState(null, '', '/recettes/gratin-de-la-voisine?note=sans-gluten#etape-3')
     const { envelopes, transport } = recording()
 
     tracker(transport).send(errorFullOfPersonalData(), { route: '/foyer/$householdId', reference: REFERENCE, mechanism: 'error-screen' })
 
     const { raw } = await sent(envelopes)
-    for (const data of PERSONAL_DATA) expect(raw).not.toContain(data)
+    for (const data of [...PERSONAL_DATA, 'voisine', 'gluten', 'etape-3', navigator.userAgent]) expect(raw).not.toContain(data)
   })
 
   it('l’événement ne garde que le type, la pile, la route, la référence, la version et l’environnement', async () => {
