@@ -628,18 +628,20 @@ describe('la feuille de Popote', () => {
       summary,
       can_validate: canValidate,
     })
-    const settingBlock = (more: Partial<Block> = {}): Block => ({
-      id: SETTING_ID,
-      version: 1,
-      kind: 'reglage',
-      day: '2026-11-13',
-      expires_at: '2026-11-13T23:00:00Z',
-      state: 'pending',
-      can_validate: true,
-      recompose_reason: null,
-      content: content(GOALS),
-      ...more,
-    })
+    // Le bloc tel qu'il arrive du réseau : ces cas en essaient aussi des charges et des genres que le contrat exclut.
+    const settingBlock = (more: Record<string, unknown> = {}) =>
+      ({
+        id: SETTING_ID,
+        version: 1,
+        kind: 'reglage',
+        day: '2026-11-13',
+        expires_at: '2026-11-13T23:00:00Z',
+        state: 'pending',
+        can_validate: true,
+        recompose_reason: null,
+        content: content(GOALS),
+        ...more,
+      }) as Block
 
     /** La validation d'un bloc, comme l'API : elle garde chaque corps reçu, et le fil garde le bloc qu'elle rend. */
     function validations(threads: Map<string, Thread>, respond: () => Response = () => HttpResponse.json({ block: settingBlock({ state: 'validated' }), meal_entry: null })) {

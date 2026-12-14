@@ -6,7 +6,8 @@ import type { components } from '../../src/api/schema.d.ts'
  */
 
 type Schemas = components['schemas']
-type Segment = Schemas['Segment']
+// Le contrat porte deux schémas nommés « Segment », de même forme : celui du fil est celui que l'écran lit.
+type Segment = Schemas['ThreadMessage']['segments'][number]
 
 export type RecapLine = Schemas['RecapLine']
 
