@@ -107,7 +107,7 @@ function SupplementChoices({ current, foods, writer, onWritten, onUnchanged }: S
   )
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="mt-4 flex flex-col gap-3">
       {candidates.length === 0 && <p className="text-note text-gris">{textes.noFood}</p>}
       <ul className="flex flex-col gap-2">
         {candidates.map((food) =>

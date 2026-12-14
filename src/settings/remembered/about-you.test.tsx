@@ -421,7 +421,7 @@ describe('corriger une habitude', () => {
     expect(envois).toEqual([expect.objectContaining({ body: { name: 'Goûter du soir' } })])
   })
 
-  it('un nom vide n’envoie rien ; un nom déjà pris (409) le dit sous le champ', async () => {
+  it('un nom vide n’envoie rien ; un nom déjà pris (409) le dit sous le champ, jusqu’à ce qu’on le corrige', async () => {
     const { envois } = api({ refuse: (methode) => (methode === 'PATCH' ? probleme(409, 'habitude_existe') : undefined) })
     monte()
     const dialogue = await ouvre(DESSERT)
@@ -433,6 +433,10 @@ describe('corriger une habitude', () => {
     await userEvent.type(nom, 'Goûter')
     await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
     await waitFor(() => expect(nom).toHaveAccessibleDescription(toi.nameTaken))
+
+    await userEvent.type(nom, ' du soir')
+    expect(nom).not.toHaveAccessibleDescription(toi.nameTaken)
+    expect(nom).toBeValid()
   })
 
   it('une ligne refusée par l’API (422) est marquée à sa place', async () => {

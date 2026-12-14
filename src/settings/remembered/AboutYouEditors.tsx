@@ -56,7 +56,7 @@ export function FactEditor({ thing: fact, writer, announce, close }: EditorProps
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mt-4 flex flex-col gap-4">
       {reviewDue && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-extrabold">{textes.review.question}</p>
@@ -168,13 +168,16 @@ export function HabitEditor({ thing: habit, writer, announce, close }: EditorPro
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mt-4 flex flex-col gap-4">
       <form noValidate onSubmit={save} className="flex flex-col gap-2">
         <Field
           label={textes.name}
           autoComplete="off"
           value={draft.name}
-          onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+          onChange={(event) => {
+            setDraft((current) => ({ ...current, name: event.target.value }))
+            if (nameTaken) writer.dismiss()
+          }}
           erreur={nameInvalid ? textes.nameInvalid : nameTaken ? textes.nameTaken : undefined}
         />
         {lines.map(({ item, text }, index) => (
