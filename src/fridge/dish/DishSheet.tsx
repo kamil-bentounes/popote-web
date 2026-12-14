@@ -136,7 +136,8 @@ interface PortionTokenProps {
  * geste, le focus peut s'y poser (`tabIndex` -1, hors de l'ordre de tabulation).
  */
 function PortionToken({ portion, member, today, choosing }: PortionTokenProps) {
-  const grams = texts.grams(whole(portion.grams))
+  // Une part achetée sans poids n'en dit pas.
+  const grams = portion.grams === null ? null : texts.grams(whole(portion.grams))
   const state = portion.state === 'fridge' ? null : texts.state[portion.state]
   const planned = portion.planned_on === null ? null : texts.planned(fridge.mealOn(formatWeekdayIn(today, portion.planned_on.day), portion.planned_on.meal))
   const forWhom = member === undefined ? texts.forAnyone : member.first_name === null ? texts.forUnnamed : texts.forMember(member.first_name)
