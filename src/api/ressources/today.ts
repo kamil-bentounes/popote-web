@@ -54,6 +54,10 @@ export function withPatch(state: Today, { meal_row, journey, streak, chore, worl
 
 export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard'
 
+/** Une session à ranger ou en pause (spec du monde Cuisiner, § 14) : elle se règle dans la session, pas depuis la bulle. */
+export type SessionChore = Extract<Chore, { kind: 'to_store' | 'paused' }>
+export const isSessionChore = (chore: Chore): chore is SessionChore => chore.kind === 'to_store' || chore.kind === 'paused'
+
 /** P1 après une chose réglée ou un « Jeté » annulé : la chose suivante et la tuile Frigo. */
 export function withChorePatch(state: Today, { chore, worlds }: ChorePatch): Today {
   return { ...state, chore, worlds: { ...state.worlds, ...worlds } }

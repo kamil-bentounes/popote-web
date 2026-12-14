@@ -4,6 +4,7 @@ import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { optionsEcriture } from '../api/reprises'
 import {
   ChoreConflict,
+  isResolvable,
   postChoreCancellation,
   postChoreResolution,
   todayOptions,
@@ -51,7 +52,8 @@ function lifetime(step: Outcome['step']): number | null {
 }
 
 /** La même chose : même sorte, et au moins une part en commun (l'autre membre a pu en régler une partie). */
-const sameChore = (shown: Chore | null, chore: Chore) => shown !== null && shown.kind === chore.kind && shown.portion_ids.some((id) => chore.portion_ids.includes(id))
+const sameChore = (shown: Chore | null, chore: ResolvableChore) =>
+  shown !== null && isResolvable(shown) && shown.kind === chore.kind && shown.portion_ids.some((id) => chore.portion_ids.includes(id))
 
 function write(attempt: Attempt): Promise<ChoreResolved | DiscardCancelled> {
   return attempt.write === 'resolve'
