@@ -59,6 +59,15 @@ describe('la garde de session', () => {
     expect(routeur.state.location.search).toEqual({ retour: '/?mois=11' })
   })
 
+  it('une session fermée ailleurs (`401 session_fermee`) : « /entrer » dit « Cet appareil a été déconnecté », même à la réouverture', async () => {
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'x', code: 'session_fermee' }, { status: 401, headers: PROBLEME })))
+    const { routeur, history } = monte('/?mois=11')
+    expect(await screen.findByText(session.fermee, { selector: 'output' })).toBeInTheDocument()
+    expect(screen.queryByText(session.expiree, { selector: 'output' })).toBeNull()
+    expect(routeur.state.location.pathname).toBe('/entrer')
+    await waitFor(() => expect(history.location.search).toBe('?retour=%2F%3Fmois%3D11'))
+  })
+
   it('sans session, vide le cache : rien de ce que la page d’avant avait lu ne reste pour la personne qui se connectera ensuite', async () => {
     serveur.use(http.get(URL_MOI, sansSession))
     const queryClient = creeQueryClient()
@@ -340,6 +349,12 @@ describe('« /entrer » : ce qu’elle accepte dans l’adresse', () => {
     const { routeur } = monte(`/entrer?retour=${encode}`)
     await screen.findByRole('heading', { name: 'Popote', level: 1 })
     expect(rechercheValidee(routeur)).toEqual({})
+  })
+
+  it('dit `raison=fermee`, puis la retire de l’adresse', async () => {
+    const { history } = monte('/entrer?retour=%2Fbudget&raison=fermee')
+    expect(await screen.findByText(session.fermee, { selector: 'output' })).toBeInTheDocument()
+    await waitFor(() => expect(history.location.search).toBe('?retour=%2Fbudget'))
   })
 
   it('jette une `raison` inconnue', async () => {
