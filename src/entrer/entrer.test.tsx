@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { legal } from '../textes/legal'
+import { legalLinks } from '../textes/legal-links'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
@@ -179,12 +180,12 @@ describe('la porte', () => {
   it('mène à la confidentialité et aux conditions, avant toute connexion', async () => {
     const user = userEvent.setup()
     const { routeur } = monte('/entrer')
-    await user.click(await screen.findByRole('link', { name: legal.links.privacy }))
+    await user.click(await screen.findByRole('link', { name: legalLinks.privacy }))
     expect(await screen.findByRole('heading', { name: legal.privacy.title, level: 1 })).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe('/confidentialite')
     routeur.history.back()
     expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
-    await user.click(screen.getByRole('link', { name: legal.links.terms }))
+    await user.click(screen.getByRole('link', { name: legalLinks.terms }))
     expect(await screen.findByRole('heading', { name: legal.terms.title, level: 1 })).toBeInTheDocument()
   })
 })
@@ -459,8 +460,8 @@ describe('l’empreinte à la porte', () => {
     retiensLaCle()
     monte('/entrer')
     expect(await screen.findByRole('heading', { name: entrer.retourTitre, level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: legal.links.privacy })).toHaveAttribute('href', '/confidentialite')
-    expect(screen.getByRole('link', { name: legal.links.terms })).toHaveAttribute('href', '/conditions')
+    expect(screen.getByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
+    expect(screen.getByRole('link', { name: legalLinks.terms })).toHaveAttribute('href', '/conditions')
   })
 })
 

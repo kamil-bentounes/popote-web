@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { dataRetentionOptions, type RetentionItem } from '../../api/ressources/data-retention'
 import { useMoi } from '../../api/ressources/moi'
 import { TelechargerMesDonnees } from '../../compte/TelechargerMesDonnees'
-import { legal } from '../../textes/legal'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
@@ -88,7 +88,7 @@ export function DataScreen() {
       </div>
       <Retention />
       <Link to="/confidentialite" className="lien inline-flex items-center self-start">
-        {legal.links.privacyDetails}
+        {legalLinks.privacyDetails}
       </Link>
       <Download />
       <section aria-labelledby={eraseId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">

@@ -7,7 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { creeRouteur } from '../../router'
-import { legal } from '../../textes/legal'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -155,8 +155,8 @@ describe('« À propos » (§ 11)', () => {
   it('mène à la confidentialité et aux conditions, les pages publiques', async () => {
     api()
     monte()
-    const regles = await screen.findByRole('region', { name: legal.links.heading })
-    expect(within(regles).getByRole('link', { name: legal.links.privacy })).toHaveAttribute('href', '/confidentialite')
-    expect(within(regles).getByRole('link', { name: legal.links.terms })).toHaveAttribute('href', '/conditions')
+    const regles = await screen.findByRole('region', { name: legalLinks.heading })
+    expect(within(regles).getByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
+    expect(within(regles).getByRole('link', { name: legalLinks.terms })).toHaveAttribute('href', '/conditions')
   })
 })

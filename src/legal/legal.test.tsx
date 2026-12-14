@@ -7,6 +7,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { creeRouteur } from '../router'
 import { legal } from '../textes/legal'
+import { legalLinks } from '../textes/legal-links'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { DESKTOP, PHONE, setViewport } from '../test/viewport'
@@ -50,8 +51,8 @@ function monte(adresse: string) {
 }
 
 const PAGES = [
-  { adresse: '/confidentialite', titre: legal.privacy.title, onglet: navigation.titreConfidentialite, autre: legal.links.terms, versLAutre: '/conditions' },
-  { adresse: '/conditions', titre: legal.terms.title, onglet: navigation.titreConditions, autre: legal.links.privacy, versLAutre: '/confidentialite' },
+  { adresse: '/confidentialite', titre: legal.privacy.title, onglet: navigation.titreConfidentialite, autre: legalLinks.terms, versLAutre: '/conditions' },
+  { adresse: '/conditions', titre: legal.terms.title, onglet: navigation.titreConditions, autre: legalLinks.privacy, versLAutre: '/confidentialite' },
 ] as const
 
 describe.each(PAGES)('$adresse, une page publique', ({ adresse, titre, onglet, autre, versLAutre }) => {

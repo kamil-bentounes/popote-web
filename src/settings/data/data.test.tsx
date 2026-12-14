@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import type { RetentionItem } from '../../api/ressources/data-retention'
 import { creeRouteur } from '../../router'
 import { compte } from '../../textes/compte'
-import { legal } from '../../textes/legal'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -163,7 +163,7 @@ describe('« Mes données » (§ 11)', () => {
     api()
     monte()
     await titre()
-    expect(screen.getByRole('link', { name: legal.links.privacyDetails })).toHaveAttribute('href', '/confidentialite')
+    expect(screen.getByRole('link', { name: legalLinks.privacyDetails })).toHaveAttribute('href', '/confidentialite')
   })
 
   it('une durée que l’API change change à l’écran : rien n’y est écrit en dur', async () => {

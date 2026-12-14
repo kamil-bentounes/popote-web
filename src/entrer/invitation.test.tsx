@@ -10,7 +10,7 @@ import { creeRouteur } from '../router'
 import { entrer } from '../textes/entrer'
 import { erreurs } from '../textes/erreurs'
 import { invitation as textes } from '../textes/invitation'
-import { legal } from '../textes/legal'
+import { legalLinks } from '../textes/legal-links'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { todayState } from '../test/today'
@@ -137,8 +137,8 @@ describe('le lien du mail', () => {
     apiDuLien()
     monte()
     await screen.findByRole('heading', { name: textes.salut('Léa') })
-    expect(screen.getByRole('link', { name: legal.links.privacy })).toHaveAttribute('href', '/confidentialite')
-    expect(screen.getByRole('link', { name: legal.links.terms })).toHaveAttribute('href', '/conditions')
+    expect(screen.getByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
+    expect(screen.getByRole('link', { name: legalLinks.terms })).toHaveAttribute('href', '/conditions')
   })
 
   it('le prénom corrigé part avec l’acceptation ; puis la fête, et la bienvenue (l’empreinte se saute sans clés d’accès)', async () => {

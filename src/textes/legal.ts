@@ -12,12 +12,6 @@ export const legal = {
   publisher: PUBLISHER,
   back: 'Retour à Popote',
   updated: 'Mis à jour le 14 décembre 2026.',
-  links: {
-    heading: 'Tes données et nos règles',
-    privacy: 'Confidentialité',
-    terms: 'Conditions d’utilisation',
-    privacyDetails: 'Pourquoi et chez qui : tout sur tes données',
-  },
 
   privacy: {
     title: 'Confidentialité',

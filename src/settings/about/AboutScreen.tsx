@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { aboutOptions } from '../../api/ressources/about'
 import { frontVersionOptions } from '../../api/ressources/version'
 import { LegalLinks } from '../../legal/LegalLinks'
-import { legal } from '../../textes/legal'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { Button } from '../../ui/Button'
 import { Screen } from '../../ui/Screen'
@@ -88,7 +88,7 @@ export function AboutScreen() {
       </section>
       <section aria-labelledby={legalId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">
         <h2 id={legalId} className="titre text-titre-s">
-          {legal.links.heading}
+          {legalLinks.heading}
         </h2>
         <LegalLinks className="flex-col" />
       </section>
