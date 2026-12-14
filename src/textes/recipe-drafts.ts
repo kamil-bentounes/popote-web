@@ -108,6 +108,9 @@ export const addRecipe = {
         return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
         return dayLimitReached
+      // Aucun modèle n'est admis pour cette lecture : réessayer n'y change rien.
+      case 'not_yet':
+        return { strong: 'Je ne sais pas encore lire ça.', after: ' Tu peux l’écrire toi-même.' }
       // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
       case 'declined':
@@ -180,6 +183,8 @@ export const invention = {
         return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
       case 'assistant_limited':
         return dayLimitReached
+      case 'not_yet':
+        return { strong: 'Je ne sais pas encore inventer de recette.', after: ' Choisis plutôt une des tiennes.' }
       case 'not_held':
       case 'too_large':
         return notHeld

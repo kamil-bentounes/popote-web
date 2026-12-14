@@ -106,7 +106,7 @@ export function KitchenScreen() {
   const myAbsentCookId = kitchen.my_absent_cook_id
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
-  // Le retour pendant la pause se dit dans la pause, en haut de l'écran : la bulle du bas, souvent hors de vue, ne le redit pas.
+  // Le retour pendant la pause se dit dans la pause : la bulle ne le redit pas.
   const { notice } = gestures
   const backInPause = notice?.kind === 'back_in_pause'
 
@@ -126,6 +126,14 @@ export function KitchenScreen() {
           <Points className="size-6" />
         </button>
       </div>
+
+      {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. Sous l'en-tête,
+          comme sur « Aujourd'hui », et collée en haut quand on défile : sous « Pendant ce temps », un téléphone ne la montrait pas. */}
+      <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'bulle-collee text-texte'}>
+        {notice !== null && notice.kind !== 'back_in_pause' && (
+          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
+        )}
+      </Bubble>
 
       {myAbsentCookId !== null && (
         <Button variant="jaune" busy={gestures.busy} onClick={() => gestures.arriveMyself(myAbsentCookId)}>
@@ -193,13 +201,6 @@ export function KitchenScreen() {
           <KitchenTimers timers={gestures.timers} serverNow={kitchen.server_now} readAt={read.readAt} titleOf={titleOf} />
         </div>
       </div>
-
-      {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
-      <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'text-texte'}>
-        {notice !== null && notice.kind !== 'back_in_pause' && (
-          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
-        )}
-      </Bubble>
 
       <DeviceFallbacks screenOn={screenOn} />
 

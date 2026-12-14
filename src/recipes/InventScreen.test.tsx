@@ -299,6 +299,7 @@ describe('Inventer une recette (/recettes/inventer)', () => {
     [() => problem(429, 'limite_assistant'), 'Libre', 'Popote a atteint sa limite du jour : elle repart demain.'],
     [() => problem(429, 'trop_de_requetes'), 'Libre', 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
+    [() => problem(503, 'pas_encore_possible'), 'Libre', 'Je ne sais pas encore inventer de recette. Choisis plutôt une des tiennes.'],
     [() => HttpResponse.error(), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('dit en français pourquoi l’invention n’a pas abouti (%#), sans quitter l’écran ni perdre l’envie', async (answer, scope, said) => {
     fakeApi({ inventions: [answer] })
@@ -321,6 +322,19 @@ describe('Inventer une recette (/recettes/inventer)', () => {
 
     await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//))
     expect(api.inventions[1]!.id).toBe(api.inventions[0]!.id)
+  })
+
+  it('« pas encore possible » est un refus : redemander la même envie part sous un nouvel identifiant', async () => {
+    const api = fakeApi({ inventions: [() => problem(503, 'pas_encore_possible'), () => HttpResponse.error()] })
+    const { user } = await opens()
+
+    await invent(user, WISH)
+    await waitFor(() => expect(api.inventions).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Inventer' })).not.toHaveAttribute('aria-disabled'))
+    await user.click(screen.getByRole('button', { name: 'Inventer' }))
+    await waitFor(() => expect(api.inventions).toHaveLength(2))
+
+    expect(api.inventions[1]!.id).not.toBe(api.inventions[0]!.id)
   })
 
   it('après un refus, une autre envie, ou un autre périmètre, part sous un nouvel identifiant', async () => {
