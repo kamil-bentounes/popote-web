@@ -129,19 +129,19 @@ describe('le signalement des erreurs du navigateur', () => {
     expect(settingsRequests).toBe(0)
   })
 
-  it('la même erreur n’est envoyée qu’une fois par session, même après un rechargement', async () => {
+  it('la même erreur n’est envoyée qu’une fois par page ; après un rechargement, elle compte de nouveau dans le plafond', async () => {
     serve()
     let { trackError } = await freshPage()
     trackError(errorAt(1), { mechanism: 'onerror' })
     trackError(errorAt(1), { mechanism: 'onerror' })
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    trackError(errorAt(2), { mechanism: 'onerror' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
 
     ;({ trackError } = await freshPage())
     trackError(errorAt(1), { mechanism: 'onerror' })
-    trackError(errorAt(2), { mechanism: 'onerror' })
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
-    expect(send.mock.calls.map(([error]) => (error as Error).stack)).toEqual([errorAt(1).stack, errorAt(2).stack])
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
+    expect(send.mock.calls.map(([error]) => (error as Error).stack)).toEqual([errorAt(1).stack, errorAt(2).stack, errorAt(1).stack])
   })
 
   it('au plus cinq erreurs par session, même après un rechargement', async () => {
@@ -174,17 +174,18 @@ describe('le signalement des erreurs du navigateur', () => {
     expect(send).toHaveBeenCalledTimes(5)
   })
 
-  it('le stockage de session ne garde rien de la personne : ni message, ni nom d’erreur libre, ni requête de l’adresse du script', async () => {
+  it('le stockage de session ne garde qu’un compteur, rien de l’erreur', async () => {
     serve()
     const { trackError } = await freshPage()
     const error = new Error('Sam a payé 12 €')
-    error.name = 'Sam a payé 12 €'
-    error.stack = 'Error: Sam a payé 12 €\n    at f (http://localhost:3000/assets/index-a.js?jeton=secret#Sam:3:7)'
+    error.name = 'SamAPaye'
+    error.stack = 'SamAPaye: Sam a payé 12 €\n    at f (http://localhost:3000/assets/index-a.js?jeton=secret#Sam:3:7)'
 
     trackError(error, { mechanism: 'onerror' })
+    trackError(errorAt(1), { mechanism: 'onerror' })
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    expect(sessionStorage.getItem('popote.erreurs-signalees')).toBe('["Error||http://localhost:3000/assets/index-a.js:3:7"]')
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    expect(Object.entries(sessionStorage)).toEqual([['popote.erreurs-signalees', '2']])
   })
 
   it('écoute les erreurs non rattrapées et les promesses rejetées de la fenêtre', async () => {
