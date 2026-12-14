@@ -138,6 +138,8 @@ export const cooking = {
     /** Proposé : le champ de « Autre », et ce qu'il refuse. */
     otherLabel: 'Combien de parts, de 1 à 40 ?',
     outOfBounds: 'Entre 1 et 40 parts.',
+    /** Proposé : le jour dit à Popote est passé quand la session s'ouvre. */
+    pastDay: 'Ce jour est déjà passé : touche encore, je l’ouvre sans jour.',
     chosen: (count: number): Phrase => ({ strong: `${parts(count)}.`, after: ' Je te propose un menu, ou tu choisis ?' }),
     propose: 'Propose-moi',
     choose: 'Je choisis',
