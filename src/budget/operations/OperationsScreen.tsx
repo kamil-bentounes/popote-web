@@ -48,8 +48,14 @@ export function OperationsScreen() {
     origin: { x: 0, y: 0 },
   })
   const bottomRef = useRef<HTMLButtonElement>(null)
+  const bubbleRef = useRef<HTMLParagraphElement>(null)
   const myAccountId = useId()
   const ask = (operation: Operation) => operation.label === null && setSaid({ kind: 'question', operation })
+  // La ligne de l'opération rangée s'en va : le focus passe à la bulle, qui dit la charge ajoutée.
+  const added = (name: string) => {
+    setSaid({ kind: 'added', name })
+    bubbleRef.current?.focus()
+  }
 
   const writes = useLabelWrites(budget?.month, (before, change, write) => {
     const after = queryClient.getQueryData(toSortOptions.queryKey)
@@ -104,7 +110,7 @@ export function OperationsScreen() {
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat="repos" className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
+        <Bubble ref={bubbleRef} tabIndex={-1} announce className="min-w-0 flex-auto text-texte">
           {list === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(list, said)} />}
         </Bubble>
       </div>
@@ -113,13 +119,13 @@ export function OperationsScreen() {
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
           <>
-            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} />
+            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} onAdded={added} />
             {personal.length > 0 && (
               <section aria-labelledby={myAccountId} className="mt-3 flex flex-col gap-2">
                 <h2 id={myAccountId} className="text-libelle">
                   {texts.myAccount}
                 </h2>
-                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} />
+                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} onAdded={added} />
               </section>
             )}
           </>
@@ -159,18 +165,20 @@ function ToSort({
   celebrated,
   writes,
   onOpen,
+  onAdded,
 }: {
   name: string
   operations: readonly Operation[]
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
   onOpen: (operation: Operation) => void
+  onAdded: (name: string) => void
 }) {
   return (
     <Block className={operations.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
       <ul aria-label={name}>
         {operations.map((operation) => (
-          <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} />
+          <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} onAdded={onAdded} />
         ))}
       </ul>
     </Block>
