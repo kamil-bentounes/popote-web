@@ -25,7 +25,7 @@ export function WeekReady() {
   return (
     <>
       {!gone && (
-        <div ref={stampRef} className="pointer-events-none fixed right-6 bottom-[calc(--spacing(24)+env(safe-area-inset-bottom))] z-20">
+        <div ref={stampRef} className="pointer-events-none fixed right-6 bottom-[calc(--spacing(24)+env(safe-area-inset-bottom))] z-20 min-[900px]:right-96 min-[900px]:bottom-6">
           <Stamp className="bg-menthe" onArrive={arrive}>
             {texts.placement.stamp}
           </Stamp>

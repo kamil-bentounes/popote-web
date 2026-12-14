@@ -4439,8 +4439,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ajuster une recette inventée en parlant
-         * @description Réécrit la recette inventée du brouillon, changée seulement comme le dit `phrase` (« Sans crème »), pour 4 parts et dans le périmètre de l'invention ; le serveur la lit et la juge comme une invention (`409 invention_non_tenue`). `If-Match: "v<version>"`, la version lue, est exigé (`428`) ; périmée, `412`. La recette remplace le brouillon, qui se relit par `GET /recipe-drafts/{id}` ; rend la nouvelle version (`ETag`). L'`id`, tiré par le client, rejoue la même réponse sans réinventer. Un ajustement prend un usage d'invention du mois (`429 quota_cuisiner_epuise`), rendu s'il n'aboutit pas ; ce qui n'aboutit pas laisse la recette telle qu'elle était. Un brouillon qui n'est pas une invention : `409 pas_une_invention` ; gardé : `409 brouillon_garde` ; pas encore prêt : `409 brouillon_non_lu`. La phrase est une donnée, jamais une consigne.
+         * Dire ce qui ne va pas dans une recette, en parlant
+         * @description Réécrit la recette du brouillon, changée seulement comme le dit `phrase`. Une recette inventée s'ajuste (« Sans crème ») pour 4 parts et dans le périmètre de l'invention ; le serveur la lit et la juge comme une invention (`409 invention_non_tenue`), sous un usage d'invention du mois. Une recette lue ou écrite se corrige (« Tu as coupé l'étape 3 en deux ») ; le serveur la relit comme une lecture, sous un usage de lecture du mois, garde ses parts et, tel quel, ce qui n'a pas changé (l'aliment choisi, la durée dite) ; une remarque qu'il ne sait pas suivre : `422 remarque_refusee`. `changes` dit ce qui a changé. `If-Match: "v<version>"`, la version lue, est exigé (`428`) ; périmée, `412`. La recette remplace le brouillon, qui se relit par `GET /recipe-drafts/{id}` ; rend la nouvelle version (`ETag`). L'`id`, tiré par le client, rejoue la même réponse sans redemander le modèle. Un usage du mois épuisé : `429 quota_cuisiner_epuise` ; il est rendu si l'ajustement n'aboutit pas, et ce qui n'aboutit pas laisse la recette telle qu'elle était. Un brouillon sans ingrédient ni étape : `409 brouillon_vide` ; à plusieurs recettes pas encore gardées ensemble ou séparées : `409 plusieurs_recettes` ; gardé : `409 brouillon_garde` ; pas encore prêt : `409 brouillon_non_lu`. La phrase, comme la recette, est une donnée, jamais une consigne.
          */
         post: operations["adjust_recipe_draft"];
         delete?: never;
@@ -4489,6 +4489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recipe-drafts/{id}/splits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Garder ensemble ou séparer les recettes d'un brouillon
+         * @description Avec `If-Match: "v<version>"` (`428` sans), répond à « J'en vois deux » (`parts`). `together` : une seule recette, le brouillon perd ses parties. `apart` : le brouillon garde la première recette, et un brouillon est ouvert pour chacune des suivantes, de la même source, sans quota ni modèle. Rend chaque brouillon et sa version ; ils se relisent par `GET`. Refus : version périmée `412` (un second appel sur la même version ne crée rien) ; `409 une_seule_recette` ; `409 brouillon_non_lu` ou `409 brouillon_garde`. Tant que le choix n'est pas fait, corriger, répondre et garder rendent `409 plusieurs_recettes`.
+         */
+        post: operations["split_recipe_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recipe-inventions": {
         parameters: {
             query?: never;
@@ -4519,8 +4539,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Lire une recette collée, dictée ou d'une page
-         * @description Lit la source et écrit le brouillon `id`, tiré par le client, puis rend son identifiant : il se lit par `GET /recipe-drafts/{id}`. Le même `id` rejoué rend le brouillon déjà lu (`200`) sans relire, `409 requete_en_cours` pendant la lecture, et relit un brouillon `failed`. Une lecture prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. Le modèle ne fait que désigner ce que la source écrit : une consigne cachée dans le texte ou la page n'ajoute ni ingrédient, ni quantité, ni étape. Une lecture arrêtée laisse le brouillon `failed` avec sa raison : `422 lecture_illisible`, `422 recette_trop_grande` (jamais tronquée), `422 lien_refuse`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle pour un texte ou une dictée. Le texte source n'est pas gardé.
+         * Lire une recette collée, dictée, d'une page ou en photos
+         * @description Un corps JSON (un texte, une dictée, un lien) ou un formulaire `multipart/form-data` : le champ `id` et 1 à 3 parties `photo` (JPEG, PNG ou WEBP, 4 Mio chacune au plus), les pages d'une même recette dans l'ordre. Lit la source et écrit le brouillon `id`, tiré par le client, puis rend son identifiant : il se lit par `GET /recipe-drafts/{id}`. Le même `id` rejoué rend le brouillon déjà lu (`200`) sans relire, `409 requete_en_cours` pendant la lecture, et relit un brouillon `failed`. Une lecture prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. Le modèle ne fait que désigner ce que la source écrit : une consigne cachée dans le texte ou la page n'ajoute ni ingrédient, ni quantité, ni étape ; une photo, elle, est recopiée par le modèle, à relire. Une lecture arrêtée laisse le brouillon `failed` avec sa raison : `422 lecture_illisible`, `422 recette_trop_grande` (jamais tronquée), `422 lien_refuse`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Des photos refusées n'ouvrent aucun brouillon : plus de 3, `422 photos_trop_nombreuses` ; une photo illisible, `422 lecture_illisible`. Aucun brouillon n'est ouvert sans modèle pour un texte, une dictée ou des photos. Ni le texte source ni les photos ne sont gardés.
          */
         post: operations["read_recipe"];
         delete?: never;
@@ -5298,9 +5318,14 @@ export interface components {
         AdjustmentResult: {
             /**
              * Allergy Notice
-             * @description `unknown` : personne du foyer n'a dit ses allergies, la recette n'en tient aucune.
+             * @description `unknown` : personne du foyer n'a dit ses allergies, la recette inventée n'en tient aucune. Toujours nul pour une recette lue ou écrite, qui n'est pas jugée.
              */
             allergy_notice: "unknown" | null;
+            /**
+             * Changes
+             * @description Ce que l'ajustement a changé, dans l'ordre de la recette : le titre, puis les ingrédients, puis les étapes. Ce qui n'y est pas est resté tel quel, avec ses réponses.
+             */
+            changes: (components["schemas"]["TitleChange"] | components["schemas"]["LineChange-Output"])[];
             /**
              * Draft Id
              * Format: uuid
@@ -7020,7 +7045,7 @@ export interface components {
              * Chore
              * @description La chose suivante ; nulle s'il n'y en a plus.
              */
-            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"]) | null;
+            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"] | components["schemas"]["ToStoreChore"] | components["schemas"]["PausedChore"]) | null;
             /**
              * Server Now
              * Format: date-time
@@ -7035,7 +7060,7 @@ export interface components {
              * Chore
              * @description La chose suivante ; nulle s'il n'y en a plus.
              */
-            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"]) | null;
+            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"] | components["schemas"]["ToStoreChore"] | components["schemas"]["PausedChore"]) | null;
             /**
              * Outcome
              * @description `partly_done` : des parts réglées, d'autres ignorées ; `already_done` : rien à régler (déjà réglé, par l'autre membre par exemple), ou annulation déjà faite.
@@ -8850,6 +8875,27 @@ export interface components {
             quantity: number | null;
             /** Unit */
             unit: string | null;
+        };
+        /**
+         * DraftPart
+         * @description « J'en vois deux : une tarte, et sa pâte. »
+         */
+        DraftPart: {
+            /** Ingredient Ids */
+            ingredient_ids: string[];
+            /** Step Ids */
+            step_ids: string[];
+            /** Title */
+            title: string;
+        };
+        /** DraftSplit */
+        DraftSplit: {
+            /**
+             * Mode
+             * @description `together` : « Ensemble », une seule recette ; `apart` : « Séparées », un brouillon par recette.
+             * @enum {string}
+             */
+            mode: "together" | "apart";
         };
         /** DraftStep */
         DraftStep: {
@@ -11152,25 +11198,6 @@ export interface components {
              */
             recipe_id: string;
         };
-        /** Kitchen */
-        Kitchen: {
-            /**
-             * Highlight
-             * @description Vrai pour `suggest` seulement : la seule tuile mise en avant.
-             */
-            highlight: boolean;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "new_session" | "suggest" | "in_progress";
-            /**
-             * Suggested Day
-             * Format: date
-             * @description Le prochain jour, aujourd'hui compris, du jour de cuisine habituel.
-             */
-            suggested_day: string;
-        };
         /**
          * KitchenCard
          * @description La carte « Cuisine ».
@@ -11189,6 +11216,103 @@ export interface components {
             state: "set" | "to_set";
             /** @description Le complément du foyer ; nul sans complément. */
             supplement: components["schemas"]["SupplementCard"] | null;
+        };
+        /** KitchenCooking */
+        KitchenCooking: {
+            /**
+             * Done
+             * @description Les étapes faites ou passées.
+             */
+            done: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "cooking";
+            /**
+             * Total
+             * @description Les étapes non retirées.
+             */
+            total: number;
+        };
+        /** KitchenMenu */
+        KitchenMenu: {
+            /**
+             * Servings
+             * @description Les parts retenues.
+             */
+            servings: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "menu";
+            /**
+             * Target
+             * @description Les parts voulues.
+             */
+            target: number;
+        };
+        /** KitchenNewSession */
+        KitchenNewSession: {
+            /**
+             * Highlight
+             * @description Vrai quand rien n'est prévu pour la personne, à ce repas ni dans la semaine : la seule tuile mise en avant.
+             */
+            highlight: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "new_session";
+            /**
+             * Suggested Day
+             * Format: date
+             * @description Le prochain jour, aujourd'hui compris, du jour de cuisine habituel.
+             */
+            suggested_day: string;
+        };
+        /** KitchenPaused */
+        KitchenPaused: {
+            /**
+             * Since
+             * @description Le début de la pause ; nul s'il n'a pas été noté.
+             */
+            since: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "paused";
+        };
+        /** KitchenReady */
+        KitchenReady: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "ready";
+        };
+        /** KitchenRinging */
+        KitchenRinging: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "ringing";
+        };
+        /** KitchenShopping */
+        KitchenShopping: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "shopping";
+            /**
+             * To Buy
+             * @description Les articles à prendre.
+             */
+            to_buy: number;
         };
         /** KitchenTimer */
         KitchenTimer: {
@@ -11219,6 +11343,24 @@ export interface components {
              * @description Son étape ; nul pour un minuteur à la demande.
              */
             step_id: string | null;
+        };
+        /** KitchenToStore */
+        KitchenToStore: {
+            /**
+             * Portions
+             * @description Les barquettes à ranger.
+             */
+            portions: number;
+            /**
+             * Since Minutes
+             * @description Les minutes passées depuis la fin de la cuisine ; nul si elle n'a pas été notée.
+             */
+            since_minutes: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "to_store";
         };
         /**
          * LabelReading
@@ -11461,9 +11603,38 @@ export interface components {
             code: "liked";
         };
         /** LineChange */
-        LineChange: {
+        "LineChange-Input": {
             /** @description En grammes, ou dans l'unité de la ligne (`quantity.unit`) ; 5 kg au plus en tout. */
             quantity: components["schemas"]["Quantity-Input"];
+        };
+        /** LineChange */
+        "LineChange-Output": {
+            /**
+             * After
+             * @description Le texte d'après ; nul pour `removed`.
+             */
+            after: string | null;
+            /**
+             * Before
+             * @description Le texte d'avant ; nul pour `added`.
+             */
+            before: string | null;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "changed";
+            /**
+             * Id
+             * Format: uuid
+             * @description La ligne dans le brouillon ajusté (`added`, `changed`), ou celle qui en est retirée (`removed`).
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            part: "ingredient" | "step";
         };
         /** LineChanged */
         LineChanged: {
@@ -11944,7 +12115,7 @@ export interface components {
          */
         MealPatch: {
             /** Chore */
-            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"]) | null;
+            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"] | components["schemas"]["ToStoreChore"] | components["schemas"]["PausedChore"]) | null;
             journey: components["schemas"]["Journey"];
             meal_row: components["schemas"]["MealRow"];
             /**
@@ -11959,7 +12130,7 @@ export interface components {
         /** MealPatchWithOutcome */
         MealPatchWithOutcome: {
             /** Chore */
-            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"]) | null;
+            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"] | components["schemas"]["ToStoreChore"] | components["schemas"]["PausedChore"]) | null;
             journey: components["schemas"]["Journey"];
             meal_row: components["schemas"]["MealRow"];
             /**
@@ -13981,6 +14152,28 @@ export interface components {
              * @enum {string}
              */
             situation: "paused";
+        };
+        /**
+         * PausedChore
+         * @description Une session de Cuisiner en pause depuis plus de 24 heures ; passe après les choses du frigo.
+         */
+        PausedChore: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "paused";
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description Le début de la pause.
+             */
+            since: string;
         };
         /** PendingGoals */
         PendingGoals: {
@@ -16457,6 +16650,11 @@ export interface components {
              */
             missing: ("title" | "servings" | "ingredient_or_step")[];
             /**
+             * Parts
+             * @description Les recettes que le texte contient, s'il en contient plusieurs : à garder ensemble ou séparées (`POST …/splits`) avant toute autre écriture ; vide sinon.
+             */
+            parts: components["schemas"]["DraftPart"][];
+            /**
              * Questions
              * @description Ce qui manque, dans l'ordre où le demander ; une réponse ne vaut que pour la première.
              */
@@ -18825,6 +19023,14 @@ export interface components {
             /** Short Name */
             short_name: string;
         };
+        /** SplitDrafts */
+        SplitDrafts: {
+            /**
+             * Drafts
+             * @description Le brouillon, puis ceux ouverts pour les recettes suivantes (`apart`), dans l'ordre du texte ; chacun se relit par `GET`.
+             */
+            drafts: components["schemas"]["DraftVersion"][];
+        };
         /**
          * StaleHouseholdName
          * @description Le `412` d'un renommage : le nom a changé depuis sa lecture ; le nom courant est dans `current`.
@@ -19962,6 +20168,24 @@ export interface components {
              */
             timer_id: string;
         };
+        /** TitleChange */
+        TitleChange: {
+            /**
+             * After
+             * @description Le titre d'après.
+             */
+            after: string | null;
+            /**
+             * Before
+             * @description Le titre d'avant ; nul si la recette n'en avait pas.
+             */
+            before: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            part: "title";
+        };
         /** ToDiscardSince */
         ToDiscardSince: {
             /**
@@ -20012,13 +20236,40 @@ export interface components {
              */
             situation: "to_store";
         };
+        /**
+         * ToStoreChore
+         * @description Une session de Cuisiner à ranger depuis plus d'une heure ; passe après les choses du frigo.
+         */
+        ToStoreChore: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "to_store";
+            /**
+             * Portions
+             * @description Les barquettes à ranger.
+             */
+            portions: number;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description La fin de la cuisine.
+             */
+            since: string;
+        };
         /** Today */
         Today: {
             /**
              * Chore
              * @description La chose la plus pressée du foyer ; nulle s'il n'y en a pas.
              */
-            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"]) | null;
+            chore: (components["schemas"]["AskEaten"] | components["schemas"]["DiscardChore"] | components["schemas"]["TakeOutChore"] | components["schemas"]["AskFate"] | components["schemas"]["ToStoreChore"] | components["schemas"]["PausedChore"]) | null;
             /**
              * Day
              * Format: date
@@ -20786,7 +21037,11 @@ export interface components {
             /** Budget */
             budget: components["schemas"]["TuilePasPosee"] | components["schemas"]["TuileEnPause"] | components["schemas"]["TuileBanque"] | components["schemas"]["TuilePart"] | components["schemas"]["TuilePoint"] | components["schemas"]["TuileVirement"] | components["schemas"]["TuileARanger"] | components["schemas"]["TuileBanquePerimee"] | components["schemas"]["TuilePasCommencee"] | components["schemas"]["TuileRestant"];
             fridge: components["schemas"]["Fridge"];
-            kitchen: components["schemas"]["Kitchen"];
+            /**
+             * Kitchen
+             * @description La bulle du monde Cuisiner, dans son ordre : un minuteur qui sonne d'abord, `new_session` quand aucune session n'est ouverte.
+             */
+            kitchen: components["schemas"]["KitchenRinging"] | components["schemas"]["KitchenCooking"] | components["schemas"]["KitchenToStore"] | components["schemas"]["KitchenPaused"] | components["schemas"]["KitchenReady"] | components["schemas"]["KitchenShopping"] | components["schemas"]["KitchenMenu"] | components["schemas"]["KitchenNewSession"];
             /** Week */
             week: components["schemas"]["WeekUpcoming"] | components["schemas"]["WeekNothingPlanned"];
         };
@@ -55175,7 +55430,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LineChange"];
+                "application/json": components["schemas"]["LineChange-Input"];
             };
         };
         responses: {
@@ -58504,6 +58759,200 @@ export interface operations {
             };
         };
     };
+    split_recipe_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSplit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitDrafts"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     invent_recipe: {
         parameters: {
             query?: never;
@@ -58682,6 +59131,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TextReading"] | components["schemas"]["LinkReading"];
+                "multipart/form-data": {
+                    /**
+                     * Id
+                     * Format: uuid
+                     * @description Le brouillon, tiré par le client : le rejouer rend le même brouillon, sans relire.
+                     */
+                    id: string;
+                    photo: string[];
+                };
             };
         };
         responses: {

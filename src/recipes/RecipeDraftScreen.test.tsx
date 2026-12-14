@@ -93,6 +93,7 @@ const GRATIN: ReadyDraft = {
   values_unknown: { reason: 'how_much', count: 1 },
   questions: [{ id: 'q1', kind: 'duration', step_id: 's3', choices: [10, 30, 60] }],
   missing: [],
+  parts: [],
 }
 
 /** Le brouillon rend `states` l'un après l'autre, le dernier ensuite ; chaque lecture est comptée. */
@@ -259,6 +260,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
       values_unknown: { reason: 'no_servings', count: 0 },
       questions: [],
       missing: ['title', 'servings', 'ingredient_or_step'],
+      parts: [],
     })
     mount()
 
@@ -1022,6 +1024,7 @@ const MANUAL: ReadyDraft = {
   values_unknown: null,
   questions: [],
   missing: ['title', 'servings', 'ingredient_or_step'],
+  parts: [],
 }
 
 describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {

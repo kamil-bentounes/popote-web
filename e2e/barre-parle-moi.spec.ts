@@ -51,7 +51,13 @@ for (const viewport of [
   })
 }
 
-test('au clavier, la barre et le micro viennent après le contenu ; « Bientôt » s’ouvre, Échap la ferme et rend le focus au micro', async ({ page }) => {
+test('sur un téléphone, au clavier, la barre et le micro viennent après le contenu ; le mode vocal s’ouvre, Échap le ferme et rend le focus au micro', async ({ page, context }) => {
+  // Le micro est refusé dans tous les navigateurs du banc : le WebKit du banc, sans périphérique audio, plante à `getUserMedia`.
+  // Sur le prototype : WebKit ignore une méthode posée sur `navigator.mediaDevices` lui-même.
+  await context.addInitScript(() => {
+    MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException('Micro refusé', 'NotAllowedError'))
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budget/poser')
   await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
   const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
@@ -67,12 +73,14 @@ test('au clavier, la barre et le micro viennent après le contenu ; « Bientôt 
 
   await microphone.focus()
   await page.keyboard.press('Enter')
-  const sheet = page.getByRole('dialog', { name: 'Bientôt' })
-  await expect(sheet).toBeVisible()
+  const voice = page.getByRole('dialog', { name: 'Mode vocal' })
+  await expect(voice).toBeVisible()
+  await expect(voice.getByRole('button', { name: 'Écouter' })).toBeFocused()
+  await expect(voice.getByRole('status')).toContainText('Je n’ai pas accès au micro.')
   await attendLeRepos(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await page.keyboard.press('Escape')
-  await expect(sheet).toBeHidden()
+  await expect(voice).toBeHidden()
   await expect(microphone).toBeFocused()
 })
 
