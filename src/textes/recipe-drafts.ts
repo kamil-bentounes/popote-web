@@ -1,4 +1,5 @@
 import type { CheckCode, Container, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
+import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
@@ -32,6 +33,26 @@ export const addRecipe = {
     // Proposé.
     tooLong: 'C’est trop long pour une seule recette : colle-la seule.',
   },
+  // Proposé, sauf « C’est tout », « Micro ouvert » (§ 11.5) et « Je t’écoute… » (le mode vocal d’« Aujourd’hui ») : la spec ne dit
+  // que la coupure.
+  dictation: {
+    title: 'La dicter',
+    help: 'Dis ta recette : ses ingrédients, puis ses étapes.',
+    listening: 'Je t’écoute…',
+    open: 'Micro ouvert',
+    paused: 'En pause. Touche le micro pour reprendre.',
+    timeUp: '3 minutes, c’est le plus long que j’écoute. Touche « C’est tout ».',
+    refused: 'Le micro est refusé. Autorise-le dans les réglages du navigateur, ou colle le texte.',
+    failed: 'Je n’ai pas pu écouter. Réessaie, ou colle le texte.',
+    unsupported: 'Ton navigateur ne sait pas écouter une dictée. Colle plutôt le texte.',
+    cut: 'Couper le micro',
+    resume: 'Reprendre l’écoute',
+    restart: 'Recommencer',
+    paste: 'Coller un texte',
+    done: 'C’est tout',
+    tooShort: 'C’est un peu court pour une recette : dis-la en entier.',
+    tooLong: 'C’est trop long pour une seule recette : dis-la seule.',
+  },
   link: {
     title: 'Un lien',
     label: 'L’adresse de la page',
@@ -43,9 +64,10 @@ export const addRecipe = {
     switch (reason) {
       case 'illegible':
         // Proposé, hors photo.
-        return source === 'photo'
-          ? { strong: 'Je n’arrive pas à lire.', after: ' Reprends la photo, bien à plat.' }
-          : { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même : ses ingrédients et ses étapes.' }
+        if (source === 'photo') return { strong: 'Je n’arrive pas à lire.', after: ' Reprends la photo, bien à plat.' }
+        if (source === 'dictation')
+          return { strong: 'Je n’arrive pas à lire.', after: ' Redis la recette : ses ingrédients et ses étapes.' }
+        return { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même : ses ingrédients et ses étapes.' }
       case 'too_large':
         // Proposé : les mots de l'API.
         return { strong: 'C’est trop long pour un brouillon.', after: ' Coupe la recette en deux.' }
@@ -53,10 +75,11 @@ export const addRecipe = {
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
         return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+      case 'assistant_limited':
+        return dayLimitReached
       // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
       case 'declined':
-      case 'assistant_limited':
       case 'unavailable':
         return unavailable
     }
@@ -113,8 +136,7 @@ export const invention = {
       case 'declined':
         return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
       case 'assistant_limited':
-        // Proposé : le plafond du jour de Popote, distinct du quota du mois (critère 49).
-        return { strong: 'J’ai beaucoup parlé aujourd’hui :', after: ' je n’invente plus avant demain.' }
+        return dayLimitReached
       case 'not_held':
       case 'too_large':
         return notHeld

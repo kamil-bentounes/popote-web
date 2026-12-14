@@ -13,6 +13,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
+import { Dictation, NOTHING_DICTATED, type Dictated } from './Dictation'
 import { readableAddress, textRefusal, useManualDraft, useRecipeReading, type ReadingRequest } from './useRecipeReading'
 
 const route = getRouteApi('/_connecte/recettes/ajouter')
@@ -21,12 +22,12 @@ const TILE =
   'relative flex h-28 items-end rounded-bloc border-[length:var(--trait)] border-encre px-3.5 py-3 text-left text-encre shadow-dur ' +
   'aria-disabled:opacity-60 disabled:opacity-60'
 
-type Opened = 'text' | 'link' | null
+type Opened = 'text' | 'link' | 'dictation' | null
 
 /**
- * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte ou donner une page, que l'API lit dans un brouillon ; ou
- * « L'écrire moi-même », sans modèle ni quota. Ce qui est collé reste dans sa feuille après un échec : la redonner rejoue la même
- * lecture. « Invente-moi une recette » mène à l'invention ; la photo et la dictée ne sont pas encore construites.
+ * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte, donner une page ou dicter, ce que l'API lit dans un
+ * brouillon ; ou « L'écrire moi-même », sans modèle ni quota. Ce qui est collé ou dicté reste dans sa feuille après un échec : le
+ * redonner rejoue la même lecture. « Invente-moi une recette » mène à l'invention ; la photo n'est pas encore construite.
  */
 export function AddRecipeScreen() {
   const navigate = route.useNavigate()
@@ -36,6 +37,7 @@ export function AddRecipeScreen() {
   const [opened, setOpened] = useState<Opened>(null)
   const [text, setText] = useState('')
   const [address, setAddress] = useState('')
+  const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
@@ -83,7 +85,7 @@ export function AddRecipeScreen() {
           <Tile tone="bg-lilas-pale" busy={reading.busy} onClick={() => open('link')}>
             {texts.tiles.link}
           </Tile>
-          <Tile tone="bg-rose-pale" soon>
+          <Tile tone="bg-rose-pale" busy={reading.busy} onClick={() => open('dictation')}>
             {texts.tiles.dictation}
           </Tile>
         </div>
@@ -100,6 +102,14 @@ export function AddRecipeScreen() {
       </Sheet>
       <Sheet open={opened === 'link'} onClose={() => setOpened(null)} title={texts.link.title}>
         <LinkForm address={address} change={setAddress} read={(url) => read({ kind: 'link', url })} />
+      </Sheet>
+      <Sheet open={opened === 'dictation'} onClose={() => setOpened(null)} title={texts.dictation.title}>
+        <Dictation
+          dictated={dictated}
+          change={setDictated}
+          done={(text) => read({ kind: 'dictation', text })}
+          paste={() => setOpened('text')}
+        />
       </Sheet>
     </Screen>
   )

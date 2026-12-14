@@ -278,7 +278,7 @@ describe('Inventer une recette (/recettes/inventer)', () => {
     ],
     [() => problem(422, 'invention_refusee'), 'Libre', 'Je ne peux pas inventer pour cette envie : dis-la autrement.'],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Libre', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
-    [() => problem(429, 'limite_assistant'), 'Libre', 'J’ai beaucoup parlé aujourd’hui : je n’invente plus avant demain.'],
+    [() => problem(429, 'limite_assistant'), 'Libre', 'Popote a atteint sa limite du jour : elle repart demain.'],
     [() => problem(503, 'assistant_indisponible'), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
     [() => HttpResponse.error(), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('dit en français pourquoi l’invention n’a pas abouti (%#), sans quitter l’écran ni perdre l’envie', async (answer, scope, said) => {
