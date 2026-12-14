@@ -68,8 +68,9 @@ son carré, la variante en colonne des grands écrans) et les liens sous elles s
 la bulle du frigo) : `/entrer` lit la feuille à 14 699 octets, 99 de trop. Chaque règle sert un écran livré : rien n'y est à retirer.
 
 **CSS, relevé le 14/12/2026 (M6, « Pas trouvé » et « J'ai fini » sur la liste des courses)** : 16 900 → 19 400 octets. Le frigo en photo (N8b)
-porte `/entrer` à 16 893 octets ; la feuille « Pas trouvé » (`mb-5`) et le mot qui paraît sous une ligne glissée à gauche (`right-0`) y ajoutent deux règles : 16 903,
-3 de trop. Une troisième, `.ring`, ne servait à rien : Tailwind la tirait du nom d'une aide du banc (`e2e/`), que `index.css` ne lit plus.
+porte `/entrer` à 16 893 octets ; la feuille « Pas trouvé » (`mb-5`) et le mot qui paraît sous une ligne glissée à gauche (`right-0`) y ajoutent
+deux règles : 16 903, 3 de trop. Une troisième, `.ring`, ne servait à rien : Tailwind la tirait du nom d'une aide du banc (`e2e/`), que
+`index.css` ne lit plus.
 
 ## Le lancer en local
 
