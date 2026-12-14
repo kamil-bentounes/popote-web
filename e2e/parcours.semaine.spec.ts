@@ -108,7 +108,10 @@ async function center(element: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-/** Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. */
+/**
+ * Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. Carte
+ * en main, la page défile jusqu'à la cible, comme sous la molette : au bord de l'écran, elle serait sous la barre du bas.
+ */
 async function drag(page: Page, card: Locator, target: Locator, whileCarried: () => Promise<void> = async () => {}) {
   await card.scrollIntoViewIfNeeded()
   const start = await center(card)
@@ -116,10 +119,15 @@ async function drag(page: Page, card: Locator, target: Locator, whileCarried: ()
   await page.mouse.down()
   await page.mouse.move(start.x, start.y + 20)
   await expect(target).toBeVisible()
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   const end = await center(target)
   for (let step = 1; step <= 10; step++) await page.mouse.move(start.x + ((end.x - start.x) * step) / 10, start.y + ((end.y - start.y) * step) / 10)
   await expect(target).toHaveAttribute('data-over')
   await whileCarried()
+  // Une capture de la page entière la redimensionne et peut la faire défiler : la carte se lâche là où la cible est alors.
+  const drop = await center(target)
+  await page.mouse.move(drop.x, drop.y)
+  await expect(target).toHaveAttribute('data-over')
   await page.mouse.up()
 }
 
@@ -461,19 +469,26 @@ test.describe('mercredi 18, midi', () => {
   })
 })
 
-test('les écrans de la semaine, à 320 px puis le texte à 200 % : rien ne déborde, chaque cible fait 44 px, aucune violation', async ({ page, world }) => {
-  plannedWeek(world)
-  for (const path of ['/semaine', `/semaine/jour/${world.day(-1)}`, '/semaine/bilan', '/frigo']) {
+// Un essai par écran : les quatre ensemble, avec leurs huit passages d'axe, prenaient 18 s des 30 permises et dépassaient sur un runner lent.
+const WEEK_SCREENS: [string, (world: WeekWorld) => string][] = [
+  ['la semaine', () => '/semaine'],
+  ['le jour d’hier', (world) => `/semaine/jour/${world.day(-1)}`],
+  ['le bilan', () => '/semaine/bilan'],
+  ['le frigo', () => '/frigo'],
+]
+for (const [screen, pathIn] of WEEK_SCREENS) {
+  test(`${screen}, à 320 px puis le texte à 200 % : rien ne déborde, chaque cible fait 44 px, aucune violation`, async ({ page, world }) => {
+    plannedWeek(world)
     await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto(path)
+    await page.goto(pathIn(world))
     await accessible(page)
     await page.setViewportSize({ width: 640, height: 900 })
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%'
     })
     await accessible(page)
-  }
-})
+  })
+}
 
 test('au mouvement réduit, la semaine prête se pose sans confettis ni tampon qui tourne', async ({ page, world }) => {
   referenceWeek(world)

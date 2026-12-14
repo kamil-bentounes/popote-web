@@ -72,7 +72,7 @@ function shape(
       }
     case 'confirm_food':
       return {
-        said: texts.confirmFood(line(question.ingredient_id)),
+        said: (question.choices.length > 0 ? texts.confirmFood : texts.confirmFoodSearch)(line(question.ingredient_id)),
         choices: question.choices.map((food) => ({
           label: food.name,
           answer: { kind: 'food', food_id: food.id },

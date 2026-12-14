@@ -407,7 +407,7 @@ export class BudgetWorld {
       this.plan.plan_version += 1
       Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
     }
-    return { status: 200, json: { block: thread.last_block!, meal_entry: null } satisfies Schemas['BlockValidated'] }
+    return { status: 200, json: { block: thread.last_block!, meal_entry: null, advance: null } satisfies Schemas['BlockValidated'] }
   }
 
   /** Le brouillon a changé depuis la lecture de l'écran (`If-Match`) : l'API refuse et rend le brouillon à jour. */
@@ -583,7 +583,7 @@ export class BudgetWorld {
       fixed: { passed: 0, total: 0, items: [] },
       to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
       set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
-      leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
+      leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposed_choice: null, proposed_always: null, proposer: null, effective_month: null, rule: 'ask' },
       personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
       review: { month: '2026-10', state: 'not_due', defaulted: false, reason: 'review', figures_read_at: null },
       bank: {

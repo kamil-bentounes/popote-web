@@ -209,6 +209,8 @@ export const kitchen = {
     said: { strong: 'En pause.', after: ' Les minuteurs continuent. On reprend quand tu veux.' } satisfies Phrase,
     /** Après plus de 24 heures. */
     long: { strong: 'On reprend, ou on arrête ?' } satisfies Phrase,
+    /** Proposé : « Je suis là ! » pendant la pause, qui ne la reprend pas ; la spec ne dit que l'arrivée en cuisine. */
+    back: { strong: 'Te revoilà !', after: ' On reprend quand tu veux.' } satisfies Phrase,
     resume: 'Reprendre',
   },
   /** « Arrêter la session » et « Terminer quand même » (§ 11.6), recette par recette. */
@@ -338,12 +340,14 @@ export const kitchen = {
     later: 'Plus tard',
   },
   /**
-   * La carte « La session », à la fin (§ 12.5). Proposé : le nom des pouces, la réponse « Pas tout de suite », la fermeture et l'envoi
-   * qui échoue ; le coût par part vient avec le coût de la session (§ 13).
+   * La carte « La session », à la fin (§ 12.5). Proposé : le nom des pouces, la réponse « Pas tout de suite », la fermeture, l'envoi
+   * qui échoue, et « Environ » devant les courses par part d'une sortie qui portait autre chose que la session (§ 13).
    */
   sessionEnd: {
     title: 'La session',
     duration: (duration: string) => `${duration} en cuisine`,
+    /** « 6,60 € de courses par part » */
+    perPart: (amount: string, approximate: boolean) => `${approximate ? 'Environ ' : ''}${amount} de courses par part`,
     again: 'On refait ?',
     up: (title: string) => `${title} : on aime`,
     down: (title: string) => `${title} : pas pour nous`,

@@ -79,6 +79,13 @@ describe('/foyer : « Retirer du foyer », pour le responsable seulement', () =>
     expect(routeur.state.location.pathname).toBe(ADRESSE)
   })
 
+  it('l’avatar de la personne à retirer a sa couleur du foyer', async () => {
+    apiDuRetrait({ membres: [SAM, { ...LEA, color_slot: 5 }] })
+    monte(ADRESSE)
+    await titreDuRetrait()
+    expect(screen.getByLabelText('Léa')).toHaveClass('avatar--orange')
+  })
+
   it('un membre ne voit aucun chemin vers « retirer », et l’adresse tapée le ramène au foyer sans rien demander', async () => {
     const { vu } = apiDuRetrait({ moi: LEA_MOI, membres: [{ ...SAM, is_me: false }, { ...LEA, is_me: true }] })
     const foyer = monte()
@@ -122,6 +129,8 @@ describe('/foyer/retirer/:id : ce qui change pour elle, la preuve, puis le maint
     await confirme(enPause)
     expect(vu.retraits).toEqual([])
     expect(screen.getByRole('link', { name: compte.retourEnArriere })).toHaveAttribute('href', '/foyer')
+    // Le retour et « Annuler » mènent au foyer, l'écran parent : aucun des deux n'est la page courante.
+    expect(screen.queryAllByRole('link', { current: 'page' })).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.annuler }))
     await titre()
     expect(routeur.state.location.pathname).toBe('/foyer')

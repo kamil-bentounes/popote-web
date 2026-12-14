@@ -238,7 +238,7 @@ barre « Parle-moi, ou écris ».
 | 5 | Une session est prête | **Tout est là.** On cuisine quand tu veux. | C'est parti |
 | 6 | Une session attend ses courses | **12 articles** à prendre. | Voir la liste |
 | 7 | Un menu n'est pas fini | **Il manque 6 parts** au menu. | Finir le menu |
-| 8 | Rien | **On cuisine quoi ?** | Nouvelle session |
+| 8 | Rien | **On cuisine quoi ?** | aucun : « Nouvelle session », juste dessous, y répond |
 
 **Les sessions ouvertes.** Une carte par session : son nom (« Session de dimanche », d'après le jour prévu, ou
 « Session du 15 nov. »), son étape, ses recettes en vignettes, « 10 parts ». Un appui l'ouvre. Son bouton

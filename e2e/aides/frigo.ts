@@ -92,6 +92,21 @@ export const CURRY = {
   ],
 }
 
+type Plat = (typeof FRIGO.places.fridge.dishes)[number]
+
+/** La fiche d'un autre plat, que l'écran précharge dès que le doigt passe sur sa carte : ses parts, toutes à sa place. */
+const ficheDe = (place: 'fridge' | 'freezer', { dish_id, short_name, portions, urgency }: Plat) => ({
+  dish: { dish_id, label: short_name, short_name, image_id: null, recipe_id: null, bought: false, cooked_on: '2026-11-12' },
+  portions: Array.from({ length: portions }, (_, index) => part(`${dish_id.at(-1)}${index}`, null, { place, state: place, due_on: '2026-11-17', urgency })),
+})
+
+const FICHES = new Map<string, unknown>([
+  ...FRIGO.places.fridge.dishes.map((plat) => [plat.dish_id, ficheDe('fridge', plat)] as const),
+  ...FRIGO.places.freezer.dishes.map((plat) => [plat.dish_id, ficheDe('freezer', plat)] as const),
+  // Le curry a sa fiche détaillée : elle remplace la sienne.
+  [CURRY.dish.dish_id, CURRY],
+])
+
 /** « Sortir » sur le curry : les parts sorties sont au frigo, à manger demain ; « Annuler » les rend au congélateur. */
 export const GESTE = '00000000-0000-4000-8000-0000000000b1'
 const sortie = (portion: (typeof CURRY.portions)[number]) => ({
@@ -135,7 +150,8 @@ export async function simuleLApi(context: BrowserContext) {
     if (chemin === '/api/v1/me/fridge') return route.fulfill({ json: FRIGO })
     if (chemin === '/api/v1/me/week') return route.fulfill({ json: SEMAINE })
     if (chemin === '/api/v1/household') return route.fulfill({ json: FOYER })
-    if (chemin === `/api/v1/dishes/${CURRY.dish.dish_id}`) return route.fulfill({ json: CURRY })
+    const plat = /^\/api\/v1\/dishes\/([^/]+)$/.exec(chemin)?.[1]
+    if (plat !== undefined && FICHES.has(plat)) return route.fulfill({ json: FICHES.get(plat) })
     if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })

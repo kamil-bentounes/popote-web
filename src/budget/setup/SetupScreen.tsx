@@ -57,7 +57,7 @@ export function SetupScreen() {
   // le brouillon relu posé arrive juste avant qu'elle le dise.
   if (setup !== undefined && setup.state !== 'drafting' && !posedHere && !writes.busy(SHARE)) return <Navigate to="/budget" replace />
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="rose" />
       <Ground className="top-57.5" />
       <BudgetColumn>

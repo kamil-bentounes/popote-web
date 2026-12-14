@@ -5,8 +5,8 @@ import { sans, sansInteraction, type Interactif } from './nonInteractif'
 /**
  * Les signes du système en SVG : une coche, une croix, une flèche, une flèche ronde, une roue, un retour, un téléphone, un ordinateur, un cadenas,
  * un micro, une flamme, les quatre mondes de l'accueil, les signes des réglages, les deux autres onglets du frigo, un four, des plaques, un cœur,
- * un sens interdit, un plus, un moins, une horloge, trois points, un crayon, un pouce et une poignée. Ils remplacent les glyphes ✕ ✓ →, que la police du système ne
- * dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
+ * un sens interdit, un plus, un moins, une horloge, trois points, un crayon, un pouce, une poignée et un appareil photo. Ils remplacent
+ * les glyphes ✕ ✓ →, que la police du système ne dessine pas toujours (revue 17). Un signe n'est jamais le seul porteur du sens (WCAG 1.4.1) : il est décoratif, et le texte à côté
  * dit la même chose. Ils prennent la couleur du texte (`currentColor`) ; la taille vient du contexte (`.effet`, `.suivi`) ou de `className`.
  */
 type IconeProps = Omit<SVGProps<SVGSVGElement>, Interactif | `aria-${string}` | 'children' | 'focusable' | 'viewBox' | 'style'>
@@ -36,6 +36,8 @@ export const Roue = (props: IconeProps) => (
 )
 /** Revenir à l'écran d'avant. */
 export const Retour = (props: IconeProps) => <Icone {...props} trace="M15 5l-7 7 7 7" />
+/** Un appareil photo : prendre le ticket de caisse. */
+export const Camera = (props: IconeProps) => <Icone {...props} trace="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.5a3 3 0 100 6 3 3 0 000-6z" />
 /** Un téléphone (la liste des appareils). */
 export const Telephone = (props: IconeProps) => <Icone {...props} trace="M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2" />
 /** Un ordinateur (la liste des appareils). */

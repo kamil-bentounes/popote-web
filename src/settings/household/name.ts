@@ -17,10 +17,14 @@ export function householdName(written: string): string | null {
   return name
 }
 
-/** Le nom à montrer : celui qu'un membre a choisi, tel quel, sinon « Foyer » et les prénoms (§ 8). */
-export function householdTitle(household: Household, myName: string): string {
+/** Le nom du foyer : celui qu'un membre a choisi, tel quel, sinon les prénoms, « Sam et Léa » (§ 8). */
+export function currentName(household: Household, myName: string): string {
   // `??` et non `!== null` : une API d'avant le nom choisi ne rend pas le champ, et le foyer garde alors son nom tiré des prénoms.
   if (household.custom_name != null) return household.custom_name
-  const names = household.members.map((member) => member.first_name ?? (member.is_me ? myName : settings.unnamed))
-  return settings.household(names.join(' et '))
+  return household.members.map((member) => member.first_name ?? (member.is_me ? myName : settings.unnamed)).join(' et ')
+}
+
+/** Le titre de l'écran : le nom choisi, sinon « Foyer » et les prénoms (§ 8). */
+export function householdTitle(household: Household, myName: string): string {
+  return household.custom_name != null ? household.custom_name : settings.household(currentName(household, myName))
 }

@@ -20,12 +20,44 @@ export async function surveille(page: Page): Promise<string[]> {
   page.on('console', (message) => {
     if (message.type() === 'error') problemes.push(`console : ${message.text()}`)
   })
-  page.on('pageerror', (erreur) => problemes.push(`exception : ${erreur.message}`))
+  page.on('pageerror', (erreur) => {
+    if (!isRequestCancelledByLeaving(page, erreur)) problemes.push(`exception : ${erreur.message}`)
+  })
   return problemes
 }
 
+/**
+ * WebKit consigne en erreur la requête qu'il annule parce que la page s'en va (un préchargement au survol, puis un `goto`), sous le
+ * message d'un refus CORS. Vers notre origine, aucun contrôle CORS ne peut refuser : c'est cette annulation, pas un défaut de la page.
+ * Le message entier est dans `stack` : Playwright coupe `message` au premier « : », celui de « http: ».
+ */
+function isRequestCancelledByLeaving(page: Page, error: Error): boolean {
+  const firstLine = error.stack?.split('\n', 1)[0] ?? ''
+  const url = /^Fetch API cannot load (\S+) due to access control checks\.$/.exec(firstLine)?.[1]
+  return url !== undefined && URL.canParse(url) && new URL(url).origin === new URL(page.url()).origin
+}
+
 /** `test` de nos e2e : en plus de `@playwright/test`, il échoue si la garde a relevé quelque chose. */
-export const test = base.extend<{ problemes: string[] }>({
+export const test = base.extend<{ problemes: string[] }, { warmUp: void }>({
+  /*
+   * Au départ d'une part du banc, les trois workers lancent leur navigateur ensemble et le relais sert ses premiers fichiers : le
+   * premier essai de chaque worker durait 15 à 18 s au lieu de 4 et ses 5 s d'attente y passaient (l'accueil encore sur « Un
+   * instant… », accueil.spec.ts:63 sur iphone). Une page ouverte une fois par worker, hors des essais, paie ce départ à leur place :
+   * elle va jusqu'à la première demande de l'application à l'API, signe qu'elle a démarré, puis la quitte avant de fermer, pour
+   * qu'aucune demande ne file au relais pendant la fermeture (il n'a pas d'API derrière lui et consignerait une erreur).
+   */
+  warmUp: [
+    async ({ browser }, use, workerInfo) => {
+      const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL, serviceWorkers: 'block' })
+      await context.route('**/api/**', (route) => route.abort())
+      const page = await context.newPage()
+      await Promise.all([page.waitForRequest('**/api/**'), page.goto('/')])
+      await page.goto('about:blank')
+      await context.close()
+      await use()
+    },
+    { scope: 'worker', auto: true },
+  ],
   problemes: [
     async ({ page }, use) => {
       const problemes = await surveille(page)

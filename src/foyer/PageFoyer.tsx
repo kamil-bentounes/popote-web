@@ -23,12 +23,13 @@ import { Enter } from '../ui/Enter'
 import { Field } from '../ui/Field'
 import { Retour } from '../ui/icones'
 import { initiale } from '../ui/initiale'
+import type { MemberTone } from '../ui/memberTone'
 import { variantesEnvol } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
-import { invitationSuivie, placesDuFoyer, type Place } from './places'
+import { couleurDeLaPlace, invitationSuivie, placesDuFoyer, type Place } from './places'
 import { SuiviDeLInvitation } from './SuiviDeLInvitation'
 
 /** Le prénom que l'API accepte : 30 caractères au plus (elle juge le reste : lettres, espaces, tirets, apostrophes). */
@@ -170,6 +171,7 @@ export function PageFoyer() {
                 // oxlint-disable-next-line react/no-array-index-key -- deux places au plus, dans un ordre fixe
                 key={rang}
                 place={place}
+                couleur={couleurDeLaPlace(place, foyer)}
                 emailDeMoi={moi.email}
                 responsable={moi.role === 'owner'}
                 surInviter={() => setFeuilleOuverte(true)}
@@ -221,6 +223,7 @@ export function PageFoyer() {
 
 interface LaPlaceProps {
   place: Place
+  couleur: MemberTone | undefined
   emailDeMoi: string | null
   /** Le responsable du foyer peut retirer l'autre personne (spec « Entrer », § 4.5). */
   responsable: boolean
@@ -231,7 +234,7 @@ interface LaPlaceProps {
 }
 
 /** Une place : un avatar (le dessin ; le nom suit en texte), le nom, sa pastille ou le bouton « Inviter », et pour le responsable, sous l'autre, « Retirer du foyer ». */
-function LaPlace({ place, emailDeMoi, responsable, surInviter, ref, nomRef, inviterRef }: LaPlaceProps) {
+function LaPlace({ place, couleur, emailDeMoi, responsable, surInviter, ref, nomRef, inviterRef }: LaPlaceProps) {
   const nom = nomDeLaPlace(place, emailDeMoi)
   return (
     <li ref={ref}>
@@ -242,7 +245,7 @@ function LaPlace({ place, emailDeMoi, responsable, surInviter, ref, nomRef, invi
           <Avatar
             name={nom}
             letter={initiale(nom)}
-            tone={place.type === 'membre' && place.membre.is_me ? 'jaune' : 'menthe'}
+            tone={couleur}
             aria-hidden="true"
             className="size-21.5 text-[40px]"
           />

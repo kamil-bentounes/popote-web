@@ -261,6 +261,14 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(screen.queryByRole('button', { name: 'Une part de plus' })).not.toBeInTheDocument()
   })
 
+  it('une recette qui n’écrit pas ses étapes le dit, au lieu d’un bloc vide', async () => {
+    fakeApi({ ...BASQUAISE, steps: [] })
+    const { container } = await opens()
+    expect(screen.getByRole('heading', { level: 2, name: 'Étapes' }).parentElement).toHaveTextContent('ÉtapesCette recette n’écrit pas ses étapes.')
+    expect(screen.queryByRole('list', { name: 'Étapes' })).not.toBeInTheDocument()
+    await verifieAxe(container)
+  })
+
   it('des parts supposées le disent', async () => {
     fakeApi({ ...BASQUAISE, servings_origin: 'assumed' })
     await opens()

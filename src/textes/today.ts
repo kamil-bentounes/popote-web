@@ -22,7 +22,7 @@ const of = (name: string) => {
   return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
 }
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
-const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
+export const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
 
 /** « 160 kcal, 2 g prot. », sans ce qui n'est pas connu ; vide si rien ne l'est. */
 const nutrients = (kcal: number | null, protein: number | null) =>
@@ -188,6 +188,8 @@ export const today = {
     separator: ' : ',
     week: {
       name: 'Semaine',
+      /** Proposé : la spec ne dit que « Demain » et le jour ; le jour même, son nom (« Lundi » un lundi) se lirait lundi prochain. */
+      sameDay: (meal: Meal) => capitalized(moment[meal]),
       tomorrow: 'Demain',
       weekday: capitalized,
       upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),

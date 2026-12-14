@@ -13,6 +13,11 @@ describe('la phrase de la tuile Semaine (§ 4.5)', () => {
     ['deux repas ou plus après celui du moment, le premier demain', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'curry' }] }, 'Demain : chili, puis curry'],
     ['seuls les deux premiers sont cités', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }, { day: '2026-11-15', meal: 'dinner', kind: 'portion', short_name: 'curry' }, { day: '2026-11-16', meal: 'dinner', kind: 'portion', short_name: 'dahl' }] }, 'Demain : chili, puis curry'],
     ['un seul', { state: 'upcoming', next: [{ day: '2026-11-14', meal: 'dinner', kind: 'portion', short_name: 'chili' }] }, 'Demain : chili'],
+    [
+      'le premier est le soir même : « Ce soir », pas le nom du jour',
+      { state: 'upcoming', next: [{ day: FRIDAY, meal: 'dinner', kind: 'portion', short_name: 'lasagnes' }, { day: '2026-11-14', meal: 'lunch', kind: 'portion', short_name: 'chili' }] },
+      'Ce soir : lasagnes, puis chili',
+    ],
     ['le premier n’est pas demain : son jour', { state: 'upcoming', next: [{ day: '2026-11-19', meal: 'dinner', kind: 'portion', short_name: 'chili' }, { day: '2026-11-20', meal: 'lunch', kind: 'portion', short_name: 'curry' }] }, 'Jeudi : chili, puis curry'],
     [
       '« Resto » et « pas là » sont prévus, jamais « rien de prévu » (cas 59)',

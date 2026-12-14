@@ -272,7 +272,8 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await user.click(bouton(textes.clear))
       await waitFor(() => expect(nom()).toBe('Foyer Sam et Léa'))
       expect(envois).toEqual([{ url: '/api/v1/household', body: { custom_name: null }, key: expect.stringMatching(/^".+"$/), ifMatch: '"v4"' }])
-      expect(bulle()).toBe(textes.renamed('Foyer Sam et Léa'))
+      // § 8 : sans nom choisi, le foyer « s'appelle Sam et Léa » ; « Foyer » n'est que le titre de l'écran.
+      expect(bulle()).toBe(textes.renamed('Sam et Léa'))
     })
 
     it('« Annuler » ferme le champ sans rien écrire et rend le focus au crayon', async () => {

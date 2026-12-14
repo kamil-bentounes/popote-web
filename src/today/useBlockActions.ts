@@ -1,6 +1,18 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Asker, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
+import {
+  BlockRefused,
+  modifyBlock,
+  todayThreadOptions,
+  validateBlock,
+  type Asker,
+  type Block,
+  type BlockAction,
+  type BlockRefusal,
+  type BlockValidated,
+  type LineCorrection,
+  type Thread,
+} from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import type { Phrase } from '../textes/budget'
@@ -19,6 +31,7 @@ const REFUSED: Record<BlockRefusal, Phrase | null> = {
   couleur_prise: null,
   // Le bloc qui en dit plus le dit par `explain`.
   charges_refusees: words.failed,
+  avance_refusee: words.failed,
   bloc_deja_traite: words.refused.done,
   bloc_expire: words.refused.gone,
   bloc_introuvable: words.refused.gone,
@@ -83,12 +96,12 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
     else void show(error.block)
   }
 
-  const validation = useMutation<Block, Error, Block>({
-    mutationFn: (block) => validateBlock(threadId, block, asker),
+  const validation = useMutation<BlockValidated, Error, { block: Block; action: BlockAction }>({
+    mutationFn: ({ block, action }) => validateBlock(threadId, block, asker, action),
     retry: reessaie,
     retryDelay: delaiDeReprise,
     onSuccess: async (validated) => {
-      await show(validated)
+      await show(validated.block)
       // La conclusion de Popote vient dans le fil, et l'accueil a de nouvelles jauges.
       void queryClient.invalidateQueries({ queryKey: THREAD })
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
@@ -115,13 +128,17 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
   }
 
   return {
-    validate: (block: Block) => {
-      if (start()) validation.mutate(block)
+    validate: (block: Block, action: BlockAction = 'valider') => {
+      if (start()) validation.mutate({ block, action })
     },
     modify: (block: Block, correction: Correction) => {
       if (start()) modification.mutate({ block, correction })
     },
     busy: validation.isPending || modification.isPending,
+    /** L'action qui part, le temps de sa réponse. */
+    sending: validation.isPending ? validation.variables.action : null,
+    /** Ce que la dernière validation a écrit, une fois faite. */
+    validated: validation.data ?? null,
     notice,
     lost,
   }

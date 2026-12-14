@@ -30,6 +30,7 @@ export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
         <div className="px-4.5 pt-4 min-[900px]:px-0 min-[900px]:pt-0">
           <Link
             to={back.to}
+            activeOptions={{ exact: true }}
             aria-label={back.label}
             className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]"
           >

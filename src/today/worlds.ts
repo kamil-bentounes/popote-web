@@ -11,12 +11,16 @@ type NextMeal = Extract<Worlds['week'], { state: 'upcoming' }>['next'][number]
 /** « Resto » et « pas là » sont prévus comme une part (§ 4.4) : « pas là » n'a pas de nom, il se dit. */
 const nextName = (meal: NextMeal) => meal.short_name ?? texts.worlds.week.away
 
-/** Les deux prochains repas prévus après celui du moment, précédés du jour du premier : « Demain », sinon son jour de la semaine. */
+/**
+ * Les deux prochains repas prévus après celui du moment, précédés du moment du premier : « Ce soir » s'il est aujourd'hui,
+ * « Demain », sinon son jour de la semaine.
+ */
 export function weekPhrase(week: Worlds['week'], day: string): string {
   const words = texts.worlds.week
   const first = week.state === 'upcoming' ? week.next[0] : undefined
   if (week.state === 'nothing_planned' || first === undefined) return words.nothingPlanned
-  const when = daysBetween(day, first.day) === 1 ? words.tomorrow : words.weekday(formatWeekdayName(first.day))
+  const daysAhead = daysBetween(day, first.day)
+  const when = daysAhead === 0 ? words.sameDay(first.meal) : daysAhead === 1 ? words.tomorrow : words.weekday(formatWeekdayName(first.day))
   const second = week.next[1]
   return words.upcoming(when, nextName(first), second && nextName(second))
 }

@@ -7,6 +7,14 @@ import { formatDuration, formatQuantity } from './format'
 const ROW = 'flex items-start gap-3 border-b-2 border-filet py-2.5 last:border-b-0'
 const NATURE = { hands: 'pastille--menthe', watch: '', alone: 'pastille--lilas' } as const
 
+/**
+ * Le texte d'une étape garde au moins 16 rem avant que sa pastille et sa durée lui prennent de la place : sur un téléphone, elles
+ * passent dessous, en ligne ; sur un écran large, elles restent à côté, en colonne. Le brouillon partage ces classes.
+ */
+export const STEP_BODY = 'flex min-w-0 flex-auto flex-wrap items-start gap-x-3 gap-y-1'
+export const STEP_TEXT = 'min-w-0 grow basis-64 pt-1 break-words'
+export const STEP_FACTS = 'ms-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 sm:flex-col sm:items-end'
+
 const SECTION = 'bloc flex flex-col gap-1 p-5'
 const HEADING = 'titre text-titre-s'
 
@@ -50,29 +58,37 @@ export function Steps({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
       <h2 id={headingId} className={HEADING}>
         {texts.steps}
       </h2>
-      <ol aria-labelledby={headingId} aria-busy={busy || undefined} className={classes('flex flex-col', busy && 'opacity-60')}>
-        {sheet.steps.map((step, index) => (
-          <li key={step.rank} className={ROW}>
-            <span
-              aria-hidden="true"
-              className="titre grid size-8 shrink-0 place-items-center rounded-petit border-[length:var(--trait-fin)] border-encre bg-jaune-pale"
-            >
-              {index + 1}
-            </span>
-            <span className="min-w-0 flex-auto pt-1 break-words">{step.text}</span>
-            <span className="flex shrink-0 flex-col items-end gap-1">
-              {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{texts.nature[step.nature]}</span>}
-              {step.minutes !== null && (
-                <span className="text-note">
-                  <strong>{formatDuration(step.minutes)}</strong>
-                  {step.time_origin === 'estimated' && <span className="texte-doux"> {texts.estimated}</span>}
-                </span>
-              )}
-              {step.needs_check && <span className="pastille pastille--rose">{texts.toCheck}</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
+      {sheet.steps.length === 0 ? (
+        <p className="texte-doux">{texts.noSteps}</p>
+      ) : (
+        <ol aria-labelledby={headingId} aria-busy={busy || undefined} className={classes('flex flex-col', busy && 'opacity-60')}>
+          {sheet.steps.map((step, index) => (
+            <li key={step.rank} className={ROW}>
+              <span
+                aria-hidden="true"
+                className="titre grid size-8 shrink-0 place-items-center rounded-petit border-[length:var(--trait-fin)] border-encre bg-jaune-pale"
+              >
+                {index + 1}
+              </span>
+              <span className={STEP_BODY}>
+                <span className={STEP_TEXT}>{step.text}</span>
+                {(step.nature !== null || step.minutes !== null || step.needs_check) && (
+                  <span className={STEP_FACTS}>
+                    {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{texts.nature[step.nature]}</span>}
+                    {step.minutes !== null && (
+                      <span className="text-note">
+                        <strong>{formatDuration(step.minutes)}</strong>
+                        {step.time_origin === 'estimated' && <span className="texte-doux"> {texts.estimated}</span>}
+                      </span>
+                    )}
+                    {step.needs_check && <span className="pastille pastille--rose">{texts.toCheck}</span>}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   )
 }

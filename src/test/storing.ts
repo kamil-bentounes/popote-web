@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
+import type { SessionCost } from '../api/ressources/cooking-cost'
 import type { PantryCard } from '../api/ressources/cooking-end'
 import type { DurationProposal, StoragePlacement, StoragePreview } from '../api/ressources/cooking-storing'
 import { offsetFrom, shiftDay } from '../week/days'
@@ -11,7 +12,8 @@ import { kitchen } from './kitchen'
 // `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas. « Tout ranger » range
 // tout ou rien, une fois : rejoué, même sous une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
 // La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) et ses propositions d'allonger une cuisson, dont la première
-// réponse est gardée ; un pouce levé dit « On aime », baissé « Plus jamais ».
+// réponse est gardée ; la session porte son coût (`cost`, inconnu sans opération rattachée) ; un pouce levé dit « On aime », baissé
+// « Plus jamais ».
 
 /** Le jour de l'API : un dimanche. */
 export const TODAY = '2026-11-15'
@@ -22,6 +24,7 @@ const REAL_MIN = 112
 const daysBack = (day: string) => -offsetFrom(TODAY, day)
 
 const NOTHING_TAKEN: PantryCard = { items: [], uncountable: 0 }
+const UNKNOWN_COST: SessionCost = { cents_per_part: null, approximate: false, speakable: false }
 
 interface FakeStoringOptions {
   dressing: ReturnType<typeof fakeDressing>
@@ -30,12 +33,13 @@ interface FakeStoringOptions {
   notFreezable?: readonly string[]
   pantry?: PantryCard
   proposals?: readonly DurationProposal[]
+  cost?: Omit<SessionCost, 'speakable'>
 }
 
 export function fakeStoring(
   server: SetupServer,
   session: string,
-  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN, proposals = [] }: FakeStoringOptions,
+  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN, proposals = [], cost = UNKNOWN_COST }: FakeStoringOptions,
 ) {
   const writes: Write[] = []
   /** La réponse gardée pour chaque proposition, sous `recette/rang`. */
@@ -44,6 +48,7 @@ export function fakeStoring(
   const previews: (string | null)[] = []
   let stored: string[] | null = null
   let loseNextAnswer = false
+  let costReads = 0
 
   const placementsOf = (): StoragePlacement[] =>
     dressing.current().recipes.flatMap(({ recipe_id, shares }) =>
@@ -109,6 +114,10 @@ export function fakeStoring(
         server_now: new Date().toISOString(),
       }),
     ),
+    http.get(`${API}/cooking-sessions/${session}/cost`, () => {
+      costReads += 1
+      return HttpResponse.json({ ...cost, speakable: false } satisfies SessionCost)
+    }),
     http.post(`${API}/cooking-sessions/${session}/thumbs`, async ({ request }) => {
       const body = (await request.json()) as { recipe_id: string; kind: 'up' | 'down'; reason: 'never' | 'not_now' | null }
       writes.push({ method: 'POST', path: 'thumbs', key: request.headers.get('Idempotency-Key'), body })
@@ -139,6 +148,8 @@ export function fakeStoring(
     writes,
     /** Le « Cuit le » de chaque proposition demandée, nul pour aujourd'hui. */
     previews,
+    /** Les lectures du coût de la session. */
+    costReads: () => costReads,
     /** Les barquettes rangées, une seule fois, ou `null`. */
     stored: () => stored,
     /** Le prochain rangement se fait, mais sa réponse se perd en route. */

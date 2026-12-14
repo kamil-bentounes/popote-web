@@ -5,17 +5,19 @@ import { useShoppingList, type Aisle, type ShoppingLine, type ShoppingList } fro
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { useEnLigne } from '../etats/reseau'
 import type { Phrase } from '../textes/budget'
+import { receipt } from '../textes/receipt'
 import { shopping as texts } from '../textes/shopping'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import { Ground } from '../ui/Ground'
-import { Fleche } from '../ui/icones'
+import { Camera, Fleche } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
 import { AtHomeCard } from './AtHomeCard'
+import { CostQuestions } from './CostQuestions'
 import { FinishSheet } from './FinishSheet'
 import { LineSheet } from './LineSheet'
 import { NewItemSheet } from './NewItemSheet'
@@ -221,7 +223,7 @@ export function ShoppingScreen() {
   const waiting = writes.waiting(online)
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-66" />
       <div ref={column} className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">
@@ -255,6 +257,7 @@ export function ShoppingScreen() {
         ) : (
           <div className="flex flex-col gap-6 pt-14">
             <OtherWhereabouts list={list} />
+            <CostQuestions />
             {list.counts.total > 0 && (
               <p className="self-end">
                 <span aria-hidden="true" className="pastille bg-papier text-texte shadow-dur-petit">
@@ -286,6 +289,12 @@ export function ShoppingScreen() {
             <Button ref={addButton} variant="blanc" onClick={() => setAdding(true)}>
               {texts.add.open}
             </Button>
+            {list.counts.done > 0 && (
+              <Link to="/courses/ticket" className="bouton bouton--blanc">
+                <Camera />
+                {receipt.open}
+              </Link>
+            )}
             {list.at_home.length > 0 && (
               <AtHomeCard
                 lines={list.at_home}

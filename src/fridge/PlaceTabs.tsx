@@ -18,7 +18,8 @@ const STEPS: Partial<Record<string, (index: number) => number>> = {
 
 /**
  * Les trois coins du frigo (§ 8), en onglets : un seul dans l'ordre du clavier, celui qui est choisi ; une flèche choisit l'onglet
- * qu'elle atteint (le contenu est déjà là, rien ne se charge).
+ * qu'elle atteint (le contenu est déjà là, rien ne se charge). Sous 20rem de large (un téléphone de 320 px), les dessins
+ * s'effacent : sans eux, les trois noms tiennent entiers.
  */
 export function PlaceTabs({ selected, onSelect }: { selected: Place; onSelect: (place: Place) => void }) {
   const move = (event: KeyboardEvent) => {
@@ -32,7 +33,7 @@ export function PlaceTabs({ selected, onSelect }: { selected: Place; onSelect: (
   }
 
   return (
-    <div role="tablist" aria-label={texts.places} className="flex min-w-0 flex-auto overflow-hidden rounded-champ border-[length:var(--trait)] border-encre bg-papier shadow-dur-petit">
+    <div role="tablist" aria-label={texts.places} className="@container flex overflow-hidden rounded-champ border-[length:var(--trait)] border-encre bg-papier shadow-dur-petit">
       {PLACES.map((place) => {
         const isSelected = place === selected
         return (
@@ -46,7 +47,7 @@ export function PlaceTabs({ selected, onSelect }: { selected: Place; onSelect: (
             tabIndex={isSelected ? 0 : -1}
             onClick={() => onSelect(place)}
             onKeyDown={move}
-            className="flex h-11.5 min-w-0 flex-auto items-center justify-center gap-1.5 px-2 font-titre text-effet whitespace-nowrap text-encre focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-encre aria-selected:bg-jaune [&+&]:border-l-[length:var(--trait-fin)] [&+&]:border-encre"
+            className="flex h-11.5 min-w-0 flex-auto items-center justify-center gap-1.5 px-2 font-titre @max-[20rem]:[&>svg]:hidden text-effet whitespace-nowrap text-encre focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-encre aria-selected:bg-jaune [&+&]:border-l-[length:var(--trait-fin)] [&+&]:border-encre"
           >
             <PlaceName place={place} />
           </button>
