@@ -6,7 +6,9 @@ import type { Today } from '../../api/ressources/today'
 import { weekOptions, type Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { JourneyView } from '../../today/Journey'
+import { PopoteSheet } from '../../today/PopoteSheet'
 import { SoonSheet } from '../../today/SoonSheet'
+import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
 import { Fleche } from '../../ui/icones'
@@ -17,8 +19,10 @@ import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
 import { EatMore } from '../eat-more/EatMore'
 import { momentIn } from '../meal/phrases'
-import { PersonToggle } from '../Toggle'
 import { WriteLine } from '../meal/WriteLine'
+import { planName } from '../phrases'
+import { StepHeading } from '../StepHeading'
+import { PersonToggle } from '../Toggle'
 import { isEditable, LineSheet } from './LineSheet'
 import { useDayWrites, type DayWrites, type EditableLine } from './useDayWrites'
 
@@ -65,59 +69,95 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   const [personId, setPersonId] = useState(week.me)
   const options = dayOptions(date, personId)
   const read = useQuery({ ...options, throwOnError: firstReadOnly }).data
+  const blockIds = useId()
   // La ligne ouverte se relit dans le jour à chaque écriture ; retirée, la feuille garde celle qu'on a touchée pour finir sa question.
-  const [opened, setOpened] = useState<EditableLine | null>(null)
+  const [opened, setOpened] = useState<{ line: EditableLine; block: Block } | null>(null)
   const [lineOpen, setLineOpen] = useState(false)
-  const [estimateOpen, setEstimateOpen] = useState(false)
+  // « estimé » : la question, puis « Bientôt » dans la même feuille, qui rend ainsi le focus au « estimé » touché.
+  const [estimate, setEstimate] = useState<{ open: boolean; soon: boolean }>({ open: false, soon: false })
   const [soonOpen, setSoonOpen] = useState(false)
+  const [saying, setSaying] = useState<{ meal: Meal; open: boolean } | null>(null)
   const [catchUp, setCatchUp] = useState<{ meal: CatchUpMeal; open: boolean } | null>(null)
   // Fermée, la feuille « Manger en plus » ne garde rien : rouverte, elle relit le frigo et repart de zéro.
   const [eatMore, setEatMore] = useState<{ meal: Meal; open: boolean } | null>(null)
   const writes = useDayWrites({ dayKey: options.queryKey, close: () => setLineOpen(false) })
-  const reread = read === undefined || opened === null ? undefined : linesOf(read).find((line) => line.line_id === opened.line_id)
-  const line = reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : opened
+  const reread = read === undefined || opened === null ? undefined : linesOf(read).find((line) => line.line_id === opened.line.line_id)
+  const line = reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : (opened?.line ?? null)
+  // La ligne retirée n'est plus là pour reprendre le focus : il va au bloc qui la portait.
+  const focusRemovedBlock = () => {
+    if (opened !== null && reread === undefined) document.getElementById(blockHeadingId(blockIds, opened.block))?.focus()
+  }
 
   const name = catchUpName(week, personId)
   const actions: DayActions = {
-    openLine: (touched) => {
+    openLine: (touched, block) => {
       writes.forget()
-      setOpened(touched)
+      setOpened({ line: touched, block })
       setLineOpen(true)
     },
-    openEstimate: () => setEstimateOpen(true),
-    soon: () => setSoonOpen(true),
+    openEstimate: () => setEstimate({ open: true, soon: false }),
+    // Popote ne vise qu'un repas, et le mien : le reste de la journée et celle de l'autre attendent encore.
+    add: (block) => (name === null && block !== 'rest' ? setSaying({ meal: block, open: true }) : setSoonOpen(true)),
     catchUp: (meal) => setCatchUp({ meal, open: true }),
     eatMore: (meal) => setEatMore({ meal, open: true }),
   }
+  const closeEstimate = () => setEstimate((current) => ({ ...current, open: false }))
   const closeEatMore = () => setEatMore((current) => current && { ...current, open: false })
+  const closeSaying = () => {
+    setSaying((current) => current && { ...current, open: false })
+    void writes.saidElsewhere()
+  }
 
   return (
     <>
-      <PersonToggle week={week} legend={texts.day.whose} personId={personId} onChange={setPersonId} />
+      <PersonToggle
+        week={week}
+        legend={texts.day.whose}
+        personId={personId}
+        onChange={(person) => {
+          writes.forget()
+          setPersonId(person)
+        }}
+      />
       {read === undefined ? (
         <p className="text-note">{texts.day.loading}</p>
       ) : (
-        <DayView read={read} week={week} name={name} writes={writes} actions={actions} lineOpen={lineOpen} />
+        <DayView read={read} week={week} name={name} blockIds={blockIds} writes={writes} actions={actions} lineOpen={lineOpen} />
       )}
-      {line !== null && <LineSheet line={line} writes={writes} open={lineOpen} onClose={() => setLineOpen(false)} />}
-      <Sheet open={estimateOpen} onClose={() => setEstimateOpen(false)} title={texts.day.estimate.title}>
-        <p className="mt-3">{texts.day.estimate.question}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="blanc" onClick={() => setEstimateOpen(false)}>
-            {texts.day.estimate.fine}
-          </Button>
-          <Button
-            variant="jaune"
-            onClick={() => {
-              setEstimateOpen(false)
-              setSoonOpen(true)
-            }}
-          >
-            {texts.day.estimate.give}
-          </Button>
-        </div>
+      {line !== null && <LineSheet line={line} writes={writes} open={lineOpen} onClose={() => setLineOpen(false)} afterClose={focusRemovedBlock} />}
+      <Sheet open={estimate.open} onClose={closeEstimate} title={texts.day.estimate.title}>
+        {estimate.soon ? (
+          <div className="mt-3 flex flex-col gap-3">
+            <StepHeading id="soon">{todayTexts.soon.title}</StepHeading>
+            <p>{todayTexts.soon.listening}</p>
+            <Button className="self-start" onClick={closeEstimate}>
+              {todayTexts.soon.close}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <p className="mt-3">{texts.day.estimate.question}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="blanc" onClick={closeEstimate}>
+                {texts.day.estimate.fine}
+              </Button>
+              <Button variant="jaune" onClick={() => setEstimate({ open: true, soon: true })}>
+                {texts.day.estimate.give}
+              </Button>
+            </div>
+          </>
+        )}
       </Sheet>
       <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
+      {saying !== null && read !== undefined && (
+        <PopoteSheet
+          open={saying.open}
+          onClose={closeSaying}
+          heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, read.day, saying.meal)) }}
+          shortcuts={null}
+          target={{ day: read.day, meal: saying.meal, portion_id: plannedPortion(read.blocks[saying.meal].meal) }}
+        />
+      )}
       {catchUp !== null && (
         <CatchUpSheet week={week} personId={personId} only={catchUp.meal} open={catchUp.open} onClose={() => setCatchUp({ ...catchUp, open: false })} />
       )}
@@ -138,22 +178,43 @@ function DayOf({ week, date }: { week: Week; date: string }) {
 }
 
 interface DayActions {
-  openLine: (line: EditableLine) => void
+  openLine: (line: EditableLine, block: Block) => void
   openEstimate: () => void
-  soon: () => void
+  add: (block: Block) => void
   catchUp: (meal: CatchUpMeal) => void
   eatMore: (meal: Meal) => void
 }
 
 const linesOf = (read: Day): DayLine[] => [...read.blocks.lunch.lines, ...read.blocks.dinner.lines, ...read.blocks.rest.lines]
 
-function DayView({ read, week, name, writes, actions, lineOpen }: { read: Day; week: Week; name: string | null; writes: DayWrites; actions: DayActions; lineOpen: boolean }) {
+const blockHeadingId = (blockIds: string, block: Block) => `${blockIds}-${block}`
+
+/** La part prévue au repas : ce qu'on dit avoir mangé la remplace (§ 5.5). */
+const plannedPortion = (slot: Day['blocks'][Meal]['meal']) => (slot.plan?.kind === 'portion' ? slot.plan.portion_id : null)
+
+function DayView({
+  read,
+  week,
+  name,
+  blockIds,
+  writes,
+  actions,
+  lineOpen,
+}: {
+  read: Day
+  week: Week
+  name: string | null
+  blockIds: string
+  writes: DayWrites
+  actions: DayActions
+  lineOpen: boolean
+}) {
   // Un jour se note jusqu'à 7 jours en arrière (l'API le dit) ; un jour à venir n'a que ses repas prévus.
   const writable = read.editable && !read.future
   const past = read.day < week.today
   return (
     <>
-      {read.gauges !== null && <Gauges gauges={read.gauges} name={name} />}
+      {read.gauges !== null && <Gauges gauges={read.gauges} name={name} today={read.day === week.today} />}
       {/* Fermée, la feuille d'une ligne laisse ici ce que Popote a dit de la dernière écriture. */}
       <div aria-live="polite">
         {!lineOpen && writes.said !== null && (
@@ -163,7 +224,7 @@ function DayView({ read, week, name, writes, actions, lineOpen }: { read: Day; w
         )}
       </div>
       {(['lunch', 'dinner', 'rest'] as const).map((block) => (
-        <BlockView key={block} block={block} read={read} name={name} writable={writable} actions={actions} />
+        <BlockView key={block} block={block} headingId={blockHeadingId(blockIds, block)} read={read} name={name} writable={writable} actions={actions} />
       ))}
       {name === null && writable && past && (read.marked || !read.complete) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -183,13 +244,16 @@ function DayView({ read, week, name, writes, actions, lineOpen }: { read: Day; w
   )
 }
 
-/** Mes jauges sont celles de l'accueil (sans objectifs, « Régler ») ; celles de l'autre se lisent, ses objectifs se règlent chez lui. */
-function Gauges({ gauges, name }: { gauges: DayGauges; name: string | null }) {
+/**
+ * Mes jauges sont celles de l'accueil (sans objectifs aujourd'hui, « Régler ») ; un jour d'avant mes objectifs n'en a pas : ses totaux
+ * seulement. Celles de l'autre se lisent, ses objectifs se règlent chez lui.
+ */
+function Gauges({ gauges, name, today }: { gauges: DayGauges; name: string | null; today: boolean }) {
   const { goal } = gauges
-  if (name !== null && goal === null) {
+  if (goal === null && (name !== null || !today)) {
     return (
       <div className="bloc flex flex-col gap-1 px-3.5 py-2.25">
-        <p>{texts.day.noGoals(name)}</p>
+        {name !== null && <p>{texts.day.noGoals(name)}</p>}
         <p className="text-note">{texts.day.totals(gauges.energy_kcal, gauges.protein_g)}</p>
       </div>
     )
@@ -202,22 +266,25 @@ function Gauges({ gauges, name }: { gauges: DayGauges; name: string | null }) {
   return <JourneyView journey={journey} showsProteinLeft />
 }
 
-function BlockView({ block, read, name, writable, actions }: { block: Block; read: Day; name: string | null; writable: boolean; actions: DayActions }) {
-  const headingId = useId()
+function BlockView({ block, headingId, read, name, writable, actions }: { block: Block; headingId: string; read: Day; name: string | null; writable: boolean; actions: DayActions }) {
   const lines = read.blocks[block].lines
+  const plan = block === 'rest' ? null : read.blocks[block].meal.plan
   return (
     <section aria-labelledby={headingId} className="bloc flex flex-col gap-2 p-3">
-      <h2 id={headingId} className="font-extrabold">
+      {/* Focalisable par le code : il reprend le focus d'une ligne retirée. */}
+      <h2 id={headingId} tabIndex={-1} className="font-extrabold outline-none">
         {texts.day.blocks[block]}
       </h2>
-      {lines.length === 0 ? (
-        <p className="text-note">{texts.day.nothing}</p>
-      ) : (
+      {lines.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {lines.map((line) => (
-            <LineRow key={line.line_id} line={line} writable={writable} actions={actions} />
+            <LineRow key={line.line_id} line={line} block={block} writable={writable} actions={actions} />
           ))}
         </ul>
+      ) : plan !== null ? (
+        <p>{texts.day.planned(planName(plan))}</p>
+      ) : (
+        <p className="text-note">{texts.day.nothing}</p>
       )}
       <div className="flex flex-wrap gap-2">
         {block !== 'rest' && <MealAction meal={block} read={read} name={name} writable={writable} actions={actions} />}
@@ -228,7 +295,7 @@ function BlockView({ block, read, name, writable, actions }: { block: Block; rea
           </Button>
         )}
         {writable && (
-          <Button variant="blanc" size="petit" onClick={actions.soon}>
+          <Button variant="blanc" size="petit" onClick={() => actions.add(block)}>
             {name === null ? texts.day.add : texts.day.addFor(name)}
           </Button>
         )}
@@ -255,7 +322,7 @@ function MealAction({ meal, read, name, writable, actions }: { meal: Meal; read:
   )
 }
 
-function LineRow({ line, writable, actions }: { line: DayLine; writable: boolean; actions: DayActions }) {
+function LineRow({ line, block, writable, actions }: { line: DayLine; block: Block; writable: boolean; actions: DayActions }) {
   const content = (
     <>
       <span className="font-semibold">{line.label}</span>
@@ -266,7 +333,7 @@ function LineRow({ line, writable, actions }: { line: DayLine; writable: boolean
   return (
     <li className="flex items-center gap-2">
       {isEditable(line, writable) ? (
-        <button type="button" className="min-h-11 min-w-0 flex-auto text-left" onClick={() => actions.openLine(line)}>
+        <button type="button" className="min-h-11 min-w-0 flex-auto text-left" onClick={() => actions.openLine(line, block)}>
           {content}
         </button>
       ) : (

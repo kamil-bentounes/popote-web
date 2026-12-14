@@ -29,9 +29,19 @@ export const budgetSetup = {
     } satisfies Record<number, Phrase>,
     /** Le dernier thème, quand le foyer n'y a rien dit. */
     nothingForKids: { strong: 'Enfants, animaux ?', after: ' Rien chez vous : passe.' },
+    /**
+     * Un thème qu'on vient de finir, quand il a une charge qui ne tombe pas chaque mois (§ 5.2) : les charges notées, puis ce que
+     * pèse par mois chacune de celles-là, que l'API a converti.
+     */
+    themeNoted: (count: number, converted: readonly { label: string; perMonth: string }[]): Phrase => ({
+      strong: count === 1 ? '1 de notée.' : `${count} de notées.`,
+      after: converted.map(({ label, perMonth }) => ` ${label} : je compte ${perMonth} par mois.`).join(''),
+    }),
     themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour : les oublis.' },
     /** La carte des oublis, rouverte ou reprise (§ 5.3). */
     forgotten: { strong: 'Les oublis fréquents.', after: ' Surtout ce qui tombe une fois par an.' },
+    /** Un oubli qui ne tombe pas chaque mois, qu'on vient de poser (§ 5.3) : « mis de côté » ne se dit que d'une charge à deux. */
+    forgottenNoted: (perMonth: string, shared: boolean): Phrase => ({ strong: `${perMonth} par mois`, after: ` ${shared ? 'mis de côté' : 'à prévoir'} pour elle. Autre chose ?` }),
     summary: { strong: 'Voilà votre budget.', after: ' Tout est juste ?' },
     noSharedCharge: { strong: 'Aucune charge à deux.', after: ' Sans elle, pas de virement à calculer.' },
     /** « C'est tout bon » : le total à deux, par mois, écrit par `formatAmount`. */
@@ -96,9 +106,8 @@ export const budgetSetup = {
     loading: 'Je lis les thèmes…',
   },
 
-  /** Une pastille cochée, telle que la lit un lecteur d'écran : « Électricité 60 €, à deux, cochée ». */
+  /** Une pastille cochée, telle que la lit un lecteur d'écran : « Électricité 60 €, à deux, cochée », son montant par mois. */
   pill: {
-    per: { month: '', quarter: ' par trimestre', year: ' par an' },
     shared: 'à deux',
     mine: 'à toi',
     theirs: (name: string) => `à ${name}`,

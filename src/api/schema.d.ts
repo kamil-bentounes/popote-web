@@ -1860,7 +1860,7 @@ export interface paths {
          * Un souci : « Raté », ou « Il me manque un ingrédient »
          * @description `kind: failed`, « Raté », sur une étape commencée (finie, en main d'un cuisinier, ou dont le minuteur tourne). `redo` rend à faire l'étape et celles qui en dépendent, même de loin, qui étaient finies, en main ou au minuteur, et les nomme (`redo`) ; leurs minuteurs s'arrêtent, et celui d'une étape qui se fait seule repart s'il ne lui manque rien. `drop` retire du menu les recettes de l'étape (`dropped_recipe_ids`) et leurs étapes restantes : elles ne seront pas dressées ; si plus rien ne reste à faire, la session passe à ranger avec son bilan (`finished`), ou s'arrête (`stopped`) si plus aucune recette ne reste. `409 etape_pas_commencee` pour une étape à faire pas encore commencée ou passée.
          *
-         *     `kind: missing_ingredient`, sur une étape qui demande l'aliment (celui de la recette, ou le remplaçant noté). Sans `choice`, ce qu'on peut faire (`outcome: options`, rien n'a changé) : le voisin sûr (`replacement`, celui de « Pas trouvé », qui respecte les allergies dites), continuer sans un ingrédient mineur, retirer ses recettes si aucune de leurs étapes n'est commencée ; s'il n'y a rien de tout cela, le manque est noté (`noted`) et la cuisine continue. `replace` (avec `replacement_food_id`) note le remplaçant dans chaque recette de la session, sans toucher au plan ; `without` retire l'aliment des besoins de la session ; `drop_recipe` retire ses recettes comme `drop`, et le plan est recalculé. `409 ingredient_hors_etape`, `409 remplacant_refuse`, `409 ingredient_majeur` (plus de 5 % du poids), `409 recette_commencee`.
+         *     `kind: missing_ingredient`, sur une étape qui demande l'aliment (celui de la recette, ou le remplaçant noté). Sans `choice`, ce qu'on peut faire (`outcome: options`, rien n'a changé) : le voisin sûr (`replacement`, celui de « Pas trouvé », qui respecte les allergies dites et le régime végétarien), continuer sans un ingrédient mineur, retirer ses recettes si aucune de leurs étapes n'est commencée ; s'il n'y a rien de tout cela, le manque est noté (`noted`) et la cuisine continue. `replace` (avec `replacement_food_id`) note le remplaçant dans chaque recette de la session, sans toucher au plan ; `without` retire l'aliment des besoins de la session ; `drop_recipe` retire ses recettes comme `drop`, et le plan est recalculé. `409 ingredient_hors_etape`, `409 remplacant_refuse`, `409 ingredient_majeur` (plus de 5 % du poids), `409 recette_commencee`.
          *
          *     Tout membre du foyer peut le dire. `key` est l'identifiant du geste : la même clé rejouée par la même personne rend la même réponse sans rien refaire. `409 plan_perime` pour une étape inconnue ou d'une recette déjà laissée, `409 session_etat_incompatible` (avec `state`) hors de la cuisson, `409 identifiant_pris` pour une clé d'un autre geste, `403 geste_d_un_autre_compte` pour la clé d'une autre personne, `404 session_introuvable` hors du foyer.
          */
@@ -2760,7 +2760,7 @@ export interface paths {
         post?: never;
         /**
          * Supprimer son compte
-         * @description Exige une réauthentification de moins de 5 minutes. Deux transactions, dans cet ordre : (1) `efface_mes_donnees_avec_bilan()` (verrous du foyer, de l'invitation et de la personne ; données, liens, sessions, codes, clés d'accès, ligne de départ et sa copie ; le dernier membre emporte le foyer, sinon l'autre membre le garde et en devient responsable ; l'événement `compte_supprime` est écrit ; la personne est inscrite dans `compte_a_supprimer` ; le mail « départ de l'autre » est mis en file pour la personne restée), validée AVANT (2) la suppression du compte dans Auth (un compte déjà absent vaut succès). Après un `204`, la file des mails est vidée ; après un `503`, la tâche quotidienne l'enverra. Si Auth ne répond pas : `503 suppression_incomplete`, les données et les sessions sont parties, le compte Auth reste sans aucun accès et sa suppression se termine seule (`POST /internal/accounts/deletions`). Le cookie est vidé dans les deux cas. Sans `Idempotency-Key` : la table d'idempotence référence le profil, qui n'existe plus ; un second `DELETE` avec le même cookie rend `401`.
+         * @description Exige une réauthentification de moins de 5 minutes. Deux transactions, dans cet ordre : (1) `efface_mes_donnees_avec_bilan()` (verrous du foyer, de l'invitation et de la personne ; données, liens, sessions, codes, clés d'accès, ligne de départ et sa copie ; le dernier membre emporte le foyer, sinon l'autre membre le garde et en devient responsable ; l'événement `compte_supprime` est écrit ; la personne est inscrite dans `compte_a_supprimer` ; le mail « départ de l'autre » est mis en file pour la personne restée), validée AVANT (2) la suppression du compte dans Auth (un compte déjà absent vaut succès). Après un `204`, la file des mails est vidée ; après un `503`, la tâche quotidienne l'enverra. Si Auth ne répond pas : `503 suppression_incomplete`, les données et les sessions sont parties, le compte Auth reste sans aucun accès et sa suppression se termine seule (`POST /internal/accounts/deletions`). Le cookie est vidé dans les deux cas. Sans `Idempotency-Key` : la table d'idempotence référence le profil, qui n'existe plus. Si la réponse se perd, un second `DELETE` (ou toute requête) avec le même cookie rend `401 compte_supprime` pendant 30 jours, quand la session était ouverte à la suppression ; un jeton inventé ou déjà refusé rend `401 pas_de_session`.
          */
         delete: operations["delete_me"];
         options?: never;
@@ -4784,7 +4784,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « Pas trouvé » d'une ligne à acheter
-         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio), autant qu'il en fallait, et qui respecte les allergies du foyer quand elles sont connues ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
+         * @description Pour les sessions que la ligne ne couvre pas encore. `replace` propose un aliment voisin (le même sous une autre présentation : surgelé, nature, bio, autant qu'il en fallait ; ou sec pour cuit, au rendement de cuisson : 200 g de riz cru pour 500 g de riz cuit, si la recette le pèse), qui respecte les allergies du foyer quand elles sont connues, et son régime végétarien ; il n'écrit rien. `later` (« Je repasserai ») marque la ligne « à reprendre » : la session ne devient pas prête. `without` (« On fait sans ») : un ingrédient qui compte (poids inconnu, ou au moins 5 % du poids du plat) rend `remove_recipe` et ces recettes, sans rien écrire ; un ingrédient mineur quitte la liste et la recette le note ; un article ajouté à la main est retiré. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). `later` redit, ou `without` sur une ligne qui n'est plus sur la liste : `200` `already_done`, quelle que soit la version ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` avec la liste à jour.
          */
         post: operations["report_shopping_line_not_found"];
         delete?: never;
@@ -4813,6 +4813,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shopping-lines/{line_key}/replacement-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * « Remplacer » une ligne pas trouvée
+         * @description Le remplaçant de « Pas trouvé » → « Remplacer », pour les sessions que la ligne ne couvre pas encore. La table des voisins décide d'abord, sans modèle, comme `not-found` avec `replace`. Pour un aliment qu'elle ne connaît pas, Popote nomme des remplaçants (sans les allergies du foyer, qui ne lui partent jamais) ; le serveur ne propose que le premier qu'il reconnaît et qui respecte les allergies du foyer quand elles sont connues, son régime végétarien et une seule unité, à une quantité qui ne change qu'en grammes. Il le garde une heure : redemander rend la même proposition sans redemander Popote, et `POST …/substitutions` l'accepte (« D'accord »). Sans remplaçant sûr, `proposal` est nul. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une version périmée ou une ligne qui n'est plus à acheter, avant ou pendant la recherche : `409 ligne_changee` avec la liste à jour. `429 limite_assistant` (avec `back_at` et `Retry-After`) quand la limite de Popote est atteinte ; `503 assistant_indisponible` quand Popote ne peut pas chercher. Sans réponse gardée : `Idempotency-Key` n'est pas lue, la même demande rend la même proposition.
+         */
+        post: operations["propose_shopping_line_replacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shopping-lines/{line_key}/substitutions": {
         parameters: {
             query?: never;
@@ -4824,7 +4844,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « D'accord » au remplaçant proposé
-         * @description Chaque recette des sessions que la ligne ne couvre pas note le remplacement, autant qu'il en fallait ; la ligne de l'aliment laisse place à celle du remplaçant, dans son rayon, et le plan de ces sessions est à refaire. Remplacer un remplaçant garde l'aliment d'origine ; revenir à lui efface le remplacement. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Un aliment qui n'est pas, ou plus, un remplaçant sûr de la ligne : `409 remplacant_refuse` ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` ; les deux avec la liste à jour.
+         * @description Chaque recette des sessions que la ligne ne couvre pas note le remplacement, à la quantité proposée ; la ligne de l'aliment laisse place à celle du remplaçant, dans son rayon, et le plan de ces sessions est à refaire. Remplacer un remplaçant garde l'aliment d'origine ; revenir à lui efface le remplacement. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Un aliment qui n'est pas, ou plus, un remplaçant sûr de la ligne : `409 remplacant_refuse` ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` ; les deux avec la liste à jour.
          */
         post: operations["substitute_shopping_line"];
         delete?: never;
@@ -6721,6 +6741,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6765,6 +6787,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6915,6 +6939,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -11062,7 +11088,7 @@ export interface components {
              * @description Les recettes gardées qui demandent l'aliment, dans l'ordre du menu ; retirées pour `recipe_dropped`.
              */
             recipe_ids: string[];
-            /** @description Le voisin sûr de l'aliment, qui respecte les allergies dites du foyer ; nul s'il n'y en a pas. */
+            /** @description Le voisin sûr de l'aliment, qui respecte les allergies dites du foyer et son régime végétarien, avec sa quantité (sec pour cuit, au rendement de cuisson) ; nul s'il n'y en a pas. */
             replacement: components["schemas"]["IngredientReplacement"] | null;
             /**
              * State
@@ -16374,7 +16400,7 @@ export interface components {
             name: string;
             /**
              * Quantities
-             * @description Ce que les recettes en demanderont, en g, cl puis pièces : autant que l'aliment remplacé.
+             * @description Ce que les recettes en demanderont, en g, cl puis pièces : autant que l'aliment remplacé, ou son poids au rendement de cuisson pour le sec et le cuit.
              */
             quantities: components["schemas"]["Quantity-Output"][];
         };
@@ -17800,6 +17826,16 @@ export interface components {
              * @description À rendre telle quelle pour y poser la part.
              */
             slot_version: number;
+        };
+        /** ReplacementProposal */
+        ReplacementProposal: {
+            /**
+             * Allergies Known
+             * @description `false` tant que le foyer n'a pas dit ses allergies : le remplaçant n'a pas pu en tenir compte.
+             */
+            allergies_known: boolean;
+            /** @description Le remplaçant sûr ; nul sans remplaçant sûr (« Je n'ai pas de remplaçant sûr »). */
+            proposal: components["schemas"]["Proposal"] | null;
         };
         /** ReponseAuDoublePaiement */
         ReponseAuDoublePaiement: {
@@ -19851,7 +19887,7 @@ export interface components {
             /**
              * Food Id
              * Format: uuid
-             * @description Le remplaçant proposé par `not-found`.
+             * @description Le remplaçant proposé par `not-found` ou `replacement-proposals`.
              */
             food_id: string;
         };
@@ -61842,6 +61878,178 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    propose_shopping_line_replacement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                /** @description La `line_key` lue sur la liste. */
+                line_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementProposal"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description La ligne a changé (`shopping_list`). */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description La limite de Popote est atteinte (`limite_assistant`). */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes jusqu'au retour de Popote. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AssistantLimited"];
                 };
             };
             /** @description Erreur interne */

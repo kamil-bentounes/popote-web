@@ -22,7 +22,7 @@ const of = (name: string) => {
   return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
 }
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
-const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
+export const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
 
 /** « 160 kcal, 2 g prot. », sans ce qui n'est pas connu ; vide si rien ne l'est. */
 const nutrients = (kcal: number | null, protein: number | null) =>

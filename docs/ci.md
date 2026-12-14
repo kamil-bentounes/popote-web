@@ -10,8 +10,8 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 |---|---|---|---|
 | `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test`, build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc, part N sur 3` | sauté | oui | le banc Playwright (`docs/banc.md`), en trois parts (`--shard`) |
-| `banc` | sauté | oui | réussit si les trois parts ont réussi |
+| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts (`--shard`) |
+| `banc` | sauté | oui | réussit si les quatre parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
 
@@ -64,9 +64,13 @@ même 25 min : il bloquait les fusions.
 **Le banc en trois parts** (14/12/2026) : `--shard` de Playwright partage les essais en trois tiers (`fullyParallel`), un job par tiers,
 `fail-fast: false` pour voir d'un coup tout ce qui casse. Chaque part repaie environ 2 min d'installation (`npm ci`, navigateurs, build du
 banc) et attend sa place, mais aucune ne dépasse 15 min : au premier run (831 essais), 5 min 46, 7 min 04 et 12 min 52. Les tiers sont
-égaux en nombre d'essais, pas en durée : la part la plus lente fixe le délai du banc. Le contrôle `banc` attend les trois parts : la règle
+égaux en nombre d'essais, pas en durée : la part la plus lente fixe le délai du banc. Le contrôle `banc` attend toutes les parts : la règle
 de branche et l'outil de fusion n'ont rien changé. Délai : 20 min par part ; quand une part s'en approche, on ajoute une part, jamais en
-jouant moins d'essais. Chaque part dépose ses artefacts sous son numéro (`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
+jouant moins d'essais.
+
+**Une quatrième part** (14/12/2026) : la troisième, faite surtout des essais sous WebKit (iPhone), durait 19 min et fut coupée deux fois
+au délai sur la même PR (#625), quand les deux autres finissaient en 9 à 15 min. Le banc joue donc en quatre parts. Chaque part dépose
+ses artefacts sous son numéro (`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 

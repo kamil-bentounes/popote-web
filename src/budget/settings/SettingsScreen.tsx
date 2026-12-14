@@ -33,7 +33,7 @@ export function SettingsScreen() {
   if (setup?.state === 'drafting') return <Navigate to="/budget/poser" replace />
   const partner = setup?.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-57.5" />
       <BudgetColumn>

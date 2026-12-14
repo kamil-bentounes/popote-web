@@ -5,8 +5,8 @@ import { closePopote, tellPopote } from './parcours/today-journey.ts'
 
 /*
  * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8, 24 et 27), sur l'API simulée de
- * `budget-world.ts`. Au critère 3, la pastille dit le montant tel qu'il a été dit, avec sa période (« 240 € par trimestre ») : les
- * 80 € par mois sont dans le compteur « À deux, par mois », et dans ce que dit Popote. Du critère 27, ce fichier tient le
+ * `budget-world.ts`. Au critère 3, la pastille dit ce que la charge pèse par mois (« 80 € »), comme le compteur « À deux, par
+ * mois » et ce que dit Popote ; sa période d'origine (« 240 € par trimestre ») est au récapitulatif. Du critère 27, ce fichier tient le
  * branchement du compte perso ; ses opérations vues par Léa, en lecture seule avec l'avatar de Sam, sont au critère 39
  * (`parcours.budget-mois.spec.ts`), et tous les autres scénarios marchent sans compte perso. Ce que seule l'API prouve (elle ne
  * propose aucun compte perso pour le joint, ni un oubli déjà posé ; le jeton ne sert qu'une fois ; une charge dite deux fois au même
@@ -95,6 +95,16 @@ test.describe('la mise en place', () => {
   test.describe('dites une à une', () => {
     test.use({ start: { step: 'charges', theme: 1 } })
 
+    test('l’écran rogne son décor sans défiler : montrer ce qui est en bas ne cache jamais son haut', async ({ page }) => {
+      await page.goto('/budget/poser')
+      const back = page.getByRole('link', { name: 'Retour à l’accueil' })
+      await expect(back).toBeVisible()
+      // Le navigateur montre ce qui prend le focus ou ce qu'on touche en faisant défiler tout ce qui le contient, au-delà du document s'il le faut.
+      await page.getByRole('region', { name: 'Les compteurs' }).evaluate((counters) => counters.scrollIntoView({ block: 'start' }))
+      await page.evaluate(() => window.scrollTo(0, 0))
+      expect((await back.boundingBox())?.y).toBeGreaterThanOrEqual(0)
+    })
+
     test('2. une charge n’est cochée qu’une fois dit à qui elle est ; à Léa, elle ne compte ni à deux ni à toi', async ({ page, world }) => {
       await page.goto('/budget/poser')
       await page.getByRole('button', { name: 'Électricité', exact: true }).click()
@@ -147,7 +157,7 @@ test.describe('la mise en place', () => {
       await popote.getByRole('button', { name: 'Tout valider', exact: true }).click()
       await expect(popote.getByRole('button', { name: 'Tout valider', exact: true })).toBeDisabled()
       await closePopote(page, isMobile)
-      const condo = checkedPill(page, 'Copropriété 240 € par trimestre, à deux, cochée')
+      const condo = checkedPill(page, 'Copropriété 80 €, à deux, cochée')
       await expect(condo).toBeVisible()
       await expect(initials(condo)).toHaveText(['S', 'L'])
       await expect(counter(page, 'À deux, par mois')).toContainText(spaced('80 €'))
@@ -235,6 +245,14 @@ test.describe('la mise en place', () => {
       await expect(forgotten.getByRole('button', { name: /Taxe foncière/ })).toHaveCount(0)
       expect(world.writesTo('/budget/plan').map(({ body }) => body)).toEqual([{ step: 'charges', theme: null }])
       await capture(page, '09-oublis')
+
+      // Un oubli par an, à soi : la pastille et Popote disent ce qu'il pèse par mois, au centime supérieur (301 € par an, 25,09 €).
+      await forgotten.getByRole('button', { name: 'Cadeaux', exact: true }).click()
+      await forgotten.getByRole('textbox', { name: 'Combien ?' }).fill('301')
+      await choose(page, 'déc.')
+      await forgotten.getByRole('button', { name: 'À moi', exact: true }).click()
+      await expect(checkedPill(page, 'Cadeaux 25,09 €, à toi, cochée')).toBeVisible()
+      await expect(bubble(page)).toHaveText(spaced('25,09 € par mois à prévoir pour elle. Autre chose ?'))
     })
   })
 

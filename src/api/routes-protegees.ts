@@ -233,6 +233,7 @@ export const routesProtegees = [
   'POST /api/v1/shopping-lines',
   'POST /api/v1/shopping-lines/{line_key}/at-home-outs',
   'POST /api/v1/shopping-lines/{line_key}/not-found',
+  'POST /api/v1/shopping-lines/{line_key}/replacement-proposals',
   'POST /api/v1/shopping-lines/{line_key}/substitutions',
   'POST /api/v1/stock-batches',
   'POST /api/v1/stock-photo-recaps',

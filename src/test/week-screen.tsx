@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { render, screen } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -32,3 +34,25 @@ export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202
 
 // La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
 export const bubbleText = () => plain(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null)?.textContent ?? null)
+
+type SentTurn = { text: string; target: unknown }
+
+/** Popote, juste ce qu'il faut pour qu'un tour parte de la saisie d'un repas : un fil neuf, et les tours reçus, dans l'ordre. */
+export function popoteApi(server: SetupServer) {
+  const turns: SentTurn[] = []
+  const THREAD_ID = '00000000-0000-4000-8000-0000000000f9'
+  server.use(
+    http.get(`${API}/assistant/limite`, () =>
+      HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: 80, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
+    ),
+    http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    http.post(`${API}/threads`, () => HttpResponse.json({ id: THREAD_ID }, { status: 201 })),
+    http.get(`${API}/threads/:id`, () => HttpResponse.json({ id: THREAD_ID, messages: [], pending_block: null, last_block: null, last_turn: null })),
+    http.post(`${API}/threads/:id/messages`, async ({ request }) => {
+      const body = (await request.json()) as SentTurn & { turn_id: string }
+      turns.push({ text: body.text, target: body.target })
+      return HttpResponse.json({ turn_id: body.turn_id, segments: [], action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
+    }),
+  )
+  return { turns }
+}
