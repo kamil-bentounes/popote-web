@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { CATALOG } from './budget-world.ts'
 
 /*
- * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23 et 25) : le budget de Sam et Léa est posé, le compte
- * joint branché par Sam (ou aucune banque), et novembre est ouvert. L'API simulée calcule ce que l'écran lit (B1, les opérations, les
- * virements, les avances) à partir de son état, comme la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête
- * reçue (`writesTo`).
+ * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23, 25, 31, 37 et 39) : le budget de Sam et Léa est posé, le
+ * compte joint branché par Sam (ou aucune banque), parfois son compte perso, et novembre est ouvert. L'API simulée calcule ce que
+ * l'écran lit (B1, les opérations, les virements, les avances, « Mon compte ») à partir de son état, comme la vraie : l'écran n'en sait
+ * que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
  */
 
 type BudgetState = Answer<'/api/v1/me/budget', 'get'>
@@ -38,6 +39,13 @@ interface Post {
   label: string
   planned: number
   spent: number
+}
+
+/** Une charge « à moi » de Sam, rangée dans un thème du catalogue : ce que son perso prévoit chaque mois. */
+export interface PersonalPost {
+  label: string
+  theme: number
+  planned: number
 }
 
 /** Une charge fixe à deux : ce qu'une avance paie, et où se range le prélèvement qui la règle. */
@@ -75,6 +83,16 @@ export interface SeedOperation {
   alreadyAdvanced?: boolean
 }
 
+/**
+ * Le compte perso de Sam (§ 8.1), branché sur la banque d'essai : ses charges « à moi », ce qu'il y a validé en novembre et ce qui
+ * reste à ranger, chaque `post` désignant une de ses charges. Léa n'en a pas.
+ */
+export interface SeedPersonal {
+  posts: PersonalPost[]
+  validated?: SeedOperation[]
+  toSort?: SeedOperation[]
+}
+
 export interface MonthStart {
   /** Le jour de novembre où l'API se croit. */
   day: number
@@ -82,6 +100,7 @@ export interface MonthStart {
   /** La banque du compte joint : lue la veille au soir (par défaut), qui ne répond plus depuis, ou jamais branchée. */
   bank?: 'read' | 'down' | 'none'
   advances?: SeedAdvance[]
+  personal?: SeedPersonal
 }
 
 export class MonthWorld {
@@ -92,6 +111,10 @@ export class MonthWorld {
   private readonly connectionId = randomUUID()
   private readonly reservedId = randomUUID()
   private readonly posts: Post[]
+  private readonly personalPosts: (PersonalPost & { id: string })[]
+  private readonly personalAccountId = randomUUID()
+  /** Sam a branché son compte perso. */
+  private readonly personalConnected: boolean
   private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité' }]
   private readonly advances: HeldAdvance[]
   private readonly operations: Operation[]
@@ -103,7 +126,7 @@ export class MonthWorld {
   /** Les virements que la prochaine lecture de la banque trouvera, avec leur jour. */
   private readonly arriving = new Map<string, string>()
 
-  constructor({ day, toSort = [], bank = 'read', advances = [] }: MonthStart) {
+  constructor({ day, toSort = [], bank = 'read', advances = [], personal }: MonthStart) {
     this.people = [
       { id: randomUUID(), firstName: 'Sam', email: 'sam@exemple.fr', seatId: randomUUID() },
       { id: randomUUID(), firstName: 'Léa', email: 'lea@exemple.fr', seatId: randomUUID() },
@@ -117,7 +140,13 @@ export class MonthWorld {
       { id: randomUUID(), label: 'Fast-food à emporter', planned: 8_000, spent: 5_300 },
     ]
     this.advances = advances.map((seed) => ({ ...seed, id: randomUUID(), version: 1, chargeId: this.chargeOf(seed).id, cancelled: false }))
-    this.operations = toSort.map((seed) => this.operationOf(seed))
+    this.personalConnected = personal !== undefined
+    this.personalPosts = (personal?.posts ?? []).map((post) => ({ ...post, id: randomUUID() }))
+    this.operations = [
+      ...toSort.map((seed) => this.operationOf(seed)),
+      ...(personal?.toSort ?? []).map((seed) => this.operationOf(seed, 'personal')),
+      ...(personal?.validated ?? []).map((seed) => this.operationOf(seed, 'personal', 'validated')),
+    ]
     // Les virements de novembre sont reçus le 2 (sans banque, rien n'est reçu) ; dès le 29, ceux de décembre sont préparés, à verser.
     this.transfers = this.people.flatMap((person, index) => [
       this.transferOf(person, MONTH, SHARES[index], bank === 'none' ? null : '2026-11-02'),
@@ -127,6 +156,10 @@ export class MonthWorld {
 
   get sam() {
     return this.people[0].id
+  }
+
+  get lea() {
+    return this.people[1].id
   }
 
   /** La place de `firstName` : ce qu'une étiquette de virement désigne. */
@@ -161,21 +194,32 @@ export class MonthWorld {
     const [, transferId, action] = /^\/budget\/transfers\/([^/]+)\/(declarations|reminders)$/.exec(path) ?? []
     const [, operationId] = /^\/budget\/operations\/([^/]+)$/.exec(path) ?? []
     const [, advanceId] = /^\/budget\/advances\/([^/]+)\/cancellations$/.exec(path) ?? []
+    const [, seatId] = /^\/budget\/personal-accounts\/([^/]+)\/overview$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/advances')
       return { status: 200, json: { advances: this.advancesOfMonth(me) } satisfies Answer<'/api/v1/budget/advances', 'get'> }
     if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.bank === 'none' ? [] : [this.connection(me)] } }
+    if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
+    if (route === 'GET /budget/catalog') return { status: 200, json: CATALOG }
+    if (seatId !== undefined && request.method() === 'GET') return this.personalOverview(me, seatId)
+    // Comme l'API : sans `scope`, le joint et le perso des deux, celui de l'autre en lecture seule.
     if (route === 'GET /budget/operations') {
-      const items = this.operations.filter(
-        (operation) => operation.status === query.get('status') && (query.get('month') === null || operation.counted_month === query.get('month')),
-      )
+      const items = this.operations
+        .filter(
+          (operation) =>
+            operation.status === query.get('status') &&
+            (query.get('scope') === null || operation.scope === query.get('scope')) &&
+            (query.get('month') === null || operation.counted_month === query.get('month')),
+        )
+        .map((operation) => this.operationFor(me, operation))
       return { status: 200, json: { items, next_cursor: null } satisfies Answer<'/api/v1/budget/operations', 'get'> }
     }
     if (route === 'GET /budget/label-choices') {
       const operation = this.operations.find(({ id }) => id === query.get('operation_id'))
       if (operation === undefined) return problem(404, 'operation_introuvable')
+      if (!this.sortedBy(me, operation)) return problem(403, 'compte_d_un_autre')
       return { status: 200, json: { choices: this.choices(operation) } satisfies Answer<'/api/v1/budget/label-choices', 'get'> }
     }
     if (operationId !== undefined && request.method() === 'PATCH' && 'double_payment' in body) return this.answerDouble(me, operationId, request, body)
@@ -246,6 +290,7 @@ export class MonthWorld {
   private relabel(me: Person, id: string, request: Request, body: Record<string, unknown>): Reply {
     const operation = this.operations.find((one) => one.id === id)
     if (operation === undefined) return problem(404, 'introuvable')
+    if (!this.sortedBy(me, operation)) return problem(403, 'compte_d_un_autre')
     if (request.headers()['if-match'] !== `"v${operation.version}"`) return problem(412, 'version_perimee')
     const asked = body.label as Pick<Label, 'kind' | 'charge_id' | 'seat_id'>
     const chosen = this.choices(operation).find(
@@ -256,28 +301,32 @@ export class MonthWorld {
     operation.estimated = false
     operation.version += 1
     const pattern = this.patterns.get(operation.id)
-    // Seule une correction vers un poste devient une règle, ici.
+    // Seule une correction vers un poste devient une règle, ici ; celle d'un compte perso ne vaut que pour les comptes perso.
     const retained_rule: Schemas['RegleRetenue'] | null =
       body.remember_rule === true && pattern !== undefined && chosen.kind === 'post'
         ? {
             id: randomUUID(),
             pattern,
-            scope: 'household',
+            scope: operation.scope,
             source: 'correction',
             target: { ...chosen, kind: chosen.kind },
             created_at: `${this.today}T09:00:00Z`,
             created_by: { first_name: me.firstName, is_me: true },
           }
         : null
-    return { status: 200, json: { operation, retained_rule } satisfies Answer<'/api/v1/budget/operations/{id}', 'patch'> }
+    return { status: 200, json: { operation: this.operationFor(me, operation), retained_rule } satisfies Answer<'/api/v1/budget/operations/{id}', 'patch'> }
   }
 
-  /** « Tout valider » : chaque opération étiquetée, à sa version, se valide et monte son poste ; les autres restent. */
+  /**
+   * « Tout valider » : chaque opération étiquetée, à sa version, se valide et monte son poste (le perso, ses thèmes dans « Mon compte ») ;
+   * les autres restent, et le perso de l'autre est refusé.
+   */
   private validate(me: Person, body: Record<string, unknown>): Reply {
     const asked = body.operations as { id: string; version: number }[]
     const results = asked.map(({ id, version }): Schemas['ResultatDUneLigne'] => {
       const operation = this.operations.find((one) => one.id === id)
       if (operation === undefined) return { id, result: 'not_found', version: null }
+      if (!this.sortedBy(me, operation)) return { id, result: 'forbidden', version: operation.version }
       if (operation.version !== version) return { id, result: 'stale_version', version: operation.version }
       if (operation.label === null) return { id, result: 'needs_label', version }
       Object.assign(operation, { status: 'validated', validated_at: `${this.today}T21:00:00Z`, validated_by: { first_name: me.firstName, is_me: true } })
@@ -289,11 +338,18 @@ export class MonthWorld {
   }
 
   /**
-   * Les étiquettes d'une opération du joint, selon son sens, comme l'API : un débit va à un poste ou à une charge fixe, un crédit au
-   * virement d'une place ; l'un et l'autre peuvent n'être « Pas une dépense à deux » ou « Autre ».
+   * Les étiquettes d'une opération, comme l'API. Au joint, selon son sens : un débit va à un poste ou à une charge fixe, un crédit au
+   * virement d'une place ; l'un et l'autre peuvent n'être « Pas une dépense à deux » ou « Autre ». Au perso, une charge « à moi »,
+   * « Pas prévu » ou « Autre ».
    */
-  private choices({ direction }: Pick<Operation, 'direction'>): Choice[] {
+  private choices({ direction, scope }: Pick<Operation, 'direction' | 'scope'>): Choice[] {
     const none = { charge_id: null, charge_label: null, seat_id: null, seat_name: null }
+    if (scope === 'personal')
+      return [
+        ...this.personalPosts.map(({ id, label }) => ({ kind: 'post' as const, charge_id: id, charge_label: label, seat_id: null, seat_name: null })),
+        { kind: 'unplanned', ...none },
+        { kind: 'other', ...none },
+      ]
     const fitting: Choice[] =
       direction === 'debit'
         ? [
@@ -448,7 +504,12 @@ export class MonthWorld {
     })
   }
 
-  private operationOf({ bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false }: SeedOperation): Operation {
+  /** Une opération du joint ou du perso de Sam, à ranger ou déjà validée par lui ; `post` désigne une charge de son compte. */
+  private operationOf(
+    { bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false }: SeedOperation,
+    scope: Operation['scope'] = 'household',
+    status: 'to_sort' | 'validated' = 'to_sort',
+  ): Operation {
     const id = randomUUID()
     if (pattern !== undefined) this.patterns.set(id, pattern)
     if (alreadyAdvanced) {
@@ -456,8 +517,9 @@ export class MonthWorld {
       if (advance === undefined) throw new Error(`aucune avance que ${bankLabel} paierait une deuxième fois`)
       this.doubles.set(id, advance)
     }
-    const charge = post === null ? undefined : this.posts.find(({ label }) => label === post)
+    const charge = post === null ? undefined : (scope === 'household' ? this.posts : this.personalPosts).find(({ label }) => label === post)
     if (post !== null && charge === undefined) throw new Error(`poste inconnu : ${post}`)
+    const validated = status === 'validated'
     return {
       id,
       version: 1,
@@ -467,14 +529,104 @@ export class MonthWorld {
       amount: euros(cents),
       bank_label: bankLabel,
       label: charge === undefined ? null : { kind: 'post', charge_id: charge.id, charge_label: charge.label, seat_id: null, seat_name: null },
-      status: 'to_sort',
+      status,
       estimated: false,
       question: alreadyAdvanced ? 'double_payment' : null,
-      validated_at: null,
-      validated_by: null,
-      scope: 'household',
-      owner: null,
+      validated_at: validated ? '2026-11-05T21:00:00Z' : null,
+      validated_by: validated ? { first_name: 'Sam', is_me: false } : null,
+      scope,
+      owner: scope === 'personal' ? { first_name: 'Sam', is_me: false } : null,
       transfer_answers: [],
+    }
+  }
+
+  /** L'opération telle que `me` la lit : `is_me` dit si elle est à lui (le titulaire d'un perso) et s'il l'a validée. */
+  private operationFor(me: Person, operation: Operation): Operation {
+    const named = (person: Operation['owner']) => person && { ...person, is_me: person.first_name === me.firstName }
+    return { ...operation, owner: named(operation.owner), validated_by: named(operation.validated_by) }
+  }
+
+  /** Seul le titulaire d'un perso le range ; le joint, chacun des deux. */
+  private sortedBy(me: Person, { owner }: Operation): boolean {
+    return owner === null || owner.first_name === me.firstName
+  }
+
+  /** Le budget posé (B2), réduit à ses places : « Mon compte » n'en lit que la place de chacun. */
+  private setup(me: Person): Schemas['Setup'] {
+    return {
+      state: 'posed',
+      plan_version: 1,
+      step: null,
+      theme: null,
+      share_rule: 'income',
+      places: this.people.map(({ seatId, firstName }, index) => ({
+        id: seatId,
+        slot: index + 1,
+        display_name: firstName,
+        is_me: seatId === me.seatId,
+        linked: true,
+        income: null,
+        income_confirmed: true,
+        share_accepted: true,
+      })),
+      charges: [],
+      totals: { shared: euros(0), seats: [] },
+      forgotten: [],
+    }
+  }
+
+  /**
+   * « Mon compte » d'une place (§ 8.1), lu par l'un ou l'autre, géré par son titulaire seul : par thème, le prévu de ses charges
+   * « à moi » et ce que ses opérations validées y ont dépensé ; puis toutes ses opérations du mois.
+   */
+  private personalOverview(me: Person, seatId: string): Reply {
+    const owner = this.people.find((person) => person.seatId === seatId)
+    if (owner === undefined) return problem(404, 'place_introuvable')
+    const operations = this.operations.filter((operation) => operation.owner?.first_name === owner.firstName)
+    const posts = owner === this.people[0] ? this.personalPosts : []
+    const spentOn = (chargeIds: string[]) =>
+      operations
+        .filter(({ status, label }) => status === 'validated' && label?.charge_id != null && chargeIds.includes(label.charge_id))
+        .reduce((total, { amount }) => total + amount.amount_cents, 0)
+    const themes = [...new Set(posts.map(({ theme }) => theme))]
+      .sort((first, second) => first - second)
+      .map((theme) => {
+        const ofTheme = posts.filter((post) => post.theme === theme)
+        const planned = ofTheme.reduce((total, post) => total + post.planned, 0)
+        const spent = spentOn(ofTheme.map(({ id }) => id))
+        return {
+          theme,
+          planned: euros(planned),
+          spent: euros(spent),
+          remaining: euros(Math.max(planned - spent, 0)),
+          over_by: euros(Math.max(spent - planned, 0)),
+        }
+      })
+    const unplanned = operations.filter(({ status, label }) => status === 'validated' && label?.kind === 'unplanned')
+    return {
+      status: 200,
+      json: {
+        month: MONTH,
+        owner: { first_name: owner.firstName, is_me: owner === me },
+        can_manage: owner === me,
+        themes,
+        expected_fixed: [],
+        unplanned: { count: unplanned.length, total: euros(unplanned.reduce((total, { amount }) => total + amount.amount_cents, 0)) },
+        accounts:
+          this.personalConnected && owner === this.people[0]
+            ? [
+                {
+                  id: this.personalAccountId,
+                  bank_name: BANK_NAME,
+                  last4: '5310',
+                  consent_state: 'connected',
+                  last_ok_read_at: LAST_READ_AT,
+                  read_state: 'fresh',
+                },
+              ]
+            : [],
+        latest_operations: operations.map((operation) => this.operationFor(me, operation)),
+      } satisfies Answer<'/api/v1/budget/personal-accounts/{seat_id}/overview', 'get'>,
     }
   }
 
@@ -531,7 +683,8 @@ export class MonthWorld {
 
   /** L'état du Budget (B1) vu par `me` : son virement d'abord, les postes, le bloc du haut et ce que la bulle dit. */
   private budgetState(me: Person): BudgetState {
-    const other = me === this.people[0] ? this.people[1] : this.people[0]
+    const sam = me === this.people[0]
+    const other = sam ? this.people[1] : this.people[0]
     const prepared = Number(this.today.slice(-2)) >= PREPARE_DAY
     const focus = prepared ? NEXT_MONTH : MONTH
     const ofMonth = (month: string) =>
@@ -540,7 +693,11 @@ export class MonthWorld {
         .map((transfer) => this.seen(me, transfer))
         .sort((first, second) => Number(second.person.is_me) - Number(first.person.is_me))
     const shown = ofMonth(focus)
-    const toSort = this.operations.filter(({ status }) => status === 'to_sort').length
+    const sorting = this.operations.filter(({ status }) => status === 'to_sort')
+    const household = sorting.filter(({ scope }) => scope === 'household').length
+    const personalMine = sorting.filter(({ owner }) => owner?.first_name === me.firstName).length
+    // Le compteur de chacun : le joint, plus son perso ; jamais celui de l'autre.
+    const toSort = household + personalMine
     const toFinish = this.toFinish()
     return {
       today: this.today,
@@ -579,10 +736,14 @@ export class MonthWorld {
         }
       }),
       fixed: { passed: 3, total: 3, items: [] },
-      to_sort: { count: toSort, pending_at_bank: 0, household: toSort, personal_mine: 0 },
+      to_sort: { count: toSort, pending_at_bank: 0, household, personal_mine: personalMine },
       set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
       leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
-      personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
+      personal: {
+        any_connected: this.personalConnected,
+        mine: { connected: this.personalConnected && sam, to_sort: personalMine, read_state: this.personalConnected && sam ? 'fresh' : 'none' },
+        partner: { connected: this.personalConnected && !sam },
+      },
       review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
       bank: this.bankState(me),
       tile: { state: 'remaining', remaining_cents: toFinish.amount?.amount_cents ?? null, month: MONTH },

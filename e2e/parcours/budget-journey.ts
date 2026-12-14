@@ -45,11 +45,15 @@ export const test = guarded.extend<{
   ],
 })
 
-/** Les scénarios du mois (9 à 15) : le budget est posé, la banque branchée ; `month` dit le jour et ce que la banque a lu. */
+/**
+ * Les scénarios du mois (9 à 15, 18, 19, 23, 25, 31, 37 et 39) : le budget est posé, la banque branchée ; `month` dit le jour et ce
+ * que la banque a lu. Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande.
+ */
 export const monthTest = guarded.extend<{
   month: MonthStart
   world: MonthWorld
   sam: void
+  lea: Page
 }>({
   month: [{ day: 13 }, { option: true }],
   serviceWorkers: 'block',
@@ -62,6 +66,7 @@ export const monthTest = guarded.extend<{
     },
     { auto: true },
   ],
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
 })
 
 /** Le navigateur de Léa : un second contexte sur le même appareil et la même API, gardé comme celui du test. */

@@ -2,11 +2,12 @@ import type { Page } from '@playwright/test'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
 
 /*
- * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23 et 25), sur l'API simulée de
- * `budget-month-world.ts`.
+ * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23, 25, 31, 37 et 39), sur l'API
+ * simulée de `budget-month-world.ts`.
  * Ce que seule l'API tient est vérifié dans popote-api : le rappel du 29 et son texte sans montant (9, 16), le jour de préparation
- * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15). Le critère 11 attend la validation d'un bloc
- * d'argent dit à Popote, que le contrat n'a pas encore.
+ * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15), la règle apprise sur un compte perso qui ne
+ * vaut que pour les comptes perso de son titulaire (37). Le critère 11 attend la validation d'un bloc d'argent dit à Popote, que le
+ * contrat n'a pas encore.
  */
 
 /** La phrase de la bulle de l'écran Budget, sans ses boutons. */
@@ -17,6 +18,13 @@ const exactly = (text: string) => new RegExp(`^${spaced(text).source}$`)
 const transferRow = (page: Page, name: string) => page.getByRole('region', { name: 'Les virements' }).getByRole('listitem').filter({ hasText: name })
 const post = (page: Page, name: string) => page.getByRole('region', { name: 'Les postes' }).getByRole('listitem').filter({ hasText: name })
 const operation = (page: Page, bankLabel: string) => page.getByRole('listitem').filter({ hasText: bankLabel })
+/** Un thème de « Mon compte » : ce que le perso y a prévu, dépensé et ce qui reste. */
+const theme = (page: Page, name: string) => page.getByRole('region', { name: 'Par thème' }).getByRole('listitem').filter({ hasText: name })
+/** Une des dernières opérations de « Mon compte » : une ligne de liste sur téléphone, de tableau sur PC. */
+const latest = (page: Page, bankLabel: string) => {
+  const region = page.getByRole('region', { name: 'Les dernières opérations' })
+  return region.getByRole('listitem').or(region.getByRole('row')).filter({ hasText: bankLabel })
+}
 
 test.describe('le virement du mois', () => {
   test.use({ month: { day: 29 } })
@@ -284,5 +292,114 @@ test.describe('l’électricité payée deux fois', () => {
     await page.goto('/budget')
     await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre691 €À verser'))
     await expect(page.getByText(/Tu as avancé/)).toHaveCount(0)
+  })
+})
+
+/** Le compte perso de Sam : deux charges « à moi », et ce qu'il y a déjà validé en novembre. */
+const samPersonal = {
+  posts: [
+    { label: 'Sorties et culture', theme: 6, planned: 6_000 },
+    { label: 'Carburant', theme: 3, planned: 8_000 },
+  ],
+  validated: [
+    { bankLabel: 'CB FNAC 05/11', cents: 2_000, post: 'Sorties et culture' },
+    { bankLabel: 'CB TOTAL ENERGIES 02/11', cents: 3_000, post: 'Carburant' },
+  ],
+}
+
+test.describe('le compte perso de Sam', () => {
+  test.use({
+    month: {
+      day: 13,
+      personal: {
+        ...samPersonal,
+        toSort: [
+          { bankLabel: 'CB CINEMA PATHE 12/11', cents: 1_200, post: 'Carburant', pattern: 'cinema pathe' },
+          { bankLabel: 'CB TOTAL ENERGIES 11/11', cents: 4_500, post: 'Carburant' },
+        ],
+      },
+    },
+  })
+
+  test('37. Sam corrige une étiquette de son compte perso puis valide : Popote dit ce qu’elle retient, ses thèmes montent dans « Mon compte », et le budget commun ne bouge pas (31)', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/budget')
+    await expect(said(page)).toHaveText(exactly('2 opérations à ranger ce soir. Voir'))
+    const toFinish = page.getByRole('region', { name: 'Pour finir novembre' })
+    const transfers = page.getByRole('region', { name: 'Les virements' })
+    const before = { toFinish: await toFinish.innerText(), transfers: await transfers.innerText() }
+    await expect(post(page, 'Sorties et culture')).toContainText(spaced('85 / 100 €'))
+    const myAccount = page.getByRole('link', { name: /^Mon compte/ })
+    await expect(myAccount).toHaveText('Mon compte2 à ranger')
+
+    await myAccount.click()
+    await expect(page).toHaveURL(/\/budget\/perso$/)
+    await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('20 / 60 €'))
+    await expect(theme(page, 'Voiture et transports')).toContainText(spaced('30 / 80 €'))
+
+    await page.goto('/budget/operations')
+    const mine = page.getByRole('list', { name: 'Mon compte : les opérations à ranger' })
+    await expect(mine.getByRole('listitem')).toHaveCount(2)
+    await operation(page, 'CB CINEMA PATHE').getByRole('button', { name: 'Carburant', exact: true }).click()
+    await page.getByRole('list', { name: 'Les étiquettes possibles' }).getByRole('button', { name: 'Sorties et culture', exact: true }).click()
+    await expect(bubble(page)).toHaveText('Compris. « cinema pathe », c’est sorties et culture : je m’en souviens.')
+
+    await page.getByRole('button', { name: 'Tout valider' }).click()
+    await expect(page).toHaveURL(/\/budget$/)
+    expect(world.writesTo('/budget/operation-validations').map(({ body }) => body.operations)).toEqual([
+      [expect.objectContaining({ version: 2 }), expect.objectContaining({ version: 1 })],
+    ])
+    // Ce que le perso dépense ne touche ni « Pour finir novembre », ni les virements, ni le poste du foyer qui porte le même nom.
+    await expect(said(page)).toHaveText(exactly('Tout est rangé ! 439 € pour finir novembre.'))
+    await expect.poll(() => toFinish.innerText()).toBe(before.toFinish)
+    await expect.poll(() => transfers.innerText()).toBe(before.transfers)
+    await expect(post(page, 'Sorties et culture')).toContainText(spaced('85 / 100 €'))
+    await expect(myAccount).toHaveText('Mon compte')
+
+    await myAccount.click()
+    await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('32 / 60 €'))
+    await expect(theme(page, 'Voiture et transports')).toContainText(spaced('75 / 80 €'))
+    await expect(latest(page, 'CB CINEMA PATHE')).toContainText('Sorties et culture')
+  })
+})
+
+test.describe('le compte perso de Sam, lu par Léa', () => {
+  test.use({
+    month: {
+      day: 13,
+      toSort: [{ bankLabel: 'CB CARREFOUR MARKET 12/11', cents: 6_240, post: 'Courses' }],
+      personal: { ...samPersonal, toSort: [{ bankLabel: 'CB CINEMA PATHE 12/11', cents: 1_200, post: 'Sorties et culture' }] },
+    },
+  })
+
+  test('39. Léa lit tout le mois perso de Sam, avec son avatar, sans un bouton ; ses opérations à ranger ne comptent pas celles de Sam', async ({
+    lea,
+    world,
+  }) => {
+    await lea.goto('/budget')
+    await expect(said(lea)).toHaveText(exactly('1 opération à ranger ce soir. Voir'))
+    const myAccount = lea.getByRole('link', { name: /^Mon compte/ })
+    await expect(myAccount).toHaveText('Mon compte')
+
+    await myAccount.click()
+    await expect(lea.getByRole('tab')).toHaveText(['Sam'])
+    await expect(lea.getByRole('tab', { name: 'Sam' })).toHaveAttribute('aria-selected', 'true')
+    await expect(bubble(lea)).toHaveText('Voilà le mois perso de Sam. Rien de tout ça ne touche au budget du foyer.')
+    await expect(theme(lea, 'Santé et loisirs')).toContainText(spaced('20 / 60 €'))
+    await expect(theme(lea, 'Santé et loisirs')).toContainText(spaced('reste 40 €'))
+    await expect(theme(lea, 'Voiture et transports')).toContainText(spaced('30 / 80 €'))
+    for (const bankLabel of ['CB CINEMA PATHE', 'CB FNAC', 'CB TOTAL ENERGIES'])
+      await expect(latest(lea, bankLabel).getByRole('img', { name: 'compte de Sam' })).toBeVisible()
+    await expect(lea.getByRole('tabpanel', { name: 'Sam' }).getByRole('button')).toHaveCount(0)
+
+    await lea.goto('/budget/operations')
+    await expect(operation(lea, 'CB CARREFOUR MARKET')).toBeVisible()
+    await expect(lea.getByText('CB CINEMA PATHE')).toHaveCount(0)
+    await expect(lea.getByRole('heading', { name: 'Mon compte' })).toHaveCount(0)
+    await lea.getByRole('button', { name: 'Tout valider' }).click()
+    await expect(lea).toHaveURL(/\/budget$/)
+    expect(world.writesTo('/budget/operation-validations').map(({ body }) => body.operations)).toEqual([[expect.objectContaining({ version: 1 })]])
   })
 })
