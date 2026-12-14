@@ -119,6 +119,10 @@ function BubbleActions({ state, writes, proposal }: { state: BudgetState; writes
         </span>
       )
     }
+    case 'proposal_refused': {
+      const refused = state.bubble.proposal_id
+      return refused === null ? null : <Action writes={writes} wish={{ kind: 'acknowledge', proposalId: refused }} variant="blanc" label={texts.understood} />
+    }
     case 'bank_access_expiring':
     case 'bank_access_stopped':
       return <BankAccessAction bank={state.bank} />

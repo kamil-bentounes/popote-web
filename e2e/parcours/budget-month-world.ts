@@ -718,6 +718,7 @@ export class MonthWorld {
       incurred_on: ADVANCED_ON,
       state: 'confirmed',
       can_cancel: me === this.people[0],
+      recurring: false,
     }))
   }
 
@@ -987,7 +988,7 @@ export class MonthWorld {
 
   /** Ce que la bulle dit d'abord (§ 6) : le virement du mois montré, la banque qui ne répond pas, les opérations à ranger. */
   private bubble(mine: Transfer | undefined, partner: Transfer | undefined, toSort: number): BudgetState['bubble'] {
-    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
+    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null }
     if (this.paused) return { ...quiet, situation: 'paused' }
     if (mine?.state === 'to_pay')
       return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: mine.month === MONTH ? 'month_start' : 'prepared' }

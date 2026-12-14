@@ -4,6 +4,7 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
+import { postAcknowledgement } from '../api/ressources/budget-proposals'
 import { acceptPlan, answerProposal, attributeTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
 import { useEnLigne } from '../etats/reseau'
 
@@ -18,6 +19,8 @@ export type BudgetWrite =
   | { kind: 'claim'; transferId: string; operationId: string; seatId: string | null; key: CleIdempotence }
   | { kind: 'accept'; key: CleIdempotence }
   | { kind: 'answer'; proposalId: string; answer: 'accept' | 'refuse'; key: CleIdempotence }
+  /** « Compris » : le refus de ma proposition `proposalId`, lu. */
+  | { kind: 'acknowledge'; proposalId: string; key: CleIdempotence }
 
 /** Ce que l'écriture veut, sans sa clé : la personne le touche, l'écran tire la clé. */
 export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? Omit<W, 'key'> : never) : never
@@ -60,6 +63,8 @@ export function holds(state: BudgetState, write: BudgetWrite): boolean {
       return state.my_share?.state === 'accepted'
     case 'answer':
       return state.pending_for_me.proposal?.id !== write.proposalId
+    case 'acknowledge':
+      return state.bubble?.situation !== 'proposal_refused' || state.bubble.proposal_id !== write.proposalId
     case 'remind':
       return false
   }
@@ -95,6 +100,8 @@ async function send(write: BudgetWrite): Promise<void> {
       return acceptPlan(write.key)
     case 'answer':
       return answerProposal(write.proposalId, write.answer, write.key).then(() => undefined)
+    case 'acknowledge':
+      return postAcknowledgement(write.proposalId, write.key).then(() => undefined)
   }
 }
 
@@ -107,6 +114,7 @@ function focusAfter(write: BudgetWrite): FocusTarget {
       return { kind: 'transfer', id: write.transferId }
     case 'accept':
     case 'answer':
+    case 'acknowledge':
       return { kind: 'bubble' }
   }
 }

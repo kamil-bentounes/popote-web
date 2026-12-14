@@ -105,7 +105,7 @@ const budget = (review: Schemas['EtatDuBudget']['review']): Schemas['EtatDuBudge
   partner: { joined: true, first_name: 'Léa' },
   my_share: { state: 'accepted', amount: euros(69_100) },
   pending_for_me: { proposal: null, advances_to_confirm: [] },
-  bubble: { situation: 'month_review', amount: null, count: null, days: null, other_already_paid: false, months: null, month: '2026-11', late: false, since: null },
+  bubble: { situation: 'month_review', amount: null, count: null, days: null, other_already_paid: false, months: null, month: '2026-11', late: false, since: null, proposal_id: null },
   to_finish: null,
   transfers: [],
   next_transfers: [],

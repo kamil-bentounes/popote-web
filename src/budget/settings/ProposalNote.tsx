@@ -5,12 +5,11 @@ import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { postWithdrawal, proposalOptions, type CurrentProposal, type Proposal } from '../../api/ressources/budget-proposals'
 import type { Setup } from '../../api/ressources/budget-setup'
 import { budgetSettings as texts } from '../../textes/budget-settings'
-import { budgetSetup } from '../../textes/budget-setup'
 import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
 import { formatMonth } from '../calendar'
-import { chargeOf, formatCost, isShareRule } from '../proposalChanges'
+import { refusedChange } from '../proposalChanges'
 import { StrongPhrase } from '../StrongPhrase'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -32,7 +31,7 @@ export function ProposalNote({ setup, current, partner }: { setup: Setup; curren
     return (
       <Note>
         <p>
-          <StrongPhrase phrase={texts.proposal.refused(partner, refusedChange(last, setup))} />
+          <StrongPhrase phrase={texts.proposal.refused(partner, refusedChange(last))} />
         </p>
       </Note>
     )
@@ -89,38 +88,4 @@ function transfersOf(proposal: Proposal, setup: Setup, partner: string): string 
     .sort((a, b) => Number(mine(b.seat_id)) - Number(mine(a.seat_id)))
     .map((transfer) => `${mine(transfer.seat_id) ? texts.proposal.you : partner} ${formatAmount(transfer.amount.amount_cents)}`)
   return written.length === 0 ? null : written.join(', ')
-}
-
-/**
- * Ce que disait la proposition refusée, quand c'est un seul changement (§ 12.1) : son revenu (« ton revenu à 2 800 € »), la règle de
- * partage (« le partage « Moitié-moitié » »), une charge (« la charge « Électricité » à 65 € ») ou « Verser plus » (« les 240 € de
- * plus de février »).
- */
-function refusedChange(proposal: Proposal, setup: Setup): string | null {
-  const [change, ...others] = proposal.changes
-  if (change === undefined || others.length > 0) return null
-  switch (change.type) {
-    case 'share_rule': {
-      const rule = change.after?.rule
-      return isShareRule(rule) ? texts.proposal.shareRule(budgetSetup.share.rules[rule]) : null
-    }
-    case 'income': {
-      const mine = setup.places.find((place) => place.id === change.seat_id)?.is_me
-      return mine && typeof change.after_cents === 'number' ? texts.proposal.myIncome(formatAmount(change.after_cents)) : null
-    }
-    case 'charge_changed': {
-      const charge = chargeOf(change.after)
-      return charge && texts.proposal.charge(charge.label, charge.cost && formatCost(charge.cost))
-    }
-    case 'charge_added': {
-      const charge = chargeOf(change.charge)
-      return charge && texts.proposal.newCharge(charge.label)
-    }
-    case 'charge_removed': {
-      const charge = chargeOf(change.charge)
-      return charge && texts.proposal.removedCharge(charge.label)
-    }
-    case 'shortfall':
-      return change.amount_cents == null || change.month == null ? null : texts.proposal.payMore(formatAmount(change.amount_cents), formatMonth(change.month))
-  }
 }
