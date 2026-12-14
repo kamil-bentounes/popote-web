@@ -1,59 +1,30 @@
 // Les phrases d'une dépense en liquide et d'une avance (spec du monde Budget, § 9 et § 6), au mot près. Les montants, les mois et les
 // jours arrivent déjà écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien. Les phrases que la spec
-// ne donne pas (le report, l'avance dite pour l'autre, l'annulation) sont marquées « proposée » et notées en QUESTION au journal.
+// ne donne pas (un refus du Budget, l'annulation) sont marquées « proposée » et notées en QUESTION au journal.
 import type { Phrase } from './budget'
-
-const plurals = new Intl.PluralRules('fr')
-const isOne = (count: number) => plurals.select(count) === 'one'
-
-const NUMBERS = ['Zéro', 'Une', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'Sept', 'Huit', 'Neuf', 'Dix']
-const counted = (count: number) => NUMBERS[count] ?? String(count)
 
 /** « L’électricité » ; sans voyelle devant, « La charge Internet » : la charge est toujours féminine, l'accord suit. */
 const theCharge = (label: string, lower: string) => (/^[aeiouyàâäéèêëîïôöùûüh]/i.test(label) ? `L’${lower}` : `La charge ${label}`)
 
 export const advances = {
+  /** Le bloc d'une dépense ou d'une avance dans le fil de Popote : sa phrase vient du serveur, qui la tire du Budget. */
   block: {
-    understood: 'Si j’ai bien compris :',
-    /** « Courses, au marché » */
-    expenseLine: (post: string, place: string | null) => (place === null ? post : `${post}, ${place}`),
-    /** « En liquide, payé par toi » ; de son compte : « Payé par Léa ». */
-    paidBy: (cash: boolean, payer: string | null) => {
-      const who = payer === null ? 'toi' : payer
-      return cash ? `En liquide, payé par ${who}` : `Payé par ${who}`
-    },
-    /** « Trois charges à deux, payées par toi : » */
-    charges: (count: number, payer: string | null): string =>
-      `${counted(count)} ${isOne(count) ? 'charge à deux, payée' : 'charges à deux, payées'} par ${payer ?? 'toi'} :`,
-    /** « Le compte joint te doit » ; pour l'autre : « Le compte joint doit à Léa » (proposée). */
-    owes: (payer: string | null) => (payer === null ? 'Le compte joint te doit' : `Le compte joint doit à ${payer}`),
-    /** « Je les retire de ton virement de décembre : **588,60 €** au lieu de 691 €. » */
-    deduct: (count: number, month: string, after: string, before: string): Phrase => ({
-      before: `Je ${isOne(count) ? 'la' : 'les'} retire de ton virement de ${month} : `,
-      strong: after,
-      after: ` au lieu de ${before}.`,
-    }),
-    /** Une avance plus grande que le virement (proposée) : « Le reste, 109 €, passe sur janvier. » */
-    carried: (amount: string, month: string) => `Le reste, ${amount}, passe sur ${month}.`,
     validate: 'Valider',
     modify: 'Modifier',
     reimburse: 'Me rembourser plutôt',
+    /** Le Budget la refuse entre-temps (`409 avance_refusee`) : rien n'est noté. Proposées, sauf « déjà passée ». */
+    refused: {
+      alreadyPassed: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} est déjà passée`, after: ' sur le compte joint : je ne note rien.' }),
+      alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci : je ne note rien.' }),
+      budgetNotSet: { strong: 'Le budget n’est pas encore posé :', after: ' je ne peux rien y noter.' } satisfies Phrase,
+      emptySeat: { strong: 'L’autre place du budget n’a encore personne :', after: ' je ne note rien.' } satisfies Phrase,
+      other: { strong: 'Le Budget ne l’a pas prise :', after: ' je ne note rien.' } satisfies Phrase,
+    },
   },
 
   outcome: {
     /** « **Le compte joint te doit 20 €.** Retirés de ton virement de décembre. » */
     owedDeducted: (amount: string, month: string): Phrase => ({ strong: `Le compte joint te doit ${amount}.`, after: ` Retirés de ton virement de ${month}.` }),
-    /** « **C'est noté.** Courses : 345 € sur 500. » */
-    noted: (post: string, spent: string, planned: string): Phrase => ({ strong: 'C’est noté.', after: ` ${post} : ${spent} sur ${planned}.` }),
-    /** « **C'est compté.** En décembre, tu verses 588,60 €. » */
-    counted: (month: string, amount: string): Phrase => ({ strong: 'C’est compté.', after: ` En ${month}, tu verses ${amount}.` }),
-    /** Une avance plus grande que le virement (proposée). */
-    countedCarried: (month: string, amount: string, carried: string, carryMonth: string): Phrase => ({
-      strong: 'C’est compté.',
-      after: ` En ${month}, tu verses ${amount}. Le reste, ${carried}, passe sur ${carryMonth}.`,
-    }),
-    /** Dite pour l'autre (proposée) : rien ne change pour lui avant sa confirmation. */
-    pendingConfirmation: (payer: string): Phrase => ({ strong: 'C’est noté.', after: ` ${payer} le confirmera : rien ne change pour ${payer} d’ici là.` }),
     /** « **L'électricité est déjà passée** sur le compte joint, le 10. » */
     alreadyPassed: (label: string, lower: string, day: number): Phrase => ({
       strong: `${theCharge(label, lower)} est déjà passée`,
@@ -63,8 +34,6 @@ export const advances = {
     alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci.' }),
     /** Une avance sans virement d'où se retirer : ce que doit le compte joint, seul. */
     owed: (amount: string): Phrase => ({ strong: `Le compte joint te doit ${amount}.` }),
-    /** « **D'accord.** Vire-toi 102,40 € depuis le compte joint, je le verrai passer. » */
-    reimburse: (amount: string): Phrase => ({ strong: 'D’accord.', after: ` Vire-toi ${amount} depuis le compte joint, je le verrai passer.` }),
   },
 
   repeat: {

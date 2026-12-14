@@ -70,11 +70,11 @@ function lineOf({ label, amountCents, period, dueMonth, scope }: DeclaredCharge)
 }
 
 // La ligne refusée se lit dans le bloc que le refus rapporte : c'est celui que le serveur a contrôlé.
-function refusedPhrase({ refusal, refusedLine, block }: BlockRefused, shown: readonly DeclaredCharge[]): Phrase | undefined {
-  if (refusal !== 'charges_refusees' || refusedLine === null) return undefined
-  const refused = (readCharges(block?.content) ?? shown)[refusedLine.line - 1]
+function refusedPhrase({ refusal, reason, line, block }: BlockRefused, shown: readonly DeclaredCharge[]): Phrase | undefined {
+  if (refusal !== 'charges_refusees' || line === null) return undefined
+  const refused = (readCharges(block?.content) ?? shown)[line - 1]
   if (refused === undefined) return undefined
-  if (refusedLine.reason === 'charge_existe') return words.refused.exists(refused.label)
-  if (refusedLine.reason === 'budget_deja_pose') return words.refused.posed
+  if (reason === 'charge_existe') return words.refused.exists(refused.label)
+  if (reason === 'budget_deja_pose') return words.refused.posed
   return words.refused.other(refused.label)
 }

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import { advances } from '../textes/budget-advances'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
@@ -874,6 +875,192 @@ describe('la feuille de Popote', () => {
       ['aucune ligne', { lines: [] }],
     ])('ne montre rien à valider pour %s : aucune pastille ne se coche', async (_case, content) => {
       assistant({ thread: withBlock(chargesBlock({ content }), SAID) })
+      await openPopote()
+      const unreadable = texts.popote.recap.unreadable
+      await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))
+      expect(within(shownBlock()).queryByRole('button')).toBeNull()
+    })
+  })
+
+  describe('les blocs dépense et avance (spec Budget § 9)', () => {
+    const words = advances.block
+    const MONEY_ID = '00000000-0000-4000-8000-0000000000e2'
+    const ADVANCE_ID = '00000000-0000-4000-8000-0000000000f1'
+    const euros = (amount_cents: number) => ({ amount_cents, currency: 'EUR' })
+    const SAM_PAYS = { first_name: 'Sam', is_me: true }
+    const LEA_PAYS = { first_name: 'Léa', is_me: false }
+    const ADVANCE_SUMMARY: Segment[] = [
+      { t: 'gras', v: 'Tu as avancé l’électricité, 82,40 €.' },
+      { t: 'txt', v: ' Le compte joint te doit 82,40 €, retirés de ton virement de décembre.' },
+    ]
+    const EXPENSE_SUMMARY: Segment[] = [
+      { t: 'gras', v: 'Marché, 23 € en liquide.' },
+      { t: 'txt', v: ' Comptés dans Courses.' },
+    ]
+    // Le bloc tel qu'il arrive du réseau : ces cas en essaient aussi une phrase que le contrat exclut.
+    const moneyBlock = (kind: 'depense' | 'avance', content: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+      ({
+        id: MONEY_ID,
+        version: 1,
+        kind,
+        day: '2026-11-13',
+        expires_at: '2026-11-13T23:00:00Z',
+        state: 'pending',
+        can_validate: true,
+        recompose_reason: null,
+        content: {
+          payer: SAM_PAYS,
+          incurred_on: '2026-11-13',
+          lines: [{ label: 'Électricité', amount: euros(8240) }],
+          cash: kind === 'depense',
+          place: null,
+          owed: euros(8240),
+          state: 'confirmed',
+          deduct_month: '2026-12',
+          transfer_before: null,
+          transfer_after: null,
+          carried: null,
+          summary: kind === 'depense' ? EXPENSE_SUMMARY : ADVANCE_SUMMARY,
+          ...content,
+        },
+        ...more,
+      }) as Block
+    const advance = (more: Record<string, unknown> = {}) => ({
+      id: ADVANCE_ID,
+      version: 1,
+      state: 'confirmed',
+      mode: 'deduct',
+      recurring: false,
+      payer: SAM_PAYS,
+      said_by: null,
+      incurred_on: '2026-11-13',
+      counted_month: '2026-11',
+      deduct_month: '2026-12',
+      double_payment: false,
+      cancelled_at: null,
+      lines: [{ amount: euros(8240), charge_id: null, kind: 'fixed' }],
+      total: euros(8240),
+      ...more,
+    })
+    const validatedWith = (block: Block, written: object | null) => () =>
+      HttpResponse.json({ block: { ...block, state: 'validated' }, meal_entry: null, advance: written })
+    const button = (name: string) => within(shownBlock()).queryByRole('button', { name })
+    const phrase = ({ before = '', strong, after = '' }: { before?: string; strong: string; after?: string }) => plain(`${before}${strong}${after}`)
+    const SAID = 'J’ai payé l’électricité, 82,40'
+    /** Tout ce que montre le bloc, la réponse à « je le refais chaque mois ? » comprise. */
+    const shown = () => plain(shownBlock().textContent)
+
+    /** Les PATCH d'une avance (« je le refais chaque mois ? ») : leur en-tête `If-Match` et leur corps. */
+    function repeats() {
+      const sent: { match: string | null; body: unknown }[] = []
+      server.use(
+        http.patch(`${API}/budget/advances/:id`, async ({ request, params }) => {
+          sent.push({ match: request.headers.get('If-Match'), body: await request.json() })
+          return HttpResponse.json(advance({ id: params.id, version: 2, recurring: true }))
+        }),
+      )
+      return sent
+    }
+
+    it('une dépense en liquide : la phrase du serveur, « Valider » et « Modifier » ; « Modifier » rend le champ sans rien noter', async () => {
+      const block = moneyBlock('depense')
+      const { threads } = assistant({ thread: withBlock(block, 'Marché, 23 € en liquide') })
+      const sent = validations(threads, validatedWith(block, null))
+      const { user } = await openPopote()
+      await waitFor(() => expect(said()).toBe(plain('Marché, 23 € en liquide. Comptés dans Courses.')))
+      expect(shownBlock().querySelector('strong')?.textContent).toBe('Marché, 23 € en liquide.')
+      expect(button(words.validate)).toBeEnabled()
+      expect(button(words.reimburse)).toBeNull()
+      expect(await verifieAxe(document.body)).toEqual([])
+      await user.click(button(words.modify)!)
+      expect(field()).toHaveFocus()
+      expect(sent).toEqual([])
+    })
+
+    it('une avance de mon compte : « Me rembourser plutôt » part une seule fois et relit le budget ; rien ne se répète', async () => {
+      const block = moneyBlock('avance')
+      const { threads } = assistant({ thread: withBlock(block, SAID) })
+      const sent = validations(threads, validatedWith(block, advance({ mode: 'reimburse' })))
+      const { user, queryClient } = await openPopote()
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      await waitFor(() => expect(button(words.reimburse)).toBeEnabled())
+      expect(button(words.modify)).toBeNull()
+      await user.dblClick(button(words.reimburse)!)
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(button(words.reimburse)).toBeNull()
+      expect(sent).toEqual([{ action: 'rembourser', version: 1 }])
+      expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['budget'])
+      expect(said()).not.toContain(advances.repeat.question.strong)
+    })
+
+    it('« Valider » une avance retirée de mon virement demande « je le refais chaque mois ? » ; « Oui, chaque mois » la répète', async () => {
+      const block = moneyBlock('avance')
+      const { threads } = assistant({ thread: withBlock(block, SAID) })
+      const sent = validations(threads, validatedWith(block, advance()))
+      const patched = repeats()
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      await user.click(button(words.validate)!)
+      await waitFor(() => expect(said()).toContain(phrase(advances.repeat.question)))
+      expect(sent).toEqual([{ action: 'valider', version: 1 }])
+      await user.dblClick(button(advances.repeat.yes)!)
+      await waitFor(() => expect(shown()).toContain(phrase(advances.repeat.every)))
+      expect(patched).toEqual([{ match: '"v1"', body: { recurring: true } }])
+      expect(button(advances.repeat.yes)).toBeNull()
+    })
+
+    it('« Juste cette fois » ne répète rien : la réponse s’annonce, aucune écriture ne part', async () => {
+      const block = moneyBlock('avance')
+      const { threads } = assistant({ thread: withBlock(block, SAID) })
+      validations(threads, validatedWith(block, advance()))
+      const patched = repeats()
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      await user.click(button(words.validate)!)
+      await user.click(await within(shownBlock()).findByRole('button', { name: advances.repeat.once }))
+      expect(shown()).toContain(phrase(advances.repeat.justOnce))
+      expect(plain(document.activeElement!.textContent)).toBe(phrase(advances.repeat.justOnce))
+      expect(patched).toEqual([])
+    })
+
+    it('une avance dite pour Léa se corrige en la redisant : « Modifier », sans « Me rembourser plutôt » ni question après « Valider »', async () => {
+      const block = moneyBlock('avance', { payer: LEA_PAYS, state: 'pending_confirmation' })
+      const { threads } = assistant({ thread: withBlock(block, 'Léa a payé l’électricité, 82,40') })
+      const sent = validations(threads, validatedWith(block, advance({ payer: LEA_PAYS, said_by: SAM_PAYS, state: 'pending_confirmation' })))
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.modify)).toBeEnabled())
+      expect(button(words.reimburse)).toBeNull()
+      await user.click(button(words.validate)!)
+      await waitFor(() => expect(sent).toHaveLength(1))
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(said()).not.toContain(advances.repeat.question.strong)
+    })
+
+    it.each([
+      ['deja_passee', 1, words.refused.alreadyPassed('Électricité', 'électricité')],
+      ['deja_avancee', 1, words.refused.alreadyAdvanced('Électricité', 'électricité')],
+      ['budget_non_pose', null, words.refused.budgetNotSet],
+      ['place_sans_personne', null, words.refused.emptySeat],
+      ['date_invalide', null, words.refused.other],
+    ] as const)('le Budget la refuse (`409 avance_refusee`, %s) : rien n’est noté, le bloc dit pourquoi', async (reason, line, refused) => {
+      const block = moneyBlock('avance')
+      const { threads } = assistant({ thread: withBlock(block, SAID) })
+      const sent = validations(threads, () =>
+        HttpResponse.json({ ...problem(409, 'avance_refusee'), block, reason, line }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+      )
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      await user.click(button(words.validate)!)
+      await waitFor(() => expect(said()).toContain(phrase(refused)))
+      expect(sent).toHaveLength(1)
+    })
+
+    it.each([
+      ['une phrase vide', { summary: [] }],
+      ['un segment hors des deux genres', { summary: [{ t: 'lien', v: 'https://exemple.fr' }] }],
+      ['sans lignes', { lines: null }],
+    ])('ne montre rien à valider pour %s', async (_case, content) => {
+      assistant({ thread: withBlock(moneyBlock('depense', content), SAID) })
       await openPopote()
       const unreadable = texts.popote.recap.unreadable
       await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))

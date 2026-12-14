@@ -147,24 +147,47 @@ const BLOCK: Block = {
 }
 const VALIDATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/validations'
 const MODIFICATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/modifications'
-const refusal = (status: number, code: string, block?: Block) =>
-  HttpResponse.json(
-    { type: `https://notre-popote.fr/problemes/${code}`, title: code, status, code, ...(block && { block }) },
-    { status, headers: { 'Content-Type': 'application/problem+json' } },
-  )
+const PROBLEM = { 'Content-Type': 'application/problem+json' }
+const problemOf = (status: number, code: string) => ({ type: `https://notre-popote.fr/problemes/${code}`, title: code, status, code })
+const refusal = (status: number, code: string, block?: Block) => HttpResponse.json({ ...problemOf(status, code), ...(block && { block }) }, { status, headers: PROBLEM })
 
 describe('validateBlock', () => {
-  it('valide le bloc à la version vue, et rend le bloc validé', async () => {
+  it('valide le bloc à la version vue, et rend ce que la validation a écrit', async () => {
     let received: unknown
-    const validated = { ...BLOCK, state: 'validated' }
+    const validated = { block: { ...BLOCK, state: 'validated' }, meal_entry: null, advance: null }
     serveur.use(
       http.post(VALIDATIONS, async ({ request, params }) => {
         received = { thread: params.id, block: params.block, body: await request.json() }
-        return HttpResponse.json({ block: validated, meal_entry: null })
+        return HttpResponse.json(validated)
       }),
     )
     expect(await validateBlock('f1', BLOCK)).toEqual(validated)
     expect(received).toEqual({ thread: 'f1', block: BLOCK.id, body: { action: 'valider', version: 2 } })
+  })
+
+  it('« Me rembourser plutôt » part comme l’action `rembourser`, à la version vue', async () => {
+    let received: unknown
+    serveur.use(
+      http.post(VALIDATIONS, async ({ request }) => {
+        received = await request.json()
+        return HttpResponse.json({ block: { ...BLOCK, state: 'validated' }, meal_entry: null, advance: null })
+      }),
+    )
+    await validateBlock('f1', BLOCK, 'app', 'rembourser')
+    expect(received).toEqual({ action: 'rembourser', version: 2 })
+  })
+
+  it.each([
+    ['charges_refusees', 'charge_existe', 2, 2],
+    ['avance_refusee', 'deja_passee', 1, 1],
+    ['avance_refusee', 'budget_non_pose', undefined, null],
+    ['avance_refusee', 'raison_inconnue', 1, null],
+  ])('lit la raison et la ligne d’un refus du Budget (%s, %s)', async (code, reason, line, expectedLine) => {
+    serveur.use(http.post(VALIDATIONS, () => HttpResponse.json({ ...problemOf(409, code), block: BLOCK, reason, line }, { status: 409, headers: PROBLEM })))
+    const expectedReason = reason === 'raison_inconnue' ? null : reason
+    await expect(validateBlock('f1', BLOCK)).rejects.toSatisfy(
+      (error) => error instanceof BlockRefused && error.refusal === code && error.reason === expectedReason && error.line === expectedLine,
+    )
   })
 
   it.each([
@@ -276,7 +299,7 @@ describe('le tour du mode vocal', () => {
     const started: Evenements['requete:debut'][] = []
     const stop = evenements.sur('requete:debut', (request) => started.push(request))
     serveur.use(
-      http.post(VALIDATIONS, () => HttpResponse.json({ block: { ...BLOCK, state: 'validated' }, meal_entry: null })),
+      http.post(VALIDATIONS, () => HttpResponse.json({ block: { ...BLOCK, state: 'validated' }, meal_entry: null, advance: null })),
       http.post(MODIFICATIONS, () => HttpResponse.json({ ...BLOCK, version: 3 })),
     )
     try {

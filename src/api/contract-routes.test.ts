@@ -23,13 +23,7 @@ const CAST = 'transtypage du client'
  * Ce que le code livré fait hors du contrat épinglé, par fichier, avec sa raison : la garde refuse tout le reste, et refuse aussi
  * une exception qui ne sert plus (la route est entrée au contrat, ou le code ne l'appelle plus).
  */
-const EXCEPTIONS: ReadonlyArray<{ file: string; outside: readonly string[]; reason: string }> = [
-  {
-    file: 'api/ressources/budget-advances.ts',
-    outside: [CAST],
-    reason: 'la route des blocs est au contrat, mais ni les blocs dépense et avance du Budget, ni l’action « rembourser », ni leur réponse',
-  },
-]
+const EXCEPTIONS: ReadonlyArray<{ file: string; outside: readonly string[]; reason: string }> = []
 
 const CODE = /\.[cm]?[jt]sx?$/i
 // Ni les tests ni leurs aides ne sont livrés ; les `.d.ts` sont générés depuis un contrat.
