@@ -39,6 +39,7 @@ const words = texts.popote
 export function PopoteSheet({
   open,
   onClose,
+  afterClose,
   heading = { title: words.title, line: words.line },
   shortcuts,
   target,
@@ -46,6 +47,8 @@ export function PopoteSheet({
 }: {
   open: boolean
   onClose: () => void
+  /** La feuille a fini de se fermer, le focus rendu à ce qui l'a ouverte (voir `Sheet`). */
+  afterClose?: () => void
   heading?: { title: string; line: string }
   shortcuts?: ReactNode
   target?: Target
@@ -57,6 +60,7 @@ export function PopoteSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      afterClose={afterClose}
       title={view.resting ? words.resting.title : heading.title}
       header={(title) => (
         <PopoteHeading view={view} title={title} line={heading.line}>

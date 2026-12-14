@@ -229,7 +229,8 @@ describe('« + Dessert »', () => {
     const sheet = await openDessert(user)
     expect(within(sheet).getByText('Une habitude, ou dis-le-moi.')).toBeTruthy()
     await waitFor(() => expect(shortcuts(sheet)).toEqual(['Mon dessert habituel', 'Skyr', 'Fromage blanc']))
-    expect(within(sheet).getByRole('textbox', { name: 'Ta demande' })).toBeTruthy()
+    // Les habitudes arrivées ne prennent pas le focus du champ.
+    expect(within(sheet).getByRole('textbox', { name: 'Ta demande' })).toHaveFocus()
   })
 
   it('dose l’habitude comme l’exemple : la phrase, les lignes, « Ce dessert » et « Ta journée », sans rouge', async () => {
@@ -246,11 +247,12 @@ describe('« + Dessert »', () => {
     expect(dosageLines()).toEqual(['Fromage blanc8 g prot. par pot−2 pots+', 'Granola10 g prot. aux 100 g−30 g+'])
     expect(totals()).toBe('Ce dessert : + 280 kcal, + 19 g prot. Ta journée : 2 000 / 2 000 kcal')
     expect(dayTotal()).not.toHaveClass('text-tomate-fonce')
-    // Les habitudes s'effacent devant le bloc ; « Autre dessert » les rend.
+    // Les habitudes s'effacent devant le bloc, qui prend le focus à son premier bouton ; « Autre dessert » les rend, avec le focus.
     expect(within(sheet).queryByRole('button', { name: 'Mon dessert habituel' })).toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Moins de fromage blanc' })).toHaveFocus()
     await user.click(within(sheet).getByRole('button', { name: 'Autre dessert' }))
     expect(dosageLines()).toEqual([])
-    expect(within(sheet).getByRole('button', { name: 'Mon dessert habituel' })).toBeTruthy()
+    expect(within(sheet).getByRole('button', { name: 'Mon dessert habituel' })).toHaveFocus()
   })
 
   it('change d’un pas à chaque appui, recalcule tout, et passe « Ta journée » en rouge au-delà de l’objectif', async () => {
@@ -380,6 +382,7 @@ describe('« + Dessert »', () => {
     await waitFor(() => expect(bubbles()).toEqual(['person : Mon dessert habituel', 'popote : Cette habitude a changé. Choisis-en une autre, ou dis-le-moi.']))
     await waitFor(() => expect(api.habitReads).toBe(2))
     expect(within(sheet).queryByRole('button', { name: 'Ajouter au dîner' })).toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Mon dessert habituel' })).toHaveFocus()
   })
 
   it('un refus du serveur laisse « Pas noté. » et « Réessayer », qui rejoue le même dessert avec la même clé', async () => {

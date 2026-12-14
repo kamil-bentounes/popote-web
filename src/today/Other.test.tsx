@@ -200,7 +200,8 @@ describe('« Autre chose ? »', () => {
     expect(within(sheet).getByText('Un plat du frigo, ou dis-le-moi.')).toBeTruthy()
     await waitFor(() => expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe']))
     expect(api.choiceQueries).toEqual(['?day=2026-11-13&meal=dinner'])
-    expect(within(sheet).getByRole('textbox', { name: 'Ta demande' })).toBeTruthy()
+    // Les raccourcis arrivés ne prennent pas le focus du champ.
+    expect(within(sheet).getByRole('textbox', { name: 'Ta demande' })).toHaveFocus()
     await verifieAxe(sheet)
   })
 
@@ -221,8 +222,12 @@ describe('« Autre chose ? »', () => {
     const note = await chooseChili(user, sheet)
     expect(bubbles()).toEqual(['person : Chili', 'popote : Chili : 540 kcal et 31 g de protéines. Je le note pour ce soir ?NoterCorriger'])
     expect(shortcuts(sheet)).toEqual([])
+    // Le raccourci touché parti, le focus va à « Noter ».
+    expect(note).toHaveFocus()
     await user.click(note)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // « Autre chose ? » s'en va avec la note : le focus va au bouton de la ligne.
+    await waitFor(() => expect(within(row()).getByRole('button', { name: '+ Dessert' })).toHaveFocus())
     expect(api.posts).toHaveLength(1)
     const { key, body } = api.posts[0]!
     expect(key).toBeTruthy()
@@ -264,6 +269,7 @@ describe('« Autre chose ? »', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Corriger' }))
     expect(within(sheet).queryByRole('button', { name: 'Noter' })).toBeNull()
     expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe'])
+    expect(within(sheet).getByRole('button', { name: 'Chili' })).toHaveFocus()
     expect(api.posts).toEqual([])
   })
 
@@ -279,13 +285,14 @@ describe('« Autre chose ? »', () => {
     ['la fiche du plat ne se lit pas', () => HttpResponse.json({}, { status: 500 })],
     ['la part proposée n’est plus là', () => HttpResponse.json(detail([portion({ portion_id: '00000000-0000-4000-8000-00000000d999' })]))],
     ['la part proposée est à jeter', () => HttpResponse.json(detail([portion({ state: 'to_discard', allowed: { ...portion().allowed, eat: false } })]))],
-  ])('%s : Popote le dit, les plats reviennent, rien n’est noté', async (_case, dish) => {
+  ])('%s : Popote le dit, les plats reviennent avec le focus, rien n’est noté', async (_case, dish) => {
     const { api, user } = await opens(todayState(), { dish })
     const sheet = await openOther(user)
     await waitFor(() => expect(shortcuts(sheet)).not.toEqual([]))
     await user.click(within(sheet).getByRole('button', { name: 'Chili' }))
     await waitFor(() => expect(bubbles()).toEqual(['person : Chili', 'popote : Oups, ça n’a pas marché. Réessaie.']))
     expect(shortcuts(sheet)).toEqual(['Chili', 'Curry', 'Soupe'])
+    expect(within(sheet).getByRole('button', { name: 'Chili' })).toHaveFocus()
     await waitFor(() => expect(api.choiceQueries).toHaveLength(2))
     expect(api.posts).toEqual([])
   })
