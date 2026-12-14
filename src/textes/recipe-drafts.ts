@@ -26,6 +26,9 @@ export interface Said {
 
 const unavailable: Said = { strong: 'Je n’ai pas réussi à lire.', after: ' Réessaie dans un instant.' }
 
+/** Un `429` qui dit combien attendre, comme la lecture d'une étiquette dans « Aujourd'hui ». */
+export const tooFast = (wait: string): Said => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` })
+
 export const addRecipe = {
   heading: 'Ajouter une recette',
   back: 'Retour aux recettes',
@@ -113,8 +116,6 @@ export const addRecipe = {
     }
   },
   unavailable,
-  // Comme la lecture d'une étiquette dans « Aujourd'hui ».
-  tooFast: (wait: string): Said => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` }),
   again: 'Reprendre',
 } as const
 

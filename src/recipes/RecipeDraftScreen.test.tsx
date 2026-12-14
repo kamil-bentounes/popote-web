@@ -1635,6 +1635,7 @@ describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
     [refusal(422, 'remarque_refusee'), 'Je n’ai pas su corriger la recette ainsi : dis-le autrement.'],
     [refusal(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Corrige-la toi-même, ligne à ligne.'],
     [refusal(429, 'limite_assistant'), 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [refusal(429, 'trop_de_requetes'), 'Trop de demandes. Réessaie dans 10 secondes.'],
     [refusal(503, 'assistant_indisponible'), 'Je n’ai pas réussi à corriger. Réessaie dans un instant.'],
     [refusal(409, 'brouillon_vide'), 'Il n’y a encore rien à corriger : écris d’abord la recette.'],
   ])('une correction qui n’aboutit pas le dit (%#) et laisse la recette et la phrase telles quelles', async (reply, said) => {

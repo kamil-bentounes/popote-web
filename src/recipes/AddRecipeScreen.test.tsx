@@ -315,6 +315,17 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${api.opened[0]!.id}`))
     expect(api.readings).toHaveLength(1)
   })
+
+  it('« L’écrire moi-même » refusé pour trop de demandes dit combien attendre, sans quitter l’écran', async () => {
+    fakeApi()
+    serveur.use(http.put(`${API}/recipe-drafts/:id`, () => problem(429, 'trop_de_requetes', { 'Retry-After': '30' })))
+    const { user, routeur } = await opens()
+
+    await user.click(button('L’écrire moi-même'))
+
+    await waitFor(() => expect(read(bubble())).toBe('Trop de demandes. Réessaie dans 30 secondes.'))
+    expect(routeur.state.location.pathname).toBe('/recettes/ajouter')
+  })
 })
 
 describe('La dicter', () => {

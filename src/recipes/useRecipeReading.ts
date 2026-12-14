@@ -1,13 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef } from 'react'
-import { ErreurApi, ErreurReseau, estRefus, TropDeDemandes } from '../api/erreurs'
+import { ErreurApi, ErreurReseau, estRefus } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { TEXT_MAX, TEXT_MIN, URL_MAX, type DraftFailure, type Reading } from '../api/ressources/recipe-drafts'
 import { openManualDraft, readRecipe } from '../api/ressources/recipe-readings'
-import { dureeLisible } from '../etats/duree-lisible'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
+import { commonFailure } from './commonFailure'
 import { rememberDishPhoto } from './dishPhotoMemory'
 
 export type ReadingRequest =
@@ -47,10 +46,9 @@ const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
 function failureOf(error: Error, reading: Reading): Said | string {
   const reason = error instanceof ErreurApi && error.code !== undefined ? FAILURE_OF_CODE[error.code] : undefined
   if (reason !== undefined) return texts.failure(reason, reading.kind)
-  if (error instanceof TropDeDemandes && error.code === 'trop_de_requetes') return texts.tooFast(dureeLisible(error.retryApresS))
   // Coupée en route, la lecture a pu aboutir : la redemander avec le même identifiant rend le brouillon sans relire.
   if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) return texts.unavailable
-  return phraseDErreur(error).phrase
+  return commonFailure(error)
 }
 
 function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
@@ -125,5 +123,5 @@ export function useManualDraft(opened: (draftId: string) => void) {
     pending.current = true
     mutation.mutate({ id: crypto.randomUUID(), key: nouvelleCle() })
   }
-  return { open, busy: mutation.isPending, failure: mutation.error === null ? null : phraseDErreur(mutation.error).phrase }
+  return { open, busy: mutation.isPending, failure: mutation.error === null ? null : commonFailure(mutation.error) }
 }
