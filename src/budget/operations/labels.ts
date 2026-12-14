@@ -1,19 +1,25 @@
-import type { Label, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
+import type { Label, LabelChange, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
+import type { HouseholdAdvance } from '../../api/ressources/budget-personal'
 import type { Phrase } from '../../textes/budget'
+import { advances } from '../../textes/budget-advances'
 import { operations as texts } from '../../textes/budget-operations'
+import { formatAmount } from '../amount'
+import { formatMonth } from '../calendar'
 import { inSentence } from '../words'
 
-// Ce qui ne vaut que d'un sens (spec du monde Budget, § 8) : un virement sortant ne compte jamais comme le virement de quelqu'un.
-const DEBIT_ONLY: ReadonlySet<LabelKind> = new Set(['post', 'fixed', 'advance_refund', 'leftover_take'])
+// Ce qui ne vaut que d'un sens (spec du monde Budget, § 8 et § 8.1) : un virement sortant ne compte jamais comme le virement de
+// quelqu'un, ni un crédit comme un virement vers le joint. L'API filtre déjà ; l'écran ne se fie pas qu'à elle.
+const DEBIT_ONLY: ReadonlySet<LabelKind> = new Set(['post', 'fixed', 'advance_refund', 'leftover_take', 'transfer_to_joint'])
 const CREDIT_ONLY: ReadonlySet<LabelKind> = new Set(['transfer'])
 
-/** Les étiquettes du foyer valent pour tout le foyer ; une opération ne montre que celles de son sens. */
+/** Une opération ne montre que les étiquettes de son sens. */
 export const fitsDirection = (kind: LabelKind, direction: Operation['direction']): boolean =>
   !(direction === 'debit' ? CREDIT_ONLY : DEBIT_ONLY).has(kind)
 
 export const sameLabel = (first: Label, second: Label): boolean =>
   first.kind === second.kind && first.charge_id === second.charge_id && first.seat_id === second.seat_id
 
+/** Une étiquette, en mots, celle du joint comme celle d'un compte perso. */
 export function labelText(label: Label): string {
   switch (label.kind) {
     case 'post':
@@ -27,8 +33,12 @@ export function labelText(label: Label): string {
       return texts.label.leftoverTake
     case 'not_shared':
       return texts.label.notShared
+    case 'transfer_to_joint':
+      return texts.label.transferToJoint
     case 'unplanned':
       return texts.label.unplanned
+    case 'for_household':
+      return texts.label.forHousehold
     case 'other':
       return texts.label.other
   }
@@ -38,29 +48,59 @@ export const toSay = (list: OperationList): number => [...list.household, ...lis
 
 /**
  * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon »), la question d'une opération qu'elle ne devine pas, la règle
- * qu'elle retient d'une correction, ou que tout a son étiquette.
+ * qu'elle retient d'une correction, que tout a son étiquette, la charge « à moi » qu'elle vient d'ajouter ou l'avance qu'elle vient de
+ * noter.
  */
-export type Said = { kind: 'look' } | { kind: 'question'; operation: Operation } | { kind: 'understood'; operation: Operation } | { kind: 'ready' }
+export type Said =
+  | { kind: 'look' }
+  | { kind: 'question'; operation: Operation }
+  | { kind: 'understood'; pattern: string; label: Label }
+  | { kind: 'ready' }
+  | { kind: 'added'; name: string }
+  | { kind: 'advanced'; advance: HouseholdAdvance['advance'] }
 
-function about(operation: Operation): string | null {
-  const who = operation.counterparty
-  if (who === null) return null
-  if (operation.method !== 'transfer') return who
-  return operation.direction === 'debit' ? texts.bubble.transferTo(who) : texts.bubble.transferFrom(who)
-}
+/** La règle qu'une correction a fait retenir, s'il y en a une. */
+export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
+  rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
 export function bubblePhrase(list: OperationList, said: Said): Phrase {
-  if (list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
+  // La charge ajoutée ou l'avance notée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on
+  // vient de faire.
+  if (said.kind !== 'added' && said.kind !== 'advanced' && list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
   switch (said.kind) {
     case 'look':
       return texts.bubble.look
     case 'question':
-      return texts.bubble.question(about(said.operation))
-    case 'understood': {
-      const { counterparty, label } = said.operation
-      return counterparty === null || label === null ? texts.bubble.understoodWithoutName : texts.bubble.understood(counterparty, inSentence(labelText(label)))
-    }
+      return texts.bubble.question(said.operation.bank_label)
+    case 'understood':
+      return texts.bubble.understood(said.pattern, inSentence(labelText(said.label)))
     case 'ready':
       return texts.bubble.ready
+    case 'added':
+      return texts.suggestion.added(said.name)
+    case 'advanced': {
+      const owed = formatAmount(said.advance.total.amount_cents)
+      return said.advance.deduct_month === null ? advances.outcome.owed(owed) : advances.outcome.owedDeducted(owed, formatMonth(said.advance.deduct_month))
+    }
   }
 }
+
+/** « Je l'ajoute à tes charges ? » ne se pose que pour un débit « Pas prévu » de mon compte, encore à ranger (§ 8.1) : l'API refuserait les autres. */
+export const asksToAdd = (operation: Operation): boolean =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.status === 'to_sort' &&
+  operation.label?.kind === 'unplanned'
+
+export type PersonalQuestionKind = 'for_household' | 'transfer_to_joint'
+
+/** Les deux questions qu'un débit de mon compte perso, encore à ranger, me pose à moi seul : l'autre les voit sans y répondre. */
+export const personalQuestionOf = (operation: Operation): PersonalQuestionKind | null =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.status === 'to_sort' &&
+  (operation.question === 'for_household' || operation.question === 'transfer_to_joint')
+    ? operation.question
+    : null

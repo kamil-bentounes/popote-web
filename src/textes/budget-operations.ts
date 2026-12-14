@@ -16,19 +16,16 @@ export const operations = {
   /** Ce que dit la bulle avant la réponse (comme « Je lis le budget… »). */
   loading: 'Je lis les opérations…',
   listHeading: 'Les opérations à ranger',
+  /** Le compte perso (§ 8.1), sous le joint : seul son titulaire le voit. */
+  myAccount: 'Mon compte',
+  myAccountList: 'Mon compte : les opérations à ranger',
 
   bubble: {
     look: { before: 'Regarde si j’ai bon. Touche une étiquette pour la corriger.', strong: '' } satisfies Phrase,
-    understood: (who: string, label: string): Phrase => ({ strong: 'Compris.', after: ` ${who}, c’est ${label} : je m’en souviens.` }),
-    /** La spec nomme toujours le tiers ; sans lui, la phrase s'en passe. */
-    understoodWithoutName: { strong: 'Compris.', after: ' Je m’en souviens.' } satisfies Phrase,
-    /** « Un virement à M. Martin : je ne devine pas. » (§ 8) ; sans tiers connu, « Je ne devine pas. ». */
-    question: (about: string | null): Phrase => ({
-      before: about === null ? 'Je ne devine pas. ' : `${about} : je ne devine pas. `,
-      strong: 'C’était pour quoi ?',
-    }),
-    transferTo: (who: string) => `Un virement à ${who}`,
-    transferFrom: (who: string) => `Un virement ${of(who)}`,
+    /** La règle se nomme par le libellé qu'elle reconnaît, comme dans les réglages (« « burger express », c'est fast-food »). */
+    understood: (pattern: string, label: string): Phrase => ({ strong: 'Compris.', after: ` « ${pattern} », c’est ${label} : je m’en souviens.` }),
+    /** Le libellé de la banque, tel quel : l'API ne nomme pas le tiers. */
+    question: (bankLabel: string): Phrase => ({ before: `« ${bankLabel} » : je ne devine pas. `, strong: 'C’était pour quoi ?' }),
     ready: { strong: 'Tout a son étiquette.', after: ' Tu valides ?' } satisfies Phrase,
     /** Plus rien à ranger : la phrase de l'écran Budget (§ 6). */
     nothing: { strong: 'Tout est rangé.' } satisfies Phrase,
@@ -42,7 +39,11 @@ export const operations = {
     advanceRefund: 'Remboursement d’avance',
     leftoverTake: 'Reprise du reste',
     notShared: 'Pas une dépense à deux',
+    /** Le virement d'un compte perso vers le joint (§ 7), dit tel quel sous les deux onglets de « Mon compte ». */
+    transferToJoint: 'Virement vers le compte joint',
     unplanned: 'Pas prévu',
+    /** Une dépense du perso rangée par le bloc d'avance de « C'était pour le foyer ? » (§ 8.1). */
+    forHousehold: 'Pour le foyer',
     other: 'Autre',
     /** Le nom d'un poste ou d'une charge manque (une charge retirée depuis) : l'étiquette se dit quand même. */
     unnamed: 'Sans nom',
@@ -61,6 +62,9 @@ export const operations = {
   stillToSay: (count: number) => `Encore ${count} à dire`,
   validateAll: 'Tout valider',
   latestHeading: 'Les dernières opérations',
+  noOperation: 'Aucune opération ce mois-ci.',
+  /** Les colonnes des dernières opérations en tableau, sur PC (§ 14). */
+  table: { holder: 'Titulaire', day: 'Jour', bankLabel: 'Libellé', label: 'Étiquette', amount: 'Montant' },
 
   /** Les trois cas d'une écriture (§ 18), jamais confondus. */
   write: {
@@ -70,5 +74,59 @@ export const operations = {
     verify: 'Vérifier',
     refused: 'Pas noté.',
     retry: 'Réessayer',
+  },
+
+  /**
+   * « Je l'ajoute à tes charges ? » (§ 8.1) : le nom vient du catalogue, jamais du libellé de la banque ; une enseigne inconnue se
+   * dit par son montant seul, et son nom reste à écrire. Le récapitulatif nomme la charge, son montant, sa périodicité, son thème
+   * et « à moi ».
+   */
+  suggestion: {
+    ask: (name: string | null, amount: string): Phrase => ({ strong: name === null ? `${amount}.` : `${name}, ${amount}.`, after: ' Je l’ajoute à tes charges ?' }),
+    name: 'Nom',
+    unnamed: 'À nommer',
+    amount: 'Montant',
+    period: 'Tous les combien',
+    theme: 'Thème',
+    noTheme: 'À choisir',
+    owner: 'À qui',
+    mine: 'À moi',
+    validate: 'Valider',
+    modify: 'Modifier',
+    dismiss: 'Non, juste cette fois',
+    nameField: 'Son nom',
+    nameMissing: 'Un nom, d’abord.',
+    themeField: 'Quel thème ?',
+    themeMissing: 'Le thème, d’abord.',
+    /** La charge « à moi » du même nom, d'un autre montant, que l'API rend : on change l'un ou l'autre. */
+    exists: (name: string, amount: string, period: string) => `Tu as déjà « ${name} », à ${amount} ${period}. Change le nom ou le montant.`,
+    /** Dit par la bulle : la charge range cette opération et les suivantes du même libellé. */
+    added: (name: string): Phrase => ({ strong: 'C’est ajouté.', after: ` « ${name} » est dans tes charges : les prochaines du même libellé s’y rangeront.` }),
+  },
+
+  /** « C'était pour le foyer ? » (§ 8.1), posée au seul titulaire d'un débit de son compte perso qui ressemble à une dépense du foyer. */
+  forHousehold: {
+    ask: (amount: string): Phrase => ({ strong: `${amount}.`, after: ' C’était pour le foyer ?' }),
+    yes: 'Oui, pour le foyer',
+    no: 'Non, c’est perso',
+    /** « Oui » : le récapitulatif de l'avance (§ 9). La charge est celle que le libellé évoque ou celle choisie, sinon « Pour le foyer ». */
+    draft: (charge: string | null, amount: string): Phrase => ({
+      before: `${charge ?? 'Pour le foyer'}, ${amount}. Payé par toi, de ton compte perso. `,
+      strong: `Le compte joint te doit ${amount}.`,
+    }),
+    validate: 'Valider',
+    modify: 'Modifier',
+    chargeField: 'Pour quelle charge ?',
+    chargeMissing: 'La charge, d’abord.',
+    /** Une partie seulement de l'opération peut être pour le foyer (proposé). */
+    amountField: 'Pour le foyer, combien ?',
+    amountInvalid: (most: string) => `Un montant de 0,01 à ${most}.`,
+  },
+
+  /** « C'est ton virement vers le compte joint ? » (§ 7) : un débit du perso du montant du virement, sans crédit qui le confirme. */
+  transferToJoint: {
+    ask: (amount: string): Phrase => ({ strong: `Un débit de ${amount} est parti de ton compte perso.`, after: ' C’est ton virement vers le compte joint ?' }),
+    yes: 'Oui, c’est lui',
+    no: 'Non',
   },
 } as const

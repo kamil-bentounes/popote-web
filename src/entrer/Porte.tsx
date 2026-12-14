@@ -5,6 +5,7 @@ import { useDemandeDeCode } from '../api/ressources/connexion'
 import { dureeLisible } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { SessionExpiree } from '../etats/SessionExpiree'
+import type { RaisonDuRetour } from '../etats/raison-du-retour'
 import { entrer as textes } from '../textes/entrer'
 import { Button } from '../ui/Button'
 import { Enter } from '../ui/Enter'
@@ -21,8 +22,8 @@ import { useEntreeParEmpreinte } from './useEntreeParEmpreinte'
 interface Props {
   /** Où aller après la connexion (déjà passé par `cheminSur`). */
   retour?: string
-  /** La session a expiré : la marmite s'inquiète et dit pourquoi. */
-  expiree?: boolean
+  /** Ce qui a ramené ici (session expirée, appareil déconnecté) : la marmite s'inquiète et dit pourquoi. */
+  raison?: RaisonDuRetour
   /** Ce que le navigateur sait faire d'une clé d'accès (`capaciteDuNavigateur`). */
   capacite: CapaciteDeCle
 }
@@ -32,19 +33,19 @@ interface Props {
  * (`empreinteProposee`), avec le code en second. L'adresse propose aussi l'empreinte, sans rien affirmer de la personne (hypothèse du plan) :
  * dans le champ quand le navigateur sait la proposer au remplissage, sinon par un lien.
  */
-export function Porte({ retour, expiree = false, capacite }: Props) {
+export function Porte({ retour, raison, capacite }: Props) {
   // Lue au montage : la clé retenue par une entrée réussie ne doit pas changer la porte pendant qu'on la quitte.
   const [empreinteConnue] = useState(() => empreinteProposee(capacite))
   const [versLeCode, setVersLeCode] = useState(false)
-  if (empreinteConnue && !versLeCode) return <PorteEmpreinte retour={retour} recevoirUnCode={() => setVersLeCode(true)} expiree={expiree} />
-  return <PorteAdresse retour={retour} expiree={expiree} capacite={capacite} />
+  if (empreinteConnue && !versLeCode) return <PorteEmpreinte retour={retour} recevoirUnCode={() => setVersLeCode(true)} raison={raison} />
+  return <PorteAdresse retour={retour} raison={raison} capacite={capacite} />
 }
 
 // Une entrée par empreinte à chaque porte : passer de l'une à l'autre arrête la demande en cours avec l'écran qui s'en va.
-function PorteEmpreinte({ retour, recevoirUnCode, expiree }: { retour?: string; recevoirUnCode: () => void; expiree: boolean }) {
+function PorteEmpreinte({ retour, recevoirUnCode, raison }: { retour?: string; recevoirUnCode: () => void; raison?: RaisonDuRetour }) {
   const empreinte = useEntreeParEmpreinte({ retour, remplissage: false })
   return (
-    <DecorEntree marmite={expiree ? 'inquiet' : 'repos'} bulle={<BulleDeLEmpreinte refusee={empreinte.refusee} sinon={textes.retourBulle} />}>
+    <DecorEntree marmite={raison ? 'inquiet' : 'repos'} bulle={<BulleDeLEmpreinte refusee={empreinte.refusee} sinon={textes.retourBulle} />}>
       <div className="flex flex-col gap-3.5 pt-10 text-center">
         <Enter rang={1}>
           <h1 className="titre text-titre-l">{textes.retourTitre}</h1>
@@ -52,7 +53,7 @@ function PorteEmpreinte({ retour, recevoirUnCode, expiree }: { retour?: string; 
         <Enter rang={2}>
           <p className="text-gris">{textes.retourTexte}</p>
         </Enter>
-        {expiree && <SessionExpiree marmite={false} />}
+        {raison && <SessionExpiree raison={raison} marmite={false} />}
         <Enter rang={3} className="mt-6 flex flex-col gap-3.5">
           <Button busy={empreinte.occupe} onClick={empreinte.entre}>
             {textes.entrerAvecEmpreinte}
@@ -79,11 +80,11 @@ function AlerteDeLEmpreinte({ erreur }: { erreur?: string }) {
 
 interface PropsAdresse {
   retour?: string
-  expiree: boolean
+  raison?: RaisonDuRetour
   capacite: CapaciteDeCle
 }
 
-function PorteAdresse({ retour, expiree, capacite }: PropsAdresse) {
+function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
   const empreinte = useEntreeParEmpreinte({ retour, remplissage: capacite === 'remplissage' })
   const naviguer = useNavigate()
   const demande = useDemandeDeCode()
@@ -122,7 +123,7 @@ function PorteAdresse({ retour, expiree, capacite }: PropsAdresse) {
 
   return (
     <DecorEntree
-      marmite={expiree ? 'inquiet' : 'repos'}
+      marmite={raison ? 'inquiet' : 'repos'}
       bulle={capacite === 'aucune' ? undefined : <BulleDeLEmpreinte refusee={empreinte.refusee} />}
       marque={
         <div className="relative mt-4 flex flex-col items-center gap-1 px-4 text-center min-[900px]:mt-6">
@@ -139,7 +140,7 @@ function PorteAdresse({ retour, expiree, capacite }: PropsAdresse) {
     >
       <form noValidate onSubmit={envoie} className="mt-10 flex flex-col gap-3.5 pb-8 min-[900px]:mt-0 min-[900px]:pb-0">
         <h2 className="titre hidden text-titre-m min-[900px]:block">{textes.entrer}</h2>
-        {expiree && <SessionExpiree marmite={false} />}
+        {raison && <SessionExpiree raison={raison} marmite={false} />}
         <Enter rang={3}>
           <Field
             ref={champ}

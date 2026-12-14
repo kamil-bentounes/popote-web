@@ -67,12 +67,15 @@ export const isStale = (kept: KeptKitchen, now: number) => Math.abs(now - kept.s
 
 /**
  * La liste blanche, champ par champ et à chaque niveau : un champ que l'API ajouterait n'est pas gardé (et le type refuse qu'on
- * l'oublie ici). Le prénom d'un cuisinier sans compte n'est jamais gardé ; ce que les autres ont à faire (« Aider ») ne sert pas sans
- * réseau ; le bilan et la fin forcée sont des écrans d'après la cuisine.
+ * l'oublie ici). Le prénom d'un cuisinier sans compte n'est jamais gardé, ni qui écoute en mains libres (un bail d'une minute) ; ce
+ * que les autres ont à faire (« Aider ») ne sert pas sans réseau ; le bilan et la fin forcée sont des écrans d'après la cuisine.
  */
 function whitelisted(kitchen: Kitchen): Kitchen {
   return {
     session_state: kitchen.session_state,
+    my_cook_id: kitchen.my_cook_id,
+    my_absent_cook_id: kitchen.my_absent_cook_id,
+    hands_free: null,
     current: kitchen.current === null ? null : currentCard(kitchen.current),
     waiting_for: kitchen.waiting_for.map(({ step_id, ready_in_min }) => ({ step_id, ready_in_min })),
     ahead: kitchen.ahead.map(cardAhead),

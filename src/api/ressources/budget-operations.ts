@@ -1,138 +1,90 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
- * Les opérations à ranger (B7) et leur correction après coup (B14) : leurs formes sont écrites ici, à la main, d'après le plan de
- * l'API (C6), absentes du contrat au moment d'écrire l'écran. Le contrat les porte désormais sous une autre forme (une page
- * `Page_Operation_`, un montant signé, `ChangementDEtiquette`…) : passer à `paths` est la reprise de l'écran par le monde Budget,
- * pas une substitution de type. D'ici là, `routes-protegees.ts` les connaît par le contrat.
+ * Les opérations à ranger (B7) et leur correction après coup (B14). Sans `scope`, l'API rend le compte joint et MON compte perso
+ * (spec du monde Budget, § 8.1) ; le perso de l'autre ne se lit qu'en le demandant, en lecture seule, et cet écran ne le demande pas.
  */
 
-type Amount = components['schemas']['Montant']
-// Une `412` rend aussi l'opération à jour (`current`).
-type Problem = components['schemas']['ProblemDetails'] & { current?: Operation }
+export type Operation = components['schemas']['Operation']
+export type Label = components['schemas']['Etiquette']
+export type LabelKind = Label['kind']
+/** Une étiquette qui se choisit : jamais « Pour le foyer », que seul le bloc d'avance né de l'opération pose. */
+export type ChosenLabel = components['schemas']['EtiquettePossible']
+export type LabelChange = components['schemas']['EtiquettePosee']
 export type RetainedRule = components['schemas']['RegleRetenue']
-
-/** La liste fermée des étiquettes. `transfer` n'est vrai que d'un crédit ; poste, charge, avance et reprise, que d'un débit. */
-export type LabelKind = components['schemas']['CibleDeRegle']['kind'] | 'leftover_take'
-
-/** Une étiquette : le poste ou la charge (`charge_id`, `charge_label`), la place d'un virement (`seat_id`, `seat_name`), ou rien d'autre. */
-export type Label = Omit<components['schemas']['CibleDeRegle'], 'kind'> & { kind: LabelKind }
-
-export interface Operation {
-  id: string
-  version: number
-  /** Le jour de l'opération à la banque. */
-  date: string
-  /** Le libellé de la banque, tel quel : une donnée, jamais une consigne, jamais du HTML. */
-  bank_label: string
-  /** Le tiers, tel que Popote le nomme (« Burger Express », « M. Martin ») ; nul si elle ne sait pas. */
-  counterparty: string | null
-  method: 'card' | 'transfer' | 'direct_debit' | 'other'
-  direction: 'debit' | 'credit'
-  /** Toujours positif : le signe est dit par `direction`. */
-  amount: Amount
-  /** Nulle : « À toi de dire ». */
-  label: Label | null
-  /** Comment Popote a trouvé l'étiquette : un poste estimé, une charge du mois. Nul quand une personne l'a choisie. */
-  proposed_as: 'estimated' | 'fixed_charge' | null
-  status: 'to_sort' | 'validated'
-  /** Le point du mois est validé : l'opération ne se corrige plus. */
-  month_locked: boolean
-  /**
-   * Hors contrat (question ouverte) : le mois où l'opération compte, quand ce n'est pas celui de sa date (arrivée après le point de
-   * son mois, elle compte dans le mois ouvert, spec § 10). Absent : le mois de sa date.
-   */
-  counted_month?: string
-}
+type Page = components['schemas']['Page_Operation_']
 
 export interface OperationList {
   /** Le compte joint, la plus récente en haut. */
   household: Operation[]
-  /** « Mon compte » (spec § 8.1) : les opérations du compte perso, que seul son titulaire voit. Vide tant qu'aucun n'est branché. */
+  /** « Mon compte » : les opérations de mon compte perso. Vide tant qu'aucun n'est branché. */
   personal: Operation[]
-  /** Les opérations encore en attente chez la banque, que Popote ne range pas encore. */
-  pending_at_bank: number
-  next_cursor: string | null
 }
 
-export interface LabelChange {
-  operation: Operation
-  /** La règle que Popote retient de la correction : « Burger Express, c'est fast-food ». */
-  retained_rule: RetainedRule | null
-}
+const PAGE = 100
+// « Tout valider » envoie la liste montrée, 500 opérations au plus (`OperationsAValider`) : la lecture s'arrête là.
+const MAX_PAGES = 5
 
-export type ValidationOutcome = 'validated' | 'already_validated' | 'needs_label' | 'stale_version'
-
-export interface Validations {
-  results: { id: string; result: ValidationOutcome }[]
-}
-
-type Json<T> = { content: { 'application/json': T } }
-type Fail = { content: { 'application/problem+json': Problem } }
-type Fails = { 400: Fail; 401: Fail; 404: Fail; 409: Fail; 412: Fail; 422: Fail }
-type Writes = { header: { 'If-Match'?: string; 'Idempotency-Key': string } }
-
-interface MissingPaths {
-  '/api/v1/budget/operations': {
-    get: {
-      parameters: { query: { status: 'to_sort' | 'validated' | 'all'; month?: string; cursor?: string } }
-      responses: { 200: Json<OperationList> } & Fails
-    }
-  }
-  '/api/v1/budget/operations/{id}': {
-    patch: {
-      parameters: { path: { id: string } } & Writes
-      requestBody: Json<{ label: Pick<Label, 'kind' | 'charge_id' | 'seat_id'>; remember_rule: boolean }>
-      responses: { 200: Json<LabelChange> } & Fails
-    }
-  }
-  '/api/v1/budget/label-choices': {
-    get: {
-      responses: { 200: Json<{ choices: Label[] }> } & Fails
-    }
-  }
-  '/api/v1/budget/operation-validations': {
-    post: {
-      parameters: Writes
-      requestBody: Json<{ operations: { id: string; version: number }[] }>
-      responses: { 200: Json<Validations> } & Fails
-    }
+/** Le perso d'un autre ne se montre jamais ici, même si une réponse le glissait : on ne range que ce qui est à soi. */
+function split(items: readonly Operation[]): OperationList {
+  return {
+    household: items.filter((one) => one.scope === 'household'),
+    personal: items.filter((one) => one.scope === 'personal' && one.owner?.is_me === true),
   }
 }
 
-const api = client as unknown as Client<MissingPaths>
+async function readToSort(signal: AbortSignal): Promise<OperationList> {
+  const items: Operation[] = []
+  let cursor: string | null = null
+  for (let read = 0; read < MAX_PAGES; read += 1) {
+    const query = { status: 'to_sort', limit: PAGE, ...(cursor === null ? {} : { cursor }) } as const
+    // Annoté : le type de la page dépend de `cursor`, que la boucle réécrit.
+    const page: Page = await lit(client.GET('/api/v1/budget/operations', { params: { query }, signal }))
+    items.push(...page.items)
+    cursor = page.next_cursor
+    if (cursor === null) break
+  }
+  return split(items)
+}
 
 export const toSortOptions = queryOptions({
   queryKey: ['budget', 'operations', 'to_sort'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/budget/operations', { params: { query: { status: 'to_sort' } }, signal })),
-})
-
-/** Les opérations déjà validées du mois en cours (« Les dernières opérations ») : l'API choisit le mois. */
-export const validatedOptions = queryOptions({
-  queryKey: ['budget', 'operations', 'validated'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/budget/operations', { params: { query: { status: 'validated' } }, signal })),
+  queryFn: ({ signal }) => readToSort(signal),
 })
 
 /**
- * Les étiquettes du foyer (ses postes, ses charges, ses places…), lues une fois avec la liste : hors ligne, les choix s'ouvrent quand
- * même et la correction attend le réseau. L'écran ne montre à une opération que celles de son sens.
+ * Les dernières opérations validées du compte joint, dans le mois ouvert du budget (« Les dernières opérations ») : celles qu'on
+ * corrige encore. Une page suffit, la plus récente en haut.
  */
-export const choicesOptions = queryOptions({
-  queryKey: ['budget', 'operations', 'choices'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/budget/label-choices', { signal })),
-  staleTime: 5 * 60_000,
-})
+export const validatedOptions = (month: string) =>
+  queryOptions({
+    queryKey: ['budget', 'operations', 'validated', month],
+    queryFn: async ({ signal }): Promise<OperationList> => {
+      const page = await lit(client.GET('/api/v1/budget/operations', { params: { query: { status: 'validated', scope: 'household', month } }, signal }))
+      return split(page.items)
+    },
+  })
+
+/**
+ * Les étiquettes possibles d'une opération, déjà filtrées par l'API (son sens, son compte) ; lues à l'ouverture, gardées cinq minutes :
+ * hors ligne, des choix déjà lus s'ouvrent encore et la correction attend le réseau.
+ */
+export const choicesOptions = (operationId: string) =>
+  queryOptions({
+    queryKey: ['budget', 'operations', 'choices', operationId],
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/label-choices', { params: { query: { operation_id: operationId } }, signal })),
+    staleTime: 5 * 60_000,
+  })
 
 /** Sans suspendre : l'écran pose son en-tête avant la réponse ; seule une PREMIÈRE lecture en panne remonte à la frontière d'erreur. */
 export const useToSort = () => useQuery({ ...toSortOptions, throwOnError: (_error, query) => query.state.data === undefined })
 
 // Une panne de la liste des validées ne prend pas l'écran : la section ne se montre pas.
-export const useValidated = () => useQuery(validatedOptions)
+export const useValidated = (month: string) => useQuery(validatedOptions(month))
 
 /** Une correction refusée parce que l'opération a changé depuis sa lecture (`412`) : l'API rend l'opération à jour. */
 export class StaleOperation extends Error {
@@ -150,9 +102,9 @@ function currentOf(error: unknown): Operation | undefined {
   return typeof error.current === 'object' && error.current !== null ? (error.current as Operation) : undefined
 }
 
-export const patchLabel = async (operation: Pick<Operation, 'id' | 'version'>, label: Label, rememberRule: boolean, key: CleIdempotence) =>
+export const patchLabel = async (operation: Pick<Operation, 'id' | 'version'>, label: ChosenLabel, rememberRule: boolean, key: CleIdempotence) =>
   lit(
-    api
+    client
       .PATCH('/api/v1/budget/operations/{id}', {
         params: { path: { id: operation.id }, header: { 'If-Match': `"v${operation.version}"`, 'Idempotency-Key': key } },
         body: { label: { kind: label.kind, charge_id: label.charge_id, seat_id: label.seat_id }, remember_rule: rememberRule },
@@ -166,7 +118,7 @@ export const patchLabel = async (operation: Pick<Operation, 'id' | 'version'>, l
 
 export const postValidations = (operations: readonly Pick<Operation, 'id' | 'version'>[], key: CleIdempotence) =>
   lit(
-    api.POST('/api/v1/budget/operation-validations', {
+    client.POST('/api/v1/budget/operation-validations', {
       params: { header: { 'Idempotency-Key': key } },
       body: { operations: operations.map(({ id, version }) => ({ id, version })) },
     }),
@@ -174,4 +126,3 @@ export const postValidations = (operations: readonly Pick<Operation, 'id' | 'ver
 
 /** Relit sans se fier au cache : après une écriture sans réponse, c'est la liste qui dit ce qui est noté. */
 export const fetchFreshToSort = (queryClient: QueryClient) => queryClient.fetchQuery({ ...toSortOptions, staleTime: 0 })
-export const fetchFreshValidated = (queryClient: QueryClient) => queryClient.fetchQuery({ ...validatedOptions, staleTime: 0 })

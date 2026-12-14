@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { useFridge, type Arrival, type FridgeView } from '../api/ressources/fridge'
+import { useFridge, type Arrival, type FridgeView, type Product } from '../api/ressources/fridge'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { fridge as texts, type Place } from '../textes/fridge'
 import { Bubble } from '../ui/Bubble'
 import { Ground } from '../ui/Ground'
-import { Fleche } from '../ui/icones'
+import { Fleche, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
@@ -17,6 +17,7 @@ import { Door } from './Door'
 import { bubblePhrase, doorWord, gesturePhrase } from './phrases'
 import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from './Places'
 import { panelId, PlaceName, PLACES, PlaceTabs, tabId } from './PlaceTabs'
+import { ProductSheet } from './product/ProductSheet'
 import { useBubbleGesture } from './useBubbleGesture'
 
 // Le soleil du frigo est menthe (§ 8) : le système n'a que ses soleils jaune, ciel et rose.
@@ -35,9 +36,22 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   const [selected, setSelected] = useState<Place>('fridge')
   // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée reprend le focus.
   const [opened, setOpened] = useState<{ place: Place; dishId: string } | null>(null)
+  const [openedProduct, setOpenedProduct] = useState<{ place: Place; product: Product } | null>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
   const gesture = useBubbleGesture(() => bubble.current?.focus())
   const today = view === undefined ? null : parisDay(view.server_now)
+
+  // Le navigateur rend le focus au produit touché. Parti (fini, rangé ailleurs), le focus est perdu, ou resté dans la feuille fermée :
+  // il va au même produit relu, sinon à l'onglet du coin (sur PC, à son titre).
+  const leaveProduct = (place: Place, productId: string) => {
+    setOpenedProduct(null)
+    const focused = document.activeElement
+    if (focused !== null && focused !== document.body && focused.closest('dialog') === null) return
+    const panel = document.getElementById(panelId(place))
+    const target =
+      panel?.querySelector<HTMLElement>(`[data-product-id="${CSS.escape(productId)}"]`) ?? document.getElementById(wide ? columnHeadingId(place) : tabId(place))
+    target?.focus()
+  }
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -50,6 +64,15 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
           </Link>
           <h1 className="sr-seul">{texts.heading}</h1>
           {!wide && <PlaceTabs selected={selected} onSelect={setSelected} />}
+          <Link
+            to="/frigo/ajouter"
+            search={true}
+            state={{ fromFridge: true }}
+            aria-label={texts.add.open}
+            className="lien ml-auto grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-jaune p-0 shadow-dur-petit"
+          >
+            <Plus className="size-5" />
+          </Link>
         </header>
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />
@@ -66,13 +89,12 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
           {PLACES.map((place) => (
             <section
               key={place}
-              {...(wide
-                ? { 'aria-labelledby': columnHeadingId(place) }
-                : { role: 'tabpanel', id: panelId(place), 'aria-labelledby': tabId(place), hidden: place !== selected })}
+              id={panelId(place)}
+              {...(wide ? { 'aria-labelledby': columnHeadingId(place) } : { role: 'tabpanel', 'aria-labelledby': tabId(place), hidden: place !== selected })}
               className="min-w-0"
             >
               {wide && (
-                <h2 id={columnHeadingId(place)} className="pastille mb-3 h-11.5 gap-1.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">
+                <h2 id={columnHeadingId(place)} tabIndex={-1} className="pastille mb-3 h-11.5 gap-1.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">
                   <PlaceName place={place} />
                 </h2>
               )}
@@ -82,12 +104,24 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
                 <PlaceContent
                   place={place}
                   view={view}
-                  opening={{ openedDishId: opened?.place === place ? opened.dishId : null, onOpen: (dishId) => setOpened({ place, dishId }) }}
+                  opening={{
+                    openedDishId: opened?.place === place ? opened.dishId : null,
+                    onOpen: (dishId) => setOpened({ place, dishId }),
+                    onOpenProduct: (product) => setOpenedProduct({ place, product }),
+                  }}
                 />
               )}
             </section>
           ))}
         </div>
+        {openedProduct !== null && (
+          <ProductSheet
+            key={openedProduct.product.product_id}
+            productId={openedProduct.product.product_id}
+            label={openedProduct.product.label}
+            onLeave={() => leaveProduct(openedProduct.place, openedProduct.product.product_id)}
+          />
+        )}
         <p className="relative z-10 flex justify-center px-4 py-6">
           <Link to="/semaine" className="bouton bouton--blanc">
             {texts.seeWeek}
@@ -116,7 +150,7 @@ function PlaceContent({ place, view, opening }: { place: Place; view: FridgeView
     case 'freezer':
       return <FreezerDrawer place={view.places.freezer} today={today} opening={opening} />
     case 'pantry':
-      return <PantryShelves products={view.places.pantry.products} />
+      return <PantryShelves products={view.places.pantry.products} onOpenProduct={opening.onOpenProduct} />
   }
 }
 

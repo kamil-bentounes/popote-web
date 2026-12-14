@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { PantryCard } from '../api/ressources/cooking-end'
-import type { StoragePlacement, StoragePreview } from '../api/ressources/cooking-storing'
+import type { DurationProposal, StoragePlacement, StoragePreview } from '../api/ressources/cooking-storing'
 import { offsetFrom, shiftDay } from '../week/days'
 import { API, problem, type fakeCooking, type Write } from './cooking'
 import type { fakeDressing } from './dressing'
@@ -10,7 +10,8 @@ import { kitchen } from './kitchen'
 // Le rangement simulé comme l'API le tient : la proposition lit le dressage du moment (sa version, les barquettes de chacun) ; au frigo,
 // `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas. « Tout ranger » range
 // tout ou rien, une fois : rejoué, même sous une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
-// La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) ; un pouce levé dit « On aime », baissé « Plus jamais ».
+// La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) et ses propositions d'allonger une cuisson, dont la première
+// réponse est gardée ; un pouce levé dit « On aime », baissé « Plus jamais ».
 
 /** Le jour de l'API : un dimanche. */
 export const TODAY = '2026-11-15'
@@ -28,14 +29,18 @@ interface FakeStoringOptions {
   fridgeEach?: number
   notFreezable?: readonly string[]
   pantry?: PantryCard
+  proposals?: readonly DurationProposal[]
 }
 
 export function fakeStoring(
   server: SetupServer,
   session: string,
-  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN }: FakeStoringOptions,
+  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN, proposals = [] }: FakeStoringOptions,
 ) {
   const writes: Write[] = []
+  /** La réponse gardée pour chaque proposition, sous `recette/rang`. */
+  const decisions = new Map<string, boolean>()
+  const decisionKey = (recipeId: string, stepRank: number) => `${recipeId}/${stepRank}`
   const previews: (string | null)[] = []
   let stored: string[] | null = null
   let loseNextAnswer = false
@@ -97,7 +102,10 @@ export function fakeStoring(
     }),
     http.get(`${API}/cooking-sessions/${session}/kitchen`, () =>
       HttpResponse.json({
-        ...kitchen({ session_state: 'stored', finished: { real_min: REAL_MIN, planned_min: 105, delta_min: REAL_MIN - 105, proposals: [] } }),
+        ...kitchen({
+          session_state: 'stored',
+          finished: { real_min: REAL_MIN, planned_min: 105, delta_min: REAL_MIN - 105, proposals: [...proposals] },
+        }),
         server_now: new Date().toISOString(),
       }),
     ),
@@ -106,6 +114,24 @@ export function fakeStoring(
       writes.push({ method: 'POST', path: 'thumbs', key: request.headers.get('Idempotency-Key'), body })
       const preference = body.kind === 'up' ? 'like' : body.reason === 'never' ? 'never' : null
       return HttpResponse.json({ recipe_id: body.recipe_id, preference })
+    }),
+    http.post(`${API}/cooking-sessions/${session}/duration-proposals`, async ({ request }) => {
+      const body = (await request.json()) as { recipe_id: string; step_rank: number; accept: boolean }
+      writes.push({ method: 'POST', path: 'duration-proposals', key: request.headers.get('Idempotency-Key'), body })
+      const proposal = proposals.find((each) => each.recipe_id === body.recipe_id && each.step_rank === body.step_rank)
+      if (proposal === undefined) return problem(404, 'proposition_introuvable')
+      const key = decisionKey(body.recipe_id, body.step_rank)
+      const earlier = decisions.get(key)
+      if (earlier === undefined) decisions.set(key, body.accept)
+      const accepted = earlier ?? body.accept
+      return HttpResponse.json({
+        recipe_id: body.recipe_id,
+        step_rank: body.step_rank,
+        accepted,
+        // « Non » laisse la durée que le plan lisait : celle d'avant les « + 5 min ».
+        minutes: accepted ? proposal.new_minutes : proposal.new_minutes - 5,
+        outcome: earlier === undefined ? 'applied' : 'already_done',
+      })
     }),
   )
 
@@ -118,6 +144,10 @@ export function fakeStoring(
     /** Le prochain rangement se fait, mais sa réponse se perd en route. */
     loseNextAnswer: () => {
       loseNextAnswer = true
+    },
+    /** L'autre téléphone a déjà répondu à la proposition. */
+    answerElsewhere: ({ recipe_id, step_rank }: DurationProposal, accept: boolean) => {
+      decisions.set(decisionKey(recipe_id, step_rank), accept)
     },
     /** L'autre téléphone a déjà tout rangé. */
     storeElsewhere: () => {

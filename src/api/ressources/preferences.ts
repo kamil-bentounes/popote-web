@@ -31,3 +31,25 @@ export function useSpeakRepliesWrite() {
       queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, person: { ...read.person, speak_replies: enabled } })),
   })
 }
+
+export interface HandsFreeVariables {
+  enabled: boolean
+  cle: CleIdempotence
+}
+
+/** « Mains libres », réglage de cet appareil (de la session qui écrit) : la valeur écrite par l'API remplace celle de l'écran. */
+export function useHandsFreeWrite() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    ...optionsEcriture(({ enabled, cle }: HandsFreeVariables) =>
+      lit(
+        client.PUT('/api/v1/me/device-preferences/{key}', {
+          params: { path: { key: 'hands_free' }, header: { 'Idempotency-Key': cle } },
+          body: { enabled },
+        }),
+      ),
+    ),
+    onSuccess: ({ enabled }) =>
+      queryClient.setQueryData(preferencesOptions.queryKey, (read) => (read === undefined ? read : { ...read, device: { ...read.device, hands_free: enabled } })),
+  })
+}
