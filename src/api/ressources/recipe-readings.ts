@@ -1,18 +1,11 @@
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { paths as inventionPaths } from '../recipe-invention-schema'
 import type { DraftAnswer, DraftEdit, Invention, Reading } from './recipe-drafts'
 
-// Une lecture attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s, l'écran un peu plus.
+// Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
+// l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 })
-/*
- * L'invention et l'ajustement (popote-api #971 et #973) attendent le modèle comme une lecture. Ils ont leurs types dans
- * `recipe-invention-schema.d.ts` : pas encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y ouvre pas
- * « session expirée »). Ce transtypage disparaît au `contrat:sync` qui les apporte.
- */
-const inventionClient = readingClient as unknown as Client<inventionPaths>
 
 /**
  * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
@@ -69,7 +62,7 @@ export const keepDraft = (id: string, version: number, force: boolean, key: CleI
  * Invente une recette de 4 parts pour l'envie (spec § 8.5), dans le brouillon `id` tiré par l'écran ; le rejouer rend le même
  * brouillon sans réinventer. « Autre idée » : la même envie sous un autre `id`, sans les titres déjà proposés.
  */
-export const inventRecipe = (invention: Invention) => lit(inventionClient.POST('/api/v1/recipe-inventions', { body: invention }))
+export const inventRecipe = (invention: Invention) => lit(readingClient.POST('/api/v1/recipe-inventions', { body: invention }))
 
 /**
  * Ajuste en une phrase (« Sans crème ») la recette inventée, à la `version` lue. `adjustmentId`, un par ajustement, rejoue la même
@@ -77,7 +70,7 @@ export const inventRecipe = (invention: Invention) => lit(inventionClient.POST('
  */
 export const adjustDraft = (id: string, version: number, adjustmentId: string, phrase: string) =>
   lit(
-    inventionClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
+    readingClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version) } },
       body: { id: adjustmentId, phrase },
     }),
