@@ -17,6 +17,7 @@ import { KeepBar, KeptEnd } from './DraftKeep'
 import { DraftQuestionCard } from './DraftQuestionCard'
 import { DraftTicket } from './DraftTicket'
 import { formatAmount } from './format'
+import { SessionOffer } from './SessionOffer'
 import { useDishPhoto } from './useDishPhoto'
 import { useDraftWrites, type DraftWriteOutcome } from './useDraftWrites'
 import { excluding, inventionFailure, type InventionMemory } from './useInvention'
@@ -138,6 +139,7 @@ export function RecipeDraftScreen() {
         <div className="relative z-10 mx-auto w-full max-w-200 px-4 pt-4 pb-32">
           <KeptEnd recipeId={writes.keptRecipe}>
             <DishPhotoStatus sending={dishPhoto.sending} retry={dishPhoto.retry} />
+            <SessionOffer recipeId={writes.keptRecipe} />
           </KeptEnd>
         </div>
       </Screen>
