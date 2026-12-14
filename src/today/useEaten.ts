@@ -13,15 +13,20 @@ import {
   type MealPatch,
   type MealRow,
   type NewMealEntry,
+  type StockDishChoice,
   type Today,
 } from '../api/ressources/today'
 import { isUncertain } from './uncertain'
 
 type ShownEntry = NonNullable<MealRow['last_entry']>
 
-/** Une écriture de la ligne : la note du plat prévu, ou l'annulation de la saisie que la ligne montrait, au jour et au repas d'alors. */
+/**
+ * Une écriture de la ligne : la note du plat prévu, d'un dessert ajouté au repas ou d'un autre plat du stock (`kept` : le plat prévu
+ * qu'il laisse au frigo), ou l'annulation de la saisie que la ligne montrait, au jour et au repas d'alors.
+ */
 type Attempt =
-  | { write: 'note'; entry: NewMealEntry; cle: CleIdempotence }
+  | { write: 'note'; what: 'meal' | 'dessert'; entry: NewMealEntry; cle: CleIdempotence }
+  | { write: 'note'; what: 'other'; kept: string | null; entry: NewMealEntry; cle: CleIdempotence }
   | { write: 'cancellation'; entry: ShownEntry; day: string; meal: Today['meal']; cle: CleIdempotence }
 
 /**
@@ -47,6 +52,8 @@ function write(attempt: Attempt): Promise<MealEntryNoted | MealEntryCancelled> {
     ? postMealEntry(attempt.entry, attempt.cle)
     : postCancellation(attempt.entry.id, { entry_version: attempt.entry.version }, attempt.cle)
 }
+
+export type Eaten = ReturnType<typeof useEaten>
 
 /**
  * « Mangé » sur le plat prévu du repas affiché, et « Annuler » sur la saisie que la ligne montre. Une saisie et sa clé naissent à
@@ -105,8 +112,8 @@ export function useEaten(state: Today | undefined) {
       onSuccess: () => settle(attempt, { name: note ? 'noted' : 'cancelled' }),
       onError: (error) => {
         if (error instanceof MealConflict) {
-          // La dernière part prise par l'autre membre ne se dit qu'à qui voulait la manger.
-          const taker = note ? (error.today.meal_row.other_ate_planned?.first_name ?? null) : null
+          // La dernière part prise par l'autre membre ne se dit qu'à qui voulait manger le plat prévu.
+          const taker = attempt.write === 'note' && attempt.what === 'meal' ? (error.today.meal_row.other_ate_planned?.first_name ?? null) : null
           settle(attempt, { name: 'conflict', code: error.code, taker })
         } else if (isUncertain(error)) check(attempt)
         else settle(attempt, { name: note ? 'refused' : 'not-cancelled' })
@@ -121,15 +128,46 @@ export function useEaten(state: Today | undefined) {
   const current = outcome?.step.name === 'conflict' || aimed ? outcome : null
   const step: EatenStep | null =
     current?.step.name === 'sending' && mutation.isPaused ? { name: 'pending', write: current.attempt.write } : (current?.step ?? null)
+  const shownNote = current?.attempt.write === 'note' ? current.attempt : null
 
   return {
     step,
     since: current?.since ?? null,
+    /** L'écriture montrée note un dessert : ni tampon ni fête, et sa propre bulle. */
+    dessert: shownNote?.what === 'dessert',
+    /** L'écriture montrée note un autre plat que le prévu : sa bulle dit la part prévue laissée au frigo. */
+    other: shownNote?.what === 'other' ? { kept: shownNote.kept } : null,
+    /** Une écriture est partie, ou attend le réseau : une autre attendra. */
+    busy: step !== null && ['sending', 'pending', 'checking'].includes(step.name),
     eat() {
       const portion = state?.meal_row.dish?.portion_id
       if (busy.current || state === undefined || state.meal_row.state !== 'planned' || portion == null) return
       const entry: NewMealEntry = { id: crypto.randomUUID(), day: state.day, meal: state.meal, items: [{ type: 'planned_dish', portion_id: portion }] }
-      send({ write: 'note', entry, cle: nouvelleCle() })
+      send({ write: 'note', what: 'meal', entry, cle: nouvelleCle() })
+    },
+    /** « Ajouter au dîner » : les aliments d'une habitude, ajoutés au repas affiché. Faux si une écriture est déjà en cours. */
+    addDessert(habitId: string, items: NewMealEntry['items']): boolean {
+      if (busy.current || state === undefined) return false
+      send({ write: 'note', what: 'dessert', entry: { id: crypto.randomUUID(), day: state.day, meal: state.meal, items, habit_id: habitId }, cle: nouvelleCle() })
+      return true
+    },
+    /**
+     * « Noter » dans « Qu'as-tu mangé ? » : un plat du stock à la place du plat prévu, dont la part reste au frigo, libre. Faux si
+     * une écriture est déjà en cours.
+     */
+    noteOther(dish: StockDishChoice): boolean {
+      if (busy.current || state === undefined) return false
+      const { dish: planned } = state.meal_row
+      const kept = state.meal_row.state === 'planned' && planned?.portion_id != null ? planned.short_name : null
+      const entry: NewMealEntry = {
+        id: crypto.randomUUID(),
+        day: state.day,
+        meal: state.meal,
+        items: [{ type: 'stock_dish', dish }],
+        part_fate: kept === null ? null : 'fridge',
+      }
+      send({ write: 'note', what: 'other', kept, entry, cle: nouvelleCle() })
+      return true
     },
     /**
      * « Annuler » sur la saisie que la ligne montre, à la version lue, jamais « la dernière » du serveur. Chaque appui est une

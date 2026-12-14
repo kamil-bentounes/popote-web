@@ -60,6 +60,9 @@ const APPLIANCE_WORDS: readonly (readonly [string, string])[] = [
   ['batteur', 'batteur'],
 ]
 
+/** En mains libres, seule une phrase qui commence par « Popote » s'adresse à elle (§ 11.5). */
+export const addressesPopote = (heard: string) => /^popote\b/.test(normalized(heard))
+
 /**
  * La phrase entendue, rapportée à la liste fixe, jamais à un modèle : en minuscules, sans accents ni ponctuation, sans « Popote » devant
  * ni « s'il te plaît » derrière. `null` : elle n'est pas dans la liste.

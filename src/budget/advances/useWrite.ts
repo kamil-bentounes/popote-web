@@ -23,9 +23,14 @@ interface Attempt<Input> {
  * Une écriture d'un geste (valider un bloc, confirmer, annuler, répondre) : un seul envoi à la fois, et plus aucun une fois faite :
  * un double appui n'agit qu'une fois. La clé est gardée d'un essai à l'autre : « Réessayer » après une réponse perdue rejoue la même
  * écriture, que l'API reconnaît, sans second effet. Rien ne s'écrit dans le cache : ce qui a changé se relit, et un refus définitif
- * (l'autre a déjà répondu, l'avance n'existe plus) fait relire le budget, que l'écran montrait périmé.
+ * (l'autre a déjà répondu, l'avance n'existe plus) fait relire le budget, que l'écran montrait périmé. `onDone` rend `'again'` quand
+ * la réponse appelle un autre envoi (une charge du même nom déjà là) : le suivant part alors, avec une clé neuve.
  */
-export function useWrite<Input, Output>(name: string, write: (input: Input, key: CleIdempotence) => Promise<Output>, onDone: (output: Output, input: Input) => void) {
+export function useWrite<Input, Output>(
+  name: string,
+  write: (input: Input, key: CleIdempotence) => Promise<Output>,
+  onDone: (output: Output, input: Input) => 'again' | void,
+) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [failure, setFailure] = useState<{ status: Failure; attempt: Attempt<Input> } | null>(null)
@@ -38,7 +43,9 @@ export function useWrite<Input, Output>(name: string, write: (input: Input, key:
     retry: reessaie,
     retryDelay: delaiDeReprise,
     mutationFn: ({ input, key }) => write(input, key),
-    onSuccess: (output, { input }) => onDone(output, input),
+    onSuccess: (output, { input }) => {
+      if (onDone(output, input) === 'again') sending.current = false
+    },
     onError: (error, attempt) => {
       sending.current = false
       const status: Failure = error instanceof ErreurReseau ? 'uncertain' : error instanceof ErreurApi && FINAL.has(error.status) ? 'final' : 'refused'

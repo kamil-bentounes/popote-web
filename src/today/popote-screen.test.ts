@@ -32,10 +32,15 @@ describe('destinationOf', () => {
   const go = (screen: string, params: Record<string, string | number> = {}) => ({ type: 'go' as const, screen, title: 'M’y emmener', params })
 
   it('ouvre un écran de la liste, ses `$nom` remplis et échappés', () => {
-    expect(destinationOf(go('/budget/point'))).toBe('/budget/point')
-    expect(destinationOf(go('/foyer/retirer/$id', { id: 'm2' }))).toBe('/foyer/retirer/m2')
-    expect(destinationOf(go('/foyer/retirer/$id', { id: '../../compte/supprimer' }))).toBe('/foyer/retirer/..%2F..%2Fcompte%2Fsupprimer')
-    expect(destinationOf(go('/foyer/retirer/$id', { id: 7 }))).toBe('/foyer/retirer/7')
+    expect(destinationOf(go('/budget/point'), 'accueil')).toBe('/budget/point')
+    expect(destinationOf(go('/foyer/retirer/$id', { id: 'm2' }), 'accueil')).toBe('/foyer/retirer/m2')
+    expect(destinationOf(go('/foyer/retirer/$id', { id: '../../compte/supprimer' }), 'accueil')).toBe('/foyer/retirer/..%2F..%2Fcompte%2Fsupprimer')
+    expect(destinationOf(go('/foyer/retirer/$id', { id: 7 }), 'accueil')).toBe('/foyer/retirer/7')
+  })
+
+  it('emmène « Signaler un bug » avec le code de l’écran d’où l’on parle', () => {
+    expect(destinationOf(go('/reglages/aide/bug'), 'frigo/plat/dishid')).toBe('/reglages/aide/bug?ecran=frigo%2Fplat%2Fdishid')
+    expect(destinationOf(go('/reglages/aide/bug'), 'accueil')).toBe('/reglages/aide/bug?ecran=accueil')
   })
 
   it.each([
@@ -46,6 +51,6 @@ describe('destinationOf', () => {
     ['un paramètre qui remonte d’un écran', go('/foyer/retirer/$id', { id: '..' })],
     ['un paramètre en trop', go('/frigo', { id: 'm2' })],
   ])('n’ouvre rien pour %s', (_case, action) => {
-    expect(destinationOf(action)).toBeNull()
+    expect(destinationOf(action, 'accueil')).toBeNull()
   })
 })

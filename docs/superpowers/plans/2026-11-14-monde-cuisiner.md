@@ -242,7 +242,9 @@ quoi, les durées manquantes (M7a) ; la frise et son envol (M7b).
 
 ### M12 : Parler à Popote en cuisine
 
-**Pourquoi :** spec § 11.5. **Dépend de :** M9, M10, H7 ; K11, K17, plan du socle ; l'hypothèse ci-dessus.
+**Pourquoi :** spec § 11.5. **Dépend de :** M9, M10, H7 ; K11, K17, plan du socle ; l'hypothèse ci-dessus. **Coupe :** « maintenir
+pour parler » (M12a) ; mains libres (M12b, ajoutée le 13/12 : aucune tâche ne la livrait), montré seulement hors iPhone, iPad et
+téléphone Android, où l'essai du socle a échoué ; le verrou d'un seul appareil par session attend une route de l'API.
 
 - [ ] « Maintenir pour parler » (livré d'abord) : le micro n'écoute que pendant l'appui ; une demande par appui.
 - [ ] Mains libres, seulement sur les appareils où l'essai du socle a réussi, masqué ailleurs : le bouton et ce

@@ -1,5 +1,6 @@
 import type { BrowserContext } from '@playwright/test'
 import { SEMAINE } from './semaine.ts'
+import { QUIET_POPOTE } from './popote.ts'
 
 // L'API simulée de l'écran Frigo : le frigo de Sam et Léa, dimanche 15 novembre au soir (captures de référence 33 à 36), et leur
 // semaine, où mène « Voir la semaine ».
@@ -135,6 +136,7 @@ export async function simuleLApi(context: BrowserContext) {
     if (chemin === '/api/v1/me/week') return route.fulfill({ json: SEMAINE })
     if (chemin === '/api/v1/household') return route.fulfill({ json: FOYER })
     if (chemin === `/api/v1/dishes/${CURRY.dish.dish_id}`) return route.fulfill({ json: CURRY })
+    if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     return route.fulfill({ status: 404, contentType: 'application/problem+json', json: { title: 'x', code: 'introuvable' } })
   })
 }

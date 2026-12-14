@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { choicesOptions, type Label, type Operation } from '../../api/ressources/budget-operations'
+import { choicesOptions, type ChosenLabel, type Operation } from '../../api/ressources/budget-operations'
 import { operations as texts } from '../../textes/budget-operations'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -8,8 +8,10 @@ import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
 import { DoublePayment } from '../advances/DoublePayment'
 import { formatSignedAmount } from '../amount'
-import { formatWeekday, formatWeekdayMonth } from '../calendar'
-import { fitsDirection, labelText, sameLabel } from './labels'
+import { formatOperationDay } from '../calendar'
+import { ChargeSuggestion } from './ChargeSuggestion'
+import { asksToAdd, fitsDirection, labelText, personalQuestionOf, sameLabel, type Said } from './labels'
+import { PersonalQuestion } from './PersonalQuestion'
 import type { LabelWrites, ListName } from './useLabelWrites'
 import { WriteLine } from './WriteLine'
 
@@ -20,25 +22,31 @@ interface RowProps {
   /** « Tout valider » a rangé la liste : la ligne prend sa coche avant le retour à l'écran Budget. */
   celebrated?: boolean
   onOpen?: (operation: Operation) => void
+  /** Un geste de la ligne a rangé l'opération (la charge « à moi » ajoutée, l'avance notée) : Popote le dit, la ligne s'en va. */
+  onSay?: (said: Said) => void
 }
 
 /**
  * Une opération (spec du monde Budget, § 8) : le libellé de la banque tel quel (du texte, jamais du HTML), le montant signé, le jour,
- * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé, elle ne se touche plus.
+ * comment Popote a trouvé l'étiquette, et l'étiquette, qu'on touche pour la corriger. Le point du mois validé pendant que l'écran est
+ * ouvert, l'API refuse la correction, et la ligne le dit.
  */
-export function OperationRow({ operation, list, writes, celebrated = false, onOpen }: RowProps) {
+export function OperationRow({ operation, list, writes, celebrated = false, onOpen, onSay }: RowProps) {
   const [open, setOpen] = useState(false)
   const labelRef = useRef<HTMLButtonElement>(null)
   const bankId = useId()
+  const question = personalQuestionOf(operation)
   const choicesId = useId()
   const validated = celebrated || operation.status === 'validated'
+  // Une charge du mois que Popote a reconnue sans estimer : dite telle, comme un poste estimé.
+  const proposed = operation.estimated ? texts.label.estimated : operation.status === 'to_sort' && operation.label?.kind === 'fixed' ? texts.label.fixedCharge : null
   const failure = writes.failureOf(operation.id)
 
   const close = () => {
     setOpen(false)
     labelRef.current?.focus()
   }
-  const choose = (label: Label) => {
+  const choose = (label: ChosenLabel) => {
     if (operation.label === null || !sameLabel(operation.label, label)) writes.choose(operation, list, label)
     close()
   }
@@ -60,9 +68,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
       ? 'bg-menthe-pale shadow-none'
       : operation.label === null
         ? 'bg-tomate-pale'
-        : operation.proposed_as === null
-          ? 'bg-jaune'
-          : 'bg-papier',
+        : 'bg-papier',
   )
   const content = (
     <>
@@ -82,16 +88,16 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         <span id={bankId} className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">
           {operation.bank_label}
         </span>{' '}
-        <Amount operation={operation} />
+        <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />
       </div>{' '}
       <div className="mt-1.25 flex items-center gap-1.5">
-        <span className="mr-auto text-pastille texte-doux">{operation.counted_month !== undefined && operation.counted_month !== operation.date.slice(0, 7) ? formatWeekdayMonth(operation.date) : formatWeekday(operation.date)}</span>{' '}
-        {operation.proposed_as !== null && (
-          <Badge tone={operation.proposed_as === 'estimated' ? 'lilas' : 'menthe'} className="px-2 py-0.5">
-            {operation.proposed_as === 'estimated' ? texts.label.estimated : texts.label.fixedCharge}
+        <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
+        {proposed !== null && (
+          <Badge tone={operation.estimated ? 'lilas' : 'menthe'} className="px-2 py-0.5">
+            {proposed}
           </Badge>
         )}{' '}
-        {operation.month_locked || celebrated ? (
+        {celebrated ? (
           <span className={pill}>{content}</span>
         ) : (
           <button
@@ -117,14 +123,23 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
         onRetry={() => failure && writes.retry(failure)}
         onVerify={() => failure && writes.verify(failure)}
       />
+      {onSay && list === 'to_sort' && !celebrated && question && (
+        <PersonalQuestion operation={operation} question={question} labelRef={labelRef} onAdvanced={(advance) => onSay({ kind: 'advanced', advance })} />
+      )}
+      {onSay && !celebrated && asksToAdd(operation) && (
+        <ChargeSuggestion operation={operation} onAdded={(name) => onSay({ kind: 'added', name })} onDismissed={() => labelRef.current?.focus()} />
+      )}
     </li>
   )
 }
 
-/** « −63,40 € » ; un crédit, « +691,00 € » à l'œil, « reçu : 691,00 € » au lecteur d'écran (§ 8). */
-function Amount({ operation }: { operation: Operation }) {
-  const written = formatSignedAmount(operation.amount.amount_cents, operation.direction)
-  if (operation.direction === 'debit') return <span className="titre shrink-0 text-champ font-semibold">{written}</span>
+/**
+ * « −63,40 € » ; un crédit, « +691,00 € » à l'œil, « reçu : 691,00 € » au lecteur d'écran (§ 8). Le montant se donne sans signe :
+ * le sens le dit.
+ */
+export function SignedAmount({ cents, direction }: { cents: number; direction: 'debit' | 'credit' }) {
+  const written = formatSignedAmount(cents, direction)
+  if (direction === 'debit') return <span className="titre shrink-0 text-champ font-semibold">{written}</span>
   return (
     <span className="titre shrink-0 text-champ font-semibold">
       <span aria-hidden="true">{written}</span> <span className="sr-seul">{texts.received(written.slice(1))}</span>
@@ -132,7 +147,7 @@ function Amount({ operation }: { operation: Operation }) {
   )
 }
 
-/** Les étiquettes possibles, lues avec la liste ; celles d'un autre sens ne sont jamais montrées (§ 8). */
+/** Les étiquettes possibles de l'opération, lues à l'ouverture ; celles d'un autre sens ne sont jamais montrées (§ 8). */
 function Choices({
   id,
   operation,
@@ -141,10 +156,10 @@ function Choices({
 }: {
   id: string
   operation: Operation
-  onChoose: (label: Label) => void
+  onChoose: (label: ChosenLabel) => void
   onKeyDown: (event: KeyboardEvent) => void
 }) {
-  const { data, isError, refetch } = useQuery(choicesOptions)
+  const { data, isError, refetch } = useQuery(choicesOptions(operation.id))
   if (isError && data === undefined) {
     return (
       <div id={id} className="mt-2.25 flex flex-wrap items-center gap-2">

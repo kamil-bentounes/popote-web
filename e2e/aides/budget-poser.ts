@@ -1,4 +1,5 @@
 import type { BrowserContext } from '@playwright/test'
+import { QUIET_POPOTE } from './popote.ts'
 
 // L'API simulée du parcours « Poser le budget » : la personne connectée, le brouillon de la capture 04 et le catalogue.
 
@@ -80,6 +81,7 @@ export async function simuleLApi(context: BrowserContext, brouillon: object = BR
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/budget/setup') return route.fulfill({ json: brouillon })
     if (chemin === '/api/v1/budget/catalog') return route.fulfill({ json: CATALOGUE })
+    if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }

@@ -3,11 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
+import { budgetState } from '../test/budget'
 import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
 import { API, mountHome, plain } from '../test/home'
+import { stubWidth } from '../test/viewport'
 import { todayState } from '../test/today'
 
 // La feuille de Popote (spec § 6, § 8 ; plan H5), sur le vrai accueil : seul le réseau est simulé, avec les routes de l'assistant
@@ -364,7 +366,7 @@ describe('la feuille de Popote', () => {
   describe('les blocs (H5b)', () => {
     const words = texts.popote.recap
     const RECAP_ID = '00000000-0000-4000-8000-0000000000b1'
-    const recapLine = (id: string, label: string, more: object = {}) => ({
+    const recapLine = (id: string, label: string, more: Partial<MealRecapLine> = {}): MealRecapLine => ({
       id: `00000000-0000-4000-8000-0000000000${id}`,
       mark: 'compris',
       label,
@@ -380,10 +382,17 @@ describe('la feuille de Popote', () => {
     const LASAGNES = recapLine('c1', 'Lasagnes aux légumes', { quantity: { value: 1, unit: 'portion' }, kcal: 480, protein_g: 31, source: 'plat_prevu' })
     const YAOURT = recapLine('c2', 'Yaourt', { kcal: 100, protein_g: 10 })
     const CHIPS = recapLine('c3', 'Chips', { mark: 'estime', quantity: { value: 30, unit: 'g' }, kcal: 160, protein_g: 2, source: 'modele' })
-    const QUANTITY_QUESTION = { text: 'Quelle quantité, à peu près ?', answers: ['Une poignée, 30 g', 'Un paquet, 150 g', 'Autre'] }
-    const DINNER = { day: '2026-11-13', meal: 'dinner', portion_id: LASAGNES_PORTION }
-    const content = (lines: object[], more: object = {}) => ({ target: DINNER, lines, total: { kcal: 740, protein_g: 43, estimated: true }, missing: 0, can_validate: true, question: null, ...more })
-    const recapBlock = (more: Partial<Block> = {}): Block => ({
+    const QUANTITY_QUESTION = {
+      text: 'Quelle quantité, à peu près ?',
+      answers: [
+        { label: 'Une poignée, 30 g', meal: null, quantity: { value: 30, unit: 'g' } },
+        { label: 'Un paquet, 150 g', meal: null, quantity: { value: 150, unit: 'g' } },
+        { label: 'Autre', meal: null, quantity: null },
+      ],
+    } satisfies MealRecapLine['question']
+    const DINNER: MealRecap['target'] = { day: '2026-11-13', meal: 'dinner', portion_id: LASAGNES_PORTION }
+    const content = (lines: MealRecapLine[], more: Partial<MealRecap> = {}): MealRecap => ({ target: DINNER, lines, total: { kcal: 740, protein_g: 43, estimated: true }, missing: 0, can_validate: true, question: null, ...more })
+    const recapBlock = (more: Partial<MealRecapBlock> = {}): MealRecapBlock => ({
       id: RECAP_ID,
       version: 1,
       kind: 'recapitulatif',
@@ -433,7 +442,14 @@ describe('la feuille de Popote', () => {
       const { threads } = assistant({ thread: withBlock(recapBlock()) })
       const sent = blockRoutes(threads, {})
       const { user, sheet } = await openPopote()
-      await waitFor(() => expect(recapLines()).toEqual(['✓ Lasagnes aux légumes, 480 kcal, 31 g prot.', '✓ Yaourt, 100 kcal, 10 g prot.', '? Chips, 30 g, estimé, environ 160 kcal, 2 g prot.']))
+      // La ligne estimée propose la photo de l'étiquette (H6c, détaillée dans LabelReader.test).
+      await waitFor(() =>
+        expect(recapLines()).toEqual([
+          '✓ Lasagnes aux légumes, 480 kcal, 31 g prot.',
+          '✓ Yaourt, 100 kcal, 10 g prot.',
+          `? Chips, 30 g, estimé, environ 160 kcal, 2 g prot.${words.label.take}`,
+        ]),
+      )
       expect(plain(recap().textContent)).toMatch(/^Ton dîner, si j’ai bien compris :/)
       expect(within(recap()).getByText('Ton dîner').tagName).toBe('STRONG')
       expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.estime])
@@ -514,7 +530,7 @@ describe('la feuille de Popote', () => {
     })
 
     it('une ligne à préciser retire « Tout valider » ; sa réponse corrige la quantité, et le bloc recomposé se valide', async () => {
-      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const toSpecify: MealRecapLine = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([LASAGNES, toSpecify], { missing: 1, can_validate: false }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -529,7 +545,7 @@ describe('la feuille de Popote', () => {
     })
 
     it('« Autre » ouvre la ligne à corriger, sa quantité prête', async () => {
-      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const toSpecify: MealRecapLine = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([toSpecify], { missing: 1, can_validate: false }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -539,7 +555,13 @@ describe('la feuille de Popote', () => {
     })
 
     it('le repas que le récapitulatif demande : « Dîner » le lui donne', async () => {
-      const mealQuestion = { text: 'C’était à quel repas ?', answers: ['Déjeuner', 'Dîner'] }
+      const mealQuestion = {
+        text: 'C’était à quel repas ?',
+        answers: [
+          { label: 'Déjeuner', meal: 'lunch', quantity: null },
+          { label: 'Dîner', meal: 'dinner', quantity: null },
+        ],
+      } satisfies MealRecap['question']
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([YAOURT], { target: null, missing: 1, can_validate: false, question: mealQuestion }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -581,7 +603,9 @@ describe('la feuille de Popote', () => {
     })
 
     it('ne montre pas un récapitulatif illisible, et ne laisse pas le valider', async () => {
-      assistant({ thread: withBlock(recapBlock({ content: content([{ ...YAOURT, mark: 'devine' }]) })) })
+      // Hors du contrat, exprès : une API en avance ou abîmée.
+      const unknownMark = { ...YAOURT, mark: 'devine' } as unknown as MealRecapLine
+      assistant({ thread: withBlock(recapBlock({ content: content([unknownMark]) })) })
       await openPopote()
       await waitFor(() => expect(plain(recap().textContent)).toBe(plain(`${words.unreadable.strong}${words.unreadable.after}`)))
       expect(within(recap()).queryByRole('button')).toBeNull()
@@ -803,3 +827,75 @@ describe('la feuille de Popote', () => {
     expect(await verifieAxe(document.body)).toEqual([])
   })
 })
+
+describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
+  beforeEach(() => {
+    stubWidth(1440)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function mountColumn() {
+    const user = userEvent.setup()
+    const rendu = mountHome({ reduced: true })
+    const column = await screen.findByRole('region', { name: texts.popote.column.name })
+    return { user, column, ...rendu }
+  }
+
+  it('lit le fil du jour ; une demande s’y écrit, puis sa réponse, et le champ se vide', async () => {
+    assistant({ answer: replies([{ t: 'txt', v: 'Bonsoir !' }]) })
+    const { user, column } = await mountColumn()
+    await waitFor(() => expect(bubbles()).toEqual(['person : Reste quoi au congélateur ?', 'popote : 12 parts de chili, rien d’autre.']))
+    expect(column.querySelector('.marmite')).toHaveAttribute('data-etat', 'repos')
+    await user.type(field(), 'Bonsoir{Enter}')
+    await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Bonsoir', 'popote : Bonsoir !']))
+    expect(field()).toHaveValue('')
+  })
+
+  it('endormie : « Je me repose », l’heure de retour, sans champ ni raccourcis ; elle garde son nom', async () => {
+    assistant()
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    const { column } = await mountColumn()
+    expect(await within(column).findByRole('heading', { level: 2, name: texts.popote.resting.title })).toBeInTheDocument()
+    expect(column).toHaveTextContent('De retour demain à 6 h.')
+    expect(field()).toBeDisabled()
+    for (const shortcut of texts.popote.shortcuts) expect(within(column).queryByRole('button', { name: shortcut })).toBeNull()
+    expect(column.querySelector('.marmite')).toHaveAttribute('data-etat', 'sommeil')
+  })
+
+  it('le bouton d’une réponse emmène vers l’écran ; la colonne reste ouverte', async () => {
+    server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+    assistant({
+      answer: (turn, _index, keep) => {
+        keep([{ t: 'txt', v: 'Voilà.' }])
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Le budget', params: {} } })
+      },
+    })
+    const { user, routeur } = await mountColumn()
+    await user.type(field(), 'Le budget ?{Enter}')
+    await user.click(await within(log()).findByRole('button', { name: 'Le budget' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+    await screen.findByRole('heading', { level: 1, name: 'Budget' })
+    expect(screen.getByRole('region', { name: texts.popote.column.name })).toContainElement(log())
+  })
+
+  it('« Signaler un bug » part avec le code de l’écran d’où l’on parle', async () => {
+    server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+    assistant({
+      answer: (turn, _index, keep) => {
+        keep([{ t: 'txt', v: 'Raconte-moi.' }])
+        return HttpResponse.json({
+          ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Raconte-moi.' }]),
+          action: { type: 'go', screen: '/reglages/aide/bug', title: 'Signaler un bug', params: {} },
+        })
+      },
+    })
+    const user = userEvent.setup()
+    const { routeur } = mountHome({ address: '/budget', reduced: true })
+    await screen.findByRole('heading', { level: 1, name: 'Budget' })
+    await user.type(field(), 'J’ai un bug{Enter}')
+    await user.click(await within(log()).findByRole('button', { name: 'Signaler un bug' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/reglages/aide/bug'))
+    expect(routeur.state.location.search).toEqual({ ecran: 'budget' })
+  })
+})
+

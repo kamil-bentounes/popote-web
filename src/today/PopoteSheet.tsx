@@ -1,9 +1,9 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
-import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import { Fragment, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
-import { formatTime } from '../cooking/phrases'
+import { screenCode } from '../settings/help/screen-code'
 import { annonces } from '../textes/marmite'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
@@ -14,39 +14,46 @@ import { variantesEntree, variantesPoint } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
-import { parisDay, shiftDay } from '../week/days'
+import { blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { SettingBlock } from './SettingBlock'
-import type { usePopote } from './usePopote'
+import type { Conversation } from './usePopote'
+import { usePopoteView, type PopoteView } from './usePopoteView'
 
 const words = texts.popote
 
 /**
  * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) avec ses récapitulatifs et le
  * bouton de la dernière réponse, les raccourcis et le champ. Un récapitulatif à la fin du fil replie les raccourcis. Popote au
- * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Le micro de la feuille vient avec le mode
- * vocal (H7).
+ * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Sur PC, la barre laisse la place à la
+ * colonne (`PopoteColumn`), faite des mêmes morceaux.
+ *
+ * Chaque ouverture a son titre, sa ligne et ses raccourcis (§ 6) : ceux de la barre par défaut. Des raccourcis donnés restent quand
+ * Popote se repose (une habitude se note sans elle) ; `null` les replie. `children` se pose dans le fil, après le fil du jour.
  */
-export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose: () => void; popote: ReturnType<typeof usePopote> }) {
-  const { thread, threadLoading, limit, exchange, action, send, retry } = popote
-  const resting = limit?.mode === 'rest'
-  const backTime = resting ? backTomorrowAt(limit) : null
-  const waiting = exchange?.status === 'waiting'
-  const endsOnBlock = thread != null && shownBlockOf(thread, thread.messages.at(-1)?.block_ref ?? null) !== null
+export function PopoteSheet({
+  open,
+  onClose,
+  heading = { title: words.title, line: words.line },
+  shortcuts,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  heading?: { title: string; line: string }
+  shortcuts?: ReactNode
+  children?: ReactNode
+}) {
+  const view = usePopoteView(open)
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={resting ? words.resting.title : words.title}
+      title={view.resting ? words.resting.title : heading.title}
       header={(title) => (
-        <div className="flex items-center gap-2.5">
-          <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, waiting && exchange?.reply === null)} className="size-21 shrink-0" />
-          <div className="min-w-0">
-            {title}
-            {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{words.line}</p>}
-          </div>
+        <PopoteHeading view={view} title={title} line={heading.line}>
           <button
             type="button"
             aria-label={words.close}
@@ -55,85 +62,127 @@ export function PopoteSheet({ open, onClose, popote }: { open: boolean; onClose:
           >
             <Croix className="size-6.5" />
           </button>
-        </div>
+        </PopoteHeading>
       )}
     >
-      <div role="log" aria-busy={threadLoading} className="flex flex-col gap-2.5 py-4">
-        {thread?.messages.map((message, index) => {
-          const shown = shownBlockOf(thread, message.block_ref)
-          return (
-            // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
-            // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
-            <Fragment key={index}>
-              <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
-              {shown !== null && (
-                <Bubble from="popote">
-                  <shown.View threadId={thread.id} block={shown.block} onGo={onClose} />
-                </Bubble>
-              )}
-            </Fragment>
-          )
-        })}
-        {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
-        {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
-        {exchange?.status === 'failed' && (
-          <Bubble key="failed" from="popote">
-            <StrongPhrase phrase={words.failed} />
-            <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={retry}>
-              {words.retry}
-            </Button>
-          </Bubble>
-        )}
-        {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onClose} />}
-        {resting && (
-          <Bubble key="resting" from="popote">
-            <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
-          </Bubble>
-        )}
-      </div>
-      {!resting && !endsOnBlock && (
-        <div className="flex flex-wrap gap-2">
-          {words.shortcuts.map((shortcut) => (
-            <Button key={shortcut} size="petit" variant="blanc" pause={waiting} onClick={() => send(shortcut)}>
-              {shortcut}
-            </Button>
-          ))}
-        </div>
-      )}
-      <RequestForm disabled={resting} onSend={send} />
+      <PopoteThread view={view} onGo={onClose} className="py-4">
+        {children}
+      </PopoteThread>
+      {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
+      {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
+      <RequestForm disabled={view.resting} onSend={view.send} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
     </Sheet>
   )
 }
 
-type BlockView = ComponentType<{ threadId: string; block: Block; onGo: () => void }>
+/** La marmite, le titre et sa ligne ; endormie, l'heure de son retour à la place de la ligne. `children` ferme la rangée. */
+export function PopoteHeading({ view, title, line, children }: { view: PopoteView; title: ReactNode; line: string; children?: ReactNode }) {
+  const { resting, backTime, exchange } = view
+  const thinking = exchange?.status === 'waiting' && exchange.reply === null
+  return (
+    <div className="flex items-center gap-2.5">
+      <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, thinking)} className="size-21 shrink-0" />
+      <div className="min-w-0">
+        {title}
+        {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{line}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
 
-// Les genres de bloc que la feuille montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
+/** Les raccourcis de la barre, repliés quand Popote se repose ou qu'un récapitulatif finit le fil. */
+export function BarShortcuts({ view: { resting, thread, exchange, send } }: { view: PopoteView }) {
+  const endsOnBlock = thread != null && shownBlockOf(thread, thread.messages.at(-1)?.block_ref ?? null) !== null
+  if (resting || endsOnBlock) return null
+  return (
+    <Shortcuts>
+      {words.shortcuts.map((shortcut) => (
+        <Button key={shortcut} size="petit" variant="blanc" pause={exchange?.status === 'waiting'} onClick={() => send(shortcut)}>
+          {shortcut}
+        </Button>
+      ))}
+    </Shortcuts>
+  )
+}
+
+function Shortcuts({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-2">{children}</div>
+}
+
+type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => void }>
+
+// Les genres de bloc que le fil montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
 // n'est pas affiché »).
 const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
   recapitulatif: RecapBlock,
   reglage: SettingBlock,
 }
 
-/** Le bloc que montre un message : seuls le bloc en attente et le dernier bloc du fil viennent avec lui, entiers. */
+/** Le bloc que montre un message, s'il est d'un genre que le fil sait montrer. */
 function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): { block: Block; View: BlockView } | null {
-  if (ref === null) return null
-  const block = [thread.pending_block, thread.last_block].find((candidate) => candidate?.id === ref.id)
+  const block = blockOf(thread, ref)
   const View = block && BLOCK_VIEWS[block.kind]
   return block && View ? { block, View } : null
 }
 
 /**
- * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran et ferme la feuille ; ou la question qu'elle pose, avec ses
+ * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
+ * réponse (`onGo` quand il emmène vers un écran) et le message du repos.
+ */
+export function PopoteThread({ view, onGo, className, children }: { view: PopoteView; onGo?: () => void; className?: string; children?: ReactNode }) {
+  const { thread, threadLoading, exchange, action, retry, resting, backTime } = view
+  return (
+    <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
+      {thread?.messages.map((message, index) => {
+        const shown = shownBlockOf(thread, message.block_ref)
+        return (
+          // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
+          // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
+          <Fragment key={index}>
+            <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
+            {shown !== null && (
+              <Bubble from="popote">
+                <shown.View threadId={thread.id} block={shown.block} onGo={onGo} />
+              </Bubble>
+            )}
+          </Fragment>
+        )
+      })}
+      {children}
+      {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
+      {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
+      {exchange?.status === 'failed' && (
+        <Bubble key="failed" from="popote">
+          <StrongPhrase phrase={words.failed} />
+          <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={() => retry()}>
+            {words.retry}
+          </Button>
+        </Bubble>
+      )}
+      {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
+      {resting && (
+        <Bubble key="resting" from="popote">
+          <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
+        </Bubble>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran (et ferme la feuille) ; ou la question qu'elle pose, avec ses
  * choix. Un écran hors de la liste fermée n'a pas de bouton.
  */
-function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo: () => void }) {
+function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo?: () => void }) {
   const navigate = useNavigate()
+  const origin = screenCode(useRouterState({ select: (state) => state.matches.at(-1)?.fullPath ?? '/' }))
   const choices = action.type === 'go' ? [action] : action.choices
   const buttons = choices.flatMap((choice, index) => {
-    const href = destinationOf(choice)
+    const href = destinationOf(choice, origin)
     if (href === null) return []
     const go = () => {
-      onGo()
+      onGo?.()
       void navigate({ href })
     }
     return (
@@ -152,16 +201,35 @@ function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']
   )
 }
 
-function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => boolean }) {
+/**
+ * Le champ de la demande, vidé une fois la demande partie. `focusOnOpen` : il prend le focus du dialogue qui l'ouvre. `children` se
+ * pose à côté du champ (le micro de la colonne).
+ */
+export function RequestForm({
+  ref,
+  disabled,
+  onSend,
+  focusOnOpen = false,
+  className,
+  children,
+}: {
+  ref?: Ref<HTMLInputElement>
+  disabled: boolean
+  onSend: (text: string) => boolean
+  focusOnOpen?: boolean
+  className?: string
+  children?: ReactNode
+}) {
   const [text, setText] = useState('')
   function submit(event: FormEvent) {
     event.preventDefault()
     if (onSend(text)) setText('')
   }
   return (
-    <form onSubmit={submit} className="sticky bottom-0 mt-3 bg-papier pt-2">
-      <div className="champ">
+    <form onSubmit={submit} className={className}>
+      <div className="champ min-w-0 flex-auto">
         <input
+          ref={ref}
           type="text"
           aria-label={words.request}
           placeholder={words.placeholder}
@@ -171,11 +239,11 @@ function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: s
           autoComplete="off"
           enterKeyHint="send"
           disabled={disabled}
-          // Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose).
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- le focus initial d'un dialogue modal, posé par `showModal()`
-          autoFocus={!disabled}
+          autoFocus={focusOnOpen && !disabled}
         />
       </div>
+      {children}
     </form>
   )
 }
@@ -183,7 +251,7 @@ function RequestForm({ disabled, onSend }: { disabled: boolean; onSend: (text: s
 // La longueur d'une demande que l'API accepte (`TurnRequest.text`).
 const MAX_LENGTH = 2000
 
-function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segments?: Segment[]; children?: ReactNode }) {
+export function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segments?: Segment[]; children?: ReactNode }) {
   const reduced = useMouvementReduit()
   const { initial, animate, transition } = variantesEntree(0, reduced)
   return (
@@ -203,7 +271,7 @@ function Bubble({ from, segments, children }: { from: 'person' | 'popote'; segme
   )
 }
 
-function Dots() {
+export function Dots() {
   const reduced = useMouvementReduit()
   return (
     <div data-waiting aria-hidden="true" className="mr-8 flex gap-1.25 self-start rounded-bouton border-[length:var(--trait)] border-encre bg-papier px-3.5 py-3.5 shadow-dur-petit">
@@ -214,7 +282,7 @@ function Dots() {
   )
 }
 
-function potState(resting: boolean, exchange: ReturnType<typeof usePopote>['exchange']): EtatMarmite {
+function potState(resting: boolean, exchange: Conversation['exchange']): EtatMarmite {
   if (resting) return 'sommeil'
   if (exchange?.status === 'failed') return 'inquiet'
   if (exchange?.status === 'waiting') return exchange.reply === null ? 'reflexion' : 'parole'
@@ -229,10 +297,4 @@ function potState(resting: boolean, exchange: ReturnType<typeof usePopote>['exch
 function announcement(resting: boolean, backTime: string | null, thinking: boolean): string {
   if (resting) return backTime === null ? '' : words.resting.announce
   return thinking ? annonces.reflexion : ''
-}
-
-/** L'heure du retour de Popote (« 6 h ») s'il est demain, jour de Paris ; sinon rien (la spec ne connaît que « demain »). */
-function backTomorrowAt({ back_at: backAt }: AssistantLimit): string | null {
-  if (backAt === null) return null
-  return parisDay(backAt) === shiftDay(parisDay(new Date().toISOString()), 1) ? formatTime(backAt) : null
 }

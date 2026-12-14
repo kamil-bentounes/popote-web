@@ -2,7 +2,9 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from '../erreurs'
-import { BlockRefused, modifyBlock, sendTurn, TurnInterrupted, validateBlock, type Block, type TurnProgress, type TurnRequest } from './assistant'
+import { evenements, type Evenements } from '../evenements'
+import { nouvelleCle } from '../idempotence'
+import { BlockRefused, modifyBlock, sendTurn, transcribe, TurnInterrupted, validateBlock, type Block, type TurnProgress, type TurnRequest } from './assistant'
 
 // Un tour de Popote, en flux : les événements de l'API (`popote-api`, `ia/sse.py`), tels qu'elle les écrit.
 
@@ -134,7 +136,14 @@ const BLOCK: Block = {
   state: 'pending',
   can_validate: true,
   recompose_reason: null,
-  content: {},
+  content: {
+    target: { day: '2026-11-13', meal: 'dinner', portion_id: null },
+    lines: [],
+    total: { kcal: 0, protein_g: 0, estimated: false },
+    missing: 0,
+    can_validate: true,
+    question: null,
+  },
 }
 const VALIDATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/validations'
 const MODIFICATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/modifications'
@@ -206,5 +215,77 @@ describe('modifyBlock', () => {
   it('lève BlockRefused avec le bloc à jour quand sa version est dépassée', async () => {
     serveur.use(http.post(MODIFICATIONS, () => refusal(409, 'bloc_version_perimee', { ...BLOCK, version: 4 })))
     await expect(modifyBlock('f1', BLOCK, { lines: [], meal: 'dinner' })).rejects.toSatisfy((error) => error instanceof BlockRefused && error.block?.version === 4)
+  })
+})
+
+describe('transcribe', () => {
+  const TRANSCRIPTIONS = 'http://localhost:3000/api/v1/assistant/transcriptions'
+  const PROBLEM = { 'Content-Type': 'application/problem+json' }
+  const audio = new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'audio/wav' })
+
+  it('envoie le son tel quel, en audio/wav, avec sa clé, et rend le texte compris', async () => {
+    const key = nouvelleCle()
+    let received: { type: string | null; key: string | null; bytes: number[] } | null = null
+    serveur.use(
+      http.post(TRANSCRIPTIONS, async ({ request }) => {
+        received = { type: request.headers.get('Content-Type'), key: request.headers.get('Idempotency-Key'), bytes: [...new Uint8Array(await request.arrayBuffer())] }
+        return HttpResponse.json({ text: 'Des lasagnes et un yaourt', usage: { audio_seconds: 2 } })
+      }),
+    )
+    expect(await transcribe(audio, key)).toBe('Des lasagnes et un yaourt')
+    expect(received).toEqual({ type: 'audio/wav', key, bytes: [82, 73, 70, 70] })
+  })
+
+  it('dit au réveil de l’API que le mode vocal en parle lui-même', async () => {
+    const started: Evenements['requete:debut'][] = []
+    const stop = evenements.sur('requete:debut', (request) => started.push(request))
+    serveur.use(http.post(TRANSCRIPTIONS, () => HttpResponse.json({ text: 'oui', usage: { audio_seconds: 1 } })))
+    try {
+      await transcribe(audio, nouvelleCle())
+    } finally {
+      stop()
+    }
+    expect(started).toEqual([expect.objectContaining({ chemin: '/api/v1/assistant/transcriptions', reveilGere: true })])
+  })
+
+  it.each([
+    [503, 'dictee_indisponible'],
+    [409, 'popote_au_repos'],
+    [422, 'audio_illisible'],
+  ])('traduit un refus %i `%s` en ErreurApi', async (status, code) => {
+    serveur.use(http.post(TRANSCRIPTIONS, () => HttpResponse.json({ title: 'Refus', status, code }, { status, headers: PROBLEM })))
+    await expect(transcribe(audio, nouvelleCle())).rejects.toMatchObject({ name: 'ErreurApi', status, code })
+  })
+})
+
+describe('le tour du mode vocal', () => {
+  it('passe par un client au réveil géré : l’écran de réveil ne recouvre pas le mode vocal', async () => {
+    const started: Evenements['requete:debut'][] = []
+    const stop = evenements.sur('requete:debut', (request) => started.push(request))
+    serveur.use(http.post(MESSAGES, () => stream([event('fin', REPLY)])))
+    try {
+      await sendTurn('f1', TURN, () => undefined, { asker: 'voice' })
+      await sendTurn('f1', TURN, () => undefined)
+    } finally {
+      stop()
+    }
+    expect(started.map((request) => request.reveilGere ?? false)).toEqual([true, false])
+  })
+
+  it('valide et corrige un bloc par le même client : le bouton « Valider » du mode vocal ne réveille pas l’écran de réveil', async () => {
+    const started: Evenements['requete:debut'][] = []
+    const stop = evenements.sur('requete:debut', (request) => started.push(request))
+    serveur.use(
+      http.post(VALIDATIONS, () => HttpResponse.json({ block: { ...BLOCK, state: 'validated' }, meal_entry: null })),
+      http.post(MODIFICATIONS, () => HttpResponse.json({ ...BLOCK, version: 3 })),
+    )
+    try {
+      await validateBlock('f1', BLOCK, 'voice')
+      await modifyBlock('f1', BLOCK, { lines: [], meal: 'dinner' }, 'voice')
+      await validateBlock('f1', BLOCK)
+    } finally {
+      stop()
+    }
+    expect(started.map((request) => request.reveilGere ?? false)).toEqual([true, true, false])
   })
 })

@@ -200,6 +200,22 @@ describe('« Fait » (§ 11.2)', () => {
     expect(screen.queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
   })
 
+  it('« Fait » refusé par un plan refait qui déplace la fin de plus de 5 min : la bulle dit « Le plan a changé. », pas la fin', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1'), finish_at: '2026-11-14T11:20:00Z' }) },
+      onGesture: (_, change) => {
+        change('me', { current: card('c9', { text: 'Lave la salade.' }), finish_at: '2026-11-14T11:40:00Z' })
+        return problem(409, 'plan_perime')
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(done())
+
+    await gesture('Lave la salade.')
+    expect(await screen.findByText('Fin vers 12 h 40', { selector: 'p' })).toBeInTheDocument()
+    expect(said()).toBe('Le plan a changé. Regarde ta nouvelle carte.')
+  })
+
   it('« Fait » sur une étape que l’autre a désormais : « Léa l’a déjà prise. » et la carte suivante', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: card('c1'), others: [lea(null)] }) },
