@@ -70,8 +70,10 @@ export function Switch({ label, description, checked, pending = false, disabled 
         aria-describedby={describedBy === '' ? undefined : describedBy}
         aria-disabled={waiting || undefined}
         disabled={disabled}
-        onClick={() => {
-          if (!waiting) onToggle(!checked)
+        // Le second clic d'un double appui (`detail` 2 et plus) n'est pas une autre demande : la réponse à la première a pu arriver
+        // entre les deux, et il remettrait l'état d'avant. Au clavier, `detail` vaut 0 : chaque appui compte.
+        onClick={(event) => {
+          if (!waiting && event.detail <= 1) onToggle(!checked)
         }}
       />
     </div>

@@ -31,7 +31,7 @@ export function BankLayout({
   children: ReactNode
 }) {
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-57.5" />
       <BudgetColumn>

@@ -53,7 +53,7 @@ export function AddRecipeScreen() {
   const popote: Said | string = reading.busy ? texts.reading : (reading.failure ?? (manual.failure ?? texts.hello))
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="ciel" />
       <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
         <header className="flex items-center gap-2">
