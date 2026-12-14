@@ -16,6 +16,12 @@ on:
   schedule:
     - cron: "41 5 * * *"
   workflow_dispatch:
+    inputs:
+      push_reel:
+        # N14 : le réseau de la machine de Kamil intercepte le TLS, que le client de push de l'API refuse ; celui du runner, non.
+        description: "Avec l'essai du vrai service de push de Google (push.reel.spec.ts)"
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: bout-en-bout-${{ github.ref }}
@@ -68,6 +74,7 @@ jobs:
         env:
           POPOTE_API_DIR: popote-api
           BOUT_EN_BOUT_CONSTRUIT: "1" # le build vient de l'étape précédente
+          PUSH_REEL: ${{ inputs.push_reel && '1' || '0' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

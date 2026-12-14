@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
 
 /* La pile du harnais : ses noms et ports viennent de `scripts/bout-en-bout.sh`, la seule source. */
-function requise(nom: string): string {
+export function requise(nom: string): string {
   const valeur = process.env[nom]
   if (!valeur) throw new Error(`${nom} absente : lancer npm run e2e:bout-en-bout`)
   return valeur
@@ -89,4 +89,6 @@ export async function entreParLeCode(page: Page, personne: Personne, retour = '/
   await tapeLeCode(page, personne, retour)
   await page.getByRole('button', { name: 'Plus tard' }).click()
   await expect(page).toHaveURL(new URL(retour, page.url()).href)
+  // L'adresse change d'abord ; l'offre de clé d'accès, avec son propre « Activer », reste à l'écran tant que la page demandée se charge
+  await expect(page.getByRole('button', { name: 'Plus tard' })).toBeHidden()
 }

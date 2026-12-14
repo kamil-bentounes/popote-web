@@ -1,10 +1,11 @@
-import { randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { defineConfig, devices } from '@playwright/test'
+import { CSP_SANS_AMELIORATION } from './scripts/csp-locale.ts'
 
 /*
  * Le harnais de bout en bout (docs/bout-en-bout.md) : le build de prod sous le vrai relais (`wrangler dev`, la CSP de
- * `wrangler.jsonc`), contre la vraie API locale et sa base. `scripts/bout-en-bout.sh` démarre la pile Supabase et pose les
- * variables lues ici : lancer `npm run e2e:bout-en-bout`, jamais cette configuration seule.
+ * `wrangler.jsonc` moins `upgrade-insecure-requests`), contre la vraie API locale et sa base. `scripts/bout-en-bout.sh` démarre la pile
+ * Supabase et pose les variables lues ici : lancer `npm run e2e:bout-en-bout`, jamais cette configuration seule.
  */
 function requise(nom: string): string {
   const valeur = process.env[nom]
@@ -17,6 +18,13 @@ const API = `http://127.0.0.1:${requise('BOUT_EN_BOUT_API_PORT')}`
 const FRONT = `http://localhost:${requise('BOUT_EN_BOUT_FRONT_PORT')}`
 // L'API locale n'exige pas l'en-tête du relais ; le relais, lui, refuse de relayer sans secret.
 const SECRET_DU_RELAIS = randomBytes(32).toString('hex')
+// Le faux service de push (N13) : l'API ne l'admet que par ce réglage, qu'elle refuse hors de l'environnement local. Avec
+// `PUSH_REEL=1`, le service de Google où s'abonne le Chromium libre (N14) est admis aussi, ici seulement : la liste de l'API n'en sait rien.
+const FAUX_SERVICE_PUSH = `127.0.0.1:${requise('BOUT_EN_BOUT_PUSH_PORT')}`
+const HOTES_DE_PUSH = process.env.PUSH_REEL === '1' ? `${FAUX_SERVICE_PUSH},jmt17.google.com` : FAUX_SERVICE_PUSH
+// Une paire VAPID jetable par lancement, jamais écrite : l'API signe avec, le test lit la publique par `/push-config`.
+const { d: VAPID_PRIVEE, x, y } = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' })
+const VAPID_PUBLIQUE = Buffer.concat([Buffer.of(4), Buffer.from(x!, 'base64url'), Buffer.from(y!, 'base64url')]).toString('base64url')
 
 export default defineConfig({
   testDir: 'e2e/bout-en-bout',
@@ -34,6 +42,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: [
+    {
+      command: `node e2e/bout-en-bout/aides/faux-service-push.ts ${requise('BOUT_EN_BOUT_PUSH_PORT')}`,
+      url: `http://${FAUX_SERVICE_PUSH}/_recus/pret`,
+      reuseExistingServer: false,
+    },
     {
       command: `uv run --frozen uvicorn --factory popote_api.main:create_app --host 127.0.0.1 --port ${requise('BOUT_EN_BOUT_API_PORT')}`,
       cwd: requise('POPOTE_API_DIR'),
@@ -60,14 +73,18 @@ export default defineConfig({
         POPOTE_CLE_ESSAIS_PAR_IP: '10000',
         POPOTE_CLE_DEFIS_PAR_IP: '10000',
         POPOTE_MAIL_GLOBAL_PAR_FENETRE: '10000',
+        POPOTE_VAPID_PRIVATE_KEY: VAPID_PRIVEE!,
+        POPOTE_VAPID_PUBLIC_KEY: VAPID_PUBLIQUE,
+        POPOTE_VAPID_SUBJECT: 'mailto:bout-en-bout@exemple.fr',
+        POPOTE_PUSH_HOTES_DE_TEST: HOTES_DE_PUSH,
       },
     },
     {
       // Sans `--local-upstream`, `wrangler dev` réécrit `Origin` sur l'hôte de la route d'essai : la garde d'origine de l'API
-      // refuserait toute écriture.
+      // refuserait toute écriture. La CSP est celle du banc (`scripts/csp-locale.ts`) : sans elle, pas de service worker en `http`.
       command:
         `npx wrangler dev --port ${requise('BOUT_EN_BOUT_FRONT_PORT')} --local-upstream localhost:${requise('BOUT_EN_BOUT_FRONT_PORT')}` +
-        ` --var RELAY_SECRET:${SECRET_DU_RELAIS} --var API_ORIGIN:${API}`,
+        ` --var "CSP:${CSP_SANS_AMELIORATION}" --var RELAY_SECRET:${SECRET_DU_RELAIS} --var API_ORIGIN:${API}`,
       url: `${FRONT}/`,
       timeout: 120_000,
       reuseExistingServer: false,

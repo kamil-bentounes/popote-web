@@ -1,7 +1,7 @@
 # Le harnais de bout en bout
 
 Le banc joue le front contre une fausse API. Ce harnais le joue **contre la vraie** : le build de prod, servi par le vrai relais
-(`wrangler dev`, la CSP de `wrangler.jsonc`), relaie `/api` vers l'API de `popote-api` lancée à côté. L'API lit et écrit dans une pile
+(`wrangler dev`, la CSP de `wrangler.jsonc` moins `upgrade-insecure-requests`), relaie `/api` vers l'API de `popote-api` lancée à côté. L'API lit et écrit dans une pile
 Supabase à elle, qui a sa base et sa boîte Mailpit. Il dit si le front et l'API s'entendent encore : un écart de contrat, de cookie,
 d'origine ou de CSP s'y voit, quand le banc ne peut pas le voir.
 
@@ -17,6 +17,7 @@ POPOTE_API_DIR=~/chemin/vers/popote-api npm run e2e:bout-en-bout
   `npm ci` pour la CLI de Supabase. Il faut aussi Docker et Chromium (`npx playwright install chromium`).
 - `BOUT_EN_BOUT_CONSTRUIT=1` : `dist/` est déjà le build de prod (c'est le cas en CI). Sans lui, le script refait `npm run build`.
 - Le harnais construit `dist/` en build de prod : contrairement au banc, rien n'est à refaire avant un déploiement à la main.
+- `PUSH_REEL=1` : joue aussi `push.reel.spec.ts`, avec le vrai service de push de Google (voir plus bas). À la main seulement.
 - Arrêter la pile une fois fini : `cd "$POPOTE_API_DIR" && SUPABASE_PROJECT_ID=popote-bout-en-bout npx supabase stop`.
 
 ## Ce que fait `scripts/bout-en-bout.sh`
@@ -25,15 +26,20 @@ POPOTE_API_DIR=~/chemin/vers/popote-api npm run e2e:bout-en-bout
    (56321 pour l'API Supabase, 56322 pour la base, 56324 pour Mailpit, 56325 pour son SMTP), loin de ceux des piles de l'API (543xx
    et 553xx). Les services inutiles sont retirés, et le démarrage se tente trois fois.
 2. Il donne aux rôles `popote_api` et `popote_internal` le mot de passe local des tests d'intégration de l'API. Une base neuve n'en a
-   pas.
+   pas. Il élargit aussi, sur cette base seulement, la contrainte de `push_subscription.endpoint` au faux service de push
+   (`http://127.0.0.1:56381/`). La table n'admet que `https://`, alors que l'API admet ce faux service par son réglage local.
 3. Il lit la clé secrète de la pile : c'est une clé de démonstration locale, pas un secret.
 4. Il passe la main à Playwright (`playwright.bout-en-bout.config.ts`). Playwright lance :
    - l'API sur `127.0.0.1:56380` (`POPOTE_ENV=local`, mails par `mailpit`, front admis par `POPOTE_ORIGINE_DU_FRONT_LOCAL`) ;
+   - le faux service de push sur `127.0.0.1:56381` (`aides/faux-service-push.ts`). Il garde ce qu'il reçoit et répond le statut qu'on
+     lui demande. L'API ne l'admet que par `POPOTE_PUSH_HOTES_DE_TEST`, qu'elle refuse hors de l'environnement local. Une paire VAPID
+     jetable est tirée à chaque lancement ;
    - le relais sur `localhost:56373`, avec un secret tiré à chaque lancement.
 
 Le front est servi sur `localhost`, pas sur `127.0.0.1` : une adresse IP n'est pas un RP ID de clé d'accès. `wrangler dev` est lancé avec
 `--local-upstream` : sans cette option, il réécrit `Origin` sur l'hôte de la route d'essai, et la garde d'origine de l'API refuse alors
-toute écriture.
+toute écriture. La CSP du relais perd `upgrade-insecure-requests` (`scripts/csp-locale.ts`, la même que celle du banc) : en `http`,
+cette directive fait échouer l'installation du service worker, et l'appli n'en aurait pas.
 
 Toutes les personnes du harnais arrivent de `127.0.0.1`. Les limites par IP de l'API sont donc relevées. Les limites par adresse et par
 compte restent celles de l'API.
@@ -64,6 +70,22 @@ Tout le reste passe par l'écran ou par `/api`, comme une personne.
 
   Ce que le harnais ne peut pas prouver : une requête qui arrive à l'API sans l'en-tête secret du relais. L'API locale ne l'exige pas ;
   ce refus est prouvé par les tests de `popote-api`.
+- `push.spec.ts` (plan des notifications push, N13) : les notifications de bout en bout. Seuls l'abonnement du navigateur
+  (`aides/abonne-factice.ts`, avec une vraie paire P-256 et un vrai secret) et le service de push sont simulés. L'essai couvre :
+  - l'activation par l'écran, puis l'essai que l'API chiffre et signe : le faux service le reçoit, la signature VAPID se vérifie avec la
+    clé publique de `/push-config` et le corps se déchiffre en la charge du registre de l'API ;
+  - ce corps, livré au vrai service worker (CDP), qui montre la notification. Une adresse hors de l'appli cède la place au repli ;
+  - la désactivation, puis la déconnexion, qui retirent l'abonnement ;
+  - l'adresse d'un abonnement et ses clés, qu'aucune réponse de l'API ne rend ;
+  - l'écran d'une notification, sans session : il passe par l'entrée, puis s'ouvre ;
+  - un `410` du service : l'API efface l'abonnement, l'écran demande de réactiver au retour sur l'appli, « Réactiver » le recrée ;
+  - une adresse que l'API n'admet pas : `422`, l'écran le dit, rien n'est enregistré.
+
+  Ces essais demandent le Chromium complet (`channel: 'chromium'`) : la coquille sans écran de Playwright refuse toute notification.
+- `push.reel.spec.ts` (N14, étape 1), avec `PUSH_REEL=1` seulement : un vrai Chromium s'abonne chez Google, l'essai de l'API lui arrive
+  et s'affiche. Le Chromium libre s'abonne chez `jmt17.google.com`, que la liste blanche de l'API ignore : le harnais ne l'admet que par
+  le réglage local de l'API, jamais en production. Sur un réseau qui intercepte le TLS, l'abonnement passe mais l'envoi de l'API
+  échoue (son client de push ne lit pas les certificats du système) : jouer alors l'essai sur un runner (voir « En CI »).
 
 ## En CI
 
@@ -71,6 +93,7 @@ Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par l
 - sur une demande de fusion qui touche le harnais ;
 - à chaque envoi sur `main` ;
 - chaque matin, ce qui attrape aussi un écart venu de l'API ;
-- à la main.
+- à la main. La case `push_reel` y ajoute l'essai du vrai service de push : c'est le seul endroit où le jouer quand le réseau local
+  intercepte le TLS.
 
 Il récupère `popote-api` à la référence `POPOTE_API_REF`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.
