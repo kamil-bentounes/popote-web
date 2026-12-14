@@ -371,9 +371,13 @@ test.describe('mercredi 18, midi', () => {
 
     await expect(sheet.getByRole('heading', { name: 'Hier soir : tu avais prévu une part de gratin : mangée ?' })).toBeVisible()
     await capture(page, '22-hier-soir')
-    // « Autre chose » se dit à Popote, qui n'écoute pas encore : l'écran le dit, et « Retour » ramène à la question.
+    // « Autre chose » ouvre la saisie d'« Aujourd'hui », visée sur ce repas ; fermée sans rien dire, la question revient.
     await sheet.getByRole('button', { name: 'Autre chose' }).click()
-    await sheet.getByRole('button', { name: 'Retour' }).click()
+    const saying = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await expect(saying).toContainText('Hier soir : dis-le-moi, je le note.')
+    await accessible(page)
+    await saying.getByRole('button', { name: 'Fermer' }).click()
+    await expect(saying).toBeHidden()
     await sheet.getByRole('button', { name: 'Rien' }).click()
 
     await expect(sheet.getByText('Hier soir : rien.')).toBeVisible()
