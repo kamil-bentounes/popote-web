@@ -18,6 +18,8 @@ type Options = {
    */
   enFlux?: boolean
   emetteur?: Emetteur
+  /** Ses requêtes disent elles-mêmes le réveil de l'API (le mode vocal, spec § 7) : l'écran de réveil ne s'ouvre pas pour elles. */
+  reveilGere?: boolean
 }
 
 /**
@@ -65,10 +67,10 @@ async function ditLeCode(response: Response, code: string): Promise<boolean> {
   }
 }
 
-function creeIntergiciel(emetteur: Emetteur): Middleware {
+function creeIntergiciel(emetteur: Emetteur, reveilGere: boolean): Middleware {
   return {
     onRequest({ request, schemaPath, id }) {
-      emetteur.emet('requete:debut', { id, methode: request.method, chemin: schemaPath })
+      emetteur.emet('requete:debut', { id, methode: request.method, chemin: schemaPath, ...(reveilGere && { reveilGere }) })
     },
     async onResponse({ request, response, schemaPath, id }) {
       const route = { methode: request.method, chemin: schemaPath }
@@ -94,7 +96,7 @@ function creeIntergiciel(emetteur: Emetteur): Middleware {
 }
 
 /** Le client du contrat : les en-têtes que l'API exige et les événements des états transverses sont posés ici, une fois. */
-export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, enFlux = false, emetteur = evenements }: Options = {}) {
+export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, enFlux = false, emetteur = evenements, reveilGere = false }: Options = {}) {
   const client = createOpenApiClient<paths>({
     baseUrl: baseUrl ?? location.origin,
     credentials: 'same-origin',
@@ -102,9 +104,12 @@ export function creeClient({ baseUrl, fetch, delaiMs = DELAI_MS, enFlux = false,
     headers: { 'X-Popote-Client': 'web' },
     fetch: avecDelai(fetch, delaiMs, enFlux),
   })
-  client.use(creeIntergiciel(emetteur))
+  client.use(creeIntergiciel(emetteur, reveilGere))
   return client
 }
 
 /** Le client de l'appli ; les tests créent le leur. */
 export const client = creeClient()
+
+/** Le client d'un écran qui dit lui-même le réveil de l'API (le mode vocal) : l'écran de réveil ne le recouvre pas. */
+export const clientReveilGere = creeClient({ reveilGere: true })

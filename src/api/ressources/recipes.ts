@@ -75,8 +75,8 @@ export function useRecipes(search: RecipeSearch) {
 }
 
 /**
- * La photo d'une recette. Route absente du contrat : le relais `GET /api/v1/images/{id}` est prévu par l'API (sa doc de sécurité,
- * § 6.2) ; d'ici là l'image ne charge pas, et la vignette montre son carré de couleur.
+ * La photo d'une recette (`GET /api/v1/images/{id}`) : une adresse pour `<img>`, hors du client. Une photo qui ne charge pas laisse
+ * la vignette à son carré de couleur.
  */
 export const recipeImageUrl = (imageId: string) => `/api/v1/images/${encodeURIComponent(imageId)}`
 

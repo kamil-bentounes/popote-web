@@ -43,12 +43,13 @@ afterAll(() => {
 })
 
 /**
- * Le budget côté API : B1 rend `state`, chaque écriture est notée, et `after` dit ce que B1 rendra ensuite. `status` force la réponse
- * (`'down'` : aucune réponse), `codes` le code de son erreur.
+ * Le budget côté API : B1 rend `state` et compte ses lectures (`reads`), chaque écriture est notée, et `after` dit ce que B1 rendra
+ * ensuite. `status` force la réponse (`'down'` : aucune réponse), `codes` le code de son erreur.
  */
 function fakeApi(initial: BudgetState) {
   const api = {
     state: initial,
+    reads: 0,
     planVersion: 7,
     sent: [] as Sent[],
     after: new Map<string, BudgetState>(),
@@ -72,7 +73,10 @@ function fakeApi(initial: BudgetState) {
       return HttpResponse.json({}, { status: 201 })
     })
   serveur.use(
-    http.get(`${API}/me/budget`, () => HttpResponse.json(api.state)),
+    http.get(`${API}/me/budget`, () => {
+      api.reads++
+      return HttpResponse.json(api.state)
+    }),
     http.get(`${API}/budget/setup`, () => HttpResponse.json({ plan_version: api.planVersion })),
     write('transfers/:id/declarations'),
     write('transfers/:id/retractions'),
@@ -486,12 +490,14 @@ describe('le virement du mois', () => {
       expect(writeLine()).toBe('')
     })
 
-    it('refusé par l’API : « Pas noté. » et « Réessayer » rejoue la même clé', async () => {
+    it('refusé par l’API (`409`) : « Pas noté. », le budget est relu, et « Réessayer » rejoue la même clé', async () => {
       const { api, user } = await opens(due())
       api.status.set('declarations', 409)
       api.after.set('declarations', announced())
+      const readsBefore = api.reads
       await user.click(button('C’est fait')!)
       await waitFor(() => expect(writeLine()).toBe('Pas noté.Réessayer'))
+      await waitFor(() => expect(api.reads).toBeGreaterThan(readsBefore))
       api.status.delete('declarations')
       await user.click(button('Réessayer')!)
       await waitFor(() => expect(bubbleText()).toBe('Merci ! Je regarde ce soir s’il est arrivé.'))

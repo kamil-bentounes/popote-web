@@ -8,6 +8,9 @@ import { evenements, type Emetteur, type Evenements } from '../api/evenements'
  * Une requête qui n'a pas de réponse au bout de `SEUIL_MS` ouvre l'écran, mais seulement si l'API n'a répondu à personne depuis
  * `INACTIVITE_MS` : une veille de conteneur suit une inactivité, alors qu'une photo ou une réponse de l'assistant lentes, juste
  * après une autre réponse, ne sont pas une veille.
+ *
+ * Une requête au réveil géré (`reveilGere`, le mode vocal) suit la même règle sans ouvrir l'écran : l'écran qui l'attend lit
+ * `lisGere()` et dit lui-même que l'API se réveille (spec § 7). Sa réponse prouve l'éveil comme toute autre.
  */
 
 /** Une requête sans réponse au bout de ce temps (ms) peut être une veille. */
@@ -48,14 +51,16 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
   const abonnes = new Set<() => void>()
   // Les requêtes en vol : leur minuteur de seuil tant qu'il court, `null` une fois sonné.
   const enVol = new Map<string, Minuteur | null>()
+  // Les requêtes au réveil géré, de même ; `gere` : l'une d'elles attend le réveil.
+  const geresEnVol = new Map<string, Minuteur | null>()
+  let gere = false
   let derniereReponse: number | null = null
   let ouvertA = 0
   let minuteursPaliers: Minuteur[] = []
   let minuteurSortie: Minuteur | undefined
   let desabonnements: (() => void)[] = []
 
-  const change = (suivant: EtatReveil) => {
-    etat = suivant
+  const avertit = () => {
     for (const abonne of [...abonnes]) {
       // Un abonné qui lève ne doit pas laisser la machine à mi-chemin (un « prêt » sans sortie programmée resterait à l'écran) :
       // l'erreur est relancée hors de l'appel, où `window.onerror` la voit, comme pour l'émetteur.
@@ -67,6 +72,17 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
         })
       }
     }
+  }
+
+  const change = (suivant: EtatReveil) => {
+    etat = suivant
+    avertit()
+  }
+
+  const changeGere = (suivant: boolean) => {
+    if (gere === suivant) return
+    gere = suivant
+    avertit()
   }
 
   const arreteAffichage = () => {
@@ -97,12 +113,18 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
     })
   }
 
+  const endormie = () => enLigne() && (derniereReponse === null || Date.now() - derniereReponse >= INACTIVITE_MS)
+
   const seuilAtteint = (id: string) => {
     if (!enVol.has(id)) return
     enVol.set(id, null)
-    if (etat.phase !== 'repos' || !enLigne()) return
-    if (derniereReponse !== null && Date.now() - derniereReponse < INACTIVITE_MS) return
-    ouvre()
+    if (etat.phase === 'repos' && endormie()) ouvre()
+  }
+
+  const seuilGereAtteint = (id: string) => {
+    if (!geresEnVol.has(id)) return
+    geresEnVol.set(id, null)
+    if (endormie()) changeGere(true)
   }
 
   /** Programme la sortie `apres` ms plus tard au plus tôt ; au minimum quand l'écran a été affiché `AFFICHAGE_MIN_MS`. */
@@ -122,18 +144,25 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
     }
   }
 
-  const debut = ({ id }: Evenements['requete:debut']) => {
+  const debut = ({ id, reveilGere }: Evenements['requete:debut']) => {
+    if (reveilGere) {
+      if (!geresEnVol.has(id)) geresEnVol.set(id, setTimeout(() => seuilGereAtteint(id), SEUIL_MS))
+      return
+    }
     if (enVol.has(id)) return
     enVol.set(id, setTimeout(() => seuilAtteint(id), SEUIL_MS))
   }
 
   const fin = ({ id, issue, statut }: Evenements['requete:fin']) => {
-    const minuteur = enVol.get(id)
+    const minuteur = enVol.get(id) ?? geresEnVol.get(id)
     if (minuteur) clearTimeout(minuteur)
     enVol.delete(id)
+    const etaitGeree = geresEnVol.delete(id)
 
     const aRepondu = issue === 'reponse' && statut !== undefined && !STATUTS_DE_RELAIS.has(statut)
     if (aRepondu) derniereReponse = Date.now()
+    // Plus aucune requête gérée n'attend au-delà du seuil : l'écran qui les attendait cesse de dire le réveil.
+    if (etaitGeree && ![...geresEnVol.values()].includes(null)) changeGere(false)
     if (etat.phase !== 'reveil') return
 
     if (issue === 'annulee') {
@@ -147,6 +176,8 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
 
   return {
     lis: () => etat,
+    /** Une requête au réveil géré attend que l'API se réveille. */
+    lisGere: () => gere,
     abonne(abonne: () => void): () => void {
       abonnes.add(abonne)
       return () => void abonnes.delete(abonne)
@@ -159,11 +190,14 @@ export function creeReveil({ emetteur = evenements, enLigne = () => navigator.on
       return () => {
         desabonnements.forEach((desabonne) => desabonne())
         desabonnements = []
-        enVol.forEach((minuteur) => minuteur && clearTimeout(minuteur))
-        enVol.clear()
+        for (const vol of [enVol, geresEnVol]) {
+          vol.forEach((minuteur) => minuteur && clearTimeout(minuteur))
+          vol.clear()
+        }
         derniereReponse = null
         arreteAffichage()
         if (etat !== REPOS) change(REPOS)
+        changeGere(false)
       }
     },
   }
@@ -176,4 +210,8 @@ export const reveil: Reveil = creeReveil()
 
 export function useReveil(magasin: Reveil = reveil): EtatReveil {
   return useSyncExternalStore(magasin.abonne, magasin.lis)
+}
+
+export function useReveilGere(magasin: Reveil = reveil): boolean {
+  return useSyncExternalStore(magasin.abonne, magasin.lisGere)
 }
