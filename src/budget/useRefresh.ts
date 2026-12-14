@@ -1,14 +1,36 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
-import { budgetOptions } from '../api/ressources/budget'
+import { budgetOptions, type BudgetState } from '../api/ressources/budget'
 import { bankConnectionsOptions, fetchFreshBankConnections, startReading, type BankConnection } from '../api/ressources/budget-bank'
+import { reviewQueryKey } from '../api/ressources/budget-point'
+import { dureeLisible } from '../etats/duree-lisible'
+import { budget as texts } from '../textes/budget'
 
 /** Après une lecture réussie, « Actualiser » attend 10 minutes (§ 11.3) : l'API refuserait plus tôt. */
 const PAUSE_AFTER_READ_S = 600
 
 /** Ce qu'une demande a donné. `waiting` : l'API refuse pour l'instant (`429`) et dit combien de temps. */
 export type RefreshOutcome = { kind: 'read' } | { kind: 'already' } | { kind: 'waiting'; seconds: number } | { kind: 'failed' }
+
+/** Les états de l'accès où la banque se relit : arrêté, débranché ou en cours de branchement, « Actualiser » n'a rien à lire. */
+const READABLE: ReadonlySet<BudgetState['bank']['state']> = new Set(['connected', 'expiring', 'unreachable'])
+
+export const canRefresh = (bank: BudgetState['bank']) => READABLE.has(bank.state)
+
+/** La ligne sous « Actualiser » : ce que la demande a donné. */
+export function refreshLine(outcome: RefreshOutcome): string {
+  switch (outcome.kind) {
+    case 'read':
+      return texts.top.refresh.read
+    case 'already':
+      return texts.top.refresh.already
+    case 'waiting':
+      return texts.top.refresh.waiting(dureeLisible(outcome.seconds))
+    case 'failed':
+      return texts.top.refresh.failed
+  }
+}
 
 const isReadableJoint = (connection: BankConnection) => connection.account_use === 'joint' && (connection.state === 'connected' || connection.state === 'unreachable')
 
@@ -42,9 +64,9 @@ async function readJointNow(queryClient: QueryClient): Promise<RefreshOutcome> {
 const pauseOf = (outcome: RefreshOutcome) => (outcome.kind === 'read' ? PAUSE_AFTER_READ_S : outcome.kind === 'waiting' ? outcome.seconds : null)
 
 /**
- * « Actualiser » (spec du monde Budget, § 11.3). Une demande à la fois ; finie, le budget et les connexions sont relus avant que la
- * flèche s'arrête, pour que « Lu à » change avec elle. La pause n'est qu'une politesse : l'API la tient, et une pause perdue (écran
- * quitté) revient par son `429`.
+ * « Actualiser » (spec du monde Budget, § 11.3). Une demande à la fois ; finie, le budget, le point ouvert et les connexions sont
+ * relus avant que la flèche s'arrête, pour que « Lu à » change avec elle. La pause n'est qu'une politesse : l'API la tient, et une
+ * pause perdue (écran quitté) revient par son `429`.
  */
 export function useRefresh() {
   const queryClient = useQueryClient()
@@ -58,6 +80,7 @@ export function useRefresh() {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey, exact: true }),
+        queryClient.invalidateQueries({ queryKey: reviewQueryKey }),
         queryClient.invalidateQueries({ queryKey: bankConnectionsOptions.queryKey }),
       ]),
   })
