@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
+import { openCorrection } from '../api/ressources/recipe-readings'
 import {
   deleteRecipe,
   forgetSheet,
@@ -60,6 +61,7 @@ export function usePreference(id: string) {
       setOutcome(null)
       mutation.mutate({ kind, version, key: nouvelleCle() })
     },
+    reset: () => setOutcome(null),
     busy: mutation.isPending,
     outcome,
   }
@@ -116,6 +118,57 @@ export function useRemoval(id: string, onRemoved: () => Promise<void>) {
       sending.current = true
       setOutcome(null)
       mutation.mutate(version)
+    },
+    reset: () => setOutcome(null),
+    busy: mutation.isPending,
+    outcome,
+  }
+}
+
+/**
+ * Pourquoi « Corriger » n'a rien ouvert : la recette a changé depuis sa lecture (`412`, la fiche se relit) ; le foyer a déjà corrigé
+ * cette recette du catalogue, et c'est sa copie qui se corrige (`409`) ; un brouillon ne la tient pas (`422`) ; une panne.
+ */
+export type CorrectionOutcome = { kind: 'stale' | 'too_large' } | { kind: 'replaced'; recipeId: string } | { kind: 'failed'; error: Error }
+
+/**
+ * « Corriger » (spec § 8.4) : ouvre un brouillon prérempli de la recette, à la version lue, puis y mène. Son identifiant est tiré à
+ * l'appui : une reprise après une réponse perdue garde l'identifiant et la clé, et l'API ne l'ouvre qu'une fois. L'envoi reste en
+ * cours jusqu'au brouillon : un second appui ne part pas.
+ */
+export function useCorrection(recipeId: string, onOpened: (draftId: string) => Promise<void>) {
+  const queryClient = useQueryClient()
+  const [outcome, setOutcome] = useState<CorrectionOutcome | null>(null)
+  const sending = useRef(false)
+
+  const mutation = useMutation<unknown, Error, { version: number; draftId: string; key: CleIdempotence }>({
+    scope: { id: `recette-correction-${recipeId}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ version, draftId, key }) => openCorrection(recipeId, version, draftId, key),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: (_opened, { draftId }) => onOpened(draftId),
+    onError: async (error) => {
+      if (!(error instanceof ErreurApi)) return setOutcome({ kind: 'failed', error })
+      if (error.status === 412) {
+        setOutcome({ kind: 'stale' })
+        return rereadSheet(queryClient, recipeId)
+      }
+      if (error.code === 'recette_deja_remplacee' && error.existingId !== undefined)
+        return setOutcome({ kind: 'replaced', recipeId: error.existingId })
+      if (error.code === 'recette_hors_bornes') return setOutcome({ kind: 'too_large' })
+      setOutcome({ kind: 'failed', error })
+    },
+  })
+
+  return {
+    open: (version: number) => {
+      if (sending.current) return
+      sending.current = true
+      setOutcome(null)
+      mutation.mutate({ version, draftId: crypto.randomUUID(), key: nouvelleCle() })
     },
     reset: () => setOutcome(null),
     busy: mutation.isPending,

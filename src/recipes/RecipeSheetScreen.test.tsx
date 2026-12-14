@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
@@ -462,12 +463,11 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(screen.getByText('Quelqu’un l’a changé entre-temps : voici ce qui est posé.')).toBeInTheDocument()
   })
 
-  it('« Corriger » et « Ajouter » attendent leur écran : grisés, avec « Bientôt »', async () => {
+  it('« Ajouter » attend son écran : grisé, avec « Bientôt »', async () => {
     fakeApi()
     await opens()
-    expect(button(/Corriger/)).toBeDisabled()
     expect(button(/Ajouter : 4 parts/)).toBeDisabled()
-    expect(screen.getAllByText('Bientôt').length).toBeGreaterThan(0)
+    expect(screen.getByText('Bientôt')).toBeInTheDocument()
   })
 
   it('une recette du catalogue ne se supprime pas', async () => {
@@ -535,6 +535,134 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+  })
+})
+
+// « Corriger » (spec § 7.2, § 8.4) : la fiche ouvre un brouillon prérempli de la recette, à la version lue, sous un identifiant tiré
+// par l'écran ; le brouillon se lit ensuite comme tout brouillon.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const COPY_ID = '00000000-0000-4000-8000-000000000002'
+
+interface Opening {
+  ifMatch: string | null
+  key: string | null
+  body: { id: string }
+}
+
+/** Les ouvertures reçues par l'API ; chacune rend `reply` (par défaut, le brouillon ouvert à sa première version). */
+function corrections(reply: (id: string) => Response = (id) => HttpResponse.json({ id, version: 1 }, { status: 201 })) {
+  const sent: Opening[] = []
+  serveur.use(
+    http.post(`${API}/recipes/${ID}/corrections`, async ({ request }) => {
+      const body = (await request.json()) as { id: string }
+      sent.push({ ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key'), body })
+      return reply(body.id)
+    }),
+    http.get<{ id: string }>(`${API}/recipe-drafts/:id`, ({ params }) =>
+      HttpResponse.json({
+        id: params.id,
+        version: 1,
+        source: 'correction',
+        state: 'ready',
+        title: BASQUAISE.title,
+        servings: 4,
+        servings_origin: 'written',
+        ingredients: [],
+        steps: [],
+        values: null,
+        values_unknown: null,
+        questions: [],
+        missing: [],
+      } satisfies ReadyDraft),
+    ),
+  )
+  return sent
+}
+
+describe('« Corriger » depuis la fiche', () => {
+  it('ouvre la correction sur la version lue, sous un identifiant tiré par l’écran, et mène à son brouillon ; « Retour » revient à la fiche', async () => {
+    fakeApi()
+    const sent = corrections()
+    const { user, routeur } = await opens()
+
+    await user.click(button('Corriger'))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//))
+    expect(sent).toEqual([{ ifMatch: '"v3"', key: KEY, body: { id: expect.stringMatching(UUID) as string } }])
+    expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${sent[0]!.body.id}`)
+    expect(await screen.findByText('Corrige ce qui ne va pas.')).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Retour' }))
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`))
+  })
+
+  it('une reprise après une panne de l’amont garde la clé et l’identifiant : l’API n’ouvre qu’un brouillon ; deux appuis rapides n’en ouvrent qu’un', async () => {
+    fakeApi()
+    let failures = 1
+    const sent = corrections((id) => {
+      if (failures === 0) return HttpResponse.json({ id, version: 1 }, { status: 201 })
+      failures -= 1
+      return problem(503, 'indisponible')
+    })
+    const { routeur } = await opens()
+
+    fireEvent.click(button('Corriger'))
+    fireEvent.click(button('Corriger'))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//), { timeout: 4000 })
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual(sent[0])
+  })
+
+  it('une recette changée depuis sa lecture (412) ne s’ouvre pas : Popote le dit, et la fiche se relit', async () => {
+    const { reads } = fakeApi()
+    corrections(() => problem(412, 'precondition_echouee'))
+    const { user, routeur } = await opens()
+
+    await user.click(button('Corriger'))
+
+    expect(await screen.findByText('Elle a changé entre-temps. Regarde-la, puis redis-le.')).toBeInTheDocument()
+    await waitFor(() => expect(reads).toEqual([null, null]))
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+  })
+
+  it('une recette du catalogue que le foyer a déjà corrigée le dit, et mène à sa version, qui se corrige à sa place', async () => {
+    fakeApi({ ...BASQUAISE, provenance: 'catalogue' })
+    corrections(() => problem(409, 'recette_deja_remplacee', { recipe_id: COPY_ID }))
+    serveur.use(http.get(`${API}/recipes/${COPY_ID}`, () => HttpResponse.json({ ...BASQUAISE, id: COPY_ID, title: 'Ma basquaise' })))
+    const { user, routeur } = await opens()
+
+    await user.click(button('Corriger'))
+
+    expect(await screen.findByText('Tu l’as déjà corrigée : corrige plutôt ta version.')).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+    await user.click(screen.getByRole('link', { name: 'Voir ta version' }))
+    await waitFor(() => expect(heading()).toHaveTextContent('Ma basquaise'))
+  })
+
+  it('une recette trop longue pour un brouillon le dit, sans rien ouvrir', async () => {
+    fakeApi()
+    corrections(() => problem(422, 'recette_hors_bornes'))
+    const { user, routeur } = await opens()
+
+    await user.click(button('Corriger'))
+
+    expect(await screen.findByText('Elle est trop longue pour que je la corrige ici.')).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+  })
+
+  it('ce qui a été dit d’un goût laisse la place à ce que dit « Corriger », et l’inverse', async () => {
+    fakeApi()
+    corrections(() => problem(422, 'recette_hors_bornes'))
+    const { user } = await opens()
+
+    await user.click(button('On aime'))
+    await screen.findByText('Popote la reproposera.')
+    await user.click(button('Corriger'))
+    await screen.findByText('Elle est trop longue pour que je la corrige ici.')
+    expect(screen.queryByText('Popote la reproposera.')).not.toBeInTheDocument()
+    await user.click(button('On aime'))
+    await screen.findByText('C’est défait.')
+    expect(screen.queryByText('Elle est trop longue pour que je la corrige ici.')).not.toBeInTheDocument()
   })
 })
 
