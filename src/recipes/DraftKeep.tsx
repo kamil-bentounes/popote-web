@@ -40,7 +40,7 @@ export function KeepBar({ draft, busy, onKeep }: { draft: ReadyDraft; busy: bool
 
 /**
  * « Garder la recette » a gardé (spec § 8.4) : le tampon « Gardée » se pose sous les confettis, et la phrase prend le focus. Ce qui
- * suit encore la recette (la session au menu) se dit sous la phrase (`children`).
+ * suit encore la recette (sa photo, la session au menu) se dit sous la phrase (`children`).
  */
 export function KeptEnd({ recipeId, children }: { recipeId: string; children?: ReactNode }) {
   const message = useRef<HTMLParagraphElement>(null)
