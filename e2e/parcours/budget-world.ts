@@ -1,16 +1,19 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 
 /*
  * Le monde des scénarios du Budget (spec du monde Budget, § 19) : une seule API simulée, avec son état, et une banque d'essai aux
  * réponses fixées. Les réponses suivent `src/api/schema.d.ts`. Le monde garde chaque requête reçue : les critères y cherchent ce qui
- * part (`writesTo`), et ce qui ne part pas.
+ * part (`writesTo`), et ce qui ne part pas. Popote n'y comprend qu'une phrase, celle du critère 3 (`CONDO_SENTENCE`).
  */
 
 type Setup = Schemas['Setup']
 type Charge = Schemas['Charge']
 type Connection = Schemas['ConnexionBancaire']
+type Thread = Schemas['Thread']
+type Segment = Schemas['ThreadMessage']['segments'][number]
 /** La banque d'essai : son adresse, celle où l'API envoie la personne donner son accord. */
 const TEST_BANK = 'https://banque-essai.exemple'
 const BANK_NAME = 'Banque d’essai'
@@ -59,19 +62,66 @@ export const CATALOG: Schemas['Catalogue'] = {
   forgotten: [...FORGOTTEN],
 }
 
-/** Ce que dit la banque d'essai des comptes de Sam : l'API n'y propose pour le compte joint que des comptes courants (§ 11.1). */
-const JOINT_ACCOUNTS = ['4821', '0937']
-/** Ce que la première lecture trouve : 90 jours du compte joint. */
+/** « Le dire » (§ 5.2) : la charge que Popote en tire, à poser par « Tout valider », et ce qu'elle a converti. */
+export const CONDO_SENTENCE = 'copro 240 par trimestre : à deux'
+const CONDO: Schemas['DeclaredCharge'] = {
+  label: 'Copropriété',
+  code: 'condo',
+  theme: 1,
+  amount_cents: 24_000,
+  period: 'quarter',
+  due_month: 1,
+  nature: 'fixed',
+  scope: 'shared',
+}
+const CONDO_ANSWER: Segment[] = [
+  { t: 'txt', v: 'La copro : je compte ' },
+  { t: 'gras', v: '80\u00a0€ par mois' },
+  { t: 'txt', v: '.' },
+]
+const NOT_UNDERSTOOD: Segment[] = [{ t: 'txt', v: 'Je n’ai pas compris.' }]
+
+/**
+ * Ce que dit la banque d'essai des comptes de Sam, selon l'usage de l'accès : l'API n'y propose pour le compte joint que des comptes
+ * courants (§ 11.1), et pour un compte perso, un ou plusieurs à cocher (§ 11.6).
+ */
+const PROPOSED_ACCOUNTS = { joint: ['4821', '0937'], personal: ['5310', '2264'] } as const
+/** Ce que la première lecture trouve : 90 jours du compte branché. */
 const FIRST_READING_OPERATIONS = 37
 
 interface Authorization {
   id: string
   token: string
   ownerId: string
+  accountUse: Connection['account_use']
   used: boolean
 }
 
 const monthly = ({ amount, period }: Pick<Charge, 'amount' | 'period'>) => Math.round(amount.amount_cents / { month: 1, quarter: 3, year: 12 }[period])
+
+// Le fil est daté de l'heure du navigateur, non de celle du monde : le front ne reprend que le fil qui a servi le jour même.
+const summaryOf = (thread: Thread): Schemas['ThreadSummary'] => ({
+  id: thread.id,
+  expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+  has_pending_block: thread.pending_block !== null,
+  last_activity_at: new Date().toISOString(),
+})
+
+/** Le bloc `charges` que Popote compose pour les charges dites, à valider le jour même. */
+function chargesBlock(lines: Schemas['DeclaredCharge'][]): Schemas['ChargesBlock'] {
+  const day = new Date().toISOString().slice(0, 10)
+  return {
+    id: randomUUID(),
+    version: 1,
+    kind: 'charges',
+    day,
+    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    state: 'pending',
+    can_validate: true,
+    recompose_reason: null,
+    content: { lines },
+  }
+}
 
 /** Où en est le brouillon au départ d'un scénario : pas encore posé, ou repris à un thème, au partage, posé. */
 export type Start =
@@ -90,6 +140,8 @@ export class BudgetWorld {
   private readonly authorizations: Authorization[] = []
   /** Les accès à la banque, chacun avec la personne qui l'a donné. */
   private readonly connections: { ownerId: string; connection: Connection }[] = []
+  /** Les fils de Popote : seul Sam lui parle dans ce monde. */
+  private readonly threads: Thread[] = []
 
   /** Sam et Léa, tous deux dans le foyer ; Sam pose le budget. Leurs revenus sont dits dès qu'un scénario commence après eux. */
   constructor(start: Start = { step: 'incomes' }) {
@@ -115,6 +167,10 @@ export class BudgetWorld {
     return this.people[0].id
   }
 
+  get lea() {
+    return this.people[1].id
+  }
+
   /** L'état du brouillon, tel que l'API le garde. */
   get state() {
     return this.plan.state
@@ -131,7 +187,9 @@ export class BudgetWorld {
   }
 
   async connect(context: BrowserContext, personId: string) {
-    await serveApi(context, this.requests, (request, path, body) => this.answer(personId, request, path, body))
+    // Les fils sont ceux du monde : la liste au repos les cacherait.
+    const { '/api/v1/threads': _threads, ...quiet } = QUIET_POPOTE
+    await serveApi(context, this.requests, (request, path, body) => this.answer(personId, request, path, body), quiet)
     // La banque d'essai : la page où Sam dit oui ou non, qui le renvoie à l'adresse de retour avec le jeton de sa demande.
     await context.route(`${TEST_BANK}/**`, async (route) => {
       const asked = new URL(route.request().url())
@@ -161,6 +219,8 @@ export class BudgetWorld {
     const route = `${request.method()} ${path}`
     const [, seatId] = /^\/budget\/seats\/([^/]+)\/income$/.exec(path) ?? []
     const [, connectionId] = /^\/budget\/bank-connections\/([^/]+)\/accounts$/.exec(path) ?? []
+    const [, threadId] = /^\/threads\/([^/]+)/.exec(path) ?? []
+    const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
@@ -173,6 +233,16 @@ export class BudgetWorld {
     if (route === 'GET /budget/banks')
       return { status: 200, json: { items: [{ name: BANK_NAME, country: 'FR', group: null, entities_count: 1 }], next_cursor: null } }
     if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.connections.map((held) => this.seenBy(me, held)) } }
+    if (route === 'GET /threads')
+      return { status: 200, json: { items: this.threads.map(summaryOf), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
+    if (route === 'POST /threads') return this.openThread()
+    if (threadId !== undefined) {
+      const thread = this.threads.find(({ id }) => id === threadId)
+      if (thread === undefined) return problem(404, 'fil_introuvable')
+      if (route === `GET /threads/${threadId}`) return { status: 200, json: thread }
+      if (route === `POST /threads/${threadId}/messages`) return this.playTurn(thread, body)
+      if (route === `POST /threads/${threadId}/blocks/${blockId}/validations`) return this.validateCharges(thread, blockId!, body)
+    }
 
     const stale = this.staleDraft(me, request)
     if (seatId !== undefined && request.method() === 'PUT') {
@@ -190,12 +260,27 @@ export class BudgetWorld {
     }
     if (route === 'PATCH /budget/plan') {
       if (stale) return stale
-      Object.assign(this.plan, { step: body.step, theme: body.theme, plan_version: this.plan.plan_version + 1 })
+      // Comme l'API : l'étape et le thème ne changent aucun virement, la version du brouillon reste la même.
+      Object.assign(this.plan, { step: body.step, theme: body.theme })
       const { step, theme, plan_version } = this.plan
       return { status: 200, json: { step, theme, plan_version } satisfies Answer<'/api/v1/budget/plan', 'patch'> }
     }
     if (route === 'POST /budget/charges') {
       const said = body as Schemas['ChargeDite']
+      // Dite deux fois, une charge n'en fait qu'une : même pastille, même nom, même propriétaire et même montant (un autre montant,
+      // `409 charge_existe`, n'est pas joué ici).
+      const same = this.plan.charges.find(
+        (known) =>
+          known.code === (said.code ?? null) &&
+          known.label === said.label &&
+          known.owner_seat_id === (said.owner_seat_id ?? null) &&
+          known.amount.amount_cents === said.amount.amount_cents,
+      )
+      if (same !== undefined)
+        return {
+          status: 200,
+          json: { ...same, outcome: 'already_exists', auto_accepted: false, proposal_id: null } satisfies Answer<'/api/v1/budget/charges', 'post'>,
+        }
       const charge: Charge = { code: null, due_month: null, owner_seat_id: null, ...said, version: 1 }
       this.plan.charges.push(charge)
       this.plan.plan_version += 1
@@ -227,7 +312,13 @@ export class BudgetWorld {
       }
     }
     if (route === 'POST /budget/bank-authorizations') {
-      const authorization = { id: body.id as string, token: `${randomUUID()}.${randomBytes(32).toString('base64url')}`, ownerId: me.id, used: false }
+      const authorization: Authorization = {
+        id: body.id as string,
+        token: `${randomUUID()}.${randomBytes(32).toString('base64url')}`,
+        ownerId: me.id,
+        accountUse: body.account_use as Connection['account_use'],
+        used: false,
+      }
       this.authorizations.push(authorization)
       const back = new URL('/budget/banque/retour', request.headers().origin ?? request.url()).href
       return {
@@ -274,6 +365,51 @@ export class BudgetWorld {
     return problem(404, 'introuvable')
   }
 
+  private openThread(): Reply {
+    const thread: Thread = { id: randomUUID(), messages: [], pending_block: null, last_block: null, last_turn: null }
+    this.threads.unshift(thread)
+    return { status: 201, json: { id: thread.id } }
+  }
+
+  /** Un tour, rendu en JSON (le front lit aussi bien un flux) : la phrase du critère 3 propose sa charge, qui attend « Tout valider ». */
+  private playTurn(thread: Thread, body: Record<string, unknown>): Reply {
+    const text = String(body.text)
+    const understood = text === CONDO_SENTENCE
+    const segments = understood ? CONDO_ANSWER : NOT_UNDERSTOOD
+    const block = understood ? chargesBlock([CONDO]) : null
+    const at = new Date().toISOString()
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version } })
+    if (block) Object.assign(thread, { pending_block: block, last_block: block })
+    thread.last_turn = { state: 'finished', issue: null }
+    const reply: Schemas['TurnReply'] = {
+      turn_id: String(body.turn_id),
+      segments,
+      action: null,
+      mode: 'normal',
+      back_at: null,
+      reduced_reason: null,
+      remaining_today: null,
+      served_by: null,
+    }
+    return { status: 200, json: reply }
+  }
+
+  /** « Tout valider », à la version vue : les charges du bloc, toutes à deux ici, sont posées dans le brouillon, ensemble, une fois. */
+  private validateCharges(thread: Thread, id: string, body: Record<string, unknown>): Reply {
+    const block = thread.last_block
+    if (block?.id !== id || block.kind !== 'charges') return problem(404, 'bloc_introuvable')
+    if (body.action !== 'valider' || body.version !== block.version) return problem(409, 'bloc_version_perimee', { block })
+    if (block.state === 'pending') {
+      for (const { amount_cents, scope: _shared, ...said } of block.content.lines) {
+        this.plan.charges.push({ ...said, id: randomUUID(), scope: 'shared', owner_seat_id: null, amount: euros(amount_cents), version: 1 })
+      }
+      this.plan.plan_version += 1
+      Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
+    }
+    return { status: 200, json: { block: thread.last_block!, meal_entry: null } satisfies Schemas['BlockValidated'] }
+  }
+
   /** Le brouillon a changé depuis la lecture de l'écran (`If-Match`) : l'API refuse et rend le brouillon à jour. */
   private staleDraft(me: Person, request: Request): Reply | null {
     const ifMatch = request.headers()['if-match']
@@ -291,23 +427,26 @@ export class BudgetWorld {
     const connection: Connection = {
       id: authorization.id,
       version: 1,
-      account_use: 'joint',
+      account_use: authorization.accountUse,
       state: 'choosing_account',
       read_state: null,
       valid_until: '2027-05-12T20:00:00Z',
       can_manage: true,
       owner: { first_name: owner.firstName, is_me: false },
-      accounts: JOINT_ACCOUNTS.map((last4) => ({ id: randomUUID(), last4, kind: 'CACC', chosen: false })),
+      accounts: PROPOSED_ACCOUNTS[authorization.accountUse].map((last4) => ({ id: randomUUID(), last4, kind: 'CACC', chosen: false })),
     }
     this.connections.push({ ownerId: owner.id, connection })
     return { status: 200, json: { outcome: 'received' } satisfies Answer<'/api/v1/budget/bank-authorizations/returns', 'post'> }
   }
 
+  /** Le choix des comptes, avec la case que la personne a cochée : `confirm_joint` pour le joint, `confirm_personal` pour un perso. */
   private chooseAccounts(me: Person, id: string, request: Request, body: Record<string, unknown>): Reply {
     const held = this.connections.find(({ connection }) => connection.id === id)
     if (held === undefined) return problem(404, 'introuvable')
     const { connection } = held
     if (request.headers()['if-match'] !== `"v${connection.version}"`) return problem(412, 'version_perimee')
+    const expected = `confirm_${connection.account_use}`
+    if (body.confirmation !== expected) return problem(422, 'confirmation_requise', { expected })
     const chosen = body.account_ids as string[]
     connection.accounts = connection.accounts.filter((account) => chosen.includes(account.id)).map((account) => ({ ...account, chosen: true }))
     connection.state = 'reading'

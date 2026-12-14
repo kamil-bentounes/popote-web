@@ -85,8 +85,9 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
     http.patch(`${API}/budget/plan`, async ({ request }) => {
       await note(request)
       if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
+      // Comme l'API : l'étape et le thème ne changent aucun virement, la version du brouillon reste la même.
       const { step, theme } = (await request.json()) as Pick<Setup, 'step' | 'theme'>
-      api.draft = { ...api.draft, plan_version: api.draft.plan_version + 1, step, theme }
+      api.draft = { ...api.draft, step, theme }
       return HttpResponse.json({ plan_version: api.draft.plan_version, step, theme })
     }),
     http.get(`${API}/budget/share-options`, ({ request }) => {
