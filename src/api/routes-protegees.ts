@@ -214,6 +214,7 @@ export const routesProtegees = [
   'POST /api/v1/shopping-lines/{line_key}/not-found',
   'POST /api/v1/shopping-lines/{line_key}/substitutions',
   'POST /api/v1/stock-batches',
+  'POST /api/v1/stock-photo-recaps',
   'POST /api/v1/stock-recaps',
   'POST /api/v1/threads',
   'POST /api/v1/threads/{id}/blocks/{block_id}/modifications',

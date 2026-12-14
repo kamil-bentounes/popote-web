@@ -4489,6 +4489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-photo-recaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ranger : lire une photo
+         * @description Ce que Popote voit sur 1 à 3 photos d'une même chose (`kind` : l'intérieur d'un frigo, d'un congélateur ou d'un placard, `fridge` ; un ticket de caisse, `receipt` ; l'emballage d'un produit, `label`) : des produits, sans rien écrire. Chaque ligne dit si elle est vue (`sure`) ou devinée (`guess`) ; aucune n'est cochée d'avance. Le serveur dit seul ce qui est « connu » (le nom est dans Nos produits) et « déjà là » (le stock du lieu de la ligne a ce produit), lus dans le foyer ; une quantité hors bornes revient nulle (« Combien ? ») ; une ligne qui porte un numéro de 8 chiffres ou plus (carte, code-barres, fidélité) n'est jamais rendue. Au-delà de 30 lignes, les 30 premières et `truncated`. Le corps est un formulaire : `kind`, puis 1 à 3 parties `photo` (JPEG, PNG ou WEBP, 4 Mio chacune), réduites et lues sans être gardées. La même photo envoyée deux fois est lue deux fois. `409 popote_au_repos` (avec `back_at`) quand Popote se repose, sans lire le formulaire ; `429 limite_assistant` (avec `back_at` et `Retry-After`) quand sa limite est atteinte ; `503 lecture_indisponible` quand elle ne peut pas lire la photo.
+         */
+        post: operations["create_stock_photo_recap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-recaps": {
         parameters: {
             query?: never;
@@ -13027,6 +13047,48 @@ export interface components {
             /** Is Me */
             is_me: boolean;
         };
+        /** PhotoRecapProduct */
+        PhotoRecapProduct: {
+            /**
+             * Already There
+             * @description Vrai : le stock de ce lieu a déjà ce produit.
+             */
+            already_there: boolean;
+            /**
+             * Confidence
+             * @description `sure` : vu sur la photo ; `guess` : deviné, à vérifier.
+             * @enum {string}
+             */
+            confidence: "sure" | "guess";
+            /**
+             * Name
+             * @description 1 à 80 caractères une fois retirés les caractères de contrôle et les espaces du bord ; gardé tel quel.
+             */
+            name: string;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "fridge" | "freezer" | "pantry";
+            /**
+             * Quantity
+             * @description Nulle : la ligne demande « Combien ? ».
+             */
+            quantity: number | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "product";
+            /** Unit */
+            unit: string | null;
+            /**
+             * Values
+             * @description `known` : le produit est dans Nos produits.
+             * @enum {string}
+             */
+            values: "known" | "none";
+        };
         /**
          * PieceWeightQuestion
          * @description « Un oignon, c'est combien ? » : la réponse vaut pour cet aliment, pour tout le foyer.
@@ -17646,6 +17708,24 @@ export interface components {
              * @enum {string}
              */
             state: "au_frais" | "decongelee";
+        };
+        /** StockPhotoRecap */
+        StockPhotoRecap: {
+            /**
+             * Items
+             * @description Aucune ligne n'est cochée d'avance : la personne choisit.
+             */
+            items: components["schemas"]["PhotoRecapProduct"][];
+            /**
+             * Understood
+             * @description Faux : rien n'est lisible sur la photo, et `items` est vide.
+             */
+            understood: boolean;
+            /**
+             * Warnings
+             * @description `truncated` : la photo montrait plus de 30 produits, seuls les premiers sont gardés.
+             */
+            warnings: "truncated"[];
         };
         /** StockRecap */
         StockRecap: {
@@ -57182,6 +57262,167 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_stock_photo_recap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "fridge" | "receipt" | "label";
+                    photo: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockPhotoRecap"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Popote se repose (`popote_au_repos`). */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PopoteResting"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description La limite de Popote est atteinte (`limite_assistant`). */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes jusqu'au retour de Popote, quand on le connaît. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AssistantLimited"];
                 };
             };
             /** @description Erreur interne */
