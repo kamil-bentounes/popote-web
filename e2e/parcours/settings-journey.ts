@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expect, surveille, test as guarded } from '../garde.ts'
-import { capturesOf } from './journey.ts'
+import { capturesOf, expectNothingStored } from './journey.ts'
 import { SettingsWorld, type Device } from './settings-world.ts'
 
 /** Le navigateur de Léa : sa page, son appareil, et ce que la garde y relève. */
@@ -51,18 +51,6 @@ async function fakePushService(context: BrowserContext) {
     ServiceWorkerContainer.prototype.getRegistration = async () => registration as unknown as ServiceWorkerRegistration
     Object.defineProperty(ServiceWorkerContainer.prototype, 'ready', { get: () => Promise.resolve(registration) })
   })
-}
-
-/** Rien ne reste dans le navigateur hors les trois exceptions de la spec (cookie de session, précache, abonnement) : ce banc n'en a aucune. */
-async function expectNothingStored(page: Page) {
-  if (!page.url().startsWith('http')) return
-  const stored = await page.evaluate(async () => ({
-    local: localStorage.length,
-    session: sessionStorage.length,
-    databases: (await indexedDB.databases()).length,
-    caches: (await caches.keys()).length,
-  }))
-  expect(stored, 'rien dans le stockage du navigateur').toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
 }
 
 /**

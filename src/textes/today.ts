@@ -8,11 +8,28 @@ const moment = { lunch: 'ce midi', dinner: 'ce soir' } as const satisfies Record
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 const plurals = new Intl.PluralRules('fr')
 const number = new Intl.NumberFormat('fr-FR')
+// Les valeurs nutritives, au dixième comme l'API les donne.
+const tenth = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** « 1 part », « 1 200 parts » */
 const counted = (count: number, one: string, many: string) => `${number.format(count)} ${plurals.select(count) === 'one' ? one : many}`
 const single = (count: number) => plurals.select(count) === 'one'
 /** « une part », « 2 parts » : la bulle dit « une » en toutes lettres. */
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
+
+/** « de granola », « d’ananas » : le nom d'un aliment dans une phrase, sans sa majuscule. */
+const of = (name: string) => {
+  const lower = name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+  return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
+}
+/** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
+const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
+
+/** « 160 kcal, 2 g prot. », sans ce qui n'est pas connu ; vide si rien ne l'est. */
+const nutrients = (kcal: number | null, protein: number | null) =>
+  [kcal === null ? null : `${tenth.format(kcal)} kcal`, protein === null ? null : `${tenth.format(protein)} g prot.`].filter((part) => part !== null).join(', ')
+
+const MISSING: Readonly<Record<number, string>> = { 1: 'une chose', 2: 'deux choses', 3: 'trois choses' }
+const UNITS = { piece: ['pièce', 'pièces'], portion: ['portion', 'portions'] } as const
 
 // Ce que la bulle dit d'une écriture, la note d'un repas comme la chose à faire (§ 4.2 et § 5).
 const waitingForNetwork = { strong: 'Part dès que le réseau revient.', after: ' Je le garde d’ici là.' } satisfies Phrase
@@ -22,6 +39,8 @@ const undone = { strong: 'C’est annulé.' } satisfies Phrase
 export const today = {
   /** § 12 : le titre de l'écran, masqué à l'œil. */
   heading: 'Aujourd’hui',
+  /** § 9 : sur PC, le nom en haut à gauche de l'accueil. */
+  brand: 'Popote',
   /** § 4.1 : « 1 jour », « 7 jours » ; la série ne se lit pas seule, d'où son nom pour un lecteur d'écran. */
   streak: {
     label: 'Série : ',
@@ -58,6 +77,9 @@ export const today = {
     unknownMark: '?',
     eat: 'Mangé',
     dessert: '+ Dessert',
+    /** Le lien de la petite ligne d'un plat prévu, et le bouton d'un repas sans rien de prévu : tous deux ouvrent « Qu'as-tu mangé ? ». */
+    other: 'Autre chose ?',
+    note: 'Noter',
     /** Le bouton pendant l'envoi et pendant la vérification. */
     waiting: '…',
     /** § 5 : les trois cas d'échec, jamais confondus. */
@@ -202,13 +224,48 @@ export const today = {
   talkBar: {
     /** § 4.6 : le texte de la barre, qui la nomme aussi (le nom accessible contient ce qu'on lit). */
     prompt: 'Parle-moi, ou écris',
-    /** Le micro de la barre : le nom du micro du prototype. */
+    /** Le micro de la barre : le nom du micro du prototype. Il ouvre le mode vocal. */
     microphone: 'Parler',
+  },
+  /** § 7 : le mode vocal, plein écran, ouvert par le micro de la barre. */
+  voice: {
+    /** La pastille, qui nomme aussi l'écran. */
+    name: 'Mode vocal',
+    close: 'Fermer',
+    /** Le gros micro rouge : il coupe ou reprend l'écoute. */
+    microphone: 'Écouter',
+    listening: 'Je t’écoute…',
+    noting: 'Je note…',
+    /** Le serveur dort : le mode vocal le dit lui-même, l'écran de réveil ne le recouvre pas. */
+    waking: 'Je me réveille…',
+    answering: 'Je te réponds',
+    paused: 'Touche le micro pour reprendre.',
+    refused: { strong: 'Je n’ai pas accès au micro.', after: ' Écris-moi, ou autorise le micro dans les réglages de ton téléphone.' } satisfies Phrase,
+    /** La dictée coupée côté serveur (`dictee_indisponible`) : la phrase de l'API. */
+    unheard: { strong: 'Écris-moi, je ne t’entends pas pour le moment.' } satisfies Phrase,
+    /** Ferme le mode vocal et ouvre la feuille de Popote. */
+    write: 'Écrire',
+    /** Dit à la place d'une réponse qui contient un montant d'argent : il s'affiche, il ne se dit jamais. */
+    shown: 'Je te l’affiche.',
+    /** Les boutons du récapitulatif dans le mode vocal. */
+    validate: 'Valider',
+    correct: 'Corriger',
+    noted: 'C’est noté !',
+    /** Après « C'est noté ! », dit et écrit : « Tu es à **1 980 kcal** et **111 g** de protéines. » */
+    day: (kcal: number, protein: number): { t: 'txt' | 'gras'; v: string }[] => [
+      { t: 'txt', v: 'Tu es à ' },
+      { t: 'gras', v: `${number.format(Math.round(kcal))} kcal` },
+      { t: 'txt', v: ' et ' },
+      { t: 'gras', v: `${number.format(Math.round(protein))} g` },
+      { t: 'txt', v: ' de protéines.' },
+    ],
   },
   /** § 6 et § 8 : la feuille de Popote, ouverte par la barre. */
   popote: {
     title: 'Dis-moi',
     line: 'Je réponds, et je fais.',
+    /** § 9 : sur PC, Popote toujours ouverte dans sa colonne ; `name` nomme la région, que son titre change ou non. */
+    column: { name: 'Popote', title: 'Parle-moi' },
     shortcuts: ['Ce soir, on mange quoi\u202f?', 'Lance une session', 'Reste quoi au congélateur\u202f?', 'Le budget\u202f?'],
     /** Le nom du champ, celui du prototype ; « Écris, ou parle » en est l'indication. */
     request: 'Ta demande',
@@ -226,11 +283,139 @@ export const today = {
       /** L'annonce de la marmite endormie, à la place de celle du réveil. */
       announce: 'Popote se repose jusqu’à demain.',
     },
+    /** § 5.6, § 5.7 et § 6 : le récapitulatif à lignes, ses marques, sa validation. */
+    recap: {
+      heading: (meal: Meal): Phrase => ({ strong: `Ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}`, after: ', si j’ai bien compris\u202f:' }),
+      missing: (count: number): Phrase => ({ strong: 'Voilà ce que j’ai compris.', after: ` Il me manque ${MISSING[count] ?? `${number.format(count)} choses`}.` }),
+      /** Le nom de chaque marque pour un lecteur d'écran : à l'œil, ✓ ou ?. */
+      marks: { compris: 'Compris', estime: 'Estimé', a_preciser: 'À préciser' },
+      estimated: 'estimé',
+      alreadyNoted: 'déjà noté',
+      quantity: (value: number, unit: 'g' | 'piece' | 'portion') => (unit === 'g' ? `${tenth.format(value)} g` : counted(value, UNITS[unit][0], UNITS[unit][1])),
+      unit: (unit: 'g' | 'piece' | 'portion') => (unit === 'g' ? 'g' : UNITS[unit][1]),
+      /** Les valeurs d'une ligne (« environ 160 kcal, 2 g prot. ») ; `null` si elle n'en a pas encore. */
+      values: (kcal: number | null, protein: number | null, estimated: boolean) => {
+        const known = nutrients(kcal, protein)
+        return known === '' ? null : `${estimated ? 'environ ' : ''}${known}`
+      },
+      total: (kcal: number, protein: number) => `En tout\u202f: + ${tenth.format(kcal)} kcal, + ${tenth.format(protein)} g prot.`,
+      validate: 'Tout valider',
+      modify: 'Modifier',
+      edit: {
+        quantity: (label: string) => `Quantité de ${label}`,
+        kcal: (label: string) => `Calories de ${label}`,
+        protein: (label: string) => `Protéines de ${label}, en g`,
+        remove: (label: string) => `Retirer ${label}`,
+        save: 'Enregistrer',
+        keep: 'Ne rien changer',
+      },
+      /** Un refus du serveur : rien n'est écrit, le bloc à jour est montré. */
+      refused: {
+        changed: { strong: 'Il a changé.', after: ' Regarde, et valide de nouveau.' } satisfies Phrase,
+        done: { strong: 'C’est déjà fait.' } satisfies Phrase,
+        gone: { strong: 'Il n’est plus valable.', after: ' Redis-le-moi.' } satisfies Phrase,
+      },
+      failed: didNotWork,
+      unreadable: { strong: 'Je n’arrive pas à le montrer.', after: ' Redis-le-moi.' } satisfies Phrase,
+      /** § 5.4, § 5.6 et § 8 : l'étiquette d'un produit, lue sur une photo, remplace une estimation ou donne les valeurs qui manquent. */
+      label: {
+        take: 'Photo de l’étiquette',
+        say: 'Les dire',
+        retake: 'Reprendre la photo',
+        reading: 'Je lis l’étiquette…',
+        /** La colonne lue : « aux 100 g », « par pot », « par portion » (sans unité imprimée). */
+        per: (basis: 'per_100g' | 'per_portion', unit: string | null) => (basis === 'per_100g' ? 'aux 100 g' : `par ${unit ?? 'portion'}`),
+        /**
+         * « **80 kcal, 8 g prot. par pot**, lu sur l'étiquette. » La spec dit « le pot » : le genre d'une unité lue sur l'emballage ne
+         * se devine pas, la phrase prend celle des habitudes (« 8 g prot. par pot »). Une valeur illisible n'y est pas.
+         */
+        read: (kcal: number | null, protein: number | null, per: string): Phrase => ({
+          strong: `${nutrients(kcal, protein)} ${per}`,
+          after: ', lu sur l’étiquette.',
+        }),
+        kcal: (food: string, per: string) => `Calories ${per} ${of(food)}`,
+        protein: (food: string, per: string) => `Protéines ${per} ${of(food)}, en g`,
+        portion: (food: string, per: string) => `Grammes ${per} ${of(food)}`,
+        save: 'Enregistrer',
+        unreadable: { strong: 'Je n’arrive pas à lire cette étiquette.' } satisfies Phrase,
+        tooMany: { strong: 'Trois photos au plus', after: '\u202f: le devant et le dos du même produit.' } satisfies Phrase,
+        /** `wait` vient de `dureeLisible` (« 1 minute »). */
+        tooFast: (wait: string): Phrase => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` }),
+        resting: { strong: 'Je me repose.', after: ' Dis-moi ses valeurs.' } satisfies Phrase,
+        implausible: { strong: 'Ces valeurs ne tiennent pas.', after: ' Vérifie-les.' } satisfies Phrase,
+        failed: didNotWork,
+      },
+    },
   },
-  /**
-   * La feuille d'attente de ce qui n'existe pas encore : le micro l'ouvre tant que le mode vocal n'existe pas (H7), « + Dessert »
-   * et « Autre chose ? » tant que le dessert et la feuille « Qu'as-tu mangé ? » n'existent pas (H6).
-   */
+  /** § 5.3 : « + Dessert », une habitude dosée au reste du jour. */
+  dessert: {
+    offer: {
+      /** `protein` : ce qui manque, ou `null` quand l'objectif est atteint (la fin de la phrase tombe). */
+      left: (kcal: number, protein: number | null): Phrase => ({
+        strong: 'Un dessert ?',
+        after: protein === null ? ` Il te reste ${number.format(kcal)} kcal.` : ` Il te reste ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines.`,
+      }),
+      reached: { strong: 'Un dessert ?', after: ' Tu es déjà à ton objectif d’énergie.' } satisfies Phrase,
+      noGoals: { strong: 'Un dessert ?' } satisfies Phrase,
+    },
+    title: 'Quoi d’autre ?',
+    line: 'Une habitude, ou dis-le-moi.',
+    /**
+     * Proposé, la spec n'en donne qu'un exemple : « **2 pots** de fromage blanc comme d'habitude, et **30 g** de granola au lieu de
+     * 40 : tu tombes juste. » `usual` : la quantité habituelle d'une ligne qui baisse.
+     */
+    proposal: (lines: { quantity: string; name: string; usual: number | null }[]): { t: 'gras' | 'txt'; v: string }[] => [
+      ...lines.flatMap(({ quantity, name, usual }, index) => [
+        ...(index === 0 ? [] : [{ t: 'txt' as const, v: index === lines.length - 1 ? ', et ' : ', ' }]),
+        { t: 'gras' as const, v: quantity },
+        { t: 'txt' as const, v: ` ${of(name)} ${usual === null ? 'comme d’habitude' : `au lieu de ${number.format(usual)}`}` },
+      ]),
+      { t: 'txt', v: '\u202f: tu tombes juste.' },
+    ],
+    /** La valeur de référence d'une ligne : « 8 g prot. par pot », « 10 g prot. aux 100 g ». */
+    reference: (protein: number, unit: string) => `${tenth.format(protein)} g prot. ${unit === 'g' ? 'aux 100 g' : `par ${unit}`}`,
+    /** « 30 g », « 1 pot », « 2 pots » */
+    quantity: (value: number, unit: string) => (unit === 'g' ? `${number.format(value)} g` : counted(value, unit, pluralOf(unit))),
+    less: (name: string) => `Moins ${of(name)}`,
+    more: (name: string) => `Plus ${of(name)}`,
+    lessMark: '−',
+    moreMark: '+',
+    totals: 'Totaux du dessert',
+    total: (kcal: number, protein: number) => `Ce dessert\u202f: + ${number.format(kcal)} kcal, + ${tenth.format(protein)} g prot.`,
+    day: (value: number, goal: number) => `Ta journée\u202f: ${number.format(value)} / ${number.format(goal)} kcal`,
+    add: (meal: Meal) => `Ajouter ${meal === 'lunch' ? 'au déjeuner' : 'au dîner'}`,
+    other: 'Autre dessert',
+    /** Proposé : un aliment de l'habitude a été retiré ou a changé (`habitude_obsolete`). */
+    obsolete: { strong: 'Cette habitude a changé.', after: ' Choisis-en une autre, ou dis-le-moi.' } satisfies Phrase,
+    failed: didNotWork,
+    /** La bulle, le dessert noté : « Pile 2 000 ! » quand l'énergie tombe exactement sur l'objectif. */
+    exact: (goal: number, meal: Meal): Phrase => ({ strong: `Pile ${number.format(goal)} !`, after: ` Dessert noté avec ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}.` }),
+    noted: { strong: 'Noté.' } satisfies Phrase,
+  },
+  /** § 5.5 : la feuille « Qu'as-tu mangé ? », un autre plat du frigo noté à la place du plat prévu. */
+  other: {
+    title: 'Qu’as-tu mangé ?',
+    line: 'Un plat du frigo, ou dis-le-moi.',
+    /** Le nom court d'un plat sur son raccourci et dans la bulle de la personne : « Chili ». */
+    dish: capitalized,
+    /** Proposé, sur le modèle de l'estimation (« **Kebab-frites :** environ 950 kcal… ») : les valeurs d'un plat du stock sont connues. */
+    recap: (dish: string, kcal: number, protein: number, meal: Meal): Phrase => ({
+      strong: `${capitalized(dish)}\u202f:`,
+      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${moment[meal]} ?`,
+    }),
+    note: 'Noter',
+    correct: 'Corriger',
+    failed: didNotWork,
+    /**
+     * « **C'est noté.** 190 kcal de trop, rien de grave. Ta part de lasagnes reste au frigo. » La spec dit « Les lasagnes restent… » ;
+     * la part laissée se dit ici comme dans la semaine (« Sa part de gratin reste au frigo. ») : l'article d'un nom de plat ne se devine pas.
+     */
+    noted: (over: number | null, kept: string | null): Phrase => ({
+      strong: 'C’est noté.',
+      after: `${over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`}${kept === null ? '' : ` Ta part ${of(kept)} reste au frigo.`}`,
+    }),
+  },
+  /** La feuille d'attente de ce qui n'existe pas encore (le rattrapage de la semaine y renvoie la voix). */
   soon: {
     title: 'Bientôt',
     listening: 'Popote apprend à t’écouter : ce sera là très vite.',
