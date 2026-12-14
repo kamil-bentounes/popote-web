@@ -121,6 +121,50 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     ])
   })
 
+  it('après un thème, Popote dit combien de charges sont notées et ce que pèse par mois chacune qui ne tombe pas chaque mois', async () => {
+    const { user } = await opens()
+    await says(user, 'Électricité', '60', 'À deux')
+    await user.click(pill('Copropriété'))
+    await user.type(amount('Copropriété'), '241')
+    await user.click(within(line('Copropriété')).getByRole('radio', { name: 'janv.' }))
+    await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
+    await user.click(pill('Taxe foncière'))
+    await user.type(amount('Taxe foncière'), '900')
+    await user.click(within(line('Taxe foncière')).getByRole('radio', { name: 'oct.' }))
+    await user.click(within(line('Taxe foncière')).getByRole('button', { name: 'À moi' }))
+    await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à toi, cochée') })
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    await waitFor(() => expect(bubbleText()).toBe('3 de notées. Copropriété : je compte 80,34 € par mois. Taxe foncière : je compte 75 € par mois.'))
+
+    // Revenir au thème passé, puis au thème en cours : ce qui a été noté est dit, chacun dit ce qu'il dit d'habitude.
+    await user.click(screen.getByRole('button', { name: 'Logement, fait' }))
+    await screen.findByRole('heading', { level: 2, name: 'Logement' })
+    expect(bubbleText()).toBe('Le logement. Touche ce que vous payez, ou dis-le-moi.')
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    expect(bubbleText()).toBe('Les crédits.')
+  })
+
+  it('après un thème d’une seule charge par an : « 1 de notée. »', async () => {
+    const { user } = await opens()
+    await user.click(pill('Taxe foncière'))
+    await user.type(amount('Taxe foncière'), '900')
+    await user.click(within(line('Taxe foncière')).getByRole('radio', { name: 'oct.' }))
+    await user.click(within(line('Taxe foncière')).getByRole('button', { name: 'À deux' }))
+    await within(card()).findByRole('button', { name: named('Taxe foncière 75 €, à deux, cochée') })
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    await waitFor(() => expect(bubbleText()).toBe('1 de notée. Taxe foncière : je compte 75 € par mois.'))
+  })
+
+  it('après un thème aux seules charges par mois, rien à convertir : Popote ouvre le thème suivant', async () => {
+    const { user } = await opens(chargesDraft({ charges: [charge()] }))
+    await user.click(cardButton())
+    await screen.findByRole('heading', { level: 2, name: 'Crédits' })
+    expect(bubbleText()).toBe('Les crédits.')
+  })
+
   it('« C’est tout » passe au thème suivant, comme « Rien ici »', async () => {
     const { api, user } = await opens(chargesDraft({ charges: [charge()] }))
     expect(plain(cardButton().textContent)).toBe('C’est tout')
@@ -168,14 +212,15 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     expect((within(period).getByRole('radio', { name: 'Par trimestre' }) as HTMLInputElement).checked).toBe(true)
     const due = within(line('Copropriété')).getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' })
     expect(within(due).getAllByRole('radio')).toHaveLength(12)
-    await user.type(amount('Copropriété'), '240')
+    await user.type(amount('Copropriété'), '241')
     await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
     expect((await within(line('Copropriété')).findByRole('alert')).textContent).toBe('Le mois, d’abord.')
     expect(charges(api)).toEqual([])
     await user.click(within(due).getByRole('radio', { name: 'janv.' }))
     await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
-    await within(card()).findByRole('button', { name: named('Copropriété 240 € par trimestre, à deux, cochée') })
-    await waitFor(() => expect(totals()).toBe('À deux, par mois 80 € À toi, par mois 0 €'))
+    // La pastille dit ce que la charge pèse par mois, que l'API arrondit au centime supérieur : 241 € par trimestre, 80,34 €.
+    await within(card()).findByRole('button', { name: named('Copropriété 80,34 €, à deux, cochée') })
+    await waitFor(() => expect(totals()).toBe('À deux, par mois 80,34 € À toi, par mois 0 €'))
 
     // Une pastille par mois qu'on passe à « Par an » demande aussi son mois.
     await user.click(pill('Électricité'))
@@ -184,10 +229,10 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await user.type(amount('Électricité'), '720')
     await user.click(within(line('Électricité')).getByRole('radio', { name: 'oct.' }))
     await user.click(within(line('Électricité')).getByRole('button', { name: 'À moi' }))
-    await within(card()).findByRole('button', { name: named('Électricité 720 € par an, à toi, cochée') })
-    await waitFor(() => expect(totals()).toBe('À deux, par mois 80 € À toi, par mois 60 €'))
+    await within(card()).findByRole('button', { name: named('Électricité 60 €, à toi, cochée') })
+    await waitFor(() => expect(totals()).toBe('À deux, par mois 80,34 € À toi, par mois 60 €'))
     expect(charges(api).map((sent) => sent.body)).toMatchObject([
-      { code: 'condo', amount: euros(24_000), period: 'quarter', due_month: 1 },
+      { code: 'condo', amount: euros(24_100), period: 'quarter', due_month: 1 },
       { code: 'electricity', amount: euros(72_000), period: 'year', due_month: 10, scope: 'seat', owner_seat_id: SAM_SEAT },
     ])
   })
@@ -216,7 +261,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       'Loyer ou crédit',
       'Électricité 60 €, à deux, cochée',
       'Gaz',
-      'Eau 120,40 € par trimestre, à Léa, cochée',
+      'Eau 40,14 €, à Léa, cochée',
       'Internet 30 €, à toi, cochée',
       'Assurance habitation',
       'Copropriété',

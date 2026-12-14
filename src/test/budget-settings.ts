@@ -6,7 +6,7 @@ import type { CurrentLeftover } from '../api/ressources/budget-leftover'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
 import type { Charge, ChargeChange, ChargeSaid, Setup, ShareRule } from '../api/ressources/budget-setup'
-import { budgetState, catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from './budget'
+import { budgetState, catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, withMonthly } from './budget'
 import { connection } from './budget-bank'
 import { API, problem, shareOptions, totals, type Sent } from './budget-setup'
 
@@ -213,7 +213,7 @@ export function fakeSettings(
     http.post(`${API}/budget/charges`, async ({ request }) => {
       await note(request)
       const said = (await request.json()) as ChargeSaid
-      const charge: Charge = { owner_seat_id: null, code: null, due_month: null, ...said, version: 1 }
+      const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
       const { refused, outcome } = writeCharge(said.scope === 'shared', (charges) => [...charges, charge], { type: 'charge_added', charge_id: charge.id, charge })
       return refused ?? HttpResponse.json({ ...charge, ...outcome }, { status: 201 })
     }),
@@ -223,7 +223,7 @@ export function fakeSettings(
       if (!current) return problem(404, 'charge_introuvable')
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
       const change = (await request.json()) as ChargeChange
-      const changed: Charge = { ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 }
+      const changed = withMonthly({ ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 })
       const replace = (charges: Charge[]) => charges.map((charge) => (charge.id === changed.id ? changed : charge))
       const { refused, outcome } = writeCharge(current.scope === 'shared', replace, { type: 'charge_changed', charge_id: current.id, before: current, after: changed })
       return refused ?? HttpResponse.json({ ...changed, ...outcome })

@@ -86,7 +86,7 @@ describe('Les charges à deux dans les réglages', () => {
     const cards = within(setting('Charges à deux')).getAllByRole('region')
     expect(cards.map((region) => within(region).getByRole('heading', { level: 3 }).textContent)).toEqual(catalog().themes.map((theme) => theme.label))
     await waitFor(() => expect(document.activeElement).toBe(within(card('Logement')).getByRole('heading', { level: 3 })))
-    expect(checked('Logement')).toEqual(['Loyer 950 €, à deux, cochée', 'Électricité 60 €, à deux, cochée', 'Copropriété 180 € par trimestre, à deux, cochée'])
+    expect(checked('Logement')).toEqual(['Loyer 950 €, à deux, cochée', 'Électricité 60 €, à deux, cochée', 'Copropriété 60 €, à deux, cochée'])
     // Le forfait mobile est à Sam : dans les charges perso, pas ici, où sa pastille reste vide.
     expect(checked('Abonnements')).toEqual([])
     expect(within(card('Abonnements')).getByRole('button', { name: 'Forfait mobile' })).toBeInTheDocument()

@@ -6741,6 +6741,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6785,6 +6787,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6935,6 +6939,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}

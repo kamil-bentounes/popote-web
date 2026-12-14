@@ -34,6 +34,8 @@ export interface Person {
 
 const PROBLEM = 'application/problem+json'
 export const euros = (cents: number): Schemas['Montant'] => ({ amount_cents: cents, currency: 'EUR' })
+/** Ce qu'une charge pèse par mois, comme `budget_mensualise` dans l'API : au centime supérieur. */
+export const monthlyOf = ({ amount, period }: Pick<Schemas['Charge'], 'amount' | 'period'>) => euros(Math.ceil(amount.amount_cents / { month: 1, quarter: 3, year: 12 }[period]))
 export const problem = (status: number, code: string, more: object = {}): Reply => ({ status, json: { title: code, status, code, ...more } })
 
 /** Chaque requête vers `/api` est gardée dans `requests`, puis reçoit la réponse du monde (`answer`), chemin sans `/api/v1`. */
