@@ -423,9 +423,13 @@ function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; chan
   )
 }
 
-/** Les valeurs d'une part : « à calculer » tant que Popote a des questions, puis calculées, ou inconnues avec leur raison. */
+/**
+ * Les valeurs d'une part : « à calculer » tant que Popote a des questions ou qu'il n'y a rien à peser, puis calculées, ou inconnues
+ * avec leur raison.
+ */
 function DraftValues({ draft }: { draft: ReadyDraft }) {
-  if (draft.values === null && draft.questions.length > 0) {
+  const nothingToWeigh = draft.values_unknown === null
+  if (draft.values === null && (draft.questions.length > 0 || nothingToWeigh)) {
     return (
       <p className="flex flex-wrap items-center gap-2">
         <strong>{texts.values}</strong> <span className="pastille bg-papier">{texts.toCompute}</span>
