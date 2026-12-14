@@ -46,6 +46,13 @@ describe('Switch', () => {
     expect(onToggle).toHaveBeenCalledExactlyOnceWith(true)
   })
 
+  it('un double appui ne demande qu’une fois : son second clic n’est pas une autre demande', async () => {
+    const user = userEvent.setup()
+    const { control, onToggle } = showSwitch()
+    await user.dblClick(control)
+    expect(onToggle).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
   describe('en attente', () => {
     it('dit « En attente. » dans une région status et l’interrupteur le porte dans sa description', () => {
       const { control } = showSwitch({ pending: true })

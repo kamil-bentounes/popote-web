@@ -8,7 +8,7 @@ import type { Charge, ChargeChange, ChargeSaid, Setup, ShareOptions, ShareRule }
 import { creeQueryClient } from '../api/query-client'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
-import { catalog, euros, setupDraft } from './budget'
+import { catalog, euros, setupDraft, withMonthly } from './budget'
 
 // « Poser le budget » sur le VRAI arbre de routes, le vrai client et les vrais réglages des écritures : seul le réseau est simulé,
 // par un faux brouillon qui tient ses versions comme l'API (`If-Match`, `409 plan_perime` avec le brouillon à jour, `412` d'une charge).
@@ -20,10 +20,9 @@ export type Sent = { method: string; path: string; ifMatch: string | null; key: 
 export const problem = (status: number, code: string, extra: object = {}) =>
   HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: code, status, detail: code, instance: 'r1', code, ...extra }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
-const PER_MONTH = { month: 1, quarter: 3, year: 12 } as const
 // Les compteurs, comme `budget_totaux()` : par mois, ceux à deux d'un côté, ceux de chaque place de l'autre. Le front ne les calcule pas.
 export function totals(draft: Setup): Setup['totals'] {
-  const monthly = (charges: Charge[]) => euros(charges.reduce((sum, charge) => sum + Math.round(charge.amount.amount_cents / PER_MONTH[charge.period]), 0))
+  const monthly = (charges: Charge[]) => euros(charges.reduce((sum, charge) => sum + charge.monthly.amount_cents, 0))
   return {
     shared: monthly(draft.charges.filter((charge) => charge.scope === 'shared')),
     seats: draft.places.map((place) => ({ seat_id: place.id, own: monthly(draft.charges.filter((charge) => charge.owner_seat_id === place.id)) })),
@@ -132,7 +131,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
         const same = existing.amount.amount_cents === said.amount.amount_cents && existing.period === said.period && existing.due_month === (said.due_month ?? null)
         return same ? answer(existing, 'already_exists', 200) : problem(409, 'charge_existe', { outcome: 'exists_other_amount', existing })
       }
-      const charge: Charge = { owner_seat_id: null, code: null, due_month: null, ...said, version: 1 }
+      const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
       setCharges([...api.draft.charges, charge])
       return answer(charge, 'created', 201)
     }),
@@ -142,7 +141,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
       if (!current) return problem(404, 'charge_introuvable')
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
       const change = (await request.json()) as ChargeChange
-      const changed: Charge = { ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 }
+      const changed = withMonthly({ ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 })
       setCharges(api.draft.charges.map((charge) => (charge.id === changed.id ? changed : charge)))
       return HttpResponse.json({ ...changed, auto_accepted: false, proposal_id: null })
     }),

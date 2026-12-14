@@ -469,19 +469,26 @@ test.describe('mercredi 18, midi', () => {
   })
 })
 
-test('les écrans de la semaine, à 320 px puis le texte à 200 % : rien ne déborde, chaque cible fait 44 px, aucune violation', async ({ page, world }) => {
-  plannedWeek(world)
-  for (const path of ['/semaine', `/semaine/jour/${world.day(-1)}`, '/semaine/bilan', '/frigo']) {
+// Un essai par écran : les quatre ensemble, avec leurs huit passages d'axe, prenaient 18 s des 30 permises et dépassaient sur un runner lent.
+const WEEK_SCREENS: [string, (world: WeekWorld) => string][] = [
+  ['la semaine', () => '/semaine'],
+  ['le jour d’hier', (world) => `/semaine/jour/${world.day(-1)}`],
+  ['le bilan', () => '/semaine/bilan'],
+  ['le frigo', () => '/frigo'],
+]
+for (const [screen, pathIn] of WEEK_SCREENS) {
+  test(`${screen}, à 320 px puis le texte à 200 % : rien ne déborde, chaque cible fait 44 px, aucune violation`, async ({ page, world }) => {
+    plannedWeek(world)
     await page.setViewportSize({ width: 320, height: 640 })
-    await page.goto(path)
+    await page.goto(pathIn(world))
     await accessible(page)
     await page.setViewportSize({ width: 640, height: 900 })
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%'
     })
     await accessible(page)
-  }
-})
+  })
+}
 
 test('au mouvement réduit, la semaine prête se pose sans confettis ni tampon qui tourne', async ({ page, world }) => {
   referenceWeek(world)
