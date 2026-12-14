@@ -13,6 +13,8 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as ConnecteRouteImport } from './routes/_connecte'
 import { Route as AccueilRouteImport } from './routes/accueil'
 import { Route as AdieuRouteImport } from './routes/adieu'
+import { Route as ConditionsRouteImport } from './routes/conditions'
+import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteIndexRouteImport } from './routes/_connecte.index'
@@ -93,6 +95,16 @@ const AccueilRoute = AccueilRouteImport.update({
 const AdieuRoute = AdieuRouteImport.update({
   id: '/adieu',
   path: '/adieu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConditionsRoute = ConditionsRouteImport.update({
+  id: '/conditions',
+  path: '/conditions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfidentialiteRoute = ConfidentialiteRouteImport.update({
+  id: '/confidentialite',
+  path: '/confidentialite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntrerRoute = EntrerRouteImport.update({
@@ -430,6 +442,8 @@ export interface FileRoutesByFullPath {
   '/': typeof ConnecteIndexRoute
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
@@ -496,6 +510,8 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
@@ -562,6 +578,8 @@ export interface FileRoutesById {
   '/_connecte': typeof ConnecteRouteWithChildren
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
@@ -632,6 +650,8 @@ export interface FileRouteTypes {
     | '/'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/entrer'
     | '/invitation'
     | '/bienvenue'
@@ -698,6 +718,8 @@ export interface FileRouteTypes {
     | '/$'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/invitation'
     | '/bienvenue'
     | '/compte'
@@ -763,6 +785,8 @@ export interface FileRouteTypes {
     | '/_connecte'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/entrer'
     | '/invitation'
     | '/_connecte/bienvenue'
@@ -832,6 +856,8 @@ export interface RootRouteChildren {
   ConnecteRoute: typeof ConnecteRouteWithChildren
   AccueilRoute: typeof AccueilRoute
   AdieuRoute: typeof AdieuRoute
+  ConditionsRoute: typeof ConditionsRoute
+  ConfidentialiteRoute: typeof ConfidentialiteRoute
   EntrerRoute: typeof EntrerRouteWithChildren
   InvitationRoute: typeof InvitationRoute
   BudgetBanqueRetourRoute: typeof BudgetBanqueRetourRoute
@@ -865,6 +891,20 @@ declare module '@tanstack/react-router' {
       path: '/adieu'
       fullPath: '/adieu'
       preLoaderRoute: typeof AdieuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conditions': {
+      id: '/conditions'
+      path: '/conditions'
+      fullPath: '/conditions'
+      preLoaderRoute: typeof ConditionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confidentialite': {
+      id: '/confidentialite'
+      path: '/confidentialite'
+      fullPath: '/confidentialite'
+      preLoaderRoute: typeof ConfidentialiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entrer': {
@@ -1490,6 +1530,8 @@ const rootRouteChildren: RootRouteChildren = {
   ConnecteRoute: ConnecteRouteWithChildren,
   AccueilRoute: AccueilRoute,
   AdieuRoute: AdieuRoute,
+  ConditionsRoute: ConditionsRoute,
+  ConfidentialiteRoute: ConfidentialiteRoute,
   EntrerRoute: EntrerRouteWithChildren,
   InvitationRoute: InvitationRoute,
   BudgetBanqueRetourRoute: BudgetBanqueRetourRoute,
