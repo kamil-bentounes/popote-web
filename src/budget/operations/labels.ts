@@ -42,20 +42,22 @@ export const toSay = (list: OperationList): number => [...list.household, ...lis
 
 /**
  * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon »), la question d'une opération qu'elle ne devine pas, la règle
- * qu'elle retient d'une correction, ou que tout a son étiquette.
+ * qu'elle retient d'une correction, que tout a son étiquette, ou la charge « à moi » qu'elle vient d'ajouter.
  */
 export type Said =
   | { kind: 'look' }
   | { kind: 'question'; operation: Operation }
   | { kind: 'understood'; pattern: string; label: Label }
   | { kind: 'ready' }
+  | { kind: 'added'; name: string }
 
 /** La règle qu'une correction a fait retenir, s'il y en a une. */
 export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
   rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
 export function bubblePhrase(list: OperationList, said: Said): Phrase {
-  if (list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
+  // La charge ajoutée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on vient de faire.
+  if (said.kind !== 'added' && list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
   switch (said.kind) {
     case 'look':
       return texts.bubble.look
@@ -65,5 +67,27 @@ export function bubblePhrase(list: OperationList, said: Said): Phrase {
       return texts.bubble.understood(said.pattern, inSentence(labelText(said.label)))
     case 'ready':
       return texts.bubble.ready
+    case 'added':
+      return texts.suggestion.added(said.name)
   }
 }
+
+/** « Je l'ajoute à tes charges ? » ne se pose que pour un débit « Pas prévu » de mon compte, encore à ranger (§ 8.1) : l'API refuserait les autres. */
+export const asksToAdd = (operation: Operation): boolean =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.status === 'to_sort' &&
+  operation.label?.kind === 'unplanned'
+
+export type PersonalQuestionKind = 'for_household' | 'transfer_to_joint'
+
+/** Les deux questions qu'un débit de mon compte perso, encore à ranger, me pose à moi seul : l'autre les voit sans y répondre. */
+export const personalQuestionOf = (operation: Operation): PersonalQuestionKind | null =>
+  operation.scope === 'personal' &&
+  operation.owner?.is_me === true &&
+  operation.direction === 'debit' &&
+  operation.status === 'to_sort' &&
+  (operation.question === 'for_household' || operation.question === 'transfer_to_joint')
+    ? operation.question
+    : null
