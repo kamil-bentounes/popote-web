@@ -4,7 +4,7 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
-import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer, type ReadTransfer } from '../api/ressources/budget-transfer'
+import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
 import { useEnLigne } from '../etats/reseau'
 
 /** Une écriture de l'écran Budget. Sa clé naît au toucher et se garde d'un essai à l'autre : « Réessayer » rejoue la même. */
@@ -21,9 +21,9 @@ export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? 
 /**
  * Une écriture pas encore notée (spec du monde Budget, § 18 ; spec « Aujourd'hui », § 5), les cas jamais confondus : `checking` relit
  * le budget après des reprises sans réponse, `uncertain` ne l'y a pas trouvée, `unverified` n'a pas pu relire, `refused` a reçu une
- * erreur de l'API.
+ * erreur de l'API, `stale` visait un virement qui a changé depuis sa lecture (le budget relu montre le virement à jour).
  */
-export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused'; write: BudgetWrite }
+export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale'; write: BudgetWrite }
 
 /** Où va le focus une fois l'écriture notée : la ligne du virement de la personne, ou la bulle et son nouveau texte. */
 export type FocusTarget = { kind: 'transfer'; id: string } | { kind: 'bubble' }
@@ -62,14 +62,14 @@ const target = (write: BudgetWrite | BudgetWish): string => ('transferId' in wri
 const sameWish = (first: BudgetWrite | BudgetWish, second: BudgetWrite | BudgetWish) =>
   JSON.stringify({ ...first, key: undefined }) === JSON.stringify({ ...second, key: undefined })
 
-const read = (write: { transferId: string; transferVersion: number }): ReadTransfer => ({ id: write.transferId, version: write.transferVersion })
-
 async function send(write: BudgetWrite): Promise<void> {
   switch (write.kind) {
     case 'declare':
-      return declareTransfer(read(write), write.key).then(() => undefined)
+      await declareTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'retract':
-      return retractTransfer(read(write), write.key).then(() => undefined)
+      await retractTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'remind':
       try {
         await remindTransfer(write.transferId, write.key)
@@ -133,6 +133,13 @@ export function useBudgetWrites() {
     }
   }
 
+  // Rejouer la même version serait refusé encore : le budget relu remet au bouton la version à jour, que la personne relit avant de
+  // retoucher (le montant a pu changer).
+  const stale = async (write: BudgetWrite) => {
+    setFailure({ status: 'stale', write })
+    await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+  }
+
   const mutation = useMutation<void, Error, BudgetWrite>({
     scope: { id: SCOPE },
     retry: reessaie,
@@ -140,9 +147,10 @@ export function useBudgetWrites() {
     onSuccess: (_data, write) => written(write),
     onError: (error, write) => {
       if (error instanceof ErreurReseau) return check(write)
+      if (error instanceof ErreurApi && error.code === 'virement_perime') return stale(write)
       setFailure({ status: 'refused', write })
-      // Un conflit (`virement_perime`…) dit que l'écran a lu un budget périmé : le relire donne au prochain appui la version
-      // d'aujourd'hui, donc une clé neuve. « Réessayer » rejoue, lui, la demande refusée.
+      // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
+      // « Réessayer » rejoue, lui, la demande refusée.
       if (error instanceof ErreurApi && error.status === 409) void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     },
   })

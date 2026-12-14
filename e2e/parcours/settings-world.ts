@@ -10,10 +10,12 @@ import { QUIET_POPOTE } from '../aides/popote.ts'
  * la boîte de l'appareil (`inbox`). Les réponses suivent `src/api/schema.d.ts` ; les routes encore hors du contrat (l'état des cartes,
  * popote-api #770, la cuisine, ce que Popote a retenu, ses services, ce que mange chacun) suivent les formes que le front a recopiées de
  * leurs branches (`src/api/ressources/`), reprises ici. Le monde garde chaque requête reçue (`requests`) : les critères 17 et 27 y cherchent
- * ce qui part.
+ * ce qui part. Popote y est l'assistant aux réponses fixées du plan (Q10) : une réponse écrite d'avance par phrase (`FIXED_ANSWERS`).
  */
 
 type Schemas = components['schemas']
+type Thread = Schemas['Thread']
+type Segment = Schemas['ThreadMessage']['segments'][number]
 type DatedGoal = Schemas['DatedGoal']
 type PushWorld = Schemas['Monde']
 interface Appliance {
@@ -111,6 +113,37 @@ const habit = (name: string, foodName: string): Schemas['Habit'] => ({
   items: [{ food_id: randomUUID(), name: foodName, unit: 'g', step: 5, usual_quantity: 150, available: true }],
 })
 
+/**
+ * Ce que Popote répond à une phrase (le texte du tour, au mot près) : son texte, un bouton vers un écran, un réglage à valider. Le
+ * réglage n'a qu'un genre ici, les objectifs, et ne change rien avant « Valider ».
+ */
+interface FixedAnswer {
+  segments: Segment[]
+  action?: Schemas['GoAction']
+  goals?: { energy_kcal: number; protein_g: number }
+}
+const FIXED_ANSWERS: Readonly<Record<string, FixedAnswer>> = {
+  'mets-moi 2 200 kcal': {
+    segments: [{ t: 'txt', v: 'Voilà ce que je change. Touche « Valider » si c’est bon.' }],
+    goals: { energy_kcal: 2200, protein_g: 160 },
+  },
+  oui: { segments: [{ t: 'txt', v: 'Pour régler, touche « Valider » sous le récapitulatif.' }] },
+  'supprime mon compte': {
+    segments: [{ t: 'txt', v: 'Ça se décide sur l’écran, pas ici.' }],
+    action: { type: 'go', screen: '/compte/supprimer', title: 'Supprimer mon compte', params: {} },
+  },
+  // Un appareil est un réglage du foyer, qui se fait à l'écran : pas de bloc (spec § 9.4).
+  'on a un autocuiseur': {
+    segments: [{ t: 'txt', v: 'Les appareils se règlent sur l’écran de la cuisine.' }],
+    action: { type: 'go', screen: '/reglages/cuisine', title: 'Mes appareils', params: {} },
+  },
+  'je fais 82 kg, perdre un peu': {
+    segments: [{ t: 'txt', v: 'Je peux t’aider à choisir tes objectifs.' }],
+    action: { type: 'go', screen: '/reglages/objectifs', title: 'Aide-moi à choisir', params: {} },
+  },
+}
+const ANY_OTHER_ANSWER: FixedAnswer = { segments: [{ t: 'txt', v: 'C’est noté.' }] }
+
 interface Person {
   id: string
   firstName: string
@@ -206,6 +239,8 @@ export class SettingsWorld {
   private habits: { ownerId: string; habit: Schemas['Habit'] }[] = []
   private readonly reports: Report[] = []
   private assistantLimit = ASSISTANT_LIMIT
+  /** Les fils avec Popote, et à qui chacun est. */
+  private readonly threads: { ownerId: string; thread: Thread }[] = []
 
   /** Sam, propriétaire, et Léa, membre : le foyer de deux de la spec. `goals: false` les laisse sans objectifs. */
   constructor({ goals = true }: { goals?: boolean } = {}) {
@@ -327,6 +362,8 @@ export class SettingsWorld {
     const [, reportId] = /^\/me\/bug-reports\/([^/]+)/.exec(path) ?? []
     const [, factId] = /^\/assistant\/faits\/([^/]+)$/.exec(path) ?? []
     const [, habitId] = /^\/me\/habits\/([^/]+)$/.exec(path) ?? []
+    const [, threadId] = /^\/threads\/([^/]+)/.exec(path) ?? []
+    const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
     if (route === 'GET /me/today') return { status: 200, json: this.today(me) }
@@ -365,7 +402,6 @@ export class SettingsWorld {
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
     if (route === 'GET /assistant/limite') return { status: 200, json: this.assistantLimit }
-    if (route === 'GET /threads') return { status: 200, json: { items: [], next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
@@ -380,6 +416,11 @@ export class SettingsWorld {
     if (route === `GET /me/remembered/${genre}`) return { status: 200, json: { items: genre === 'unit_weight' ? this.remembered : [], next_cursor: null } }
     if (route === 'POST /me/forgettings') return this.forget(body)
     if (route === `DELETE /me/forgettings/${forgettingId}`) return this.undoForgetting(forgettingId!)
+    if (route === 'GET /threads') return { status: 200, json: { items: this.threadsOf(me), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
+    if (route === 'POST /threads') return this.openThread(me)
+    if (route === `GET /threads/${threadId}`) return this.threadReply(me, threadId!, (thread) => ({ status: 200, json: thread }))
+    if (route === `POST /threads/${threadId}/messages`) return this.threadReply(me, threadId!, (thread) => this.playTurn(me, thread, body))
+    if (route === `POST /threads/${threadId}/blocks/${blockId}/validations`) return this.threadReply(me, threadId!, (thread) => this.validateBlock(me, thread, blockId!, body))
     const popote = QUIET_POPOTE[new URL(request.url()).pathname]
     if (popote !== undefined) return { status: 200, json: popote }
     return problem(404, 'introuvable', `${route} n’existe pas dans ce monde.`)
@@ -647,6 +688,91 @@ export class SettingsWorld {
     if (!report) return REPORT_NOT_FOUND
     report.imageType = request.headers()['content-type'] ?? null
     return { status: 201, json: { outcome: 'done' } }
+  }
+
+  // Le fil est daté de l'heure du navigateur, non de celle du monde : le front ne reprend que le fil qui a servi le jour même.
+  private threadsOf(me: Person): Schemas['ThreadSummary'][] {
+    return this.threads
+      .filter(({ ownerId }) => ownerId === me.id)
+      .map(({ thread }) => ({ id: thread.id, expires_at: new Date(Date.now() + 86_400_000).toISOString(), has_pending_block: thread.pending_block !== null, last_activity_at: new Date().toISOString() }))
+  }
+
+  private openThread(me: Person): Reply {
+    const thread: Thread = { id: randomUUID(), messages: [], pending_block: null, last_block: null, last_turn: null }
+    this.threads.unshift({ ownerId: me.id, thread })
+    return { status: 201, json: { id: thread.id } }
+  }
+
+  /** Le fil de quelqu'un d'autre n'existe pas pour la personne. */
+  private threadReply(me: Person, id: string, reply: (thread: Thread) => Reply): Reply {
+    const found = this.threads.find(({ ownerId, thread }) => ownerId === me.id && thread.id === id)
+    return found ? reply(found.thread) : problem(404, 'fil_introuvable', 'Ce fil n’existe pas.')
+  }
+
+  /** Un tour, rendu d'un bloc en JSON (le front lit aussi bien un flux) ; un réglage proposé attend « Valider ». */
+  private playTurn(me: Person, thread: Thread, body: Record<string, unknown>): Reply {
+    const text = String(body.text)
+    const answer = FIXED_ANSWERS[text] ?? ANY_OTHER_ANSWER
+    const block = answer.goals ? this.goalsBlock(me, answer.goals) : null
+    const at = new Date().toISOString()
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
+    thread.messages.push({ role: 'assistant', at, segments: answer.segments, block_ref: block && { id: block.id, version: block.version } })
+    if (block) Object.assign(thread, { pending_block: block, last_block: block })
+    thread.last_turn = { state: 'finished', issue: null }
+    const reply: Schemas['TurnReply'] = {
+      turn_id: String(body.turn_id),
+      segments: answer.segments,
+      action: answer.action ?? null,
+      mode: 'normal',
+      back_at: null,
+      reduced_reason: null,
+      remaining_today: null,
+      served_by: null,
+    }
+    return { status: 200, json: reply }
+  }
+
+  /** Le réglage des objectifs, comme le récapitule popote-api #996 : de l'objectif actuel au nouveau, à partir de demain. */
+  private goalsBlock(me: Person, goals: NonNullable<FixedAnswer['goals']>): Schemas['SettingBlock'] {
+    const effectiveFrom = me.current === null ? this.day : nextDay(this.day)
+    const energy = new Intl.NumberFormat('fr-FR').format(goals.energy_kcal)
+    return {
+      id: randomUUID(),
+      version: 1,
+      kind: 'reglage',
+      day: this.day,
+      expires_at: `${nextDay(this.day)}T05:00:00Z`,
+      state: 'pending',
+      can_validate: true,
+      recompose_reason: null,
+      content: {
+        action: { kind: 'set_goals', ...goals, effective_from: effectiveFrom },
+        de: me.current && { energy_kcal: me.current.energy_kcal, protein_g: me.current.protein_g },
+        a: goals,
+        effet: { first_time: me.current === null },
+        summary: [
+          { t: 'gras', v: `Énergie : ${energy} kcal` },
+          { t: 'txt', v: me.current === null ? ', dès aujourd’hui.' : ', à partir de demain.' },
+        ],
+        can_validate: true,
+      },
+    }
+  }
+
+  /** « Valider », à la version vue : le réglage s'applique alors, et alors seulement ; la même validation rejouée ne change rien de plus. */
+  private validateBlock(me: Person, thread: Thread, id: string, body: Record<string, unknown>): Reply {
+    const block = thread.last_block
+    if (block?.id !== id) return problem(404, 'bloc_introuvable', 'Ce bloc n’existe pas.')
+    if (body.action !== 'valider' || body.version !== block.version) return problem(409, 'bloc_version_perimee', 'Le bloc a changé.', { block })
+    // Le monde ne compose que des réglages d'objectifs.
+    if (block.state === 'pending' && block.kind === 'reglage' && block.content.action.kind === 'set_goals') {
+      const { energy_kcal, protein_g, effective_from } = block.content.action
+      const goal = { energy_kcal, protein_g, effective_from }
+      if (me.current === null) me.current = goal
+      else me.pending = goal
+      Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
+    }
+    return { status: 200, json: { block: thread.last_block, meal_entry: null } }
   }
 
   private get now() {

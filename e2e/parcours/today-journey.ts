@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { popoteColumn } from '../aides/popote.ts'
+import { openPopote } from '../aides/popote.ts'
 import { expect, surveille, test as guarded } from '../garde.ts'
 import { capturesOf, expectNothingStored } from './journey.ts'
 import { SERVER_NOW, TodayWorld, type TodayOptions } from './today-world.ts'
@@ -75,14 +75,7 @@ export async function recordBubble(page: Page): Promise<() => Promise<string[]>>
   return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
 }
 
-/** Popote : sa feuille sur un téléphone, ouverte par la barre au besoin ; sa colonne sur PC (spec § 9). */
-export async function openPopote(page: Page, isMobile: boolean) {
-  if (!isMobile) return popoteColumn(page)
-  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
-  if (!(await sheet.isVisible())) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
-  await expect(sheet).toBeVisible()
-  return sheet
-}
+export { openPopote }
 
 /** Ferme la feuille de Popote et attend qu'elle soit partie ; sur PC, sa colonne reste. */
 export async function closePopote(page: Page, isMobile: boolean) {
