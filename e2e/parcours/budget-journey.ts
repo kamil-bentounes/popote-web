@@ -66,8 +66,8 @@ export { expect }
 
 export const capture = capturesOf('budget', {})
 
-/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu les accepte. */
-export const spaced = (text: string) => new RegExp(text.replace(/[.?()]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
+/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu, pris à la lettre, les accepte. */
+export const spaced = (text: string) => new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
 
 /** La bulle de Popote, sur chaque écran du Budget. */
 export const bubble = (page: Page) => page.locator('.bulle')
