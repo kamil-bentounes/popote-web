@@ -88,6 +88,16 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(said()).toHaveTextContent('Qui cuisine ?')
   })
 
+  // « Préparer » pose l'équipage avant de demander le plan : sans équipage posé, aucun plan n'existe, et sa lecture serait une 404.
+  it.each([
+    ['l’équipage de la dernière session', ['crew'], crew()],
+    ['l’équipage posé sur la session', ['crew', 'plan'], crew({ source: 'session' })],
+  ])('à l’ouverture, avec %s, l’écran lit %j', async (_case, reads, start) => {
+    const { api } = open({ crew: start })
+    await card('Sam')
+    expect(api.reads).toEqual(reads)
+  })
+
   it('« Préparer le plan » pose l’équipage, dit « Je prépare le plan… » pendant le calcul, puis le plan', async () => {
     const { api, user } = open()
     await card('Sam')

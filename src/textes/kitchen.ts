@@ -209,6 +209,8 @@ export const kitchen = {
     said: { strong: 'En pause.', after: ' Les minuteurs continuent. On reprend quand tu veux.' } satisfies Phrase,
     /** Après plus de 24 heures. */
     long: { strong: 'On reprend, ou on arrête ?' } satisfies Phrase,
+    /** Proposé : « Je suis là ! » pendant la pause, qui ne la reprend pas ; la spec ne dit que l'arrivée en cuisine. */
+    back: { strong: 'Te revoilà !', after: ' On reprend quand tu veux.' } satisfies Phrase,
     resume: 'Reprendre',
   },
   /** « Arrêter la session » et « Terminer quand même » (§ 11.6), recette par recette. */

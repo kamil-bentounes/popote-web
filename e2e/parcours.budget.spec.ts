@@ -95,6 +95,16 @@ test.describe('la mise en place', () => {
   test.describe('dites une à une', () => {
     test.use({ start: { step: 'charges', theme: 1 } })
 
+    test('l’écran rogne son décor sans défiler : montrer ce qui est en bas ne cache jamais son haut', async ({ page }) => {
+      await page.goto('/budget/poser')
+      const back = page.getByRole('link', { name: 'Retour à l’accueil' })
+      await expect(back).toBeVisible()
+      // Le navigateur montre ce qui prend le focus ou ce qu'on touche en faisant défiler tout ce qui le contient, au-delà du document s'il le faut.
+      await page.getByRole('region', { name: 'Les compteurs' }).evaluate((counters) => counters.scrollIntoView({ block: 'start' }))
+      await page.evaluate(() => window.scrollTo(0, 0))
+      expect((await back.boundingBox())?.y).toBeGreaterThanOrEqual(0)
+    })
+
     test('2. une charge n’est cochée qu’une fois dit à qui elle est ; à Léa, elle ne compte ni à deux ni à toi', async ({ page, world }) => {
       await page.goto('/budget/poser')
       await page.getByRole('button', { name: 'Électricité', exact: true }).click()

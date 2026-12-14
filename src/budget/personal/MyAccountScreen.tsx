@@ -47,7 +47,7 @@ export function MyAccountScreen() {
   const partner = setup?.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
   const phrase = seat ? (selected === 'mine' ? texts.bubble : texts.partnerBubble(partner)) : null
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-57.5" />
       <BudgetColumn wide>

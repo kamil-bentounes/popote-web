@@ -1,6 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useRef, useState, type ReactNode } from 'react'
-import { TARGET_MAX, TARGET_MIN } from '../api/ressources/cooking'
+import { isTarget } from '../api/ressources/cooking'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { cooking as texts } from '../textes/cooking'
@@ -17,7 +17,7 @@ import { useSessionCreation, type CreationOutcome } from './useSessionCreation'
 
 const route = getRouteApi('/_connecte/cuisiner/nouvelle')
 
-const PILLS = [6, 8, 10, 12, 14] as const
+const PILLS: readonly number[] = [6, 8, 10, 12, 14]
 // Provisoire : Popote proposera les parts de la semaine (§ 6.1) quand l'API les rendra ; d'ici là, 10.
 const SUGGESTED = 10
 
@@ -29,19 +29,20 @@ function readTarget(typed: string): number | null {
   const digits = typed.trim()
   if (!/^\d+$/.test(digits)) return null
   const target = Number(digits)
-  return target >= TARGET_MIN && target <= TARGET_MAX ? target : null
+  return isTarget(target) ? target : null
 }
 
 /**
  * « Combien de parts ? » (spec du monde Cuisiner, § 6.1) : des parts d'avance, d'autres d'un appui, « Autre » pour en écrire. « Je
  * choisis » ouvre la session et mène à son menu. Venue de « J'en ouvre un autre » à l'entrée du monde, la question du menu déjà
- * ouvert est déjà répondue ; sinon l'API la pose si un menu s'est ouvert entre-temps.
+ * ouvert est déjà répondue ; sinon l'API la pose si un menu s'est ouvert entre-temps. Venue de « C'est parti » chez Popote, les parts
+ * dites sont choisies d'avance, et la session s'ouvre pour le jour dit.
  */
 export function NewSessionScreen() {
-  const { another = false } = route.useSearch()
-  const creation = useSessionCreation()
-  const [choice, setChoice] = useState<number | 'other'>(SUGGESTED)
-  const [typed, setTyped] = useState('')
+  const { another = false, jour = null, parts = SUGGESTED } = route.useSearch()
+  const creation = useSessionCreation(jour)
+  const [choice, setChoice] = useState<number | 'other'>(PILLS.includes(parts) ? parts : 'other')
+  const [typed, setTyped] = useState(PILLS.includes(parts) ? '' : String(parts))
   const [tried, setTried] = useState(false)
   // Le dernier chemin demandé : un menu déjà ouvert se reprend par lui.
   const [proposing, setProposing] = useState(false)
@@ -63,7 +64,7 @@ export function NewSessionScreen() {
   }
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-66" />
       <div className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">
@@ -145,6 +146,7 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 function saying(outcome: CreationOutcome | null, target: number | null): ReactNode {
   if (outcome?.kind === 'failed') return phraseDErreur(outcome.error).phrase
+  if (outcome?.kind === 'past_day') return texts.target.pastDay
   if (outcome?.kind === 'menu_open')
     return (
       <>

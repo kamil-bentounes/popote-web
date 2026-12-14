@@ -146,7 +146,7 @@ export function RecipeDraftScreen() {
 
   if (writes.keptRecipe !== null) {
     return (
-      <Screen className="relative min-h-dvh overflow-hidden">
+      <Screen className="relative min-h-dvh overflow-clip">
         <Sun variant="ciel" />
         <div className="relative z-10 mx-auto w-full max-w-200 px-4 pt-4 pb-32">
           <KeptEnd recipeId={writes.keptRecipe}>
@@ -175,7 +175,7 @@ export function RecipeDraftScreen() {
   const question = ready?.questions[0]
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="ciel" />
       <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
         <header>

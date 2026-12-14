@@ -89,7 +89,7 @@ export function OperationsScreen() {
   const pendingAtBank = budget?.to_sort.pending_at_bank ?? 0
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-54" />
       <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
