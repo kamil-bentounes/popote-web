@@ -49,6 +49,8 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return texts.bubble.unsure
     case 'refused':
       return texts.bubble.refused
+    case 'day_limit':
+      return texts.bubble.dayLimit
   }
 }
 
@@ -144,6 +146,8 @@ export function ShoppingScreen() {
   const [askingRecipes, setAskingRecipes] = useState(false)
   // Les questions qui suivent celle affichée : « J'ai fini » en pose une par ligne qui retient sa session.
   const [questions, setQuestions] = useState<BlockingLine[]>([])
+  // Le menu que « Oui » change : la question suivante attend la liste relue, qu'une recette retirée a pu vider.
+  const menuChange = useRef<Promise<void>>(Promise.resolve())
   const [missing, setMissing] = useState<LineInAisle | null>(null)
   const [askingMissing, setAskingMissing] = useState(false)
   // Ce qui restait quand la personne a dit « J'ai fini » : la question porte sur ce qu'elle a vu.
@@ -166,12 +170,14 @@ export function ShoppingScreen() {
     gesture()
   }
 
-  // Une feuille encore ouverte garde le focus : il sera rendu à sa fermeture (`afterClose`), peut-être à un « … » disparu.
+  // Une feuille encore ouverte, même en train de redescendre, garde la main : la page derrière elle refuse le focus, et son corps inerte
+  // l'a déjà laissé tomber sur `body`. Il sera rendu à sa fermeture (`afterClose`), peut-être à un « … » disparu.
+  const sheetOpen = () => document.querySelector('dialog[open]') !== null
   const focusAfterRemoval = () => {
     const removed = removing.current
     if (removed === null || list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed))) return
+    if (sheetOpen()) return
     const focused = document.activeElement
-    if (focused?.closest('dialog[open]')) return
     removing.current = null
     if (focused === null || focused === document.body || focused.closest('dialog') !== null) addButton.current?.focus()
   }
@@ -184,9 +190,8 @@ export function ShoppingScreen() {
   // La ligne changée garde le focus ; partie (« On fait sans »), il va à la suivante de son rayon, ou à « Ajouter un article ».
   const focusAfterNotFound = () => {
     const target = refocus.current
-    if (target === null) return
+    if (target === null || sheetOpen()) return
     const focused = document.activeElement
-    if (focused?.closest('dialog[open]')) return
     refocus.current = null
     const lost = focused === null || focused === document.body || focused.closest('dialog') !== null
     if (!lost && !boxes.current.get(target.from)?.closest('li')?.contains(focused)) return
@@ -377,7 +382,7 @@ export function ShoppingScreen() {
           onClose={() => setAskingRecipes(false)}
           afterClose={() => {
             afterSheet()
-            ask(questions)
+            void menuChange.current.then(() => ask(writes.stillBlocking(questions)))
           }}
           title={texts.removeRecipe.title(needed.line.name, needed.recipes.map((recipe) => recipe.title))}
         >
@@ -386,7 +391,7 @@ export function ShoppingScreen() {
             <Button
               onClick={() => {
                 setAskingRecipes(false)
-                writes.removeRecipes(needed.recipes)
+                menuChange.current = writes.removeRecipes(needed.recipes)
               }}
             >
               {texts.removeRecipe.yes}

@@ -537,21 +537,21 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       const found = seen(request, String(params.key))
       if (found instanceof Response) return found
       const { choice } = (await request.json()) as { choice: NotFoundChoice }
-      const answer = { allergies_known: allergiesKnown, proposal: null, ready_sessions: [], recipes: [] }
-      if (choice === 'replace') {
-        const substitute = SUBSTITUTES[found.food.key]
-        const proposal =
-          substitute === undefined
-            ? null
-            : { food_id: substitute.key, name: substitute.name, aisle: substitute.aisle, quantities: found.line.to_buy }
-        return fresh({ ...answer, outcome: 'proposed', proposal })
-      }
+      const answer = { allergies_known: null, proposal: null, ready_sessions: [], recipes: [] }
       if (choice === 'later') {
         settle(found.food.key, { place: 'to_resume' })
         return fresh({ ...answer, outcome: 'resume_later' })
       }
       const dropped = drop(found.line, found.food)
       return fresh({ ...answer, ...dropped, ready_sessions: readySessions() })
+    }),
+    http.post(`${API}/shopping-lines/:key/replacement-proposals`, ({ request, params }) => {
+      const found = seen(request, String(params.key))
+      if (found instanceof Response) return found
+      const substitute = SUBSTITUTES[found.food.key]
+      const proposal =
+        substitute === undefined ? null : { food_id: substitute.key, name: substitute.name, aisle: substitute.aisle, quantities: found.line.to_buy }
+      return fresh({ allergies_known: allergiesKnown, proposal })
     }),
     // Le remplaçant prend la place de la ligne, avec ses besoins, dans son propre rayon.
     http.post(`${API}/shopping-lines/:key/substitutions`, async ({ request, params }) => {

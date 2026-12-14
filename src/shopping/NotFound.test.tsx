@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { sessionOptions } from '../api/ressources/cooking'
 import type { Proposal } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
-import { API, fakeCooking, recipeId, SAM, session, sessionId } from '../test/cooking'
+import { API, fakeCooking, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
 import { bubbleText, plain } from '../test/home'
 import { fakeShopping, line, more, opens, quantity, shoppingList, swipe } from '../test/shopping'
 
@@ -83,7 +83,7 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     await waitFor(() => expect(within(screen.getByRole('region', { name: 'Surgelés' })).getByRole('checkbox', { name: 'Épinards surgelés' })).toHaveFocus())
     expect(screen.queryByRole('checkbox', { name: 'Épinards' })).toBeNull()
     expect(shop.writes.map(({ path, ifMatch, body }) => [path, ifMatch, body])).toEqual([
-      ['food:epinards/not-found', '"v6"', { choice: 'replace' }],
+      ['food:epinards/replacement-proposals', '"v6"', undefined],
       ['food:epinards/substitutions', '"v6"', { food_id: FROZEN.food_id }],
     ])
     const [asked, accepted] = shop.writes.map((write) => write.key)
@@ -109,7 +109,37 @@ describe('« Pas trouvé » (§ 9.4)', () => {
     expect(within(sheet).getAllByRole('button').map((button) => button.textContent)).toEqual(['Je repasserai', 'On fait sans'])
     await user.click(within(sheet).getByRole('button', { name: 'On fait sans' }))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Épinards' })).toBeNull())
-    expect(shop.writes.map((write) => write.body)).toEqual([{ choice: 'replace' }, { choice: 'without' }])
+    expect(shop.writes.map((write) => write.path)).toEqual(['food:epinards/replacement-proposals', 'food:epinards/not-found'])
+  })
+
+  it.each(['pas_encore_possible', 'assistant_indisponible'])(
+    'hors de la table des voisins, Popote ne peut pas chercher (%s) : « Je n’ai pas de remplaçant sûr. », sans redemander',
+    async (code) => {
+      fakeShopping(server, shoppingList({ produce: [SPINACH] }))
+      let asked = 0
+      server.use(
+        http.post(`${API}/shopping-lines/:key/replacement-proposals`, () => {
+          asked += 1
+          return problem(503, code)
+        }),
+      )
+      const { user } = await opens()
+      const sheet = await notFound(user, 'Épinards', 'Pas d’épinards ?')
+      await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+      await waitFor(() => expect(sheetText(sheet)).toContain('Je n’ai pas de remplaçant sûr.'))
+      expect(within(sheet).getAllByRole('button').map((button) => button.textContent)).toEqual(['Je repasserai', 'On fait sans'])
+      expect(asked).toBe(1)
+    },
+  )
+
+  it('la limite du jour de Popote : la feuille se ferme, et la bulle le dit', async () => {
+    fakeShopping(server, shoppingList({ produce: [SPINACH] }))
+    server.use(http.post(`${API}/shopping-lines/:key/replacement-proposals`, () => problem(429, 'limite_assistant')))
+    const { user } = await opens()
+    const sheet = await notFound(user, 'Épinards', 'Pas d’épinards ?')
+    await user.click(within(sheet).getByRole('button', { name: 'Remplacer' }))
+    await waitFor(() => expect(bubbleText()).toBe('Popote a atteint sa limite du jour : elle repart demain.'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('un remplaçant qui n’est plus sûr : rien ne change, Popote le dit', async () => {
@@ -243,6 +273,32 @@ describe('« J’ai fini » (§ 9.5)', () => {
     await waitFor(() => expect(shop.writes.map((write) => write.path)).toEqual([`${sessionId(1)}/shopping-completions`, 'food:oignons/at-home']))
     expect(shop.writes[1]?.ifMatch).toBe('"v2"')
     expect(bubbleText()).not.toBe('On peut cuisiner !')
+  })
+
+  it('« Oui » retire une recette : les questions suivantes se reposent sur la liste relue, sans les lignes qu’elle seule demandait', async () => {
+    const nutmeg = { ...NUTMEG, needs: [need(1)] }
+    const onions = { ...ONIONS, for: { manual: false, recipes: [recipe(1, 'Lasagnes'), recipe(2, 'Curry')] }, needs: [need(1)] }
+    const shop = fakeShopping(server, shoppingList({ produce: [SPINACH, nutmeg, onions, MILK] }), { matters: ['food:epinards', 'food:muscade', 'food:oignons'] })
+    fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes'), retained(2, 'Curry')] })])
+    // Le menu changé, l'API ne demande plus ce que les lasagnes seules demandaient.
+    server.use(
+      http.delete(`${API}/cooking-sessions/:id/recipes/:recipe`, ({ params }) => {
+        shop.withoutRecipe(String(params.recipe))
+      }),
+    )
+    const { user } = await opens()
+    await user.click(finish())
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 4.' })).getByRole('button', { name: 'Enlève-les' }))
+
+    const first = within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' }))
+    await user.click(first.getByRole('button', { name: 'Oui' }))
+    const next = within(await screen.findByRole('dialog', { name: 'Sans oignons, pas de curry.' }))
+    await user.click(next.getByRole('button', { name: 'Non, j’en ai' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await waitFor(() => expect(shop.writes.map((write) => write.path)).toEqual([`${sessionId(1)}/shopping-completions`, 'food:oignons/at-home']))
+    expect(shop.writes[1]?.ifMatch).toBe('"v3"')
+    expect(bubbleText()).not.toBe('Cette ligne vient de changer. Regarde, et réessaie.')
   })
 
   it('deux sessions en courses : « J’ai fini » vaut pour chacune, sous sa clé', async () => {

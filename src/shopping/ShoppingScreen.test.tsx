@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
@@ -32,6 +32,28 @@ const aisle = (name: string) => within(screen.getByRole('region', { name }))
 const lineText = (name: string) => plain(checkbox(name).closest('li')!.textContent)
 /** Le compteur tel qu'on le voit, puis tel qu'un lecteur d'écran le lit. */
 const counter = () => [plain(screen.getByText(/^\d+ \/ \d+$/).textContent), plain(screen.getByText(/pris sur/).textContent)]
+
+/**
+ * Le focus d'un navigateur autour d'une feuille modale, que happy-dom n'a pas : la page derrière la feuille ouverte refuse le focus, et
+ * le corps de la feuille, devenu inerte quand elle redescend, le perd (il tombe sur `body`).
+ */
+function focusLikeBrowsers() {
+  const focus = HTMLElement.prototype.focus
+  const refused = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+    const modals = [...document.querySelectorAll('dialog[open]')]
+    if (this.closest('[inert]') !== null || (modals.length > 0 && !modals.some((modal) => modal.contains(this)))) return
+    focus.call(this, options)
+  })
+  const inert = new MutationObserver(() => {
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && focused.closest('[inert]') !== null) focused.blur()
+  })
+  inert.observe(document.body, { subtree: true, attributeFilter: ['inert'] })
+  onTestFinished(() => {
+    inert.disconnect()
+    refused.mockRestore()
+  })
+}
 
 describe('la liste de courses (/courses)', () => {
   it('une liste vide : Popote le dit, sans compteur ni rayon', async () => {
@@ -374,6 +396,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     ['un nom vide', '   ', '', 'Dis-moi quoi acheter.'],
     ['une quantité qui n’est pas un nombre', 'Riz', 'beaucoup', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['une quantité nulle', 'Riz', '0', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+    ['des pièces à virgule', 'Yaourts nature', '4,5', 'Un nombre entier de pièces.'],
   ])('%s : le champ dit quoi faire, rien ne part', async (_case, name, amount, error) => {
     const shop = fakeShopping(server, shoppingList({}))
     const { user } = await opens()
@@ -434,9 +457,10 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(sheet.queryByRole('button', { name: 'Pas trouvé' })).toBeNull()
   })
 
-  it('« Retirer » à la version vue : la ligne s’en va, et le focus va à « Ajouter un article »', async () => {
+  it('« Retirer » à la version vue : la ligne s’en va, et le focus va à « Ajouter un article », la feuille redescendue', async () => {
     const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE], cleaning: [PAPER] }))
     const { user } = await opens()
+    focusLikeBrowsers()
     await user.click(more('Essuie-tout'))
     await user.click(within(await screen.findByRole('dialog', { name: 'Essuie-tout' })).getByRole('button', { name: 'Retirer' }))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Essuie-tout' })).toBeNull())
@@ -480,6 +504,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     const shop = fakeShopping(server, shoppingList({ produce: [both, MILK] }))
     const cooking = fakeCooking(server, [session(1)])
     const { user } = await opens()
+    focusLikeBrowsers()
     await user.click(more('Oignons'))
     await user.click(within(await screen.findByRole('dialog', { name: 'Oignons' })).getByRole('button', { name: 'Retirer' }))
     const question = within(await screen.findByRole('dialog', { name: 'Sans oignons, pas d’omelette ni de cette recette.' }))
