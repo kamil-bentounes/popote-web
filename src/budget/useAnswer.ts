@@ -4,7 +4,8 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { budgetOptions } from '../api/ressources/budget'
-import { postAnswer, reviewOptions } from '../api/ressources/budget-point'
+import { leftoverOptions } from '../api/ressources/budget-leftover'
+import { postAnswer, reviewQueryKey } from '../api/ressources/budget-point'
 import { useEnLigne } from '../etats/reseau'
 
 /** Une réponse à une proposition : sa clé la suit d'un essai à l'autre. */
@@ -24,8 +25,8 @@ const FINAL: ReadonlySet<number> = new Set([403, 404, 409, 422])
 
 /**
  * « D'accord » et « Non » à une proposition de l'autre (spec du monde Budget, § 10 et § 12.1). Rien ne change à l'écran avant la
- * réponse de l'API : l'état du budget (et le point, s'il est ouvert) est relu, et c'est lui qui dit ce qui a changé. Sans réponse,
- * cette relecture dit si la réponse est passée : la proposition n'attend plus.
+ * réponse de l'API : l'état du budget (et le point et le reste, s'ils sont ouverts) est relu, et c'est lui qui dit ce qui a changé.
+ * Sans réponse, cette relecture dit si la réponse est passée : la proposition n'attend plus.
  */
 export function useAnswer(onAnswered: () => void) {
   const queryClient = useQueryClient()
@@ -33,11 +34,14 @@ export function useAnswer(onAnswered: () => void) {
   const [failure, setFailure] = useState<AnswerFailure | null>(null)
   // Deux touches avant le rendu suivant : la seconde ne part pas (une autre clé ferait un autre envoi).
   const sending = useRef(false)
+  // Une proposition que l'API a dite close ne reçoit plus de réponse : un appui avant que l'écran relu ne l'ait retirée ne repart pas.
+  const closed = useRef(new Set<string>())
 
   const reread = async () => {
     const [state] = await Promise.all([
       queryClient.fetchQuery({ ...budgetOptions, staleTime: 0 }),
-      queryClient.refetchQueries({ queryKey: reviewOptions.queryKey, exact: true }),
+      queryClient.refetchQueries({ queryKey: reviewQueryKey }),
+      queryClient.refetchQueries({ queryKey: leftoverOptions.queryKey, exact: true }),
     ])
     return state
   }
@@ -73,12 +77,14 @@ export function useAnswer(onAnswered: () => void) {
       if (error instanceof ErreurReseau) return check(send)
       const final = error instanceof ErreurApi && FINAL.has(error.status)
       setFailure({ status: final ? 'final' : 'refused', send })
-      if (final) await reread().catch(() => undefined)
+      if (!final) return
+      closed.current.add(send.proposalId)
+      await reread().catch(() => undefined)
     },
   })
 
   const start = (send: AnswerSend) => {
-    if (sending.current) return
+    if (sending.current || closed.current.has(send.proposalId)) return
     sending.current = true
     setFailure(null)
     mutation.mutate(send)

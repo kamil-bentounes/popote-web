@@ -13,12 +13,15 @@ export interface Env {
   CSP: string
 }
 
-/** Au-delà, l'amont est tenu pour injoignable : un Worker n'a sinon aucune borne à ses appels. */
+/**
+ * Au-delà, l'amont est tenu pour injoignable : un Worker n'a sinon aucune borne à ses appels. Le délai ne borne que l'attente des en-têtes,
+ * parce que le relais rend le corps sans le lire (`relais/workerd.test.ts`).
+ */
 const DELAI_AMONT_MS = 30_000
 /**
  * Une lecture ou une invention de recette attend le modèle en une seule requête, que l'API borne à 75 s : le relais l'attend 90 s, sous
  * les 100 s après lesquelles Cloudflare coupe. Ce sont les routes que l'API laisse durer (`LONG_READING_PATHS` de `limites.py`), sauf
- * les tours de l'assistant, diffusés en flux, dont les premiers octets arrivent avant 30 s.
+ * les tours de l'assistant : diffusés en flux, ils envoient leurs en-têtes avant 30 s.
  */
 const DELAI_LECTURE_MS = 90_000
 const LECTURES = /^\/api\/v1\/(recipe-readings|receipt-readings|recipe-inventions|recipe-drafts\/[^/]+\/adjustments)$/
@@ -127,6 +130,7 @@ async function relaie(request: Request, url: URL, env: Env): Promise<Response> {
     console.error('relais : amont refusé par Cloudflare', amont.status)
     return amontIndisponible()
   }
+  // Le corps passe tel quel : le lire ou le transformer dans le Worker le soumettrait au délai, qui couperait un tour de l'assistant à 30 s.
   const reponse = new Response(amont.body, amont)
   // Seulement ce que l'API n'a pas dit : ses propres en-têtes priment (Cache-Control compris).
   const parDefaut: Record<string, string> = {
