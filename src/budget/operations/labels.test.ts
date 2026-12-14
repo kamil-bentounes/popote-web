@@ -7,6 +7,10 @@ describe('labelText', () => {
   it('dit « Pas prévu » pour une opération perso sans charge correspondante (spec du monde Budget, § 8)', () => {
     expect(labelText({ kind: 'unplanned', charge_id: null, charge_label: null, seat_id: null, seat_name: null })).toBe('Pas prévu')
   })
+
+  it('dit « Pour le foyer » pour une dépense du perso que le bloc d’avance a rangée (§ 8.1)', () => {
+    expect(labelText({ kind: 'for_household', charge_id: null, charge_label: null, seat_id: null, seat_name: null })).toBe('Pour le foyer')
+  })
 })
 
 describe('bubblePhrase', () => {

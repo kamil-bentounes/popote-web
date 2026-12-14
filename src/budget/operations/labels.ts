@@ -37,6 +37,8 @@ export function labelText(label: Label): string {
       return texts.label.transferToJoint
     case 'unplanned':
       return texts.label.unplanned
+    case 'for_household':
+      return texts.label.forHousehold
     case 'other':
       return texts.label.other
   }

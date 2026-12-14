@@ -238,7 +238,8 @@ function fakeApi({
         double_payment: false,
         cancelled_at: null,
       }
-      return HttpResponse.json({ advance, operation: { ...current, version: current.version + 1 } }, { status: 201 })
+      const forHousehold: Label = { kind: 'for_household', charge_id: null, charge_label: null, seat_id: null, seat_name: null }
+      return HttpResponse.json({ advance, operation: { ...current, version: current.version + 1, label: forHousehold, question: null } }, { status: 201 })
     }),
     http.post(`${API}/budget/operations/:id/transfer-link-answers`, async ({ request, params }) => {
       const { answer } = (await note(request)) as { answer: 'yes' | 'no' }

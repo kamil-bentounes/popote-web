@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { choicesOptions, type Label, type Operation } from '../../api/ressources/budget-operations'
+import { choicesOptions, type ChosenLabel, type Operation } from '../../api/ressources/budget-operations'
 import { operations as texts } from '../../textes/budget-operations'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -46,7 +46,7 @@ export function OperationRow({ operation, list, writes, celebrated = false, onOp
     setOpen(false)
     labelRef.current?.focus()
   }
-  const choose = (label: Label) => {
+  const choose = (label: ChosenLabel) => {
     if (operation.label === null || !sameLabel(operation.label, label)) writes.choose(operation, list, label)
     close()
   }
@@ -156,7 +156,7 @@ function Choices({
 }: {
   id: string
   operation: Operation
-  onChoose: (label: Label) => void
+  onChoose: (label: ChosenLabel) => void
   onKeyDown: (event: KeyboardEvent) => void
 }) {
   const { data, isError, refetch } = useQuery(choicesOptions(operation.id))

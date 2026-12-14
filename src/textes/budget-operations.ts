@@ -42,6 +42,8 @@ export const operations = {
     /** Le virement d'un compte perso vers le joint (§ 7), dit tel quel sous les deux onglets de « Mon compte ». */
     transferToJoint: 'Virement vers le compte joint',
     unplanned: 'Pas prévu',
+    /** Une dépense du perso rangée par le bloc d'avance de « C'était pour le foyer ? » (§ 8.1). */
+    forHousehold: 'Pour le foyer',
     other: 'Autre',
     /** Le nom d'un poste ou d'une charge manque (une charge retirée depuis) : l'étiquette se dit quand même. */
     unnamed: 'Sans nom',

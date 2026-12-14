@@ -1,5 +1,4 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { nouvelleCle, type CleIdempotence } from '../idempotence'
@@ -96,32 +95,10 @@ export const postHouseholdAnswer = (id: string, answer: Answer, key: CleIdempote
 export const postTransferLinkAnswer = (id: string, answer: Answer, key: CleIdempotence) =>
   lit(client.POST('/api/v1/budget/operations/{id}/transfer-link-answers', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { answer } }))
 
-type Problem = components['schemas']['ProblemDetails']
-type Fail = { content: { 'application/problem+json': Problem } }
-
 /** Le bloc validé : le brouillon de « Oui », sa charge choisie, son montant au plus celui de l'opération. */
-export type HouseholdAdvanceBlock = {
-  charge_id: string
-  kind: components['schemas']['Charge']['nature']
-  amount: components['schemas']['Montant']
-  incurred_on: string
-}
+export type HouseholdAdvanceBlock = components['schemas']['AvanceDuBrouillon']
 /** L'avance notée, confirmée et retirée du prochain virement ; l'opération, rangée « pour le foyer ». */
-export type HouseholdAdvance = { advance: components['schemas']['Avance']; operation: PersonalOperation }
-
-/*
- * `POST …/household-advances` : ABSENTE DU CONTRAT (popote-api #1005, ouverte). Sa forme est celle de la PR de l'API ; quand le
- * contrat la portera, `MissingPaths` s'efface au profit de `paths`, et la route entrera dans `routes-protegees.ts`.
- */
-interface MissingPaths {
-  '/api/v1/budget/operations/{id}/household-advances': {
-    post: {
-      parameters: { path: { id: string }; header: { 'Idempotency-Key': string } }
-      requestBody: { content: { 'application/json': HouseholdAdvanceBlock } }
-      responses: { 201: { content: { 'application/json': HouseholdAdvance } }; 403: Fail; 404: Fail; 409: Fail; 422: Fail }
-    }
-  }
-}
+export type HouseholdAdvance = components['schemas']['AvanceDepuisLOperation']
 
 /** « Pas deux fois » (§ 9) : la charge est déjà passée sur le compte joint ce mois-ci (le jour dit), ou déjà avancée. */
 export type TwiceRefusal = { status: 'deja_passee'; paid_on: string } | { status: 'deja_avancee' }
@@ -137,20 +114,19 @@ class Twice extends Error {
   }
 }
 
-const twiceOf = (error: unknown): TwiceRefusal | null => {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return null
-  if (error.code === 'deja_avancee') return { status: 'deja_avancee' }
-  if (error.code === 'deja_passee' && 'paid_on' in error && typeof error.paid_on === 'string') return { status: 'deja_passee', paid_on: error.paid_on }
+const twiceOf = ({ code, paid_on: paidOn }: Pick<components['schemas']['ProblemeDejaPassee'], 'code' | 'paid_on'>): TwiceRefusal | null => {
+  if (code === 'deja_avancee') return { status: 'deja_avancee' }
+  if (code === 'deja_passee' && paidOn) return { status: 'deja_passee', paid_on: paidOn }
   return null
 }
 
 /** Valide le bloc de « Oui, pour le foyer » : l'avance se note et l'opération se range d'un même geste, ou rien, « pas deux fois ». */
 export const postHouseholdAdvance = (id: string, block: HouseholdAdvanceBlock, key: CleIdempotence): Promise<HouseholdAdvanceOutcome> =>
   lit(
-    (client as unknown as Client<MissingPaths>)
+    client
       .POST('/api/v1/budget/operations/{id}/household-advances', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: block })
       .then((result) => {
-        const twice = result.response.status === 409 ? twiceOf(result.error) : null
+        const twice = result.response.status === 409 && result.error ? twiceOf(result.error) : null
         if (twice) throw new Twice(twice)
         return result
       }),
