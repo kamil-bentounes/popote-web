@@ -2,7 +2,6 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { isTooMany, SERVINGS_MAX, type RecipeItem } from '../api/ressources/recipes'
 import { StrongPhrase } from '../budget/StrongPhrase'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { readRecipesAddress, toRecipeSearch } from '../recipes/address'
 import { RecipeControls, RecipeGrid } from '../recipes/RecipeBrowser'
 import { useRecipeBrowser, type ShowRecipes } from '../recipes/useRecipeBrowser'
@@ -14,7 +13,8 @@ import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { ProposedMenu } from './ProposedMenu'
-import { RECIPES_MAX, useMenuWrites, type MenuOutcome } from './useMenuWrites'
+import { MenuOutcomePhrase } from './MenuOutcomePhrase'
+import { useMenuWrites } from './useMenuWrites'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/menu')
 
@@ -54,7 +54,7 @@ function ChosenMenu({ id }: { id: string }) {
   const said =
     writes.outcome === null
       ? (browser.failure ?? (browser.nothing ? <StrongPhrase phrase={recipeTexts.nothing} /> : <Count retained={session.retained_servings} target={session.target_servings} />))
-      : <Outcome outcome={writes.outcome} />
+      : <MenuOutcomePhrase outcome={writes.outcome} />
   const worried = writes.outcome?.kind === 'failed' || browser.failure !== null
 
   const action = (recipe: RecipeItem) => {
@@ -117,23 +117,6 @@ function ChosenMenu({ id }: { id: string }) {
 function Count({ retained, target }: { retained: number; target: number }) {
   if (retained < target) return <StrongPhrase phrase={texts.menu.under(target - retained)} />
   return <StrongPhrase phrase={retained === target ? texts.menu.reached(target) : texts.menu.over(retained)} />
-}
-
-function Outcome({ outcome }: { outcome: MenuOutcome }) {
-  switch (outcome.kind) {
-    case 'no_servings':
-      return <StrongPhrase phrase={texts.menu.noServings} />
-    case 'never':
-      return texts.menu.never
-    case 'too_many_recipes':
-      return texts.menu.tooManyRecipes(RECIPES_MAX)
-    case 'stale':
-      return texts.menu.stale
-    case 'too_late':
-      return texts.menu.tooLate
-    case 'failed':
-      return phraseDErreur(outcome.error).phrase
-  }
 }
 
 /** Une recette retenue : ses parts, une de moins (sous une, elle quitte le menu) ou une de plus (20 au plus). */
