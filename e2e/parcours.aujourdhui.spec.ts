@@ -535,4 +535,6 @@ test('à 320 px, au clavier et sans mouvement : la chose d’abord, « Mangé »
   await expect(mealRow(page).getByText('Mangé !')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+  // Le focus qui s'attarde sur un lien précharge son écran, comme le survol : celui des Réglages, passé au clavier, lit le foyer.
+  await Promise.all([page.waitForResponse('**/api/v1/household'), page.getByRole('link', { name: 'Réglages' }).focus()])
 })
