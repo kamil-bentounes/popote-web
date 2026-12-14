@@ -16,10 +16,12 @@
     "build:verifie": "node scripts/verifie-build.mjs dist",
     "build:banc": "tsc -b && vite build --mode banc",
     "e2e": "playwright test",
+    "e2e:ia": "playwright test -c playwright.ia.config.ts",
     "e2e:bout-en-bout": "bash scripts/bout-en-bout.sh",
     "lighthouse": "npm run build && lhci autorun"
   },
   "dependencies": {
+    "@sentry/browser": "11.20.0",
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "^5.108.6",
     "@tanstack/react-router": "1.171.0",

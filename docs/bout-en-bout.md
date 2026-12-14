@@ -30,7 +30,8 @@ POPOTE_API_DIR=~/chemin/vers/popote-api npm run e2e:bout-en-bout
    (`http://127.0.0.1:56381/`). La table n'admet que `https://`, alors que l'API admet ce faux service par son réglage local.
 3. Il lit la clé secrète de la pile : c'est une clé de démonstration locale, pas un secret.
 4. Il passe la main à Playwright (`playwright.bout-en-bout.config.ts`). Playwright lance :
-   - l'API sur `127.0.0.1:56380` (`POPOTE_ENV=local`, mails par `mailpit`, front admis par `POPOTE_ORIGINE_DU_FRONT_LOCAL`) ;
+   - l'API sur `127.0.0.1:56380` (`POPOTE_ENV=local`, mails par `mailpit`, front admis par `POPOTE_ORIGINE_DU_FRONT_LOCAL`). Ses clés de
+     modèle sont vidées, même posées sur la machine : le harnais n'appelle aucun service payant, et Popote s'y dit indisponible ;
    - le faux service de push sur `127.0.0.1:56381` (`aides/faux-service-push.ts`). Il garde ce qu'il reçoit et répond le statut qu'on
      lui demande. L'API ne l'admet que par `POPOTE_PUSH_HOTES_DE_TEST`, qu'elle refuse hors de l'environnement local. Une paire VAPID
      jetable est tirée à chaque lancement ;
@@ -55,8 +56,8 @@ Les essais sont dans `e2e/bout-en-bout/`. Le banc (`playwright.config.ts`) les i
 Les notifications se lisent par `suisLesNotifications` (`aides/notifications.ts`), jamais par `getNotifications()` seul : lue entre
 son écriture et son affichage, Chromium efface une notification de sa base.
 
-`sql()` n'écrit dans la base qu'en administrateur, pour ce que l'appli ne sait pas faire (créer un foyer sans passer par une invitation).
-Tout le reste passe par l'écran ou par `/api`, comme une personne.
+`sql()` n'écrit dans la base qu'en administrateur, pour ce que l'appli ne sait pas faire (créer un foyer sans passer par une invitation)
+ou ce qui demanderait un modèle (les parts que Cuisiner aurait rangées). Tout le reste passe par l'écran ou par `/api`, comme une personne.
 
 ## Ce que les essais prouvent
 
@@ -89,6 +90,15 @@ Tout le reste passe par l'écran ou par `/api`, comme une personne.
   et s'affiche. Le Chromium libre s'abonne chez `jmt17.google.com`, que la liste blanche de l'API ignore : le harnais ne l'admet que par
   le réglage local de l'API, jamais en production. Sur un réseau qui intercepte le TLS, l'abonnement passe mais l'envoi de l'API
   échoue (son client de push ne lit pas les certificats du système) : jouer alors l'essai sur un runner (voir « En CI »).
+
+- `mondes.spec.ts` : un passage par monde. L'essai ouvre le monde depuis Aujourd'hui, y écrit une fois par l'écran, puis recharge la
+  page : ce qu'elle montre alors vient de la base. Les écritures :
+  - Aujourd'hui : « Mangé » sur la part prévue au repas que dit l'API ;
+  - Budget : le revenu de la première étape ;
+  - Semaine : une part placée demain midi ;
+  - Frigo : « Jeter 1 part » ;
+  - Cuisiner : une session ouverte, une recette au menu ;
+  - Réglages : le foyer renommé.
 
 ## En CI
 

@@ -7,7 +7,7 @@ import { classes } from '../ui/classes'
 import { LabelReader } from './LabelReader'
 import { NumberField } from './NumberField'
 import { asksSomething, learnsFromLabel, readRecap, type Choice, type Recap, type RecapLine } from './recap'
-import { useRecap, type Correction } from './useRecap'
+import { useBlockActions, type Correction } from './useBlockActions'
 
 const words = texts.popote.recap
 
@@ -47,7 +47,7 @@ export function RecapBlock({ block, ...props }: RecapProps) {
 }
 
 function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, ref }: RecapProps & { recap: Recap }) {
-  const { validate, modify, busy, notice, lost } = useRecap(threadId, block, { asker, onValidation })
+  const { validate, modify, busy, notice, lost } = useBlockActions(threadId, block, { asker, onValidation })
   // La correction ouverte vaut pour la version vue : le bloc recomposé (ou refusé) la referme.
   const [editing, setEditing] = useState<{ version: number; focus: Focus } | null>(null)
   const pending = block.state === 'pending' && !lost

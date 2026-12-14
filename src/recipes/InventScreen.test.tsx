@@ -37,6 +37,7 @@ const amount = (value: number) => ({ value, low: value, high: value })
 const CREAM = { id: 'a2', name: 'crème' }
 const GRUYERE = { id: 'a3', name: 'gruyère' }
 const SKYR = { id: 'a4', name: 'skyr' }
+const POULET = { id: 'a5', name: 'poulet' }
 
 const invented = (id: string, title: string, version = 1): ReadyDraft => ({
   id,
@@ -93,6 +94,7 @@ const invented = (id: string, title: string, version = 1): ReadyDraft => ({
   values_unknown: null,
   questions: [],
   missing: [],
+  parts: [],
 })
 
 /** « Sans crème » : la crème devient du skyr, dans sa ligne et dans l'étape qui la cite. */
@@ -104,6 +106,16 @@ const withoutCream = (draft: ReadyDraft): ReadyDraft => ({
   ),
   steps: draft.steps.map((step) => (step.text.includes('crème') ? { ...step, id: `${step.id}b`, text: 'Enfourne avec le skyr' } : step)),
 })
+
+/** Ce que l'API dit d'un ajustement : les lignes réécrites, sous leurs nouveaux identifiants (`withoutCream` garde l'ordre). */
+const changesOf = (before: ReadyDraft, after: ReadyDraft) =>
+  (['ingredients', 'steps'] as const).flatMap((lines) =>
+    after[lines].flatMap((line, index) => {
+      const old = before[lines][index]!
+      if (old.id === line.id) return []
+      return [{ part: lines === 'ingredients' ? 'ingredient' : 'step', change: 'changed', id: line.id, before: old.text, after: line.text }]
+    }),
+  )
 
 interface Invention {
   id: string
@@ -139,10 +151,11 @@ function fakeApi({ inventions = [], adjustments = [] }: { inventions?: (() => Re
       adjusted.push({ draft, ifMatch: request.headers.get('If-Match'), body: (await request.json()) as { id: string; phrase: string } })
       const answer = adjustments.shift()
       if (answer !== undefined) return answer()
-      const next = withoutCream(drafts.get(draft)!)
+      const previous = drafts.get(draft)!
+      const next = withoutCream(previous)
       drafts.set(draft, next)
       return HttpResponse.json(
-        { draft_id: draft, version: next.version, to_buy: [GRUYERE], allergy_notice: null },
+        { draft_id: draft, version: next.version, to_buy: [GRUYERE], allergy_notice: null, changes: changesOf(previous, next) },
         { headers: { ETag: `"v${next.version}"` } },
       )
     }),
@@ -272,6 +285,11 @@ describe('Inventer une recette (/recettes/inventer)', () => {
       'Je n’y arrive pas sans risque pour vos allergies : « gruyère » pourrait en contenir.',
     ],
     [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Libre',
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
+    ],
+    [
       () => problem(409, 'invention_non_tenue', { why: 'implausible', food: null }),
       'Libre',
       'Je n’ai pas trouvé de recette qui tienne : essaie une autre envie.',
@@ -386,6 +404,10 @@ describe('La recette inventée', () => {
     [
       () => problem(409, 'invention_non_tenue', { why: 'needs_ingredient', food: GRUYERE }),
       'Je n’y arrive pas avec ton frigo seul : il faut « gruyère ».',
+    ],
+    [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
     ],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],

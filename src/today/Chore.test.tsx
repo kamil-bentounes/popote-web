@@ -295,7 +295,7 @@ describe('plus rien à faire', () => {
   }
   const suggest = (suggested_day: string): Partial<Today> => ({
     ...NOTHING_PLANNED,
-    worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day } },
+    worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'new_session', highlight: true, suggested_day } },
   })
 
   it('plus aucun repas prévu ni session en cours : après la dernière chose, la bulle invite à cuisiner', async () => {
@@ -318,6 +318,26 @@ describe('plus rien à faire', () => {
   it('une semaine encore prévue : la salutation reste', async () => {
     await opens([{ chore: null, fridge: fridge({}) }], { overrides: NOTHING_PLANNED })
     expect(bubbleText()).toBe('Bonsoir Sam ! Rien au menu ce soir.')
+  })
+})
+
+describe('les choses à faire du monde Cuisiner (monde Cuisiner, § 14)', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000e1'
+  const bubbleLink = (name: string) => within(bubbleBox()).getByRole('link', { name })
+
+  it('une session à ranger depuis plus d’une heure : sa phrase, et « Ranger » ouvre la session, sans rien écrire', async () => {
+    const { api, container } = await opens([{ chore: { kind: 'to_store', session_id: SESSION, portions: 10, since: '2026-11-13T16:00:00Z' }, fridge: fridge({}) }])
+    await says('À ranger : les 10 barquettes de la session.')
+    expect(bubbleLink('Ranger')).toHaveAttribute('href', `/cuisiner/session/${SESSION}`)
+    expect(bubbleButtons()).toEqual([])
+    expect(api.posts).toEqual([])
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('une session en pause depuis plus de 24 heures : sa phrase, et « Reprendre » ouvre la session', async () => {
+    await opens([{ chore: { kind: 'paused', session_id: SESSION, since: '2026-11-11T18:00:00Z' }, fridge: fridge({}) }])
+    await says('En pause depuis mercredi. On reprend, ou on arrête ?')
+    expect(bubbleLink('Reprendre')).toHaveAttribute('href', `/cuisiner/session/${SESSION}`)
   })
 })
 

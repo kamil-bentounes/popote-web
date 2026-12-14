@@ -61,13 +61,21 @@ describe('garde-du-build.sh', () => {
     expect(resultat.status).toBe(0)
   })
 
+  it('laisse passer le nom de Supabase, que la page de confidentialité doit donner parmi ceux qui reçoivent des données', () => {
+    const resultat = garde({ 'assets/a.js': 'var d={name:"Supabase",role:"La base de données et les fichiers."}' })
+    expect(resultat.stderr).toBe('')
+    expect(resultat.status).toBe(0)
+  })
+
   it.each([
     ['index.html manque', { 'index.html': null }],
     ['sw.js manque', { 'sw.js': null }],
     ['le sw.js ne prend plus la main seul (la passerelle depuis l’ancien service worker l’exige)', { 'sw.js': SW.replace(PASSERELLE, '') }],
     ['le manifeste manque', { 'manifest.webmanifest': null }],
     ['un script en ligne (verifie-build)', { 'index.html': '<html><body><script>x()</script></body></html>' }],
-    ['une trace de l’ancien front', { 'assets/a.js': 'var u="https://x.supabase.co"' }],
+    ['une trace de l’ancien front : l’adresse de sa base', { 'assets/a.js': 'var u="https://x.supabase.co"' }],
+    ['une trace de l’ancien front : son client', { 'assets/a.js': 'var h={"X-Client-Info":"supabase-js-web/2.119.0"}' }],
+    ['une trace de l’ancien front : sa clé publique', { 'assets/a.js': 'var k="sb_publishable_x"' }],
     ['axe-core dans dist (outil de test, MPL-2.0)', { 'assets/a.js': 'var a="axe-core"' }],
   ])('échoue quand %s', (_nom, surcharges) => {
     expect(garde(surcharges).status).toBe(1)

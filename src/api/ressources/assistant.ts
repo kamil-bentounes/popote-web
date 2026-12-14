@@ -20,7 +20,7 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-/** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu ou charges dites. */
+/** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu, charges dites ou réglage. */
 export type Block = NonNullable<Thread['last_block']>
 export type MealRecapBlock = Schemas['RecapBlock']
 export type MealRecap = Schemas['MealRecap']
@@ -208,24 +208,35 @@ function goOf(value: unknown): GoAction | null {
   return { type: 'go', screen, title, params: Object.fromEntries(entries) as GoAction['params'] }
 }
 
-const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet'] as const
+const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet', 'reglage_change', 'couleur_prise', 'charges_refusees'] as const
 export type BlockRefusal = (typeof BLOCK_REFUSALS)[number]
 
 const isBlockRefusal = (code: unknown): code is BlockRefusal => BLOCK_REFUSALS.includes(code as BlockRefusal)
 
+export type ChargeRefusal = NonNullable<Schemas['ProblemeDesCharges']['reason']>
+const CHARGE_REFUSALS: readonly ChargeRefusal[] = ['charge_existe', 'budget_deja_pose', 'plan_non_modifiable', 'sans_place', 'sans_plan']
+
+/** La ligne d'un bloc `charges` que le Budget refuse (`charges_refusees`), à partir de 1, et pourquoi. */
+export interface RefusedLine {
+  line: number
+  reason: ChargeRefusal
+}
+
 /**
  * Une validation ou une correction refusée : rien n'est écrit. Le refus porte le bloc tel qu'il est, à montrer sans relire le fil ;
- * `bloc_introuvable` n'en porte pas (le bloc n'est plus à la personne, ou plus du tout).
+ * `bloc_introuvable` n'en porte pas (le bloc n'est plus à la personne, ou plus du tout). `charges_refusees` dit la ligne refusée.
  */
 export class BlockRefused extends ErreurApi {
   override readonly name: string = 'BlockRefused'
   readonly refusal: BlockRefusal
   readonly block: Block | null
+  readonly refusedLine: RefusedLine | null
 
-  constructor(error: ErreurApi, refusal: BlockRefusal, block: Block | null) {
+  constructor(error: ErreurApi, refusal: BlockRefusal, block: Block | null, refusedLine: RefusedLine | null = null) {
     super(error)
     this.refusal = refusal
     this.block = block
+    this.refusedLine = refusedLine
   }
 }
 
@@ -238,7 +249,7 @@ function blockRefusalOf<Data>(result: Result<Data>): Result<Data> {
   if (!response.ok && isBlockRefusal(code)) {
     const failure = depuisReponse(response, error)
     // Seul un vrai problème (`application/problem+json`) porte un code : un corps quelconque n'est pas un refus.
-    if (failure.code === code) throw new BlockRefused(failure, code, blockOf(field(error, 'block')))
+    if (failure.code === code) throw new BlockRefused(failure, code, blockOf(field(error, 'block')), refusedLineOf(error))
   }
   return result
 }
@@ -246,6 +257,13 @@ function blockRefusalOf<Data>(result: Result<Data>): Result<Data> {
 // Le bloc d'un refus prend la place du bloc montré : sans son identité et sa version, il n'en est pas un (sa charge se relit à part).
 function blockOf(value: unknown): Block | null {
   return typeof field(value, 'id') === 'string' && typeof field(value, 'version') === 'number' ? (value as Block) : null
+}
+
+function refusedLineOf(error: unknown): RefusedLine | null {
+  const line = field(error, 'line')
+  const reason = field(error, 'reason')
+  if (!Number.isSafeInteger(line) || (line as number) < 1) return null
+  return CHARGE_REFUSALS.includes(reason as ChargeRefusal) ? { line: line as number, reason: reason as ChargeRefusal } : null
 }
 
 const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, block_id: block.id } })

@@ -54,7 +54,7 @@ export const excluding = (titles: readonly string[], title: string | null) =>
  * elle-même (`503 assistant_indisponible`) laisse au contraire un brouillon `failed` : la redemander sous le même identifiant le
  * rendrait tel quel.
  */
-const isUncertain = (error: Error) =>
+export const isUncertain = (error: Error) =>
   error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500 && error.code !== 'assistant_indisponible')
 
 const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {

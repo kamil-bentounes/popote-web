@@ -1,5 +1,6 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type Ref } from 'react'
-import { isResolvable, type Chore, type ResolvableChore, type Today } from '../api/ressources/today'
+import { isResolvable, isSessionChore, type ResolvableChore, type SessionChore, type Today } from '../api/ressources/today'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import type { useChore } from './useChore'
@@ -10,7 +11,7 @@ type Chores = ReturnType<typeof useChore>
 
 // Un bouton par chose (`key`) : quand la bulle passe à la suivante, ou de « Jeté » à « Annuler », le second appui d'un double appui
 // tombe sur l'ancien bouton, déjà retiré, et ne règle pas la chose suivante.
-const choreKey = (chore: Chore) => `${chore.kind}:${chore.portion_ids.join(',')}`
+const choreKey = (chore: ResolvableChore) => `${chore.kind}:${chore.portion_ids.join(',')}`
 const choreLabel = (chore: ResolvableChore) => (chore.kind === 'discard' ? texts.chore.discardButton : texts.chore.takeOutButton(chore.portion_ids.length))
 const choreVariant = (chore: ResolvableChore) => (chore.kind === 'discard' ? 'blanc' : 'jaune')
 
@@ -19,11 +20,12 @@ export function ChoreAction({ state, chores, arrived, ref }: { state: Today; cho
   const { step, chore: touched } = chores
   const shown = state.chore
   // « Tu l'as mangée ? » et « Et ta part ? » n'ont pas encore leurs boutons (N7, bulle du Frigo) : ici, leur phrase seule.
-  const idle = shown !== null && isResolvable(shown) && (
+  const resolvable = shown !== null && isResolvable(shown) && (
     <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
       {choreLabel(shown)}
     </Button>
   )
+  const idle = shown !== null && isSessionChore(shown) ? <SessionLink chore={shown} /> : resolvable
   if (step === null || touched === null) return arrived ? idle : null
   const undoing = chores.write === 'undo'
   const retouch = (label: string, onClick?: () => void) => (
@@ -82,6 +84,15 @@ function UndoButton({ ref, hold, onClick }: { ref: Ref<HTMLButtonElement>; hold:
     >
       {onClick === undefined ? texts.chore.waiting : texts.chore.undo}
     </Button>
+  )
+}
+
+/** Ranger ou reprendre se fait dans la session (spec du monde Cuisiner, § 14) : la bulle y mène, comme celle du monde Cuisiner. */
+function SessionLink({ chore }: { chore: SessionChore }) {
+  return (
+    <Link to="/cuisiner/session/$id" params={{ id: chore.session_id }} className="bouton bouton--petit mt-2 w-full">
+      {chore.kind === 'to_store' ? texts.chore.store : texts.chore.resume}
+    </Link>
   )
 }
 

@@ -5,12 +5,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DraftAnswer, DraftQuestion, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { fakeCooking, householdRecipe, problem, recipeId, session, sessionId } from '../test/cooking'
 import { MotionProvider } from '../ui/MotionProvider'
+import { dishPhotoOf, forgetDishPhoto, rememberDishPhoto } from './dishPhotoMemory'
 
 // Le récapitulatif d'une recette lue (spec § 8.2), sur le VRAI arbre de routes et le vrai client : seule l'API est simulée. Elle
 // rend les états du brouillon l'un après l'autre, le dernier ensuite.
@@ -93,6 +94,7 @@ const GRATIN: ReadyDraft = {
   values_unknown: { reason: 'how_much', count: 1 },
   questions: [{ id: 'q1', kind: 'duration', step_id: 's3', choices: [10, 30, 60] }],
   missing: [],
+  parts: [],
 }
 
 /** Le brouillon rend `states` l'un après l'autre, le dernier ensuite ; chaque lecture est comptée. */
@@ -259,6 +261,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
       values_unknown: { reason: 'no_servings', count: 0 },
       questions: [],
       missing: ['title', 'servings', 'ingredient_or_step'],
+      parts: [],
     })
     mount()
 
@@ -873,6 +876,112 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
   })
 })
 
+describe('« Garder cette photo pour le plat »', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000000d2'
+  const PHOTO = new Blob(['la page 1, réduite'], { type: 'image/jpeg' })
+  const choice = () => screen.queryByRole('checkbox', { name: 'Garder cette photo pour le plat' })
+  afterEach(() => {
+    forgetDishPhoto(ID)
+    forgetDishPhoto(OTHER)
+    vi.restoreAllMocks()
+  })
+
+  /** Les photos reçues par l'API pour la recette gardée ; chacune rend `reply` (par défaut `204`). */
+  function photos(reply: () => Response | Promise<Response> = () => new HttpResponse(null, { status: 204 })) {
+    const sent: { bytes: string; headers: Headers }[] = []
+    serveur.use(
+      http.put(`${API}/recipes/${RECIPE_ID}/photo`, async ({ request }) => {
+        sent.push({ bytes: await request.text(), headers: request.headers })
+        return reply()
+      }),
+    )
+    return sent
+  }
+
+  it('n’est proposé que pour le brouillon dont on vient de lire les photos', async () => {
+    rememberDishPhoto(OTHER, PHOTO)
+    fakeApi(DONE)
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(screen.getByRole('button', { name: 'Garder la recette' })).toBeInTheDocument()
+    expect(choice()).toBeNull()
+  })
+
+  it('montre la première photo, décochée : gardée sans qu’on le demande, la recette part seule, et la photo est oubliée', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    const kept = keeps()
+    const sent = photos()
+    const { user, container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(choice()).not.toBeChecked()
+    const shown = screen.getByRole('img', { name: 'Ta première photo' }).getAttribute('src')
+    expect(shown).toMatch(/^blob:/)
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(kept).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(dishPhotoOf(ID)).toBeNull()
+    expect(revoke).toHaveBeenCalledWith(shown)
+  })
+
+  it('cochée, elle part sur la recette gardée, telle quelle et sans clé d’idempotence ; la fiche se relit ensuite', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sent = photos(async () => {
+      await held
+      return new HttpResponse(null, { status: 204 })
+    })
+    const { user, queryClient } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(await screen.findByText('J’ajoute la photo…')).toBeInTheDocument()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]!.bytes).toBe('la page 1, réduite')
+    expect(sent[0]!.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(sent[0]!.headers.get('Idempotency-Key')).toBeNull()
+    queryClient.setQueryData(['recettes', 'fiche', RECIPE_ID, null], { id: RECIPE_ID })
+    release()
+    await waitFor(() => expect(screen.queryByText('J’ajoute la photo…')).toBeNull())
+    expect(queryClient.getQueryState(['recettes', 'fiche', RECIPE_ID, null])?.isInvalidated).toBe(true)
+    expect(dishPhotoOf(ID)).toBeNull()
+  })
+
+  it('refusée, la photo le dit sans défaire la recette gardée ; « Réessayer » la renvoie', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    const replies = [refusal(422, 'lecture_illisible'), () => new HttpResponse(null, { status: 204 })]
+    const sent = photos(() => replies.shift()!())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    expect(read(await screen.findByRole('alert'))).toBe('Je n’ai pas pu ajouter la photo. La recette, elle, est gardée.')
+    expect(screen.getByText('Gardée')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(sent.map(({ bytes }) => bytes)).toEqual(['la page 1, réduite', 'la page 1, réduite'])
+    expect(dishPhotoOf(ID)).toBeNull()
+  })
+})
+
 describe('« Je l’ajoute à la session ? », après « Gardée »', () => {
   const KEPT = householdRecipe(1)
   const MENU = sessionId(1)
@@ -1022,6 +1131,7 @@ const MANUAL: ReadyDraft = {
   values_unknown: null,
   questions: [],
   missing: ['title', 'servings', 'ingredient_or_step'],
+  parts: [],
 }
 
 describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
@@ -1393,5 +1503,267 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(within(ticket()).queryByRole('button', { name: /^Ajouter/ })).toBeNull()
     expect(within(ticket()).getByText('60 ingrédients au plus.')).toBeInTheDocument()
     expect(within(ticket()).getByText('40 étapes au plus.')).toBeInTheDocument()
+  })
+})
+
+describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
+  const PHRASE = 'Tu as oublié la température'
+  /** La recette corrigée : le titre raccourci, l'étape 2 réécrite, une étape ajoutée, le zeste retiré. */
+  const FIXED: ReadyDraft = {
+    ...DONE,
+    version: 4,
+    title: 'Gratin de courgettes',
+    ingredients: DONE.ingredients.filter(({ id }) => id !== 'i6'),
+    steps: [
+      DONE.steps[0]!,
+      { ...DONE.steps[1]!, id: 's2b', text: 'Enfourne à 200 °C' },
+      DONE.steps[2]!,
+      { ...DONE.steps[2]!, id: 's4', text: 'Sers chaud' },
+    ],
+  }
+  const CHANGES = [
+    { part: 'title', before: 'Gratin de courgettes au chèvre', after: 'Gratin de courgettes' },
+    { part: 'ingredient', change: 'removed', id: 'i6', before: 'un zeste de bonheur', after: null },
+    { part: 'step', change: 'changed', id: 's2b', before: 'Enfourne', after: 'Enfourne à 200 °C' },
+    { part: 'step', change: 'added', id: 's4', before: null, after: 'Sers chaud' },
+  ]
+  const fixed = (changes: unknown[] = CHANGES) => () =>
+    HttpResponse.json({ draft_id: ID, version: 4, to_buy: [], allergy_notice: null, changes }, { headers: { ETag: '"v4"' } })
+
+  type Adjusted = { body: unknown; ifMatch: string | null }
+  /** Les corrections reçues par l'API ; chacune rend `reply`. */
+  function adjustments(reply: () => Response | Promise<Response>) {
+    const sent: Adjusted[] = []
+    serveur.use(
+      http.post(`${API}/recipe-drafts/${ID}/adjustments`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match') })
+        return reply()
+      }),
+    )
+    return sent
+  }
+  const field = () => screen.getByRole('textbox', { name: 'Dire ce qui ne va pas' })
+  const lineOf = (text: string) => within(ticket()).getByText(text).closest('li')!
+
+  async function say(user: ReturnType<typeof userEvent.setup>, phrase = PHRASE) {
+    await user.type(field(), phrase)
+    await user.click(screen.getByRole('button', { name: 'Corriger' }))
+  }
+
+  it('une recette lue se corrige en une phrase : Popote récapitule ce qu’elle a changé, et ses lignes s’éclairent', async () => {
+    fakeApi(DONE, FIXED)
+    const sent = adjustments(fixed())
+    const { user, container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: 'Autre idée' })).toBeNull()
+
+    await say(user)
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('C’est corrigé : j’ai changé le titre et 1 étape, ajouté 1 étape et retiré 1 ingrédient.'),
+    )
+    expect(sent).toEqual([{ ifMatch: '"v3"', body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, phrase: PHRASE } }])
+    expect(within(ticket()).getByRole('heading', { level: 1 })).toHaveTextContent('Gratin de courgettes')
+    expect(within(lineOf('Enfourne à 200 °C')).getByText('changée')).toBeInTheDocument()
+    expect(within(lineOf('Sers chaud')).getByText('changée')).toBeInTheDocument()
+    expect(within(lineOf('Coupe les courgettes')).queryByText('changée')).toBeNull()
+    expect(within(ticket()).queryByText('un zeste de bonheur')).toBeNull()
+    expect(field()).toHaveValue('')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('dit les changements au pluriel, et qu’aucun n’a eu lieu', async () => {
+    fakeApi(DONE, FIXED)
+    const replies = [
+      fixed([
+        { part: 'ingredient', change: 'changed', id: 'i1', before: '800 g de courgettes', after: '600 g de courgettes' },
+        { part: 'ingredient', change: 'changed', id: 'i2', before: '2 pots de crème', after: '1 pot de crème' },
+        { part: 'step', change: 'removed', id: 's1', before: 'Coupe les courgettes', after: null },
+        { part: 'step', change: 'removed', id: 's3', before: 'Laisse reposer', after: null },
+      ]),
+      fixed([]),
+    ]
+    adjustments(() => replies.shift()!())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+    await waitFor(() => expect(read(bubble())).toBe('C’est corrigé : j’ai changé 2 ingrédients et retiré 2 étapes.'))
+    await say(user, 'Encore')
+    await waitFor(() => expect(read(bubble())).toBe('Rien n’a changé : dis-le autrement ?'))
+  })
+
+  it.each([
+    [refusal(422, 'remarque_refusee'), 'Je n’ai pas su corriger la recette ainsi : dis-le autrement.'],
+    [refusal(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Corrige-la toi-même, ligne à ligne.'],
+    [refusal(429, 'limite_assistant'), 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [refusal(503, 'assistant_indisponible'), 'Je n’ai pas réussi à corriger. Réessaie dans un instant.'],
+    [refusal(409, 'brouillon_vide'), 'Il n’y a encore rien à corriger : écris d’abord la recette.'],
+  ])('une correction qui n’aboutit pas le dit (%#) et laisse la recette et la phrase telles quelles', async (reply, said) => {
+    const api = fakeApi(DONE)
+    adjustments(reply)
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
+    expect(within(ticket()).getByText('Enfourne')).toBeVisible()
+    expect(field()).toHaveValue(PHRASE)
+    expect(api.reads()).toBe(1)
+  })
+
+  it('dit « Je corrige… » pendant la correction, et un second envoi ne part pas', async () => {
+    let finish: () => void = () => {}
+    fakeApi(DONE, FIXED)
+    const sent = adjustments(async () => {
+      await new Promise<void>((resolve) => (finish = resolve))
+      return fixed()()
+    })
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+    await waitFor(() => expect(read(bubble())).toBe('Je corrige…'))
+    await user.click(screen.getByRole('button', { name: 'Corriger' }))
+    expect(sent).toHaveLength(1)
+
+    finish()
+    await waitFor(() => expect(read(bubble())).toMatch(/^C’est corrigé :/))
+  })
+
+  it('une recette écrite ou la correction d’une recette gardée se corrigent aussi en parlant ; un brouillon vide, non', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    const first = mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(field()).toBeVisible()
+    first.unmount()
+
+    fakeApi({ ...DONE, source: 'manual', ingredients: [], steps: [] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('textbox', { name: 'Dire ce qui ne va pas' })).toBeNull()
+  })
+})
+
+describe('Plusieurs recettes dans un texte (spec § 8.4)', () => {
+  const OTHER_ID = '00000000-0000-4000-8000-0000000000d2'
+  const ingredient = (id: string, text: string) => ({ ...DONE.ingredients[0]!, id, text })
+  const step = (id: string, text: string) => ({ ...DONE.steps[0]!, id, text })
+  /** Une tarte et sa pâte, lues d'un seul texte : le choix reste à faire. */
+  const TWO: ReadyDraft = {
+    ...DONE,
+    title: 'Tarte aux pommes',
+    ingredients: [ingredient('t1', '4 pommes'), ingredient('t2', '50 g de sucre'), ingredient('p1', '250 g de farine'), ingredient('p2', '125 g de beurre')],
+    steps: [step('ps1', 'Mélange la farine et le beurre'), step('ts1', 'Garnis la pâte de pommes')],
+    parts: [
+      { title: 'Tarte aux pommes', ingredient_ids: ['t1', 't2'], step_ids: ['ts1'] },
+      { title: 'Pâte brisée', ingredient_ids: ['p1', 'p2'], step_ids: ['ps1'] },
+    ],
+  }
+  const TOGETHER: ReadyDraft = { ...TWO, version: 4, parts: [] }
+  const TART: ReadyDraft = { ...TOGETHER, ingredients: TWO.ingredients.slice(0, 2), steps: TWO.steps.slice(1) }
+
+  type Split = { body: unknown; ifMatch: string | null; key: string | null }
+  /** Les choix reçus par l'API ; chacun rend `reply`. */
+  function splits(reply: () => Response) {
+    const sent: Split[] = []
+    serveur.use(
+      http.post(`${API}/recipe-drafts/${ID}/splits`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key') })
+        return reply()
+      }),
+    )
+    return sent
+  }
+  const part = (title: string) => screen.getByRole('region', { name: title })
+
+  it('Popote dit ce qu’elle voit, chaque recette avec ses lignes, et ne laisse ni corriger, ni répondre, ni garder avant le choix', async () => {
+    fakeApi({ ...TWO, questions: GRATIN.questions })
+    const { container } = mount()
+
+    await waitFor(() => expect(read(bubble())).toBe('J’en vois deux : Tarte aux pommes, et Pâte brisée. Je les garde ensemble, ou séparées ?'))
+    expect(within(part('Tarte aux pommes')).getAllByRole('listitem').map(pieces)).toEqual(['4 pommes', '50 g de sucre', 'Garnis la pâte de pommes'])
+    expect(within(part('Pâte brisée')).getAllByRole('listitem').map(pieces)).toEqual([
+      '250 g de farine',
+      '125 g de beurre',
+      'Mélange la farine et le beurre',
+    ])
+    expect(screen.getByRole('button', { name: 'Ensemble' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Séparées' })).toBeEnabled()
+    expect(screen.queryByRole('article', { name: 'Le récapitulatif' })).toBeNull()
+    expect(screen.queryByRole('region', { name: /combien de temps/ })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Dire ce qui ne va pas' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Garder/ })).toBeNull()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('trois recettes : Popote les compte en toutes lettres', async () => {
+    fakeApi({ ...TWO, parts: [...TWO.parts, { title: 'Crème anglaise', ingredient_ids: [], step_ids: [] }] })
+    mount()
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('J’en vois trois : Tarte aux pommes, Pâte brisée, et Crème anglaise. Je les garde ensemble, ou séparées ?'),
+    )
+  })
+
+  it('« Ensemble » : un seul envoi, sur la version lue, puis la recette entière se relit et Popote reprend la parole', async () => {
+    fakeApi(TWO, TOGETHER)
+    const sent = splits(() => HttpResponse.json({ drafts: [{ id: ID, version: 4 }] }, { headers: { ETag: '"v4"' } }))
+    const { user } = mount()
+    const together = await screen.findByRole('button', { name: 'Ensemble' })
+
+    await user.dblClick(together)
+
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+    expect(sent).toEqual([{ body: { mode: 'together' }, ifMatch: '"v3"', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) as string }])
+    expect(lines(ingredients())).toHaveLength(4)
+    expect(read(bubble())).toMatch(/^Tout y est\./)
+    expect(bubble()).toHaveFocus()
+  })
+
+  it('« Séparées » : la première reste ici, les autres ont leur brouillon, et Popote y mène', async () => {
+    fakeApi(TWO, TART)
+    const sent = splits(() =>
+      HttpResponse.json({ drafts: [{ id: ID, version: 4 }, { id: OTHER_ID, version: 1 }] }, { headers: { ETag: '"v4"' } }),
+    )
+    const { user, container } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Séparées' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('C’est séparé. Tarte aux pommes reste ici, Pâte brisée a son brouillon.'))
+    expect(sent.map(({ body }) => body)).toEqual([{ mode: 'apart' }])
+    expect(lines(ingredients())).toEqual(['4 pommes', '50 g de sucre'].map((text) => expect.stringMatching(new RegExp(`^${text}`)) as string))
+    expect(screen.getByRole('link', { name: 'Ouvrir Pâte brisée' })).toHaveAttribute('href', `/recettes/brouillon/${OTHER_ID}`)
+    expect(bubble()).toHaveFocus()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('séparées en trois : Popote dit que les autres ont chacune leur brouillon, un lien par recette', async () => {
+    const THIRD_ID = '00000000-0000-4000-8000-0000000000d3'
+    fakeApi({ ...TWO, parts: [...TWO.parts, { title: 'Crème anglaise', ingredient_ids: [], step_ids: [] }] }, TART)
+    splits(() => HttpResponse.json({ drafts: [{ id: ID, version: 4 }, { id: OTHER_ID, version: 1 }, { id: THIRD_ID, version: 1 }] }))
+    const { user } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Séparées' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('C’est séparé. Tarte aux pommes reste ici, les autres ont chacune leur brouillon.'))
+    expect(screen.getByRole('link', { name: 'Ouvrir Pâte brisée' })).toHaveAttribute('href', `/recettes/brouillon/${OTHER_ID}`)
+    expect(screen.getByRole('link', { name: 'Ouvrir Crème anglaise' })).toHaveAttribute('href', `/recettes/brouillon/${THIRD_ID}`)
+  })
+
+  it.each([
+    ['l’autre cuisinier a déjà choisi', refusal(409, 'une_seule_recette')],
+    ['la version a changé', refusal(412, 'version_perimee')],
+  ])('%s : le brouillon se relit, et Popote dit que ça a bougé', async (_case, reply) => {
+    const api = fakeApi(TWO, TOGETHER)
+    splits(reply)
+    const { user } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Ensemble' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Ça a bougé entre-temps. Voici où on en est.'))
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+    expect(api.reads()).toBe(2)
   })
 })
