@@ -323,7 +323,8 @@ export const kitchen = {
     cookedOn: 'Cuit le',
     today: 'Aujourd’hui',
     yesterday: 'Hier',
-    dayBefore: 'Avant-hier',
+    /** Le gluon de mots (U+2060) empêche la pastille de se couper au trait d'union ; Nunito n'a pas de trait d'union insécable. */
+    dayBefore: 'Avant-\u2060hier',
     reading: 'Je regarde où ranger…',
     readFailed: 'Où ranger ne se lit pas pour l’instant.',
     toWeigh: 'Pèse d’abord le plat qui attend la balance : je te dis ensuite où ranger.',

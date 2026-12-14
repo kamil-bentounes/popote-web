@@ -21,8 +21,9 @@ const ON_TIME_MIN = 5
 type CookingEnd = NonNullable<Kitchen['finished']>
 
 /**
- * Le rangement (spec du monde Cuisiner, § 12). Il s'ouvre sur « C'est cuit ! » quand l'écran de cuisine vient de voir la fin
- * (`finished`), une seule fois : l'écran gardé est oublié aussitôt, si bien qu'y revenir, ou recharger la page, ne le remontre pas.
+ * Le rangement (spec du monde Cuisiner, § 12). Il s'ouvre sur « C'est cuit ! » quand l'écran de cuisine vient de voir la dernière
+ * étape faite (`finished`, toutes les étapes faites), une seule fois : l'écran gardé est oublié aussitôt, si bien qu'y revenir, ou
+ * recharger la page, ne le remontre pas. Un arrêt, ou « Terminer quand même », laisse des étapes pas faites : rien à fêter, on dresse.
  * Viennent ensuite le dressage et le rangement, puis la fin de ce qu'il a rangé. Une session rangée sans lui (l'autre téléphone, une
  * adresse rouverte) n'a plus rien à ranger : il mène à l'entrée du monde.
  */
@@ -34,8 +35,9 @@ export function StoringScreen() {
   // Relue rangée pendant son « Tout ranger » (une réponse perdue qui se renvoie), la session attend la réponse pour montrer la fin.
   const storing = useIsMutating({ mutationKey: storingKey(id) }) > 0
   const [finished, setFinished] = useState(() => {
-    const read = queryClient.getQueryData(kitchenOptions(id, null).queryKey)
-    return read?.kitchen.session_state === 'to_store' ? read.kitchen.finished : null
+    const kitchen = queryClient.getQueryData(kitchenOptions(id, null).queryKey)?.kitchen
+    if (kitchen?.session_state !== 'to_store' || kitchen.progress.done < kitchen.progress.total) return null
+    return kitchen.finished
   })
   useEffect(() => queryClient.removeQueries({ queryKey: kitchenOptions(id, null).queryKey }), [queryClient, id])
 
