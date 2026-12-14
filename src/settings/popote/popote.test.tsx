@@ -271,7 +271,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     const texte = (await compteur()).textContent ?? ''
 
     expect(texte).toContain(usage.remaining(37))
-    expect(texte).toContain('Ça repart à 6 h 30.')
+    expect(texte).toContain('Ça repart à 6\u00a0h\u00a030.')
     expect(new Set(texte.match(/\d+/g))).toEqual(new Set(['37', '6', '30', '91', '1']))
   })
 
