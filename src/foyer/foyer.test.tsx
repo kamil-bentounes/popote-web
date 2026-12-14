@@ -198,6 +198,17 @@ describe('/foyer : la feuille d’invitation', () => {
     await waitFor(() => expect(releve.lecturesDuFoyer).toBeGreaterThan(avant))
   })
 
+  it('« déjà invitée » relit le suivi : une invitation partie d’un premier envoi dont la réponse s’est perdue', async () => {
+    const releve = apiDuFoyer()
+    serveur.use(http.post(`${API}/me/invitations`, () => refuse(409, { code: 'invitation_deja_en_attente' })))
+    const { user } = monte()
+    await ouvreLaFeuille(user)
+    const avant = releve.lecturesDesInvitations
+    await remplis(user, 'Léa', 'lea@exemple.fr')
+    await within(feuille()).findByRole('alert')
+    await waitFor(() => expect(releve.lecturesDesInvitations).toBeGreaterThan(avant))
+  })
+
   it('une autre panne : la phrase commune', async () => {
     apiDuFoyer()
     serveur.use(http.post(`${API}/me/invitations`, () => refuse(500, { code: 'erreur_interne' })))
