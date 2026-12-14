@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { creeRouteur } from '../../router'
+import { legal } from '../../textes/legal'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -149,5 +150,13 @@ describe('« À propos » (§ 11)', () => {
     expect(within(licences).getByText(textes.drawings)).toBeVisible()
     expect(within(licences).getByRole('link', { name: textes.fontLicence('Fredoka') })).toHaveAttribute('href', '/licences/LICENCE-fredoka-OFL.txt')
     expect(within(licences).getByRole('link', { name: textes.fontLicence('Nunito') })).toHaveAttribute('href', '/licences/LICENCE-nunito-OFL.txt')
+  })
+
+  it('mène à la confidentialité et aux conditions, les pages publiques', async () => {
+    api()
+    monte()
+    const regles = await screen.findByRole('region', { name: legal.links.heading })
+    expect(within(regles).getByRole('link', { name: legal.links.privacy })).toHaveAttribute('href', '/confidentialite')
+    expect(within(regles).getByRole('link', { name: legal.links.terms })).toHaveAttribute('href', '/conditions')
   })
 })

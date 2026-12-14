@@ -17,6 +17,7 @@ import { moiOptions } from '../api/ressources/moi'
 import { dureeLisible } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { useAnnonce } from '../etats/useAnnonce'
+import { LegalLinks } from '../legal/LegalLinks'
 import { entrer } from '../textes/entrer'
 import { invitation as textes } from '../textes/invitation'
 import { Avatar } from '../ui/Avatar'
@@ -243,7 +244,7 @@ function Rejoindre({ lien }: { lien: LienValable }) {
       figure={<DeuxPlaces hote={hote} invitee={nomDeLInvitee} rejoint={rejoint} />}
       fete={<Confetti declencheur={rejoint ? 1 : 0} origine={origineDesConfettis()} />}
     >
-      <form noValidate onSubmit={rejoins} className="flex flex-col gap-2.5 pt-2 pb-8 min-[900px]:pt-0 min-[900px]:pb-0">
+      <form noValidate onSubmit={rejoins} className="flex flex-col gap-2.5 pt-2 min-[900px]:pt-0">
         <Enter rang={1}>
           <h1 className="titre text-center text-titre-l">{textes.salut(invitation.invited_first_name)}</h1>
         </Enter>
@@ -322,6 +323,7 @@ function Rejoindre({ lien }: { lien: LienValable }) {
         )}
         <output className="sr-seul">{annonce}</output>
       </form>
+      <LegalLinks className="mt-2.5 pb-8 text-note min-[900px]:pb-0" />
     </DecorEntree>
   )
 }

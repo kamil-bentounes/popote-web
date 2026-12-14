@@ -6,6 +6,7 @@ import { dureeLisible } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { SessionExpiree } from '../etats/SessionExpiree'
 import type { RaisonDuRetour } from '../etats/raison-du-retour'
+import { LegalLinks } from '../legal/LegalLinks'
 import { entrer as textes } from '../textes/entrer'
 import { Button } from '../ui/Button'
 import { Enter } from '../ui/Enter'
@@ -63,6 +64,7 @@ function PorteEmpreinte({ retour, recevoirUnCode, raison }: { retour?: string; r
           </Button>
         </Enter>
         <AlerteDeLEmpreinte erreur={empreinte.erreur} />
+        <LegalLinks className="pb-8 text-note min-[900px]:pb-0" />
       </div>
     </DecorEntree>
   )
@@ -138,7 +140,7 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
         </div>
       }
     >
-      <form noValidate onSubmit={envoie} className="mt-10 flex flex-col gap-3.5 pb-8 min-[900px]:mt-0 min-[900px]:pb-0">
+      <form noValidate onSubmit={envoie} className="mt-10 flex flex-col gap-3.5 min-[900px]:mt-0">
         <h2 className="titre hidden text-titre-m min-[900px]:block">{textes.entrer}</h2>
         {raison && <SessionExpiree raison={raison} marmite={false} />}
         <Enter rang={3}>
@@ -179,6 +181,7 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
         )}
         <AlerteDeLEmpreinte erreur={empreinte.erreur} />
       </form>
+      <LegalLinks className="mt-3.5 pb-8 text-note min-[900px]:pb-0" />
     </DecorEntree>
   )
 }

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import type { RetentionItem } from '../../api/ressources/data-retention'
 import { creeRouteur } from '../../router'
 import { compte } from '../../textes/compte'
+import { legal } from '../../textes/legal'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -156,6 +157,13 @@ describe('« Mes données » (§ 11)', () => {
       ['Les opérations de la banque', '1 an', 'restent au foyer'],
     ])
     await verifieAxe(container)
+  })
+
+  it('mène au détail public : à quoi sert chaque donnée, qui la reçoit, et les droits', async () => {
+    api()
+    monte()
+    await titre()
+    expect(screen.getByRole('link', { name: legal.links.privacyDetails })).toHaveAttribute('href', '/confidentialite')
   })
 
   it('une durée que l’API change change à l’écran : rien n’y est écrit en dur', async () => {
