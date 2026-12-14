@@ -23,6 +23,8 @@ const SCREENS: Record<ScreenId, true> = {
   '/compte/quitter': true,
   '/foyer': true,
   '/foyer/retirer/$id': true,
+  '/reglages/cuisine': true,
+  '/reglages/foyer': true,
   '/reglages/objectifs': true,
   '/reglages/notifications': true,
   '/reglages/aide/bug': true,

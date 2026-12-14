@@ -6,11 +6,11 @@ import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
- * Les dépenses à la main et les avances (B9) : confirmer, annuler, répéter une avance et répondre à « Payée deux fois ? » suivent le
- * contrat. Deux routes y MANQUENT encore : la validation d'un bloc de Popote (plan IA, P5) et la liste des avances du mois (DEMANDE
- * API). Leurs formes sont écrites ici, à la main, et passent par le vrai client : quand le contrat les portera, `MissingPaths`
- * s'efface au profit de `paths`. Tant qu'elles manquent, `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne
- * mène pas à « Session expirée ». Chaque montant vient de l'API : l'écran n'additionne ni ne retranche rien.
+ * Les dépenses à la main et les avances (B9) : la liste du mois, confirmer, annuler, répéter une avance et répondre à « Payée deux
+ * fois ? » suivent le contrat. La validation d'un bloc d'argent de Popote (plan IA, P5) y MANQUE encore : la route du contrat ne valide
+ * que les blocs du repas, des faits, des charges et des réglages. Sa forme est écrite ici, à la main, et passe par le vrai client :
+ * quand le contrat la portera, `MissingPaths` s'efface au profit de `paths`. Tant qu'elle manque, `routes-protegees.ts` ne la connaît
+ * pas : une `401` n'y mène pas à « Session expirée ». Chaque montant vient de l'API : l'écran n'additionne ni ne retranche rien.
  */
 
 type Amount = components['schemas']['Montant']
@@ -87,19 +87,7 @@ export type BlockResult =
 export type BlockAction = 'valider' | 'rembourser' | 'abandonner'
 
 /** Une avance ou une dépense à la main du mois (« Les dernières opérations »), que son payeur ou celui qui l'a dite peut annuler. */
-export interface AdvanceEntry {
-  id: string
-  version: number
-  kind: 'expense' | 'advance'
-  /** Le poste ou les charges, tels que le budget les nomme. */
-  label: string
-  amount: Amount
-  payer: Person
-  incurred_on: string
-  state: 'pending_confirmation' | 'confirmed'
-  /** Faux une fois le point du mois validé, ou pour qui n'est ni le payeur ni celui qui l'a dite. */
-  can_cancel: boolean
-}
+export type AdvanceEntry = components['schemas']['AvanceDuMois']
 
 /** Une avance que l'autre a dite pour moi, à confirmer (B1, `pending_for_me.advances_to_confirm`) : rien ne change avant ma réponse. */
 export type AdvanceToConfirm = components['schemas']['AvanceAConfirmer']
@@ -120,11 +108,6 @@ interface MissingPaths {
       responses: { 200: Json<{ result: BlockResult }> } & Fails
     }
   }
-  '/api/v1/budget/advances': {
-    get: {
-      responses: { 200: Json<{ advances: AdvanceEntry[] }> } & Fails
-    }
-  }
 }
 
 const api = client as unknown as Client<MissingPaths>
@@ -132,7 +115,7 @@ const api = client as unknown as Client<MissingPaths>
 /** Les avances et dépenses à la main du mois en cours : l'API choisit le mois. */
 export const advancesOptions = queryOptions({
   queryKey: ['budget', 'advances'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/budget/advances', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/advances', { signal })),
 })
 
 // Une panne de cette lecture ne prend pas l'écran : les lignes ne se montrent pas.

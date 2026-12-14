@@ -17,11 +17,25 @@ export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
 export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+export type DraftQuestion = ReadyDraft['questions'][number]
+export type DraftAnswer = Schemas['DraftAnswer']['answer']
+export type CheckCode = Schemas['CheckCode']
+export type Container = Schemas['Container']
+export type DraftEdit = Schemas['DraftEdit']
+export type IngredientEdit = Schemas['IngredientEdit']
+export type StepEdit = Schemas['StepEdit']
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40
 export const TEXT_MAX = 24_000
 export const URL_MAX = 2048
+/** Les bornes d'un brouillon corrigé, comme l'API les pose. */
+export const TITLE_MAX = 120
+export const LINE_MAX = 200
+export const UNIT_MAX = 30
+export const STEP_MAX = 600
+export const INGREDIENTS_MAX = 60
+export const STEPS_MAX = 40
 
 // La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
 const READING_POLL_MS = 2000
