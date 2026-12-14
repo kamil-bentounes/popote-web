@@ -30,6 +30,7 @@ export function ThemeCard({
   setup,
   writes,
   focusHeading,
+  onNoted,
 }: {
   label: string
   /** Le titre de la carte : un `h3` quand elle est rangée sous un autre titre. */
@@ -44,6 +45,8 @@ export function ThemeCard({
   setup: Setup
   writes: DraftWrites
   focusHeading: boolean
+  /** Une écriture de la carte est notée : la charge posée ou corrigée, rien après un retrait. */
+  onNoted?: (charge: string | undefined) => void
 }) {
   const Heading = level
   const headingId = useId()
@@ -89,6 +92,7 @@ export function ThemeCard({
     openNow.current = open
   })
   const done = (line: OpenKey, fallback: string) => (charge: string | undefined) => {
+    onNoted?.(charge)
     if (JSON.stringify(openNow.current) !== JSON.stringify(line)) return
     focusTo.current = charge ?? fallback
     setOpen(null)
@@ -163,7 +167,7 @@ function whoseOf(charge: Charge, setup: Setup) {
   return { whose: texts.pill.theirs(seat?.display_name ?? budget.partnerWithoutName), seats: seat ? [seat] : [] }
 }
 
-/** Une charge dite : son nom, son montant par période, à qui. Un lecteur d'écran l'entend d'une traite, « cochée » (ou « déjà dite dans … », en pointillés) à la fin. */
+/** Une charge dite : son nom, ce qu'elle pèse par mois (sa période d'origine est au récapitulatif), à qui. Un lecteur d'écran l'entend d'une traite, « cochée » (ou « déjà dite dans … », en pointillés) à la fin. */
 function CheckedPill({
   charge,
   setup,
@@ -182,7 +186,7 @@ function CheckedPill({
   controls: string
   onClick: () => void
 }) {
-  const amount = `${formatAmount(charge.amount.amount_cents)}${texts.pill.per[charge.period]}`
+  const amount = formatAmount(charge.monthly.amount_cents)
   const { whose, seats } = whoseOf(charge, setup)
   return (
     <button

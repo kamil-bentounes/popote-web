@@ -70,14 +70,11 @@ test('21. une session en cuisine : « C’est parti ! » d’une autre propose d
   await expect(cardSaying(page, STEPS.onions.text)).toBeVisible()
   await expect(page).toHaveURL(kitchenOf(sessionId(1)))
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan, et le `409 autre_session_en_cuisine`.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/), expect.stringMatching(/status of 409/)])
+  // Le navigateur journalise lui-même le `409 autre_session_en_cuisine`.
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
 
-test('27. un menu que le placard couvre en entier : « Ça me va » rend la session prête et mène à son plan, sans passer par les courses', async ({
-  page,
-  problemes,
-}) => {
+test('27. un menu que le placard couvre en entier : « Ça me va » rend la session prête et mène à son plan, sans passer par les courses', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { target_servings: 4 })])
   const covered = proposal(0, [menuItem(1, 4, { code: 'freezes_well' })])
@@ -94,7 +91,6 @@ test('27. un menu que le placard couvre en entier : « Ça me va » rend la sess
   await expect(page).toHaveURL(planOf(sessionId(1)))
   expect(api.find(sessionId(1))!.state).toBe('ready')
   expect(unexpected).toEqual([])
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 test('50. sans allergie enregistrée, Popote le dit au menu proposé comme au remplaçant d’un article', async ({ page }) => {
@@ -215,10 +211,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   expect(unexpected).toEqual([])
 })
 
-test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvelle carte de cuisine est annoncée, et l’alarme d’un minuteur aussitôt', async ({
-  page,
-  problemes,
-}) => {
+test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvelle carte de cuisine est annoncée, et l’alarme d’un minuteur aussitôt', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
   let skipped = 0
@@ -243,8 +236,6 @@ test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvel
   await page.clock.fastForward(35 * 60_000)
   await expect(alarm(page).getByRole('alert')).toHaveText(`Dring ! Sors « ${titleOf(1)} » du four.`)
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 test('23 et 39. au micro maintenu, « c’est fait » finit l’étape et le micro n’écoute plus une fois le doigt levé ; Popote dit des durées et des quantités, jamais un montant, et aucune phrase n’arrête la session', async ({
@@ -637,7 +628,7 @@ test('44 et 54. un four trop petit, ou trop de recettes : le plan ne se calcule 
   await expect(page.getByRole('link', { name: 'Voir le menu' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Les étapes, dans l’ordre' })).toHaveCount(0)
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session sans plan, relu après chacun des deux `422`.
-  await expect.poll(() => problemes.length).toBe(5)
-  expect(problemes.splice(0)).toEqual(['404', '422', '404', '422', '404'].map((status) => expect.stringMatching(`status of ${status}`)))
+  // Le navigateur journalise lui-même chaque `422`, puis le `404 plan_introuvable` du plan relu après : l'équipage est posé, le plan non.
+  await expect.poll(() => problemes.length).toBe(4)
+  expect(problemes.splice(0)).toEqual(['422', '404', '422', '404'].map((status) => expect.stringMatching(`status of ${status}`)))
 })
