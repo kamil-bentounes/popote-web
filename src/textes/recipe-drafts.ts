@@ -1,10 +1,22 @@
-import type { CheckCode, Container, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
+import type { CheckCode, Container, DraftChange, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
 import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
 const plurals = new Intl.PluralRules('fr')
 const things = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'chose' : 'choses'}`
+// Un texte contient au plus vingt recettes (l'API) ; au-delà de dix, Popote compte en chiffres.
+const COUNT_WORDS: Readonly<Record<number, string>> = {
+  2: 'deux',
+  3: 'trois',
+  4: 'quatre',
+  5: 'cinq',
+  6: 'six',
+  7: 'sept',
+  8: 'huit',
+  9: 'neuf',
+  10: 'dix',
+}
 
 /** Une phrase de Popote : le début en gras, la suite en clair. */
 export interface Said {
@@ -89,6 +101,16 @@ export const addRecipe = {
 } as const
 
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+const counted = (count: number, [one, many]: readonly [string, string]) => `${count} ${plurals.select(count) === 'one' ? one : many}`
+
+/** Les mots du champ qui réécrit une recette en une phrase : l'ajuster quand elle est inventée, dire ce qui ne va pas sinon. */
+export interface AdjustWords {
+  label: string
+  help: string
+  send: string
+  refused: { empty: string; tooLong: string }
+}
+
 const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne :', after: ' essaie une autre envie.' }
 const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after: ' Réessaie dans un instant.' }
 
@@ -120,11 +142,13 @@ export const invention = {
     return { strong: `${title}.`, after: ` Il te manque : ${list.format(toBuy)}.` }
   },
   allergiesUnknown: 'Je ne connais pas tes allergies : cette recette n’en tient pas compte.',
-  // Proposé : l'API ne dit pas ce qu'elle a changé (« je mets du skyr ») ; l'écran éclaire les lignes changées.
-  adjust: 'Ce que tu changes',
-  adjustHelp: 'Par exemple : sans crème.',
-  adjustSend: 'Ajuster',
-  adjustRefused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+  // Proposé : l'API dit quelles lignes ont changé, pas comment (« je mets du skyr ») ; l'écran les éclaire.
+  adjusting: {
+    label: 'Ce que tu changes',
+    help: 'Par exemple : sans crème.',
+    send: 'Ajuster',
+    refused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+  } satisfies AdjustWords,
   adjusted: (phrase: string): Said => ({ strong: `${phrase} :`, after: ' c’est fait. Ce qui a changé est éclairé.' }),
   changed: 'changée',
   another: 'Autre idée',
@@ -159,6 +183,53 @@ export const invention = {
     if (food !== undefined && why === 'allergen')
       return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
     return notHeld
+  },
+} as const
+
+/** Pourquoi une recette lue ou écrite n'a pas été corrigée en une phrase. */
+export type FixFailure = 'declined' | 'empty' | 'quota_exhausted' | 'assistant_limited' | 'unavailable'
+
+const LINES = { ingredient: ['ingrédient', 'ingrédients'], step: ['étape', 'étapes'] } as const
+const DONE = { changed: 'changé', added: 'ajouté', removed: 'retiré' } as const
+
+/**
+ * « Dire ce qui ne va pas » dans une recette lue ou écrite (spec § 8.4) : Popote corrige et récapitule ce qu'elle a changé. Proposé,
+ * sauf le nom et l'exemple ; un refus reprend les mots de l'API.
+ */
+export const fix = {
+  adjusting: {
+    label: 'Dire ce qui ne va pas',
+    help: 'Par exemple : tu as coupé l’étape 3 en deux.',
+    send: 'Corriger',
+    refused: { empty: 'Dis-moi ce qui ne va pas.', tooLong: 'Ce qui ne va pas en 300 caractères au plus.' },
+  } satisfies AdjustWords,
+  fixing: 'Je corrige…',
+  /** Ce qui a changé, compté par sorte de ligne : les lignes changées ou ajoutées s'éclairent, les retirées ne se voient plus. */
+  recap: (changes: readonly DraftChange[]): Said => {
+    if (changes.length === 0) return { strong: 'Rien n’a changé :', after: ' dis-le autrement ?' }
+    const clauses = (['changed', 'added', 'removed'] as const).flatMap((change) => {
+      const objects: string[] = change === 'changed' && changes.some(({ part }) => part === 'title') ? ['le titre'] : []
+      for (const part of ['ingredient', 'step'] as const) {
+        const count = changes.filter((line) => line.part === part && line.change === change).length
+        if (count > 0) objects.push(counted(count, LINES[part]))
+      }
+      return objects.length === 0 ? [] : [`${DONE[change]} ${list.format(objects)}`]
+    })
+    return { strong: 'C’est corrigé :', after: ` j’ai ${list.format(clauses)}.` }
+  },
+  failure: (reason: FixFailure): Said => {
+    switch (reason) {
+      case 'declined':
+        return { strong: 'Je n’ai pas su corriger la recette ainsi :', after: ' dis-le autrement.' }
+      case 'empty':
+        return { strong: 'Il n’y a encore rien à corriger :', after: ' écris d’abord la recette.' }
+      case 'quota_exhausted':
+        return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Corrige-la toi-même, ligne à ligne.' }
+      case 'assistant_limited':
+        return dayLimitReached
+      case 'unavailable':
+        return { strong: 'Je n’ai pas réussi à corriger.', after: ' Réessaie dans un instant.' }
+    }
   },
 } as const
 
@@ -199,6 +270,20 @@ export const recipeDraft = {
   },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
+  // Spec § 8.4 : un texte qui contient plusieurs recettes, à garder ensemble ou séparées avant tout le reste.
+  parts: {
+    seen: (titles: readonly string[]): Said => ({
+      strong: `J’en vois ${COUNT_WORDS[titles.length] ?? titles.length} :`,
+      after: ` ${titles.slice(0, -1).join(', ')}, et ${titles.at(-1)}. Je les garde ensemble, ou séparées ?`,
+    }),
+    together: 'Ensemble',
+    apart: 'Séparées',
+    // Proposés.
+    heading: 'Les recettes du texte',
+    separated: (kept: string, others: readonly string[]) =>
+      `C’est séparé. ${kept} reste ici, ${others.length === 1 ? `${others[0]} a son brouillon` : 'les autres ont chacune leur brouillon'}.`,
+    open: (title: string) => `Ouvrir ${title}`,
+  },
   kept: {
     stamp: 'Gardée',
     said: 'C’est rangé dans tes recettes.',

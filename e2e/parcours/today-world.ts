@@ -15,7 +15,8 @@ import { corrected, DESSERT, dosage, FOODS, popoteAnswer, recapContent, turnStre
 
 type Schemas = components['schemas']
 type Today = Schemas['Today']
-type Chore = NonNullable<Today['chore']>
+// Le monde du parcours n'ouvre aucune session : ses choses à faire sont celles des parts, que la bulle du Frigo dit aussi.
+type Chore = Exclude<NonNullable<Today['chore']>, { kind: 'to_store' | 'paused' }>
 
 const TODAY = '2026-11-13'
 const TOMORROW = '2026-11-14'
@@ -29,7 +30,7 @@ const DINNER: Schemas['MealTarget'] = { day: TODAY, meal: 'dinner', portion_id: 
 const BUDGET_TILE: Today['worlds']['budget'] = { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }
 const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 /** Le Budget du foyer, tout rangé, que dit sa tuile : 1 150 € pour finir novembre. */
-const BUDGET: Schemas['EtatDuBudget'] = {
+export const BUDGET: Schemas['EtatDuBudget'] = {
   today: TODAY,
   month: '2026-11',
   days_left: 18,
@@ -743,9 +744,8 @@ export class TodayWorld {
     }
   }
 
-  private kitchen(): Schemas['Kitchen'] {
-    const suggest = this.options.nothingPlanned === true
-    return { state: suggest ? 'suggest' : 'new_session', highlight: suggest, suggested_day: '2026-11-15' }
+  private kitchen(): Schemas['Worlds']['kitchen'] {
+    return { state: 'new_session', highlight: this.options.nothingPlanned === true, suggested_day: '2026-11-15' }
   }
 
   private limit() {
