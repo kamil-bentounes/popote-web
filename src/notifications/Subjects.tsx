@@ -9,8 +9,6 @@ import { Switch } from '../ui/Switch'
 // L'ordre de l'écran (spec § 6), quel que soit celui de l'API
 const SUBJECT_ORDER: readonly PushWorld[] = ['fridge', 'week', 'budget', 'household']
 
-const quoted = (examples: readonly string[]) => examples.map((example) => `« ${example} »`).join(' ')
-
 export interface SubjectSetting {
   world: PushWorld
   enabled: boolean
@@ -35,7 +33,9 @@ export function Subjects({ settings }: { settings: readonly SubjectSetting[] }) 
             <strong>{textes.kitchen.strong}</strong>
             {textes.kitchen.rest}
           </p>
-          <small>{quoted(textes.kitchen.examples)}</small>
+          <small>
+            <Examples examples={textes.kitchen.examples} />
+          </small>
         </div>
       </div>
     </Block>
@@ -49,7 +49,6 @@ function SubjectRow({ world, enabled }: SubjectSetting) {
   // L'état de l'écriture n'est vu qu'au rendu suivant : deux appuis dans le même instant liraient tous deux « rien ne part »
   const attempt = useRef<AbortController>(undefined)
   const subject = textes.subjects[world]
-  const examples = quoted(subject.examples)
 
   const toggle = (wanted: boolean) => {
     if (attempt.current !== undefined) return
@@ -77,7 +76,12 @@ function SubjectRow({ world, enabled }: SubjectSetting) {
     <>
       <Switch
         label={subject.label}
-        description={world === 'budget' && !enabled ? `${examples} ${textes.bankStillWarns}` : examples}
+        description={
+          <>
+            <Examples examples={subject.examples} />
+            {world === 'budget' && !enabled && <span className="block">{textes.bankStillWarns}</span>}
+          </>
+        }
         checked={enabled}
         pending={write.isPending}
         onToggle={toggle}
@@ -90,6 +94,15 @@ function SubjectRow({ world, enabled }: SubjectSetting) {
       )}
     </>
   )
+}
+
+/** Un exemple par ligne, entre des guillemets que l'espace insécable garde collés à lui. */
+function Examples({ examples }: { examples: readonly string[] }) {
+  return examples.map((example) => (
+    <span key={example} className="block">
+      {`«\u00a0${example}\u00a0»`}
+    </span>
+  ))
 }
 
 /** « Ne pas déranger », fixe, et ce que devient chaque rappel dû pendant la plage. */

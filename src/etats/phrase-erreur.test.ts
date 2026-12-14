@@ -99,6 +99,16 @@ describe('phraseDErreur, ce qu’on propose à la personne', () => {
     expect(aide).not.toBe(etats.aide)
   })
 
+  it.each([
+    [404, 'signalement_introuvable', 'introuvable'],
+    [410, 'lien_perime', 'introuvable'],
+    [403, 'pas_dans_ton_foyer', 'interdit'],
+    [400, 'corps_refuse', 'requete_mal_formee'],
+    [422, 'champ_refuse', 'donnees_invalides'],
+  ])('un %i au code hors du catalogue (« %s ») garde le sens de son statut : la phrase de « %s », sans réessayer', (status, code, connu) => {
+    expect(phraseDErreur(api({ status, type: `${BASE}${code}` }))).toEqual(problemes.get(connu))
+  })
+
   it('ce qu’on ne connaît pas se réessaie, avec l’aide commune', () => {
     for (const erreur of [new Error('x'), new ErreurReseau('coupure', { cause: null }), api({ status: 418 }), undefined]) {
       expect(phraseDErreur(erreur)).toMatchObject({ rejouable: true, aide: etats.aide })
