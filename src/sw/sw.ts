@@ -31,7 +31,7 @@ installPush(self)
  * fichier, même portée) est remplacé par celui-ci, qui ATTENDRAIT tandis que la page ancienne, sans bandeau, resterait servie jusqu'à la
  * fermeture complète de l'appli. Prendre la main au démarrage le fait remplacer l'ancien une fois ; le bandeau « Recharger » ne devrait pas
  * s'afficher tant que ces deux lignes sont là (non vérifié). Risque assumé pendant cette fenêtre : une page ancienne sous le nouveau service
- * worker peut perdre ses morceaux de code. `scripts/passerelle.test.mjs` garde ce fichier et la garde du build d'accord.
+ * worker peut perdre ses morceaux de code (elle se recharge alors seule, une fois : `ErreurRoute`). `scripts/passerelle.test.mjs` garde ce fichier et la garde du build d'accord.
  */
 void self.skipWaiting()
 clientsClaim()
