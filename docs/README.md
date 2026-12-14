@@ -5,7 +5,6 @@
 | [`front.md`](front.md) | Où est quoi, et comment ajouter une route, une ressource, un composant, un état |
 | [`conventions.md`](conventions.md) | Les règles de code du front |
 | [`exploitation-front.md`](exploitation-front.md) | Le déploiement de l'essai, son retour arrière, la PWA et ses mises à jour, le suivi des erreurs (Sentry) |
-| [`confidentialite.md`](confidentialite.md) | Les textes proposés pour la future page de confidentialité (le suivi des erreurs) |
 | [`performance.md`](performance.md) | Les budgets Lighthouse, leurs mesures, comment les relever |
 | [`banc.md`](banc.md) | Le banc des composants et ses contrôles Playwright (`npm run e2e`) |
 | [`bout-en-bout.md`](bout-en-bout.md) | Le harnais de bout en bout : le front contre la vraie API locale et sa base (`npm run e2e:bout-en-bout`) |
