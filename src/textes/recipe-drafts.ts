@@ -5,6 +5,18 @@ import { dayLimitReached } from './cooking'
 // n'ont pas de texte dans la spec.
 const plurals = new Intl.PluralRules('fr')
 const things = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'chose' : 'choses'}`
+// Un texte contient au plus vingt recettes (l'API) ; au-delà de dix, Popote compte en chiffres.
+const COUNT_WORDS: Readonly<Record<number, string>> = {
+  2: 'deux',
+  3: 'trois',
+  4: 'quatre',
+  5: 'cinq',
+  6: 'six',
+  7: 'sept',
+  8: 'huit',
+  9: 'neuf',
+  10: 'dix',
+}
 
 /** Une phrase de Popote : le début en gras, la suite en clair. */
 export interface Said {
@@ -258,6 +270,20 @@ export const recipeDraft = {
   },
   // Proposé.
   toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
+  // Spec § 8.4 : un texte qui contient plusieurs recettes, à garder ensemble ou séparées avant tout le reste.
+  parts: {
+    seen: (titles: readonly string[]): Said => ({
+      strong: `J’en vois ${COUNT_WORDS[titles.length] ?? titles.length} :`,
+      after: ` ${titles.slice(0, -1).join(', ')}, et ${titles.at(-1)}. Je les garde ensemble, ou séparées ?`,
+    }),
+    together: 'Ensemble',
+    apart: 'Séparées',
+    // Proposés.
+    heading: 'Les recettes du texte',
+    separated: (kept: string, others: readonly string[]) =>
+      `C’est séparé. ${kept} reste ici, ${others.length === 1 ? `${others[0]} a son brouillon` : 'les autres ont chacune leur brouillon'}.`,
+    open: (title: string) => `Ouvrir ${title}`,
+  },
   kept: {
     stamp: 'Gardée',
     said: 'C’est rangé dans tes recettes.',

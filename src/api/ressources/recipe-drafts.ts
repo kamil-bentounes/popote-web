@@ -29,6 +29,8 @@ export type IngredientEdit = Schemas['IngredientEdit']
 export type StepEdit = Schemas['StepEdit']
 /** Ce qu'un ajustement a changé : le titre, ou une ligne ajoutée, changée ou retirée. */
 export type DraftChange = Schemas['AdjustmentResult']['changes'][number]
+export type DraftPart = Schemas['DraftPart']
+export type SplitMode = Schemas['DraftSplit']['mode']
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40

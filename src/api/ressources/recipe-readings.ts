@@ -1,7 +1,7 @@
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { DraftAnswer, DraftEdit, Invention, Reading } from './recipe-drafts'
+import type { DraftAnswer, DraftEdit, Invention, Reading, SplitMode } from './recipe-drafts'
 
 // Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
 // l'écran un peu plus.
@@ -55,6 +55,18 @@ export const keepDraft = (id: string, version: number, force: boolean, key: CleI
     client.POST('/api/v1/recipe-drafts/{id}/keeps', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
       body: { force },
+    }),
+  )
+
+/**
+ * Garde ensemble (`together`) ou sépare (`apart`) les recettes que le texte lu contient (spec § 8.4), à la `version` lue. Séparées,
+ * le brouillon garde la première et l'API rend, à sa suite, un brouillon par autre recette, dans l'ordre du texte.
+ */
+export const splitDraft = (id: string, version: number, mode: SplitMode, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/recipe-drafts/{id}/splits', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
+      body: { mode },
     }),
   )
 

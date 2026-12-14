@@ -13,6 +13,7 @@ import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { DraftAdjust } from './DraftAdjust'
 import { KeepBar, KeptEnd } from './DraftKeep'
+import { DraftParts } from './DraftParts'
 import { DraftQuestionCard } from './DraftQuestionCard'
 import { DraftTicket } from './DraftTicket'
 import { formatAmount } from './format'
@@ -43,6 +44,9 @@ function said(
   if (outcome?.kind === 'recipe_changed') return { pot: 'inquiet', said: texts.correctionRefused.recipeChanged }
   if (outcome?.kind === 'cooking') return { pot: 'inquiet', said: texts.correctionRefused.cooking }
   if (outcome?.kind === 'replaced') return { pot: 'parole', said: texts.correctionRefused.replaced }
+  // Séparé, ce brouillon garde la première recette du texte : son titre est le sien.
+  if (outcome?.kind === 'separated' && draft.state === 'ready')
+    return { pot: 'joie', said: texts.parts.separated(draft.title ?? texts.untitled, outcome.others.map(({ title }) => title)) }
   switch (draft.state) {
     case 'reading':
       return { pot: 'reflexion', said: texts.reading }
@@ -50,6 +54,7 @@ function said(
       if (invented) return { pot: 'inquiet', said: invention.failure(draft.reason) }
       return { pot: 'inquiet', said: addRecipe.failure(draft.reason, draft.source) }
     case 'ready':
+      if (draft.parts.length > 0) return { pot: 'parole', said: texts.parts.seen(draft.parts.map(({ title }) => title)) }
       // Ce qu'il manque n'est su qu'au sortir de l'invention : rouverte par son adresse, la recette invite à l'ajuster.
       if (invented) {
         const toBuy = memory === undefined || memory.request === null ? null : memory.toBuy.map(({ name }) => name)
@@ -101,8 +106,9 @@ function changedBy(draft: ReadyDraft, outcome: DraftWriteOutcome | null): Readon
 /**
  * Le brouillon d'une recette (spec § 8.2), gardé par le serveur : on peut le quitter au milieu et y revenir par son adresse. Il se
  * relit tant que la lecture tourne (`draftOptions`), dit pourquoi elle a échoué, et un brouillon déjà gardé mène à sa recette.
- * Lu, il pose ses questions une à une (§ 8.3) ; une réponse donnée, le focus va à la question suivante, ou à Popote quand tout y
- * est. Une recette se réécrit en parlant : inventée, elle s'ajuste ou cède la place à une autre idée (§ 8.5), et ce que l'invention a
+ * Lu d'un texte qui contient plusieurs recettes, il demande d'abord s'il les garde ensemble ou séparées (§ 8.4). Lu, il pose ses
+ * questions une à une (§ 8.3) ; une réponse ou ce choix donné, le focus va à la question suivante, ou à Popote quand tout y est.
+ * Une recette se réécrit en parlant : inventée, elle s'ajuste ou cède la place à une autre idée (§ 8.5), et ce que l'invention a
  * dit d'elle (quoi acheter, les allergies) voyage dans l'historique (`InventionMemory`) ; lue ou écrite, Popote y corrige ce qui ne va
  * pas et récapitule ce qu'elle a changé (§ 8.4).
  */
@@ -113,10 +119,10 @@ export function RecipeDraftScreen() {
   const { data: draft } = useSuspenseQuery(draftOptions(id))
   const bubble = useRef<HTMLParagraphElement>(null)
   const prompt = useRef<HTMLParagraphElement>(null)
-  const [answers, setAnswers] = useState(0)
+  const [movedOn, setMovedOn] = useState(0)
   const [phrase, setPhrase] = useState('')
   const writes = useDraftWrites(id, {
-    onAnswered: () => setAnswers((count) => count + 1),
+    onMovedOn: () => setMovedOn((count) => count + 1),
     onAdjusted: (result) => {
       setPhrase('')
       if (draft.source !== 'invented') return
@@ -131,8 +137,8 @@ export function RecipeDraftScreen() {
       void navigate({ to: '/recettes/brouillon/$id', params: { id: draftId }, state: (previous) => ({ ...previous, invention: next }) }),
   })
   useEffect(() => {
-    if (answers > 0) (prompt.current ?? bubble.current)?.focus()
-  }, [answers])
+    if (movedOn > 0) (prompt.current ?? bubble.current)?.focus()
+  }, [movedOn])
 
   if (writes.keptRecipe !== null) {
     return (
@@ -158,7 +164,10 @@ export function RecipeDraftScreen() {
     ? { pot: 'reflexion' as const, said: invented ? invention.inventing : fix.fixing }
     : said(draft, writes.outcome, memory)
   const request = memory?.request ?? null
-  const question = draft.state === 'ready' ? draft.questions[0] : undefined
+  // Les recettes d'un même texte attendent leur choix avant tout le reste : questions, corrections, « Garder ».
+  const choosing = draft.state === 'ready' && draft.parts.length > 0 ? draft : null
+  const ready = draft.state === 'ready' && choosing === null ? draft : null
+  const question = ready?.questions[0]
 
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
@@ -185,40 +194,53 @@ export function RecipeDraftScreen() {
             {texts.correctionRefused.seeCopy}
           </Link>
         )}
+        {writes.outcome?.kind === 'separated' && (
+          <ul className="flex flex-wrap gap-3">
+            {writes.outcome.others.map((other) => (
+              <li key={other.id}>
+                <Link to="/recettes/brouillon/$id" params={{ id: other.id }} className="bouton">
+                  {texts.parts.open(other.title)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         {draft.state === 'ready' && invented && memory?.allergiesUnknown === true && <p>{invention.allergiesUnknown}</p>}
-        {question !== undefined && draft.state === 'ready' && (
+        {choosing !== null && (
+          <DraftParts draft={choosing} busy={writes.busy} onSplit={(mode) => writes.split(choosing.version, mode, choosing.parts)} />
+        )}
+        {question !== undefined && ready !== null && (
           <DraftQuestionCard
             key={question.id}
-            draft={draft}
+            draft={ready}
             question={question}
             busy={writes.busy}
             onAnswer={(answer) => writes.answer(question.id, answer)}
             promptRef={prompt}
           />
         )}
-        {draft.state === 'ready' ? (
+        {ready !== null && (
           <DraftTicket
-            draft={draft}
+            draft={ready}
             busy={writes.busy}
-            onEdit={(next) => writes.edit(draft.version, next)}
-            marks={{ toBuy: new Set(memory?.toBuy.map((food) => food.id)), changed: changedBy(draft, writes.outcome) }}
+            onEdit={(next) => writes.edit(ready.version, next)}
+            marks={{ toBuy: new Set(memory?.toBuy.map((food) => food.id)), changed: changedBy(ready, writes.outcome) }}
           />
-        ) : (
-          <h1 className="sr-seul">{addRecipe.heading}</h1>
         )}
-        {draft.state === 'ready' && (draft.ingredients.length > 0 || draft.steps.length > 0) && (
+        {draft.state !== 'ready' && <h1 className="sr-seul">{addRecipe.heading}</h1>}
+        {ready !== null && (ready.ingredients.length > 0 || ready.steps.length > 0) && (
           <DraftAdjust
             words={invented ? invention.adjusting : fix.adjusting}
             busy={writes.busy}
             phrase={phrase}
             onPhrase={setPhrase}
-            onAdjust={(cleaned) => writes.adjust(draft.version, cleaned)}
+            onAdjust={(cleaned) => writes.adjust(ready.version, cleaned)}
             onAnother={
-              !invented || request === null ? null : () => writes.another({ ...request, titles: excluding(request.titles, draft.title) })
+              !invented || request === null ? null : () => writes.another({ ...request, titles: excluding(request.titles, ready.title) })
             }
           />
         )}
-        {draft.state === 'ready' && <KeepBar draft={draft} busy={writes.busy} onKeep={(force) => writes.keep(draft.version, force)} />}
+        {ready !== null && <KeepBar draft={ready} busy={writes.busy} onKeep={(force) => writes.keep(ready.version, force)} />}
         {draft.state === 'failed' && (
           <Link to={invented ? '/recettes/inventer' : '/recettes/ajouter'} className="bouton self-start">
             {addRecipe.again}

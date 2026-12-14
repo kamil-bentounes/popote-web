@@ -1538,3 +1538,125 @@ describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
     expect(screen.queryByRole('textbox', { name: 'Dire ce qui ne va pas' })).toBeNull()
   })
 })
+
+describe('Plusieurs recettes dans un texte (spec § 8.4)', () => {
+  const OTHER_ID = '00000000-0000-4000-8000-0000000000d2'
+  const ingredient = (id: string, text: string) => ({ ...DONE.ingredients[0]!, id, text })
+  const step = (id: string, text: string) => ({ ...DONE.steps[0]!, id, text })
+  /** Une tarte et sa pâte, lues d'un seul texte : le choix reste à faire. */
+  const TWO: ReadyDraft = {
+    ...DONE,
+    title: 'Tarte aux pommes',
+    ingredients: [ingredient('t1', '4 pommes'), ingredient('t2', '50 g de sucre'), ingredient('p1', '250 g de farine'), ingredient('p2', '125 g de beurre')],
+    steps: [step('ps1', 'Mélange la farine et le beurre'), step('ts1', 'Garnis la pâte de pommes')],
+    parts: [
+      { title: 'Tarte aux pommes', ingredient_ids: ['t1', 't2'], step_ids: ['ts1'] },
+      { title: 'Pâte brisée', ingredient_ids: ['p1', 'p2'], step_ids: ['ps1'] },
+    ],
+  }
+  const TOGETHER: ReadyDraft = { ...TWO, version: 4, parts: [] }
+  const TART: ReadyDraft = { ...TOGETHER, ingredients: TWO.ingredients.slice(0, 2), steps: TWO.steps.slice(1) }
+
+  type Split = { body: unknown; ifMatch: string | null; key: string | null }
+  /** Les choix reçus par l'API ; chacun rend `reply`. */
+  function splits(reply: () => Response) {
+    const sent: Split[] = []
+    serveur.use(
+      http.post(`${API}/recipe-drafts/${ID}/splits`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key') })
+        return reply()
+      }),
+    )
+    return sent
+  }
+  const part = (title: string) => screen.getByRole('region', { name: title })
+
+  it('Popote dit ce qu’elle voit, chaque recette avec ses lignes, et ne laisse ni corriger, ni répondre, ni garder avant le choix', async () => {
+    fakeApi({ ...TWO, questions: GRATIN.questions })
+    const { container } = mount()
+
+    await waitFor(() => expect(read(bubble())).toBe('J’en vois deux : Tarte aux pommes, et Pâte brisée. Je les garde ensemble, ou séparées ?'))
+    expect(within(part('Tarte aux pommes')).getAllByRole('listitem').map(pieces)).toEqual(['4 pommes', '50 g de sucre', 'Garnis la pâte de pommes'])
+    expect(within(part('Pâte brisée')).getAllByRole('listitem').map(pieces)).toEqual([
+      '250 g de farine',
+      '125 g de beurre',
+      'Mélange la farine et le beurre',
+    ])
+    expect(screen.getByRole('button', { name: 'Ensemble' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Séparées' })).toBeEnabled()
+    expect(screen.queryByRole('article', { name: 'Le récapitulatif' })).toBeNull()
+    expect(screen.queryByRole('region', { name: /combien de temps/ })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Dire ce qui ne va pas' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Garder/ })).toBeNull()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('trois recettes : Popote les compte en toutes lettres', async () => {
+    fakeApi({ ...TWO, parts: [...TWO.parts, { title: 'Crème anglaise', ingredient_ids: [], step_ids: [] }] })
+    mount()
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('J’en vois trois : Tarte aux pommes, Pâte brisée, et Crème anglaise. Je les garde ensemble, ou séparées ?'),
+    )
+  })
+
+  it('« Ensemble » : un seul envoi, sur la version lue, puis la recette entière se relit et Popote reprend la parole', async () => {
+    fakeApi(TWO, TOGETHER)
+    const sent = splits(() => HttpResponse.json({ drafts: [{ id: ID, version: 4 }] }, { headers: { ETag: '"v4"' } }))
+    const { user } = mount()
+    const together = await screen.findByRole('button', { name: 'Ensemble' })
+
+    await user.dblClick(together)
+
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+    expect(sent).toEqual([{ body: { mode: 'together' }, ifMatch: '"v3"', key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) as string }])
+    expect(lines(ingredients())).toHaveLength(4)
+    expect(read(bubble())).toMatch(/^Tout y est\./)
+    expect(bubble()).toHaveFocus()
+  })
+
+  it('« Séparées » : la première reste ici, les autres ont leur brouillon, et Popote y mène', async () => {
+    fakeApi(TWO, TART)
+    const sent = splits(() =>
+      HttpResponse.json({ drafts: [{ id: ID, version: 4 }, { id: OTHER_ID, version: 1 }] }, { headers: { ETag: '"v4"' } }),
+    )
+    const { user, container } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Séparées' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('C’est séparé. Tarte aux pommes reste ici, Pâte brisée a son brouillon.'))
+    expect(sent.map(({ body }) => body)).toEqual([{ mode: 'apart' }])
+    expect(lines(ingredients())).toEqual(['4 pommes', '50 g de sucre'].map((text) => expect.stringMatching(new RegExp(`^${text}`)) as string))
+    expect(screen.getByRole('link', { name: 'Ouvrir Pâte brisée' })).toHaveAttribute('href', `/recettes/brouillon/${OTHER_ID}`)
+    expect(bubble()).toHaveFocus()
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('séparées en trois : Popote dit que les autres ont chacune leur brouillon, un lien par recette', async () => {
+    const THIRD_ID = '00000000-0000-4000-8000-0000000000d3'
+    fakeApi({ ...TWO, parts: [...TWO.parts, { title: 'Crème anglaise', ingredient_ids: [], step_ids: [] }] }, TART)
+    splits(() => HttpResponse.json({ drafts: [{ id: ID, version: 4 }, { id: OTHER_ID, version: 1 }, { id: THIRD_ID, version: 1 }] }))
+    const { user } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Séparées' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('C’est séparé. Tarte aux pommes reste ici, les autres ont chacune leur brouillon.'))
+    expect(screen.getByRole('link', { name: 'Ouvrir Pâte brisée' })).toHaveAttribute('href', `/recettes/brouillon/${OTHER_ID}`)
+    expect(screen.getByRole('link', { name: 'Ouvrir Crème anglaise' })).toHaveAttribute('href', `/recettes/brouillon/${THIRD_ID}`)
+  })
+
+  it.each([
+    ['l’autre cuisinier a déjà choisi', refusal(409, 'une_seule_recette')],
+    ['la version a changé', refusal(412, 'version_perimee')],
+  ])('%s : le brouillon se relit, et Popote dit que ça a bougé', async (_case, reply) => {
+    const api = fakeApi(TWO, TOGETHER)
+    splits(reply)
+    const { user } = mount()
+
+    await user.click(await screen.findByRole('button', { name: 'Ensemble' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Ça a bougé entre-temps. Voici où on en est.'))
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+    expect(api.reads()).toBe(2)
+  })
+})
