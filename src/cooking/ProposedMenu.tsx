@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { useSession } from '../api/ressources/cooking'
+import { SERVINGS_MAX } from '../api/ressources/recipes'
 import {
   isComputing,
   menuMinutesOptions,
@@ -24,6 +25,7 @@ import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Confetti } from '../ui/Confetti'
+import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Stamp } from '../ui/Stamp'
 import { MenuTalkBar } from './MenuTalkBar'
@@ -37,10 +39,13 @@ const CELEBRATION_MS = 1200
 // Le menu proposé n'a pas de recettes à mettre à côté : sur PC, il garde la colonne du téléphone, centrée.
 const COLUMN = 'flex flex-col gap-4 min-[900px]:mx-auto min-[900px]:w-full min-[900px]:max-w-180'
 
+// « − » et « + » : carrés, comme au menu choisi.
+const STEP = 'w-11.5 px-0'
+
 /**
- * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : une carte par recette, ses parts et sa raison, le résumé à trois
- * chiffres, « Ça me va », « Autre menu » et « Changer » ; ce qu'on en dit, écrit ou au micro, dans sa barre « Parle-moi ». « Je
- * choisis » mène au menu choisi à la main, où « J'en propose » ramène.
+ * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : une carte par recette, ses parts avec « − » et « + » et sa raison, le
+ * résumé à trois chiffres, « Ça me va », « Autre menu » et « Changer » ; ce qu'on en dit, écrit ou au micro, dans sa barre
+ * « Parle-moi ». « Je choisis » mène au menu choisi à la main, où « J'en propose » ramène.
  */
 export function ProposedMenu({ id }: { id: string }) {
   const session = useSession(id)
@@ -80,8 +85,13 @@ export function ProposedMenu({ id }: { id: string }) {
           <Card
             key={item.recipe_id}
             item={item}
-            busy={isPending(menu.pending, item.recipe_id)}
-            change={confirmed ? undefined : () => menu.change(item.recipe_id)}
+            pending={menu.pending}
+            alone={proposal.menu.length === 1}
+            edits={
+              confirmed
+                ? undefined
+                : { change: () => menu.change(item.recipe_id), resize: (servings) => menu.resize(item.recipe_id, servings) }
+            }
           />
         ))}
       </ul>
@@ -101,8 +111,6 @@ export function ProposedMenu({ id }: { id: string }) {
     </div>
   )
 }
-
-const isPending = (pending: PendingPress | null, card: string) => pending?.kind === 'change' && pending.card === card
 
 function Said({ worried, children }: { worried: boolean; children: ReactNode }) {
   return (
@@ -127,6 +135,8 @@ function Outcome({ outcome }: { outcome: ProposalOutcome }) {
       return texts.noMore
     case 'stale':
       return texts.stale
+    case 'last_card':
+      return texts.lastCard
     case 'understood':
       return <StrongPhrase phrase={texts.understood(understoodPhrase(outcome.filters))} />
     case 'not_understood':
@@ -159,10 +169,24 @@ function ToChosen() {
   )
 }
 
-/** Une carte : la photo et le titre (ils ouvrent la fiche), ses parts, sa raison, et « Changer » tant que le menu n'est pas validé. */
-function Card({ item, busy, change }: { item: MenuItem; busy: boolean; change: (() => void) | undefined }) {
+interface CardProps {
+  item: MenuItem
+  pending: PendingPress | null
+  /** La seule carte du menu : « − » ne la retire pas. */
+  alone: boolean
+  /** « Changer », et ses parts à changer ; aucun une fois le menu validé. */
+  edits: { change: () => void; resize: (servings: number) => void } | undefined
+}
+
+/**
+ * Une carte : la photo et le titre (ils ouvrent la fiche), ses parts, sa raison ; tant que le menu n'est pas validé, une part de moins
+ * (à 0 la carte s'en va), une de plus (20 au plus) et « Changer ».
+ */
+function Card({ item, pending, alone, edits }: CardProps) {
   const title = item.title ?? recipeTexts.untitled
   const reason = reasonOf(item.reason)
+  const pendingHere = pending !== null && 'card' in pending && pending.card === item.recipe_id ? pending.kind : null
+  const resizing = pendingHere === 'resize'
   return (
     <li className="bloc relative flex items-center gap-3 px-3 py-2.5">
       {/* Le carré se pose sur son cadre : la photo, elle, prend toute la largeur qu'on lui donne. */}
@@ -180,17 +204,45 @@ function Card({ item, busy, change }: { item: MenuItem; busy: boolean; change: (
         >
           {title}
         </Link>
-        <span className="text-note font-extrabold">{texts.servings(item.servings)}</span>
+        <div className="flex items-center gap-2">
+          {edits !== undefined && (
+            <Button
+              size="petit"
+              variant="blanc"
+              className={classes(STEP, 'relative z-10')}
+              aria-label={cooking.menu.fewer(title)}
+              busy={resizing}
+              disabled={alone && item.servings <= 1}
+              onClick={() => edits.resize(item.servings - 1)}
+            >
+              <Minus className="size-5" />
+            </Button>
+          )}
+          <span className="text-note font-extrabold">{texts.servings(item.servings)}</span>
+          {edits !== undefined && (
+            <Button
+              size="petit"
+              variant="blanc"
+              className={classes(STEP, 'relative z-10')}
+              aria-label={cooking.menu.more(title)}
+              busy={resizing}
+              disabled={item.servings >= SERVINGS_MAX}
+              onClick={() => edits.resize(item.servings + 1)}
+            >
+              <Plus className="size-5" />
+            </Button>
+          )}
+        </div>
         {reason !== null && <span className="pastille pastille--menthe max-w-full whitespace-normal">{reason}</span>}
       </div>
-      {change !== undefined && (
+      {edits !== undefined && (
         <Button
           size="petit"
           variant="blanc"
           className="relative z-10 shrink-0"
           aria-label={texts.changeLabel(title)}
-          busy={busy}
-          onClick={change}
+          busy={pendingHere === 'change'}
+          onClick={edits.change}
         >
           {texts.change}
         </Button>

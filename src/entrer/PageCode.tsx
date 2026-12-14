@@ -95,6 +95,12 @@ export function PageCode({ demande: demandeInitiale, retour, capacite }: Props) 
     aPeineDit(erreur)
   }
 
+  /** Le code gardé pendant la pause est plein : il ne repartirait pas tout seul. Les cases se vident et reprennent le focus. */
+  function finitLaPause() {
+    setPause(undefined)
+    recommence('saisie')
+  }
+
   /** Une panne : la phrase commune, et des cases vides à retaper (un code plein ne repartirait pas tout seul). */
   function aPeineDit(erreur: unknown) {
     setAutre(phraseDErreur(erreur).phrase)
@@ -198,7 +204,7 @@ export function PageCode({ demande: demandeInitiale, retour, capacite }: Props) 
           </p>
         )}
         {pause ? (
-          <Pause key={pause.depuis} erreur={pause.erreur} surFin={() => setPause(undefined)} empreinte={proposee ? empreinte : undefined} />
+          <Pause key={pause.depuis} erreur={pause.erreur} surFin={finitLaPause} empreinte={proposee ? empreinte : undefined} />
         ) : (
           <Renvoi key={demandes} apresS={demande.renvoiApresS} depuis={demande} jaune={refuse} occupe={renvoi.isPending || joie} renvoie={() => void demandeUnNouveauCode()} />
         )}

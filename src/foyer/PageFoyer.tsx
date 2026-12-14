@@ -331,6 +331,8 @@ function FormulaireDInvitation({ surEnvoyee }: { surEnvoyee: (invitation: Invita
       const champs = cause instanceof ErreurApi && cause.status === 422 ? champsRefuses(cause) : {}
       if (champs.prenom || champs.email) return refuse(champs)
       if (estRefus(cause, 409, 'foyer_complet')) void queryClient.invalidateQueries({ queryKey: foyerOptions.queryKey })
+      // Déjà invitée : souvent par un premier envoi dont la réponse s'est perdue. Le suivi relu montre cette invitation.
+      if (estRefus(cause, 409, 'invitation_deja_en_attente')) void queryClient.invalidateQueries({ queryKey: invitationsOptions.queryKey })
       setAlerte(phraseDuRefus(cause))
     } finally {
       enCours.current = false
