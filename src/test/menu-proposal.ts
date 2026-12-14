@@ -1,7 +1,15 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { CookingSession } from '../api/ressources/cooking'
-import type { MenuDemand, MenuItem, MenuJob, MenuProposal, MenuReason } from '../api/ressources/menu-proposal'
+import type {
+  MenuDemand,
+  MenuFilters,
+  MenuItem,
+  MenuJob,
+  MenuProposal,
+  MenuReason,
+  UnderstoodFilters,
+} from '../api/ressources/menu-proposal'
 import { API, problem, recipeId, type fakeCooking } from './cooking'
 
 // Le menu proposé simulé comme l'API le rend : un classement de menus, les remplaçantes de « Changer », le calcul de leur temps.
@@ -15,6 +23,18 @@ export const menuItem = (rank: number, servings: number, reason: MenuReason = { 
 })
 
 const hashOf = (rank: number) => rank.toString(16).padStart(64, '0')
+
+export const NO_FILTERS: MenuFilters = { exclude_dish_types: [], exclude_foods: [], max_minutes: null, want_appliance: null }
+
+/** Ce qu'une phrase dit : ce que Popote en a compris, et le classement de ses filtres (chaque menu porte ces filtres). */
+export interface Reading {
+  understood: UnderstoodFilters
+  ranking: MenuProposal[]
+}
+
+const sameFilters = (one: MenuDemand['filters'], other: MenuFilters) =>
+  JSON.stringify([one?.exclude_dish_types ?? [], one?.exclude_foods ?? [], one?.max_minutes ?? null, one?.want_appliance ?? null]) ===
+  JSON.stringify([other.exclude_dish_types, other.exclude_foods, other.max_minutes, other.want_appliance])
 
 /** Un menu de rang `rank` ; son temps est calculé (110 min), ses courses estimées (62 €), sauf mention contraire. */
 export function proposal(rank: number, menu: MenuItem[], overrides: Partial<MenuProposal> = {}): MenuProposal {
@@ -33,6 +53,8 @@ export function proposal(rank: number, menu: MenuItem[], overrides: Partial<Menu
     reduced_to: null,
     all_freeze: false,
     allergy_notice: null,
+    filters: NO_FILTERS,
+    understood: null,
     ...rest,
   }
 }
@@ -44,11 +66,18 @@ const OPEN_MENU: CookingSession['state'][] = ['menu']
  * `409 plus_de_menu`. « Changer » prend la remplaçante suivante (`replacements`) pour la carte, à ses parts, dans un menu sans rang.
  * Un menu servi se valide (la session passe aux courses, avec ses recettes) ; la même clé rejoue ; un menu jamais servi est périmé.
  * Les calculs de temps (`jobs`) rendent leurs états l'un après l'autre, le dernier ensuite. Chaque envoi est noté dans `api.writes`.
+ * Une phrase connue (`readings`) rend le premier menu de son classement et ce qu'elle a compris ; une autre ne dit aucun filtre. Les
+ * filtres envoyés choisissent le classement : celui d'une phrase qui les a rendus, sinon `ranking`.
  */
 export function fakeMenuProposals(
   server: SetupServer,
   api: ReturnType<typeof fakeCooking>,
-  { ranking, replacements = [], jobs = {} }: { ranking: MenuProposal[]; replacements?: MenuItem[]; jobs?: Record<string, MenuJob[]> },
+  {
+    ranking,
+    replacements = [],
+    jobs = {},
+    readings = {},
+  }: { ranking: MenuProposal[]; replacements?: MenuItem[]; jobs?: Record<string, MenuJob[]>; readings?: Record<string, Reading> },
 ) {
   const served = new Map<string, MenuProposal>()
   const confirmed = new Map<string, { id: string; version: number; state: CookingSession['state'] }>()
@@ -57,8 +86,10 @@ export function fakeMenuProposals(
     served.set(menu.menu_hash, menu)
     return HttpResponse.json(menu)
   }
-  const ranked = (rank: number) => {
-    const menu = ranking[rank]
+  const rankingOf = (filters: MenuDemand['filters']) =>
+    Object.values(readings).find((reading) => reading.ranking.some((menu) => sameFilters(filters, menu.filters)))?.ranking ?? ranking
+  const ranked = (filters: MenuDemand['filters'], rank: number) => {
+    const menu = rankingOf(filters)[rank]
     return menu === undefined ? problem(409, 'plus_de_menu') : serve(menu)
   }
 
@@ -71,11 +102,17 @@ export function fakeMenuProposals(
       if (session === undefined) return problem(404, 'session_introuvable')
       if (!OPEN_MENU.includes(session.state)) return problem(409, 'session_etat_incompatible', { state: session.state })
       switch (body.mode) {
-        case 'propose':
-          return ranked(0)
+        case 'propose': {
+          if (body.phrase === undefined || body.phrase === null) return ranked(body.filters, 0)
+          const reading = readings[body.phrase]
+          const menu = (reading?.ranking ?? rankingOf(body.filters))[0]
+          if (menu === undefined) return problem(409, 'plus_de_menu')
+          served.set(menu.menu_hash, menu)
+          return HttpResponse.json({ ...menu, understood: reading?.understood ?? null })
+        }
         case 'another':
         case 'complete':
-          return ranked(body.rank === null || body.rank === undefined ? 0 : body.rank + 1)
+          return ranked(body.filters, body.rank === null || body.rank === undefined ? 0 : body.rank + 1)
         case 'change': {
           const shown = served.get(body.menu_hash ?? '')
           if (shown === undefined) return problem(409, 'menu_perime')

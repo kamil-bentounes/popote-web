@@ -99,6 +99,19 @@ const NOUVEAUTES = {
   ],
 }
 
+// La limite de Popote : le jour sous le seuil (jaune), le mois loin de lui.
+const LIMITE = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 12,
+  remaining_month_pct: 64,
+  day_back_at: '2026-11-21T05:00:00Z',
+  month_back_at: '2026-12-01T05:00:00Z',
+  warn_below_pct: 20,
+}
+
 /** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `moi` dit si la personne a un foyer. */
 async function simuleLApi(page: Page, moi: object = SAM) {
   await page.route('**/api/**', async (route) => {
@@ -113,6 +126,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/placement-settings') return route.fulfill({ json: { fill_meals: null } })
     if (pathname === '/api/v1/foods') return route.fulfill({ json: PRODUITS })
     if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
+    if (pathname === '/api/v1/assistant/limite') return route.fulfill({ json: LIMITE })
     if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
     if (pathname === '/api/v1/assistant/faits') return route.fulfill({ json: { facts: [] } })
     if (pathname === '/api/v1/me/habits') return route.fulfill({ json: { items: [], next_cursor: null } })

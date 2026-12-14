@@ -6,9 +6,10 @@ import { dayNumber, formatWeekdayNumber, weekdayInitial } from './days'
 import { dotState } from './entries'
 
 /**
- * Le bandeau des jours (§ 5) : quatorze pastilles qui défilent, sept à la fois. Il s'ouvre sur aujourd'hui ; les sept jours d'avant
- * sont à sa gauche. Sous chaque jour, deux points, midi et soir : plein quand le repas est prévu ou noté, creux sinon. Le nom de la
- * pastille dit ce que montrent les points (§ 16) : la couleur n'est jamais le seul signe.
+ * Le bandeau des jours (§ 5) : quatorze pastilles qui défilent, sept à la fois (un peu moins sur un écran trop étroit pour sept
+ * cibles de 44 px). Il s'ouvre sur aujourd'hui ; les sept jours d'avant sont à sa gauche. Sous chaque jour, deux points, midi et
+ * soir : plein quand le repas est prévu ou noté, creux sinon. Le nom de la pastille dit ce que montrent les points (§ 16) : la
+ * couleur n'est jamais le seul signe.
  */
 export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlySet<string>; onPick: (day: string) => void }) {
   const list = useRef<HTMLUListElement>(null)
@@ -24,7 +25,7 @@ export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlyS
           const today = day === week.today
           const dots = meals.map((meal) => ({ meal: meal.meal, state: dotState(meal, shown) }))
           return (
-            <li key={day} className="shrink-0 basis-[calc((100%-2.25rem)/7)] snap-start">
+            <li key={day} className="min-w-(--cible) shrink-0 basis-[calc((100%-2.25rem)/7)] snap-start">
               <button
                 type="button"
                 aria-current={today ? 'date' : undefined}

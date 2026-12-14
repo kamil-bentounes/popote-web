@@ -273,7 +273,11 @@ describe('la garde « sans foyer »', () => {
     const avantChargement = RouteConnectee.options.beforeLoad as (contexte: unknown) => Promise<unknown>
     const queryClient = creeQueryClient()
     queryClient.setQueryData(['moi'], SANS_FOYER)
-    await expect(avantChargement({ context: { queryClient }, location: { pathname, searchStr: '' } })).resolves.toEqual({ inHousehold: false })
+    await expect(avantChargement({ context: { queryClient }, location: { pathname, searchStr: '' } })).resolves.toEqual({
+      inHousehold: false,
+      owner: null,
+      reopenedKitchen: null,
+    })
   })
 
   it('redirige une autre route vers « /sans-foyer » par la garde seule', async () => {

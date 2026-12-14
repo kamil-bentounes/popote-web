@@ -51,6 +51,26 @@ export const budgetSettings = {
       after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
     } satisfies Phrase,
   },
+  leftover: {
+    name: 'Le reste du mois',
+    rules: {
+      ask: 'On vous le demande chaque mois.',
+      take: 'Toujours : le reprendre.',
+      cushion: 'Toujours : le garder en coussin.',
+      deduct: 'Toujours : le déduire.',
+    },
+    // Les trois réponses du § 10, puis la question de chaque mois. Hors spec : le titre du choix.
+    choices: { take: 'Le reprendre', cushion: 'Le garder en coussin', deduct: 'Le déduire', ask: 'On nous le demande' },
+    legend: 'Chaque mois, le reste',
+    change: 'Changer',
+    confirm: 'Proposer',
+    cancel: 'Annuler',
+    /** « C'est proposé à Léa. À partir du prochain point : « Le garder en coussin ». » (§ 10, à partir du point suivant). */
+    proposed: (name: string, choice: string): Phrase => ({ strong: `C’est proposé à ${name}.`, after: ` À partir du prochain point : « ${choice} ».` }),
+    // Hors spec : la proposition de l'autre, à laquelle on répond sur l'écran Budget.
+    fromPartner: (name: string, choice: string): Phrase => ({ strong: `${name} propose « ${choice} ».` }),
+    failed: 'Je n’arrive pas à relire le reste du mois.',
+  },
   share: {
     name: 'Partage',
     /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */

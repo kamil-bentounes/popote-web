@@ -3,11 +3,12 @@ import { act, renderHook, screen, waitFor, within } from '@testing-library/react
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KITCHEN_POLL_MS, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, kitchenOptions, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, TOM } from '../test/kitchen'
+import { ownerOf } from './kept-kitchen'
 import { useKitchenGestures } from './useKitchenGestures'
 
 // Les gestes de l'écran de cuisine (§ 11.2, § 11.4) sur le VRAI arbre de routes : seule l'API est simulée.
@@ -128,7 +129,8 @@ describe('« Fait » (§ 11.2)', () => {
   it('deux « Fait » dans le même instant, avant que le bouton ne se dise occupé, n’en envoient qu’un', async () => {
     const api = fakeKitchen(server, { screens: { me: kitchen({ current: card('c1') }) } })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { result } = renderHook(() => useKitchenGestures(ID, null), {
+    const read = await queryClient.fetchQuery(kitchenOptions(ID, null))
+    const { result } = renderHook(() => useKitchenGestures(ID, ownerOf(ME), read), {
       wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
     })
     act(() => {

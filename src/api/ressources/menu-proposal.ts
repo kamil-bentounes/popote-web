@@ -1,34 +1,35 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { nouvelleCle } from '../idempotence'
+import type { components } from '../schema'
 import type { CookingSession } from './cooking'
-import type { components as menuComponents, paths as menuPaths } from '../menu-proposal-schema'
 
 /*
  * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : le meilleur du classement, le suivant, une carte changée, ou les recettes
- * retenues complétées ; « Ça me va » le valide. Ces routes ont leurs types dans `menu-proposal-schema.d.ts` et passent par
- * `pendingClient` : elles ne sont pas encore dans le contrat épinglé ; ce transtypage disparaît au `contrat:sync` qui les apporte.
+ * retenues complétées, sous les filtres qu'une phrase a dits ; « Ça me va » le valide.
  */
-const pendingClient = client as unknown as Client<menuPaths>
-
-type Schemas = menuComponents['schemas']
+type Schemas = components['schemas']
 export type MenuDemand = Schemas['MenuDemand']
 export type MenuProposal = Schemas['MenuProposal']
 export type MenuItem = Schemas['MenuItem']
 export type MenuReason = MenuItem['reason']
+/** Les filtres en vigueur d'un menu, à renvoyer tels quels avec les demandes suivantes. */
+export type MenuFilters = MenuProposal['filters']
+/** Ce que Popote a compris d'une phrase, pour le récapitulatif. */
+export type UnderstoodFilters = Schemas['UnderstoodFilters']
+export type DishType = Schemas['DishType']
 export type MenuJob = Schemas['PlanJob']
 export type ConfirmedMenu = Schemas['ConfirmedMenu']
 
 /** Le temps d'un menu se relit toutes les 1 à 2 secondes (contrat de `GET …/plan-jobs/{job_id}`), comme le calcul d'un plan. */
 export const MINUTES_POLL_MS = 1500
 
-/** Un menu de l'API : les mêmes entrées redonnent le même menu, chaque demande a sa clé. */
+/** Un menu de l'API : les mêmes entrées redonnent le même menu, sans clé d'idempotence (rien n'est retenu). */
 export const proposeMenu = (id: string, demand: MenuDemand) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/menu-proposals', {
-      params: { path: { id }, header: { 'Idempotency-Key': nouvelleCle() } },
+    client.POST('/api/v1/cooking-sessions/{id}/menu-proposals', {
+      params: { path: { id } },
       body: demand,
     }),
   )
@@ -39,8 +40,12 @@ export interface ShownMenu {
   rank: number
 }
 
-/** Le menu suivant du classement : celui d'après, ou la complétion d'après quand des recettes étaient déjà retenues. */
-export const nextDemand = (completing: boolean, rank: number): MenuDemand => ({ mode: completing ? 'complete' : 'another', rank })
+/** Le menu suivant du classement, sous les mêmes filtres : celui d'après, ou la complétion d'après quand des recettes étaient retenues. */
+export const nextDemand = (completing: boolean, rank: number, filters: MenuFilters): MenuDemand => ({
+  mode: completing ? 'complete' : 'another',
+  rank,
+  filters,
+})
 
 /**
  * Le menu affiché pour cette version de la session : le meilleur, ou ses recettes retenues complétées jusqu'à la cible. « Autre menu »
@@ -64,7 +69,7 @@ export const menuMinutesOptions = (id: string, jobId: string) =>
   queryOptions({
     queryKey: ['cuisiner', 'proposition', id, 'temps', jobId],
     queryFn: ({ signal }) =>
-      lit(pendingClient.GET('/api/v1/cooking-sessions/{id}/plan-jobs/{job_id}', { params: { path: { id, job_id: jobId } }, signal })),
+      lit(client.GET('/api/v1/cooking-sessions/{id}/plan-jobs/{job_id}', { params: { path: { id, job_id: jobId } }, signal })),
     staleTime: Infinity,
     refetchInterval: (query) => (isComputing(query.state.data) ? MINUTES_POLL_MS : false),
   })
@@ -72,7 +77,7 @@ export const menuMinutesOptions = (id: string, jobId: string) =>
 /** « Ça me va » : `gesture`, tiré pour le menu affiché, rejoue la même validation. */
 export const confirmMenu = (id: string, menuHash: string, gesture: string) =>
   lit(
-    pendingClient.POST('/api/v1/cooking-sessions/{id}/menu-confirmations', {
+    client.POST('/api/v1/cooking-sessions/{id}/menu-confirmations', {
       params: { path: { id }, header: { 'Idempotency-Key': nouvelleCle(() => gesture) } },
       body: { key: gesture, menu_hash: menuHash },
     }),

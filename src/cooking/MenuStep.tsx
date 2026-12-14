@@ -18,7 +18,11 @@ import { RECIPES_MAX, useMenuWrites, type MenuOutcome } from './useMenuWrites'
 
 const route = getRouteApi('/_connecte/cuisiner/session/$id/menu')
 
-const GRID = 'grid grid-cols-2 gap-3 min-[600px]:grid-cols-3'
+// Cinq colonnes sur PC (§ 15) dès que la colonne du centre les tient : à 900 px, à côté du menu, cinq vignettes seraient illisibles.
+const GRID = 'grid grid-cols-2 gap-3 min-[600px]:grid-cols-3 min-[1200px]:grid-cols-5'
+// Sur PC, le menu et son résumé à gauche, les recettes au centre ; au téléphone, une colonne, dans l'ordre du DOM.
+const COLUMNS = 'flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[22rem_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-7'
+const COLUMN = 'flex min-w-0 flex-col gap-4'
 const STEP = 'w-11.5 px-0'
 
 /**
@@ -29,13 +33,14 @@ export function MenuStep() {
   const { id } = route.useParams()
   const { state } = useSession(id)
   const { propose } = route.useSearch()
-  return propose === true && state === 'menu' ? <ProposedMenu id={id} /> : <ChosenMenu id={id} />
+  if (propose === true && state === 'menu') return <ProposedMenu id={id} />
+  return <ChosenMenu id={id} />
 }
 
 /**
  * Le menu « Je choisis » (spec du monde Cuisiner, § 6.3 et § 4.3) : le compteur des parts retenues sur la cible, ce que Popote en
- * dit, sous la cible ce qu'il propose, les recettes retenues et leurs parts, puis la liste des recettes à retenir d'un « + ». Tout
- * vient de la session que rend l'API : rien ne change à l'écran avant sa réponse.
+ * dit, sous la cible ce qu'il propose, les recettes retenues et leurs parts, puis la liste des recettes à retenir d'un « + » (à sa
+ * droite sur PC). Tout vient de la session que rend l'API : rien ne change à l'écran avant sa réponse.
  */
 function ChosenMenu({ id }: { id: string }) {
   const session = useSession(id)
@@ -69,38 +74,42 @@ function ChosenMenu({ id }: { id: string }) {
   }
 
   return (
-    <>
-      <p className="titre text-titre-m">{texts.menu.counter(session.retained_servings, session.target_servings)}</p>
-      <div className="flex min-h-30 items-center gap-2">
-        <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-        <Bubble announce className="min-w-0 flex-auto text-texte">
-          {said}
-        </Bubble>
+    <div className={COLUMNS}>
+      <div className={COLUMN}>
+        <p className="titre text-titre-m">{texts.menu.counter(session.retained_servings, session.target_servings)}</p>
+        <div className="flex min-h-30 items-center gap-2">
+          <Pot etat={worried ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            {said}
+          </Bubble>
+        </div>
+        {session.state === 'menu' && session.retained_servings < session.target_servings && (
+          <Link from="/cuisiner/session/$id/menu" to="." search={{ propose: true }} className="bouton bouton--blanc">
+            {session.recipes.length === 0 ? texts.menu.propose : texts.menu.complete}
+          </Link>
+        )}
+        <Button disabled className="relative">
+          {texts.menu.toShopping}
+          <SoonMark />
+        </Button>
+        {session.recipes.length > 0 && (
+          <ul aria-label={texts.menu.retained} className="flex flex-col gap-2">
+            {session.recipes.map((recipe) => (
+              <MenuRow
+                key={recipe.recipe_id}
+                recipe={recipe}
+                busy={writes.pending.has(recipe.recipe_id)}
+                change={(servings) => writes.changeServings(recipe.recipe_id, servings)}
+              />
+            ))}
+          </ul>
+        )}
       </div>
-      {session.state === 'menu' && session.retained_servings < session.target_servings && (
-        <Link from="/cuisiner/session/$id/menu" to="." search={{ propose: true }} className="bouton bouton--blanc">
-          {session.recipes.length === 0 ? texts.menu.propose : texts.menu.complete}
-        </Link>
-      )}
-      <Button disabled className="relative">
-        {texts.menu.toShopping}
-        <SoonMark />
-      </Button>
-      {session.recipes.length > 0 && (
-        <ul aria-label={texts.menu.retained} className="flex flex-col gap-2">
-          {session.recipes.map((recipe) => (
-            <MenuRow
-              key={recipe.recipe_id}
-              recipe={recipe}
-              busy={writes.pending.has(recipe.recipe_id)}
-              change={(servings) => writes.changeServings(recipe.recipe_id, servings)}
-            />
-          ))}
-        </ul>
-      )}
-      <RecipeControls browser={browser} />
-      <RecipeGrid browser={browser} className={GRID} action={action} />
-    </>
+      <div className={COLUMN}>
+        <RecipeControls browser={browser} />
+        <RecipeGrid browser={browser} className={GRID} action={action} />
+      </div>
+    </div>
   )
 }
 

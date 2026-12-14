@@ -55,6 +55,18 @@ export const PROOF_CODE = '482913'
 const SERVICES = [
   { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
 ]
+/** La limite de Popote, celle du foyer : la même pour Sam et Léa. Le retour du jour, 6 h à Paris, est 5 h UTC en hiver. */
+const ASSISTANT_LIMIT: Schemas['AssistantLimit'] = {
+  available: true,
+  mode: 'normal',
+  cause: null,
+  back_at: null,
+  remaining_day_pct: 62,
+  remaining_month_pct: 18,
+  day_back_at: '2026-11-21T05:00:00Z',
+  month_back_at: '2026-12-01T05:00:00Z',
+  warn_below_pct: 20,
+}
 const REPORTS_PER_DAY = 10
 const OPEN_REPORTS = 5
 const WORDS_PER_REPORT = 20
@@ -186,6 +198,7 @@ export class SettingsWorld {
   private facts: KnownFact[] = []
   private habits: { ownerId: string; habit: Schemas['Habit'] }[] = []
   private readonly reports: Report[] = []
+  private assistantLimit = ASSISTANT_LIMIT
 
   /** Sam, propriétaire, et Léa, membre : le foyer de deux de la spec. `goals: false` les laisse sans objectifs. */
   constructor({ goals = true }: { goals?: boolean } = {}) {
@@ -233,6 +246,19 @@ export class SettingsWorld {
       if (person.pending?.effective_from !== this.day) continue
       person.current = person.pending
       person.pending = null
+    }
+  }
+
+  /** Le foyer a épuisé le compteur du jour (critère 35) : Popote se repose jusqu'à 6 h demain, le mois garde 40 %. */
+  reachDayLimit() {
+    this.assistantLimit = {
+      ...ASSISTANT_LIMIT,
+      available: false,
+      mode: 'rest',
+      cause: 'day',
+      back_at: ASSISTANT_LIMIT.day_back_at,
+      remaining_day_pct: 0,
+      remaining_month_pct: 40,
     }
   }
 
@@ -331,6 +357,8 @@ export class SettingsWorld {
     if (route === `PUT /me/bug-reports/${reportId}/image`) return this.attachImage(me, reportId!, request)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
+    if (route === 'GET /assistant/limite') return { status: 200, json: this.assistantLimit }
+    if (route === 'GET /threads') return { status: 200, json: { items: [], next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)

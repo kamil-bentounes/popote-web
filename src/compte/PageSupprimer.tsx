@@ -4,6 +4,7 @@ import { estRefus } from '../api/erreurs'
 import { autreMembre, useFoyer } from '../api/ressources/foyer'
 import { useInvitations } from '../api/ressources/invitations'
 import { useMoi, useSuppressionDuCompte } from '../api/ressources/moi'
+import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { oublieLaCle } from '../entrer/empreinte'
 import { compte as textes } from '../textes/compte'
 import { annonceLAdieu } from './adieu'
@@ -48,8 +49,8 @@ function EffetsDuFoyerSeul() {
 
 /**
  * « Supprimer ton compte » (spec « Entrer », § 4.10). Dans un foyer, on y vient de « Tu pars ? », et le retour y mène. Le compte supprimé,
- * l'appareil oublie sa clé, la page part vers `/adieu`, puis le cache se vide (vidé sous la page encore montée, il la ferait relire ses
- * données, sans session).
+ * l'appareil oublie sa clé et sa cuisine gardée, la page part vers `/adieu`, puis le cache se vide (vidé sous la page encore montée, il
+ * la ferait relire ses données, sans session).
  */
 export function PageSupprimer() {
   const queryClient = useQueryClient()
@@ -60,6 +61,7 @@ export function PageSupprimer() {
   async function supprime() {
     await suppressionFaite(suppression.mutateAsync())
     oublieLaCle()
+    await forgetEveryKitchen()
     annonceLAdieu()
     await navigate({ to: '/adieu', replace: true })
     queryClient.clear()
