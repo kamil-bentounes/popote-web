@@ -57,7 +57,7 @@ export const mealRow = (page: Page) => page.locator('[data-meal-row]')
 export const tile = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name} : `) })
 
 /** Un texte écrit avec des espaces simples, que l'écran rend insécables où le français le veut (« 1 150 € », « 31 g »). */
-export const spaced = (text: string) => new RegExp(`^${text.replace(/[?()]/g, '\\$&').replace(/ /g, '\\s')}$`)
+export const spaced = (text: string) => new RegExp(`^${text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/ /g, '\\s')}$`)
 
 /**
  * Tout ce que la bulle a dit depuis l'ouverture de la page, dans l'ordre, relevé à chaque changement : une phrase qui n'a duré qu'un

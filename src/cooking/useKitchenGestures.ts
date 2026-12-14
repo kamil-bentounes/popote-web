@@ -208,10 +208,12 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   }
 
   // Le plan refait dit sa nouvelle fin : la bulle la garde comme annoncée, sans la redire une seconde fois. Écrit sans rien changer
-  // au plan (`null`), la bulle n'a rien à dire : la fin prévue que l'écran relu vient peut-être d'annoncer reste.
+  // au plan (`null`), la bulle n'a rien à dire : la fin prévue que l'écran relu vient peut-être d'annoncer reste. « Le plan a changé »
+  // montre le plan relu : sa fin va avec, sans se dire par-dessus la phrase que le § 11.4 donne à ce refus, quel que soit l'ordre des rendus.
   const say = (notice: KitchenNotice | null) => {
     if (notice === null) return
-    setBubble((current) => ({ notice, finish: 'finishAt' in notice ? notice.finishAt : current.finish }))
+    const finish = 'finishAt' in notice ? notice.finishAt : notice.kind === 'stale' ? finishNow() : undefined
+    setBubble((current) => ({ notice, finish: finish === undefined ? current.finish : finish }))
   }
 
   /** Envoyer, puis relire l'écran de chaque cuisinier de ce téléphone : la suite vient de l'API, jamais de l'écran. */

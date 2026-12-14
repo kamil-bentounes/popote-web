@@ -43,8 +43,8 @@ export type PendingPress = { kind: 'another' | 'confirm' | 'say' } | { kind: 'ch
  * qu'on en dit (`say`, ou `heard` au micro). Un envoi à la fois, rien ne change à l'écran avant la réponse. Une phrase comprise remplace
  * le menu par le meilleur sous ses filtres, ou complète sous ces filtres les recettes déjà retenues ; ses filtres repartent ensuite avec
  * « Autre menu », « Changer » et les parts changées. « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la
- * même validation. Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, à la place de la proposition (un
- * retour arrière ne la redemanderait pas).
+ * même validation. Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, ou à son plan si rien n'est à
+ * acheter, à la place de la proposition (un retour arrière ne la redemanderait pas).
  */
 export function useProposedMenu(session: CookingSession) {
   const queryClient = useQueryClient()
@@ -140,10 +140,14 @@ export function useProposedMenu(session: CookingSession) {
     setOutcome(listened.kind === 'silence' ? { kind: 'silence' } : { kind: 'unheard', trouble: listened.kind })
   }
 
+  const confirmedState = confirmation.data?.state
   const celebrated = useCallback(() => {
-    void rereadCooking(queryClient, session.id)
-    void navigate({ to: '/courses', replace: true })
-  }, [queryClient, navigate, session.id])
+    const reread = rereadCooking(queryClient, session.id)
+    if (confirmedState === 'shopping') return void navigate({ to: '/courses', replace: true })
+    // Rien à acheter : la session est déjà prête (§ 4.2) ; rejouée, la validation rend l'état du moment, et l'écran du plan mène à
+    // l'étape de la session. Il attend la session relue, sinon il la croirait encore au menu.
+    void reread.then(() => navigate({ to: '/cuisiner/session/$id/plan', params: { id: session.id }, replace: true }))
+  }, [queryClient, navigate, session.id, confirmedState])
 
   let pending: PendingPress | null = null
   if (demand.isPending) pending = pendingOf(demand.variables.asked)
