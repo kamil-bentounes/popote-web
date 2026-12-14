@@ -144,6 +144,7 @@ const LINE_TEXTS = {
   uncertain: texts.write.uncertain,
   unverified: texts.write.uncertain,
   refused: texts.write.refused,
+  outdated: texts.write.refused,
 } satisfies Record<Failure['status'], string>
 
 /** La petite ligne d'une écriture (§ 18) : toujours posée, pour que chaque changement s'annonce. */
@@ -154,7 +155,7 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   return (
     <div data-write-line className="flex flex-wrap items-center gap-x-2">
       <output className="text-note">{writes.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
-      {line && (status === 'uncertain' || status === 'refused') && (
+      {line && (status === 'uncertain' || status === 'refused' || status === 'outdated') && (
         <Button variant="jaune" size="petit" onClick={() => writes.retry(line)}>
           {texts.write.retry}
         </Button>
