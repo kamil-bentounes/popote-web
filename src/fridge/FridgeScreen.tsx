@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { useFridge, type Arrival, type FridgeView, type Product } from '../api/ressources/fridge'
+import { weekOptions } from '../api/ressources/week'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { fridge as texts, type Place } from '../textes/fridge'
 import { Bubble } from '../ui/Bubble'
@@ -11,8 +13,9 @@ import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
+import { CatchUpSheet } from '../week/catch-up/CatchUpSheet'
 import { parisDay } from '../week/days'
-import { BubbleActions } from './BubbleActions'
+import { BubbleActions, type CatchUpTarget } from './BubbleActions'
 import { Door } from './Door'
 import { bubblePhrase, doorWord, gesturePhrase } from './phrases'
 import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from './Places'
@@ -37,6 +40,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   // Un plat au frigo et au congélateur a une carte dans chaque coin : seule celle qu'on a touchée reprend le focus.
   const [opened, setOpened] = useState<{ place: Place; dishId: string } | null>(null)
   const [openedProduct, setOpenedProduct] = useState<{ place: Place; product: Product } | null>(null)
+  const [catchUp, setCatchUp] = useState<{ target: CatchUpTarget; open: boolean } | null>(null)
   const bubble = useRef<HTMLParagraphElement>(null)
   const gesture = useBubbleGesture(() => bubble.current?.focus())
   const today = view === undefined ? null : parisDay(view.server_now)
@@ -85,7 +89,9 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             <Bubble ref={bubble} announce tabIndex={-1} className="text-texte">
               {view === undefined || today === null ? texts.loading : <StrongPhrase phrase={gesturePhrase(gesture, today) ?? bubblePhrase(view)} />}
             </Bubble>
-            {view !== undefined && today !== null && <BubbleActions bubble={view.bubble} today={today} gesture={gesture} />}
+            {view !== undefined && today !== null && (
+              <BubbleActions bubble={view.bubble} today={today} gesture={gesture} onCatchUp={(target) => setCatchUp({ target, open: true })} />
+            )}
           </div>
         </div>
         {/* Les trois coins restent montés, les autres cachés : la porte reste ouverte, et chaque onglet a son panneau. Sur PC, sans
@@ -127,6 +133,18 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             onLeave={() => leaveProduct(openedProduct.place, openedProduct.product.product_id)}
           />
         )}
+        {catchUp !== null && (
+          <FridgeCatchUp
+            target={catchUp.target}
+            open={catchUp.open}
+            onClose={() => setCatchUp({ ...catchUp, open: false })}
+            // Noté, la bulle a changé et son « Oui » est parti : le focus va à la bulle, qui dit la suite.
+            afterClose={() => {
+              setCatchUp(null)
+              bubble.current?.focus()
+            }}
+          />
+        )}
         <p className="relative z-10 flex justify-center px-4 py-6">
           <Link to="/semaine" className="bouton bouton--blanc">
             {texts.seeWeek}
@@ -135,6 +153,13 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
       </div>
     </Screen>
   )
+}
+
+/** Le rattrapage d'un repas, ouvert par la bulle : il attend la semaine, d'où il dit les repas et le nom du membre. */
+function FridgeCatchUp({ target, open, onClose, afterClose }: { target: CatchUpTarget; open: boolean; onClose: () => void; afterClose: () => void }) {
+  const { data: week } = useQuery(weekOptions)
+  if (week === undefined) return null
+  return <CatchUpSheet week={week} personId={target.personId} only={target.meal} open={open} onClose={onClose} afterClose={afterClose} />
 }
 
 function PlaceContent({ place, view, opening }: { place: Place; view: FridgeView; opening: DishOpening }) {

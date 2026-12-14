@@ -187,6 +187,8 @@ export const fridge = {
       notUnderstood: 'Je n’ai pas compris ce que tu ranges. Dis-le autrement ?',
       unavailable: { strong: 'Popote ne répond pas.', after: ' Ajoute à la main, ou réessaie dans un moment.' } satisfies Phrase,
     },
+    /** Popote ne sait pas encore lire une phrase ou une photo (`503 pas_encore_possible`) : réessayer n'y changerait rien. */
+    notYet: { strong: 'Ce n’est pas encore possible.', after: ' Ajoute à la main.' } satisfies Phrase,
     /** La photo (§ 11.2). Proposés : le choix de ce qu'on photographie, ses deux boutons, et l'illisible d'un ticket de caisse. */
     photo: {
       kind: 'Ce que tu photographies',
@@ -261,6 +263,7 @@ export const fridge = {
       left: 'De 0 à 1 000.',
       kcal: 'De 0 à 5 000 kcal, sans virgule.',
       protein: 'De 0 à 500 g.',
+      pastDate: 'Cette date est passée.',
     },
     /** Le lieu, dans la ligne d’un produit changé : « Café, placard : ». */
     placeInLine: { fridge: 'frigo', freezer: 'congélateur', pantry: 'placard' },
@@ -321,8 +324,8 @@ export const fridge = {
     eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${of(dish)}`, after: ' à manger aujourd’hui.' }),
     /** « Je la mange ce soir », « Je la mange ce midi » : le repas que montre l'accueil. */
     eatNow: (meal: 'lunch' | 'dinner') => `Je la mange ${meal === 'lunch' ? 'ce midi' : 'ce soir'}`,
-    /** Proposé : « Oui » à « Tu l'as mangée ? ». */
-    noted: { strong: 'C’est noté.' } satisfies Phrase,
+    /** À la place de « Je la mange ce soir », quand mon repas du moment est déjà noté. */
+    alreadyNoted: (meal: 'lunch' | 'dinner') => `Ton ${meal === 'lunch' ? 'midi' : 'soir'} est déjà noté.`,
     /** Proposé : « Au frigo », sans repas vide où la remettre. */
     staysInFridge: (dish: string): Phrase => ({ strong: `Ta part ${of(dish)} reste au frigo.` }),
     /** Proposé : les parts ont changé entre la lecture et l'appui. */
