@@ -9,8 +9,8 @@ import type { SeedCharge } from './parcours/budget-world.ts'
  * ici, l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
  */
 
-/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu les accepte. */
-const spaced = (text: string) => new RegExp(text.replace(/[.?()]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
+/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu, pris à la lettre, les accepte. */
+const spaced = (text: string) => new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
 
 /**
  * Une pastille cochée, par son nom : « Électricité 60 €, à deux, cochée ». Chromium compte le texte réservé aux lecteurs d'écran
