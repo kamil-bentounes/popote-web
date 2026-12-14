@@ -10,7 +10,8 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 |---|---|---|---|
 | `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test`, build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc` | sauté | oui | le banc Playwright (`docs/banc.md`) |
+| `banc, part N sur 3` | sauté | oui | le banc Playwright (`docs/banc.md`), en trois parts (`--shard`) |
+| `banc` | sauté | oui | réussit si les trois parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
 
@@ -57,7 +58,15 @@ somme des durées d'essai varie de 20 % à réglage égal. Le gain de 3 workers 
 | 4 | 7 min 39 | 26 min 01 | 9 min 14 |
 
 **Délai du banc** : à 498 essais, les essais ont duré 13 min 40 (run du 12/12/2026) et le job 15 min 12 : le délai de 15 min coupait le banc
-au dernier essai, sur plusieurs PR de suite. Il est à 25 min ; il se relève avec le banc, sans jouer moins d'essais.
+au dernier essai, sur plusieurs PR de suite. À plus de 800 essais (13/12/2026), le banc d'un seul tenant durait de 18 à 25 min et dépassait
+même 25 min : il bloquait les fusions.
+
+**Le banc en trois parts** (14/12/2026) : `--shard` de Playwright partage les essais en trois tiers égaux (`fullyParallel`), un job par
+tiers, `fail-fast: false` pour voir d'un coup tout ce qui casse. Chaque part repaie environ 2 min d'installation (`npm ci`, navigateurs,
+build du banc) et attend sa place, mais chacune vise moins de 15 min, et le banc rend son verdict trois fois plus vite quand les places sont
+libres. Le contrôle `banc` attend les trois parts : la règle de branche et l'outil de fusion n'ont rien changé. Délai : 20 min par part ;
+quand une part s'en approche, on ajoute une part, jamais en jouant moins d'essais. Chaque part dépose ses artefacts sous son numéro
+(`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
@@ -65,5 +74,3 @@ au dernier essai, sur plusieurs PR de suite. Il est à 25 min ; il se relève av
   10 s le téléchargement des navigateurs ; le cache en ferait gagner 5 au mieux.
 - **Cache de `node_modules`** : 825 Mo à restaurer contre 12 s de `npm ci` sur le cache npm de `setup-node` : rien à gagner.
 - **Filtre de chemins** (docs seules : pas d'essais) : aucune des 80 dernières PR ne touchait que des docs.
-- **Éclater le banc en plusieurs jobs** : chaque morceau repaie 1 min d'installation et attend sa place ; le parallélisme se règle dans
-  le job (workers Playwright).
