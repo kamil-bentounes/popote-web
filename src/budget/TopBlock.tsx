@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
 import type { BudgetState } from '../api/ressources/budget'
-import { dureeLisible } from '../etats/duree-lisible'
 import { budget as texts } from '../textes/budget'
 import { Block } from '../ui/Block'
 import { classes } from '../ui/classes'
@@ -9,7 +8,7 @@ import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatReadAt, nextMonth } from './calendar'
 import { nameOf } from './phrases'
 import { StrongPhrase } from './StrongPhrase'
-import { useRefresh, type RefreshOutcome } from './useRefresh'
+import { canRefresh, refreshLine, useRefresh } from './useRefresh'
 
 type ToFinish = NonNullable<BudgetState['to_finish']>
 
@@ -115,9 +114,6 @@ function setAsideParts(state: BudgetState, block: ToFinish): string | null {
   return parts.length === 0 ? null : partsList.format(parts)
 }
 
-/** Les états de l'accès où la banque se relit : arrêté, débranché ou en cours de branchement, « Actualiser » n'a rien à lire. */
-const READABLE: ReadonlySet<BudgetState['bank']['state']> = new Set(['connected', 'expiring', 'unreachable'])
-
 /**
  * « Lu à 21 h » : seulement quand une banque a été lue. En rouge clair quand la lecture date ou que la banque ne répond pas. Quand
  * l'accès permet de relire, c'est le bouton « Actualiser » (§ 11.3), comme dans le prototype.
@@ -130,7 +126,7 @@ function ReadAt({ state, block }: { state: BudgetState; block: ToFinish }) {
   const old = block.read_state === 'stale' || state.bank.state === 'unreachable'
   const background = old ? 'bg-tomate-pale' : 'bg-papier'
   // Les marges négatives posent la pastille à 10 px du haut et du bord, comme le prototype, sans pousser le montant vers le bas.
-  if (!READABLE.has(state.bank.state)) return <p className={classes('pastille col-start-2 row-start-1 -mt-px -mr-1.5 -mb-4 self-start', background)}>{text}</p>
+  if (!canRefresh(state.bank)) return <p className={classes('pastille col-start-2 row-start-1 -mt-px -mr-1.5 -mb-4 self-start', background)}>{text}</p>
   return <Refresh read={text} background={background} />
 }
 
@@ -154,20 +150,7 @@ function Refresh({ read, background }: { read: string; background: string }) {
           <FlecheRonde className={classes('size-3.5', busy && 'motion-safe:animate-[tourne_0.7s_linear_infinite]')} />
         </span>
       </button>
-      <output className="col-span-2 block text-note">{busy ? texts.top.refresh.reading : outcome && lineOf(outcome)}</output>
+      <output className="col-span-2 block text-note">{busy ? texts.top.refresh.reading : outcome && refreshLine(outcome)}</output>
     </>
   )
-}
-
-function lineOf(outcome: RefreshOutcome): string {
-  switch (outcome.kind) {
-    case 'read':
-      return texts.top.refresh.read
-    case 'already':
-      return texts.top.refresh.already
-    case 'waiting':
-      return texts.top.refresh.waiting(dureeLisible(outcome.seconds))
-    case 'failed':
-      return texts.top.refresh.failed
-  }
 }

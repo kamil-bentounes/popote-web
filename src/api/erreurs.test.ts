@@ -56,7 +56,8 @@ describe('depuisReponse, corps problem+json', () => {
   })
 
   it('garde le prénom de l’hôte qu’un lien d’invitation échu joint à son 410, et seulement un texte', () => {
-    const echu = (hote: unknown) => depuisReponse(reponse(410, { 'Content-Type': PROBLEME }), { code: 'invitation_expiree', host_first_name: hote })
+    const echu = (hote: unknown) =>
+      depuisReponse(reponse(410, { 'Content-Type': PROBLEME }), { code: 'invitation_expiree', host_first_name: hote })
     expect(echu('Sam').hostFirstName).toBe('Sam')
     expect(echu(42).hostFirstName).toBeUndefined()
     expect(echu('').hostFirstName).toBeUndefined()
@@ -85,6 +86,16 @@ describe('depuisReponse, corps problem+json', () => {
     expect(remplacee('../moi').existingId).toBeUndefined()
   })
 
+  it('garde pourquoi une invention ne tient pas et l’aliment en cause, et seulement un code et un aliment nommé', () => {
+    const nonTenue = (why: unknown, food: unknown) =>
+      depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'invention_non_tenue', why, food })
+    expect(nonTenue('needs_ingredient', { id: 'a1', name: 'gruyère' })).toMatchObject({ why: 'needs_ingredient', food: 'gruyère' })
+    expect(nonTenue('implausible', null)).toMatchObject({ why: 'implausible', food: undefined })
+    expect(nonTenue('<b>', { id: 'a1', name: '' })).toMatchObject({ why: undefined, food: undefined })
+    expect(nonTenue(7, { id: 'a1', name: 'x'.repeat(500) })).toMatchObject({ why: undefined, food: undefined })
+    expect(nonTenue('allergen', 'gruyère').food).toBeUndefined()
+  })
+
   it('accepte le pointeur de la racine (chaîne vide, RFC 6901) : l’erreur porte sur tout le corps', () => {
     const erreur = depuisReponse(reponse(422, { 'Content-Type': PROBLEME }), { errors: [{ pointer: '', message: 'Corps refusé.' }] })
     expect(erreur.errors).toEqual([{ message: 'Corps refusé.', pointer: '', parameter: null }])
@@ -101,9 +112,12 @@ describe('depuisReponse, corps problem+json', () => {
     expect(depuisReponse(reponse(500, { 'Content-Type': PROBLEME, 'X-Request-Id': 'abc123' }), { title: 'x' }).instance).toBe('abc123')
   })
 
-  it.each([['une phrase'], [null], [[1, 2]], [42]])('un corps problem+json qui n’est pas un objet (%j) donne l’erreur générique', (corps) => {
-    expect(depuisReponse(reponse(500, { 'Content-Type': PROBLEME }), corps).title).toBe(textes.serveur)
-  })
+  it.each([['une phrase'], [null], [[1, 2]], [42]])(
+    'un corps problem+json qui n’est pas un objet (%j) donne l’erreur générique',
+    (corps) => {
+      expect(depuisReponse(reponse(500, { 'Content-Type': PROBLEME }), corps).title).toBe(textes.serveur)
+    },
+  )
 })
 
 describe('depuisReponse, tout autre corps', () => {
@@ -160,9 +174,12 @@ describe('Retry-After', () => {
     expect(lisRetryApres('Wed, 21 Oct 2015 07:29:30 GMT', () => maintenant() + 500)).toBe(90)
   })
 
-  it.each([['-5'], ['abc'], ['1.5'], ['1e3'], [''], ['5 secondes'], ['May 5'], ['Sun Nov  6 08:49:37 1994'], [null]])('%j est absent ou illisible', (valeur) => {
-    expect(lisRetryApres(valeur, maintenant)).toBeUndefined()
-  })
+  it.each([['-5'], ['abc'], ['1.5'], ['1e3'], [''], ['5 secondes'], ['May 5'], ['Sun Nov  6 08:49:37 1994'], [null]])(
+    '%j est absent ou illisible',
+    (valeur) => {
+      expect(lisRetryApres(valeur, maintenant)).toBeUndefined()
+    },
+  )
 
   it('une 429 sans Retry-After lisible attend 10 s, une 429 lisible attend ce qu’on lui dit', () => {
     expect(retryApresDeLimite(reponse(429))).toBe(10)
