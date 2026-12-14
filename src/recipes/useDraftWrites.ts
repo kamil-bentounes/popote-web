@@ -13,8 +13,8 @@ import {
 } from '../api/ressources/recipe-drafts'
 import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft, splitDraft } from '../api/ressources/recipe-readings'
 import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { fix, type FixFailure, type Said } from '../textes/recipe-drafts'
+import { commonFailure } from './commonFailure'
 import { inventionBody, isUncertain, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
 
 /**
@@ -250,5 +250,5 @@ export function fixFailure(error: Error): Said | string {
   const reason = error instanceof ErreurApi && error.code !== undefined ? FIX_FAILURE_OF_CODE[error.code] : undefined
   if (reason !== undefined) return fix.failure(reason)
   if (isUncertain(error)) return fix.failure('unavailable')
-  return phraseDErreur(error).phrase
+  return commonFailure(error)
 }

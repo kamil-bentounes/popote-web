@@ -297,6 +297,7 @@ describe('Inventer une recette (/recettes/inventer)', () => {
     [() => problem(422, 'invention_refusee'), 'Libre', 'Je ne peux pas inventer pour cette envie : dis-la autrement.'],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Libre', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     [() => problem(429, 'limite_assistant'), 'Libre', 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [() => problem(429, 'trop_de_requetes'), 'Libre', 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
     [() => HttpResponse.error(), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('dit en français pourquoi l’invention n’a pas abouti (%#), sans quitter l’écran ni perdre l’envie', async (answer, scope, said) => {
@@ -410,6 +411,7 @@ describe('La recette inventée', () => {
       'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
     ],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus d’invention ce mois-ci : ça repart le 1er.'],
+    [() => problem(429, 'trop_de_requetes'), 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('un ajustement qui n’aboutit pas le dit (%#) et laisse la recette telle qu’elle était', async (answer, said) => {
     const { api, user } = await inventsAGratin()

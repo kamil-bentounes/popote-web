@@ -16,6 +16,7 @@ import { recipeSheet } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { FoodSearch } from './FoodSearch'
+import { rewrittenLine } from './lineText'
 import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
 
 const TEMPERATURE: NumberBounds = { low: 0, lowExcluded: false, high: 1000, whole: true }
@@ -162,7 +163,10 @@ export function IngredientForm({
     }
     setWrong(null)
     // Sans unité, une quantité compte des pièces (« 3 œufs ») : l'API attend alors `null`.
-    onSave({ id, text: lineText, quantity: amount, unit: trimmedOrNull(unit), counted, food_id: food?.id ?? null })
+    const lineUnit = trimmedOrNull(unit)
+    // Le ticket montre la ligne écrite : laissée telle quelle, elle suit la quantité corrigée au lieu de la contredire.
+    const written = line !== null && lineText === line.text ? rewrittenLine(line, { quantity: amount, unit: lineUnit }) : lineText
+    onSave({ id, text: written, quantity: amount, unit: lineUnit, counted, food_id: food?.id ?? null })
   }
   const pick = (chosen: FoodReference) => {
     setFood(chosen)
