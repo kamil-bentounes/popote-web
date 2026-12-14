@@ -44,3 +44,18 @@ test('la garde relève un style injecté et un appel vers un hôte tiers, tous d
   expect(problemes.join('\n')).toMatch(/style-src(-elem)? .*\(enforce\)/)
   expect(problemes.join('\n')).toMatch(/connect-src https:\/\/tiers\.exemple\.invalid.*\(enforce\)/)
 })
+
+test('une requête vers notre origine que la page quitte en route n’est pas un problème ; une exception, toujours', async ({ page }) => {
+  const problemes = await surveille(page)
+  await page.route('**/api/v1/en-route', (route) => route.fulfill({ json: {} }).catch(() => undefined))
+  await ouvreLeBanc(page)
+  // Un préchargement lancé à l'instant où l'on quitte la page : WebKit l'annule et le consigne en erreur (« access control checks »).
+  await page.evaluate(() => addEventListener('pagehide', () => void fetch('/api/v1/en-route').catch(() => undefined)))
+  await ouvreLeBanc(page)
+  await page.evaluate(() =>
+    setTimeout(() => {
+      throw new Error('une vraie exception')
+    }),
+  )
+  await expect.poll(() => problemes).toEqual(['exception : une vraie exception'])
+})

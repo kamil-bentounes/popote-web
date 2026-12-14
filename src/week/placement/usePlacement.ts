@@ -75,10 +75,16 @@ export function usePlacement() {
   const [landing, setLanding] = useState<Landing | null>(null)
   const landed = useCallback(() => setLanding(null), [])
 
+  // Chaque étape change les boutons sous le doigt : le focus va à la bulle, qui dit la suite ; la question des repas a sa feuille.
+  const show = (next: PlacementStep) => {
+    setStep(next)
+    if (next.kind !== 'asking') setLanding({ kind: 'bubble' })
+  }
+
   const settle = (proposal: PlacementProposal, dishId: string | null, changed: boolean) => {
-    if (proposal.state === 'needs_meals') setStep({ kind: 'asking', dishId })
-    else if (proposal.state === 'nothing_to_place' || proposal.assignments.length === 0) setStep({ kind: 'empty', proposal })
-    else setStep({ kind: 'proposing', proposal, dishId, changed })
+    if (proposal.state === 'needs_meals') show({ kind: 'asking', dishId })
+    else if (proposal.state === 'nothing_to_place' || proposal.assignments.length === 0) show({ kind: 'empty', proposal })
+    else show({ kind: 'proposing', proposal, dishId, changed })
   }
 
   const read = async (dishId: string | null, changed = false) => {
@@ -86,7 +92,7 @@ export function usePlacement() {
     try {
       settle(await readProposal(dishId), dishId, changed)
     } catch {
-      setStep({ kind: 'unread', dishId })
+      show({ kind: 'unread', dishId })
     }
   }
 
@@ -150,10 +156,10 @@ export function usePlacement() {
     try {
       const proposal = await readProposal(dishId)
       // Le choix est noté : une proposition qui le redemande encore ne rouvre pas la question en boucle.
-      if (proposal.state === 'needs_meals') setStep({ kind: 'unread', dishId })
+      if (proposal.state === 'needs_meals') show({ kind: 'unread', dishId })
       else settle(proposal, dishId, false)
     } catch {
-      setStep({ kind: 'unread', dishId })
+      show({ kind: 'unread', dishId })
     }
   }
 
@@ -200,7 +206,7 @@ export function usePlacement() {
     },
     /** « Je change », « Je le fais », « D'accord » : la personne place à la main ; les parts neuves vues ne reviennent plus dans la bulle. */
     answer: (choice: PlacementChoice, cursor: string | null) => {
-      if (cursor === null) return setStep({ kind: 'idle' })
+      if (cursor === null) return show({ kind: 'idle' })
       if (failure?.write.kind === 'answer' && failure.write.answer.choice === choice) return start(failure.write)
       start({ kind: 'answer', answer: { id: crypto.randomUUID(), choice, fresh_cursor: cursor }, key: nouvelleCle() })
     },

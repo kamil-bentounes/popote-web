@@ -9,6 +9,7 @@ const PROBLEME = 'application/problem+json'
 const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const ID = '00000000-0000-4000-8000-000000000001'
 const INVENTEE = '00000000-0000-4000-8000-000000000002'
+const BROUILLON_ID = '00000000-0000-4000-8000-0000000000d1'
 
 const valeur = (value: number, low = value, high = value) => ({ value, low, high })
 const ligne = (rank: number, text: string, quantity: number | null, unit: string | null, food: string | null, state = 'recognized') => ({
@@ -54,7 +55,14 @@ const BASQUAISE = {
   ],
   steps: [
     etape(1, 'Coupe les poivrons en lanières et émince les oignons.', 'hands', 10),
-    etape(2, 'Fais dorer les cuisses de poulet sur toutes les faces dans une cocotte.', 'watch', 5, { appliance_type: 'plaques' }),
+    etape(
+      2,
+      'Dans une cocotte sur feu moyen, fais chauffer l’huile, puis fais dorer les cuisses de poulet sur toutes les faces. Retire-les et ' +
+        'réserve-les au chaud, puis fais suer les oignons quelques minutes avant de remettre le poulet.',
+      'watch',
+      5,
+      { appliance_type: 'plaques' },
+    ),
     etape(3, 'Ajoute les légumes, les tomates et l’ail ; mélange.', 'hands', 5, { appliance_type: 'plaques' }),
     etape(4, 'Enfourne à couvert et laisse mijoter.', 'alone', 45, {
       appliance_type: 'four',
@@ -73,6 +81,24 @@ const BASQUAISE = {
     grams: valeur(350),
   },
   values_unknown: null,
+}
+
+/** Le brouillon de la même recette, prêt à garder : ses étapes, longues comme celles des recettes reprises. */
+const BROUILLON = {
+  id: BROUILLON_ID,
+  version: 2,
+  source: 'text',
+  state: 'ready',
+  title: BASQUAISE.title,
+  servings: 4,
+  servings_origin: 'written',
+  ingredients: [],
+  steps: BASQUAISE.steps.map(({ rank, needs_check, ...step }) => ({ ...step, id: `s${rank}`, checks: needs_check ? ['oven_temperature'] : [] })),
+  values: null,
+  values_unknown: { reason: 'no_servings', count: 0 },
+  questions: [],
+  missing: [],
+  parts: [],
 }
 
 const INVENTEE_SANS_PHOTO = {
@@ -119,6 +145,7 @@ async function simuleLApi(context: BrowserContext) {
       })
     }
     if (url.pathname === `/api/v1/recipes/${INVENTEE}`) return route.fulfill({ json: INVENTEE_SANS_PHOTO })
+    if (url.pathname === `/api/v1/recipe-drafts/${BROUILLON_ID}`) return route.fulfill({ json: BROUILLON })
     if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
@@ -152,6 +179,27 @@ async function auDessusDeLaBarre(page: Page) {
   return bas <= barre
 }
 
+/**
+ * Le texte d'une étape garde la largeur de sa ligne : au moins 16 rem, ou tout ce qui reste après son numéro (et la poignée du
+ * brouillon) ; la pastille et la durée passent dessous plutôt que de l'écraser. Les étapes reprises font souvent cinq phrases.
+ */
+async function etapesLisibles(page: Page) {
+  const etroites = await page
+    .getByRole('heading', { level: 2, name: 'Étapes' })
+    .locator('xpath=following-sibling::ol[1]/li')
+    .evaluateAll((lignes) =>
+      lignes.flatMap((ligne) => {
+        const texte = [...ligne.querySelectorAll('span')].find((span) => span.textContent!.length > 20 && span.children.length === 0)!
+        const boite = texte.getBoundingClientRect()
+        const parent = texte.parentElement!
+        const place = parent.getBoundingClientRect().right - parseFloat(getComputedStyle(parent).paddingRight) - boite.left
+        const voulu = Math.min(16 * parseFloat(getComputedStyle(document.documentElement).fontSize), place)
+        return boite.width < voulu - 1 ? [`« ${texte.textContent!.slice(0, 30)}… » : ${Math.round(boite.width)} px sur ${Math.round(place)}`] : []
+      }),
+    )
+  expect(etroites).toEqual([])
+}
+
 test.use({ serviceWorkers: 'block' })
 
 test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le goût et la suppression ; 44 px, axe', async ({
@@ -163,6 +211,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(page.getByRole('heading', { level: 1, name: 'Cuisses de poulet à la basquaise' })).toBeVisible()
   await pose(page)
   await expect(page.getByRole('list', { name: 'Ingrédients' }).getByRole('listitem')).toHaveCount(7)
+  await etapesLisibles(page)
   const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.fixed')!.getBoundingClientRect().toJSON() as DOMRect)
   expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
   expect(await tropPetits(page)).toEqual([])
@@ -216,4 +265,15 @@ test('une recette inventée, sans photo ni parts : le bandeau, le carré, la rai
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'inventee.png')
+})
+
+test('le brouillon d’une recette reprise : ses étapes longues se lisent sur toute leur ligne ; axe', async ({ page, context }, info) => {
+  await simuleLApi(context)
+  await page.goto(`/recettes/brouillon/${BROUILLON_ID}`)
+  await expect(page.getByRole('heading', { level: 1, name: BASQUAISE.title })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Étapes' })).toBeVisible()
+  await etapesLisibles(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  await capture(page, info, 'brouillon.png')
 })

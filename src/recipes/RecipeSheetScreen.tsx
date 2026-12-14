@@ -58,7 +58,7 @@ export function RecipeSheetScreen() {
   const sheet = useRecipeSheet(id, servings)
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="ciel" />
       {/* Le bas réserve la barre des parts ; la coque réserve « Parle-moi » dessous. */}
       <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-4 px-4 pt-4 pb-32">

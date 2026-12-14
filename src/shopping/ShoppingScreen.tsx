@@ -220,7 +220,7 @@ export function ShoppingScreen() {
   const waiting = writes.waiting(online)
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-66" />
       <div ref={column} className="relative z-10 mx-auto flex w-full max-w-180 flex-col gap-3 px-4 pt-4 pb-8">

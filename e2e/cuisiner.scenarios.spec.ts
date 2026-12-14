@@ -51,7 +51,7 @@ test('1. « Nouvelle session » ouvre la session à « Combien de parts ? »', a
   const unexpected: string[] = []
   await connect(page, SAM, household([]).handlers, unexpected)
   await page.goto('/cuisiner')
-  await page.getByRole('button', { name: 'Nouvelle session' }).first().click()
+  await page.getByRole('button', { name: 'Nouvelle session' }).click()
 
   await expect(page).toHaveURL('/cuisiner/nouvelle')
   await expect(page.getByRole('group', { name: 'Combien de parts ?' })).toBeVisible()

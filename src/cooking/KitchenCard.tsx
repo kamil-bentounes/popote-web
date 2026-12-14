@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type Ref } from 'react'
 import type { CookingSession } from '../api/ressources/cooking'
-import type { CardAhead, CurrentCard, OtherCard } from '../api/ressources/cooking-kitchen'
+import type { CardAhead, CardIngredient, CurrentCard, OtherCard } from '../api/ressources/cooking-kitchen'
 import { recipeSheetOptions } from '../api/ressources/recipes'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatDuration, formatQuantity } from '../recipes/format'
@@ -32,7 +32,9 @@ interface KitchenCardProps {
 
 /**
  * La carte de l'étape (§ 11.1) : à qui elle est, l'appareil, le geste en très gros, ses recettes et sa durée. Toucher la carte la
- * retourne : le texte entier de l'étape (le recto peut le couper) et les ingrédients de ses recettes, aux parts de la session.
+ * retourne : le texte entier de l'étape (le recto peut le couper) et, aux parts de la session, les lignes que l'étape demande, que
+ * la carte porte (gardées sans réseau). Une recette dont l'étape n'est liée à aucune ligne (les recettes héritées) montre toutes
+ * les siennes, lues sur sa fiche.
  */
 export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardProps) {
   const [flipped, setFlipped] = useState(false)
@@ -59,7 +61,8 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
         <div className="flex flex-col gap-3">
           {card.recipe_ids.map((recipeId) => {
             const recipe = recipes.find((each) => each.recipe_id === recipeId)
-            return <Ingredients key={recipeId} recipeId={recipeId} title={titleOf(recipeId)} servings={recipe?.servings} />
+            const lines = card.ingredients.filter((line) => line.recipe_id === recipeId)
+            return <Ingredients key={recipeId} recipeId={recipeId} title={titleOf(recipeId)} servings={recipe?.servings} stepLines={lines} />
           })}
         </div>
       ) : (
@@ -88,29 +91,58 @@ export function KitchenCard({ card, owner, recipes, gestureRef }: KitchenCardPro
   )
 }
 
-/** Les ingrédients d'une recette de la carte, lus seulement une fois la carte retournée. */
-function Ingredients({ recipeId, title, servings }: { recipeId: string; title: string; servings: number | undefined }) {
-  const sheet = useQuery(recipeSheetOptions(recipeId, servings))
+type Line = Pick<CardIngredient, 'text' | 'quantity' | 'unit' | 'food'>
+
+interface IngredientsProps {
+  recipeId: string
+  title: string
+  servings: number | undefined
+  /** Les lignes que l'étape demande à cette recette, portées par la carte. */
+  stepLines: readonly CardIngredient[]
+}
+
+/** Les ingrédients d'une recette de la carte : ceux de l'étape, ou à défaut tous ceux de sa fiche, lue une fois la carte retournée. */
+function Ingredients({ recipeId, title, servings, stepLines }: IngredientsProps) {
+  const carried = stepLines.length > 0
+  const sheet = useQuery({ ...recipeSheetOptions(recipeId, servings), enabled: !carried })
   const headingId = useId()
   return (
     <section className="flex flex-col gap-1">
       <h3 id={headingId} className="titre text-tampon">
         {texts.ingredientsOf(title)}
       </h3>
-      {sheet.isPending && <p className="text-note text-gris">{texts.ingredientsLoading}</p>}
-      {sheet.isError && <p className="text-note text-gris">{texts.ingredientsFailed}</p>}
-      {sheet.isSuccess && (
-        // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde
-        <ul role="list" aria-labelledby={headingId} className="flex flex-col">
-          {sheet.data.ingredients.map((line) => (
-            <li key={line.rank} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
-              <span className="min-w-0 break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(line.food.name)}</span>
-              {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
-            </li>
-          ))}
-        </ul>
+      {carried ? (
+        <IngredientLines labelledBy={headingId} lines={stepLines} />
+      ) : (
+        <>
+          {sheet.isPending && <p className="text-note text-gris">{texts.ingredientsLoading}</p>}
+          {sheet.isError && <p className="text-note text-gris">{texts.ingredientsFailed}</p>}
+          {sheet.isSuccess && <IngredientLines labelledBy={headingId} lines={sheet.data.ingredients} />}
+        </>
       )}
     </section>
+  )
+}
+
+/**
+ * L'aliment reconnu, et dessous la ligne telle que la recette l'écrit, comme sur la fiche : un aliment mal reconnu (« pois chiche,
+ * sec » pour « pois chiches (cuits) ») se voit devant les fourneaux. La quantité, à droite, est celle des parts de la session.
+ */
+function IngredientLines({ labelledBy, lines }: { labelledBy: string; lines: readonly Line[] }) {
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- WebKit retire la sémantique d'une liste sans puces : le rôle la garde
+    <ul role="list" aria-labelledby={labelledBy} className="flex flex-col">
+      {lines.map((line, index) => (
+        // Les lignes d'une recette ne se réordonnent jamais : leur place les nomme.
+        <li key={index} className="flex items-baseline justify-between gap-3 border-b-2 border-filet py-1.5 last:border-b-0">
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words">{line.food === null ? line.text : planTexts.timeline.capitalized(line.food.name)}</span>
+            {line.food !== null && <span className="text-note break-words texte-doux">{line.text}</span>}
+          </span>
+          {line.quantity !== null && <strong className="titre shrink-0">{formatQuantity(line.quantity, line.unit)}</strong>}
+        </li>
+      ))}
+    </ul>
   )
 }
 

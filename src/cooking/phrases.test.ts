@@ -11,7 +11,7 @@ const said = (bubble: CookingBubble) => {
 
 // Chaque ligne du tableau de la bulle (§ 5), dans l'ordre de priorité.
 describe('la bulle de l’entrée du monde (§ 5)', () => {
-  it.each<[string, CookingBubble, string, string, string]>([
+  it.each<[string, CookingBubble, string, string, string | null]>([
     ['un minuteur sonne', { situation: 'ringing', session_id: ID }, 'Dring !', 'Dring ! Un minuteur sonne.', 'Voir'],
     ['une session est en cuisine', { situation: 'cooking', session_id: ID, done: 7, total: 31 }, 'On est en cuisine.', 'On est en cuisine. 7 étapes sur 31.', 'Reprendre'],
     ['une session est à ranger', { situation: 'to_store', session_id: ID, portions: 10 }, 'C’est cuit !', 'C’est cuit ! 10 barquettes à ranger.', 'Ranger'],
@@ -19,10 +19,11 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
     ['une session est prête', { situation: 'ready', session_id: ID }, 'Tout est là.', 'Tout est là. On cuisine quand tu veux.', 'C’est parti'],
     ['une session attend ses courses', { situation: 'shopping', session_id: ID, to_buy: 12 }, '12 articles', '12 articles à prendre.', 'Voir la liste'],
     ['un menu n’est pas fini', { situation: 'menu', session_id: ID, servings: 4, target: 10 }, 'Il manque 6 parts', 'Il manque 6 parts au menu.', 'Finir le menu'],
-    ['rien', { situation: 'nothing' }, 'On cuisine quoi ?', 'On cuisine quoi ?', 'Nouvelle session'],
+    // « Nouvelle session », toujours là juste dessous, est sa réponse : un second bouton redirait le même.
+    ['rien', { situation: 'nothing' }, 'On cuisine quoi ?', 'On cuisine quoi ?', null],
   ])('%s', (_case, bubble, strong, text, action) => {
     expect(said(bubble)).toEqual({ strong, text })
-    expect(bubbleAction(bubble).label).toBe(action)
+    expect(bubbleAction(bubble)?.label ?? null).toBe(action)
   })
 
   it('une seule barquette, un seul article, une seule part manquante : au singulier', () => {
@@ -40,10 +41,9 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
     expect(said({ situation: 'menu', session_id: ID, servings: 12, target: 10 }).text).toBe('12 parts au menu.')
   })
 
-  it('le bouton ouvre la session, sauf pour les courses (la liste du foyer) et quand rien n’est en cours', () => {
+  it('le bouton ouvre la session, sauf pour les courses (la liste du foyer)', () => {
     expect(bubbleAction({ situation: 'ready', session_id: ID })).toMatchObject({ to: 'session', id: ID })
     expect(bubbleAction({ situation: 'shopping', session_id: ID, to_buy: 3 })).toMatchObject({ to: 'courses' })
-    expect(bubbleAction({ situation: 'nothing' })).toMatchObject({ to: 'new' })
   })
 })
 

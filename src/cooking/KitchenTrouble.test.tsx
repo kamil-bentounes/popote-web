@@ -1,9 +1,9 @@
 import { onlineManager } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OtherCook } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
@@ -116,6 +116,25 @@ describe('« Un souci » : c’est raté (§ 11.2)', () => {
     await waitFor(() => expect(said()).toBe('À refaire : Émince 3 oignons. Préchauffer Fin vers 12 h 30.'))
     expect(api.problems).toEqual([{ key: expect.stringMatching(UUID), kind: 'failed', step_id: 'c1', choice: 'redo' }])
     expect(screen.getByRole('heading', { level: 2, name: 'Rince le riz.' })).toHaveFocus()
+  })
+
+  it('la fin que dit la bulle reste celle de l’écran : le recalcul qui la décale ensuite la décale aussi dans la bulle', async () => {
+    const redo = [{ step_id: 'c1', label_code: null, text: 'Émince 3 oignons.', recipe_ids: [CURRY] }]
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onProblem: (sent, change) => {
+        change('me', { current: next, finish_at: LATER })
+        return HttpResponse.json({ step_id: sent.step_id, choice: 'redo', redo, dropped_recipe_ids: [], state: 'cooking', finished: null })
+      },
+    })
+    await failed(user, 'Je la refais')
+    await waitFor(() => expect(said()).toBe('À refaire : Émince 3 oignons. Fin vers 12 h 30.'))
+
+    api.change('me', { finish_at: '2026-11-14T11:32:00Z' })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    expect(await screen.findByText('Fin vers 12 h 32', { selector: 'p' })).toBeInTheDocument()
+    expect(said()).toBe('À refaire : Émince 3 oignons. Fin vers 12 h 32.')
   })
 
   it('on laisse tomber : la bulle nomme la recette qui ne sera pas dressée', async () => {
@@ -288,7 +307,7 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     expect(await screen.findByRole('button', { name: 'Je m’en vais' })).toBeInTheDocument()
   })
 
-  it('en pause, parti, « Je suis là ! » reste offert : l’arrivée ne reprend pas la pause', async () => {
+  it('en pause, parti, « Je suis là ! » : l’arrivée ne reprend pas la pause, qui dit le retour et prend le focus', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ ...away, session_state: 'paused' }) },
       onArrival: (cookId, change) => {
@@ -300,7 +319,13 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
 
     await waitFor(() => expect(api.arrivals).toHaveLength(1))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Je suis là !' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
+    const pause = within(screen.getByRole('region', { name: 'La pause' }))
+    const back = pause.getByText('Te revoilà !', { selector: 'strong' }).closest('[tabindex]')
+    expect(back).toHaveTextContent('Te revoilà ! On reprend quand tu veux.')
+    expect(back).toHaveFocus()
+    expect(pause.getByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
+    // Le plan ne se refait qu'à la reprise : la bulle du bas, hors de vue, ne promet rien.
+    expect(said()).toBe('')
     expect(api.resumptions).toEqual([])
   })
 
