@@ -20,6 +20,8 @@ export type SessionRecipe = CookingSession['recipes'][number]
 export const TARGET_MIN = 1
 export const TARGET_MAX = 40
 
+export const isTarget = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= TARGET_MIN && (value as number) <= TARGET_MAX
+
 // Une minute, comme l'accueil : deux téléphones voient le travail de l'autre sans relire à chaque seconde.
 const REFRESH_MS = 60_000
 
@@ -74,14 +76,14 @@ export const patchSessionDay = (id: string, day: string | null, version: number,
   )
 
 /**
- * Ouvrir une session au menu. L'identifiant vient de l'écran : le renvoyer rend la session déjà ouverte. Avec `reuse`, l'API propose
- * plutôt le menu déjà ouvert du foyer (`409 session_au_menu_existe`, avec son `id`).
+ * Ouvrir une session au menu, pour `day` ou, sans jour, pour celui où elle naît. L'identifiant vient de l'écran : le renvoyer rend la
+ * session déjà ouverte. Avec `reuse`, l'API propose plutôt le menu déjà ouvert du foyer (`409 session_au_menu_existe`, avec son `id`).
  */
-export const createSession = (id: string, target: number, reuse: boolean, key: CleIdempotence) =>
+export const createSession = (id: string, target: number, day: string | null, reuse: boolean, key: CleIdempotence) =>
   lit(
     client.POST('/api/v1/cooking-sessions', {
       params: { header: { 'Idempotency-Key': key } },
-      body: { id, target_servings: target, reuse },
+      body: { id, target_servings: target, day, reuse },
     }),
   )
 

@@ -43,6 +43,12 @@ describe('destinationOf', () => {
     expect(destinationOf(go('/reglages/aide/bug'), 'accueil')).toBe('/reglages/aide/bug?ecran=accueil')
   })
 
+  it('ouvre « Nouvelle session » au jour et aux parts dits à Popote, l’un sans l’autre au besoin', () => {
+    expect(destinationOf(go('/cuisiner/nouvelle', { jour: '2026-11-15', parts: 16 }), 'accueil')).toBe('/cuisiner/nouvelle?jour=2026-11-15&parts=16')
+    expect(destinationOf(go('/cuisiner/nouvelle', { parts: 8 }), 'accueil')).toBe('/cuisiner/nouvelle?parts=8')
+    expect(destinationOf(go('/cuisiner/nouvelle', { jour: '2026-11-15' }), 'accueil')).toBe('/cuisiner/nouvelle?jour=2026-11-15')
+  })
+
   it.each([
     ['un écran hors de la liste', go('/adieu')],
     ['un chemin complet', go('https://ailleurs.example/frigo')],
@@ -50,6 +56,11 @@ describe('destinationOf', () => {
     ['un paramètre vide', go('/foyer/retirer/$id', { id: '' })],
     ['un paramètre qui remonte d’un écran', go('/foyer/retirer/$id', { id: '..' })],
     ['un paramètre en trop', go('/frigo', { id: 'm2' })],
+    ['le jour d’une session sur un autre écran', go('/frigo', { jour: '2026-11-15' })],
+    ['un jour en mots', go('/cuisiner/nouvelle', { jour: 'dimanche' })],
+    ['un jour qui n’existe pas', go('/cuisiner/nouvelle', { jour: '2026-02-30' })],
+    ['des parts hors des bornes', go('/cuisiner/nouvelle', { parts: 41 })],
+    ['des parts en texte', go('/cuisiner/nouvelle', { parts: '16' })],
   ])('n’ouvre rien pour %s', (_case, action) => {
     expect(destinationOf(action, 'accueil')).toBeNull()
   })

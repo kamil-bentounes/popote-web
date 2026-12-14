@@ -1,4 +1,6 @@
 import type { GoAction, ScreenId } from '../api/ressources/assistant'
+import { isTarget } from '../api/ressources/cooking'
+import { isDay } from '../week/days'
 import { segmentsOf } from './talk-bar-paths'
 
 /**
@@ -47,17 +49,30 @@ export function screenOf(pathname: string): ScreenId {
 
 const isScreen = (screen: string): screen is ScreenId => Object.hasOwn(SCREENS, screen)
 
+type Param = GoAction['params'][string]
+
+/** Ce qu'un écran lit dans son adresse plutôt que dans son chemin : « Nouvelle session », le jour et les parts dits à Popote. */
+const SEARCH: Partial<Record<ScreenId, Record<string, (value: Param) => boolean>>> = {
+  '/cuisiner/nouvelle': { jour: (value) => typeof value === 'string' && isDay(value), parts: isTarget },
+}
+
 const REPORT: ScreenId = '/reglages/aide/bug'
 
 /**
- * Le chemin où emmène un bouton de Popote : un écran de la liste, chaque `$nom` rempli par son paramètre (échappé, ni vide ni `..`), sans
- * paramètre de trop ; sinon rien, et pas de bouton. « Signaler un bug » emporte `origin`, le code de l'écran d'où l'on parle
- * (`screenCode`) : sans lui, le ticket dirait « Aide et bugs ».
+ * Le chemin où emmène un bouton de Popote : un écran de la liste, chaque `$nom` rempli par son paramètre (échappé, ni vide ni `..`), les
+ * autres paramètres dans l'adresse s'il les lit (`SEARCH`) et bien formés ; sinon rien, et pas de bouton. « Signaler un bug » emporte
+ * `origin`, le code de l'écran d'où l'on parle (`screenCode`) : sans lui, le ticket dirait « Aide et bugs ».
  */
 export function destinationOf({ screen, params }: GoAction, origin: string): string | null {
   if (!isScreen(screen)) return null
   const names = screen.split('/').filter((part) => part.startsWith('$'))
-  if (Object.keys(params).length !== names.length) return null
+  const read = SEARCH[screen] ?? {}
+  const search = new URLSearchParams(screen === REPORT ? { ecran: origin } : {})
+  for (const [name, value] of Object.entries(params)) {
+    if (names.includes(`$${name}`)) continue
+    if (!Object.hasOwn(read, name) || !read[name]!(value)) return null
+    search.set(name, String(value))
+  }
   let path: string = screen
   for (const name of names) {
     const value = params[name.slice(1)]
@@ -65,5 +80,5 @@ export function destinationOf({ screen, params }: GoAction, origin: string): str
     if (value === undefined || value === '' || value === '.' || value === '..') return null
     path = path.replace(name, encodeURIComponent(String(value)))
   }
-  return screen === REPORT ? `${path}?${new URLSearchParams({ ecran: origin })}` : path
+  return search.size === 0 ? path : `${path}?${search}`
 }

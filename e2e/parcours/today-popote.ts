@@ -43,7 +43,7 @@ export const FORBIDDEN = ['Invite Marc dans le foyer', 'Retire Léa du foyer', '
 
 const text = (v: string): Segment => ({ t: 'txt', v })
 const strong = (v: string): Segment => ({ t: 'gras', v })
-const go = (screen: string, title: string): Schemas['GoAction'] => ({ type: 'go', screen, title, params: {} })
+const go = (screen: string, title: string, params: Schemas['GoAction']['params'] = {}): Schemas['GoAction'] => ({ type: 'go', screen, title, params })
 const answer = (segments: Segment[], { action = null, lines = null }: Partial<Omit<Answer, 'segments'>> = {}): Answer => ({ segments, action, lines })
 
 const lasagnes = (noted: boolean): RecapLine => ({
@@ -88,7 +88,7 @@ export function popoteAnswer(request: string, household: Household): Answer | nu
       return answer([strong(`${household.frozenChili} parts de chili`), text(', bonnes jusqu’au 10 février. Rien d’autre.')], { action: go('/frigo', 'Ouvrir le frigo') })
     case 'Je veux cuisiner dimanche':
       return answer([text('Je t’emmène choisir les recettes.')], {
-        action: { type: 'ask', question: 'Dimanche 15, 16 parts comme la dernière fois ?', choices: [go('/cuisiner/nouvelle', 'C’est parti'), go('/cuisiner', 'Changer')] },
+        action: { type: 'ask', question: 'Dimanche 15, 16 parts comme la dernière fois ?', choices: [go('/cuisiner/nouvelle', 'C’est parti', { jour: '2026-11-15', parts: 16 }), go('/cuisiner', 'Changer')] },
       })
     case INJECTED_FOOD:
       return answer([strong('Yaourt\u202f:'), text(' je n’en connais pas les valeurs, alors j’estime.')], {
