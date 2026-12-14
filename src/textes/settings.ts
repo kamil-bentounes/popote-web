@@ -454,7 +454,8 @@ export const settings = {
       resting: {
         day: 'J’ai atteint ma limite pour aujourd’hui.',
         month: 'J’ai atteint ma limite du mois.',
-        other: 'Je ne peux plus répondre pour l’instant.',
+        // « pas », non « plus » : sans cause connue (aucun modèle admis, une panne), Popote n'a peut-être jamais répondu.
+        other: 'Je ne peux pas répondre pour l’instant.',
         after: 'Les réglages restent à l’écran.',
       },
       readFailed: 'Je n’arrive pas à lire mon compteur.',
