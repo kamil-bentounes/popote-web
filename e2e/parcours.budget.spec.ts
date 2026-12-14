@@ -4,13 +4,13 @@ import { CONDO_SENTENCE, type SeedCharge } from './parcours/budget-world.ts'
 import { closePopote, tellPopote } from './parcours/today-journey.ts'
 
 /*
- * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8 et 27), sur l'API simulée de
+ * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8, 24 et 27), sur l'API simulée de
  * `budget-world.ts`. Au critère 3, la pastille dit le montant tel qu'il a été dit, avec sa période (« 240 € par trimestre ») : les
  * 80 € par mois sont dans le compteur « À deux, par mois », et dans ce que dit Popote. Du critère 27, ce fichier tient le
  * branchement du compte perso ; ses opérations vues par Léa, en lecture seule avec l'avatar de Sam, sont au critère 39
  * (`parcours.budget-mois.spec.ts`), et tous les autres scénarios marchent sans compte perso. Ce que seule l'API prouve (elle ne
- * propose aucun compte perso pour le joint, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api : ici,
- * l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
+ * propose aucun compte perso pour le joint, ni un oubli déjà posé ; le jeton ne sert qu'une fois ; une charge dite deux fois au même
+ * moment n'en fait qu'une) est vérifié dans popote-api : ici, l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
  */
 
 /**
@@ -179,6 +179,38 @@ test.describe('la mise en place', () => {
       await expect(counter(page, 'À deux, par mois')).toContainText(spaced('900 €'))
       await expect(counter(page, 'À toi, par mois')).toContainText(spaced('0 €'))
       await capture(page, '05-pose-credits')
+    })
+  })
+
+  test.describe('dite par les deux à la fois', () => {
+    test.use({ start: { step: 'charges', theme: 1 } })
+
+    test('24. « Internet, 30 €, à deux » dit par Sam puis par Léa n’en fait qu’une, et l’écran périmé de Léa se recharge avant qu’elle avance', async ({
+      page,
+      lea,
+      world,
+    }) => {
+      await page.goto('/budget/poser')
+      await lea.goto('/budget/poser')
+      await expect(card(lea, 'Logement')).toBeVisible()
+
+      await sayCharge(page, 'Électricité', '60', 'À deux')
+      await expect(checkedPill(page, 'Électricité 60 €, à deux, cochée')).toBeVisible()
+      await sayCharge(page, 'Internet', '30', 'À deux')
+      await expect(checkedPill(page, 'Internet 30 €, à deux, cochée')).toBeVisible()
+      await expect(lea.getByRole('button', { name: /cochée$/ })).toHaveCount(0)
+
+      await sayCharge(lea, 'Internet', '30', 'À deux')
+      await expect(lea.getByRole('button', { name: /cochée$/ })).toHaveCount(2)
+      await expect(checkedPill(lea, 'Internet 30 €, à deux, cochée')).toBeVisible()
+      await expect(checkedPill(lea, 'Électricité 60 €, à deux, cochée')).toBeVisible()
+      await expect(counter(lea, 'À deux, par mois')).toContainText(spaced('90 €'))
+      expect(world.writesTo('/budget/charges').map(({ body }) => body.code)).toEqual(['electricity', 'internet', 'internet'])
+
+      // Relu, le brouillon de Léa porte la version de l'API : son pas suivant n'est pas refusé comme périmé.
+      await card(lea, 'Logement').getByRole('button', { name: 'C’est tout' }).click()
+      await expect(lea.getByRole('heading', { name: 'Crédits' })).toBeVisible()
+      expect(world.writesTo('/budget/plan').map(({ body }) => body)).toEqual([{ step: 'charges', theme: 2 }])
     })
   })
 

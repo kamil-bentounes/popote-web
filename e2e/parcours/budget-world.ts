@@ -167,6 +167,10 @@ export class BudgetWorld {
     return this.people[0].id
   }
 
+  get lea() {
+    return this.people[1].id
+  }
+
   /** L'état du brouillon, tel que l'API le garde. */
   get state() {
     return this.plan.state
@@ -262,6 +266,20 @@ export class BudgetWorld {
     }
     if (route === 'POST /budget/charges') {
       const said = body as Schemas['ChargeDite']
+      // Dite deux fois, une charge n'en fait qu'une : même pastille, même nom, même propriétaire et même montant (un autre montant,
+      // `409 charge_existe`, n'est pas joué ici).
+      const same = this.plan.charges.find(
+        (known) =>
+          known.code === (said.code ?? null) &&
+          known.label === said.label &&
+          known.owner_seat_id === (said.owner_seat_id ?? null) &&
+          known.amount.amount_cents === said.amount.amount_cents,
+      )
+      if (same !== undefined)
+        return {
+          status: 200,
+          json: { ...same, outcome: 'already_exists', auto_accepted: false, proposal_id: null } satisfies Answer<'/api/v1/budget/charges', 'post'>,
+        }
       const charge: Charge = { code: null, due_month: null, owner_seat_id: null, ...said, version: 1 }
       this.plan.charges.push(charge)
       this.plan.plan_version += 1

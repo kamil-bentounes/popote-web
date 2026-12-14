@@ -25,12 +25,14 @@ async function expectNothingStored(page: Page) {
 
 /**
  * Les scénarios du Budget sur téléphone (spec du monde Budget, § 19) : un monde neuf par test, où le brouillon part de `start` ; le
- * navigateur du test est celui de Sam. Le service worker est bloqué, comme dans `journey.ts`.
+ * navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande. Le service worker est bloqué, comme dans
+ * `journey.ts`.
  */
 export const test = guarded.extend<{
   start: Start
   world: BudgetWorld
   sam: void
+  lea: Page
 }>({
   start: [{ step: 'incomes' }, { option: true }],
   serviceWorkers: 'block',
@@ -43,6 +45,7 @@ export const test = guarded.extend<{
     },
     { auto: true },
   ],
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
 })
 
 /**
