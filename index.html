@@ -15,6 +15,14 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Ce que montre `startup-failure.js` quand l'appli n'a pas pu se charger (le texte est ici : aucun module ne tourne alors). -->
+    <main id="startup-failure" class="flex min-h-dvh flex-col items-center justify-center px-4 py-8" hidden>
+      <div class="bloc w-full max-w-sm px-6 py-5 text-center">
+        <h1 class="titre text-titre-s">Popote n’a pas pu se charger.</h1>
+        <div class="mt-5 flex justify-center"><button type="button" class="bouton">Recharger</button></div>
+      </div>
+    </main>
+    <script src="/startup-failure.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

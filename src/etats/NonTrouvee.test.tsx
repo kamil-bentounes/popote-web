@@ -1,10 +1,13 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { checkForNewVersion } from '../pwa/new-version'
 import { verifieAxe } from '../test/axe'
 import { etats } from '../textes/etats'
 import { NonTrouvee } from './NonTrouvee'
+
+vi.mock('../pwa/new-version', () => ({ checkForNewVersion: vi.fn<() => Promise<void>>(() => Promise.resolve()) }))
 
 function monte() {
   const racine = createRootRoute()
@@ -14,6 +17,13 @@ function monte() {
 }
 
 describe('NonTrouvee', () => {
+  it('cherche une nouvelle version de l’appli : une page ouverte avant un déploiement ne connaît pas encore les pages qu’il ajoute', async () => {
+    vi.mocked(checkForNewVersion).mockClear()
+    monte()
+    await screen.findByRole('heading', { level: 1 })
+    expect(checkForNewVersion).toHaveBeenCalled()
+  })
+
   it('a un titre de niveau 1, une phrase du catalogue et un lien vers « / »', async () => {
     monte()
     expect(await screen.findByRole('heading', { level: 1, name: etats.introuvableTitre })).toBeInTheDocument()

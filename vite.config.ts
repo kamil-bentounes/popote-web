@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => ({
       strategies: 'injectManifest',
       srcDir: 'src/sw',
       filename: 'sw.ts',
-      // `prompt` : le nouveau service worker ATTEND ; `MiseAJour` propose de recharger, jamais de rechargement forcé. L'inscription est
+      // `prompt` : le plugin ne recharge jamais seul, `MiseAJour` décide (jamais pendant une saisie). L'inscription est
       // faite par un module (`virtual:pwa-register/react`), jamais par un `<script>` en ligne que la CSP refuserait.
       registerType: 'prompt',
       injectRegister: false,
