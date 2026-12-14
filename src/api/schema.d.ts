@@ -4520,7 +4520,7 @@ export interface paths {
         put?: never;
         /**
          * Inventer une recette pour une envie
-         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache) et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` et l'aliment en cause, `food`). Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
+         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache), qu'aucun n'est de la viande ou du poisson pour un foyer végétarien et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` : `incomplete`, `allergen`, `diet`, `needs_ingredient` ou `implausible`, et l'aliment en cause, `food`). Les goûts du foyer (végétarien, plus protéiné) guident le modèle. Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
          */
         post: operations["invent_recipe"];
         delete?: never;
@@ -6402,7 +6402,7 @@ export interface components {
         CatchUp: {
             /**
              * Meals
-             * @description Les repas passés et pas notés des 7 derniers jours, du plus ancien au plus récent ; sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ».
+             * @description Les repas passés et pas notés des 7 derniers jours, du plus ancien au plus récent ; sans ceux finis avant l'arrivée de la personne au foyer, les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ».
              */
             meals: components["schemas"]["CatchUpCard"][];
         };
@@ -8194,7 +8194,7 @@ export interface components {
          * @description Ce que « Ce que je sais de toi » nomme (spec foyer-réglages § 9.3), en codes que l'écran traduit.
          * @enum {string}
          */
-        DataCategory: "first_name" | "email_address" | "household_name" | "other_member_day" | "weight" | "my_goals" | "my_meals" | "week" | "fridge" | "shopping" | "recipes" | "facts" | "allergies" | "photos" | "voice";
+        DataCategory: "first_name" | "email_address" | "household_name" | "other_member_day" | "weight" | "my_goals" | "my_meals" | "week" | "fridge" | "shopping" | "recipes" | "facts" | "allergies" | "tastes" | "photos" | "voice";
         /** DataContents */
         DataContents: {
             /**
@@ -12210,7 +12210,7 @@ export interface components {
         MealSlot: {
             /**
              * Needs Noting
-             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté.
+             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté, fini après l'arrivée de la personne au foyer.
              */
             needs_noting: boolean;
             /**
@@ -20956,7 +20956,7 @@ export interface components {
         WeekFresh: {
             /**
              * Count
-             * @description Les parts bonnes créées depuis la dernière réponse au placement.
+             * @description Les parts bonnes, sur aucun repas, créées depuis la dernière réponse au placement.
              */
             count: number;
             /**

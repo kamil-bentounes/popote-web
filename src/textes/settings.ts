@@ -475,7 +475,8 @@ export const settings = {
       see: 'Voir',
       back: 'Retour à « Popote et moi »',
       // Les listes sont celles que rend l'API ; chaque code a ses mots, la même ligne d'une liste à l'autre. Hors spec, à relire : les mots de
-      // ce que la spec ne nommait pas (la journée de l'autre, les courses, les photos, la dictée), la troisième liste et la lecture en échec.
+      // ce que la spec ne nommait pas (la journée de l'autre, les courses, les goûts, les photos, la dictée), la troisième liste et la
+      // lecture en échec.
       read: { title: 'Ce que je lis dans l’appli pour te répondre' },
       sent: { title: 'Ce qui part au service qui me fait réfléchir', freeText: 'Toute phrase que tu m’écris ou me dis, les prénoms du foyer masqués' },
       never: { title: 'Ce qui ne part jamais' },
@@ -493,6 +494,7 @@ export const settings = {
         recipes: 'Vos recettes',
         facts: 'Ce que j’ai retenu de toi et du foyer',
         allergies: 'Les allergies, pour juger une recette que j’invente',
+        tastes: 'Vos goûts : végétarien, plus protéiné',
         photos: 'Les photos que tu me montres : ticket, étiquette, prix',
         voice: 'Ce que tu me dictes',
       } satisfies Record<DataCategory, string>,

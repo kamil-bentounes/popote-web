@@ -386,8 +386,9 @@ const GOOGLE = {
   used_for: ['repondre'],
 }
 const GROQ = { name: 'Groq', location: 'États-Unis', kept: '30 jours', may_train: true, human_review: true, used_for: ['dicter'] }
-const LU = ['first_name', 'my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'allergies']
-const PART = ['my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'photos', 'voice']
+// Les listes telles que l'API les rend.
+const LU = ['first_name', 'my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'allergies', 'tastes']
+const PART = ['my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'tastes', 'photos', 'voice']
 const JAMAIS = ['first_name', 'email_address', 'household_name', 'weight']
 const savoirDe = (autres: object = {}) => ({
   read_in_app: LU,
