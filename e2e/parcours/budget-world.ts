@@ -31,7 +31,7 @@ const FORGOTTEN: readonly Schemas['Oubli'][] = [
 ]
 
 /** Les sept thèmes, tels que les rend l'API (les libellés de `catalogue.py`) : de quoi jouer chaque critère, pas le catalogue entier. */
-const CATALOG: Schemas['Catalogue'] = {
+export const CATALOG: Schemas['Catalogue'] = {
   themes: [
     {
       number: 1,

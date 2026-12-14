@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { bubble, expect, reviewTest as test, spaced } from './parcours/budget-journey.ts'
 
 /*
- * Le point du mois, au clic (spec du monde Budget, § 10 et § 19, scénarios 12, 32 et 33), sur téléphone et sur PC : le 1er décembre,
+ * Le point du mois, au clic (spec du monde Budget, § 10 et § 19, scénarios 12, 32, 33 et 34), sur téléphone et sur PC : le 1er décembre,
  * novembre est bouclé avec 60 € de reste. Sam fait le point dans son navigateur, Léa répond dans le sien. Les parts de chacun, le
  * reste et ce qui est mis de côté viennent de l'API simulée (`budget-review-world.ts`) : l'écran ne calcule rien.
  */
@@ -16,6 +16,14 @@ const topBlock = (page: Page) => page.getByRole('region', { name: 'Pour finir d�
 const reviewPost = (page: Page, name: string) => page.getByRole('list', { name: 'Les postes de novembre' }).getByRole('listitem').filter({ hasText: name })
 const leftoverQuestion = (page: Page) => page.getByRole('group', { name: 'Les 60 € qui restent ?' })
 const choicePhrase = (page: Page) => page.locator('[data-choice-phrase]')
+const leftoverSetting = (page: Page) => page.getByRole('list', { name: 'Les réglages' }).getByRole('listitem', { name: 'Le reste du mois' })
+
+/** Du Budget aux réglages, par le bouton du haut. */
+async function openSettings(page: Page) {
+  await page.goto('/budget')
+  await page.getByRole('link', { name: 'Réglages du budget' }).click()
+  await expect(page).toHaveURL(/\/budget\/reglages$/)
+}
 
 /** Du Budget au point : la bulle le propose dès que le mois est bouclé. */
 async function openReview(page: Page) {
@@ -129,5 +137,74 @@ test.describe('le point du 1er', () => {
     await page.getByRole('link', { name: 'Retour au budget' }).click()
     await expect(transferRow(page, 'Ton virement')).toHaveText(exactly('STon virement691 €Reçu le 30'))
     await expect(topBlock(page)).toContainText(spaced('60 € à déduire.'))
+  })
+})
+
+test.describe('« Toujours pareil »', () => {
+  test('34. « Le déduire », toujours pareil, accepté par Léa, devient la règle du foyer pour le reste', async ({ page, lea, world }) => {
+    await openReview(page)
+    await page.getByRole('button', { name: 'C’est noté' }).click()
+    await leftoverQuestion(page).getByRole('button', { name: 'Le déduire' }).click()
+    await page.getByRole('checkbox', { name: 'Toujours pareil' }).check()
+    await page.getByRole('button', { name: 'Proposer' }).click()
+    await expect(bubble(page)).toHaveText(exactly('C’est proposé à Léa.'))
+    expect(world.writesTo('/budget/leftovers').map(({ body }) => body)).toEqual([{ choice: 'deduct', always: true }])
+
+    await openSettings(lea)
+    await expect(leftoverSetting(lea)).toContainText('On vous le demande chaque mois.')
+    await lea.getByRole('link', { name: 'Retour au budget' }).click()
+    await lea.getByRole('button', { name: 'D’accord' }).click()
+    await expect(said(lea)).toHaveText(exactly('Tout est rangé. 1 020 € pour finir décembre.'))
+
+    await openSettings(lea)
+    await expect(leftoverSetting(lea)).toContainText('Toujours : le déduire.')
+    await openSettings(page)
+    await expect(leftoverSetting(page)).toContainText('Toujours : le déduire.')
+  })
+
+  test.describe('avec « Toujours : le déduire »', () => {
+    test.use({ review: { rule: 'deduct' } })
+
+    test('34. le point suivant applique la règle sans question et le dit ; elle se change dans les réglages, par une proposition à Léa', async ({
+      page,
+      lea,
+      world,
+    }) => {
+      await openReview(page)
+      await page.getByRole('button', { name: 'C’est noté' }).click()
+      await expect(bubble(page)).toHaveText(exactly('Novembre : les 60 € sont déduits de janvier, comme d’habitude.'))
+      await expect(leftoverQuestion(page)).toHaveCount(0)
+      await page.getByRole('link', { name: 'Retour au budget' }).click()
+      await expect(topBlock(page)).toContainText(spaced('dont 80 € gardés pour « Copropriété » et 60 € à déduire.'))
+      expect(world.writesTo('/budget/leftovers'), 'aucune question, aucune proposition').toEqual([])
+
+      await openSettings(page)
+      const setting = leftoverSetting(page)
+      await expect(setting).toContainText('Toujours : le déduire.')
+      await setting.getByRole('button', { name: 'Changer' }).click()
+      // Le bouton radio est caché sous son étiquette : c'est elle qu'on touche.
+      await setting
+        .locator('label')
+        .filter({ has: page.getByRole('radio', { name: 'On nous le demande' }) })
+        .click()
+      await expect(setting.getByRole('radio', { name: 'On nous le demande' })).toBeChecked()
+      await setting.getByRole('button', { name: 'Proposer' }).click()
+      await expect(setting).toContainText(spaced('C’est proposé à Léa. À partir du prochain point : « On nous le demande ».'))
+      await expect(setting).toContainText('Toujours : le déduire.')
+      expect(world.writesTo('/budget/settings').map(({ body }) => body)).toEqual([{ rule: 'ask' }])
+
+      await openSettings(lea)
+      await expect(leftoverSetting(lea)).toContainText(spaced('Sam propose « On nous le demande ».'))
+      await expect(leftoverSetting(lea)).toContainText('Toujours : le déduire.')
+      await lea.getByRole('link', { name: 'Retour au budget' }).click()
+      await expect(said(lea)).toHaveText(exactly('Sam propose un changement.'))
+      await lea.getByRole('button', { name: 'D’accord' }).click()
+      await expect(said(lea)).toHaveText(exactly('Tout est rangé. 1 020 € pour finir décembre.'))
+      expect(world.writesTo('/budget/proposals').map(({ body }) => body)).toEqual([{ answer: 'accept' }])
+      await openSettings(lea)
+      await expect(leftoverSetting(lea)).toContainText('On vous le demande chaque mois.')
+      await openSettings(page)
+      await expect(leftoverSetting(page)).toContainText('On vous le demande chaque mois.')
+    })
   })
 })

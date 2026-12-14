@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test as guarded, surveille } from '../garde.ts'
 import { MonthWorld, type MonthStart } from './budget-month-world.ts'
-import { ReviewWorld } from './budget-review-world.ts'
+import { ReviewWorld, type ReviewStart } from './budget-review-world.ts'
 import { BudgetWorld, type Start } from './budget-world.ts'
 import { capturesOf } from './journey.ts'
 
@@ -64,13 +64,13 @@ export const monthTest = guarded.extend<{
 })
 
 /**
- * Les scénarios du point (12, 32, 33) : le 1er décembre, novembre est à boucler. Le navigateur du test est celui de Sam ; `lea`,
- * celui de Léa, s'ouvre à la demande, sur le même appareil et la même API.
+ * Les scénarios du point (12, 32, 33, 34) : le 1er décembre, novembre est à boucler ; `review` dit la règle du foyer pour le reste.
+ * Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande, sur le même appareil et la même API.
  */
-export const reviewTest = guarded.extend<{ world: ReviewWorld; sam: void; lea: Page }>({
+export const reviewTest = guarded.extend<{ review: ReviewStart; world: ReviewWorld; sam: void; lea: Page }>({
+  review: [{ rule: 'ask' }, { option: true }],
   serviceWorkers: 'block',
-  // oxlint-disable-next-line no-empty-pattern -- Playwright lit dans ce motif les fixtures dont le monde dépend : il n'en a aucune
-  world: async ({}, provide) => provide(new ReviewWorld()),
+  world: async ({ review }, provide) => provide(new ReviewWorld(review)),
   sam: [
     async ({ world, context, page }, provide) => {
       await world.connect(context, world.sam)
