@@ -14,11 +14,16 @@ import type { BudgetWrites, Failure } from './useBudgetWrites'
 const all = (state: BudgetState) => [...state.transfers, ...state.next_transfers]
 const shown = (state: BudgetState) => (state.transfers_focus === 'next' ? state.next_transfers : state.transfers)
 
-/** Le virement de la bulle (son mois, sinon le mois en cours), s'il a un identifiant et l'un des états voulus : sinon, aucun bouton. */
-function transferFor(state: BudgetState, me: boolean, states: readonly BudgetTransfer['state'][]): (BudgetTransfer & { id: string; version: number }) | undefined {
+type Recorded = BudgetTransfer & { id: string; version: number }
+
+/**
+ * Le virement de la bulle (son mois, sinon le mois en cours), s'il est noté (une prévision n'a ni identifiant ni version) et dans l'un
+ * des états voulus : sinon, aucun bouton.
+ */
+function transferFor(state: BudgetState, me: boolean, states: readonly BudgetTransfer['state'][]): Recorded | undefined {
   const month = state.bubble?.month ?? state.month
   return all(state).find(
-    (transfer): transfer is BudgetTransfer & { id: string; version: number } =>
+    (transfer): transfer is Recorded =>
       transfer.id !== null && transfer.version !== null && transfer.person.is_me === me && transfer.month === month && states.includes(transfer.state),
   )
 }
@@ -144,7 +149,11 @@ const LINE_TEXTS = {
   uncertain: texts.write.uncertain,
   unverified: texts.write.uncertain,
   refused: texts.write.refused,
+  stale: texts.write.stale,
 } satisfies Record<Failure['status'], string>
+
+// Périmé, l'accord au budget posé (`accept`) vise le budget ; toute autre écriture, un virement.
+const lineText = ({ status, write }: Failure) => (status === 'stale' && write.kind === 'accept' ? texts.write.planStale : LINE_TEXTS[status])
 
 /** La petite ligne d'une écriture (§ 18) : toujours posée, pour que chaque changement s'annonce. */
 function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure | null }) {
@@ -153,7 +162,7 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   const status = line?.status
   return (
     <div data-write-line className="flex flex-wrap items-center gap-x-2">
-      <output className="text-note">{writes.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
+      <output className="text-note">{writes.pending ? texts.write.pending : line && lineText(line)}</output>
       {line && (status === 'uncertain' || status === 'refused') && (
         <Button variant="jaune" size="petit" onClick={() => writes.retry(line)}>
           {texts.write.retry}

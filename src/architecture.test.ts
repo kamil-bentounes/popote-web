@@ -32,7 +32,8 @@ const REGLES: readonly Regle[] = [
   { nom: 'sendBeacon', motif: /\bsendBeacon\b/, horsDeLApi: true },
   { nom: 'openapi-fetch', motif: /openapi-fetch/, horsDeLApi: true },
   { nom: 'VITE_', motif: /\bVITE_/, horsDeLApi: false },
-  { nom: 'supabase', motif: /supabase/i, horsDeLApi: false },
+  // La page de confidentialité doit nommer l'hébergeur parmi les sous-traitants : ce fichier de textes est le seul à le pouvoir.
+  { nom: 'supabase', motif: /supabase/i, horsDeLApi: false, sauf: ['textes/legal.ts'] },
   { nom: 'dangerouslySetInnerHTML', motif: /dangerouslySetInnerHTML/, horsDeLApi: false },
   { nom: 'innerHTML', motif: /\b(?:innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment)\b|\bdocument\s*\.\s*write\s*\(/, horsDeLApi: false },
   { nom: 'eval', motif: /\beval\b/, horsDeLApi: false },
@@ -43,13 +44,15 @@ const REGLES: readonly Regle[] = [
   // Rien de la personne ne s'écrit dans le navigateur (une saisie en cours, une donnée du foyer : `useSaisieEnCours` compte en mémoire).
   // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer ; et la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14)
   // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche ; la porte retient qu'une clé
-  // d'accès est connue ici (un drapeau, rien de la personne : `entrer/empreinte.ts`).
+  // d'accès est connue ici (un drapeau, rien de la personne : `entrer/empreinte.ts`) ; le suivi des erreurs compte, le temps de l'onglet,
+  // les erreurs déjà envoyées (un nombre, rien de l'erreur ni de la personne : `error-tracking/report.ts`) ; l'écran d'erreur, l'heure de
+  // son dernier rechargement après un déploiement, pour ne jamais boucler (une date, rien de la personne : `etats/ErreurRoute.tsx`).
   // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
   {
     nom: 'stockage du navigateur',
     motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/,
     horsDeLApi: false,
-    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts'],
+    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts', 'error-tracking/report.ts', 'etats/ErreurRoute.tsx'],
   },
 ]
 
@@ -226,6 +229,11 @@ describe('les leurres de la garde', () => {
   it('laisse la porte retenir qu’une clé est connue ici, et elle seule', () => {
     expect(infractionsDe(faussesSources({ 'entrer/empreinte.ts': "localStorage.setItem(CLE, '1')" }))).toEqual([])
     expect(infractionsDe(faussesSources({ 'entrer/Porte.tsx': "localStorage.getItem(CLE)" }))).toEqual(['entrer/Porte.tsx : stockage du navigateur'])
+  })
+
+  it('laisse la page de confidentialité nommer l’hébergeur, et elle seule', () => {
+    expect(infractionsDe(faussesSources({ 'textes/legal.ts': "name: 'Supabase'" }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'legal/legal.ts': "name: 'Supabase'" }))).toEqual(['legal/legal.ts : supabase'])
   })
 
   it('laisse la cuisine gardée sur l’appareil ouvrir IndexedDB, et elle seule', () => {

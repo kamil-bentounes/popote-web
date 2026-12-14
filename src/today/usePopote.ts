@@ -19,6 +19,9 @@ import {
 import { todayOptions } from '../api/ressources/today'
 import { screenOf } from './popote-screen'
 
+/** Le repas dont parle un tour, avec la part qui y était prévue. */
+export type Target = NonNullable<TurnRequest['target']>
+
 /** Le tour qui n'est pas encore dans le fil : le message de la personne, puis ce que Popote en a déjà écrit. */
 export interface Exchange {
   request: TurnRequest
@@ -99,12 +102,15 @@ export function usePopote({ pathname }: { pathname: string }) {
     }
   }
 
-  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). Le mode vocal se nomme (`Asker`) : il dit lui-même le réveil. */
-  function send(text: string, { asker = 'app' }: { asker?: Asker } = {}): boolean {
+  /**
+   * Part si Popote est libre : faux sinon (le texte reste dans le champ). Le mode vocal se nomme (`Asker`) : il dit lui-même le réveil.
+   * `target` vise un repas précis (le rattrapage d'un repas passé) ; sans lui, c'est celui que montre l'accueil, sur l'accueil.
+   */
+  function send(text: string, { asker = 'app', target }: { asker?: Asker; target?: Target } = {}): boolean {
     const content = text.trim()
     if (content === '' || playing.current) return false
     const screen = screenOf(pathname)
-    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null }, asker)
+    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: target ?? (screen === '/' ? homeTarget() : null) }, asker)
     return true
   }
 

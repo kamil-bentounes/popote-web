@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { dataRetentionOptions, type RetentionItem } from '../../api/ressources/data-retention'
 import { useMoi } from '../../api/ressources/moi'
 import { TelechargerMesDonnees } from '../../compte/TelechargerMesDonnees'
+import { legalLinks } from '../../textes/legal-links'
 import { settings } from '../../textes/settings'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
@@ -73,7 +74,7 @@ function Download() {
   )
 }
 
-/** « Mes données » (spec § 11) : ce que Popote garde, d'après l'API, le téléchargement et le chemin vers le départ. */
+/** « Mes données » (spec § 11) : ce que Popote garde, d'après l'API, le détail public, le téléchargement et le chemin vers le départ. */
 export function DataScreen() {
   const eraseId = useId()
   return (
@@ -86,6 +87,9 @@ export function DataScreen() {
         </Bubble>
       </div>
       <Retention />
+      <Link to="/confidentialite" className="lien inline-flex items-center self-start">
+        {legalLinks.privacyDetails}
+      </Link>
       <Download />
       <section aria-labelledby={eraseId} className="bloc flex flex-col items-start gap-1 px-3 pt-2.5 pb-2">
         <h2 id={eraseId} className="titre text-titre-s">

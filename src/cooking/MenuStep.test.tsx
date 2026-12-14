@@ -197,10 +197,17 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/cuisine`))
   })
 
-  it('une recherche sans résultat se dit dans la bulle', async () => {
+  it('un foyer sans aucune recette : la bulle le dit, sans parler de filtre', async () => {
     fakeCooking(server, [menuOf()], { recipes: [] })
     mount(MENU)
 
-    await waitFor(() => expect(bubble()).toHaveTextContent('Rien ne correspond.'))
+    await waitFor(() => expect(bubble()).toHaveTextContent('Pas encore de recette. Ajoute la première, ou demande-moi d’en inventer une.'))
+  })
+
+  it('une recherche sans résultat se dit dans la bulle', async () => {
+    fakeCooking(server, [menuOf()], { recipes: [] })
+    mount(`${MENU}?q=zzz`)
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Rien ne correspond. Cherche autrement, ou demande-moi d’inventer.'))
   })
 })

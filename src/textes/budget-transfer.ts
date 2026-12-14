@@ -22,6 +22,8 @@ export const budgetTransfer = {
     uncertain: 'Pas sûr que ce soit noté.',
     verify: 'Vérifier',
     refused: 'Pas noté.',
+    stale: 'Ton virement a changé entre-temps : le voici à jour.',
+    planStale: 'Le budget a changé entre-temps : le voici à jour.',
     retry: 'Réessayer',
   },
 } as const

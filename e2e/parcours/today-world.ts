@@ -15,7 +15,8 @@ import { corrected, DESSERT, dosage, FOODS, popoteAnswer, recapContent, turnStre
 
 type Schemas = components['schemas']
 type Today = Schemas['Today']
-type Chore = NonNullable<Today['chore']>
+// Le monde du parcours n'ouvre aucune session : ses choses à faire sont celles des parts, que la bulle du Frigo dit aussi.
+type Chore = Exclude<NonNullable<Today['chore']>, { kind: 'to_store' | 'paused' }>
 
 const TODAY = '2026-11-13'
 const TOMORROW = '2026-11-14'
@@ -743,9 +744,8 @@ export class TodayWorld {
     }
   }
 
-  private kitchen(): Schemas['Kitchen'] {
-    const suggest = this.options.nothingPlanned === true
-    return { state: suggest ? 'suggest' : 'new_session', highlight: suggest, suggested_day: '2026-11-15' }
+  private kitchen(): Schemas['Worlds']['kitchen'] {
+    return { state: 'new_session', highlight: this.options.nothingPlanned === true, suggested_day: '2026-11-15' }
   }
 
   private limit() {

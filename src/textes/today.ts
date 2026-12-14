@@ -149,6 +149,17 @@ export const today = {
     undone,
     retry: 'Réessayer',
     verify: 'Vérifier',
+    /** Une session à ranger depuis plus d'une heure (spec du monde Cuisiner, § 14). */
+    toStore: (count: number): Phrase => ({
+      strong: 'À ranger :',
+      after: single(count) ? ' la barquette de la session.' : ` les ${number.format(count)} barquettes de la session.`,
+    }),
+    /** Proposé : une session en pause depuis plus de 24 heures (§ 14), avec la question de la cuisine passé ce délai (§ 11) ; « hier », « mardi », « mardi 3 ». */
+    paused: (since: string): Phrase => ({ strong: 'En pause', after: ` depuis ${since}. On reprend, ou on arrête ?` }),
+    yesterday: 'hier',
+    /** Les liens de ces deux choses, ceux de la bulle du monde Cuisiner. */
+    store: 'Ranger',
+    resume: 'Reprendre',
     /** Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». */
     invitation: (when: string): Phrase => ({ strong: `On cuisine ${when} ?`, after: ' Touche « Cuisiner », ou dis-le-moi.' }),
     today: 'aujourd’hui',
@@ -194,11 +205,19 @@ export const today = {
       empty: 'Vide',
     },
     budget: { name: 'Budget' },
+    /** Les huit états de la session (spec du monde Cuisiner, § 14) : le serveur choisit le premier, dans l'ordre de la bulle. */
     kitchen: {
       name: 'Cuisiner',
+      ringing: 'Dring\u202f!',
+      cooking: (done: number, total: number) => `En cuisine\u202f: ${number.format(done)} / ${number.format(total)}`,
+      toStore: (count: number) => `${counted(count, 'barquette', 'barquettes')} à ranger`,
+      paused: 'En pause',
+      ready: 'Tout est là',
+      shopping: (count: number) => `${counted(count, 'article', 'articles')} à prendre`,
+      menu: (servings: number, target: number) => `Menu\u202f: ${number.format(servings)} / ${counted(target, 'part', 'parts')}`,
       newSession: 'Nouvelle session',
+      /** Mise en avant, plus aucun repas prévu (§ 4.5). */
       suggest: (weekday: string) => `On cuisine ${weekday}\u202f?`,
-      inProgress: 'Session en cours',
     },
   },
 
@@ -327,6 +346,25 @@ export const today = {
         failed: didNotWork,
       },
     },
+    /** Un réglage que Popote propose (spec Foyer § 9.4) : ce qu'il change vient du serveur. */
+    setting: {
+      validate: 'Valider',
+      modify: 'Modifier',
+    },
+    /** Les charges dites dans la barre (spec Budget § 5.2), posées ensemble par « Tout valider » (`recap.validate`). */
+    charges: {
+      // Proposée : la spec ne dit pas l'en-tête du bloc.
+      heading: { strong: 'Voilà ce que j’ai compris.', after: ' Je les note\u202f?' } satisfies Phrase,
+      /** « Copropriété, 240 € par trimestre, la prochaine en mars, à deux ». */
+      line: (label: string, amount: string, per: string, dueMonth: string | null, whose: string) =>
+        `${label}, ${amount} ${per}${dueMonth === null ? '' : `, la prochaine en ${dueMonth}`}, ${whose}`,
+      /** Le Budget refuse une ligne : aucune n'est posée. Proposées, comme le refus d'une pastille sur l'écran. */
+      refused: {
+        exists: (label: string): Phrase => ({ strong: `${label} est déjà dite,`, after: ' à un autre montant. Corrige-la sur l’écran.' }),
+        posed: { strong: 'Le budget est déjà posé.', after: ' Ses charges se changent dans le Budget.' } satisfies Phrase,
+        other: (label: string): Phrase => ({ strong: `${label} ne passe pas.`, after: ' Rien n’est noté.' }),
+      },
+    },
   },
   /** § 5.3 : « + Dessert », une habitude dosée au reste du jour. */
   dessert: {
@@ -388,12 +426,12 @@ export const today = {
     correct: 'Corriger',
     failed: didNotWork,
     /**
-     * « **C'est noté.** 190 kcal de trop, rien de grave. Ta part de lasagnes reste au frigo. » La spec dit « Les lasagnes restent… » ;
-     * la part laissée se dit ici comme dans la semaine (« Sa part de gratin reste au frigo. ») : l'article d'un nom de plat ne se devine pas.
+     * « **C'est noté.** 190 kcal de trop, rien de grave. » La part prévue ne se dit pas : elle attend sa réponse, et la bulle demande
+     * ensuite « Et ta part de lasagnes ? » (critère 65 du monde Semaine et frigo).
      */
-    noted: (over: number | null, kept: string | null): Phrase => ({
+    noted: (over: number | null): Phrase => ({
       strong: 'C’est noté.',
-      after: `${over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`}${kept === null ? '' : ` Ta part ${of(kept)} reste au frigo.`}`,
+      after: over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`,
     }),
   },
   /** La feuille d'attente de ce qui n'existe pas encore (le rattrapage de la semaine y renvoie la voix). */
