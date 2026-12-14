@@ -151,7 +151,9 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     expect(onlyMe.getAttribute('aria-pressed')).toBe('false')
     const everyone = ['lundi 16, midi : Resto, pour Sam', 'lundi 16, midi : pas là, pour Léa', 'lundi 16, soir : Resto, pour Sam', 'lundi 16, soir : rien de prévu, pour Léa']
     expect(spoken(dayRegion('Demain'))).toEqual(everyone)
-    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi : prévu, soir : rien de prévu' })).toBeTruthy()
+    // § 5 : plein dès qu'un repas est prévu, même si l'autre n'a rien de prévu.
+    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi : prévu, soir : prévu' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'mardi 17, midi : prévu, soir : rien de prévu' })).toBeTruthy()
     expect(spoken(dayRegion('mar. 17'))).toContain('mardi 17, midi : gratin, pour Léa')
     await userEvent.click(onlyMe)
     expect(onlyMe.getAttribute('aria-pressed')).toBe('true')
@@ -169,12 +171,15 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
       week({
         meals: {
           0: { lunch: [{ people: both, state: 'nothing_eaten' }], dinner: [{ people: [SAM], state: 'planned', plan: other('Resto') }, { people: [LEA], state: 'away' }] },
+          [-1]: { lunch: [{ people: [SAM], state: 'eaten', plan: portion('chili') }] },
         },
       }),
     )
     const today = within(strip()).getByRole('button', { name: 'dimanche 15, midi : noté, soir : prévu' })
     expect(today.getAttribute('aria-current')).toBe('date')
     expect(within(strip()).getAllByRole('button')).toHaveLength(14)
+    // Un repas noté par l'un, sans rien de prévu pour l'autre, est noté.
+    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi : noté, soir : rien de prévu' })).toBeTruthy()
     expect(within(strip()).getByRole('button', { name: 'samedi 21, midi : rien de prévu, soir : rien de prévu' }).getAttribute('aria-current')).toBeNull()
   })
 

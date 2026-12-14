@@ -258,6 +258,40 @@ test('« Un souci » : « C’est raté », puis sa question, aérés sous le ti
   await capture(page, info, 'cuisine-souci.png')
 })
 
+/** « Fait » est dans l'écran et rien ne le couvre en son centre (la barre de Popote, fixe, passe au-dessus du contenu). */
+async function faitATouche(page: Page, nom: string) {
+  const fait = page.getByRole('button', { name: nom, exact: true })
+  await expect(fait).toBeInViewport({ ratio: 1 })
+  const touche = await fait.evaluate((bouton) => {
+    const { left, top, width, height } = bouton.getBoundingClientRect()
+    return bouton.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+  })
+  expect(touche, `« ${nom} » se touche en son centre`).toBe(true)
+}
+
+test('sur un iPhone 14 (390×664), chaque « Fait » se touche sans défiler sous sa carte, au-dessus de la barre « Parle-moi »', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'pc', 'un petit téléphone')
+  await simuleLApi(page)
+  // Noé, sans compte, cuisine sur ce téléphone : deux cartes, deux « Fait », l'un sous l'autre.
+  const noe = { cook_id: 'c3', person_id: null, display_name: 'Noé', current: { step_id: `${LASAGNES}:1`, label_code: null, text: 'Râpe le fromage.' } }
+  await page.route(`**/api/v1/cooking-sessions/${ID}/kitchen*`, (route) => {
+    const mine = cuisine()
+    const forNoe = new URL(route.request().url()).searchParams.get('cook_id') === 'c3'
+    const current = forNoe ? { ...mine.current, step_id: noe.current.step_id, text: noe.current.text, recipe_ids: [LASAGNES] } : mine.current
+    return route.fulfill({ json: { ...mine, current, others: [...mine.others, noe] }, headers: { ETag: forNoe ? '"k3"' : '"k1"' } })
+  })
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await expect(page.getByRole('heading', { level: 2, name: /Émince finement les oignons/ })).toBeVisible()
+  await pose(page)
+  await faitATouche(page, 'Fait')
+
+  await page.getByRole('heading', { level: 2, name: 'Râpe le fromage.' }).scrollIntoViewIfNeeded()
+  await faitATouche(page, 'Fait, pour Noé')
+})
+
 test('à 320 px, puis le texte à 200 % sur 640 px : la carte reste lisible, rien ne déborde', async ({ page }, info) => {
   await simuleLApi(page)
   await page.setViewportSize({ width: 320, height: 640 })

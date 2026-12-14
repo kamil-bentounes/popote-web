@@ -1,6 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
+import { pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -332,7 +333,10 @@ export const week = {
     blocks: { lunch: 'Midi', dinner: 'Soir', rest: 'Le reste de la journée' },
     /** Proposé : un bloc sans ligne. */
     nothing: 'Rien de noté.',
-    quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit}`,
+    /** Proposé : un repas sans ligne qui a son plat prévu (§ 6 : un jour à venir n'a que ses repas prévus). */
+    planned: (dish: string) => `Prévu : ${dish}`,
+    /** « 150 g », « 1 pot », « 3 pots » : l'unité de l'aliment s'accorde, pas les grammes. */
+    quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit === 'g' || isOne(amount) ? unit : pluralOf(unit)}`,
     values: (kcal: number, protein: number) => `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines`,
     estimated: 'estimé',
     /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
@@ -399,6 +403,12 @@ export const week = {
       protein_below: { strong: 'Les protéines,', after: ' il manque un petit quelque chose.' },
       great_week: { strong: 'Belle semaine !' },
     } satisfies Record<string, Phrase>,
+    /** Proposé : les phrases qui disent « tu », au nom de l'autre membre quand on lit son bilan (le § 7 n'a que la forme au « tu »). */
+    phrasesFor: (name: string) =>
+      ({
+        no_complete_day: { strong: 'Rien à mesurer encore.', after: ` Note les repas ${of(name)}, et je te montre sa semaine.` },
+        few_complete_days: { strong: 'Peu de jours complets :', after: ` note les midis ${of(name)}, je verrai mieux.` },
+      }) satisfies Record<string, Phrase>,
     /** `goal` : le chiffre, `'variable'` s'il a changé dans la période, `null` sans objectif. */
     energy: (average: number, goal: number | 'variable' | null) =>
       `Énergie : ${number.format(average)} par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : number.format(goal)}`}`,

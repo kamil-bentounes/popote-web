@@ -54,7 +54,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
   }
 
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun className={MINT_SUN} />
       <Ground className="top-66" />
       <div className="mx-auto w-full max-w-180 min-[900px]:max-w-300">

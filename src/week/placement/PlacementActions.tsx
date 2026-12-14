@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useRef } from 'react'
 import type { Week } from '../../api/ressources/week'
 import { week as texts } from '../../textes/week'
 import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
@@ -111,16 +112,22 @@ function WriteLine({ placement }: { placement: Placement }) {
   // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
   const shown = placement.pending ? null : placement.failure
   const status = shown?.status
+  const line = useRef<HTMLDivElement>(null)
+  // Le bouton touché s'en va le temps de l'essai : le focus attend sur la ligne, qui dit la suite.
+  const again = (write: (failed: PlacementFailure) => void, failed: PlacementFailure) => {
+    line.current?.focus()
+    write(failed)
+  }
   return (
-    <div data-ecriture className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+    <div ref={line} tabIndex={-1} data-ecriture className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 outline-none">
       <output className="text-note">{placement.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
       {shown && (status === 'uncertain' || status === 'refused') && (
-        <Button variant="jaune" size="petit" onClick={() => placement.retry(shown)}>
+        <Button variant="jaune" size="petit" onClick={() => again(placement.retry, shown)}>
           {texts.write.retry}
         </Button>
       )}
       {shown && status === 'unverified' && (
-        <Button variant="jaune" size="petit" onClick={() => placement.verify(shown)}>
+        <Button variant="jaune" size="petit" onClick={() => again(placement.verify, shown)}>
           {texts.write.verify}
         </Button>
       )}

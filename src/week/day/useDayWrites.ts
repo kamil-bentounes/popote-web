@@ -45,6 +45,16 @@ const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error
 
 const replaceLine = (lines: readonly DayLine[], line: DayLine) => lines.map((other) => (other.line_id === line.line_id ? line : other))
 
+/** Le jour lu sans la ligne retirée : ses jauges suivront sa relecture. */
+function withoutLine(read: Day, lineId: string): Day {
+  const { lunch, dinner, rest } = read.blocks
+  const kept = (lines: readonly DayLine[]) => lines.filter((line) => line.line_id !== lineId)
+  return {
+    ...read,
+    blocks: { lunch: { ...lunch, lines: kept(lunch.lines) }, dinner: { ...dinner, lines: kept(dinner.lines) }, rest: { lines: kept(rest.lines) } },
+  }
+}
+
 /** Le jour lu, la ligne remplacée (et ses jauges, quand l'écriture les rend). */
 function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
   const { lunch, dinner, rest } = read.blocks
@@ -61,7 +71,7 @@ function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
 
 /**
  * Changer et retirer les lignes d'un jour, jeter la part revenue, ne pas noter le jour (§ 6). Une écriture à la fois, même sous un
- * double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ; un retrait relit le jour. Ce que l'écriture
+ * double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ; un retrait ôte la ligne et relit le jour. Ce que l'écriture
  * touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la feuille de la ligne quand il n'y a plus rien à y dire.
  */
 export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () => void }) {
@@ -85,6 +95,7 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
       close()
       await reread(fridgeKey)
     } else if (write.kind === 'remove' && result?.kind === 'removed') {
+      queryClient.setQueryData<Day>(dayKey, (read) => read && withoutLine(read, write.line.line_id))
       const portion = result.restoredPortion
       if (portion !== null && result.askDiscarded) setDiscard({ portion })
       else close()
@@ -156,7 +167,9 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
     unskipDay: (day: string) => start({ kind: 'unskip', day }),
     /** Ce que Popote dit d'une écriture faite par-dessus le jour (« Manger en plus »), qui relit elle-même ce qu'elle touche. */
     tell: settle,
-    /** La feuille d'une ligne s'ouvre sans ce qu'on a dit de la précédente. */
+    /** La saisie d'« Aujourd'hui » s'est fermée : ce qu'elle a noté sur ce jour se relit, et ce qu'il touche ailleurs. */
+    saidElsewhere: () => reread(daysKey, ['catch-up']),
+    /** La feuille d'une ligne, ou le jour d'un autre, s'ouvre sans ce qu'on a dit de la précédente. */
     forget: () => {
       setDiscard(null)
       settle(null)
