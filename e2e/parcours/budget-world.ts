@@ -407,7 +407,7 @@ export class BudgetWorld {
       this.plan.plan_version += 1
       Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
     }
-    return { status: 200, json: { block: thread.last_block!, meal_entry: null } satisfies Schemas['BlockValidated'] }
+    return { status: 200, json: { block: thread.last_block!, meal_entry: null, advance: null } satisfies Schemas['BlockValidated'] }
   }
 
   /** Le brouillon a changé depuis la lecture de l'écran (`If-Match`) : l'API refuse et rend le brouillon à jour. */

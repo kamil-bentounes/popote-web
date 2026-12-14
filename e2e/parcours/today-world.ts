@@ -492,7 +492,7 @@ export class TodayWorld {
       cancelled: false,
     })
     conversation.block = this.recap(conversation.lines, block.id, version + 1, 'validated')
-    const json: Schemas['BlockValidated'] = { block: conversation.block, meal_entry: this.entryNoted(me, id, 'done') }
+    const json: Schemas['BlockValidated'] = { block: conversation.block, meal_entry: this.entryNoted(me, id, 'done'), advance: null }
     return { status: 200, json }
   }
 
