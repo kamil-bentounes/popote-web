@@ -6,13 +6,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AssistantLimit } from '../api/ressources/assistant'
 import type { DishDetail, DishPortion } from '../api/ressources/dish'
 import type { MealChoice } from '../api/ressources/meals'
-import type { MealPatch, NewMealEntry, Today } from '../api/ressources/today'
+import type { Chore, MealPatch, NewMealEntry, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
 import { API, bubbleText, mountHome, plain, row, rowText } from '../test/home'
 import { todayState } from '../test/today'
 
 // « Autre chose ? » (spec § 4.3 et § 5.5 ; plan H6b), sur le vrai accueil : la feuille « Qu'as-tu mangé ? » propose les autres plats
-// du frigo, Popote récapitule celui qu'on choisit, « Noter » le note à la place du plat prévu, dont la part reste au frigo.
+// du frigo, Popote récapitule celui qu'on choisit, « Noter » le note à la place du plat prévu. La part prévue n'est jamais réglée
+// d'office : elle attend sa réponse, que la chose à faire demande ensuite (critère 65 du monde Semaine et frigo).
 
 configure({ asyncUtilTimeout: 3000 })
 
@@ -108,10 +109,24 @@ const chiliEaten = (state: Today, entryId: string): Today => ({
   journey: { ...state.journey, energy: { ...state.journey.energy, value: state.journey.energy.value + 540 }, protein: { ...state.journey.protein, value: state.journey.protein.value + 31 } },
 })
 
-/** La fausse API : P1, le fil, les plats d'un repas, la fiche d'un plat, et la note d'un plat du stock. */
+/** « Et ta part de lasagnes ? » : la part prévue d'un repas noté autrement attend sa réponse. */
+const ASK_FATE: Chore = {
+  kind: 'ask_fate',
+  dish_id: LASAGNES,
+  dish_short_name: 'lasagnes',
+  portion_ids: [todayState().meal_row.dish!.portion_id!],
+  meal: { day: '2026-11-13', meal: 'dinner' },
+  person_id: 'p1',
+  portion_version: 2,
+  noted: 'eaten_other',
+  freeze: 'yes',
+  freeze_refusal: null,
+}
+
+/** La fausse API : P1, le fil, les plats d'un repas, la fiche d'un plat, et la note d'un plat du stock (`noted` : P1 après la note). */
 function kitchen(
   start: Today,
-  { choices = CHOICES, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response, limit = NORMAL } = {},
+  { choices = CHOICES, dish = (() => HttpResponse.json(detail())) as (dishId: string) => Response, limit = NORMAL, noted = chiliEaten } = {},
 ) {
   const api = {
     state: start,
@@ -135,7 +150,7 @@ function kitchen(
       api.posts.push({ key: request.headers.get('Idempotency-Key'), body })
       await api.gate
       if (api.entryAnswer) return api.entryAnswer(body)
-      api.state = chiliEaten(api.state, body.id)
+      api.state = noted(api.state, body.id)
       return HttpResponse.json(
         { entry: { id: body.id, version: 1, kind: 'meal', day: body.day, meal: body.meal }, lines: [], patch: { ...patchOf(api.state), outcome: 'done' } },
         { status: 201 },
@@ -200,7 +215,7 @@ describe('« Autre chose ? »', () => {
     expect(within(row()).queryByRole('button', { name: 'Autre chose ?' })).toBeNull()
   })
 
-  it('un plat choisi : Popote le récapitule, « Noter » le note à la place du plat prévu, laissé au frigo', async () => {
+  it('un plat choisi : Popote le récapitule, « Noter » le note à la place du plat prévu, sans rien décider de sa part', async () => {
     const { api, user } = await opens(todayState())
     const sheet = await openOther(user)
     const note = await chooseChili(user, sheet)
@@ -216,16 +231,23 @@ describe('« Autre chose ? »', () => {
       day: '2026-11-13',
       meal: 'dinner',
       items: [{ type: 'stock_dish', dish: { recipe_id: CHILI_RECIPE, label: 'Chili sin carne', location: 'frigo', state: 'au_frais' } }],
-      part_fate: 'fridge',
     })
-    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ta part de lasagnes reste au frigo.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
     expect(rowText()).toContain('Chili sin carne')
   })
 
-  it('au-delà de l’objectif d’énergie, la bulle le dit avant la part laissée', async () => {
+  it('Popote ne choisit jamais le sort de la part prévue : après la note, elle demande « Et ta part de lasagnes ? »', async () => {
+    const { api, user } = await opens(todayState(), { noted: (state, entryId) => ({ ...chiliEaten(state, entryId), chore: ASK_FATE }) })
+    await user.click(await chooseChili(user, await openOther(user)))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+    await waitFor(() => expect(bubbleText()).toBe('Et ta part de lasagnes ? Tu as mangé dehors.'), { timeout: 4000 })
+    expect(api.posts[0]!.body).not.toHaveProperty('part_fate')
+  })
+
+  it('au-delà de l’objectif d’énergie, la bulle le dit', async () => {
     const { user } = await opens(todayState({ journey: { goals_set: true, energy: { value: 1650, goal: 2000 }, protein: { value: 68, goal: 120 } } }))
     await user.click(await chooseChili(user, await openOther(user)))
-    await waitFor(() => expect(bubbleText()).toBe('C’est noté. 190 kcal de trop, rien de grave. Ta part de lasagnes reste au frigo.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté. 190 kcal de trop, rien de grave.'))
   })
 
   it('une part sortie du congélateur se désigne décongelée, au frigo', async () => {
@@ -286,7 +308,7 @@ describe('« Autre chose ? »', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
     await user.click(await chooseChili(user, sheet))
     await waitFor(() => expect(api.posts).toHaveLength(1))
-    await waitFor(() => expect(bubbleText()).toBe('C’est noté. Ta part de lasagnes reste au frigo.'))
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
   })
 
   it('le plat pris entre-temps : la bulle dit que le repas a changé, jamais qui a pris la part prévue', async () => {
@@ -303,14 +325,14 @@ describe('« Autre chose ? »', () => {
 describe('« Noter » sur un repas sans rien de prévu', () => {
   const nothing = () => todayState({ meal_row: { state: 'nothing_planned', dish: null, label: null, last_entry: null, other_ate_planned: null } })
 
-  it('ouvre « Qu’as-tu mangé ? » avec tous les plats du frigo ; le plat noté ne laisse aucune part', async () => {
+  it('ouvre « Qu’as-tu mangé ? » avec tous les plats du frigo, et note le plat choisi', async () => {
     const { api, user } = await opens(nothing())
     await user.click(within(row()).getByRole('button', { name: 'Noter' }))
     const sheet = await screen.findByRole('dialog', { name: sheetName })
     await waitFor(() => expect(shortcuts(sheet)).toEqual(['Chili', 'Lasagnes', 'Curry']))
     await user.click(await chooseChili(user, sheet))
     await waitFor(() => expect(api.posts).toHaveLength(1))
-    expect(api.posts[0]!.body.part_fate).toBeNull()
+    expect(api.posts[0]!.body).not.toHaveProperty('part_fate')
     await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
   })
 })

@@ -290,6 +290,28 @@ describe('le virement du mois', () => {
       expect(api.sent[1]).toEqual(api.sent[0])
       expect(api.sent[1]!.body).toEqual({ plan_version: 7 })
     })
+
+    it('le budget a changé depuis sa lecture (`409 plan_perime`) : il est relu, et « D’accord » repart avec la version d’aujourd’hui et une clé neuve', async () => {
+      const toConfirm = (cents: number) => herView({ my_share: { state: 'to_confirm', amount: euros(cents) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm', amount: euros(cents) })
+      const { api, user } = await opens(toConfirm(37_200))
+      api.status.set('acceptances', 409)
+      api.codes.set('acceptances', 'plan_perime')
+      api.state = toConfirm(40_000)
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      api.planVersion = 8
+      await waitFor(() => expect(bubbleText()).toBe('Sam a posé le budget. Ta part : 400 € par mois. D’accord ?'))
+      expect(writeLine()).toBe('Le budget a changé entre-temps : le voici à jour.')
+      expect(button('Réessayer')).toBeNull()
+
+      api.status.delete('acceptances')
+      api.after.set('acceptances', herView({ bubble: bubble({ situation: 'all_sorted' }) }, { state: 'waiting_for_partner' }))
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(bubbleText()).not.toContain('a posé le budget'))
+      expect(api.sent.map(({ body }) => body)).toEqual([{ plan_version: 7 }, { plan_version: 8 }])
+      expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
+      expect(writeLine()).toBe('')
+    })
   })
 
   describe('une proposition reçue', () => {

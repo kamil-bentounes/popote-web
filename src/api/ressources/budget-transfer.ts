@@ -6,7 +6,7 @@ import type { CleIdempotence } from '../idempotence'
 // tirée par l'appelant et gardée d'un essai à l'autre : rejouer ne refait rien.
 
 // La version lue au premier essai de chaque clé : rejouer une clé rejoue la même demande, même si le budget a changé depuis
-// (l'API répond alors `409 plan_perime`).
+// (l'API répond alors `409 plan_perime`, et l'écran tire une clé neuve, qui relit la version).
 const acceptedVersions = new Map<CleIdempotence, number>()
 
 /** « D'accord » sur le budget posé par l'autre : la version vient du récapitulatif, relu au premier essai. */

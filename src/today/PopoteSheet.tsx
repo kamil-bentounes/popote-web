@@ -21,7 +21,7 @@ import { MoneyBlock } from './MoneyBlock'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { SettingBlock } from './SettingBlock'
-import type { Conversation } from './usePopote'
+import type { Conversation, Target } from './usePopote'
 import { usePopoteView, type PopoteView } from './usePopoteView'
 
 const words = texts.popote
@@ -34,18 +34,21 @@ const words = texts.popote
  *
  * Chaque ouverture a son titre, sa ligne et ses raccourcis (§ 6) : ceux de la barre par défaut. Des raccourcis donnés restent quand
  * Popote se repose (une habitude se note sans elle) ; `null` les replie. `children` se pose dans le fil, après le fil du jour.
+ * `target` : ce qu'on écrit parle de ce repas (le rattrapage d'un repas passé), et non de celui de l'accueil.
  */
 export function PopoteSheet({
   open,
   onClose,
   heading = { title: words.title, line: words.line },
   shortcuts,
+  target,
   children,
 }: {
   open: boolean
   onClose: () => void
   heading?: { title: string; line: string }
   shortcuts?: ReactNode
+  target?: Target
   children?: ReactNode
 }) {
   const view = usePopoteView(open)
@@ -73,7 +76,7 @@ export function PopoteSheet({
       </PopoteThread>
       {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
       {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
-      <RequestForm ref={field} disabled={view.resting} onSend={view.send} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
+      <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
     </Sheet>
   )
 }
