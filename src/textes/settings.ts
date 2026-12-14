@@ -523,9 +523,6 @@ export const settings = {
     color: {
       open: (name: string) => `Changer la couleur de ${name}`,
       legend: (name: string) => `La couleur de ${name}`,
-      /** Dans l'ordre des places de l'API (`color_slot`, de 1 à 6). */
-      names: ['Jaune', 'Menthe', 'Ciel', 'Rose', 'Orange', 'Lilas'],
-      takenBy: (color: string, name: string) => `${color}, celle de ${name}`,
       done: 'Ça te va bien !',
       taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
     },
