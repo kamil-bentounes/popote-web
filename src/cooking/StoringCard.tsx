@@ -152,6 +152,7 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
             })}
             value={cookedOn ?? today}
             onChange={(day) => setCookedOn(day === today ? null : day)}
+            wrap
           />
         )}
         {preview.data === WEIGHING_NEEDED ? (

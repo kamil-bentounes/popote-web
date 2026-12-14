@@ -562,3 +562,32 @@ test('20. Sam touche « Tout ranger » deux fois, et la première réponse se pe
   expect(problemes.splice(0)).toEqual(browserName === 'webkit' ? [] : [expect.stringMatching(/ERR_CONNECTION_RESET/)])
   expect(unexpected).toEqual([])
 })
+
+test('« Cuit le » : chaque jour tient sur une ligne, sans sortir de sa rangée, à 390 px comme à 320 px', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  const days = page.getByRole('group', { name: 'Cuit le' }).locator('label')
+  await expect(days).toHaveText(['Aujourd’hui', 'Hier', 'Avant-\u2060hier', /^\p{Lu}\p{Ll}+$/u])
+
+  // Les lignes du texte de chaque pastille (une par hauteur de ses boîtes), et si elle sort de sa rangée.
+  const layout = () =>
+    days.evaluateAll((labels) =>
+      labels.map((label) => {
+        const range = document.createRange()
+        range.selectNodeContents(label.lastChild!)
+        const row = label.parentElement!.getBoundingClientRect()
+        const box = label.getBoundingClientRect()
+        return {
+          lines: new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size,
+          inside: box.left >= row.left - 0.5 && box.right <= row.right + 0.5,
+        }
+      }),
+    )
+  expect(await layout()).toEqual(Array(4).fill({ lines: 1, inside: true }))
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await layout()).toEqual(Array(4).fill({ lines: 1, inside: true }))
+  expect(unexpected).toEqual([])
+})
