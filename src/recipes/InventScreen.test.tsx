@@ -106,6 +106,16 @@ const withoutCream = (draft: ReadyDraft): ReadyDraft => ({
   steps: draft.steps.map((step) => (step.text.includes('crème') ? { ...step, id: `${step.id}b`, text: 'Enfourne avec le skyr' } : step)),
 })
 
+/** Ce que l'API dit d'un ajustement : les lignes réécrites, sous leurs nouveaux identifiants (`withoutCream` garde l'ordre). */
+const changesOf = (before: ReadyDraft, after: ReadyDraft) =>
+  (['ingredients', 'steps'] as const).flatMap((lines) =>
+    after[lines].flatMap((line, index) => {
+      const old = before[lines][index]!
+      if (old.id === line.id) return []
+      return [{ part: lines === 'ingredients' ? 'ingredient' : 'step', change: 'changed', id: line.id, before: old.text, after: line.text }]
+    }),
+  )
+
 interface Invention {
   id: string
   scope: string
@@ -140,10 +150,11 @@ function fakeApi({ inventions = [], adjustments = [] }: { inventions?: (() => Re
       adjusted.push({ draft, ifMatch: request.headers.get('If-Match'), body: (await request.json()) as { id: string; phrase: string } })
       const answer = adjustments.shift()
       if (answer !== undefined) return answer()
-      const next = withoutCream(drafts.get(draft)!)
+      const previous = drafts.get(draft)!
+      const next = withoutCream(previous)
       drafts.set(draft, next)
       return HttpResponse.json(
-        { draft_id: draft, version: next.version, to_buy: [GRUYERE], allergy_notice: null },
+        { draft_id: draft, version: next.version, to_buy: [GRUYERE], allergy_notice: null, changes: changesOf(previous, next) },
         { headers: { ETag: `"v${next.version}"` } },
       )
     }),

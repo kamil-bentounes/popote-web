@@ -33,6 +33,10 @@ export type Container = Schemas['Container']
 export type DraftEdit = Schemas['DraftEdit']
 export type IngredientEdit = Schemas['IngredientEdit']
 export type StepEdit = Schemas['StepEdit']
+/** Ce qu'un ajustement a changé : le titre, ou une ligne ajoutée, changée ou retirée. */
+export type DraftChange = Schemas['AdjustmentResult']['changes'][number]
+export type DraftPart = Schemas['DraftPart']
+export type SplitMode = Schemas['DraftSplit']['mode']
 
 /** Ce que l'API lit en une fois : 3 photos (4 Mio chacune au plus), et 8 Mio pour tout le formulaire, dont 64 Kio laissés à ses en-têtes. */
 export const PHOTOS_MAX = 3
