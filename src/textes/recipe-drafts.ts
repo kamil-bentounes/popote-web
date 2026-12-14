@@ -1,4 +1,5 @@
 import type { DraftFailure, DraftSource } from '../api/ressources/recipe-drafts'
+import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
@@ -55,6 +56,7 @@ export const addRecipe = {
           ? { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
           : { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
+        return dayLimitReached
       case 'unavailable':
         return unavailable
     }

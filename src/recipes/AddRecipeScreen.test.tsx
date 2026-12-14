@@ -218,7 +218,7 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
 
   it.each([
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Tu peux l’écrire toi-même.'],
-    [() => problem(429, 'limite_assistant', { 'Retry-After': '60' }), 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
+    [() => problem(429, 'limite_assistant', { 'Retry-After': '60' }), 'Popote a atteint sa limite du jour : elle repart demain.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
     [() => HttpResponse.error(), 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
     [() => problem(422, 'lecture_illisible'), 'Je n’arrive pas à lire. Colle la recette elle-même : ses ingrédients et ses étapes.'],
