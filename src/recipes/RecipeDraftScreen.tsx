@@ -16,7 +16,7 @@ import { DraftAdjust } from './DraftAdjust'
 import { KeepBar, KeptEnd } from './DraftKeep'
 import { DraftParts } from './DraftParts'
 import { DraftQuestionCard } from './DraftQuestionCard'
-import { DraftTicket } from './DraftTicket'
+import { DraftTicket, type Changed } from './DraftTicket'
 import { formatAmount } from './format'
 import { SessionOffer } from './SessionOffer'
 import { useDishPhoto } from './useDishPhoto'
@@ -28,7 +28,7 @@ const route = getRouteApi('/_connecte/recettes/brouillon/$id')
 const ROUND =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
 
-const NOTHING: ReadonlySet<string> = new Set()
+const UNCHANGED: Changed = { title: false, lines: new Set() }
 
 function said(
   draft: Exclude<Draft, { state: 'kept' }>,
@@ -37,7 +37,7 @@ function said(
 ): { pot: EtatMarmite; said: Said | string } {
   const invented = draft.source === 'invented'
   if (outcome?.kind === 'adjusted')
-    return { pot: 'joie', said: invented ? invention.adjusted(outcome.phrase) : fix.recap(outcome.changes) }
+    return { pot: 'joie', said: invented ? invention.adjusted(outcome.phrase, outcome.changes) : fix.recap(outcome.changes) }
   if (outcome?.kind === 'not_adjusted' && !invented) return { pot: 'inquiet', said: fixFailure(outcome.error) }
   if (outcome?.kind === 'not_adjusted' || outcome?.kind === 'not_invented')
     return { pot: 'inquiet', said: inventionFailure(outcome.error, memory?.request?.scope ?? null) }
@@ -99,10 +99,13 @@ function BackLink({ correction }: { correction: boolean }) {
   )
 }
 
-/** Les lignes qu'une phrase vient de changer ou d'ajouter, sur la version qu'elle a écrite. */
-function changedBy(draft: ReadyDraft, outcome: DraftWriteOutcome | null): ReadonlySet<string> {
-  if (outcome?.kind !== 'adjusted' || outcome.version !== draft.version) return NOTHING
-  return new Set(outcome.changes.flatMap((change) => (change.part === 'title' || change.change === 'removed' ? [] : [change.id])))
+/** Le titre et les lignes qu'une phrase vient de changer ou d'ajouter, sur la version qu'elle a écrite. */
+function changedBy(draft: ReadyDraft, outcome: DraftWriteOutcome | null): Changed {
+  if (outcome?.kind !== 'adjusted' || outcome.version !== draft.version) return UNCHANGED
+  return {
+    title: outcome.changes.some(({ part }) => part === 'title'),
+    lines: new Set(outcome.changes.flatMap((change) => (change.part === 'title' || change.change === 'removed' ? [] : [change.id]))),
+  }
 }
 
 /**

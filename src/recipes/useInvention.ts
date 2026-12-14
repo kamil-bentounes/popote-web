@@ -98,10 +98,19 @@ export function useRetryIdentity() {
 export const inventionBody = (id: string, { wish, scope, titles }: InventionRequest): Invention =>
   titles.length === 0 ? { id, scope, wish } : { id, scope, wish, exclude_titles: titles }
 
-export const remembered = (
-  request: InventionRequest | null,
-  { to_buy: toBuy, allergy_notice: notice }: { to_buy: IngredientFood[]; allergy_notice: 'unknown' | null },
-): InventionMemory => ({ request, toBuy, allergiesUnknown: notice === 'unknown' })
+/** Ce qu'une invention ou un ajustement dit de la recette : quoi acheter, et si les allergies du foyer étaient connues. */
+export const answered = ({
+  to_buy: toBuy,
+  allergy_notice: notice,
+}: {
+  to_buy: IngredientFood[]
+  allergy_notice: 'unknown' | null
+}): Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'> => ({ toBuy, allergiesUnknown: notice === 'unknown' })
+
+export const remembered = (request: InventionRequest, answer: Parameters<typeof answered>[0]): InventionMemory => ({
+  request,
+  ...answered(answer),
+})
 
 /**
  * Invente une recette pour une envie (spec § 8.5), puis ouvre son brouillon (`opened`). L'invention attend le modèle en une seule
