@@ -3,19 +3,30 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { useSession } from '../api/ressources/cooking'
-import { isComputing, menuMinutesOptions, type MenuItem, type MenuProposal, type MenuReason } from '../api/ressources/menu-proposal'
+import {
+  isComputing,
+  menuMinutesOptions,
+  type MenuItem,
+  type MenuProposal,
+  type MenuReason,
+  type UnderstoodFilters,
+} from '../api/ressources/menu-proposal'
 import { formatAmount } from '../budget/amount'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { formatDuration, formatQuantity } from '../recipes/format'
 import { RecipePicture } from '../recipes/RecipePicture'
 import { cooking } from '../textes/cooking'
+import { kitchen } from '../textes/kitchen'
 import { recipes as recipeTexts } from '../textes/recipes'
+import { TALK_BAR_CLEARANCE } from '../today/TalkBar'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
 import { Confetti } from '../ui/Confetti'
 import { Pot } from '../ui/Pot'
 import { Stamp } from '../ui/Stamp'
+import { MenuTalkBar } from './MenuTalkBar'
 import { useProposedMenu, type PendingPress, type ProposalOutcome } from './useProposedMenu'
 
 const texts = cooking.proposal
@@ -23,31 +34,45 @@ const texts = cooking.proposal
 /** La pause qui laisse lire le tampon « Menu validé » avant l'étape suivante. */
 const CELEBRATION_MS = 1200
 
+// Le menu proposé n'a pas de recettes à mettre à côté : sur PC, il garde la colonne du téléphone, centrée.
+const COLUMN = 'flex flex-col gap-4 min-[900px]:mx-auto min-[900px]:w-full min-[900px]:max-w-180'
+
 /**
  * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : une carte par recette, ses parts et sa raison, le résumé à trois
- * chiffres, « Ça me va », « Autre menu » et « Changer ». « Je choisis » mène au menu choisi à la main, où « J'en propose » ramène.
+ * chiffres, « Ça me va », « Autre menu » et « Changer » ; ce qu'on en dit, écrit ou au micro, dans sa barre « Parle-moi ». « Je
+ * choisis » mène au menu choisi à la main, où « J'en propose » ramène.
  */
 export function ProposedMenu({ id }: { id: string }) {
   const session = useSession(id)
   const menu = useProposedMenu(session)
   const { shown, outcome } = menu
 
-  if (shown.isPending) return <Said worried={false}>{texts.loading}</Said>
+  if (shown.isPending) {
+    return (
+      <div className={COLUMN}>
+        <Said worried={false}>{texts.loading}</Said>
+      </div>
+    )
+  }
   if (shown.isError) {
     const nothing = shown.error instanceof ErreurApi && shown.error.code === 'plus_de_menu'
     return (
-      <>
+      <div className={COLUMN}>
         <Said worried>{nothing ? <StrongPhrase phrase={texts.nothing} /> : phraseDErreur(shown.error).phrase}</Said>
         <ToChosen />
-      </>
+      </div>
     )
   }
 
   const { proposal } = shown.data
   const confirmed = outcome?.kind === 'confirmed'
+  let said: ReactNode = <Here proposal={proposal} />
+  if (menu.pending?.kind === 'say') said = texts.reading
+  else if (outcome !== null) said = <Outcome outcome={outcome} />
+  // La barre de la coque part avec sa place : le menu réserve la sienne.
   return (
-    <>
-      <Said worried={outcome?.kind === 'failed'}>{outcome === null ? <Here proposal={proposal} /> : <Outcome outcome={outcome} />}</Said>
+    <div className={classes(COLUMN, TALK_BAR_CLEARANCE)}>
+      <Said worried={outcome?.kind === 'failed'}>{said}</Said>
       {confirmed && <Celebration onDone={menu.celebrated} />}
       {proposal.allergy_notice === 'unknown' && <p className="text-note">{texts.allergiesUnknown}</p>}
       <ul aria-label={texts.list} className="flex flex-col gap-2">
@@ -72,7 +97,8 @@ export function ProposedMenu({ id }: { id: string }) {
           <ToChosen />
         </>
       )}
-    </>
+      <MenuTalkBar say={menu.say} heard={menu.heard} />
+    </div>
   )
 }
 
@@ -101,10 +127,29 @@ function Outcome({ outcome }: { outcome: ProposalOutcome }) {
       return texts.noMore
     case 'stale':
       return texts.stale
+    case 'understood':
+      return <StrongPhrase phrase={texts.understood(understoodPhrase(outcome.filters))} />
+    case 'not_understood':
+      return texts.notUnderstood
+    case 'too_many':
+      return texts.tooMany
+    case 'unreadable':
+      return texts.unreadable
+    case 'silence':
+      return <StrongPhrase phrase={kitchen.voice.silence} />
+    case 'unheard':
+      return <StrongPhrase phrase={outcome.trouble === 'refused' ? texts.refused : texts.failed} />
     case 'failed':
       return phraseDErreur(outcome.error).phrase
   }
 }
+
+const understoodPhrase = (filters: UnderstoodFilters) => ({
+  dishTypes: filters.exclude_dish_types,
+  foods: filters.exclude_foods.map((food) => food.name),
+  appliance: filters.want_appliance,
+  duration: filters.max_minutes === null ? null : formatDuration(filters.max_minutes),
+})
 
 function ToChosen() {
   return (

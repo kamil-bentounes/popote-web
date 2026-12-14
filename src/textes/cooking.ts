@@ -1,5 +1,7 @@
+import type { DishType } from '../api/ressources/menu-proposal'
 import type { OpenState, Stage } from '../cooking/places'
 import type { Phrase } from './budget'
+import { applianceName, capitalized, listed } from './plan'
 
 // Les textes de l'entrée du monde Cuisiner et du haut d'une session (spec du monde Cuisiner, § 3 et § 5), au mot près. Les jours et
 // les heures arrivent déjà écrits (`src/cooking/phrases.ts`). Les phrases marquées « proposé » manquent à la spec.
@@ -9,6 +11,28 @@ const counted = (count: number, one: string, many: string) => `${count} ${isOne(
 const parts = (count: number) => counted(count, 'part', 'parts')
 const trays = (count: number) => counted(count, 'barquette', 'barquettes')
 const items = (count: number) => counted(count, 'article', 'articles')
+
+// Proposé : la spec ne nomme que la soupe et le plat au four.
+const DISH_TYPES: Readonly<Record<DishType, string>> = {
+  soup: 'soupe',
+  salad: 'salade',
+  gratin: 'gratin',
+  pie: 'tarte',
+  curry: 'curry',
+  stew: 'plat mijoté',
+  pasta: 'pâtes',
+  rice: 'riz',
+  oven_dish: 'plat au four',
+  other: 'plat d’un autre genre',
+}
+
+/** Ce que Popote a compris d'une phrase sur le menu ; le temps arrive écrit. */
+export interface UnderstoodPhrase {
+  dishTypes: readonly DishType[]
+  foods: readonly string[]
+  appliance: string | null
+  duration: string | null
+}
 
 export const cooking = {
   heading: 'Cuisiner',
@@ -178,5 +202,33 @@ export const cooking = {
     noMore: 'Je n’ai pas d’autre menu à te proposer.',
     stale: 'Le menu a changé entre-temps : en voici un à jour.',
     nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
+    /**
+     * « Le dire » : le récapitulatif de ce que Popote a compris (« **Sans soupe : compris.** »), et la phrase qui ne dit aucun filtre.
+     * Proposé : la forme des filtres autres qu'un type de plat écarté.
+     */
+    understood: ({ dishTypes, foods, appliance, duration }: UnderstoodPhrase): Phrase => {
+      const said = [
+        ...dishTypes.map((dishType) => `sans ${DISH_TYPES[dishType]}`),
+        ...foods.map((food) => `sans ${food}`),
+        ...(appliance === null ? [] : [`avec ${applianceName(appliance).the}`]),
+        ...(duration === null ? [] : [`en ${duration} au plus`]),
+      ]
+      return { strong: `${capitalized(listed(said))} : compris.` }
+    },
+    notUnderstood: 'Je n’ai pas compris ce que tu veux changer. Dis-le autrement ?',
+    /** Proposé : la phrase en cours de lecture, et ce que dit Popote quand elle écarte trop d'aliments ou ne peut pas la lire. */
+    reading: 'Je lis ta phrase…',
+    tooMany: 'Ça fait trop d’aliments à écarter d’un coup. Dis-en moins ?',
+    unreadable: 'Je n’arrive pas à lire ta phrase pour l’instant. Réessaie dans un moment.',
+    /** Proposé : la feuille qu'ouvre la barre « Parle-moi, ou écris », et l'écoute qui n'a rien donné, où écrire reste possible. */
+    say: {
+      title: 'Que veux-tu changer ?',
+      phrase: 'Ta phrase',
+      example: 'Pas de soupe, plutôt un plat au four',
+      empty: 'Écris ce que tu veux changer.',
+      send: 'Envoyer',
+    },
+    refused: { strong: 'Le micro est refusé.', after: ' Autorise-le dans les réglages du navigateur, ou écris-le.' } satisfies Phrase,
+    failed: { strong: 'Je n’ai pas pu écouter.', after: ' Réessaie, ou écris-le.' } satisfies Phrase,
   },
 } as const
