@@ -1,4 +1,4 @@
-import type { AssistantLimit, Block, Thread } from '../api/ressources/assistant'
+import type { Block, LimitReading, Thread } from '../api/ressources/assistant'
 import { formatTime } from '../cooking/phrases'
 import { parisDay, shiftDay } from '../week/days'
 
@@ -10,8 +10,19 @@ export function blockOf(thread: Thread, ref: Thread['messages'][number]['block_r
   return [thread.pending_block, thread.last_block].find((block) => block?.id === ref.id) ?? null
 }
 
-/** L'heure du retour de Popote (« 6 h ») s'il est demain, jour de Paris ; sinon rien (la spec ne connaît que « demain »). */
-export function backTomorrowAt({ back_at: backAt }: AssistantLimit): string | null {
+/** Le retour de Popote : son heure (« 6 h »), et s'il est demain plutôt qu'aujourd'hui. */
+export interface Back {
+  time: string
+  tomorrow: boolean
+}
+
+/**
+ * Le retour de Popote s'il est aujourd'hui ou demain, jours de Paris comptés depuis le jour du serveur ; plus loin, ou sans heure,
+ * rien : la spec ne promet pas un jour qu'elle ne nomme pas.
+ */
+export function backOf({ back_at: backAt, serverDay }: LimitReading): Back | null {
   if (backAt === null) return null
-  return parisDay(backAt) === shiftDay(parisDay(new Date().toISOString()), 1) ? formatTime(backAt) : null
+  const day = parisDay(backAt)
+  if (day !== serverDay && day !== shiftDay(serverDay, 1)) return null
+  return { time: formatTime(backAt), tomorrow: day !== serverDay }
 }

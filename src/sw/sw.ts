@@ -17,7 +17,7 @@ registerRoute(
   }),
 )
 
-// `registerType: 'prompt'` : le nouveau service worker attend ; « Recharger » (`MiseAJour`) envoie ce message.
+// `registerType: 'prompt'` : sans la passerelle (plus bas), le nouveau service worker attend ; « Recharger » (`MiseAJour`) envoie ce message.
 self.addEventListener('message', (event) => {
   if ((event.data as { type?: unknown } | null)?.type === 'SKIP_WAITING') void self.skipWaiting()
 })
@@ -29,9 +29,10 @@ installPush(self)
  * (un seul déploiement abandonnerait les téléphones qui n'ont pas ouvert l'appli entre-temps).
  * Passerelle depuis l'ancien service worker : l'ancienne appli est une PWA déjà installée sur les téléphones, `autoUpdate` ; son `sw.js` (même
  * fichier, même portée) est remplacé par celui-ci, qui ATTENDRAIT tandis que la page ancienne, sans bandeau, resterait servie jusqu'à la
- * fermeture complète de l'appli. Prendre la main au démarrage le fait remplacer l'ancien une fois ; le bandeau « Recharger » ne devrait pas
- * s'afficher tant que ces deux lignes sont là (non vérifié). Risque assumé pendant cette fenêtre : une page ancienne sous le nouveau service
- * worker peut perdre ses morceaux de code (elle se recharge alors seule, une fois : `ErreurRoute`). `scripts/passerelle.test.mjs` garde ce fichier et la garde du build d'accord.
+ * fermeture complète de l'appli. Prendre la main au démarrage le fait remplacer l'ancien une fois. Tant que ces deux lignes sont là, chaque
+ * version prend aussi la main seule sur les pages ouvertes : `MiseAJour` voit la prise de main (`watchTakeover`) et recharge la page dès
+ * qu'aucune saisie ni écriture n'est en cours. Entre-temps, une page ancienne peut perdre ses morceaux de code (elle se recharge alors seule,
+ * une fois : `ErreurRoute`). `scripts/passerelle.test.mjs` garde ce fichier et la garde du build d'accord.
  */
 void self.skipWaiting()
 clientsClaim()

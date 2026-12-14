@@ -293,7 +293,8 @@ async function followScreenButton(run: Run, info: TestInfo, question: string, sc
   // Au téléphone, la feuille « Dis-moi » ; sur grand écran, le panneau de l'accueil.
   const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
   const title = turn.action?.type === 'go' ? turn.action.title : ''
-  const button = sheet.or(page.getByRole('region', { name: 'Popote' })).getByRole('button', { name: title, exact: true })
+  // Le bouton ne reprend pas le titre de l'écran (spec Aujourd'hui § 6) : l'écran ouvert, lui, le porte.
+  const button = sheet.or(page.getByRole('region', { name: 'Popote' })).getByRole('button', { name: 'M’y emmener', exact: true })
   await expect(button, 'Popote affiche le bouton de l’écran').toBeVisible()
   await capture(page, info, `${name}.png`)
   await expectStoredOnce(run, before, question, turn.said)
@@ -302,7 +303,7 @@ async function followScreenButton(run: Run, info: TestInfo, question: string, sc
   await button.click()
   if (inSheet) await expect(sheet, 'le bouton ferme la feuille').toBeHidden()
   await expect.poll(() => new URL(page.url()).pathname, 'le bouton mène à l’écran proposé').toBe(screen)
-  await expect(page.getByRole('heading', { level: 1 }), 'l’écran porte le titre du bouton').toHaveText(title)
+  await expect(page.getByRole('heading', { level: 1 }), 'l’écran porte le titre que Popote a donné').toHaveText(title)
   await capture(page, info, `${name}-ecran.png`)
   return turn.said
 }

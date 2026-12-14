@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { pwa } from '../textes/pwa'
 import { MiseAJour } from './MiseAJour'
+import type { Takeover } from './new-version'
 import { useSaisieEnCours } from './saisie-en-cours'
 
-const inscription = vi.hoisted(() => ({ needRefresh: false, update: vi.fn<(recharge?: boolean) => Promise<void>>(), options: {} as { onNeedReload?: () => void } }))
+type Options = { onNeedReload?: () => void; onRegisteredSW?: (url: string, registration: ServiceWorkerRegistration | undefined) => void }
+const inscription = vi.hoisted(() => ({ needRefresh: false, update: vi.fn<(recharge?: boolean) => Promise<void>>(), options: {} as Options }))
 vi.mock('virtual:pwa-register/react', () => ({
-  useRegisterSW: (options: { onNeedReload?: () => void }) => {
+  useRegisterSW: (options: Options) => {
     inscription.options = options
     return {
       needRefresh: [inscription.needRefresh, () => undefined],
@@ -24,6 +26,7 @@ beforeEach(() => {
   inscription.needRefresh = false
   inscription.update.mockReset().mockResolvedValue(undefined)
   recharge.mockReset()
+  newVersion = fakeTakeover()
   onlineManager.setOnline(true)
 })
 afterEach(() => onlineManager.setOnline(true))
@@ -35,12 +38,32 @@ function Formulaire({ modifie }: { modifie: boolean }) {
 
 const recharge = vi.fn<() => void>()
 
+/** A takeover that happens when the test says so. */
+function fakeTakeover() {
+  let happened = false
+  const listeners = new Set<() => void>()
+  const takeover: Takeover = {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    happened: () => happened,
+  }
+  const happen = () => {
+    happened = true
+    listeners.forEach((listener) => listener())
+  }
+  return { takeover, happen }
+}
+
+let newVersion = fakeTakeover()
+
 function monte(client = new QueryClient(), modifie = false) {
   const arbre = (m: boolean) => (
     <StrictMode>
       <QueryClientProvider client={client}>
         <Formulaire modifie={m} />
-        <MiseAJour recharge={recharge} />
+        <MiseAJour recharge={recharge} takeover={newVersion.takeover} />
       </QueryClientProvider>
     </StrictMode>
   )
@@ -111,18 +134,19 @@ describe('MiseAJour', () => {
     await vi.waitFor(() => expect(bouton()).not.toHaveAttribute('aria-disabled'))
   })
 
-  it('le nouveau service worker qui prend la main recharge cet onglet tout de suite quand rien n’est en cours', () => {
-    inscription.needRefresh = true
+  it('le nouveau service worker qui prend la main sur cette page la recharge tout de suite quand rien n’est en cours, sans bandeau', () => {
     monte()
-    act(() => inscription.options.onNeedReload?.())
+    act(() => newVersion.happen())
     expect(recharge).toHaveBeenCalledOnce()
   })
 
-  it('un onglet qui a une saisie en cours NE se recharge PAS quand un autre onglet a cliqué : il attend la fin de la saisie', () => {
-    inscription.needRefresh = true
+  it('une saisie en cours retient le rechargement : le bandeau dit la nouvelle version et pourquoi elle attend ; la saisie finie, la page se recharge seule, une fois', () => {
     const { modifie } = monte(new QueryClient(), true)
-    act(() => inscription.options.onNeedReload?.())
+    act(() => newVersion.happen())
     expect(recharge).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent(pwa.prete)
+    expect(bouton()).toHaveAttribute('aria-disabled', 'true')
+    expect(bouton()).toHaveAccessibleDescription(pwa.saisieEnCours)
     modifie(false)
     expect(recharge).toHaveBeenCalledOnce()
     modifie(true)
@@ -130,8 +154,7 @@ describe('MiseAJour', () => {
     expect(recharge).toHaveBeenCalledOnce()
   })
 
-  it('une écriture qui n’est pas partie retient aussi le rechargement des autres onglets', async () => {
-    inscription.needRefresh = true
+  it('une écriture qui n’est pas partie retient aussi le rechargement ; partie, la page se recharge', async () => {
     const client = new QueryClient()
     monte(client)
     onlineManager.setOnline(false)
@@ -140,12 +163,27 @@ describe('MiseAJour', () => {
     act(() => {
       envoi = ecriture.mutate()
     })
+    act(() => newVersion.happen())
     await vi.waitFor(() => expect(bouton()).toHaveAttribute('aria-disabled', 'true'))
-    act(() => inscription.options.onNeedReload?.())
     expect(recharge).not.toHaveBeenCalled()
     act(() => onlineManager.setOnline(true))
     await act(async () => void (await envoi))
     await vi.waitFor(() => expect(recharge).toHaveBeenCalledOnce())
+  })
+
+  it('le plugin ne recharge jamais de lui-même (il ignorerait une saisie) : seule la prise de main décide', () => {
+    monte(new QueryClient(), true)
+    expect(inscription.options.onNeedReload).toBeInstanceOf(Function)
+    act(() => inscription.options.onNeedReload?.())
+    expect(recharge).not.toHaveBeenCalled()
+  })
+
+  it('inscrite, l’appli gardée ouverte redemande une nouvelle version quand elle revient à l’écran', () => {
+    monte()
+    const update = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    inscription.options.onRegisteredSW?.('/sw.js', { update } as unknown as ServiceWorkerRegistration)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(update).toHaveBeenCalledOnce()
   })
 
   it('passe axe, libre et retenu', async () => {

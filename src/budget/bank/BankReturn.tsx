@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { bankConnectionsOptions, isInPlace, type BankConnection } from '../../api/ressources/budget-bank'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { AccountChoice } from './AccountChoice'
-import { BankLayout } from './BankLayout'
+import { BankLayout, type Purpose } from './BankLayout'
 import { FirstReading } from './FirstReading'
 import { readingTargetOf, type ReadingTarget } from './readingTarget'
 
@@ -52,18 +52,22 @@ const pendingOf = (items: BankConnection[] | undefined) => {
 }
 
 /**
- * Renouveler le joint (§ 11.4) : pendant le choix, un autre joint de la personne est encore en place ; le choix le remplace, puis
- * l'API le révoque. Rend la fin du nouvel accès. Reprendre le joint de l'autre n'est pas un renouvellement ; un compte perso en place
- * non plus : la personne en branche autant qu'elle veut, et rien ne dit lequel une demande remplace.
+ * Ce que fait la demande du joint qui revient : pendant le choix, l'accès qu'elle remplace est encore en place ; le choix le
+ * remplace, puis l'API le révoque. Le sien : un renouvellement (§ 11.4) ; celui de l'autre membre : une reprise (§ 11.2). Un compte
+ * perso en place ne dit rien : la personne en branche autant qu'elle veut, et rien ne dit lequel une demande remplace.
  */
-const renewedUntil = (pending: BankConnection, items: BankConnection[]) =>
-  pending.account_use === 'joint' && items.some((item) => item.id !== pending.id && item.account_use === 'joint' && item.owner.is_me && isInPlace(item))
-    ? pending.valid_until
-    : null
+const purposeOf = (pending: BankConnection, items: BankConnection[]): Purpose => {
+  if (pending.account_use !== 'joint') return 'new'
+  const replaced = items.filter((item) => item.id !== pending.id && item.account_use === 'joint' && isInPlace(item))
+  if (replaced.some((item) => item.owner.is_me)) return 'renew'
+  return replaced.length > 0 ? 'take_over' : 'new'
+}
 
+// Ce que l'écran sait seulement au choix : après un rechargement pendant la lecture, la fin dit le titre et la phrase de toujours.
 interface ReadingState extends ReadingTarget {
   chosenHere: boolean
-  /** Ce que l'écran sait seulement au choix : après un rechargement pendant la lecture, la fin dit la phrase de toujours. */
+  purpose: Purpose
+  /** La fin du nouvel accès, quand il en renouvelle un. */
   renewedUntil: string | null
 }
 
@@ -73,9 +77,9 @@ function ResumeRequest() {
   // Une fois la lecture commencée (ici ou avant un rechargement), l'écran y reste : la connexion passée à « branchée » ne le renvoie pas ailleurs.
   const [reading, setReading] = useState<ReadingState | null>(null)
   if (reading === null && pending?.state === 'reading') {
-    setReading({ ...readingTargetOf(pending), chosenHere: false, renewedUntil: null })
+    setReading({ ...readingTargetOf(pending), chosenHere: false, purpose: 'new', renewedUntil: null })
   }
-  if (reading !== null) return <FirstReading target={reading} focus={reading.chosenHere} renewedUntil={reading.renewedUntil} />
+  if (reading !== null) return <FirstReading target={reading} purpose={reading.purpose} focus={reading.chosenHere} renewedUntil={reading.renewedUntil} />
   if (connections.data === undefined) {
     return (
       <BankLayout bubble={null}>
@@ -84,8 +88,9 @@ function ResumeRequest() {
     )
   }
   if (pending?.state === 'choosing_account') {
-    const until = renewedUntil(pending, connections.data.items)
-    return <AccountChoice connection={pending} onChosen={(target) => setReading({ ...target, chosenHere: true, renewedUntil: until })} />
+    const purpose = purposeOf(pending, connections.data.items)
+    const renewedUntil = purpose === 'renew' ? pending.valid_until : null
+    return <AccountChoice connection={pending} purpose={purpose} onChosen={(target) => setReading({ ...target, chosenHere: true, purpose, renewedUntil })} />
   }
   // Plus rien à reprendre (déjà branché, ou repris par l'autre) : le budget dit où en est la banque.
   return <Navigate to="/budget" replace />

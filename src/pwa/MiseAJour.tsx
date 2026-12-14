@@ -1,46 +1,49 @@
 import { useMutationState } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useId, useRef } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useSyncExternalStore } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useAnnonce } from '../etats/useAnnonce'
 import { pwa } from '../textes/pwa'
 import { Button } from '../ui/Button'
+import { keepCheckingForNewVersion, type Takeover } from './new-version'
 import { useUneSaisieEstEnCours } from './saisie-en-cours'
 
 /**
- * La mise à jour de l'appli. Le service worker est inscrit ici, par un module (jamais par un `<script>` en ligne, que la CSP refuse), et
- * le nouveau attend : quand il est prêt, une phrase le dit dans une région `status` présente dès le premier rendu et un bouton propose de
- * recharger. JAMAIS de rechargement sans clic (seule exception, hors d'ici : une page qui a perdu un morceau de code, `ErreurRoute`). Le bouton attend (`pause`, il reste focalisable) tant qu'une saisie est modifiée
- * (`useSaisieEnCours`) ou qu'une écriture n'est pas partie (`pending` : une écriture suspendue hors ligne l'est aussi) : recharger les
- * perdrait. Il se libère tout seul. Ni Motion ni `Enter` : ce bandeau ne doit rien exiger de ce qui a peut-être changé.
+ * La mise à jour de l'appli. Le service worker est inscrit ici, par un module (jamais par un `<script>` en ligne, que la CSP refuse).
  *
- * Quand le nouveau service worker prend la main (après un clic, dans CET onglet ou dans un autre), `vite-plugin-pwa` recharge CHAQUE
- * onglet qui avait vu la mise à jour : `onNeedReload` remplace ce rechargement, et le diffère jusqu'à ce que la saisie et les écritures de
- * cet onglet soient finies. (Une saisie d'un AUTRE onglet n'est pas vue d'ici : le compteur est propre à chaque onglet.)
+ * Quand un nouveau service worker a pris la main sur cette page (`takeover`, suivi dès le démarrage), elle tourne sur l'ancienne
+ * version : elle se recharge seule, tout de suite si rien n'est en cours. Sinon, une phrase le dit dans une région `status` présente dès
+ * le premier rendu, avec « Recharger » qui attend (`pause`, il reste focalisable) tant qu'une saisie est modifiée (`useSaisieEnCours`)
+ * ou qu'une écriture n'est pas partie (`pending` : une écriture suspendue hors ligne l'est aussi) : recharger les perdrait. Finies,
+ * la page se recharge seule, une fois. (Une saisie d'un AUTRE onglet n'est pas vue d'ici : le compteur est propre à chaque onglet.)
+ *
+ * Un nouveau service worker qui ATTEND (`needRefresh`, quand il ne prend plus la main seul) montre le même bandeau, et « Recharger » lui
+ * dit de la prendre. Le plugin ne recharge jamais de lui-même (`onNeedReload`) : il ignorerait une saisie en cours.
+ * Ni Motion ni `Enter` : ce bandeau ne doit rien exiger de ce qui a peut-être changé.
  */
-export function MiseAJour({ recharge = () => window.location.reload() }: { recharge?: () => void }) {
+export function MiseAJour({ takeover, recharge = () => window.location.reload() }: { takeover: Takeover; recharge?: () => void }) {
   const saisie = useUneSaisieEstEnCours()
   const ecriture = useMutationState({ filters: { status: 'pending' } }).length > 0
   const raison = saisie ? pwa.saisieEnCours : ecriture ? pwa.ecritureEnAttente : null
   const retenu = raison !== null
-  const retenuMaintenant = useRef(retenu)
-  const rechargeEnAttente = useRef(false)
+  const outdated = useSyncExternalStore(takeover.subscribe, takeover.happened, () => false)
+  const reloadRequested = useRef(false)
   const recharger = useEffectEvent(recharge)
   useEffect(() => {
-    retenuMaintenant.current = retenu
-    if (!retenu && rechargeEnAttente.current) {
-      rechargeEnAttente.current = false
+    if (outdated && !retenu && !reloadRequested.current) {
+      reloadRequested.current = true
       recharger()
     }
-  }, [retenu])
+  }, [outdated, retenu])
   const {
-    needRefresh: [prete],
+    needRefresh: [waiting],
     updateServiceWorker,
   } = useRegisterSW({
-    onNeedReload: () => {
-      if (retenuMaintenant.current) rechargeEnAttente.current = true
-      else recharge()
+    onNeedReload: () => undefined,
+    onRegisteredSW: (_url, registration) => {
+      if (registration) keepCheckingForNewVersion(registration)
     },
   })
+  const prete = waiting || (outdated && retenu)
   const dite = useAnnonce(prete ? pwa.prete : '')
   const idRaison = useId()
   return (

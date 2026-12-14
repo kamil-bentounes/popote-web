@@ -28,6 +28,6 @@ export const Route = createFileRoute('/budget/banque/retour')({
     const { issue } = Route.useSearch()
     return <BankReturn issue={issue ?? 'lost'} />
   },
-  head: () => ({ meta: [{ title: navigation.titreBanque }] }),
+  head: () => ({ meta: [{ title: navigation.titreRetourBanque }] }),
   errorComponent: ErreurRoute,
 })

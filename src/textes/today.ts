@@ -275,15 +275,33 @@ export const today = {
     close: 'Fermer',
     failed: { strong: 'Je n’ai pas réussi à répondre.', after: ' Réessaie.' } satisfies Phrase,
     retry: 'Réessayer',
+    /** § 6 : le bouton qui emmène vers l'écran que la réponse nomme ; il ne reprend pas son nom, celui d'un raccourci. */
+    go: 'M’y emmener',
+    /** Sous la réponse d'un tour : quatre causes, et la phrase gardée seulement si la personne le dit (plan IA, I14c). */
+    notThat: {
+      open: 'Ce n’est pas ça',
+      title: 'Ce n’est pas ça',
+      cause: 'Qu’est-ce qui ne va pas\u202f?',
+      causes: { mauvais_chiffre: 'Mauvais chiffre', mauvais_ecran: 'Mauvais écran', pas_ce_que_j_ai_dit: 'Pas ce que j’ai dit', autre: 'Autre' },
+      chooseCause: 'Choisis ce qui ne va pas.',
+      keep: 'Je garde cette phrase pour apprendre\u202f?',
+      no: 'Non',
+      yes: 'Oui',
+      /** Ce que la page de confidentialité dit de la phrase gardée (`legal.ts`) : les deux doivent rester d'accord. */
+      keepHelp: 'Ta phrase et ma réponse, sans les prénoms du foyer\u202f: 30 jours dans l’appli, puis dans mes essais privés, jusqu’à ce que tu retires ton accord.',
+      send: 'Envoyer',
+      lost: 'Je ne retrouve plus cette réponse.',
+      thanks: 'Merci de me l’avoir dit.',
+    },
     resting: {
       title: 'Je me repose',
-      /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API. */
-      backTomorrow: (time: string) => `De retour demain à ${time}.`,
+      /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API ; `tomorrow` : demain, sinon aujourd'hui (jours de Paris). */
+      back: (time: string, tomorrow: boolean) => `De retour ${tomorrow ? 'demain ' : ''}à ${time}.`,
       tomorrow: { before: 'J’ai beaucoup parlé aujourd’hui\u202f: je ne réponds plus jusqu’à demain matin. ', strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
-      /** Un retour qui n'est pas demain (la limite du mois, l'assistant coupé) : la spec n'en dit que ce qui reste vrai. */
+      /** Un retour qui n'est pas demain (dans la journée, la limite du mois, l'assistant coupé) : la spec n'en dit que ce qui reste vrai. */
       later: { strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
       /** L'annonce de la marmite endormie, à la place de celle du réveil. */
-      announce: 'Popote se repose jusqu’à demain.',
+      announce: (time: string, tomorrow: boolean) => `Popote se repose jusqu’à ${tomorrow ? 'demain' : time}.`,
     },
     /** § 5.6, § 5.7 et § 6 : le récapitulatif à lignes, ses marques, sa validation. */
     recap: {
@@ -348,6 +366,11 @@ export const today = {
         failed: didNotWork,
       },
     },
+    /** Un fait que Popote propose de retenir : la bulle le dit (« Je peux retenir : **Aime : Courgette** (pour toi). »). Proposés. */
+    fact: {
+      validate: 'Valider',
+      refuse: 'Non',
+    },
     /** Un réglage que Popote propose (spec Foyer § 9.4) : ce qu'il change vient du serveur. */
     setting: {
       validate: 'Valider',
@@ -362,7 +385,10 @@ export const today = {
         `${label}, ${amount} ${per}${dueMonth === null ? '' : `, la prochaine en ${dueMonth}`}, ${whose}`,
       /** Le Budget refuse une ligne : aucune n'est posée. Proposées, comme le refus d'une pastille sur l'écran. */
       refused: {
-        exists: (label: string): Phrase => ({ strong: `${label} est déjà dite,`, after: ' à un autre montant. Corrige-la sur l’écran.' }),
+        // « La charge » porte l'accord : le nom dit (« Loyer », « Électricité ») n'a pas de genre connu.
+        exists: (label: string): Phrase => ({ strong: `La charge « ${label} » est déjà dite,`, after: ' à un autre montant : rien n’est noté.' }),
+        /** Mène à la mise en place du budget, où la charge déjà dite se corrige. */
+        correct: 'La corriger dans le budget',
         posed: { strong: 'Le budget est déjà posé.', after: ' Ses charges se changent dans le Budget.' } satisfies Phrase,
         other: (label: string): Phrase => ({ strong: `${label} ne passe pas.`, after: ' Rien n’est noté.' }),
       },

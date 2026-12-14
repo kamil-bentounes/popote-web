@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { banksOptions, type BankProposal } from '../../api/ressources/budget-bank'
+import { phraseDErreur } from '../../etats/phrase-erreur'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
 import { classes } from '../../ui/classes'
@@ -45,18 +46,23 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
   const common = !all && query === '' && group === null
   // Pas une région annoncée (la bulle est la seule de l'écran) : la description du champ, que le lecteur d'écran lit au champ.
   const none = !banks.isPending && !banks.isError && items.length === 0 && query !== '' ? labels.none(query) : undefined
+  // Une panne passagère se réessaie ; une banque que le serveur n'a pas encore branchée, non : chercher ne servirait à rien non plus.
+  const failure = banks.isError && items.length === 0 ? phraseDErreur(banks.error) : null
+  const closed = failure !== null && !failure.rejouable
   return (
     <>
-      <Field type="search" label={labels.search} aide={none} autoComplete="off" enterKeyHint="search" value={typed} onChange={(event) => setTyped(event.target.value)} />
+      {!closed && (
+        <Field type="search" label={labels.search} aide={none} autoComplete="off" enterKeyHint="search" value={typed} onChange={(event) => setTyped(event.target.value)} />
+      )}
       <Block className={classes('px-3.5 py-1.5', none !== undefined && 'hidden')}>
         {banks.isPending ? (
           <div aria-hidden="true" className="squelette my-1.5 h-40" />
-        ) : banks.isError && items.length === 0 ? (
+        ) : failure !== null ? (
           <div className="flex flex-col items-start gap-1.5 py-1.5">
             <p role="alert" className="text-texte">
-              {texts.unavailable}
+              {failure.rejouable ? texts.unavailable : failure.phrase}
             </p>
-            <LinkButton onClick={() => void banks.refetch()}>{texts.retry}</LinkButton>
+            {failure.rejouable && <LinkButton onClick={() => void banks.refetch()}>{texts.retry}</LinkButton>}
           </div>
         ) : items.length === 0 ? null : (
           <ul aria-label={labels.listName}>

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   connect,
   household,
@@ -96,6 +96,34 @@ test('2. 10 parts puis « Propose-moi » : un menu de 10 parts, une raison par r
 
   await page.reload()
   await expect(proposed(page)).toHaveText([loosely(titleOf(1)), loosely(titleOf(2)), loosely(titleOf(3))])
+  expect(unexpected).toEqual([])
+})
+
+/** Les lignes qu'occupe le texte de l'élément, mesurées dans la page. */
+const linesOf = (element: Locator) =>
+  element.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.bottom))).size
+  })
+
+test('le menu proposé à 390 px : un long titre tient en deux lignes, les parts en une, la raison en deux au plus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  const unexpected: string[] = []
+  const api = household([])
+  const long = {
+    ...menuItem(1, 4, { code: 'with_stock', food_id: 'a91', food_name: 'Huile ou graisse de coco (coprah), raffinée' }),
+    title: 'Poke bowl maison simple au saumon, avocat et riz',
+  }
+  await connect(page, SAM, [...api.handlers, ...menus(api, [proposal(0, [long, menuItem(2, 3, { code: 'quick', minutes: 25 })])])], unexpected)
+  await page.goto('/cuisiner/nouvelle')
+  await page.getByRole('button', { name: 'Propose-moi' }).click()
+
+  const card = proposed(page).first()
+  await expect(card).toContainText('Avec ce qui reste : Huile ou graisse de coco (coprah), raffinée')
+  expect(await linesOf(card.getByRole('link', { name: long.title })), 'le titre').toBeLessThanOrEqual(2)
+  expect(await linesOf(card.getByText('4 parts', { exact: true })), 'les parts').toBe(1)
+  expect(await linesOf(card.getByText(/^Avec ce qui reste/)), 'la raison').toBeLessThanOrEqual(2)
   expect(unexpected).toEqual([])
 })
 
@@ -560,5 +588,34 @@ test('20. Sam touche « Tout ranger » deux fois, et la première réponse se pe
   expect(new Set(end.storages.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1)
   // Chromium note la connexion coupée dans la console ; WebKit, rien.
   expect(problemes.splice(0)).toEqual(browserName === 'webkit' ? [] : [expect.stringMatching(/ERR_CONNECTION_RESET/)])
+  expect(unexpected).toEqual([])
+})
+
+test('« Cuit le » : chaque jour tient sur une ligne, sans sortir de sa rangée, à 390 px comme à 320 px', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  const days = page.getByRole('group', { name: 'Cuit le' }).locator('label')
+  await expect(days).toHaveText(['Aujourd’hui', 'Hier', 'Avant-\u2060hier', /^\p{Lu}\p{Ll}+$/u])
+
+  // Les lignes du texte de chaque pastille (une par hauteur de ses boîtes), et si elle sort de sa rangée.
+  const layout = () =>
+    days.evaluateAll((labels) =>
+      labels.map((label) => {
+        const range = document.createRange()
+        range.selectNodeContents(label.lastChild!)
+        const row = label.parentElement!.getBoundingClientRect()
+        const box = label.getBoundingClientRect()
+        return {
+          lines: new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size,
+          inside: box.left >= row.left - 0.5 && box.right <= row.right + 0.5,
+        }
+      }),
+    )
+  expect(await layout()).toEqual(Array(4).fill({ lines: 1, inside: true }))
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await layout()).toEqual(Array(4).fill({ lines: 1, inside: true }))
   expect(unexpected).toEqual([])
 })

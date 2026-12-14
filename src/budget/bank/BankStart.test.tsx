@@ -60,6 +60,9 @@ function mount(address = '/budget/banque') {
   return { routeur }
 }
 
+const problem = (status: number, code: string) =>
+  HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: 'x', status, code }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+
 const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 const bubbleText = () => plain(screen.queryAllByRole('status').find((region) => region.classList.contains('bulle'))?.textContent ?? '')
 const banks = () => within(screen.getByRole('list', { name: /Les banques|Les caisses/ })).getAllByRole('button').map((button) => plain(button.textContent))
@@ -104,6 +107,52 @@ describe('brancher le compte joint : le départ', () => {
       expect(screen.getByRole('searchbox', { name: 'Cherche ta banque', description: 'Je ne trouve aucune banque pour « Zzz ». Essaie un autre nom.' })).toBeTruthy(),
     )
     expect(document.querySelectorAll('#contenu [role="status"], #contenu output')).toHaveLength(1)
+  })
+
+  it('« Plus de banques » ajoute la page suivante que l’API rend', async () => {
+    const user = userEvent.setup()
+    serveur.use(
+      http.get(`${API}/budget/banks`, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        searches.push(params)
+        if (params.get('limit') === '4') return HttpResponse.json({ items: COMMON_BANKS, next_cursor: null })
+        return params.get('cursor') === 'page-2'
+          ? HttpResponse.json({ items: [bankEntry('Boursorama')], next_cursor: null })
+          : HttpResponse.json({ items: COMMON_BANKS, next_cursor: 'page-2' })
+      }),
+    )
+    await opens()
+    await user.click(screen.getByRole('button', { name: 'Toutes les banques' }))
+    await user.click(await screen.findByRole('button', { name: 'Plus de banques' }))
+    await screen.findByRole('button', { name: 'Boursorama' })
+    expect(banks()).toEqual(['CMCrédit Mutuel', 'BPBanque Populaire', 'CECaisse d’Épargne', 'LBLa Banque Postale', 'BBoursorama'])
+    expect(searches.at(-1)?.get('cursor')).toBe('page-2')
+    expect(screen.queryByRole('button', { name: 'Plus de banques' })).toBeNull()
+  })
+
+  it('la liste des banques ne répond pas : le dit, et « Réessayer » la relit', async () => {
+    const user = userEvent.setup()
+    let down = true
+    serveur.use(http.get(`${API}/budget/banks`, () => (down ? problem(503, 'banque_indisponible') : HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))))
+    mount()
+    expect((await screen.findByRole('alert')).textContent).toBe('La liste des banques ne répond pas. Réessaie dans un moment.')
+    down = false
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await screen.findByRole('button', { name: 'Crédit Mutuel' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['le compte joint', '/budget/banque'],
+    ['un compte perso', '/budget/banque/perso'],
+  ])('sans banque branchée au serveur (%s) : annonce le branchement à venir, sans « Réessayer »', async (_case, address) => {
+    serveur.use(http.get(`${API}/budget/banks`, () => problem(503, 'banque_non_configuree')))
+    mount(address)
+    expect((await screen.findByRole('alert')).textContent).toBe('Le branchement de la banque arrive bientôt.')
+    expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Toutes les banques' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
   })
 
   it('une banque sans caisse saute l’étape de la caisse et montre les quatre promesses', async () => {
