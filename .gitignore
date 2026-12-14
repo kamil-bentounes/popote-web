@@ -9,6 +9,8 @@ dist/
 .design/sources/
 test-results/
 playwright-report/
+# Les traces et captures de la passe de Popote sur l'essai (`npm run e2e:ia`) : à regarder, jamais versionnées.
+evals/ia/e2e/traces/
 .apercu/
 
 # L'état local de `wrangler dev`.
