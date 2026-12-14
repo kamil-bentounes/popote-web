@@ -4,10 +4,10 @@ import { describe, euros, problem, serveApi, type Answer, type Person, type Repl
 import { CATALOG } from './budget-world.ts'
 
 /*
- * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23, 25, 31, 37 et 39) : le budget de Sam et Léa est posé, le
- * compte joint branché par Sam (ou aucune banque), parfois son compte perso, et novembre est ouvert. L'API simulée calcule ce que
- * l'écran lit (B1, les opérations, les virements, les avances, « Mon compte ») à partir de son état, comme la vraie : l'écran n'en sait
- * que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
+ * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23, 25, 30, 31 et 37 à 39) : le budget de Sam et Léa est
+ * posé, le compte joint branché par Sam (ou aucune banque), parfois son compte perso, et novembre est ouvert. L'API simulée calcule ce
+ * que l'écran lit (B1, les opérations, les virements, les avances, « Mon compte », les questions du perso) à partir de son état, comme
+ * la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
  */
 
 type BudgetState = Answer<'/api/v1/me/budget', 'get'>
@@ -33,10 +33,13 @@ const KEPT = 8_000
 const SHARES = [69_100, 37_200] as const
 /** Le jour où Sam a dit sa dépense ou son avance. */
 const ADVANCED_ON = '2026-11-12'
+/** Une étiquette sans charge ni place : « Pas prévu », « Autre », « Pour le foyer »… */
+const NO_TARGET = { charge_id: null, charge_label: null, seat_id: null, seat_name: null }
 
 interface Post {
   id: string
   label: string
+  theme: number
   planned: number
   spent: number
 }
@@ -52,6 +55,8 @@ export interface PersonalPost {
 interface Fixed {
   id: string
   label: string
+  theme: number
+  cents: number
 }
 
 /** Une dépense à la main (sur un poste) ou une avance (sur une charge fixe), que Sam a payée de son compte. */
@@ -81,6 +86,12 @@ export interface SeedOperation {
   pattern?: string
   /** Le prélèvement d'une charge que Sam a déjà avancée ce mois-ci : « Payée deux fois ? ». */
   alreadyAdvanced?: boolean
+  /** Au perso : Popote demande « C'était pour le foyer ? », avec la charge du foyer que le libellé évoque (`null` : à choisir). */
+  forHousehold?: string | null
+  /** Au perso : Popote l'a rangée « Pas prévu ». */
+  unplanned?: boolean
+  /** Au perso : la pastille du catalogue de l'enseigne que le libellé désigne, ce que « Je l'ajoute à tes charges ? » propose. */
+  brand?: string
 }
 
 /**
@@ -103,6 +114,15 @@ export interface MonthStart {
   personal?: SeedPersonal
 }
 
+/** La pastille du catalogue de ce code, avec son thème. */
+function pastilleOf(code: string) {
+  for (const { number, pastilles } of CATALOG.themes) {
+    const pastille = pastilles.find((one) => one.code === code)
+    if (pastille !== undefined) return { ...pastille, theme: number }
+  }
+  throw new Error(`pastille inconnue : ${code}`)
+}
+
 export class MonthWorld {
   private readonly requests: SeenRequest[] = []
   private readonly people: [Person, Person]
@@ -115,13 +135,18 @@ export class MonthWorld {
   private readonly personalAccountId = randomUUID()
   /** Sam a branché son compte perso. */
   private readonly personalConnected: boolean
-  private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité' }]
+  private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité', theme: 1, cents: 6_000 }]
   private readonly advances: HeldAdvance[]
   private readonly operations: Operation[]
   /** Ce qu'une correction de l'opération fait retenir, par identifiant. */
   private readonly patterns = new Map<string, string>()
   /** L'avance que le prélèvement paie une deuxième fois, par identifiant de l'opération, tant que Sam n'a pas répondu. */
   private readonly doubles = new Map<string, HeldAdvance>()
+  /** Le nom de la charge du foyer que « C'était pour le foyer ? » propose, par identifiant de l'opération (`null` : à choisir). */
+  private readonly evoked = new Map<string, string | null>()
+  /** La pastille de l'enseigne reconnue, par identifiant de l'opération. */
+  private readonly brands = new Map<string, ReturnType<typeof pastilleOf>>()
+  private readonly suggestions: Schemas['Suggestion'][] = []
   private readonly transfers: HeldTransfer[]
   /** Les virements que la prochaine lecture de la banque trouvera, avec leur jour. */
   private readonly arriving = new Map<string, string>()
@@ -134,10 +159,10 @@ export class MonthWorld {
     this.today = `${MONTH}-${String(day).padStart(2, '0')}`
     this.bank = bank
     this.posts = [
-      { id: randomUUID(), label: 'Courses', planned: 50_000, spent: 32_500 },
-      { id: randomUUID(), label: 'Restaurants', planned: 20_000, spent: 11_800 },
-      { id: randomUUID(), label: 'Sorties et culture', planned: 10_000, spent: 8_500 },
-      { id: randomUUID(), label: 'Fast-food à emporter', planned: 8_000, spent: 5_300 },
+      { id: randomUUID(), label: 'Courses', theme: 4, planned: 50_000, spent: 32_500 },
+      { id: randomUUID(), label: 'Restaurants', theme: 4, planned: 20_000, spent: 11_800 },
+      { id: randomUUID(), label: 'Sorties et culture', theme: 6, planned: 10_000, spent: 8_500 },
+      { id: randomUUID(), label: 'Fast-food à emporter', theme: 4, planned: 8_000, spent: 5_300 },
     ]
     this.advances = advances.map((seed) => ({ ...seed, id: randomUUID(), version: 1, chargeId: this.chargeOf(seed).id, cancelled: false }))
     this.personalConnected = personal !== undefined
@@ -195,6 +220,8 @@ export class MonthWorld {
     const [, operationId] = /^\/budget\/operations\/([^/]+)$/.exec(path) ?? []
     const [, advanceId] = /^\/budget\/advances\/([^/]+)\/cancellations$/.exec(path) ?? []
     const [, seatId] = /^\/budget\/personal-accounts\/([^/]+)\/overview$/.exec(path) ?? []
+    const [, answeredId, household] = /^\/budget\/operations\/([^/]+)\/household-(answers|advances)$/.exec(path) ?? []
+    const [, suggestionId, decision] = /^\/budget\/personal-charge-suggestions\/([^/]+)\/(validations|dismissals)$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
@@ -225,6 +252,11 @@ export class MonthWorld {
     if (operationId !== undefined && request.method() === 'PATCH' && 'double_payment' in body) return this.answerDouble(me, operationId, request, body)
     if (operationId !== undefined && request.method() === 'PATCH') return this.relabel(me, operationId, request, body)
     if (advanceId !== undefined && request.method() === 'POST') return this.cancel(me, advanceId)
+    if (household === 'answers' && request.method() === 'POST') return this.answerForHousehold(me, answeredId, body)
+    if (household === 'advances' && request.method() === 'POST') return this.advanceForHousehold(me, answeredId, body)
+    if (route === 'POST /budget/personal-charge-suggestions') return this.suggest(me, body)
+    if (decision === 'validations' && request.method() === 'POST') return this.addSuggested(me, suggestionId, body)
+    if (decision === 'dismissals' && request.method() === 'POST') return this.dismiss(me, suggestionId)
     if (route === 'POST /budget/operation-validations') return this.validate(me, body)
     if (route === 'POST /budget/bank-readings') return this.read(body)
     if (transferId !== undefined && action === 'declarations') return this.declare(me, transferId, body)
@@ -329,12 +361,155 @@ export class MonthWorld {
       if (!this.sortedBy(me, operation)) return { id, result: 'forbidden', version: operation.version }
       if (operation.version !== version) return { id, result: 'stale_version', version: operation.version }
       if (operation.label === null) return { id, result: 'needs_label', version }
-      Object.assign(operation, { status: 'validated', validated_at: `${this.today}T21:00:00Z`, validated_by: { first_name: me.firstName, is_me: true } })
+      this.markValidated(me, operation)
       const post = this.posts.find(({ id: postId }) => postId === operation.label?.charge_id)
       if (post !== undefined) post.spent += operation.amount.amount_cents
       return { id, result: 'validated', version }
     })
     return { status: 200, json: { results } satisfies Answer<'/api/v1/budget/operation-validations', 'post'> }
+  }
+
+  /** L'opération validée par `me`, aujourd'hui. */
+  private markValidated(me: Person, operation: Operation) {
+    Object.assign(operation, { status: 'validated', validated_at: `${this.today}T21:00:00Z`, validated_by: { first_name: me.firstName, is_me: true } })
+  }
+
+  /**
+   * « C'était pour le foyer ? » : `yes` n'écrit rien et rend le brouillon de l'avance, sur la charge du foyer que le libellé évoque ;
+   * `no` range l'opération « Pas prévu » (le monde ne reconnaît aucune charge « à moi » dans un libellé).
+   */
+  private answerForHousehold(me: Person, id: string, body: Record<string, unknown>): Reply {
+    const operation = this.operations.find((one) => one.id === id)
+    if (operation === undefined) return problem(404, 'introuvable')
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (operation.label?.kind === 'for_household') return problem(409, 'deja_pour_le_foyer')
+    if (body.answer === 'yes') {
+      const charge = this.sharedCharges().find(({ label }) => label === this.evoked.get(id))
+      return {
+        status: 200,
+        json: {
+          operation: this.operationFor(me, operation),
+          advance_draft: {
+            charge_id: charge?.id ?? null,
+            kind: charge?.nature ?? null,
+            amount: operation.amount,
+            incurred_on: operation.date,
+            payer_seat_id: me.seatId,
+          },
+        } satisfies Answer<'/api/v1/budget/operations/{id}/household-answers', 'post'>,
+      }
+    }
+    if (body.answer !== 'no') return problem(422, 'requete_invalide')
+    Object.assign(operation, { label: { kind: 'unplanned', ...NO_TARGET }, question: null, version: operation.version + 1 })
+    return {
+      status: 200,
+      json: { operation: this.operationFor(me, operation), advance_draft: null } satisfies Answer<'/api/v1/budget/operations/{id}/household-answers', 'post'>,
+    }
+  }
+
+  /**
+   * « Valider » le bloc d'avance : l'avance se note, confirmée, se retire du prochain virement de Sam et monte son poste ; l'opération
+   * se valide « pour le foyer », une seule fois.
+   */
+  private advanceForHousehold(me: Person, id: string, body: Record<string, unknown>): Reply {
+    const operation = this.operations.find((one) => one.id === id)
+    if (operation === undefined) return problem(404, 'introuvable')
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (operation.label?.kind === 'for_household') return problem(409, 'deja_pour_le_foyer')
+    const block = body as Schemas['AvanceDuBrouillon']
+    const charge = this.sharedCharges().find(({ id: chargeId, nature }) => chargeId === block.charge_id && nature === block.kind)
+    if (charge === undefined) return problem(422, 'requete_invalide')
+    if (block.amount.amount_cents <= 0 || block.amount.amount_cents > operation.amount.amount_cents) return problem(422, 'montant_au_dela')
+    const advance: HeldAdvance = {
+      kind: charge.nature === 'post' ? 'expense' : 'advance',
+      label: charge.label,
+      cents: block.amount.amount_cents,
+      id: randomUUID(),
+      version: 1,
+      chargeId: charge.id,
+      cancelled: false,
+    }
+    this.advances.push(advance)
+    Object.assign(operation, { label: { kind: 'for_household', ...NO_TARGET }, question: null, version: operation.version + 1 })
+    this.markValidated(me, operation)
+    return {
+      status: 201,
+      json: { advance: this.held(me, advance), operation: this.operationFor(me, operation) } satisfies Answer<
+        '/api/v1/budget/operations/{id}/household-advances',
+        'post',
+        201
+      >,
+    }
+  }
+
+  /** « Je l'ajoute à tes charges ? » : la suggestion d'un débit « Pas prévu » de mon perso, tirée de son enseigne ; redemandée, la même. */
+  private suggest(me: Person, body: Record<string, unknown>): Reply {
+    const operation = this.operations.find(({ id }) => id === body.operation_id)
+    if (operation === undefined) return problem(404, 'introuvable')
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (operation.label?.kind !== 'unplanned') return problem(409, 'hors_pas_prevu')
+    const known = this.suggestions.find(({ operation_id }) => operation_id === operation.id)
+    if (known !== undefined) return { status: 200, json: known satisfies Answer<'/api/v1/budget/personal-charge-suggestions', 'post'> }
+    const brand = this.brands.get(operation.id)
+    const suggestion: Schemas['Suggestion'] = {
+      id: String(body.id),
+      operation_id: operation.id,
+      state: 'open',
+      theme: brand?.theme ?? null,
+      suggested_code: brand?.code ?? null,
+      suggested_name: brand?.label ?? null,
+      charge_id: null,
+    }
+    this.suggestions.push(suggestion)
+    return { status: 201, json: suggestion satisfies Answer<'/api/v1/budget/personal-charge-suggestions', 'post', 201> }
+  }
+
+  /** « Valider » la suggestion : la charge « à moi » se pose, le prévu de son thème monte, et l'opération se valide dessus. */
+  private addSuggested(me: Person, id: string, body: Record<string, unknown>): Reply {
+    const suggestion = this.suggestions.find((one) => one.id === id)
+    if (suggestion === undefined) return problem(404, 'suggestion_introuvable')
+    const operation = this.operations.find((one) => one.id === suggestion.operation_id)!
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (suggestion.state !== 'open') return problem(409, 'suggestion_close')
+    const asked = body as Schemas['ChargeDeLaSuggestion']
+    // Le prévu d'un thème est celui du mois : le monde ne pose que des charges mensuelles.
+    if (asked.period !== 'month') return problem(422, 'requete_invalide')
+    const post = { id: randomUUID(), label: asked.name, theme: asked.theme, planned: asked.amount.amount_cents }
+    this.personalPosts.push(post)
+    Object.assign(operation, { label: { ...NO_TARGET, kind: 'post', charge_id: post.id, charge_label: post.label }, version: operation.version + 1 })
+    this.markValidated(me, operation)
+    Object.assign(suggestion, { state: 'validated', charge_id: post.id })
+    return {
+      status: 200,
+      json: {
+        suggestion,
+        charge: {
+          id: post.id,
+          scope: 'seat',
+          owner_seat_id: me.seatId,
+          label: post.label,
+          code: suggestion.suggested_code,
+          theme: post.theme,
+          amount: asked.amount,
+          period: 'month',
+          due_month: null,
+          nature: 'post',
+          version: 1,
+        },
+        operation: this.operationFor(me, operation),
+      } satisfies Answer<'/api/v1/budget/personal-charge-suggestions/{id}/validations', 'post'>,
+    }
+  }
+
+  /** « Non, juste cette fois » : la suggestion se clôt et l'opération reste « Pas prévu ». */
+  private dismiss(me: Person, id: string): Reply {
+    const suggestion = this.suggestions.find((one) => one.id === id)
+    if (suggestion === undefined) return problem(404, 'suggestion_introuvable')
+    const operation = this.operations.find((one) => one.id === suggestion.operation_id)!
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (suggestion.state === 'validated') return problem(409, 'suggestion_close')
+    suggestion.state = 'dismissed'
+    return { status: 200, json: suggestion satisfies Answer<'/api/v1/budget/personal-charge-suggestions/{id}/dismissals', 'post'> }
   }
 
   /**
@@ -343,12 +518,11 @@ export class MonthWorld {
    * « Pas prévu » ou « Autre ».
    */
   private choices({ direction, scope }: Pick<Operation, 'direction' | 'scope'>): Choice[] {
-    const none = { charge_id: null, charge_label: null, seat_id: null, seat_name: null }
     if (scope === 'personal')
       return [
         ...this.personalPosts.map(({ id, label }) => ({ kind: 'post' as const, charge_id: id, charge_label: label, seat_id: null, seat_name: null })),
-        { kind: 'unplanned', ...none },
-        { kind: 'other', ...none },
+        { kind: 'unplanned', ...NO_TARGET },
+        { kind: 'other', ...NO_TARGET },
       ]
     const fitting: Choice[] =
       direction === 'debit'
@@ -363,10 +537,10 @@ export class MonthWorld {
             seat_id: seatId,
             seat_name: firstName,
           }))
-    return [...fitting, { kind: 'not_shared', ...none }, { kind: 'other', ...none }]
+    return [...fitting, { kind: 'not_shared', ...NO_TARGET }, { kind: 'other', ...NO_TARGET }]
   }
 
-  private fixedLabel({ id, label }: Fixed): Choice {
+  private fixedLabel({ id, label }: Pick<Fixed, 'id' | 'label'>): Choice {
     return { kind: 'fixed', charge_id: id, charge_label: label, seat_id: null, seat_name: null }
   }
 
@@ -506,12 +680,15 @@ export class MonthWorld {
 
   /** Une opération du joint ou du perso de Sam, à ranger ou déjà validée par lui ; `post` désigne une charge de son compte. */
   private operationOf(
-    { bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false }: SeedOperation,
+    { bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false, forHousehold, unplanned = false, brand }: SeedOperation,
     scope: Operation['scope'] = 'household',
     status: 'to_sort' | 'validated' = 'to_sort',
   ): Operation {
     const id = randomUUID()
     if (pattern !== undefined) this.patterns.set(id, pattern)
+    if (forHousehold != null && !this.sharedCharges().some(({ label }) => label === forHousehold)) throw new Error(`charge du foyer inconnue : ${forHousehold}`)
+    if (forHousehold !== undefined) this.evoked.set(id, forHousehold)
+    if (brand !== undefined) this.brands.set(id, pastilleOf(brand))
     if (alreadyAdvanced) {
       const advance = this.advances.find(({ kind }) => kind === 'advance')
       if (advance === undefined) throw new Error(`aucune avance que ${bankLabel} paierait une deuxième fois`)
@@ -528,10 +705,14 @@ export class MonthWorld {
       direction,
       amount: euros(cents),
       bank_label: bankLabel,
-      label: charge === undefined ? null : { kind: 'post', charge_id: charge.id, charge_label: charge.label, seat_id: null, seat_name: null },
+      label: unplanned
+        ? { kind: 'unplanned', ...NO_TARGET }
+        : charge === undefined
+          ? null
+          : { ...NO_TARGET, kind: 'post', charge_id: charge.id, charge_label: charge.label },
       status,
       estimated: false,
-      question: alreadyAdvanced ? 'double_payment' : null,
+      question: alreadyAdvanced ? 'double_payment' : forHousehold !== undefined ? 'for_household' : null,
       validated_at: validated ? '2026-11-05T21:00:00Z' : null,
       validated_by: validated ? { first_name: 'Sam', is_me: false } : null,
       scope,
@@ -551,8 +732,27 @@ export class MonthWorld {
     return owner === null || owner.first_name === me.firstName
   }
 
-  /** Le budget posé (B2), réduit à ses places : « Mon compte » n'en lit que la place de chacun. */
+  /** Les charges à deux du budget posé : les postes et les charges fixes, ce qu'une avance peut payer. */
+  private sharedCharges(): Schemas['Charge'][] {
+    const shared = ({ id, label, theme }: Post | Fixed, cents: number, nature: Schemas['Charge']['nature']): Schemas['Charge'] => ({
+      id,
+      scope: 'shared',
+      owner_seat_id: null,
+      label,
+      code: null,
+      theme,
+      amount: euros(cents),
+      period: 'month',
+      due_month: null,
+      nature,
+      version: 1,
+    })
+    return [...this.posts.map((one) => shared(one, one.planned, 'post')), ...this.fixed.map((one) => shared(one, one.cents, 'fixed'))]
+  }
+
+  /** Le budget posé (B2), réduit à ses places et à ses charges à deux : « Mon compte » lit la place de chacun, le bloc d'avance les charges. */
   private setup(me: Person): Schemas['Setup'] {
+    const charges = this.sharedCharges()
     return {
       state: 'posed',
       plan_version: 1,
@@ -569,8 +769,8 @@ export class MonthWorld {
         income_confirmed: true,
         share_accepted: true,
       })),
-      charges: [],
-      totals: { shared: euros(0), seats: [] },
+      charges,
+      totals: { shared: euros(charges.reduce((total, { amount }) => total + amount.amount_cents, 0)), seats: [] },
       forgotten: [],
     }
   }

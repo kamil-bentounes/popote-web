@@ -46,8 +46,8 @@ export const test = guarded.extend<{
 })
 
 /**
- * Les scénarios du mois (9 à 15, 18, 19, 23, 25, 31, 37 et 39) : le budget est posé, la banque branchée ; `month` dit le jour et ce
- * que la banque a lu. Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande.
+ * Les scénarios du mois (9 à 15, 18, 19, 23, 25, 30, 31 et 37 à 39) : le budget est posé, la banque branchée ; `month` dit le jour et
+ * ce que la banque a lu. Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande.
  */
 export const monthTest = guarded.extend<{
   month: MonthStart

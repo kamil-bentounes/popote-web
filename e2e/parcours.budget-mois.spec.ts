@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
 
 /*
- * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23, 25, 31, 37 et 39), sur l'API
+ * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23, 25, 30, 31, 37, 38 et
+ * 39), sur l'API
  * simulée de `budget-month-world.ts`.
  * Ce que seule l'API tient est vérifié dans popote-api : le rappel du 29 et son texte sans montant (9, 16), le jour de préparation
  * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15), la règle apprise sur un compte perso qui ne
@@ -401,5 +402,102 @@ test.describe('le compte perso de Sam, lu par Léa', () => {
     await lea.getByRole('button', { name: 'Tout valider' }).click()
     await expect(lea).toHaveURL(/\/budget$/)
     expect(world.writesTo('/budget/operation-validations').map(({ body }) => body.operations)).toEqual([[expect.objectContaining({ version: 1 })]])
+  })
+})
+
+test.describe('une dépense du foyer payée du compte perso', () => {
+  test.use({
+    month: {
+      day: 29,
+      personal: {
+        ...samPersonal,
+        toSort: [
+          { bankLabel: 'CB CARREFOUR CITY 27/11', cents: 4_500, post: null, forHousehold: 'Courses' },
+          { bankLabel: 'CB DECATHLON 26/11', cents: 3_000, post: null, forHousehold: null },
+        ],
+      },
+    },
+  })
+
+  test('30. « C’était pour le foyer ? » : « Oui » récapitule l’avance sans rien noter avant « Valider », puis le virement de décembre baisse ; « Non » la range pour Sam', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/budget')
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre691 €À verser'))
+    await expect(post(page, 'Courses')).toContainText(spaced('325 / 500 €'))
+
+    await page.goto('/budget/operations')
+    const carrefour = operation(page, 'CB CARREFOUR CITY')
+    await expect(carrefour.getByRole('group', { name: spaced('45 €. C’était pour le foyer ?') })).toBeVisible()
+    await carrefour.getByRole('button', { name: 'Oui, pour le foyer' }).click()
+    await expect(carrefour.getByText(spaced('Courses, 45 €. Payé par toi, de ton compte perso. Le compte joint te doit 45 €.'))).toBeVisible()
+    const writes = () => world.writesTo('/budget/operations/').map(({ path, body }) => [path.split('/').pop(), body])
+    expect(writes()).toEqual([['household-answers', { answer: 'yes' }]])
+
+    await carrefour.getByRole('button', { name: 'Valider' }).click()
+    await expect(bubble(page)).toHaveText(spaced('Le compte joint te doit 45 €. Retirés de ton virement de décembre.'))
+    expect(writes()).toEqual([
+      ['household-answers', { answer: 'yes' }],
+      ['household-advances', { charge_id: expect.any(String), kind: 'post', amount: { amount_cents: 4_500, currency: 'EUR' }, incurred_on: '2026-11-12' }],
+    ])
+    await expect(carrefour).toHaveCount(0)
+
+    const decathlon = operation(page, 'CB DECATHLON')
+    await decathlon.getByRole('button', { name: 'Non, c’est perso' }).click()
+    await expect(decathlon.getByRole('button', { name: 'Pas prévu', exact: true })).toBeVisible()
+    await expect(decathlon.getByText('C’était pour le foyer ?')).toHaveCount(0)
+    expect(writes().slice(2)).toEqual([['household-answers', { answer: 'no' }]])
+
+    await page.goto('/budget')
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre646 €À verser'))
+    await expect(page.getByText(spaced('Tu as avancé 45 €. Décembre : 646 € à verser.'))).toBeVisible()
+    await expect(post(page, 'Courses')).toContainText(spaced('370 / 500 €'))
+  })
+})
+
+test.describe('une dépense « Pas prévu » du compte perso', () => {
+  test.use({
+    month: {
+      day: 13,
+      personal: {
+        ...samPersonal,
+        toSort: [
+          { bankLabel: 'PRLV HARMONIE MUTUELLE 12/11', cents: 3_000, post: null, unplanned: true, brand: 'health_insurance' },
+          { bankLabel: 'CB LIBRAIRIE MOLLAT 11/11', cents: 2_350, post: null, unplanned: true },
+        ],
+      },
+    },
+  })
+
+  test('38. « Je l’ajoute à tes charges ? » : rien n’est ajouté avant « Valider » ni avec « Non, juste cette fois » ; validée, la charge range l’opération et le prévu du thème monte', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/budget/perso')
+    await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('20 / 60 €'))
+
+    await page.goto('/budget/operations')
+    const mutual = operation(page, 'PRLV HARMONIE MUTUELLE').getByRole('group', { name: spaced('Mutuelle, 30 €. Je l’ajoute à tes charges ?') })
+    await expect(mutual).toContainText(spaced('Nom Mutuelle Montant 30 € Tous les combien Par mois Thème Santé et loisirs À qui À moi'))
+    const mollat = operation(page, 'CB LIBRAIRIE MOLLAT')
+    await mollat.getByRole('button', { name: 'Non, juste cette fois' }).click()
+    await expect(mollat.getByRole('group')).toHaveCount(0)
+    await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeFocused()
+    expect(world.writesTo('/budget/personal-charge-suggestions/')).toEqual([{ method: 'POST', path: expect.stringMatching(/dismissals$/), body: {} }])
+
+    await mutual.getByRole('button', { name: 'Valider' }).click()
+    await expect(bubble(page)).toHaveText('C’est ajouté. « Mutuelle » est dans tes charges : les prochaines du même libellé s’y rangeront.')
+    expect(world.writesTo('/budget/personal-charge-suggestions/').map(({ path, body }) => [path.split('/').pop(), body])).toEqual([
+      ['dismissals', {}],
+      ['validations', { name: 'Mutuelle', amount: { amount_cents: 3_000, currency: 'EUR' }, period: 'month', theme: 6 }],
+    ])
+    await expect(operation(page, 'PRLV HARMONIE MUTUELLE')).toHaveCount(0)
+    await expect(mollat.getByRole('button', { name: 'Pas prévu', exact: true })).toBeVisible()
+
+    await page.goto('/budget/perso')
+    await expect(theme(page, 'Santé et loisirs')).toContainText(spaced('50 / 90 €'))
+    await expect(latest(page, 'PRLV HARMONIE MUTUELLE')).toContainText('Mutuelle')
+    await expect(latest(page, 'CB LIBRAIRIE MOLLAT')).toContainText('Pas prévu')
   })
 })
