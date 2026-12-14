@@ -53,7 +53,7 @@ function ChosenMenu({ id }: { id: string }) {
 
   const said =
     writes.outcome === null
-      ? (browser.failure ?? (browser.nothing ? <StrongPhrase phrase={recipeTexts.nothing} /> : <Count retained={session.retained_servings} target={session.target_servings} />))
+      ? (browser.failure ?? (browser.nothing !== null ? <StrongPhrase phrase={recipeTexts.nothing[browser.nothing]} /> : <Count retained={session.retained_servings} target={session.target_servings} />))
       : <MenuOutcomePhrase outcome={writes.outcome} />
   const worried = writes.outcome?.kind === 'failed' || browser.failure !== null
 
