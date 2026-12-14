@@ -80,7 +80,7 @@ export function GesteSensible({
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
       <div className="mx-auto flex max-w-130 flex-col gap-3">
         <Enter rang={0}>
-          <Link to={retour} aria-label={textes.retourEnArriere} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to={retour} activeOptions={{ exact: true }} aria-label={textes.retourEnArriere} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>
@@ -118,7 +118,7 @@ export function GesteSensible({
           )}
         </Enter>
         <Enter rang={5} className="mt-2 flex flex-col items-center">
-          <Link to={renonce.vers} className="lien">
+          <Link to={renonce.vers} activeOptions={{ exact: true }} className="lien">
             {renonce.texte}
           </Link>
         </Enter>

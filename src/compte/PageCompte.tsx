@@ -6,6 +6,7 @@ import { useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { appareilsOptions, useAppareils, useDeconnexion, useDeconnexionDesAutres, useDeconnexionDUnAppareil, type Appareil } from '../api/ressources/appareils'
 import { nouvelleCle } from '../api/idempotence'
+import { useFoyer } from '../api/ressources/foyer'
 import { moiOptions, useChangementDePrenom, useMoi } from '../api/ressources/moi'
 import { forgetEveryKitchen } from '../cooking/kept-kitchen'
 import { phraseDErreur } from '../etats/phrase-erreur'
@@ -21,6 +22,7 @@ import { Field } from '../ui/Field'
 import { Ordinateur, Retour, Telephone } from '../ui/icones'
 import { LinkButton } from '../ui/LinkButton'
 import { initiale } from '../ui/initiale'
+import { memberTone } from '../ui/memberTone'
 import { variantesFermeture } from '../ui/mouvement'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
@@ -64,6 +66,15 @@ export function PageCompte() {
   )
 }
 
+const TAILLE_DE_L_AVATAR = 'size-14 text-[27px]'
+
+/** Dans un foyer, l'avatar prend la couleur choisie dans « Notre foyer » : elle change l'avatar partout (spec « Foyer et réglages », § 8). */
+function AvatarDansLeFoyer({ nom }: { nom: string }) {
+  const { data: foyer } = useFoyer()
+  const moi = foyer.members.find((membre) => membre.is_me)
+  return <Avatar name={nom} letter={initiale(nom)} tone={moi && memberTone(moi.color_slot)} className={TAILLE_DE_L_AVATAR} />
+}
+
 /** Dans un foyer, partir se choisit d'abord (quitter le foyer, ou tout supprimer) ; sans foyer, il ne reste qu'à supprimer son compte. */
 function QuitterPopote() {
   const { data: moi } = useMoi()
@@ -93,7 +104,7 @@ function Identite() {
   return (
     <div className="flex flex-col gap-2">
       <Block className="flex items-center gap-3 px-3.5 py-3">
-        <Avatar name={nom} letter={initiale(nom)} className="size-14 text-[27px]" />
+        {moi.household === null ? <Avatar name={nom} letter={initiale(nom)} className={TAILLE_DE_L_AVATAR} /> : <AvatarDansLeFoyer nom={nom} />}
         <div className="min-w-0 flex-auto">
           {moi.display_name !== null && <p className="titre text-bouton">{moi.display_name}</p>}
           <p className="break-words text-libelle text-gris">{moi.email}</p>

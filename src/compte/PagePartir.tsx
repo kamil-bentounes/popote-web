@@ -20,7 +20,7 @@ export function PagePartir() {
     <Screen className="min-h-dvh px-4.5 pt-11.5 pb-10">
       <div className="mx-auto flex max-w-130 flex-col gap-3">
         <Enter rang={0}>
-          <Link to="/compte" aria-label={textes.retourEnArriere} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/compte" activeOptions={{ exact: true }} aria-label={textes.retourEnArriere} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
         </Enter>
@@ -40,7 +40,7 @@ export function PagePartir() {
           <Choix to="/compte/supprimer" signe={<Croix />} sens="perd" titre={textes.supprimerMonCompte} detail={textes.supprimerMonCompteDetail} />
         </Enter>
         <Enter rang={5} className="mt-2 flex flex-col">
-          <Link to="/compte" className="bouton">
+          <Link to="/compte" activeOptions={{ exact: true }} className="bouton">
             {textes.finalementJeReste}
           </Link>
         </Enter>

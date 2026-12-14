@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
+import { NO_GOALS } from '../aides/objectifs.ts'
 import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
@@ -188,6 +189,8 @@ export class World {
         return this.deleteAccount(device, me)
       case 'GET /me/today':
         return { status: 200, json: AUJOURDHUI }
+      case 'GET /me/goals':
+        return { status: 200, json: NO_GOALS }
       case 'GET /me/budget':
         return { status: 200, json: { tile: { state: 'not_set' } } }
       case 'POST /me/passkey-challenges':

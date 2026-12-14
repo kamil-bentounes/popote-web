@@ -24,6 +24,9 @@ const champPrenom = () => within(feuille()).getByLabelText(textes.sonPrenom)
 const champEmail = () => within(feuille()).getByLabelText(textes.sonEmail)
 const envoyer = () => within(feuille()).getByRole('button', { name: textes.envoyer })
 
+/** La couleur de l'avatar d'une place (un dessin caché aux lecteurs d'écran : le nom suit en texte). */
+const couleurDe = (place: HTMLElement) => /\bavatar--(\w+)\b/.exec(within(place).getByRole('img', { hidden: true }).className)?.[1] ?? 'jaune'
+
 async function ouvreLaFeuille(user: Utilisateur) {
   await user.click(await screen.findByRole('button', { name: textes.inviter }))
   return feuille()
@@ -115,6 +118,24 @@ describe('/foyer : les deux places', () => {
     const [moi, autre] = places()
     expect(moi).toHaveTextContent('sam@exemple.fr')
     expect(autre).toHaveTextContent(textes.sansPrenom)
+  })
+
+  it('chaque avatar a la couleur choisie dans les réglages du foyer, comme partout ailleurs', async () => {
+    apiDuFoyer({ foyer: foyerDe({ ...SAM, color_slot: 3 }, { ...LEA, color_slot: 6 }) })
+    monte()
+    await titre()
+    const [moi, autre] = places()
+    expect(couleurDe(moi!)).toBe('ciel')
+    expect(couleurDe(autre!)).toBe('lilas')
+  })
+
+  it('l’invitée a déjà la première couleur libre, celle qu’elle recevra en arrivant', async () => {
+    apiDuFoyer({ foyer: foyerDe({ ...SAM, color_slot: 2 }), invitations: [invitation()] })
+    monte()
+    await titre()
+    const [moi, invitee] = places()
+    expect(couleurDe(moi!)).toBe('menthe')
+    expect(couleurDe(invitee!)).toBe('jaune')
   })
 
   it('« Retour » ramène à l’accueil', async () => {
