@@ -4,7 +4,7 @@ import { NotificationsPanel, type NotificationGesture, type NotificationsPanelPr
 const nothing = () => undefined
 
 const panel = (props: Partial<NotificationsPanelProps> & Pick<NotificationsPanelProps, 'state'>) => (
-  <NotificationsPanel noDeviceLeft={false} askReceived={false} onGesture={nothing} onHowTo={nothing} onReceived={nothing} {...props} />
+  <NotificationsPanel ios={false} noDeviceLeft={false} askReceived={false} onGesture={nothing} onHowTo={nothing} onReceived={nothing} {...props} />
 )
 
 const busy = (state: NotificationsPanelProps['state'], gesture: NotificationGesture) => panel({ state, pending: gesture })
@@ -23,7 +23,7 @@ export const section: Section = {
     { legende: '« Je te préviens ici ? » et « Activer »', rendu: panel({ state: 'ask' }) },
     { legende: 'À demander, la permission en cours : le bouton tourne', rendu: busy('ask', 'enable') },
     { legende: 'Coupées sur le dernier appareil : « Plus d’appareil activé. »', rendu: panel({ state: 'ask', noDeviceLeft: true }) },
-    { legende: 'Refusées dans le téléphone : « Comment faire »', rendu: panel({ state: 'denied' }) },
+    { legende: 'Refusées dans le téléphone : « Comment faire »', rendu: panel({ state: 'denied', ios: true }) },
     { legende: 'Activées ici : l’interrupteur et l’essai', rendu: panel({ state: 'active-here' }) },
     { legende: 'Activées ici, après un essai : « Reçu ? »', rendu: panel({ state: 'active-here', askReceived: true }) },
     { legende: 'Activées ici, la coupure en cours : l’essai attend', rendu: busy('active-here', 'disable') },
