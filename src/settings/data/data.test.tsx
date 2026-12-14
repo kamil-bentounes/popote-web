@@ -97,6 +97,24 @@ describe('une chose gardée, en phrases', () => {
     })
     expect(describeRetention(item('signed_in_device', 'days', 1, 'stays_with_household', 30))).toMatchObject({ duration: '1 jour', onDeletion: 'reste au foyer' })
     expect(describeRetention(item('model_call_log', 'months', 24, 'erased_now', 30))).toMatchObject({ duration: '2 ans' })
+    expect(describeRetention(item('popote_feedback', 'days', 90, 'erased_now', 30))).toEqual({
+      thing: 'popote_feedback',
+      name: 'Tes «\u00a0Ce n’est pas ça\u00a0», sans ta phrase',
+      duration: '90 jours',
+      onDeletion: 'effacés tout de suite, puis des sauvegardes sous 30 jours',
+    })
+    expect(describeRetention(item('kept_phrases', 'days', 30, 'erased_now', 30))).toEqual({
+      thing: 'kept_phrases',
+      name: 'Les phrases que tu m’as laissé garder pour me corriger',
+      duration: '30 jours',
+      onDeletion: 'effacées tout de suite, puis des sauvegardes sous 30 jours',
+    })
+    expect(describeRetention(item('private_set_phrases', 'until_account_deletion', null, 'erased_now', null))).toEqual({
+      thing: 'private_set_phrases',
+      name: 'Les phrases gardées, sorties de l’appli vers mes essais privés',
+      duration: 'jusqu’à la suppression de ton compte',
+      onDeletion: 'effacées tout de suite',
+    })
   })
 
   it('un nombre aux limites : 0 et 1 au singulier, des mois nuls ne font pas « 0 an », mille avec son espace', () => {
