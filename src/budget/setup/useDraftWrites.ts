@@ -185,8 +185,10 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
       return { patch: newer(plan_version, (draft) => ({ ...draft, plan_version, places: draft.places.map((place) => (place.id === seat_id ? { ...place, income } : place)) })) }
     }
     case 'step': {
-      const { step, theme, plan_version } = await patchDraft({ step: write.step, theme: write.theme }, setup.plan_version, write.key)
-      return { patch: newer(plan_version, (draft) => ({ ...draft, plan_version, step, theme })) }
+      // L'étape ne change pas la version du brouillon (elle ne change aucun virement) : `newer` ne peut pas la dater. Notée par
+      // l'API, elle est la plus récente ; une relecture d'avant l'écriture porte encore l'ancienne.
+      const { step, theme } = await patchDraft({ step: write.step, theme: write.theme }, setup.plan_version, write.key)
+      return { patch: (draft) => ({ ...draft, step, theme }) }
     }
     case 'seat': {
       // L'API peut rendre une place vide déjà là (après un départ) plutôt que d'en créer une : c'est son identifiant qui compte.

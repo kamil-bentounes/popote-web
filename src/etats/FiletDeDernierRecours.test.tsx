@@ -6,7 +6,10 @@ import { ErreurApi } from '../api/erreurs'
 import { verifieAxe } from '../test/axe'
 import { erreurs } from '../textes/erreurs'
 import { etats } from '../textes/etats'
+import { trackError } from '../error-tracking/report'
 import { FiletDeDernierRecours } from './FiletDeDernierRecours'
+
+vi.mock('../error-tracking/report', () => ({ trackError: vi.fn<() => void>() }))
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -76,6 +79,13 @@ describe('FiletDeDernierRecours', () => {
     const nos = trace.mock.calls.filter(([premier]) => premier === 'erreur de dernier recours :')
     expect(nos).toEqual([['erreur de dernier recours :', 'req_filet']])
     expect(JSON.stringify(trace.mock.calls.filter(([premier]) => premier === 'erreur de dernier recours :'))).not.toContain('NullPointer')
+  })
+
+  it('signale l’erreur au suivi des erreurs UNE fois, avec sa référence (mode strict compris)', () => {
+    vi.mocked(trackError).mockClear()
+    const erreur = new ErreurApi({ status: 500, title: 'x', instance: 'req_filet' })
+    monte(erreur)
+    expect(trackError).toHaveBeenCalledExactlyOnceWith(erreur, { mechanism: 'last-resort', reference: 'req_filet' })
   })
 
   it.each([[undefined], [null], ['une chaîne'], [{ message: 42 }]])('attrape aussi une valeur qui n’est pas une erreur (%s)', (valeur) => {
