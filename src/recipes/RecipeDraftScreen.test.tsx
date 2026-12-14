@@ -265,6 +265,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     ['illegible', 'photo', 'Je n’arrive pas à lire. Reprends la photo, bien à plat.'],
     ['quota_exhausted', 'link', 'Plus de lecture ce mois-ci : ça repart le 1er. Tu peux l’écrire toi-même.'],
     ['unavailable', 'text', 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
+    ['assistant_limited', 'text', 'Popote a atteint sa limite du jour : elle repart demain.'],
   ] as const)('une lecture qui a échoué (%s) le dit, et « Reprendre » revient à l’ajout', async (reason, source, said) => {
     fakeApi({ ...head, source, state: 'failed', reason })
     const { user, routeur } = mount()

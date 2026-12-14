@@ -517,6 +517,24 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
     expect(cards()).toHaveLength(3)
   })
 
+  it('Popote à sa limite du jour le dit, et le menu reste (critère 49)', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST] })
+    server.use(
+      http.post(`${API}/cooking-sessions/:id/menu-proposals`, async ({ request }) => {
+        const { phrase } = (await request.clone().json()) as { phrase?: string }
+        if (phrase === PHRASE) return problem(429, 'limite_assistant', { back_at: null })
+      }),
+    )
+    const { user } = mount(PROPOSED)
+
+    await waitFor(() => expect(cards()).toHaveLength(3))
+    await write(user, PHRASE)
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Popote a atteint sa limite du jour : elle repart demain.'))
+    expect(cards()).toHaveLength(3)
+  })
+
   it('une phrase vide ne part pas ; sans reconnaissance sur l’appareil, la barre n’a pas de micro', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
     fakeMenuProposals(server, api, { ranking: [FIRST] })
