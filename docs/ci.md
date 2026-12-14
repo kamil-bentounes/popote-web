@@ -61,12 +61,12 @@ somme des durées d'essai varie de 20 % à réglage égal. Le gain de 3 workers 
 au dernier essai, sur plusieurs PR de suite. À plus de 800 essais (13/12/2026), le banc d'un seul tenant durait de 18 à 25 min et dépassait
 même 25 min : il bloquait les fusions.
 
-**Le banc en trois parts** (14/12/2026) : `--shard` de Playwright partage les essais en trois tiers égaux (`fullyParallel`), un job par
-tiers, `fail-fast: false` pour voir d'un coup tout ce qui casse. Chaque part repaie environ 2 min d'installation (`npm ci`, navigateurs,
-build du banc) et attend sa place, mais chacune vise moins de 15 min, et le banc rend son verdict trois fois plus vite quand les places sont
-libres. Le contrôle `banc` attend les trois parts : la règle de branche et l'outil de fusion n'ont rien changé. Délai : 20 min par part ;
-quand une part s'en approche, on ajoute une part, jamais en jouant moins d'essais. Chaque part dépose ses artefacts sous son numéro
-(`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
+**Le banc en trois parts** (14/12/2026) : `--shard` de Playwright partage les essais en trois tiers (`fullyParallel`), un job par tiers,
+`fail-fast: false` pour voir d'un coup tout ce qui casse. Chaque part repaie environ 2 min d'installation (`npm ci`, navigateurs, build du
+banc) et attend sa place, mais aucune ne dépasse 15 min : au premier run (831 essais), 5 min 46, 7 min 04 et 12 min 52. Les tiers sont
+égaux en nombre d'essais, pas en durée : la part la plus lente fixe le délai du banc. Le contrôle `banc` attend les trois parts : la règle
+de branche et l'outil de fusion n'ont rien changé. Délai : 20 min par part ; quand une part s'en approche, on ajoute une part, jamais en
+jouant moins d'essais. Chaque part dépose ses artefacts sous son numéro (`playwright-report-N`, `comparaison-N`, `captures-entrer-N`).
 
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
