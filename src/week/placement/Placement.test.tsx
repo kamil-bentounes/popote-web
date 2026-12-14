@@ -52,7 +52,7 @@ function placementApi(
   options: {
     proposals?: PlacementProposal[]
     weeks?: Week[]
-    placed?: (body: Record<string, unknown>) => Response
+    placed?: (body: Record<string, unknown>) => Response | Promise<Response>
     answered?: () => Response
     /** Ce que rend la lecture du choix des repas, dans l'ordre (le dernier ensuite). */
     settings?: (() => Response)[]
@@ -111,6 +111,7 @@ const dayRegion = (name: string) => screen.getByRole('region', { name })
 const spoken = (region: HTMLElement) => within(region).getAllByRole('listitem').map((item) => plain(item.querySelector('.sr-seul')?.textContent ?? null))
 const notes = () => screen.queryAllByRole('listitem').filter((item) => item.closest('[data-notes]') !== null).map((item) => plain(item.textContent))
 const writeLine = () => plain(document.querySelector('[data-ecriture]')?.textContent ?? null)
+const onBubble = () => expect(document.activeElement?.closest('.bulle')).not.toBeNull()
 /** Le calque des confettis est-il apparu ? Motion finit ses mouvements aussitôt en test : seul son ajout au DOM se constate. */
 function watchConfetti(container: HTMLElement) {
   let thrown = false
@@ -131,6 +132,8 @@ describe('Popote place les parts (§ 5.1)', () => {
     await user.click(button(texts.placement.placeThem)!)
 
     await waitFor(() => expect(bubbleText()).toBe(RECAP))
+    // Le bouton touché a laissé place à d'autres : le focus va à la bulle, qui dit la proposition.
+    onBubble()
     expect(spoken(dayRegion('mer. 18'))).toEqual(['mercredi 18, midi : rien de prévu', 'mercredi 18, soir : curry, pour Sam et Léa, proposé'])
     expect(button(texts.placement.fits)).not.toBeNull()
     expect(button(texts.placement.change)).not.toBeNull()
@@ -492,7 +495,21 @@ describe('Popote place les parts : ce que la proposition dit en plus (§ 5.1)', 
     await user.click(button(texts.placement.understood)!)
 
     await waitFor(() => expect(bubbleText()).toBe('Rien à faire pour l’instant.'))
+    onBubble()
     expect(api.sent).toEqual([{ path: '/me/placement-answers', key: expect.any(String), body: { id: expect.any(String), choice: 'manual', fresh_cursor: 'curseur-1' } }])
+  })
+
+  it('rien à placer ni de parts neuves à dire : « D’accord » ne note rien, et le focus va à la bulle', async () => {
+    const api = placementApi({ proposals: [proposal({ state: 'nothing_to_place', assignments: [], fresh_cursor: null })] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await waitFor(() => expect(bubbleText()).toBe(texts.placement.nothing))
+
+    await user.click(button(texts.placement.understood)!)
+
+    await waitFor(() => expect(button(texts.placement.understood)).toBeNull())
+    onBubble()
+    expect(api.sent).toEqual([])
   })
 })
 
@@ -589,6 +606,32 @@ describe('Popote place les parts : une écriture pas encore notée (spec « Aujo
     expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
     expect(new Set(api.sent.map((sent) => sent.body.id)).size).toBe(1)
   }, 15_000)
+
+  it('« Réessayer » garde le focus sur la ligne de l’écriture, le temps de l’envoi et après un nouvel échec', async () => {
+    let held: Promise<void> | null = null
+    let release = () => {}
+    placementApi({
+      placed: async () => {
+        await held
+        return HttpResponse.error()
+      },
+    })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    await user.click(await screen.findByRole('button', { name: texts.placement.fits }))
+    await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Réessayer'), { timeout: 8000 })
+    const line = document.querySelector<HTMLElement>('[data-ecriture]')!
+    held = new Promise((resolve) => (release = resolve))
+
+    await user.click(button(texts.write.retry)!)
+
+    await waitFor(() => expect(button(texts.write.retry)).toBeNull())
+    expect(line).toHaveFocus()
+    held = null
+    release()
+    await waitFor(() => expect(button(texts.write.retry)).not.toBeNull(), { timeout: 8000 })
+    expect(line.contains(document.activeElement)).toBe(true)
+  }, 20_000)
 
   it('refusé : « Pas noté. » ; l’aperçu reste, et « Ça me va » rejoue la même demande', async () => {
     let refused = true

@@ -218,6 +218,20 @@ describe('Changer un repas : un autre plat (§ 5.2)', () => {
     expect(await within(sheet).findByText(texts.meal.dishesUnread)).toBeVisible()
     await tap(user, sheet, texts.write.retry)
     expect(await within(sheet).findByRole('button', { name: /^curry/ })).toBeVisible()
+    // « Réessayer » parti avec la réponse, le focus va à ce qui le remplace.
+    expect(within(sheet).getByRole('list')).toHaveFocus()
+  })
+
+  it('relue après un échec, la liste vide : le focus va à la phrase qui le dit', async () => {
+    mealApi({ before: week(), choices: [() => refusal(500, 'erreur_interne'), () => HttpResponse.json({ choices: [] })] })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir : rien de prévu')
+    await tap(user, sheet, texts.meal.otherDish)
+    await within(sheet).findByText(texts.meal.dishesUnread)
+
+    await tap(user, sheet, texts.write.retry)
+
+    expect(await within(sheet).findByText(texts.meal.noDish)).toHaveFocus()
   })
 
   it('la liste se relit à chaque fois : celle d’avant ne s’y montre pas, même le temps de la relire', async () => {
