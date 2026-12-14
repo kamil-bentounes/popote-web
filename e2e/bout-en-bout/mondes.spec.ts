@@ -110,7 +110,7 @@ test('Cuisiner : une session ouverte et une recette au menu ; relue, la session 
   ecritUneRecette(sam)
   await entreParLeCode(page, sam)
 
-  await page.getByRole('link', { name: 'Cuisiner : Nouvelle session' }).click()
+  await page.getByRole('link', { name: /^Cuisiner : / }).click()
   await page.getByRole('button', { name: 'Nouvelle session' }).first().click()
   await page.getByRole('button', { name: 'Je choisis' }).click()
   await expect(page).toHaveURL(/\/cuisiner\/session\/[^/]+\/menu$/)
