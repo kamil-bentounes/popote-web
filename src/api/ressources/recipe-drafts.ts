@@ -1,7 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components as adjustmentComponents } from '../recipe-adjustment-schema'
 import type { components, paths } from '../schema'
 
 /*
@@ -29,7 +28,7 @@ export type DraftEdit = Schemas['DraftEdit']
 export type IngredientEdit = Schemas['IngredientEdit']
 export type StepEdit = Schemas['StepEdit']
 /** Ce qu'un ajustement a changé : le titre, ou une ligne ajoutée, changée ou retirée. */
-export type DraftChange = adjustmentComponents['schemas']['AdjustmentResult']['changes'][number]
+export type DraftChange = Schemas['AdjustmentResult']['changes'][number]
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40

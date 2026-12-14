@@ -1,16 +1,11 @@
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { paths as adjustmentPaths } from '../recipe-adjustment-schema'
 import type { DraftAnswer, DraftEdit, Invention, Reading } from './recipe-drafts'
 
 // Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
 // l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 })
-// L'ajustement de tout brouillon prêt, et ce qu'il a changé (popote-api #1068), a ses types dans `recipe-adjustment-schema.d.ts` : il
-// n'est pas encore dans le contrat épinglé.
-const adjustmentClient = readingClient as unknown as Client<adjustmentPaths>
 
 /**
  * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
@@ -76,7 +71,7 @@ export const inventRecipe = (invention: Invention) => lit(readingClient.POST('/a
  */
 export const adjustDraft = (id: string, version: number, adjustmentId: string, phrase: string) =>
   lit(
-    adjustmentClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
+    readingClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version) } },
       body: { id: adjustmentId, phrase },
     }),
