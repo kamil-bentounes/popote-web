@@ -274,6 +274,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     ['quota_exhausted', 'link', 'Plus de lecture ce mois-ci : ça repart le 1er. Tu peux l’écrire toi-même.'],
     ['unavailable', 'text', 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
     ['assistant_limited', 'text', 'Popote a atteint sa limite du jour : elle repart demain.'],
+    ['not_yet', 'photo', 'Je ne sais pas encore lire ça. Tu peux l’écrire toi-même.'],
   ] as const)('une lecture qui a échoué (%s) le dit, et « Reprendre » revient à l’ajout', async (reason, source, said) => {
     fakeApi({ ...head, source, state: 'failed', reason })
     const { user, routeur } = mount()
@@ -289,6 +290,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     ['quota_exhausted', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     ['assistant_limited', 'Popote a atteint sa limite du jour : elle repart demain.'],
     ['unavailable', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
+    ['not_yet', 'Je ne sais pas encore inventer de recette. Choisis plutôt une des tiennes.'],
   ] as const)('une invention qui a échoué (%s) le dit, et « Reprendre » revient à l’invention', async (reason, said) => {
     fakeApi({ ...head, source: 'invented', state: 'failed', reason })
     const { user, routeur } = mount()

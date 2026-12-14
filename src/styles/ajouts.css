@@ -160,4 +160,7 @@
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
     .interrupteur::before, .carte-reglage { transition: none !important; }
   }
+
+  /* Une bulle qui parle pendant qu'on défile (la cuisine) : collée en haut de l'écran, sous la zone sûre, par-dessus ce qui passe dessous. */
+  .bulle-collee { position: sticky; top: calc(14px + env(safe-area-inset-top)); z-index: 10; }
 }

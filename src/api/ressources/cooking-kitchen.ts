@@ -260,11 +260,18 @@ export async function takeHandsFree(id: string): Promise<HandsFreeLease> {
     return { kind: 'held' }
   } catch (error) {
     if (!(error instanceof ErreurApi && error.status === 409 && error.code === 'mains_libres_prises')) throw error
-    const body: unknown = (await answer).error
-    const listener = typeof body === 'object' && body !== null && 'listener' in body ? body.listener : undefined
-    if (typeof listener !== 'string' || listener === '') throw error
-    return { kind: 'taken', personId: listener }
+    const personId = listenerOf((await answer).error)
+    if (personId === null) throw error
+    return { kind: 'taken', personId }
   }
+}
+
+/** Le `listener` du refus est un `HandsFreeListener` du contrat ; `mine` y est toujours faux (cet appareil, lui, aurait repris l'écoute). */
+function listenerOf(body: unknown): string | null {
+  const listener = typeof body === 'object' && body !== null && 'listener' in body ? body.listener : undefined
+  if (typeof listener !== 'object' || listener === null || !('person_id' in listener)) return null
+  const personId = listener.person_id
+  return typeof personId === 'string' && personId !== '' ? personId : null
 }
 
 /** Rendre l'écoute : un autre appareil peut la prendre sans attendre la fin du bail. */

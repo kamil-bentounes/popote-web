@@ -43,14 +43,21 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
   const save = useRef<HTMLDivElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
   const helpChip = useRef<HTMLButtonElement>(null)
+  const energyHandle = useRef<HTMLInputElement>(null)
+  const proteinHandle = useRef<HTMLInputElement>(null)
   const [help, setHelp] = useState<HelpStep | null>(null)
   // Fermer l'aide retire la carte qui avait le focus : il va à « Enregistrer » après « Je prends », à la pastille sinon.
   const focusAfterHelp = useRef<'save' | 'help' | null>(null)
 
   const { step } = change
+  const refusedGoal = step?.name === 'out-of-bounds' ? step.goal : null
+  // « Oui » disparaît avec la question : le focus va au titre après « Réglé ! », à la poignée que le serveur a refusée.
   useEffect(() => {
     if (step?.name === 'done') heading.current?.focus()
   }, [step?.name])
+  useEffect(() => {
+    if (refusedGoal !== null) (refusedGoal === 'energy_kcal' ? energyHandle : proteinHandle).current?.focus()
+  }, [refusedGoal])
   useEffect(() => {
     if (help !== null || focusAfterHelp.current === null) return
     const target = focusAfterHelp.current === 'save' ? saveButton : helpChip
@@ -73,7 +80,6 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
     focusAfterHelp.current = focus
     setHelp(null)
   }
-  const refusedGoal = step?.name === 'out-of-bounds' ? step.goal : null
   const { energy_kcal: energyBounds, protein_g: proteinBounds } = goals.bounds
 
   return (
@@ -100,7 +106,15 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
               )}
             </div>
           ) : (
-            <GoalsBubble goals={goals} step={step} change={change} />
+            <GoalsBubble
+              goals={goals}
+              step={step}
+              change={change}
+              onNo={() => {
+                change.dismiss()
+                saveButton.current?.focus()
+              }}
+            />
           )}
         </div>
         <Slider
@@ -114,6 +128,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           error={refusedGoal === 'energy_kcal' ? texts.energy.between(energyBounds.min, energyBounds.max) : undefined}
           tone={latest || touched ? 'tomate' : 'gris'}
           onChange={(energy) => choose({ ...values, energy })}
+          ref={energyHandle}
         />
         <Slider
           name={texts.protein.name}
@@ -126,6 +141,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
           error={refusedGoal === 'protein_g' ? texts.protein.between(proteinBounds.min, proteinBounds.max) : undefined}
           tone={latest || touched ? 'ciel' : 'gris'}
           onChange={(protein) => choose({ ...values, protein })}
+          ref={proteinHandle}
         />
         <MealLine goals={goals} values={values} untouched={!latest && !touched} />
         {help ? (
@@ -187,7 +203,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
  * Ce que dit la marmite : l'invitation, la question d'« Enregistrer » et ses deux réponses, puis « Réglé ! ». Le texte est dans une région
  * `status` montée avec l'écran, pour que chaque changement s'annonce.
  */
-function GoalsBubble({ goals, step, change }: { goals: MyGoals; step: GoalChangeStep | null; change: ReturnType<typeof useGoalChange> }) {
+function GoalsBubble({ goals, step, change, onNo }: { goals: MyGoals; step: GoalChangeStep | null; change: ReturnType<typeof useGoalChange>; onNo: () => void }) {
   const asking = step !== null && (step.name === 'asking' || step.name === 'sending' || step.name === 'pending' || step.name === 'failed')
   return (
     <div className="bulle min-w-0 flex-auto text-texte">
@@ -220,7 +236,7 @@ function GoalsBubble({ goals, step, change }: { goals: MyGoals; step: GoalChange
               {composants.annuler}
             </Button>
           ) : (
-            <Button variant="blanc" size="petit" className="flex-1" pause={step.name === 'sending'} onClick={change.dismiss}>
+            <Button variant="blanc" size="petit" className="flex-1" pause={step.name === 'sending'} onClick={onNo}>
               {texts.confirm.no}
             </Button>
           )}

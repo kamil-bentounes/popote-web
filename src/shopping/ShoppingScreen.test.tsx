@@ -26,6 +26,8 @@ const RICE = line('Riz', { line_key: 'food:riz', version: 2 })
 const ONIONS = line('Oignons', { line_key: 'food:oignons', to_buy: [quantity(3, 'piece')], for: { manual: false, recipes: [{ recipe_id: 'r2', title: 'curry' }] } })
 const MILK = line('Lait', { line_key: 'food:lait', to_buy: [quantity(100, 'cl')] })
 const PASTA = line('Pâtes', { state: 'checked', to_buy: [], taken: [quantity(500)], checked_by: SAM.id, version: 4 })
+/** Du riz déjà pris, dont le besoin a monté depuis : il en manque 200 g. */
+const MORE_RICE = line('Riz', { line_key: 'food:riz', state: 'partly', to_buy: [quantity(200)], taken: [quantity(300)], at_home: [quantity(300)], version: 3 })
 
 const checkbox = (name: string) => screen.getByRole('checkbox', { name })
 const aisle = (name: string) => within(screen.getByRole('region', { name }))
@@ -73,22 +75,29 @@ describe('la liste de courses (/courses)', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('le besoin qui monte après l’achat : la ligne est à acheter pour la différence et dit ce qu’on a ; sa case ne se coche pas', async () => {
-    const more = line('Riz', { state: 'partly', to_buy: [quantity(200)], taken: [quantity(300)], at_home: [quantity(300)], version: 3 })
+  it('le besoin qui monte après l’achat : la ligne est à acheter pour la différence et dit ce qu’on a ; elle se coche de ce reste', async () => {
     const jar = line('Moutarde', { to_buy: [quantity(1, 'piece')], at_home_unknown: true })
-    fakeShopping(server, shoppingList({ dry_savory: [more, jar] }))
-    await opens()
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [MORE_RICE, jar] }))
+    const { user } = await opens()
     expect(lineText('Riz')).toBe('Riz 200 g lasagnes · tu en as 300 g')
-    expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'false')
-    expect(checkbox('Riz')).toBeDisabled()
     expect(lineText('Moutarde')).toBe('Moutarde 1 lasagnes · tu en as, quantité inconnue')
+    expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'false')
+    await user.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:riz/taken', ifMatch: '"v3"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [quantity(200)] } }])
+    expect(lineText('Riz')).toMatch(/^Riz 500 g pris lasagnes/)
   })
 
-  it('un article sans quantité ne se coche pas : il n’a rien à dire de ce qui est pris', async () => {
-    fakeShopping(server, shoppingList({ cleaning: [line('Essuie-tout', { to_buy: [], for: { manual: true, recipes: [] } })] }))
-    await opens()
+  it('un article ajouté sans quantité se coche d’une prise vide, et ne dit rien de ce qui est pris', async () => {
+    const paper = line('Essuie-tout', { line_key: 'label:essuie-tout', to_buy: [], for: { manual: true, recipes: [] } })
+    const shop = fakeShopping(server, shoppingList({ cleaning: [paper] }))
+    const { user } = await opens()
     expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main')
-    expect(checkbox('Essuie-tout')).toBeDisabled()
+    await user.click(checkbox('Essuie-tout'))
+    await waitFor(() => expect(checkbox('Essuie-tout')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'label:essuie-tout/taken', ifMatch: '"v0"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [] } }])
+    expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main')
+    expect(counter()).toEqual(['1 / 1', '1 article pris sur 1'])
   })
 
   it('une ligne « à reprendre » le dit en mots, pas seulement en couleur', async () => {
@@ -217,8 +226,11 @@ describe('la liste de courses (/courses)', () => {
     expect(bubbleText()).toBe('1 article. Rangés dans l’ordre de ton magasin.')
   }, 15_000)
 
-  it('sans réponse, et la liste relue ne la montre pas cochée : « Pas sûr que ce soit fait. »', async () => {
-    fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+  it.each([
+    ['à acheter', RICE],
+    ['prise en partie, qui a déjà une prise', MORE_RICE],
+  ])('sans réponse, et la liste relue ne montre pas la ligne %s cochée : « Pas sûr que ce soit fait. »', async (_case, rice) => {
+    fakeShopping(server, shoppingList({ dry_savory: [rice] }))
     const { user } = await opens()
     server.use(http.put(`${API}/shopping-lines/:key/taken`, () => problem(503, 'base_indisponible')))
     await user.click(checkbox('Riz'))
