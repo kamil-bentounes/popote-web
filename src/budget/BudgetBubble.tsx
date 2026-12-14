@@ -15,9 +15,12 @@ const all = (state: BudgetState) => [...state.transfers, ...state.next_transfers
 const shown = (state: BudgetState) => (state.transfers_focus === 'next' ? state.next_transfers : state.transfers)
 
 /** Le virement de la bulle (son mois, sinon le mois en cours), s'il a un identifiant et l'un des états voulus : sinon, aucun bouton. */
-function transferFor(state: BudgetState, me: boolean, states: readonly BudgetTransfer['state'][]): (BudgetTransfer & { id: string }) | undefined {
+function transferFor(state: BudgetState, me: boolean, states: readonly BudgetTransfer['state'][]): (BudgetTransfer & { id: string; version: number }) | undefined {
   const month = state.bubble?.month ?? state.month
-  return all(state).find((transfer): transfer is BudgetTransfer & { id: string } => transfer.id !== null && transfer.person.is_me === me && transfer.month === month && states.includes(transfer.state))
+  return all(state).find(
+    (transfer): transfer is BudgetTransfer & { id: string; version: number } =>
+      transfer.id !== null && transfer.version !== null && transfer.person.is_me === me && transfer.month === month && states.includes(transfer.state),
+  )
 }
 
 /** « Le mois est payé ! » : les deux virements reçus, au début du mois. La somme est celle que l'API met sur le compte. */
@@ -73,11 +76,11 @@ function BubbleActions({ state, writes }: { state: BudgetState; writes: BudgetWr
   switch (state.bubble?.situation) {
     case 'transfer_due': {
       const mine = transferFor(state, true, ['to_pay', 'late'])
-      return mine ? <Action writes={writes} wish={{ kind: 'declare', transferId: mine.id }} variant="jaune" label={texts.done} /> : null
+      return mine ? <Action writes={writes} wish={{ kind: 'declare', transferId: mine.id, transferVersion: mine.version }} variant="jaune" label={texts.done} /> : null
     }
     case 'transfer_announced': {
       const mine = transferFor(state, true, ['announced'])
-      return mine ? <Action writes={writes} wish={{ kind: 'retract', transferId: mine.id }} variant="blanc" label={texts.notYet} /> : null
+      return mine ? <Action writes={writes} wish={{ kind: 'retract', transferId: mine.id, transferVersion: mine.version }} variant="blanc" label={texts.notYet} /> : null
     }
     case 'transfer_received_other_pending': {
       const partner = reminderTarget(state)

@@ -4,6 +4,7 @@ import { decrypt } from '../aides/chiffrement.ts'
 import { expect, test } from '../garde.ts'
 import { abonneFactice } from './aides/abonne-factice.ts'
 import type { Recu } from './aides/faux-service-push.ts'
+import { suisLesNotifications } from './aides/notifications.ts'
 import { creeUnFoyer, entreParLeCode, requise, sql, type Personne } from './aides/pile.ts'
 
 /*
@@ -70,7 +71,7 @@ function verifieLaSignature(recu: Recu, clePublique: string) {
 }
 
 /** Le service worker de l'appli, par CDP : le seul moyen de lui livrer un push sans service de push réel. */
-async function serviceWorker(context: BrowserContext, page: Page) {
+async function livreur(context: BrowserContext, page: Page) {
   const cdp = await context.newCDPSession(page)
   const enregistrement = new Promise<string>((resolve) => {
     cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
@@ -81,17 +82,7 @@ async function serviceWorker(context: BrowserContext, page: Page) {
   await cdp.send('ServiceWorker.enable')
   const registrationId = await enregistrement
   const origin = new URL(page.url()).origin
-  return {
-    livre: (data: string) => cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data }),
-    montrees: () =>
-      page.evaluate(async () =>
-        (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title, body, data }) => ({
-          title,
-          body,
-          navigate: (data as { navigate: string }).navigate,
-        })),
-      ),
-  }
+  return (data: string) => cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data })
 }
 
 test('Sam active les notifications : l’essai part chiffré et signé, le service worker le montre, la déconnexion retire l’appareil', async ({
@@ -126,13 +117,14 @@ test('Sam active les notifications : l’essai part chiffré et signé, le servi
   })
 
   // Ce que le service de push aurait remis au navigateur, livré tel quel au service worker
-  const travailleur = await serviceWorker(context, page)
-  await travailleur.livre(message)
+  const livre = await livreur(context, page)
+  const montrees = await suisLesNotifications(context, page)
+  await livre(message)
   const essai = { title: 'Popote', body: TEXTE_DE_L_ESSAI, navigate: ECRAN }
-  await expect.poll(travailleur.montrees).toEqual([essai])
+  expect(await montrees(1)).toEqual([essai])
   // Une adresse hors de l'appli n'est jamais suivie : le message entier cède la place au repli
-  await travailleur.livre(JSON.stringify({ web_push: 8030, notification: { title: 'Ailleurs', navigate: 'https://ailleurs.exemple/piege' } }))
-  await expect.poll(travailleur.montrees).toEqual([essai, { title: 'Popote', body: REPLI, navigate: '/' }])
+  await livre(JSON.stringify({ web_push: 8030, notification: { title: 'Ailleurs', navigate: 'https://ailleurs.exemple/piege' } }))
+  expect(await montrees(2)).toEqual([essai, { title: 'Popote', body: REPLI, navigate: '/' }])
 
   await page.getByRole('switch', { name: 'Sur cet appareil : activées' }).click()
   await expect(page.getByRole('button', { name: 'Activer' })).toBeVisible()

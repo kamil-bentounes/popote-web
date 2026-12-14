@@ -8,6 +8,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId, type Write } from '../test/cooking'
 import { fakeMenuProposals, menuItem, NO_FILTERS, proposal, type Reading } from '../test/menu-proposal'
 import { FakeRecognition } from '../test/recognition'
+import { DESKTOP, setViewport } from '../test/viewport'
 
 // Le menu que Popote propose (§ 6.2) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -515,6 +516,20 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
       expect(bubble()).toHaveTextContent('Je n’arrive pas à lire ta phrase pour l’instant. Réessaie dans un moment.'),
     )
     expect(cards()).toHaveLength(3)
+  })
+
+  it('sur PC, la barre reste à la place de la colonne de Popote, et la phrase part au menu', async () => {
+    setViewport(DESKTOP)
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST, SECOND], readings: READINGS })
+    const { user } = mount(PROPOSED)
+
+    await waitFor(() => expect(cards()).toHaveLength(3))
+    expect(screen.queryByRole('region', { name: 'Popote' })).toBeNull()
+    await write(user, PHRASE)
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Sans soupe et avec le four : compris.'))
+    expect(bodies(api).at(-1)).toEqual({ mode: 'propose', phrase: PHRASE, filters: NO_FILTERS })
   })
 
   it('Popote à sa limite du jour le dit, et le menu reste (critère 49)', async () => {

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Week } from '../../api/ressources/week'
 import { week as texts } from '../../textes/week'
+import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
 import { replacementOf } from '../taken/replacement'
 import type { PartTaken } from '../taken/usePartTaken'
@@ -42,7 +43,7 @@ export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { we
   if (!hasChoices(step, week)) return null
   const replacement = bubble.kind === 'part_taken' ? replacementOf(week, bubble) : null
   return (
-    <div className="fixed inset-x-3.5 bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1">
+    <div className={`fixed inset-x-3.5 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE} z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1`}>
       {step.kind === 'idle' &&
         bubble.kind === 'part_taken' &&
         (replacement === null ? (

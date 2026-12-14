@@ -1,12 +1,9 @@
-// « Aide et bugs » (spec « Foyer et réglages », § 10 à § 10.2). Ne sont pas dans la spec (choix par défaut, révisables) : ce que dit la
-// feuille de « Une question » tant que Popote ne répond pas, « Continuer », les phrases des refus du texte, de l'image et d'un mot, les
-// libellés des champs, la phrase d'un signalement parti sans son image, « Revenir à l'aide », et tout le détail d'un signalement hors
-// « Ajouter un mot ».
+// « Aide et bugs » (spec « Foyer et réglages », § 10 à § 10.2). Ne sont pas dans la spec (choix par défaut, révisables) : « Continuer »,
+// les phrases des refus du texte, de l'image et d'un mot, les libellés des champs, la phrase d'un signalement parti sans son image,
+// « Revenir à l'aide », et tout le détail d'un signalement hors « Ajouter un mot ».
 export const help = {
   tiles: 'Comment je t’aide',
   question: 'Une question',
-  // « Une question » ouvrira la feuille de Popote, qui répondra sur l'appli : en attendant, la feuille « Bientôt ».
-  questionSoon: 'Bientôt, tu pourras me poser tes questions sur l’appli, et je te mènerai au bon écran.',
   report: 'Signaler un bug',
 
   tell: {

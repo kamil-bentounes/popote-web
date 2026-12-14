@@ -53,6 +53,9 @@ Les essais sont dans `e2e/bout-en-bout/`. Le banc (`playwright.config.ts`) les i
   parallèle dans la même base et ne se gênent pas ;
 - entre par le vrai parcours (`entreParLeCode`) : le code est lu dans la boîte Mailpit de la pile, puis retiré.
 
+Les notifications se lisent par `suisLesNotifications` (`aides/notifications.ts`), jamais par `getNotifications()` seul : lue entre
+son écriture et son affichage, Chromium efface une notification de sa base.
+
 `sql()` n'écrit dans la base qu'en administrateur, pour ce que l'appli ne sait pas faire (créer un foyer sans passer par une invitation)
 ou ce qui demanderait un modèle (les parts que Cuisiner aurait rangées). Tout le reste passe par l'écran ou par `/api`, comme une personne.
 
@@ -106,4 +109,4 @@ Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par l
 - à la main. La case `push_reel` y ajoute l'essai du vrai service de push : c'est le seul endroit où le jouer quand le réseau local
   intercepte le TLS.
 
-Il récupère `popote-api` à la référence `POPOTE_API_REF`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.
+Il récupère `popote-api` sur sa branche `main`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.

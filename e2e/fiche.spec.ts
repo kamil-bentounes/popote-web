@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { capture, expect, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
+import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -118,6 +119,7 @@ async function simuleLApi(context: BrowserContext) {
       })
     }
     if (url.pathname === `/api/v1/recipes/${INVENTEE}`) return route.fulfill({ json: INVENTEE_SANS_PHOTO })
+    if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return lectures
@@ -150,17 +152,6 @@ async function auDessusDeLaBarre(page: Page) {
   return bas <= barre
 }
 
-/** La barre des parts se pose au-dessus de « Parle-moi », présente sur chaque écran, sans la couvrir. */
-async function auDessusDeParleMoi(page: Page) {
-  const parts = await page
-    .getByRole('group', { name: 'Parts' })
-    .evaluate((parts) => parts.closest('.fixed')!.getBoundingClientRect().bottom)
-  const parleMoi = await page
-    .getByRole('button', { name: 'Parle-moi, ou écris' })
-    .evaluate((barre) => barre.parentElement!.getBoundingClientRect().top)
-  return parts <= parleMoi
-}
-
 test.use({ serviceWorkers: 'block' })
 
 test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le goût et la suppression ; 44 px, axe', async ({
@@ -172,7 +163,8 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(page.getByRole('heading', { level: 1, name: 'Cuisses de poulet à la basquaise' })).toBeVisible()
   await pose(page)
   await expect(page.getByRole('list', { name: 'Ingrédients' }).getByRole('listitem')).toHaveCount(7)
-  expect(await auDessusDeParleMoi(page), 'la barre des parts ne couvre pas « Parle-moi »').toBe(true)
+  const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.fixed')!.getBoundingClientRect().toJSON() as DOMRect)
+  expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])

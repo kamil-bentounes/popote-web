@@ -62,8 +62,11 @@ function refusalOf<Data>(result: Result<Data>): Result<Data> {
   return result
 }
 
-/** Les plats qui ont une part libre et bonne pour ce repas, le frigo d'abord ; la part de chacun est celle que `personId` recevrait. */
-export const mealChoicesOptions = (day: string, meal: MealChange['meal'], personId: string) =>
+/**
+ * Les plats qui ont une part libre et bonne pour ce repas, le frigo d'abord ; la part de chacun est celle que `personId` recevrait (la
+ * personne connectée par défaut).
+ */
+export const mealChoicesOptions = (day: string, meal: MealChange['meal'], personId?: string) =>
   queryOptions({
     queryKey: ['meal-choices', day, meal, personId],
     queryFn: ({ signal }) => lit(client.GET('/api/v1/meal-choices', { params: { query: { day, meal, person_id: personId } }, signal })),

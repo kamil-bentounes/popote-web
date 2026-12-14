@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test } from '@playwright/test'
+import { suisLesNotifications } from './aides/notifications.ts'
 import { creeUnFoyer, entreParLeCode } from './aides/pile.ts'
 
 /*
@@ -34,13 +35,12 @@ test('un vrai Chromium s’abonne chez Google : l’essai de l’API lui arrive 
     })
     expect(hote).toBe('jmt17.google.com')
 
+    const montrees = await suisLesNotifications(context, page)
     const [essai] = await Promise.all([ecoute('/test-notifications'), page.getByRole('button', { name: 'Envoyer un essai' }).click()])
     expect(essai.status()).toBe(202)
-    await expect
-      .poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title, body }) => ({ title, body }))), {
-        timeout: 30_000,
-      })
-      .toEqual([{ title: 'Popote', body: "Notification d'essai : Popote peut te prévenir sur cet appareil." }])
+    expect(await montrees(1, { timeout: 30_000 })).toEqual([
+      { title: 'Popote', body: "Notification d'essai : Popote peut te prévenir sur cet appareil.", navigate: ECRAN },
+    ])
   } finally {
     await context.close()
     rmSync(profil, { recursive: true, force: true })
