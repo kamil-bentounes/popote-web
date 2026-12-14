@@ -78,8 +78,8 @@ test('le bandeau du réseau, ailleurs et en cuisine, et la session expirée n’
     'Pas de réseau. Je continue ici ; garde l’écran allumé. Écran verrouillé, aucune alarme ne sonne sans réseau.',
   )
   const session = page.locator('[data-section="Session expirée"] .cas')
-  await expect(session).toHaveCount(2)
-  const phrases = ['Ta session a expiré. Reconnecte-toi pour continuer.', 'Cet appareil a été déconnecté. Reconnecte-toi pour continuer.']
+  const phrases = ['Ta session a expiré. Reconnecte-toi pour continuer.', 'Cet appareil a été déconnecté. Reconnecte-toi pour continuer.', 'Ce compte a été supprimé.']
+  await expect(session).toHaveCount(phrases.length)
   for (const [rang, phrase] of phrases.entries()) {
     const cas = session.nth(rang)
     await expect(cas.getByRole('status')).toHaveCount(1)

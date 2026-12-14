@@ -10,12 +10,19 @@ import { compte as textes } from '../textes/compte'
 import { annonceLAdieu } from './adieu'
 import { Effet, GesteSensible } from './GesteSensible'
 
-/** Les données et les sessions sont parties dans les deux cas : `503 suppression_incomplete` dit seulement qu'Auth finira seul. */
-async function suppressionFaite(appel: Promise<void>): Promise<void> {
+/**
+ * Cet essai a-t-il supprimé le compte ? `503 suppression_incomplete` : oui, les données et les sessions sont parties, Auth finira seul.
+ * `401 compte_supprime` : un essai d'avant l'a fait, sa réponse s'est perdue ; la page n'a plus de session, et `suitLaSession` mène
+ * à la porte, qui le dit.
+ */
+async function supprimeParCetEssai(appel: Promise<void>): Promise<boolean> {
   try {
     await appel
+    return true
   } catch (erreur) {
-    if (!estRefus(erreur, 503, 'suppression_incomplete')) throw erreur
+    if (estRefus(erreur, 503, 'suppression_incomplete')) return true
+    if (estRefus(erreur, 401, 'compte_supprime')) return false
+    throw erreur
   }
 }
 
@@ -59,7 +66,7 @@ export function PageSupprimer() {
   const suppression = useSuppressionDuCompte()
 
   async function supprime() {
-    await suppressionFaite(suppression.mutateAsync())
+    if (!(await supprimeParCetEssai(suppression.mutateAsync()))) return
     oublieLaCle()
     await forgetEveryKitchen()
     annonceLAdieu()
