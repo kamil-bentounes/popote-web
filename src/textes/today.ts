@@ -275,15 +275,17 @@ export const today = {
     close: 'Fermer',
     failed: { strong: 'Je n’ai pas réussi à répondre.', after: ' Réessaie.' } satisfies Phrase,
     retry: 'Réessayer',
+    /** § 6 : le bouton qui emmène vers l'écran que la réponse nomme ; il ne reprend pas son nom, celui d'un raccourci. */
+    go: 'M’y emmener',
     resting: {
       title: 'Je me repose',
-      /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API. */
-      backTomorrow: (time: string) => `De retour demain à ${time}.`,
+      /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API ; `tomorrow` : demain, sinon aujourd'hui (jours de Paris). */
+      back: (time: string, tomorrow: boolean) => `De retour ${tomorrow ? 'demain ' : ''}à ${time}.`,
       tomorrow: { before: 'J’ai beaucoup parlé aujourd’hui\u202f: je ne réponds plus jusqu’à demain matin. ', strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
-      /** Un retour qui n'est pas demain (la limite du mois, l'assistant coupé) : la spec n'en dit que ce qui reste vrai. */
+      /** Un retour qui n'est pas demain (dans la journée, la limite du mois, l'assistant coupé) : la spec n'en dit que ce qui reste vrai. */
       later: { strong: 'Tout le reste de l’appli marche.' } satisfies Phrase,
       /** L'annonce de la marmite endormie, à la place de celle du réveil. */
-      announce: 'Popote se repose jusqu’à demain.',
+      announce: (time: string, tomorrow: boolean) => `Popote se repose jusqu’à ${tomorrow ? 'demain' : time}.`,
     },
     /** § 5.6, § 5.7 et § 6 : le récapitulatif à lignes, ses marques, sa validation. */
     recap: {

@@ -20,6 +20,8 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
+/** La limite lue, avec le jour de Paris du serveur quand il l'a rendue : « aujourd'hui » et « demain » se comptent de lui. */
+export type LimitReading = AssistantLimit & { serverDay: string }
 /** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu, charges dites, réglage, dépense ou avance. */
 export type Block = NonNullable<Thread['last_block']>
 /** « Valider », « Me rembourser plutôt » (une dépense ou une avance seulement), ou l'abandon du bloc. */
@@ -49,7 +51,7 @@ const clientOf = (asker: Asker): Api => (asker === 'voice' ? voiceApi : client)
 const SILENCE_MS = 40_000
 
 /**
- * Le fil du jour : le dernier fil de la personne s'il a servi aujourd'hui (jour de Paris), lu avec ses messages ; sinon aucun, et le
+ * Le fil du jour : le dernier fil de la personne s'il a servi aujourd'hui (jour de Paris du serveur), lu avec ses messages ; sinon aucun, et le
  * premier envoi en commence un (spec § 6 : le fil « montre la journée en cours »).
  */
 export const todayThreadOptions = queryOptions({
@@ -62,21 +64,37 @@ export const todayThreadOptions = queryOptions({
 export const voiceTodayThreadOptions = queryOptions({ ...todayThreadOptions, queryFn: ({ signal }) => readTodayThread(voiceApi, signal) })
 
 async function readTodayThread(source: Api, signal: AbortSignal): Promise<Thread | null> {
-  const { items } = await lit(source.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal }))
+  const listing = source.GET('/api/v1/threads', { params: { query: { limit: 1 } }, signal })
+  const { items } = await lit(listing)
   const latest = items[0]
-  if (latest === undefined || parisDay(latest.last_activity_at) !== parisDay(new Date().toISOString())) return null
+  if (latest === undefined || parisDay(latest.last_activity_at) !== serverDayOf((await listing).response)) return null
   return lit(source.GET('/api/v1/threads/{id}', { params: { path: { id: latest.id } }, signal }))
+}
+
+/**
+ * Le jour de Paris du serveur quand il a répondu, d'après son en-tête `Date` : l'écran ne compte rien avec l'horloge de l'appareil
+ * (spec Aujourd'hui, § 3), qui peut avancer d'un jour. Elle ne sert qu'à défaut de l'en-tête.
+ */
+function serverDayOf(response: Response): string {
+  const sent = Date.parse(response.headers.get('Date') ?? '')
+  return parisDay(new Date(Number.isNaN(sent) ? Date.now() : sent).toISOString())
+}
+
+async function readLimit(source: Api, signal: AbortSignal): Promise<LimitReading> {
+  const reading = source.GET('/api/v1/assistant/limite', { signal })
+  const limit = await lit(reading)
+  return { ...limit, serverDay: serverDayOf((await reading).response) }
 }
 
 /** La limite de Popote pour le foyer (P9) : `rest`, elle ne répond plus jusqu'à `back_at`. */
 export const assistantLimitOptions = queryOptions({
   queryKey: ['popote', 'limit'],
-  queryFn: ({ signal }) => lit(client.GET('/api/v1/assistant/limite', { signal })),
+  queryFn: ({ signal }) => readLimit(client, signal),
   staleTime: 0,
 })
 
 /** La même limite, lue pour le mode vocal (`Asker`) : à son ouverture, elle réveille aussi l'API pendant que la personne parle. */
-export const voiceAssistantLimitOptions = queryOptions({ ...assistantLimitOptions, queryFn: ({ signal }) => lit(voiceApi.GET('/api/v1/assistant/limite', { signal })) })
+export const voiceAssistantLimitOptions = queryOptions({ ...assistantLimitOptions, queryFn: ({ signal }) => readLimit(voiceApi, signal) })
 
 /** Commence un fil. La clé est gardée par l'appelant jusqu'à la réponse : rejouer la création n'ouvre pas un second fil. */
 export function createThread(key: CleIdempotence, asker: Asker = 'app'): Promise<{ id: string }> {

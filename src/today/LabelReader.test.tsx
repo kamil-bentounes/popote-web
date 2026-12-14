@@ -88,7 +88,7 @@ function mount(block: Block, { asker = 'app' }: { asker?: Asker } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(todayThreadOptions.queryKey, threadWith(block))
   // La limite, déjà lue par la feuille qui montre le récapitulatif.
-  queryClient.setQueryData(assistantLimitOptions.queryKey, { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null })
+  queryClient.setQueryData(assistantLimitOptions.queryKey, { available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null, serverDay: '2026-11-13' })
   render(
     <QueryClientProvider client={queryClient}>
       <MotionProvider reduit>

@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { screenCode } from '../settings/help/screen-code'
@@ -14,7 +14,7 @@ import { variantesEntree, variantesPoint } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
-import { blockOf } from './assistant-view'
+import { blockOf, type Back } from './assistant-view'
 import { UnreadableBlock } from './BlockFrame'
 import { ChargesBlock } from './ChargesBlock'
 import { FactBlock } from './FactBlock'
@@ -25,6 +25,7 @@ import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { readSetting } from './setting'
 import { SettingBlock } from './SettingBlock'
+import { useFollowThread } from './useFollowThread'
 import type { Conversation, Target } from './usePopote'
 import { usePopoteView, type PopoteView } from './usePopoteView'
 
@@ -57,6 +58,7 @@ export function PopoteSheet({
 }) {
   const view = usePopoteView(open)
   const field = useRef<HTMLInputElement>(null)
+  const end = useFollowThread(view)
   return (
     <Sheet
       open={open}
@@ -75,26 +77,28 @@ export function PopoteSheet({
         </PopoteHeading>
       )}
     >
-      <PopoteThread view={view} onGo={onClose} onModify={() => field.current?.focus()} className="py-4">
+      <PopoteThread view={view} onGo={onClose} focusField={() => field.current?.focus()} className="py-4">
         {children}
       </PopoteThread>
       {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
       {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
       <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
+      {/* Le bout du fil est après le champ, collé en bas de la feuille : au-dessus, il cacherait la dernière bulle. */}
+      <div ref={end} />
     </Sheet>
   )
 }
 
 /** La marmite, le titre et sa ligne ; endormie, l'heure de son retour à la place de la ligne. `children` ferme la rangée. */
 export function PopoteHeading({ view, title, line, children }: { view: PopoteView; title: ReactNode; line: string; children?: ReactNode }) {
-  const { resting, backTime, exchange } = view
+  const { resting, back, exchange } = view
   const thinking = exchange?.status === 'waiting' && exchange.reply === null
   return (
     <div className="flex items-center gap-2.5">
-      <Pot etat={potState(resting, exchange)} annonce={announcement(resting, backTime, thinking)} className="size-21 shrink-0" />
+      <Pot etat={potState(resting, exchange)} annonce={announcement(resting, back, thinking)} className="size-21 shrink-0" />
       <div className="min-w-0">
         {title}
-        {resting ? backTime !== null && <p className="text-gris">{words.resting.backTomorrow(backTime)}</p> : <p className="text-gris">{line}</p>}
+        {resting ? back !== null && <p className="text-gris">{words.resting.back(back.time, back.tomorrow)}</p> : <p className="text-gris">{line}</p>}
       </div>
       {children}
     </div>
@@ -168,22 +172,25 @@ function withoutBlockPhrase(segments: Segment[], phrase: Segment[]): Segment[] {
 
 /**
  * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
- * réponse (`onGo` quand il emmène vers un écran) et le message du repos. `onModify` rend le champ à un bloc à redire.
+ * réponse (`onGo` quand il emmène vers un écran) et le message du repos. `focusField` rend le champ : à un bloc à redire, et après
+ * « Réessayer », qui s'en va sous le focus. `end` : le repère de son bout, quand le fil défile seul (la colonne).
  */
 export function PopoteThread({
   view,
   onGo,
-  onModify,
+  focusField,
+  end,
   className,
   children,
 }: {
   view: PopoteView
   onGo?: () => void
-  onModify?: () => void
+  focusField?: () => void
+  end?: Ref<HTMLDivElement>
   className?: string
   children?: ReactNode
 }) {
-  const { thread, threadLoading, exchange, action, retry, resting, backTime } = view
+  const { thread, threadLoading, exchange, action, retry, resting, back } = view
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
@@ -197,7 +204,7 @@ export function PopoteThread({
             {segments.length > 0 && <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={segments} />}
             {shown !== null && (
               <Bubble from="popote">
-                <shown.kind.View threadId={thread.id} block={shown.block} onGo={onGo} onModify={onModify} />
+                <shown.kind.View threadId={thread.id} block={shown.block} onGo={onGo} onModify={focusField} />
               </Bubble>
             )}
           </Fragment>
@@ -206,27 +213,51 @@ export function PopoteThread({
       {children}
       {exchange && <Bubble key="request" from="person" segments={[{ t: 'txt', v: exchange.request.text }]} />}
       {exchange?.status === 'waiting' && (exchange.reply === null ? <Dots key="dots" /> : <Bubble key="reply" from="popote" segments={exchange.reply} />)}
-      {exchange?.status === 'failed' && (
+      {/* Endormie, Popote ne parle pas de panne : « Réessayer » buterait sur sa limite. */}
+      {exchange?.status === 'failed' && !resting && (
         <Bubble key="failed" from="popote">
           <StrongPhrase phrase={words.failed} />
-          <Button size="petit" variant="blanc" className="mt-2.5 block" onClick={() => retry()}>
+          <Button
+            size="petit"
+            variant="blanc"
+            className="mt-2.5 block"
+            onClick={() => {
+              retry()
+              focusField?.()
+            }}
+          >
             {words.retry}
           </Button>
         </Bubble>
       )}
       {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
-      {resting && (
-        <Bubble key="resting" from="popote">
-          <StrongPhrase phrase={backTime === null ? words.resting.later : words.resting.tomorrow} />
-        </Bubble>
-      )}
+      {resting && <RestingBubble key="resting" back={back} />}
+      {end !== undefined && <div ref={end} />}
     </div>
   )
 }
 
 /**
- * Le bouton de la dernière réponse (spec § 6) : il emmène vers un écran (et ferme la feuille) ; ou la question qu'elle pose, avec ses
- * choix. Un écran hors de la liste fermée n'a pas de bouton.
+ * Le message du repos. Popote qui s'endort pendant qu'on lui écrit désactive le champ sous le focus : le message le prend, pour que
+ * le lecteur d'écran le dise et que le clavier reste au fil. Avant que l'écran soit repeint, le champ désactivé a encore le focus.
+ */
+function RestingBubble({ back }: { back: Back | null }) {
+  const message = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    if (document.activeElement?.matches(':disabled') === true) message.current?.focus()
+  }, [])
+  return (
+    <Bubble from="popote">
+      <p ref={message} tabIndex={-1}>
+        <StrongPhrase phrase={back?.tomorrow === true ? words.resting.tomorrow : words.resting.later} />
+      </p>
+    </Bubble>
+  )
+}
+
+/**
+ * Le bouton de la dernière réponse (spec § 6) : « M'y emmener » vers l'écran qu'elle nomme (et la feuille se ferme) ; ou la question
+ * qu'elle pose, avec ses choix. Un écran hors de la liste fermée n'a pas de bouton.
  */
 function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo?: () => void }) {
   const navigate = useNavigate()
@@ -242,7 +273,7 @@ function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']
     return (
       // oxlint-disable-next-line react/no-array-index-key -- les choix d'une réponse ne bougent pas
       <Button key={index} size="petit" variant="blanc" onClick={go}>
-        {choice.title}
+        {action.type === 'go' ? words.go : choice.title}
       </Button>
     )
   })
@@ -344,11 +375,11 @@ function potState(resting: boolean, exchange: Conversation['exchange']): EtatMar
 }
 
 /**
- * Ce que la marmite annonce : qu'elle cherche (le `log` dira la réponse), et le repos jusqu'à demain par sa propre phrase, jamais par
- * celle du réveil. Un retour plus lointain n'a pas de phrase dans la spec : la marmite se tait, le titre le dit. Une phrase vide
- * garde la région, pour que la suivante soit annoncée.
+ * Ce que la marmite annonce : qu'elle cherche (le `log` dira la réponse), et le repos jusqu'à demain ou jusqu'à l'heure du jour par
+ * sa propre phrase, jamais par celle du réveil. Un retour plus lointain n'a pas de phrase dans la spec : la marmite se tait, le titre
+ * le dit. Une phrase vide garde la région, pour que la suivante soit annoncée.
  */
-function announcement(resting: boolean, backTime: string | null, thinking: boolean): string {
-  if (resting) return backTime === null ? '' : words.resting.announce
+function announcement(resting: boolean, back: Back | null, thinking: boolean): string {
+  if (resting) return back === null ? '' : words.resting.announce(back.time, back.tomorrow)
   return thinking ? annonces.reflexion : ''
 }

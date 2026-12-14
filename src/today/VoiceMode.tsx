@@ -6,7 +6,7 @@ import {
   transcribe,
   voiceAssistantLimitOptions,
   voiceTodayThreadOptions,
-  type AssistantLimit,
+  type LimitReading,
   type Segment,
   type Thread,
   type ThreadMessage,
@@ -25,7 +25,7 @@ import { Confetti } from '../ui/Confetti'
 import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Croix, Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
-import { backTomorrowAt, blockOf } from './assistant-view'
+import { backOf, blockOf } from './assistant-view'
 import { Bubble } from './PopoteSheet'
 import { awaitsValidation } from './recap'
 import { RecapBlock, type RecapHandle } from './RecapBlock'
@@ -392,8 +392,8 @@ function lastReply(thread: Thread | null): ThreadMessage | null {
   return last?.role === 'assistant' ? last : null
 }
 
-function show(stage: Stage, exchange: Conversation['exchange'], resting: boolean, waking: boolean, limit: AssistantLimit | undefined): Shown {
-  const tomorrow = limit !== undefined && backTomorrowAt(limit) !== null
+function show(stage: Stage, exchange: Conversation['exchange'], resting: boolean, waking: boolean, limit: LimitReading | undefined): Shown {
+  const tomorrow = limit !== undefined && backOf(limit)?.tomorrow === true
   const asleep: Shown = { title: texts.popote.resting.title, message: tomorrow ? texts.popote.resting.tomorrow : texts.popote.resting.later, pot: 'sommeil', action: null }
   if (resting) return asleep
   const noting: Shown = { title: waking ? words.waking : words.noting, message: null, pot: waking ? 'sommeil' : 'reflexion', action: null }

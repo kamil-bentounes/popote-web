@@ -11,12 +11,14 @@ import {
   voiceTodayThreadOptions,
   type AssistantLimit,
   type Asker,
+  type LimitReading,
   type Segment,
   type Thread,
   type TurnReply,
   type TurnRequest,
 } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
+import { parisDay } from '../week/days'
 import { screenOf } from './popote-screen'
 
 /** Le repas dont parle un tour, avec la part qui y était prévue. */
@@ -36,7 +38,8 @@ const LIMIT = assistantLimitOptions.queryKey
  * La conversation avec Popote (spec § 6, § 8), une pour toute la coque (`PopoteConversation`) : la barre et « + Dessert » ouvrent la
  * même feuille sur le même tour. Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti continue la feuille
  * fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à la fois. Une panne garde
- * le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
+ * le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler. La limite atteinte à l'envoi le
+ * garde aussi : c'est une panne que le fil tait tant que Popote se repose.
  */
 export function usePopote({ pathname }: { pathname: string }) {
   const queryClient = useQueryClient()
@@ -48,7 +51,7 @@ export function usePopote({ pathname }: { pathname: string }) {
   const threadKey = useRef<CleIdempotence | null>(null)
 
   function rest(backAt: string | null) {
-    queryClient.setQueryData(LIMIT, (known) => ({ ...(known ?? UNKNOWN_LIMIT), available: false, mode: 'rest' as const, back_at: backAt }))
+    queryClient.setQueryData(LIMIT, (known): LimitReading => ({ ...(known ?? unknownLimit()), available: false, mode: 'rest', back_at: backAt }))
     void queryClient.invalidateQueries({ queryKey: LIMIT })
   }
 
@@ -88,8 +91,9 @@ export function usePopote({ pathname }: { pathname: string }) {
       void queryClient.invalidateQueries({ queryKey: THREAD })
     } catch (error) {
       if (error instanceof TropDeDemandes && error.code === 'limite_assistant') {
+        // La demande n'a pas été lue : elle reste au fil, et « Réessayer » la rejoue quand Popote revient.
         rest(new Date(Date.now() + error.retryApresS * 1000).toISOString())
-        setExchange(null)
+        setExchange({ request, reply: null, status: 'failed' })
         return
       }
       if (error instanceof ErreurApi && error.code === 'assistant_indisponible') void queryClient.invalidateQueries({ queryKey: LIMIT })
@@ -139,17 +143,23 @@ export function useConversation(): Conversation {
   return conversation
 }
 
-// Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture.
-const UNKNOWN_LIMIT: AssistantLimit = {
-  available: false,
-  mode: 'rest',
-  cause: null,
-  back_at: null,
-  remaining_day_pct: null,
-  remaining_month_pct: null,
-  day_back_at: null,
-  month_back_at: null,
-  warn_below_pct: null,
+/**
+ * Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture. Son retour est compté depuis
+ * l'horloge de l'appareil (`Retry-After`), son jour aussi, jusqu'à cette relecture.
+ */
+function unknownLimit(): LimitReading {
+  const limit: AssistantLimit = {
+    available: false,
+    mode: 'rest',
+    cause: null,
+    back_at: null,
+    remaining_day_pct: null,
+    remaining_month_pct: null,
+    day_back_at: null,
+    month_back_at: null,
+    warn_below_pct: null,
+  }
+  return { ...limit, serverDay: parisDay(new Date().toISOString()) }
 }
 
 function turnMessages(request: TurnRequest, segments: Segment[]): Thread['messages'] {

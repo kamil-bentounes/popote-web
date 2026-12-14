@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import { assistantLimitOptions, type AssistantLimit, type Block, type MealRecap, type MealRecapBlock, type MealRecapLine, type Segment, type Thread, type TurnReply } from '../api/ressources/assistant'
 import { advances } from '../textes/budget-advances'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
@@ -61,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 afterAll(() => server.close())
 
@@ -89,7 +90,8 @@ type Answer = (turn: SentTurn, index: number, keep: Keep) => Response
 
 /**
  * L'assistant de l'API, en mémoire : le fil `thread` (dernière activité `lastActivity`), les fils créés, les tours reçus. `answer`
- * répond au n-ième tour ; il appelle `keep` quand le tour est fini, pour que la relecture du fil le montre.
+ * répond au n-ième tour ; il appelle `keep` quand le tour est fini, pour que la relecture du fil le montre. Sa liste de fils dit son
+ * heure (`Date`), celle de `NOW`, quelle que soit l'horloge de l'appareil.
  */
 function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', answer = replies([]) }: { thread?: Thread | null; lastActivity?: string; answer?: Answer } = {}) {
   const threads = new Map<string, Thread>(thread === null ? [] : [[thread.id, structuredClone(thread)]])
@@ -99,7 +101,7 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
   server.use(
     http.get(`${API}/threads`, ({ request }) => {
       expect(new URL(request.url).searchParams.get('limit')).toBe('1')
-      return HttpResponse.json({ items: latest === null ? [] : [latest], next_cursor: null })
+      return HttpResponse.json({ items: latest === null ? [] : [latest], next_cursor: null }, { headers: { Date: NOW.toUTCString() } })
     }),
     http.get(`${API}/threads/:id`, ({ params }) => {
       const known = threads.get(String(params.id))
@@ -218,6 +220,39 @@ describe('la feuille de Popote', () => {
     expect(turns.map(({ thread }) => thread)).toEqual([NEW_THREAD_ID])
   })
 
+  it('juge le fil du jour au jour du serveur : un appareil qui avance d’un jour ne le perd pas', async () => {
+    assistant()
+    vi.setSystemTime(new Date(NOW.getTime() + 26 * 3600 * 1000))
+    await openPopote()
+    await waitFor(() => expect(bubbles()).toEqual(['person : Reste quoi au congélateur ?', 'popote : 12 parts de chili, rien d’autre.']))
+  })
+
+  it('suit ce qui s’écrit : la vue descend au bout du fil, sous le champ, à la demande puis à la réponse', async () => {
+    const scrolls = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const stream = turnStream()
+    const { turns } = assistant({ answer: () => stream.response() })
+    const { user } = await openPopote()
+    await waitFor(() => expect(bubbles()).toHaveLength(2))
+    // Le bout du fil, et non sa dernière bulle : le champ reste collé en bas de la feuille, il la cacherait.
+    const atEnd = () => {
+      const target = scrolls.mock.contexts.at(-1) as Element | undefined
+      return target !== undefined && [...log().querySelectorAll('[data-from]'), field()].every((shown) => shown.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    await waitFor(() => expect(atEnd()).toBe(true))
+    let seen = scrolls.mock.calls.length
+    await user.type(field(), 'Et demain ?{Enter}')
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(bubbles().at(-1)).toBe('person : Et demain ?')
+    expect(atEnd()).toBe(true)
+    seen = scrolls.mock.calls.length
+    await stream.push('texte', { segments: [{ t: 'txt', v: 'Du chili.' }] })
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(bubbles().at(-1)).toBe('popote : Du chili.')
+    expect(atEnd()).toBe(true)
+    expect(scrolls).toHaveBeenLastCalledWith({ block: 'end', behavior: 'instant' })
+    expect(turns).toHaveLength(1)
+  })
+
   it('envoie le repas que montre l’accueil et l’écran, attend en trois points, puis écrit la réponse au fil de l’eau', async () => {
     const stream = turnStream()
     let keep: Keep = () => undefined
@@ -287,6 +322,8 @@ describe('la feuille de Popote', () => {
     expect(within(log()).getByText(texts.popote.failed.strong).tagName).toBe('STRONG')
     expect(potState()).toBe('inquiet')
     await user.click(within(log()).getByRole('button', { name: texts.popote.retry }))
+    // Le bouton touché s'en va : le focus revient au champ, pas à la page.
+    expect(field()).toHaveFocus()
     await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Combien de chili ?', 'popote : Trois parts.']))
     expect(turns).toHaveLength(2)
     expect(turns[1]).toEqual(turns[0])
@@ -354,7 +391,7 @@ describe('la feuille de Popote', () => {
       expect(field()).toBeDisabled()
       for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
       expect(potState()).toBe('sommeil')
-      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent(texts.popote.resting.announce))
+      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à demain.'))
       expect(await verifieAxe(document.body)).toEqual([])
     })
 
@@ -370,17 +407,74 @@ describe('la feuille de Popote', () => {
       expect(sheet).not.toHaveTextContent(/demain/)
     })
 
-    it('le refus `429 limite_assistant` pendant un envoi l’endort, et le message ne reste pas en suspens', async () => {
-      assistant({
-        answer: () => HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': String(10 * 3600) } }),
+    it('le refus `429 limite_assistant` pendant un envoi l’endort ; la demande reste au fil, « Réessayer » la rejoue au retour de Popote', async () => {
+      const answer = replies([{ t: 'txt', v: 'Me revoilà.' }])
+      const { turns } = assistant({
+        answer: (turn, index, keep) =>
+          index === 0
+            ? HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': String(10 * 3600) } })
+            : answer(turn, index, keep),
       })
       const { user } = await openPopote()
       limitIs(resting('2026-11-14T05:00:00Z'))
       await user.type(field(), 'Encore une question{Enter}')
       await screen.findByRole('heading', { name: texts.popote.resting.title })
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('De retour demain à 6 h.'))
-      expect(bubbles()).not.toContain('person : Encore une question')
+      // Endormie, elle ne parle pas de panne : la demande attend, sans « Réessayer » qui buterait sur la limite.
+      expect(bubbles().slice(-2)).toEqual(['person : Encore une question', `popote : ${plain(texts.popote.resting.tomorrow.before + texts.popote.resting.tomorrow.strong)}`])
       expect(field()).toBeDisabled()
+
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      limitIs(NORMAL)
+      await user.click(screen.getByRole('button', { name: texts.talkBar.prompt }))
+      await user.click(await within(log()).findByRole('button', { name: texts.popote.retry }))
+      await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Encore une question', 'popote : Me revoilà.']))
+      expect(turns).toHaveLength(2)
+      expect(turns[1]).toEqual(turns[0])
+    })
+
+    it('un retour dans la journée dit son heure, sans promettre demain', async () => {
+      assistant({
+        answer: () => HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '3600' } }),
+      })
+      const { user, sheet } = await openPopote()
+      limitIs(resting('2026-11-13T20:00:00Z', 'global'))
+      await user.type(field(), 'Une question de trop{Enter}')
+      await screen.findByRole('heading', { name: texts.popote.resting.title })
+      await waitFor(() => expect(sheet).toHaveTextContent('De retour à 21 h.'))
+      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à 21 h.'))
+      expect(bubbles().at(-1)).toBe(`popote : ${texts.popote.resting.later.strong}`)
+      expect(sheet).not.toHaveTextContent(/demain/)
+    })
+
+    it('le jour du retour est celui du serveur : un appareil qui avance d’un jour dit encore « demain »', async () => {
+      assistant()
+      server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(resting('2026-11-14T05:00:00Z'), { headers: { Date: NOW.toUTCString() } })))
+      vi.setSystemTime(new Date(NOW.getTime() + 26 * 3600 * 1000))
+      const user = userEvent.setup()
+      mountHome({ reduced: true })
+      await user.click(await screen.findByRole('button', { name: texts.talkBar.prompt }))
+      const sheet = await screen.findByRole('dialog', { name: texts.popote.resting.title })
+      await waitFor(() => expect(sheet).toHaveTextContent('De retour demain à 6 h.'))
+    })
+
+    it('endormie pendant que le champ a le focus : le focus passe au message du repos, pas à la page', async () => {
+      const segments: Segment[] = [{ t: 'txt', v: 'Je file me reposer.' }]
+      const stream = turnStream()
+      assistant({
+        answer: (_turn, _index, keep) => {
+          keep(segments)
+          return stream.response()
+        },
+      })
+      const { user } = await openPopote()
+      await user.type(field(), 'Dernière question{Enter}')
+      expect(field()).toHaveFocus()
+      limitIs(resting('2026-11-14T05:30:00Z'))
+      await stream.push('limite', { back_at: '2026-11-14T05:30:00Z' })
+      await screen.findByRole('heading', { name: texts.popote.resting.title })
+      await waitFor(() => expect(within(log()).getByText(texts.popote.resting.tomorrow.strong).closest('[tabindex="-1"]')).toHaveFocus())
     })
 
     it('l’événement `limite` du flux l’endort aussi', async () => {
@@ -1224,7 +1318,7 @@ describe('la feuille de Popote', () => {
       )
       const actions = [
         { type: 'ask' as const, question: 'Tes objectifs, ou ceux du foyer ?', choices: [go('/reglages/objectifs', 'Mes objectifs'), go('/adieu', 'Partir')] },
-        go('/foyer/retirer/$id', 'M’y emmener', { id: LEA_ID }),
+        go('/foyer/retirer/$id', 'Retirer du foyer', { id: LEA_ID }),
       ]
       assistant({
         answer: (turn, index, keep) => {
@@ -1239,7 +1333,10 @@ describe('la feuille de Popote', () => {
       expect(within(log()).queryByRole('button', { name: 'Partir' })).toBeNull()
       await user.type(field(), 'Retirer Léa ?{Enter}')
       await waitFor(() => expect(within(log()).queryByRole('button', { name: 'Mes objectifs' })).toBeNull())
-      await user.click(await within(log()).findByRole('button', { name: 'M’y emmener' }))
+      // Le bouton d'aller ne reprend pas le nom de l'écran : un raccourci ou une commande vocale qui le dit ne le vise pas.
+      const goButton = await within(log()).findByRole('button', { name: texts.popote.go })
+      expect(within(log()).queryByRole('button', { name: 'Retirer du foyer' })).toBeNull()
+      await user.click(goButton)
       await waitFor(() => expect(routeur.state.location.pathname).toBe(`/foyer/retirer/${LEA_ID}`))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
     })
@@ -1290,6 +1387,27 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     expect(field()).toHaveValue('')
   })
 
+  it('suit le bout de son fil : la dernière réponse, puis le message du repos, restent en vue', async () => {
+    const scrolls = vi.spyOn(Element.prototype, 'scrollIntoView')
+    assistant({ answer: replies([{ t: 'txt', v: 'Bonsoir !' }]) })
+    const { user, queryClient } = await mountColumn()
+    await waitFor(() => expect(bubbles()).toHaveLength(2))
+    // La colonne fait défiler son fil seul : le repère est au bout du `log`, après sa dernière bulle.
+    const atEnd = () => {
+      const target = scrolls.mock.contexts.at(-1) as Element | undefined
+      return target !== undefined && log().contains(target) && [...log().querySelectorAll('[data-from]')].every((shown) => shown.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    await user.type(field(), 'Bonsoir{Enter}')
+    await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Bonsoir !'))
+    await waitFor(() => expect(atEnd()).toBe(true))
+    const seen = scrolls.mock.calls.length
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    await act(() => queryClient.invalidateQueries({ queryKey: assistantLimitOptions.queryKey }))
+    await waitFor(() => expect(bubbles().at(-1)).toContain(texts.popote.resting.tomorrow.strong))
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(atEnd()).toBe(true)
+  })
+
   it('endormie : « Je me repose », l’heure de retour, sans champ ni raccourcis ; elle garde son nom', async () => {
     assistant()
     server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
@@ -1306,12 +1424,12 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     assistant({
       answer: (turn, _index, keep) => {
         keep([{ t: 'txt', v: 'Voilà.' }])
-        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Le budget', params: {} } })
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Budget', params: {} } })
       },
     })
     const { user, routeur } = await mountColumn()
     await user.type(field(), 'Le budget ?{Enter}')
-    await user.click(await within(log()).findByRole('button', { name: 'Le budget' }))
+    await user.click(await within(log()).findByRole('button', { name: texts.popote.go }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
     await screen.findByRole('heading', { level: 1, name: 'Budget' })
     expect(screen.getByRole('region', { name: texts.popote.column.name })).toContainElement(log())
@@ -1332,7 +1450,7 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     const { routeur } = mountHome({ address: '/budget', reduced: true })
     await screen.findByRole('heading', { level: 1, name: 'Budget' })
     await user.type(field(), 'J’ai un bug{Enter}')
-    await user.click(await within(log()).findByRole('button', { name: 'Signaler un bug' }))
+    await user.click(await within(log()).findByRole('button', { name: texts.popote.go }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/reglages/aide/bug'))
     expect(routeur.state.location.search).toEqual({ ecran: 'budget' })
   })
