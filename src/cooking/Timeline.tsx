@@ -9,6 +9,12 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { recipeColor } from './recipeColor'
 
+/** Une étape et son numéro dans l'ordre du plan, tels qu'on les a touchés. */
+interface NumberedStep {
+  step: TimelineStep
+  number: number
+}
+
 const words = texts.timeline
 // La hauteur d'une ligne de la frise, en rem.
 const LINE = 3
@@ -26,35 +32,37 @@ interface TimelineProps {
 /**
  * La frise du plan (§ 10.2) : une ligne par cuisinier, une par appareil occupé, et une brique par étape, large de sa durée. Les
  * briques partent rangées par recette et s'envolent vers leur ligne. Une étape qui prend un cuisinier et un appareil a sa brique sur
- * la ligne du cuisinier et sa copie, muette, sur celle de l'appareil. Toucher une brique montre l'étape ; la liste des briques, dans
- * l'ordre du plan, dit la frise entière à qui ne la voit pas.
+ * la ligne du cuisinier et sa copie, muette, sur celle de l'appareil. Chaque brique porte son numéro dans l'ordre du plan, puis son
+ * nom. Toucher une brique montre l'étape ; la liste des briques, dans l'ordre du plan, dit la frise entière à qui ne la voit pas.
  */
 export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineProps) {
   const reduit = useMouvementReduit()
   // L'étape montrée reste là pendant que sa feuille redescend.
-  const [shown, setShown] = useState<TimelineStep | null>(null)
+  const [shown, setShown] = useState<NumberedStep | null>(null)
   const [open, setOpen] = useState(false)
-  const show = (step: TimelineStep) => {
-    setShown(step)
+  const show = (step: TimelineStep, number: number) => {
+    setShown({ step, number })
     setOpen(true)
   }
   const lines = linesOf(timeline, cookNameOf)
   const keys = lines.map(({ key }) => key)
   const span = Math.max(1, ...timeline.steps.map((step) => step.start_min + step.duration_min))
   const departures = departuresOf(timeline.steps, recipeIds, span)
-  const describe = (step: TimelineStep) => describeStep(step, titleOf, cookNameOf)
+  const describe = (step: TimelineStep, number: number) => describeStep(step, number, titleOf, cookNameOf)
   const placeOf = (step: TimelineStep, key: string): PlaceDeBrique => ({
     top: `${keys.indexOf(key) * LINE}rem`,
     left: percent(step.start_min, span),
   })
   const brickProps = (step: TimelineStep, rank: number, key: string) => ({
     ...variantesBrique(departures[rank]!, placeOf(step, key), rank, reduit),
-    style: { width: percent(step.duration_min, span), height: `${LINE}rem` },
-    className: 'absolute min-w-6 p-0.5',
+    // Une brique passe devant celles qui commencent avant elle : son numéro, à sa gauche, reste visible.
+    style: { width: percent(step.duration_min, span), height: `${LINE}rem`, zIndex: step.start_min },
+    // Assez large pour un numéro à deux chiffres, entier : le seul repère d'une brique trop courte pour son nom.
+    className: 'absolute min-w-9 p-0.5',
   })
   const brickClass = (step: TimelineStep) =>
     classes(
-      'size-full truncate rounded-petit border-[length:var(--trait-fin)] border-encre px-1 text-left text-note',
+      'flex size-full items-center gap-1 overflow-hidden rounded-petit border-[length:var(--trait-fin)] border-encre px-1 text-left text-note',
       step.recipe_ids.length > 1 ? MERGED_COLOR : recipeColor(recipeIds, step.recipe_ids[0] ?? ''),
       step.nature === 'alone' && 'border-dashed',
     )
@@ -68,35 +76,48 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
           </li>
         ))}
       </ul>
-      <div className="relative flex-auto overflow-hidden" style={{ height: `${lines.length * LINE}rem` }}>
-        <ol aria-label={words.steps}>
-          {timeline.steps.map((step, rank) => {
-            const { name, rest } = describe(step)
-            return (
-              <m.li key={step.step_id} {...brickProps(step, rank, mainLineOf(step))}>
-                <button type="button" aria-label={[name, ...rest].join(', ')} className={brickClass(step)} onClick={() => show(step)}>
-                  {name}
-                </button>
-              </m.li>
-            )
-          })}
-        </ol>
-        <div aria-hidden="true">
-          {timeline.steps.map((step, rank) =>
-            step.cook_ref !== null && step.appliance !== null ? (
-              <m.div key={step.step_id} {...brickProps(step, rank, applianceLine(step.appliance))}>
-                <button type="button" tabIndex={-1} className={brickClass(step)} onClick={() => show(step)}>
-                  {describe(step).name}
-                </button>
-              </m.div>
-            ) : null,
-          )}
+      <div className="flex-auto overflow-hidden" style={{ height: `${lines.length * LINE}rem` }}>
+        {/* La largeur d'une brique au plus court, laissée au bout : la dernière, même courte, ne sort pas de la frise. */}
+        <div className="relative isolate me-9 h-full">
+          <ol aria-label={words.steps}>
+            {timeline.steps.map((step, rank) => {
+              const { title, rest } = describe(step, rank + 1)
+              return (
+                <m.li key={step.step_id} {...brickProps(step, rank, mainLineOf(step))}>
+                  <button type="button" aria-label={[title, ...rest].join(', ')} className={brickClass(step)} onClick={() => show(step, rank + 1)}>
+                    <BrickText step={step} number={rank + 1} titleOf={titleOf} />
+                  </button>
+                </m.li>
+              )
+            })}
+          </ol>
+          <div aria-hidden="true">
+            {timeline.steps.map((step, rank) =>
+              step.cook_ref !== null && step.appliance !== null ? (
+                <m.div key={step.step_id} {...brickProps(step, rank, applianceLine(step.appliance))}>
+                  <button type="button" tabIndex={-1} className={brickClass(step)} onClick={() => show(step, rank + 1)}>
+                    <BrickText step={step} number={rank + 1} titleOf={titleOf} />
+                  </button>
+                </m.div>
+              ) : null,
+            )}
+          </div>
         </div>
       </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title={shown === null ? words.label : describe(shown).name}>
-        {shown !== null && <StepDetails {...describe(shown)} />}
+      <Sheet open={open} onClose={() => setOpen(false)} title={shown === null ? words.label : describe(shown.step, shown.number).title}>
+        {shown !== null && <StepDetails {...describe(shown.step, shown.number)} />}
       </Sheet>
     </section>
+  )
+}
+
+/** Le numéro, entier même sur la brique la plus étroite, puis le nom, coupé s'il le faut. */
+function BrickText({ step, number, titleOf }: { step: TimelineStep; number: number; titleOf: (recipeId: string) => string }) {
+  return (
+    <>
+      <span className="shrink-0 font-extrabold">{words.rank(number)}</span>{' '}
+      <span className="min-w-0 truncate">{nameOf(step, titleOf)}</span>
+    </>
   )
 }
 
@@ -144,9 +165,13 @@ function departuresOf(steps: readonly TimelineStep[], recipeIds: readonly string
   })
 }
 
-/** Ce qu'on dit d'une étape : son nom (l'étape ajoutée, ses recettes), puis qui, comment, avec quoi ; puis quand, et combien de temps. */
-function describeStep(step: TimelineStep, titleOf: (recipeId: string) => string, cookNameOf: (ref: number) => string) {
-  const name = words.name(step.label_code === null ? null : words.added[step.label_code], step.recipe_ids.map(titleOf))
+/** Le nom d'une étape : l'étape ajoutée, ses recettes. */
+const nameOf = (step: TimelineStep, titleOf: (recipeId: string) => string) =>
+  words.name(step.label_code === null ? null : words.added[step.label_code], step.recipe_ids.map(titleOf))
+
+/** Ce qu'on dit d'une étape : son numéro et son nom, puis qui, comment, avec quoi ; puis quand, et combien de temps. */
+function describeStep(step: TimelineStep, number: number, titleOf: (recipeId: string) => string, cookNameOf: (ref: number) => string) {
+  const title = words.numbered(number, nameOf(step, titleOf))
   const how = [
     ...(step.cook_ref === null ? [] : [cookNameOf(step.cook_ref)]),
     words.nature[step.nature],
@@ -154,5 +179,5 @@ function describeStep(step: TimelineStep, titleOf: (recipeId: string) => string,
     ...(step.temperature === null ? [] : [words.temperature(step.temperature)]),
   ]
   const when = [words.from(step.start_min === 0 ? null : formatDuration(step.start_min)), words.during(formatDuration(step.duration_min))]
-  return { name, how, when, rest: [...how, ...when] }
+  return { title, how, when, rest: [...how, ...when] }
 }

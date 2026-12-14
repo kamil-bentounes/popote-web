@@ -256,6 +256,24 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(prepare()).toBeInTheDocument()
   })
 
+  it.each([
+    ['en douceur', false, 'smooth'],
+    ['d’un coup en mouvement réduit', true, 'instant'],
+  ] as const)('un refus remonte sous les yeux, %s : la phrase et son lien, en haut, quand « Préparer » est en bas', async (_case, reducedMotion, behavior) => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scrolled.mockRestore())
+    const { api, user } = open({}, { reducedMotion })
+    api.refuse(() => problem(422, 'dependance_en_boucle', { recipe_id: CURRY, steps: [`${CURRY}:6`, `${CURRY}:4`] }))
+    await card('Sam')
+    await user.click(prepare())
+    await untilSaid('Les étapes 4 et 6 de « Curry » s’attendent en boucle. Corrige la recette.')
+
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ behavior, block: 'nearest' }))
+    const brought = scrolled.mock.contexts.at(-1) as Element
+    expect(brought).toContainElement(said())
+    expect(brought).toContainElement(screen.getByRole('link', { name: 'Corriger « Curry »' }))
+  })
+
   it('les durées manquantes se disent une à une, avec la recette où les écrire', async () => {
     const { api, user } = open()
     api.refuse(() =>
@@ -420,21 +438,27 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     for (const line of ['Sam', 'Léa', 'Plaques', 'Four']) expect(within(frise).getByText(line)).toBeInTheDocument()
     const steps = within(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' })).getAllByRole('button')
     const spoken = [
-      'Curry + Lasagnes, Sam, tes gestes, dès le début, pendant 10 min',
-      'Lasagnes, Léa, tes gestes, dès le début, pendant 25 min',
-      'Curry, sans toi, avec les plaques, à 10 min, pendant 40 min',
-      'Lasagnes, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
-      'Curry, Sam, à surveiller, avec les plaques, à 50 min, pendant 10 min',
-      'Sortir : Lasagnes, Léa, tes gestes, avec le four, à 1 h 10, pendant 1 min',
+      '1. Curry + Lasagnes, Sam, tes gestes, dès le début, pendant 10 min',
+      '2. Lasagnes, Léa, tes gestes, dès le début, pendant 25 min',
+      '3. Curry, sans toi, avec les plaques, à 10 min, pendant 40 min',
+      '4. Lasagnes, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
+      '5. Curry, Sam, à surveiller, avec les plaques, à 50 min, pendant 10 min',
+      '6. Sortir : Lasagnes, Léa, tes gestes, avec le four, à 1 h 10, pendant 1 min',
     ]
     expect(steps).toHaveLength(spoken.length)
     steps.forEach((step, rank) => expect(step).toHaveAccessibleName(loosely(spoken[rank]!)))
   })
 
+  it('chaque brique se distingue à l’œil : son numéro dans l’ordre du plan, puis ce qu’elle fait, le début de son nom lu', async () => {
+    await shown()
+    const steps = within(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' })).getAllByRole('button')
+    expect(steps.map(textOf)).toEqual(['1. Curry + Lasagnes', '2. Lasagnes', '3. Curry', '4. Lasagnes', '5. Curry', '6. Sortir : Lasagnes'])
+  })
+
   it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
     const { user } = await shown()
-    await user.click(brick(/^Lasagnes, sans toi/))
-    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes' })
+    await user.click(brick(/^4\. Lasagnes, sans toi/))
+    const sheet = await screen.findByRole('dialog', { name: '4. Lasagnes' })
     expect(sheet).toHaveTextContent('Sans toi, avec le four, 180 °C')
     expect(sheet).toHaveTextContent('À 25 min, pendant 45 min')
   })
@@ -442,7 +466,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
   it('les étapes s’envolent de leur recette vers la frise ; en mouvement réduit, la frise s’affiche d’un coup', async () => {
     const row = (name: RegExp) => brick(name).closest('li')!.style.top
     await shown({}, { reducedMotion: true })
-    expect(row(/^Lasagnes, sans toi/)).toBe('9rem')
+    expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
     cleanup()
 
     // Motion saute d'ordinaire à l'état final (`setup.ts`). Ici il anime, tout en JS (happy-dom n'a pas l'animation du navigateur),
@@ -453,11 +477,11 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     })
     await shown({}, { reducedMotion: false })
     // Les lasagnes sont la deuxième recette du menu : leur cuisson part de la deuxième ligne, puis rejoint celle du four.
-    expect(row(/^Lasagnes, sans toi/)).toBe('3rem')
+    expect(row(/^4\. Lasagnes, sans toi/)).toBe('3rem')
     await waitFor(async () => {
       await act(() => vi.advanceTimersByTimeAsync(100))
       act(() => processFrame(performance.now()))
-      expect(row(/^Lasagnes, sans toi/)).toBe('9rem')
+      expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
     }, MOVING)
   })
 
