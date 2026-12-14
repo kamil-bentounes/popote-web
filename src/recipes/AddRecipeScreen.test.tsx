@@ -598,6 +598,8 @@ describe('Prendre en photo', () => {
     expect(await sent(form)).toEqual(['réduite:page-1.heic', 'réduite:page-2.png', 'réduite:page-3.jpg'])
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${String(form.get('id'))}`))
     expect(api.readings).toEqual([])
+    // La première page reste en mémoire : au récapitulatif, elle peut devenir la photo du plat, si on le demande.
+    expect(await screen.findByRole('checkbox', { name: 'Garder cette photo pour le plat' })).not.toBeChecked()
   })
 
   it('une quatrième photo est refusée, choisie avec les autres ou après elles ; retirer une page en laisse ajouter une', async () => {

@@ -6,6 +6,7 @@ import { delaiDeReprise, reessaie } from '../api/reprises'
 import { openManualDraft, readRecipe, TEXT_MAX, TEXT_MIN, URL_MAX, type DraftFailure, type Reading } from '../api/ressources/recipe-drafts'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
+import { rememberDishPhoto } from './dishPhotoMemory'
 
 export type ReadingRequest =
   { kind: 'text' | 'dictation'; text: string } | { kind: 'link'; url: string } | { kind: 'photo'; photos: readonly Blob[] }
@@ -65,19 +66,24 @@ function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
 }
 
 /**
- * Lit une recette collée, dictée, une page ou des photos, puis ouvre son brouillon (`opened`). Redonner la même source (les mêmes
- * photos, dans le même ordre) rejoue le même identifiant :
+ * Lit une recette collée, dictée, une page ou des photos, puis ouvre son brouillon (`opened`), la première photo gardée en mémoire
+ * pour le plat (`dishPhotoMemory.ts`). Redonner la même source (les mêmes photos, dans le même ordre) rejoue le même identifiant :
  * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
  * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
  */
 export function useRecipeReading(opened: (draftId: string) => void) {
   const last = useRef<{ request: ReadingRequest; id: string } | null>(null)
   const pending = useRef(false)
+  const open = (draftId: string, reading: Reading) => {
+    const [first] = reading.kind === 'photo' ? reading.photos : []
+    if (first !== undefined) rememberDishPhoto(draftId, first)
+    opened(draftId)
+  }
   const mutation = useMutation({
     mutationFn: (reading: Reading) => readRecipe(reading),
-    onSuccess: ({ draft_id: draftId }) => opened(draftId),
+    onSuccess: ({ draft_id: draftId }, reading) => open(draftId, reading),
     onError: (error, reading) => {
-      if (estRefus(error, 409, 'requete_en_cours')) opened(reading.id)
+      if (estRefus(error, 409, 'requete_en_cours')) open(reading.id, reading)
     },
     onSettled: () => {
       pending.current = false

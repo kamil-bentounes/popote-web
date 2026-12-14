@@ -220,6 +220,14 @@ export const recipeDraft = {
     // Proposé.
     see: 'Voir la recette',
   },
+  dishPhoto: {
+    keep: 'Garder cette photo pour le plat',
+    // Proposés.
+    picture: 'Ta première photo',
+    sending: 'J’ajoute la photo…',
+    failed: { strong: 'Je n’ai pas pu ajouter la photo.', after: ' La recette, elle, est gardée.' },
+    again: 'Réessayer',
+  },
 } as const
 
 const CONTAINER: Record<Container, string> = {

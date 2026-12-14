@@ -5,11 +5,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DraftAnswer, DraftQuestion, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
+import { dishPhotoOf, forgetDishPhoto, rememberDishPhoto } from './dishPhotoMemory'
 
 // Le récapitulatif d'une recette lue (spec § 8.2), sur le VRAI arbre de routes et le vrai client : seule l'API est simulée. Elle
 // rend les états du brouillon l'un après l'autre, le dernier ensuite.
@@ -864,6 +865,112 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     expect(read(bubble())).toBe('Corrige ce qui ne va pas. Je recalcule le reste.')
     await user.click(screen.getByRole('link', { name: 'Retour' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+  })
+})
+
+describe('« Garder cette photo pour le plat »', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000000d2'
+  const PHOTO = new Blob(['la page 1, réduite'], { type: 'image/jpeg' })
+  const choice = () => screen.queryByRole('checkbox', { name: 'Garder cette photo pour le plat' })
+  afterEach(() => {
+    forgetDishPhoto(ID)
+    forgetDishPhoto(OTHER)
+    vi.restoreAllMocks()
+  })
+
+  /** Les photos reçues par l'API pour la recette gardée ; chacune rend `reply` (par défaut `204`). */
+  function photos(reply: () => Response | Promise<Response> = () => new HttpResponse(null, { status: 204 })) {
+    const sent: { bytes: string; headers: Headers }[] = []
+    serveur.use(
+      http.put(`${API}/recipes/${RECIPE_ID}/photo`, async ({ request }) => {
+        sent.push({ bytes: await request.text(), headers: request.headers })
+        return reply()
+      }),
+    )
+    return sent
+  }
+
+  it('n’est proposé que pour le brouillon dont on vient de lire les photos', async () => {
+    rememberDishPhoto(OTHER, PHOTO)
+    fakeApi(DONE)
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(screen.getByRole('button', { name: 'Garder la recette' })).toBeInTheDocument()
+    expect(choice()).toBeNull()
+  })
+
+  it('montre la première photo, décochée : gardée sans qu’on le demande, la recette part seule, et la photo est oubliée', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    const kept = keeps()
+    const sent = photos()
+    const { user, container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(choice()).not.toBeChecked()
+    const shown = screen.getByRole('img', { name: 'Ta première photo' }).getAttribute('src')
+    expect(shown).toMatch(/^blob:/)
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(kept).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(dishPhotoOf(ID)).toBeNull()
+    expect(revoke).toHaveBeenCalledWith(shown)
+  })
+
+  it('cochée, elle part sur la recette gardée, telle quelle et sans clé d’idempotence ; la fiche se relit ensuite', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sent = photos(async () => {
+      await held
+      return new HttpResponse(null, { status: 204 })
+    })
+    const { user, queryClient } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(await screen.findByText('J’ajoute la photo…')).toBeInTheDocument()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]!.bytes).toBe('la page 1, réduite')
+    expect(sent[0]!.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(sent[0]!.headers.get('Idempotency-Key')).toBeNull()
+    queryClient.setQueryData(['recettes', 'fiche', RECIPE_ID, null], { id: RECIPE_ID })
+    release()
+    await waitFor(() => expect(screen.queryByText('J’ajoute la photo…')).toBeNull())
+    expect(queryClient.getQueryState(['recettes', 'fiche', RECIPE_ID, null])?.isInvalidated).toBe(true)
+    expect(dishPhotoOf(ID)).toBeNull()
+  })
+
+  it('refusée, la photo le dit sans défaire la recette gardée ; « Réessayer » la renvoie', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    const replies = [refusal(422, 'lecture_illisible'), () => new HttpResponse(null, { status: 204 })]
+    const sent = photos(() => replies.shift()!())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    expect(read(await screen.findByRole('alert'))).toBe('Je n’ai pas pu ajouter la photo. La recette, elle, est gardée.')
+    expect(screen.getByText('Gardée')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(sent.map(({ bytes }) => bytes)).toEqual(['la page 1, réduite', 'la page 1, réduite'])
+    expect(dishPhotoOf(ID)).toBeNull()
   })
 })
 

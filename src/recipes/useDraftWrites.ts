@@ -35,6 +35,8 @@ interface DraftWriteEvents {
   onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
   /** « Autre idée » a inventé une autre recette, dans un autre brouillon. */
   onInvented?: (draftId: string, memory: InventionMemory) => void
+  /** La recette est gardée, sous cet identifiant. */
+  onKept?: (recipeId: string) => void
 }
 
 /** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
@@ -49,7 +51,7 @@ const isMoved = (error: Error) =>
  * fois. Un ajustement ou une invention, qui attendent le modèle, ne se reprennent pas seuls : le redemander après une coupure garde
  * leur identifiant, que l'API rejoue.
  */
-export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented }: DraftWriteEvents) {
+export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented, onKept }: DraftWriteEvents) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<DraftWriteOutcome | null>(null)
   const [keptRecipe, setKeptRecipe] = useState<string | null>(null)
@@ -103,6 +105,7 @@ export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented 
       // Une correction gardée change la recette, ou en fait la copie : une fiche déjà lue montrerait l'ancienne.
       void rereadSheets(queryClient)
       setKeptRecipe(recipe_id)
+      onKept?.(recipe_id)
     },
     onError: failed,
   })

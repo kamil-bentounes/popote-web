@@ -1,8 +1,10 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query'
+import type { Client } from 'openapi-fetch'
 import { lit, litVide } from '../appel'
 import { client } from '../client'
 import { ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
+import type { paths as photoPaths } from '../recipe-image-schema'
 import type { components } from '../schema'
 
 /* Les recettes du foyer (spec du monde Cuisiner, § 7). */
@@ -171,6 +173,24 @@ export const putPreference = (id: string, kind: PreferenceKind, version: number,
         if (current) throw new StalePreference(current)
         return result
       }),
+  )
+
+// La photo du plat (popote-api #1003) a ses types dans `recipe-image-schema.d.ts` : elle n'est pas encore dans le contrat épinglé.
+const photoClient = client as unknown as Client<photoPaths>
+
+/**
+ * « Garder cette photo pour le plat » : le corps est la photo elle-même, déjà réduite sur l'appareil, que l'API ré-encode à la place
+ * de l'image de la recette. Rejouer la garde sous un nom neuf, sans autre effet : pas de clé d'idempotence.
+ */
+export const keepRecipePhoto = (id: string, photo: Blob) =>
+  litVide(
+    photoClient.PUT('/api/v1/recipes/{id}/photo', {
+      params: { path: { id } },
+      // openapi-typescript type un corps binaire en chaîne : la photo passe telle quelle, sans être écrite en JSON.
+      body: photo as unknown as string,
+      bodySerializer: (body) => body,
+      headers: { 'Content-Type': photo.type },
+    }),
   )
 
 /** Supprime une recette du foyer que rien n'a cuisinée, à la version lue. Rejouer rend `404`. */

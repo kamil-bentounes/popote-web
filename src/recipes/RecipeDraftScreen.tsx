@@ -11,11 +11,13 @@ import { Retour } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
+import { DishPhotoChoice, DishPhotoStatus } from './DishPhoto'
 import { DraftAdjust } from './DraftAdjust'
 import { KeepBar, KeptEnd } from './DraftKeep'
 import { DraftQuestionCard } from './DraftQuestionCard'
 import { DraftTicket } from './DraftTicket'
 import { formatAmount } from './format'
+import { useDishPhoto } from './useDishPhoto'
 import { useDraftWrites, type DraftWriteOutcome } from './useDraftWrites'
 import { excluding, inventionFailure, type InventionMemory } from './useInvention'
 
@@ -109,6 +111,7 @@ export function RecipeDraftScreen() {
   const prompt = useRef<HTMLParagraphElement>(null)
   const [answers, setAnswers] = useState(0)
   const [phrase, setPhrase] = useState('')
+  const dishPhoto = useDishPhoto(id)
   const writes = useDraftWrites(id, {
     onAnswered: () => setAnswers((count) => count + 1),
     onAdjusted: (result) => {
@@ -122,6 +125,7 @@ export function RecipeDraftScreen() {
     },
     onInvented: (draftId, next) =>
       void navigate({ to: '/recettes/brouillon/$id', params: { id: draftId }, state: (previous) => ({ ...previous, invention: next }) }),
+    onKept: dishPhoto.kept,
   })
   useEffect(() => {
     if (answers > 0) (prompt.current ?? bubble.current)?.focus()
@@ -132,7 +136,9 @@ export function RecipeDraftScreen() {
       <Screen className="relative min-h-dvh overflow-hidden">
         <Sun variant="ciel" />
         <div className="relative z-10 mx-auto w-full max-w-200 px-4 pt-4 pb-32">
-          <KeptEnd recipeId={writes.keptRecipe} />
+          <KeptEnd recipeId={writes.keptRecipe}>
+            <DishPhotoStatus sending={dishPhoto.sending} retry={dishPhoto.retry} />
+          </KeptEnd>
         </div>
       </Screen>
     )
@@ -202,6 +208,9 @@ export function RecipeDraftScreen() {
             onAdjust={(cleaned) => writes.adjust(draft.version, cleaned)}
             onAnother={request === null ? null : () => writes.another({ ...request, titles: excluding(request.titles, draft.title) })}
           />
+        )}
+        {draft.state === 'ready' && dishPhoto.photo !== null && (
+          <DishPhotoChoice photo={dishPhoto.photo} chosen={dishPhoto.chosen} onChoose={dishPhoto.choose} />
         )}
         {draft.state === 'ready' && <KeepBar draft={draft} busy={writes.busy} onKeep={(force) => writes.keep(draft.version, force)} />}
         {draft.state === 'failed' && (
