@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, surveille, test as guarded } from './garde.ts'
+import { installClock } from './horloge.ts'
 import { capturesOf, settle } from './parcours/journey.ts'
 import { DISHES, LEA, SAM, WeekWorld, type WeekWorldOptions } from './parcours/week-world.ts'
 
@@ -33,7 +34,7 @@ const test = guarded.extend<{ at: WeekWorldOptions; world: WeekWorld; sam: void;
   sam: [
     async ({ world, context, page }, provide) => {
       await world.connect(context, SAM)
-      await page.clock.install({ time: new Date(world.serverNow) })
+      await installClock(page, new Date(world.serverNow))
       await provide()
     },
     { auto: true },
@@ -43,7 +44,7 @@ const test = guarded.extend<{ at: WeekWorldOptions; world: WeekWorld; sam: void;
     const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL, serviceWorkers: 'block' })
     await world.connect(context, LEA)
     const page = await context.newPage()
-    await page.clock.install({ time: new Date(world.serverNow) })
+    await installClock(page, new Date(world.serverNow))
     const problems = await surveille(page)
     await provide({ page, problems })
     await context.close()
@@ -716,6 +717,8 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     await expect(sheet.getByText('Il t’en manquera une mardi soir.')).toBeVisible()
     await accessible(page)
     await sheet.getByRole('button', { name: 'Noter' }).click()
+    await expect(sheet.getByRole('heading', { name: 'Je te mets une part de lasagnes mardi soir ?' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Je verrai' }).click()
     await expect(bubble(page)).toContainText('C’est noté.')
     await expect(meals(page).getByText(/^mardi 17, soir : rien de prévu/)).toBeVisible()
 
