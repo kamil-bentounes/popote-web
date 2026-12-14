@@ -10,7 +10,10 @@ import { etats, problemes } from '../textes/etats'
 import { limite } from '../textes/limite'
 import { evenements } from '../api/evenements'
 import { AFFICHAGE_MIN_MS, reveil, SEUIL_MS } from './reveil'
+import { trackError } from '../error-tracking/report'
 import { ErreurEcran } from './ErreurEcran'
+
+vi.mock('../error-tracking/report', () => ({ trackError: vi.fn<() => void>() }))
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -162,6 +165,13 @@ describe('ErreurEcran', () => {
     const nos = trace.mock.calls.filter(([premier]) => premier === 'erreur de route :')
     expect(nos).toEqual([['erreur de route :', 'req_a1b2c3']])
     expect(JSON.stringify(trace.mock.calls)).not.toMatch(/NullPointer|Internal|Service\.java/)
+  })
+
+  it('signale l’erreur au suivi des erreurs UNE fois, avec sa référence (même en mode strict)', async () => {
+    vi.mocked(trackError).mockClear()
+    monte(piege)
+    await screen.findByRole('alert')
+    expect(trackError).toHaveBeenCalledExactlyOnceWith(piege, { mechanism: 'error-screen', reference: 'req_a1b2c3' })
   })
 
   it('journalise « sans référence » pour une erreur qui n’en a pas, jamais son message', async () => {

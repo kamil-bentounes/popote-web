@@ -18,6 +18,8 @@
     // hôte ; sans `report-to`, `report-only` ne signalait rien à personne. La preuve qu'elle ne bloque rien, c'est la garde du banc (F8,
     // `e2e/garde.ts`), qui échoue sur toute violation, et la fumée après déploiement (`scripts/fumee-essai.sh`).
     "CSP_MODE": "enforce",
+    // Le secret du Worker `SENTRY_DSN` (D4 ; jamais ici : le dépôt est public) ajoute au relais l'hôte d'ingestion exact de Sentry à
+    // `connect-src` ; sans lui, rien ne part (`docs/exploitation-front.md`, « Le suivi des erreurs »).
     "CSP": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests"
   }
 }
