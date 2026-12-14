@@ -1,11 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { useDemandeDeCode } from '../api/ressources/connexion'
 import { dureeLisible } from '../etats/duree-lisible'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { SessionExpiree } from '../etats/SessionExpiree'
 import type { RaisonDuRetour } from '../etats/raison-du-retour'
+import { LegalLinks } from '../legal/LegalLinks'
 import { entrer as textes } from '../textes/entrer'
 import { Button } from '../ui/Button'
 import { Enter } from '../ui/Enter'
@@ -18,10 +19,6 @@ import { DecorEntree } from './DecorEntree'
 import { oublieLaDemande, retiensLaDemande } from './demande-de-code'
 import { empreinteProposee, type CapaciteDeCle } from './empreinte'
 import { useEntreeParEmpreinte } from './useEntreeParEmpreinte'
-
-// Chargés après le titre : deux paquets de plus avant lui reculaient son affichage, mesuré par le budget du LCP de « Entrer »
-// (docs/performance.md).
-const LegalLinks = lazy(() => import('../legal/LegalLinks').then(({ LegalLinks }) => ({ default: LegalLinks })))
 
 interface Props {
   /** Où aller après la connexion (déjà passé par `cheminSur`). */
@@ -67,9 +64,9 @@ function PorteEmpreinte({ retour, recevoirUnCode, raison }: { retour?: string; r
           </Button>
         </Enter>
         <AlerteDeLEmpreinte erreur={empreinte.erreur} />
-        <Suspense>
+        <Enter rang={4}>
           <LegalLinks className="pb-8 text-note min-[900px]:pb-0" />
-        </Suspense>
+        </Enter>
       </div>
     </DecorEntree>
   )
@@ -186,9 +183,9 @@ function PorteAdresse({ retour, raison, capacite }: PropsAdresse) {
         )}
         <AlerteDeLEmpreinte erreur={empreinte.erreur} />
       </form>
-      <Suspense>
+      <Enter rang={7}>
         <LegalLinks className="mt-3.5 pb-8 text-note min-[900px]:pb-0" />
-      </Suspense>
+      </Enter>
     </DecorEntree>
   )
 }

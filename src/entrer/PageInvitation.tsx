@@ -323,7 +323,9 @@ function Rejoindre({ lien }: { lien: LienValable }) {
         )}
         <output className="sr-seul">{annonce}</output>
       </form>
-      <LegalLinks className="mt-2.5 pb-8 text-note min-[900px]:pb-0" />
+      <Enter rang={8}>
+        <LegalLinks className="mt-2.5 pb-8 text-note min-[900px]:pb-0" />
+      </Enter>
     </DecorEntree>
   )
 }

@@ -139,6 +139,7 @@ describe('le lien du mail', () => {
     await screen.findByRole('heading', { name: textes.salut('Léa') })
     expect(screen.getByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
     expect(screen.getByRole('link', { name: legalLinks.terms })).toHaveAttribute('href', '/conditions')
+    expect(screen.getByRole('link', { name: legalLinks.terms }).closest('[data-entree]')).not.toBeNull()
   })
 
   it('le prénom corrigé part avec l’acceptation ; puis la fête, et la bienvenue (l’empreinte se saute sans clés d’accès)', async () => {

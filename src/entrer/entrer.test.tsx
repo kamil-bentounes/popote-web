@@ -180,12 +180,15 @@ describe('la porte', () => {
   it('mène à la confidentialité et aux conditions, avant toute connexion', async () => {
     const user = userEvent.setup()
     const { routeur } = monte('/entrer')
-    await user.click(await screen.findByRole('link', { name: legalLinks.privacy }))
+    const privacy = await screen.findByRole('link', { name: legalLinks.privacy })
+    // Ils arrivent avec l'écran : un texte affiché avant le titre ferait de celui-ci un LCP tardif (docs/performance.md).
+    expect(privacy.closest('[data-entree]')).not.toBeNull()
+    await user.click(privacy)
     expect(await screen.findByRole('heading', { name: legal.privacy.title, level: 1 })).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe('/confidentialite')
     routeur.history.back()
     expect(await screen.findByLabelText(entrer.email)).toBeInTheDocument()
-    await user.click(await screen.findByRole('link', { name: legalLinks.terms }))
+    await user.click(screen.getByRole('link', { name: legalLinks.terms }))
     expect(await screen.findByRole('heading', { name: legal.terms.title, level: 1 })).toBeInTheDocument()
   })
 })
@@ -460,8 +463,9 @@ describe('l’empreinte à la porte', () => {
     retiensLaCle()
     monte('/entrer')
     expect(await screen.findByRole('heading', { name: entrer.retourTitre, level: 1 })).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
+    expect(screen.getByRole('link', { name: legalLinks.privacy })).toHaveAttribute('href', '/confidentialite')
     expect(screen.getByRole('link', { name: legalLinks.terms })).toHaveAttribute('href', '/conditions')
+    expect(screen.getByRole('link', { name: legalLinks.terms }).closest('[data-entree]')).not.toBeNull()
   })
 })
 
