@@ -86,6 +86,8 @@ test('sur un téléphone, au clavier, la barre et le micro viennent après le co
 })
 
 test('au clavier, « Parle-moi, ou écris » ouvre « Dis-moi » le focus sur « Ta demande » ; Échap le rend à la barre', async ({ page }) => {
+  // La barre n'existe que sur un téléphone : le PC a la colonne de Popote à sa place.
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/budget/poser')
   await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
   const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
