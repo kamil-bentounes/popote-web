@@ -41,7 +41,8 @@ export const settings = {
     household: { two: 'Vous êtes deux', alone: 'Une place libre' },
     popote: {
       remaining: (percent: number) => `Il reste ${count(percent)} %`,
-      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', global: 'Limite atteinte' },
+      resting: 'Au repos',
     },
     help: {
       fine: 'Tout va bien',
@@ -454,7 +455,8 @@ export const settings = {
       resting: {
         day: 'J’ai atteint ma limite pour aujourd’hui.',
         month: 'J’ai atteint ma limite du mois.',
-        other: 'Je ne peux plus répondre pour l’instant.',
+        // « pas », non « plus » : sans cause connue (aucun modèle admis, une panne), Popote n'a peut-être jamais répondu.
+        other: 'Je ne peux pas répondre pour l’instant.',
         after: 'Les réglages restent à l’écran.',
       },
       readFailed: 'Je n’arrive pas à lire mon compteur.',
