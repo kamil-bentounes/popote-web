@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { expect } from '../garde.ts'
 
 // La limite de Popote quand elle est disponible (`GET /assistant/limite`).
 export const AVAILABLE_LIMIT = {
@@ -26,6 +27,15 @@ export const QUIET_POPOTE: Readonly<Record<string, object>> = {
 
 /** Popote sur PC : sa colonne, à droite de chaque écran connecté (spec § 9). */
 export const popoteColumn = (page: Page) => page.getByRole('region', { name: 'Popote', exact: true })
+
+/** Popote : sa feuille sur un téléphone, ouverte par la barre au besoin ; sa colonne sur PC (spec § 9). */
+export async function openPopote(page: Page, isMobile: boolean) {
+  if (!isMobile) return popoteColumn(page)
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  if (!(await sheet.isVisible())) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+  await expect(sheet).toBeVisible()
+  return sheet
+}
 
 /** La boîte ne passe-t-elle pas sous Popote ? Sur un téléphone, au-dessus de la barre « Parle-moi » ; sur PC, à gauche de sa colonne. */
 export async function isClearOfPopote(page: Page, box: { x: number; y: number; width: number; height: number }): Promise<boolean> {
