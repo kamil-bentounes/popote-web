@@ -46,8 +46,8 @@ test.describe('le démarrage', () => {
     expect(chargements.nombre).toBe(2)
     expect(demandes).toBe(2)
     await expect(page.locator('#startup-failure')).toBeHidden()
-    // Le navigateur dit le code refusé : c'est celui qu'on vient de retirer, et lui seul.
-    expect(problemes.splice(0)).toEqual([expect.stringMatching(/^console : .*MIME/)])
+    // Le navigateur dit le code refusé : c'est celui qu'on vient de retirer, et lui seul. Chromium l'écrit en console, WebKit le lève.
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/^(console|exception) : .*MIME/)])
   })
 
   test('l’entrée manque encore après le rechargement : la page dit l’échec et propose « Recharger », sans boucler', async ({ page, context, request, problemes }) => {
