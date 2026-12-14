@@ -1,11 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from 'react'
-import { nouvelleCle } from '../../api/idempotence'
-import { addLine, shoppingListOptions } from '../../api/ressources/shopping'
-import type { ShoppingOffer } from '../../api/ressources/stock'
-import { reessaie } from '../../api/reprises'
-import { StrongPhrase } from '../../budget/StrongPhrase'
-import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
 import { today } from '../../textes/today'
 import { SoonMark } from '../../today/SoonMark'
@@ -13,15 +6,16 @@ import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Casserole, Frigo, Micro, Pencil, Sparkle } from '../../ui/icones'
 import { Sheet } from '../../ui/Sheet'
+import { OfferQuestion, Said } from './OfferQuestion'
 import { Ticket } from './Ticket'
-import { unknownOutcome, useAddSheet, type AddSheetState } from './useAddSheet'
+import { useAddSheet, type AddSheetState } from './useAddSheet'
 
 const texts = fridge.add
 const write = fridge.gestures.write
 
 /**
  * Ajouter (spec du monde Semaine et Frigo, § 11), en feuille par-dessus le frigo : cinq tuiles, puis ce que Popote a compris, à
- * corriger avant « Ranger ». La photo, l'étiquette et le plat tout prêt viennent plus tard : leurs tuiles disent « Bientôt ».
+ * corriger avant « Ranger ». La photo et l'étiquette viennent plus tard : leurs tuiles disent « Bientôt ».
  */
 export function AddSheet({ onLeave }: { onLeave: () => void }) {
   const [open, setOpen] = useState(true)
@@ -60,15 +54,10 @@ function Tiles({ add }: { add: AddSheetState }) {
       <Tile name={texts.tiles.say} Icon={Micro} tone="bg-ciel-clair" onClick={add.say} />
       <Tile name={texts.tiles.photo} Icon={Frigo} tone="bg-menthe-pale" />
       <Tile name={texts.tiles.label} Icon={Sparkle} tone="bg-jaune-pale" />
-      <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" />
+      <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" onClick={add.readyDish} />
       <Tile name={texts.tiles.hand} Icon={Pencil} tone="bg-papier" onClick={add.byHand} />
     </div>
   )
-}
-
-/** Une région qui annonce ce que Popote dit, montée avant la phrase : un lecteur d'écran l'entend quand elle change. */
-function Said({ phrase }: { phrase: Phrase | string | null }) {
-  return <output className="block">{phrase === null ? null : typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}</output>
 }
 
 /** « Le dire », par écrit : la voix vient plus tard. Popote lit la phrase ; rien n'est rangé avant le ticket. */
@@ -144,44 +133,6 @@ function Done({ add }: { add: AddSheetState }) {
           }}
         />
       )}
-    </div>
-  )
-}
-
-/** « Plus de café. Je le mets sur la liste de courses ? » : l'article et sa clé naissent avec la question, et se rejouent tels quels. */
-function OfferQuestion({ offer, onAnswered }: { offer: ShoppingOffer; onAnswered: (added: boolean) => void }) {
-  const queryClient = useQueryClient()
-  // Un double appui ne doit ni ajouter deux fois, ni sauter la question suivante : le verrou ne se lève que sur un échec.
-  const asked = useRef(false)
-  const [sent] = useState(() => ({ item: { id: crypto.randomUUID(), name: offer.label }, key: nouvelleCle() }))
-  const adding = useMutation({
-    retry: reessaie,
-    mutationFn: () => addLine(sent.item, sent.key),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: shoppingListOptions.queryKey })
-      onAnswered(true)
-    },
-  })
-  const yes = () => {
-    if (asked.current) return
-    asked.current = true
-    adding.mutate(undefined, { onError: () => void (asked.current = false) })
-  }
-  const failure = adding.error === null ? null : unknownOutcome(adding.error) ? 'uncertain' : 'refused'
-  return (
-    <div className="flex flex-col gap-2">
-      <p>
-        <StrongPhrase phrase={texts.shoppingOffer(offer.label)} />
-      </p>
-      <div className="flex gap-2">
-        <Button className="flex-1" busy={adding.isPending} onClick={yes}>
-          {failure === 'uncertain' ? write.retry : texts.yes}
-        </Button>
-        <Button variant="blanc" className="flex-1" disabled={adding.isPending} onClick={() => onAnswered(false)}>
-          {texts.no}
-        </Button>
-      </div>
-      <Said phrase={failure === null ? null : write[failure]} />
     </div>
   )
 }
