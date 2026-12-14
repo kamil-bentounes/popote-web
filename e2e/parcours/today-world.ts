@@ -24,6 +24,64 @@ export const SERVER_NOW = `${TODAY}T19:30:00Z`
 /** La limite du jour atteinte : Popote revient demain à 6 h, heure de Paris. */
 const BACK_AT = `${TOMORROW}T05:00:00Z`
 const PROBLEM = 'application/problem+json'
+/** Le repas que dit chaque récapitulatif du monde. */
+const DINNER: Schemas['MealTarget'] = { day: TODAY, meal: 'dinner', portion_id: null }
+const BUDGET_TILE: Today['worlds']['budget'] = { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }
+const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
+/** Le Budget du foyer, tout rangé, que dit sa tuile : 1 150 € pour finir novembre. */
+const BUDGET: Schemas['EtatDuBudget'] = {
+  today: TODAY,
+  month: '2026-11',
+  days_left: 18,
+  currency: 'EUR',
+  setup: { state: 'posed', started: true, step: null, theme: null, tracking_from: '2026-10-01', transfers_from: '2026-11-01' },
+  partner: { joined: true, first_name: 'Léa' },
+  my_share: { state: 'accepted', amount: euros(69_100) },
+  pending_for_me: { proposal: null, advances_to_confirm: [] },
+  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null },
+  to_finish: {
+    mode: 'finish',
+    state: 'ok',
+    note: null,
+    starts_on: null,
+    amount: euros(115_000),
+    per_day: euros(6_300),
+    balance: euros(115_000),
+    balance_kind: 'closingBooked',
+    pending_debit: euros(0),
+    reserved: { total: euros(0), items: [] },
+    cushion: euros(0),
+    shortfalls: [],
+    partial: false,
+    read_at: SERVER_NOW,
+    read_state: 'fresh',
+  },
+  transfers: [],
+  next_transfers: [],
+  transfers_focus: 'current',
+  calendar: { state: 'open', prepared_on: '2026-10-29', next_prepare_on: '2026-11-29' },
+  month_paid: true,
+  advances: [],
+  double_payments: [],
+  posts: [],
+  fixed: { passed: 0, total: 0, items: [] },
+  to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
+  set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
+  leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
+  personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
+  review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
+  bank: {
+    state: 'connected',
+    bank_name: 'Banque d’essai',
+    granted_by: { first_name: 'Sam', is_me: true },
+    valid_until: '2027-05-01T00:00:00Z',
+    access_days_left: 169,
+    can_take_over: false,
+    unreachable_since: null,
+    consents: [],
+  },
+  tile: BUDGET_TILE,
+}
 
 type Place = Schemas['NewProduct']['place']
 
@@ -62,7 +120,7 @@ interface Entry {
 interface Conversation {
   id: string
   messages: Schemas['ThreadMessage'][]
-  block: Schemas['Block'] | null
+  block: Schemas['RecapBlock'] | null
   lines: RecapLine[]
 }
 
@@ -206,6 +264,8 @@ export class TodayWorld {
     if (path === '/me') return { status: 200, json: this.describe(me) }
     if (path === '/me/today') return { status: 200, json: this.today(me) }
     if (path === '/me/fridge') return { status: 200, json: this.fridgeView(me) }
+    // La tuile Budget précharge son écran quand le pointeur la survole.
+    if (path === '/me/budget') return { status: 200, json: BUDGET }
     if (path === '/cooking/state') return { status: 200, json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } }
     if (path === '/assistant/limite') return { status: 200, json: this.limit() }
     if (path === '/threads') return { status: 200, json: this.threads(me) }
@@ -415,7 +475,7 @@ export class TodayWorld {
     const dinner = toNote.some((line) => line.id === 'lasagnes')
     if (!dinner && this.mealEntry(me) === undefined) return problem(422, 'saisie_hors_monde', { detail: 'ce qui s’ajoute va avec le repas noté' })
     if (dinner) this.take(me.planned!)
-    const { total } = recapContent(conversation.lines, 'dinner')
+    const { total } = recapContent(conversation.lines, DINNER)
     const id = randomUUID()
     this.entries.push({
       id,
@@ -442,14 +502,14 @@ export class TodayWorld {
     return { status: 200, json: conversation.block }
   }
 
-  private recap(lines: RecapLine[], id: string, version: number, state: 'pending' | 'validated'): Schemas['Block'] {
-    const content = recapContent(lines, 'dinner')
+  private recap(lines: RecapLine[], id: string, version: number, state: 'pending' | 'validated'): Schemas['RecapBlock'] {
+    const content = recapContent(lines, DINNER)
     return {
       id,
       kind: 'recapitulatif',
       version,
       state,
-      can_validate: state === 'pending' && content.missing === 0,
+      can_validate: state === 'pending' && content.can_validate,
       content,
       day: TODAY,
       expires_at: `${TODAY}T22:59:59Z`,
@@ -514,7 +574,7 @@ export class TodayWorld {
       journey,
       streak,
       chore,
-      worlds: { ...worlds, budget: { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }, kitchen: this.kitchen() },
+      worlds: { ...worlds, budget: BUDGET_TILE, kitchen: this.kitchen() },
       popote: { available: !resting, back_at: resting ? BACK_AT : null },
     }
   }

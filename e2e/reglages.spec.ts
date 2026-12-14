@@ -129,6 +129,7 @@ async function simuleLApi(page: Page, moi: object = SAM) {
     if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
     if (pathname === '/api/v1/assistant/limite') return route.fulfill({ json: LIMITE })
     if (pathname === '/api/v1/me/remembered') return route.fulfill({ json: { total: 0, genres: [] } })
+    if (pathname === '/api/v1/assistant/faits') return route.fulfill({ json: { facts: [] } })
     if (pathname === '/api/v1/me/habits') return route.fulfill({ json: { items: [], next_cursor: null } })
     if (pathname === '/api/v1/me/data-retention') return route.fulfill({ json: REGISTRE })
     if (pathname === '/api/v1/about') return route.fulfill({ json: NOUVEAUTES })

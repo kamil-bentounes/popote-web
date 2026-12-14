@@ -656,3 +656,16 @@ concernés portent une note « amendé le 13/11/2026 ») :
 | § 9.2 ligne `popote-web` | oxlint, tsc, vitest, génération du client, build, npm audit, gitleaks, Playwright | + **dérive du contrat** (copie épinglée, `oasdiff` contre `popote-api`), **garde du build** (CSP, `/api` hors cache), axe sur le banc, captures de comparaison (artefact), **Lighthouse** (budgets) |
 | § 10 « Chaque domaine de 0.5 suit la même boucle » | « hooks du front basculés → e2e vertes » | « un hook TanStack Query par ressource, un écran dans le style « Jeu », les e2e du parcours verts en local et sur l'essai » |
 | § 11 « dernière version de l'ancien site… » | sans changement | sans changement (l'ancien site est dans l'autre dépôt) ; **l'essai** n'a plus l'ancien front dès F1 : il sert une page d'attente qui remplace l'ancien service worker (voir le risque 1 du plan) |
+
+## Amendement du 14/12/2026 : le foyer de deux (0.4ter)
+
+Le plan [`../plans/2026-11-13-socle-0-4ter-le-foyer.md`](../plans/2026-11-13-socle-0-4ter-le-foyer.md) a fixé la vie d'un
+foyer de deux personnes ; `popote-api` la porte (`docs/securite.md` § 4.24 à § 4.37, preuve de bout en bout :
+`docs/preuves-0.2.md`, « Preuve 0.4ter F11 »). Ce que cela ajoute à la spec :
+
+| Spec | Ajout |
+|---|---|
+| § 4 « Connexion et sessions » | **Deux rôles** : un foyer a un responsable (`owner`) et au plus un membre (`member`). Le rôle ne se choisit jamais : la base le pose à l'entrée (le premier profil du foyer est responsable) et le passe à la personne qui reste quand le responsable part ou supprime son compte. Seul le responsable retire l'autre, après une preuve de moins de 5 minutes ; le retrait ferme toutes ses sessions. |
+| § 5 « Données et base » | **Un départ** : la personne qui quitte le foyer, ou qui en est retirée, perd son profil et ses accès au foyer, garde son compte, ses sessions et ses clés **30 jours**, et lit ce jour-là une copie de ses données. Seule dans le foyer, elle ne le quitte pas : elle supprime son compte (le foyer part avec). Réinvitée et acceptée avant l'échéance, elle revient : le départ et sa copie s'effacent. La personne qui reste est prévenue par mail. |
+| § 5.2 « Fermeture » | **La tâche quotidienne des départs** : `pg_cron` appelle chaque jour `POST /internal/departures/processing` (appel signé, secret et adresse dans Vault, repli par un workflow GitHub) : rappel par mail à J − 7, effacement du compte à J, puis la file des mails. Elle ne rend que des nombres ; un drapeau de la base (`efface_les_departs`, faux à la migration) arme l'effacement. |
+| § 7.7 « RGPD » | **Conservation d'un départ** : 30 jours (720 heures exactement) pour le compte et pour la copie de ses données, qui part avec lui ; la copie n'est ni tronquée ni limitée. Un compte supprimé emporte ses mails en attente. |

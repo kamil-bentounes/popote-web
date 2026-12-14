@@ -1,0 +1,197 @@
+import { getRouteApi, Link } from '@tanstack/react-router'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { TEXT_MAX, URL_MAX } from '../api/ressources/recipe-drafts'
+import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
+import { SoonMark } from '../today/SoonMark'
+import { Bubble } from '../ui/Bubble'
+import { Button } from '../ui/Button'
+import { classes } from '../ui/classes'
+import { Field } from '../ui/Field'
+import { Fleche } from '../ui/icones'
+import { LinkButton } from '../ui/LinkButton'
+import { Pot } from '../ui/Pot'
+import { Screen } from '../ui/Screen'
+import { Sheet } from '../ui/Sheet'
+import { Sun } from '../ui/Sun'
+import { Dictation, NOTHING_DICTATED, type Dictated } from './Dictation'
+import { readableAddress, textRefusal, useManualDraft, useRecipeReading, type ReadingRequest } from './useRecipeReading'
+
+const route = getRouteApi('/_connecte/recettes/ajouter')
+
+const TILE =
+  'relative flex h-28 items-end rounded-bloc border-[length:var(--trait)] border-encre px-3.5 py-3 text-left text-encre shadow-dur ' +
+  'aria-disabled:opacity-60 disabled:opacity-60'
+
+type Opened = 'text' | 'link' | 'dictation' | null
+
+/**
+ * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte, donner une page ou dicter, ce que l'API lit dans un
+ * brouillon ; ou « L'écrire moi-même », sans modèle ni quota. Ce qui est collé ou dicté reste dans sa feuille après un échec : le
+ * redonner rejoue la même lecture. La photo et l'invention ne sont pas encore construites.
+ */
+export function AddRecipeScreen() {
+  const navigate = route.useNavigate()
+  const toDraft = (id: string) => void navigate({ to: '/recettes/brouillon/$id', params: { id } })
+  const reading = useRecipeReading(toDraft)
+  const manual = useManualDraft(toDraft)
+  const [opened, setOpened] = useState<Opened>(null)
+  const [text, setText] = useState('')
+  const [address, setAddress] = useState('')
+  const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
+
+  const read = (request: ReadingRequest) => {
+    setOpened(null)
+    reading.read(request)
+  }
+  const open = (sheet: Exclude<Opened, null>) => {
+    if (!reading.busy) setOpened(sheet)
+  }
+  const popote: Said | string = reading.busy ? texts.reading : (reading.failure ?? (manual.failure ?? texts.hello))
+
+  return (
+    <Screen className="relative min-h-dvh overflow-hidden">
+      <Sun variant="ciel" />
+      <div className="relative z-10 mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 pb-32">
+        <header className="flex items-center gap-2">
+          <Link
+            to="/recettes"
+            aria-label={texts.back}
+            className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit"
+          >
+            <Fleche className="size-5 rotate-180" />
+          </Link>
+          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
+        </header>
+        <div className="flex min-h-30 items-center gap-2">
+          <Pot etat={reading.busy ? 'reflexion' : reading.failure === null && manual.failure === null ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
+          <Bubble announce className="min-w-0 flex-auto text-texte">
+            {typeof popote === 'string' ? (
+              popote
+            ) : (
+              <>
+                <strong>{popote.strong}</strong>
+                {popote.after}
+              </>
+            )}
+          </Bubble>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Tile tone="bg-jaune-pale" busy={reading.busy} onClick={() => open('text')}>
+            {texts.tiles.text}
+          </Tile>
+          <Tile tone="bg-menthe-pale" soon>
+            {texts.tiles.photo}
+          </Tile>
+          <Tile tone="bg-lilas-pale" busy={reading.busy} onClick={() => open('link')}>
+            {texts.tiles.link}
+          </Tile>
+          <Tile tone="bg-rose-pale" busy={reading.busy} onClick={() => open('dictation')}>
+            {texts.tiles.dictation}
+          </Tile>
+        </div>
+        <Button variant="blanc" disabled className="relative">
+          {texts.invent} <SoonMark />
+        </Button>
+        <LinkButton className="self-center" aria-disabled={manual.busy || undefined} onClick={manual.open}>
+          {texts.manual}
+        </LinkButton>
+      </div>
+
+      <Sheet open={opened === 'text'} onClose={() => setOpened(null)} title={texts.text.title}>
+        <TextForm text={text} change={setText} read={(pasted) => read({ kind: 'text', text: pasted })} />
+      </Sheet>
+      <Sheet open={opened === 'link'} onClose={() => setOpened(null)} title={texts.link.title}>
+        <LinkForm address={address} change={setAddress} read={(url) => read({ kind: 'link', url })} />
+      </Sheet>
+      <Sheet open={opened === 'dictation'} onClose={() => setOpened(null)} title={texts.dictation.title}>
+        <Dictation
+          dictated={dictated}
+          change={setDictated}
+          done={(text) => read({ kind: 'dictation', text })}
+          paste={() => setOpened('text')}
+        />
+      </Sheet>
+    </Screen>
+  )
+}
+
+interface TileProps {
+  tone: string
+  children: ReactNode
+  busy?: boolean
+  soon?: boolean
+  onClick?: () => void
+}
+
+/** Un chemin pour donner sa recette. Pendant une lecture, il reste focalisable mais n'ouvre rien ; pas encore construit, il est grisé. */
+function Tile({ tone, children, busy = false, soon = false, onClick }: TileProps) {
+  return (
+    <button type="button" className={classes(TILE, tone)} disabled={soon} aria-disabled={busy || undefined} onClick={onClick}>
+      <span className="titre text-titre-s leading-tight">{children}</span>
+      {soon && <SoonMark />}
+    </button>
+  )
+}
+
+function TextForm({ text, change, read }: { text: string; change: (text: string) => void; read: (text: string) => void }) {
+  const fieldId = useId()
+  const [error, setError] = useState<string | null>(null)
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const refusal = textRefusal(text)
+    if (refusal === null) read(text)
+    else setError(refusal)
+  }
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <div className="champ" data-erreur={error === null ? undefined : ''}>
+        <label htmlFor={fieldId}>{texts.text.label}</label>
+        <textarea
+          id={fieldId}
+          value={text}
+          // Une marge au-delà de la borne : un texte trop long se dit, plutôt que d'être coupé sans un mot au collage.
+          maxLength={TEXT_MAX * 2}
+          onChange={(event) => {
+            change(event.target.value)
+            setError(null)
+          }}
+          aria-invalid={error === null ? undefined : true}
+          aria-describedby={`${fieldId}-message`}
+        />
+        <small key={error === null ? 'aide' : 'erreur'} id={`${fieldId}-message`} role={error === null ? undefined : 'alert'}>
+          {error ?? texts.text.help}
+        </small>
+      </div>
+      <Button type="submit">{texts.text.read}</Button>
+    </form>
+  )
+}
+
+function LinkForm({ address, change, read }: { address: string; change: (address: string) => void; read: (url: string) => void }) {
+  const [error, setError] = useState<string>()
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const readable = readableAddress(address)
+    if (readable === null) setError(texts.link.refused)
+    else read(readable)
+  }
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+      <Field
+        label={texts.link.label}
+        type="url"
+        inputMode="url"
+        autoComplete="url"
+        maxLength={URL_MAX * 2}
+        placeholder="https://"
+        value={address}
+        erreur={error}
+        onChange={(event) => {
+          change(event.target.value)
+          setError(undefined)
+        }}
+      />
+      <Button type="submit">{texts.link.read}</Button>
+    </form>
+  )
+}

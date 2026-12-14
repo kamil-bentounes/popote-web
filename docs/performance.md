@@ -19,7 +19,7 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | CSS | ≤ 19 400 octets | 16 903 ; 16 903 ; 16 903 (le 14/12/2026, courses, M6) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, au frigo (N6), aux réglages (Q1), puis aux courses (M6), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
-| Total | ≤ 310 000 octets | 300 041 ; 300 041 ; 300 041 (le 13/12/2026, frigo, N7c) | mesure + 3 % : les budgets par type (JavaScript, CSS, polices) se somment à 307 900, le total ne les contredit plus |
+| Total | ≤ 319 400 octets | 310 038 ; 310 038 ; 310 038 (le 14/12/2026, ajouter une recette, M5a) | mesure + 3 % ; relevé à l'ajout d'une recette (M5a), voir plus bas |
 | Requêtes tierces | = 0 | 0 | |
 
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
@@ -71,6 +71,11 @@ la bulle du frigo) : `/entrer` lit la feuille à 14 699 octets, 99 de trop. Chaq
 porte `/entrer` à 16 893 octets ; la feuille « Pas trouvé » (`mb-5`) et le mot qui paraît sous une ligne glissée à gauche (`right-0`) y ajoutent
 deux règles : 16 903, 3 de trop. Une troisième, `.ring`, ne servait à rien : Tailwind la tirait du nom d'une aide du banc (`e2e/`), que
 `index.css` ne lit plus.
+
+**Total, relevé le 14/12/2026 (M5a, « Ajouter une recette »)** : 310 000 → 319 400 octets. Les écrans arrivés sur `main` depuis le 13/12 (le
+frigo, la cuisine, le Budget) portent `/entrer` à 309 679 octets ; l'ajout d'une recette y ajoute ses deux routes (leur définition, le chargeur du
+récapitulatif, leurs titres et leurs pages d'aide) : 310 038, 38 de trop. Ce qui était évitable l'a été : les écritures du brouillon et leur client
+à 95 s sont dans un module que seul l'écran d'ajout tire (`recipe-readings.ts`), et le schéma provisoire est retiré : le contrat épinglé porte ces routes.
 
 ## Le lancer en local
 

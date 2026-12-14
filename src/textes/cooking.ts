@@ -15,6 +15,9 @@ const items = (count: number) => counted(count, 'article', 'articles')
 /** Le foyer n'a pas dit ses allergies (§ 4.7) : au menu proposé comme au remplaçant d'un article. */
 export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies :', after: ' vérifie les ingrédients.' }
 
+/** Le plafond du jour de Popote (§ 4.7, `limite_assistant`), à ne pas confondre avec le quota du mois d'une lecture ou d'une invention. */
+export const dayLimitReached = { strong: 'Popote a atteint sa limite du jour :', after: ' elle repart demain.' } as const satisfies Phrase
+
 // Proposé : la spec ne nomme que la soupe et le plat au four.
 const DISH_TYPES: Readonly<Record<DishType, string>> = {
   soup: 'soupe',

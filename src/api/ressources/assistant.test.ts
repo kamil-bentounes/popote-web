@@ -136,7 +136,14 @@ const BLOCK: Block = {
   state: 'pending',
   can_validate: true,
   recompose_reason: null,
-  content: {},
+  content: {
+    target: { day: '2026-11-13', meal: 'dinner', portion_id: null },
+    lines: [],
+    total: { kcal: 0, protein_g: 0, estimated: false },
+    missing: 0,
+    can_validate: true,
+    question: null,
+  },
 }
 const VALIDATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/validations'
 const MODIFICATIONS = 'http://localhost:3000/api/v1/threads/:id/blocks/:block/modifications'

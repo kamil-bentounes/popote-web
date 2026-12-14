@@ -7,7 +7,8 @@ export type Evenements = {
   /** Une réponse en échec ; `reference` est son `X-Request-Id`, tel que reçu : les dernières erreurs en gardent le numéro (§ 10.1). */
   'reponse:echec': { methode: string; chemin: string; statut: number; reference: string | null }
   limite: { methode: string; chemin: string; retryApresS: number }
-  'non-authentifie': { methode: string; chemin: string }
+  /** `fermee` : l'API a dit `session_fermee` (cet appareil déconnecté ailleurs), et non une session échue ou inconnue. */
+  'non-authentifie': { methode: string; chemin: string; fermee: boolean }
   /** Une route du foyer a répondu `403 aucun_foyer` : la personne est connectée mais n'a plus de foyer. */
   'aucun-foyer': { methode: string; chemin: string }
   'reseau:erreur': { methode: string; chemin: string; nature: 'coupure' | 'delai' }

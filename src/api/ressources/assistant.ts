@@ -19,7 +19,13 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-export type Block = Schemas['Block']
+/** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu ou charges dites. */
+export type Block = NonNullable<Thread['last_block']>
+export type MealRecapBlock = Schemas['RecapBlock']
+export type MealRecap = Schemas['MealRecap']
+export type MealRecapLine = Schemas['RecapLine']
+/** Un bouton d'une question de Popote, et la valeur qu'il pose. */
+export type Choice = Schemas['Choice']
 export type LineCorrection = Schemas['LineCorrection']
 export type LabelReading = Schemas['LabelReading']
 
