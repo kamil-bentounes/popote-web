@@ -121,7 +121,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
       ['perd', textes.tesCharges],
       ['reste', textes.autreGarde('Léa')],
       ['change', textes.autrePaie('Léa', true)],
-      ['change', textes.elleEstPrevenue],
+      ['change', textes.autreRecoitUnMail('Léa')],
     ]
     expect(effets().map((ligne) => ligne.textContent)).toEqual(dites(...lignes))
     expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual(lignes.map(([, [, gras]]) => gras))
@@ -138,7 +138,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(effets().map((ligne) => ligne.textContent)).toEqual(
       dites(['perd', textes.tesDonnees], ['perd', textes.tesCharges], ['reste', textes.autreGarde(null)], ['change', textes.autrePaie(null, false)], [
         'change',
-        textes.elleEstPrevenue,
+        textes.autreRecoitUnMail(null),
       ]),
     )
     expect(effets()[2]).toHaveTextContent('L’autre personne garde le frigo')

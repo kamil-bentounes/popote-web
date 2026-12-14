@@ -119,7 +119,7 @@ describe('HoldButton : au pointeur', () => {
     expect(bouton()).toHaveAttribute('data-abouti')
     expect(bouton()).not.toHaveAttribute('data-tenu')
     expect(bouton()).toHaveAccessibleName(REUSSITE)
-    expect(annonce()).toHaveTextContent("C'est fait")
+    expect(annonce()).toHaveTextContent('C’est fait')
   })
 
   it('le voile demande à la politique de mouvement : tenu pendant `durationMs`, vide au relâchement, plein quand c’est fait', async () => {
@@ -173,7 +173,7 @@ describe('HoldButton : au pointeur', () => {
     await user.pointer({ target: document.body })
     avance(5000)
     expect(onHold).not.toHaveBeenCalled()
-    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
+    expect(annonce()).toHaveTextContent('Relâché : rien n’a été fait')
   })
 
   it('une interruption du système (pointercancel : appel entrant, geste du navigateur) annule', async () => {
@@ -244,7 +244,7 @@ describe('HoldButton : au pointeur', () => {
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
     avance(2000)
     await user.pointer({ keys: '[/MouseLeft]' })
-    expect(annonce()).toHaveTextContent("C'est fait")
+    expect(annonce()).toHaveTextContent('C’est fait')
   })
 })
 
@@ -261,7 +261,7 @@ describe('HoldButton : au clavier', () => {
     expect(onHold).toHaveBeenCalledTimes(1)
     await user.keyboard(relache)
     expect(onHold).toHaveBeenCalledTimes(1)
-    expect(annonce()).toHaveTextContent("C'est fait")
+    expect(annonce()).toHaveTextContent('C’est fait')
   })
 
   it('une touche relâchée à 1 500 ms n’appelle rien : elle arme le bouton', async () => {
@@ -296,7 +296,7 @@ describe('HoldButton : au clavier', () => {
     await user.keyboard('{Escape}')
     avance(10_000)
     expect(onHold).not.toHaveBeenCalled()
-    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
+    expect(annonce()).toHaveTextContent('Relâché : rien n’a été fait')
   })
 
   it('perdre le focus annule', async () => {
@@ -444,7 +444,7 @@ describe('HoldButton : la preuve d’identité', () => {
   it('sans preuve : le bouton est en pause (focalisable, `aria-disabled`), nommé par la consigne, et rien ne compte', async () => {
     const user = configure()
     const { onHold } = monte({ preuveFaite: false })
-    expect(bouton()).toHaveAccessibleName("Confirme ton identité d'abord")
+    expect(bouton()).toHaveAccessibleName('Confirme ton identité d’abord')
     expect(bouton()).toHaveAttribute('aria-disabled', 'true')
     expect(bouton()).not.toBeDisabled()
     await user.tab()
@@ -464,7 +464,7 @@ describe('HoldButton : la preuve d’identité', () => {
     const user = configure()
     monte({ preuveFaite: false })
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
-    expect(annonce()).toHaveTextContent("Confirme ton identité d'abord")
+    expect(annonce()).toHaveTextContent('Confirme ton identité d’abord')
   })
 
   it('la preuve faite, le bouton reprend son libellé et se maintient', async () => {
@@ -483,7 +483,7 @@ describe('HoldButton : la preuve d’identité', () => {
     const { remonte } = monte()
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
     remonte({ preuveFaite: false })
-    expect(annonce()).toHaveTextContent("Relâché : rien n'a été fait")
+    expect(annonce()).toHaveTextContent('Relâché : rien n’a été fait')
     expect(bouton()).not.toHaveAttribute('data-tenu')
   })
 
@@ -510,7 +510,7 @@ describe('HoldButton : le geste en cours (`occupe`)', () => {
     expect(bouton()).toHaveAccessibleName(REUSSITE)
     expect(bouton()).toHaveAttribute('data-abouti')
     expect(bouton()).toHaveAttribute('aria-disabled', 'true')
-    expect(annonce()).toHaveTextContent("C'est fait")
+    expect(annonce()).toHaveTextContent('C’est fait')
     await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
     avance(5000)
     await user.pointer({ keys: '[/MouseLeft]' })
@@ -575,7 +575,7 @@ describe('HoldButton : l’alternative sans maintien (deux appuis brefs)', () =>
     expect(bouton()).toHaveAccessibleName(REUSSITE)
     expect(bouton()).toHaveAttribute('data-abouti')
     expect(bouton()).not.toHaveAttribute('data-arme')
-    expect(annonce()).toHaveTextContent("C'est fait")
+    expect(annonce()).toHaveTextContent('C’est fait')
     avance(10_000)
     expect(onHold).toHaveBeenCalledTimes(1)
     expect(vi.getTimerCount()).toBe(0)
@@ -726,7 +726,7 @@ describe('HoldButton : l’alternative sans maintien (deux appuis brefs)', () =>
     fireEvent.click(bouton())
     expect(onHold).not.toHaveBeenCalled()
     expect(bouton()).not.toHaveAttribute('data-arme')
-    expect(annonce()).toHaveTextContent("Confirme ton identité d'abord")
+    expect(annonce()).toHaveTextContent('Confirme ton identité d’abord')
   })
 
   it('une preuve qui tombe pendant que le bouton est armé le désarme', async () => {

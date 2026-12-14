@@ -33,20 +33,20 @@ export function PageRetirer({ membre }: { membre: MembreDuFoyer }) {
   return (
     <GesteSensible
       titre={textes.retirerDuFoyerTitre(prenom)}
-      sousTitre={textes.elleEstDeconnectee}
+      sousTitre={textes.sessionsFermees}
       illustration={prenom && <Avatar name={prenom} letter={initiale(prenom)} tone={memberTone(membre.color_slot)} aria-hidden="true" className="size-21.5 flex-none text-[40px]" />}
       retour="/foyer"
       renonce={{ texte: textes.annuler, vers: '/foyer' }}
       effets={
         <>
-          <Effet sens="perd" ligne={textes.elleNeVoitPlus} />
-          <Effet sens="change" ligne={textes.elleGarde30Jours} />
+          <Effet sens="perd" ligne={textes.neVoitPlus(prenom)} />
+          <Effet sens="change" ligne={textes.garde30Jours(prenom)} />
           <Effet sens="reste" ligne={textes.tuGardesTout} />
           <Effet sens="change" ligne={textes.sesChargesPerso} />
         </>
       }
       maintiens={textes.maintiensPourRetirer(prenom)}
-      fait={textes.estRetiree(prenom)}
+      fait={textes.retraitFait}
       agit={retire}
     />
   )

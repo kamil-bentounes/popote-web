@@ -24,6 +24,9 @@
   .bouton:focus-visible, .champ input:focus-visible, .lien:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; }
   .bouton:focus-visible { box-shadow: var(--shadow-dur), var(--inset-shadow-reflet), 0 0 0 11px var(--color-jaune); }
   .champ input:focus-visible { box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
+  /* Le halo (11 px) déborde sur les marges de 6 et 8 px qui séparent le champ de son libellé et de sa note : ces textes passent devant lui,
+     lisibles sur le jaune. */
+  .champ > label, .champ > small, .cases-code > label, .cases-message { position: relative; z-index: 1; }
   .lien:focus-visible { border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
   .bouton:disabled { background: var(--color-lilas-pale); color: var(--color-gris); box-shadow: var(--shadow-enfonce); transform: translateY(var(--enfoncement)); cursor: not-allowed; }
   /* écart au système : `pause` (F9) est un bouton `aria-disabled`, focalisable, qui prend l'aspect du désactivé ; occupé garde le sien. */
