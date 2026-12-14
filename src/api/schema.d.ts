@@ -457,7 +457,7 @@ export interface paths {
         put?: never;
         /**
          * Revenir de la banque
-         * @description Publique : le `state` désigne la demande, aucune session n'est exigée ; celle d'une autre personne rend `404`. Échange le `code` et range les comptes à choisir (`received`), ou constate le refus (`refused` : `error` présent, `code` absent ou expiré) ; `no_accounts` si tous les comptes sont déjà branchés dans le foyer. Recharger la page rend la même issue sans second échange pendant les 15 minutes de la demande. `404 autorisation_introuvable` pour toute demande inconnue, périmée, en cours d'échange, d'une autre personne ou dont la banque n'est pas celle demandée. Sans `Idempotency-Key` (route publique).
+         * @description Publique : le `state` désigne la demande, aucune session n'est exigée ; celle d'une autre personne rend `404`. Échange le `code` et range les comptes à choisir (`received`), ou constate le refus (`refused` : `error` présent, `code` absent ou expiré) ; `no_accounts` si tous les comptes sont déjà branchés dans le foyer. La réponse dit aussi la demande terminée (`account_use`, `purpose`, `supersedes`), pour relancer ou annoncer le bon parcours. Recharger la page rend la même réponse sans second échange pendant les 15 minutes de la demande. `404 autorisation_introuvable` pour toute demande inconnue, périmée, en cours d'échange, d'une autre personne ou dont la banque n'est pas celle demandée. Sans `Idempotency-Key` (route publique).
          */
         post: operations["return_from_bank"];
         delete?: never;
@@ -4419,7 +4419,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -15411,7 +15411,8 @@ export interface components {
         };
         /**
          * ProblemeBudgetIncomplet
-         * @description Le `422 budget_incomplet` dit tout ce qui manque pour poser le budget.
+         * @description Le `422` de la validation : `budget_incomplet` dit tout ce qui manque pour poser le budget ; un corps
+         *     mal formé (`donnees_invalides`) dit le champ en cause dans `errors`.
          */
         ProblemeBudgetIncomplet: {
             /**
@@ -15431,8 +15432,11 @@ export interface components {
              * @description Identifiant de la requête, repris dans le journal.
              */
             instance: string;
-            /** Reasons */
-            reasons: ("revenu_manquant" | "place_de_l_autre_manquante" | "aucune_charge_a_deux" | "regle_manquante" | "revenus_nuls" | "parts_manquantes" | "echeance_manquante")[];
+            /**
+             * Reasons
+             * @description Présent pour `budget_incomplet`.
+             */
+            reasons?: ("revenu_manquant" | "place_de_l_autre_manquante" | "aucune_charge_a_deux" | "regle_manquante" | "revenus_nuls" | "parts_manquantes" | "echeance_manquante")[] | null;
             /** Status */
             status: number;
             /** Title */
@@ -15642,40 +15646,6 @@ export interface components {
             instance: string;
             /** @description `produit_change` : les trois lieux relus, pour corriger le récapitulatif. */
             places?: components["schemas"]["Places"] | null;
-            /** Status */
-            status: number;
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @description URI stable du problème : `https://notre-popote.fr/problemes/<code>`.
-             */
-            type: string;
-        };
-        /**
-         * ProblemeDeValidation
-         * @description Le `409` de la validation : `plan_perime` rend le brouillon, les autres non.
-         */
-        ProblemeDeValidation: {
-            /**
-             * Code
-             * @description Code machine stable, par exemple `base_indisponible`.
-             */
-            code: string;
-            /** Detail */
-            detail: string;
-            /** @description Présent pour `plan_perime`. */
-            draft?: components["schemas"]["Setup"] | null;
-            /**
-             * Errors
-             * @description Seulement pour `422`.
-             */
-            errors?: components["schemas"]["ErreurDeChamp"][] | null;
-            /**
-             * Instance
-             * @description Identifiant de la requête, repris dans le journal.
-             */
-            instance: string;
             /** Status */
             status: number;
             /** Title */
@@ -16123,7 +16093,8 @@ export interface components {
         };
         /**
          * ProblemePlanPerime
-         * @description Un `409 plan_perime` rend le brouillon à jour : le client le recharge sans second appel.
+         * @description Le `409` d'une écriture du plan : `plan_perime` rend le brouillon à jour, que le client recharge sans
+         *     second appel ; les autres refus du même statut (en pause, pas encore posé…) n'en ont pas.
          */
         ProblemePlanPerime: {
             /**
@@ -16133,7 +16104,8 @@ export interface components {
             code: string;
             /** Detail */
             detail: string;
-            draft: components["schemas"]["Setup"];
+            /** @description Présent pour `plan_perime`. */
+            draft?: components["schemas"]["Setup"] | null;
             /**
              * Errors
              * @description Seulement pour `422`.
@@ -18086,11 +18058,28 @@ export interface components {
         /** RetourRendu */
         RetourRendu: {
             /**
+             * Account Use
+             * @description Le compte de la demande : celui du foyer ou un perso.
+             * @enum {string}
+             */
+            account_use: "joint" | "personal";
+            /**
              * Outcome
              * @description `received` : les comptes attendent le choix (`choosing_account`) ; `refused` : l'accord a été refusé ou son code a expiré ; `no_accounts` : aucun compte à proposer (tous déjà branchés).
              * @enum {string}
              */
             outcome: "received" | "refused" | "no_accounts";
+            /**
+             * Purpose
+             * @description Le geste de la demande, tel que `POST /budget/bank-authorizations` l'a reçu.
+             * @enum {string}
+             */
+            purpose: "new" | "renew" | "take_over";
+            /**
+             * Supersedes
+             * @description Le consentement renouvelé ou repris ; nul pour un accord neuf.
+             */
+            supersedes: string | null;
         };
         /** RevenuDit */
         RevenuDit: {
@@ -29204,7 +29193,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemeDeValidation"];
+                    "application/problem+json": components["schemas"]["ProblemePlanPerime"];
                 };
             };
             /** @description Corps trop gros */
