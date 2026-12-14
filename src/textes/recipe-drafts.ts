@@ -219,6 +219,14 @@ export const recipeDraft = {
     said: 'C’est rangé dans tes recettes.',
     // Proposé.
     see: 'Voir la recette',
+    session: {
+      ask: 'Je l’ajoute à la session ?',
+      yes: (servings: number) => `Oui, ${servings} ${plurals.select(servings) === 'one' ? 'part' : 'parts'}`,
+      no: 'Pas cette fois',
+      // Proposés.
+      added: 'C’est au menu.',
+      see: 'Voir le menu',
+    },
   },
   dishPhoto: {
     keep: 'Garder cette photo pour le plat',
