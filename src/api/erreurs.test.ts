@@ -78,6 +78,13 @@ describe('depuisReponse, corps problem+json', () => {
     expect(existe(1).existingId).toBeUndefined()
   })
 
+  it('garde aussi la copie qu’un 409 joint sous `recipe_id` (la recette du catalogue déjà corrigée), et seulement un UUID', () => {
+    const remplacee = (recipe_id: unknown) =>
+      depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'recette_deja_remplacee', recipe_id })
+    expect(remplacee('00000000-0000-4000-8000-000000000002').existingId).toBe('00000000-0000-4000-8000-000000000002')
+    expect(remplacee('../moi').existingId).toBeUndefined()
+  })
+
   it('accepte le pointeur de la racine (chaîne vide, RFC 6901) : l’erreur porte sur tout le corps', () => {
     const erreur = depuisReponse(reponse(422, { 'Content-Type': PROBLEME }), { errors: [{ pointer: '', message: 'Corps refusé.' }] })
     expect(erreur.errors).toEqual([{ message: 'Corps refusé.', pointer: '', parameter: null }])

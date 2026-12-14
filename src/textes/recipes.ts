@@ -84,6 +84,13 @@ export const recipeSheet = {
   like: 'On aime',
   never: 'Plus jamais',
   fix: 'Corriger',
+  // Proposé : la spec ne dit pas les refus de « Corriger ».
+  fixRefused: {
+    stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
+    tooLarge: 'Elle est trop longue pour que je la corrige ici.',
+    replaced: 'Tu l’as déjà corrigée : corrige plutôt ta version.',
+    seeCopy: 'Voir ta version',
+  },
   remove: 'Supprimer',
   said: {
     like: 'Popote la reproposera.',
