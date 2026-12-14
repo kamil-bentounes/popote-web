@@ -1,7 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { components as inventionComponents } from '../recipe-invention-schema'
 import type { components, paths } from '../schema'
 
 /*
@@ -11,17 +10,14 @@ import type { components, paths } from '../schema'
  */
 type Schemas = components['schemas']
 
-type PinnedDraft = paths['/api/v1/recipe-drafts/{id}']['get']['responses'][200]['content']['application/json']
-// Un brouillon inventé échoue aussi pour les raisons d'une invention (`not_held`, `declined`), pas encore dans le contrat épinglé.
-type FailedDraft = inventionComponents['schemas']['FailedDraft']
-export type Draft = Exclude<PinnedDraft, Schemas['FailedDraft']> | FailedDraft
+export type Draft = paths['/api/v1/recipe-drafts/{id}']['get']['responses'][200]['content']['application/json']
 export type ReadyDraft = Schemas['ReadyDraft']
 export type DraftIngredient = Schemas['DraftIngredient']
 export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
-export type DraftFailure = FailedDraft['reason']
-export type Scope = inventionComponents['schemas']['Scope']
-export type Invention = inventionComponents['schemas']['RecipeInvention']
+export type DraftFailure = Schemas['FailedDraft']['reason']
+export type Scope = Schemas['Scope']
+export type Invention = Schemas['RecipeInvention']
 export type IngredientFood = Schemas['IngredientFood']
 export type DraftQuestion = ReadyDraft['questions'][number]
 export type DraftAnswer = Schemas['DraftAnswer']['answer']
@@ -61,6 +57,6 @@ const READING_POLL_MS = 2000
 export const draftOptions = (id: string) =>
   queryOptions({
     queryKey: ['recettes', 'brouillon', id],
-    queryFn: ({ signal }): Promise<Draft> => lit(client.GET('/api/v1/recipe-drafts/{id}', { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/recipe-drafts/{id}', { params: { path: { id } }, signal })),
     refetchInterval: (query) => (query.state.data?.state === 'reading' ? READING_POLL_MS : false),
   })

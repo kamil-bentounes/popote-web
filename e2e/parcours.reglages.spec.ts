@@ -436,22 +436,26 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
 
-  test('47. « De toi » : Sam lit, puis oublie, ses habitudes ; jamais celles de Léa, qui garde les siennes', async ({ page, lea }) => {
+  test('47. « De toi » : Sam lit, puis oublie, ce que Popote sait de lui, le focus au titre ; jamais ce qu’il sait de Léa, qui garde le sien', async ({ page, lea }) => {
     await page.goto('/reglages/cuisine/retenu')
     const aboutSam = page.getByRole('region', { name: 'De toi' })
-    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toContainText('Skyr 150 g')
+    await expect(aboutSam.getByRole('button', { name: 'N’aime pas : Champignon de Paris' })).toBeVisible()
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'De vous' }).getByRole('button', { name: 'Cuisine le week-end' })).toBeVisible()
+    await expect(page.getByText('Poivron')).toHaveCount(0)
     await expect(page.getByText('Petit-déjeuner de Léa')).toHaveCount(0)
 
-    await aboutSam.getByRole('button', { name: /^Mon dessert/ }).click()
-    const sheet = page.getByRole('dialog', { name: 'Mon dessert' })
-    await sheet.getByRole('button', { name: 'Oublier cette habitude' }).click()
+    await aboutSam.getByRole('button', { name: 'N’aime pas : Champignon de Paris' }).click()
+    const sheet = page.getByRole('dialog', { name: 'N’aime pas : Champignon de Paris' })
+    await sheet.getByRole('button', { name: 'Oublier ce fait' }).click()
     await sheet.getByRole('button', { name: 'Oublier', exact: true }).click()
-    await expect(page.getByText('Mon dessert')).toHaveCount(0)
-    await expect(aboutSam.getByText('Rien d’appris pour l’instant.')).toBeVisible()
+    await expect(page.getByText('Champignon de Paris')).toHaveCount(0)
     await expect(aboutSam.getByRole('heading', { name: 'De toi' })).toBeFocused()
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toBeVisible()
 
     await lea.page.goto('/reglages/cuisine/retenu')
     const aboutLea = lea.page.getByRole('region', { name: 'De toi' })
+    await expect(aboutLea.getByRole('button', { name: 'N’aime pas : Poivron' })).toBeVisible()
     await expect(aboutLea.getByRole('button', { name: /^Petit-déjeuner de Léa/ })).toBeVisible()
     await expect(lea.page.getByText('Mon dessert')).toHaveCount(0)
   })
@@ -485,7 +489,7 @@ test.describe('la cuisine', () => {
 })
 
 test.describe('Popote et moi', () => {
-  test('40. « Ce que je sais de toi » sépare ce que Popote lit de ce qui part, dit où tourne le service, et ne nomme personne', async ({ page }) => {
+  test('40. « Ce que je sais de toi » sépare ce que Popote lit, ce qui part et ce qui ne part jamais, dit où tourne le service, et ne nomme personne', async ({ page }) => {
     await page.goto('/reglages')
     await page.getByRole('link', { name: /^Popote et moi/ }).click()
     await page.getByRole('link', { name: 'Voir', exact: true }).click()
@@ -494,6 +498,7 @@ test.describe('Popote et moi', () => {
     const screen = title.locator('..')
     await expect(screen.getByRole('heading', { name: 'Ce que je lis dans l’appli pour te répondre', level: 2 })).toBeVisible()
     await expect(screen.getByRole('heading', { name: 'Ce qui part au service qui me fait réfléchir', level: 2 })).toBeVisible()
+    await expect(screen.getByRole('heading', { name: 'Ce qui ne part jamais', level: 2 })).toBeVisible()
     await expect(screen.getByText('Où il tourne : États-Unis.')).toBeVisible()
     const shown = await screen.innerText()
     for (const personal of [/Sam/, /Léa/, /exemple\.fr/, /2\s?400/, /2\s?000/, /\b110\b/, /\bkg\b/]) expect(shown).not.toMatch(personal)

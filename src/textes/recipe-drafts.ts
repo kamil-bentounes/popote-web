@@ -1,4 +1,5 @@
 import type { CheckCode, Container, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
+import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
@@ -90,10 +91,11 @@ export const addRecipe = {
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
         return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+      case 'assistant_limited':
+        return dayLimitReached
       // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
       case 'declined':
-      case 'assistant_limited':
       case 'unavailable':
         return unavailable
     }
@@ -150,8 +152,7 @@ export const invention = {
       case 'declined':
         return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
       case 'assistant_limited':
-        // Proposé : le plafond du jour de Popote, distinct du quota du mois (critère 49).
-        return { strong: 'J’ai beaucoup parlé aujourd’hui :', after: ' je n’invente plus avant demain.' }
+        return dayLimitReached
       case 'not_held':
       case 'too_large':
         return notHeld
