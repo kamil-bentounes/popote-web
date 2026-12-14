@@ -1,6 +1,10 @@
 import type { Label, LabelChange, LabelKind, Operation, OperationList } from '../../api/ressources/budget-operations'
+import type { HouseholdAdvance } from '../../api/ressources/budget-personal'
 import type { Phrase } from '../../textes/budget'
+import { advances } from '../../textes/budget-advances'
 import { operations as texts } from '../../textes/budget-operations'
+import { formatAmount } from '../amount'
+import { formatMonth } from '../calendar'
 import { inSentence } from '../words'
 
 // Ce qui ne vaut que d'un sens (spec du monde Budget, § 8 et § 8.1) : un virement sortant ne compte jamais comme le virement de
@@ -33,6 +37,8 @@ export function labelText(label: Label): string {
       return texts.label.transferToJoint
     case 'unplanned':
       return texts.label.unplanned
+    case 'for_household':
+      return texts.label.forHousehold
     case 'other':
       return texts.label.other
   }
@@ -42,7 +48,8 @@ export const toSay = (list: OperationList): number => [...list.household, ...lis
 
 /**
  * Ce que Popote vient de dire : rien encore (« Regarde si j'ai bon »), la question d'une opération qu'elle ne devine pas, la règle
- * qu'elle retient d'une correction, que tout a son étiquette, ou la charge « à moi » qu'elle vient d'ajouter.
+ * qu'elle retient d'une correction, que tout a son étiquette, la charge « à moi » qu'elle vient d'ajouter ou l'avance qu'elle vient de
+ * noter.
  */
 export type Said =
   | { kind: 'look' }
@@ -50,14 +57,16 @@ export type Said =
   | { kind: 'understood'; pattern: string; label: Label }
   | { kind: 'ready' }
   | { kind: 'added'; name: string }
+  | { kind: 'advanced'; advance: HouseholdAdvance['advance'] }
 
 /** La règle qu'une correction a fait retenir, s'il y en a une. */
 export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
   rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
 export function bubblePhrase(list: OperationList, said: Said): Phrase {
-  // La charge ajoutée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on vient de faire.
-  if (said.kind !== 'added' && list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
+  // La charge ajoutée ou l'avance notée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on
+  // vient de faire.
+  if (said.kind !== 'added' && said.kind !== 'advanced' && list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
   switch (said.kind) {
     case 'look':
       return texts.bubble.look
@@ -69,6 +78,10 @@ export function bubblePhrase(list: OperationList, said: Said): Phrase {
       return texts.bubble.ready
     case 'added':
       return texts.suggestion.added(said.name)
+    case 'advanced': {
+      const owed = formatAmount(said.advance.total.amount_cents)
+      return said.advance.deduct_month === null ? advances.outcome.owed(owed) : advances.outcome.owedDeducted(owed, formatMonth(said.advance.deduct_month))
+    }
   }
 }
 
