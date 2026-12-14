@@ -1,6 +1,5 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
-import type { components as PhotoComponents } from '../../src/api/stock-photo-schema.d.ts'
 import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
@@ -17,7 +16,7 @@ type Meal = 'lunch' | 'dinner'
 type Freezes = Schemas['Allowed']['freeze']
 type GestureName = 'take_out' | 'freeze' | 'discard' | 'correct' | 'remove'
 type StockPlace = Schemas['NewProduct']['place']
-type PhotoItem = PhotoComponents['schemas']['PhotoRecapProduct']
+type PhotoItem = Schemas['PhotoRecapProduct']
 
 export const SAM = '00000000-0000-4000-8000-0000000000a1'
 export const LEA = '00000000-0000-4000-8000-0000000000a2'
@@ -549,7 +548,7 @@ export class FridgeWorld {
     this.sent.push({ path: '/stock-photo-recaps', body: { kind: /name="kind"\r\n\r\n(\w+)/.exec(text)?.[1] ?? null, photos: text.split('name="photo"').length - 1 } })
     const reading = this.photoReading
     if (!Array.isArray(reading)) return problem(reading.status, reading.code)
-    return { json: { understood: reading.length > 0, items: reading, warnings: [] } satisfies PhotoComponents['schemas']['StockPhotoRecap'] }
+    return { json: { understood: reading.length > 0, items: reading, warnings: [] } satisfies Schemas['StockPhotoRecap'] }
   }
 
   private async serve(route: Route, person: string) {
