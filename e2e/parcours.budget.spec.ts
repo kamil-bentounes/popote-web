@@ -1,0 +1,300 @@
+import type { Locator, Page } from '@playwright/test'
+import { bubble, capture, expect, spaced, test } from './parcours/budget-journey.ts'
+import type { SeedCharge } from './parcours/budget-world.ts'
+
+/*
+ * Les scénarios au clic de la mise en place et de la banque (spec du monde Budget, § 19, critères 1, 2 et 4 à 8), sur l'API simulée
+ * de `budget-world.ts`. Le critère 3 (« copro 240 par trimestre : à deux », dit à Popote) attend la conversation (G3). Ce que seule
+ * l'API prouve (elle ne propose aucun compte perso, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api :
+ * ici, l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
+ */
+
+/**
+ * Une pastille cochée, par son nom : « Électricité 60 €, à deux, cochée ». Chromium compte le texte réservé aux lecteurs d'écran
+ * (hors du flux) comme un bloc, et le précède d'une espace : « 60 € , à deux ».
+ */
+const checkedPill = (page: Page, name: string) =>
+  page.getByRole('button', {
+    name: new RegExp(`^${spaced(name).source.replace(', ', '\\s?, ')}$`),
+  })
+
+/** Les boutons radio sont cachés sous leur étiquette : c'est elle qu'on touche. */
+const choose = (page: Page, name: string) =>
+  page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name, exact: true }) })
+    .click()
+
+const counter = (page: Page, name: string) => page.getByRole('region', { name: 'Les compteurs' }).getByText(name).locator('..')
+const card = (page: Page, heading: string) => page.getByRole('region', { name: heading, exact: true })
+
+async function sayCharge(page: Page, pill: string, amount: string, whose: string) {
+  await page.getByRole('button', { name: pill, exact: true }).click()
+  await page.getByRole('textbox', { name: 'Combien ?' }).fill(amount)
+  await page.getByRole('button', { name: whose, exact: true }).click()
+}
+
+/** Les thèmes passés sans rien y dire, jusqu'à la carte des oublis. */
+async function passThemes(page: Page, ...headings: string[]) {
+  for (const heading of headings) {
+    await card(page, heading)
+      .getByRole('button', { name: /^(Rien ici|C’est tout|Rien d’autre)$/ })
+      .click()
+  }
+  await expect(page.getByRole('heading', { name: 'On oublie souvent' })).toBeVisible()
+}
+
+/** L'initiale de chaque personne d'une pastille cochée : le dessin, que le nom de la pastille dit déjà. */
+const initials = (pill: Locator) => pill.locator('.avatar')
+
+const charge = (
+  code: string,
+  label: string,
+  theme: number,
+  cents: number,
+  whose: SeedCharge['whose'] = 'shared',
+  period: SeedCharge['period'] = 'month',
+): SeedCharge => ({ code, label, theme, period, cents, whose })
+
+/** 1 064 € par mois à deux : 532 € chacun moitié-moitié, 691,60 € et 372,40 € selon les revenus (2 600 € et 1 400 €). */
+const HOUSEHOLD_CHARGES = [
+  charge('rent', 'Loyer', 1, 85_000),
+  charge('electricity', 'Électricité', 1, 6_000),
+  charge('internet', 'Internet', 1, 3_000),
+  charge('home_insurance', 'Assurance habitation', 1, 2_400),
+  charge('groceries', 'Courses', 4, 10_000),
+]
+
+test.describe('la mise en place', () => {
+  test('1. un budget pas posé ouvre la mise en place aux revenus ; les deux revenus dits, le Logement s’affiche', async ({ page, world }) => {
+    await page.goto('/budget')
+    await expect(page).toHaveURL(/\/budget\/poser$/)
+    await expect(page.getByRole('list', { name: 'Les étapes' }).getByRole('listitem').and(page.locator('[aria-current="step"]'))).toHaveText(/^Revenus/)
+    await expect(bubble(page)).toHaveText('On pose le budget ? Dis-moi vos revenus nets, à tous les deux.')
+    await capture(page, '01-pose-depart')
+
+    await page.getByRole('textbox', { name: 'Sam gagne' }).fill('2600')
+    await page.getByRole('textbox', { name: 'Sam gagne' }).press('Enter')
+    await page.getByRole('textbox', { name: 'Léa gagne' }).fill('1400')
+    await page.getByRole('textbox', { name: 'Léa gagne' }).press('Enter')
+
+    await expect(page.getByRole('heading', { name: 'Logement' })).toBeVisible()
+    await expect(bubble(page)).toHaveText('Noté ! Les charges, maintenant : un thème à la fois.')
+    expect(world.writesTo('/budget/seats').map(({ body }) => body.amount)).toEqual([
+      { amount_cents: 260_000, currency: 'EUR' },
+      { amount_cents: 140_000, currency: 'EUR' },
+    ])
+    expect(world.writesTo('/budget/plan').map(({ body }) => body)).toEqual([{ step: 'charges', theme: 1 }])
+    await capture(page, '02-pose-revenus')
+  })
+
+  test.describe('dites une à une', () => {
+    test.use({ start: { step: 'charges', theme: 1 } })
+
+    test('2. une charge n’est cochée qu’une fois dit à qui elle est ; à Léa, elle ne compte ni à deux ni à toi', async ({ page, world }) => {
+      await page.goto('/budget/poser')
+      await page.getByRole('button', { name: 'Électricité', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Combien ?' }).fill('60')
+      await capture(page, '03-pose-logement-touche')
+      await page.getByRole('textbox', { name: 'Combien ?' }).press('Enter')
+      await expect(page.getByRole('alert')).toHaveText('C’est à deux, à toi, ou à Léa ?')
+      expect(world.writesTo('/budget/charges')).toEqual([])
+      await expect(page.getByRole('button', { name: /cochée$/ })).toHaveCount(0)
+
+      await page.getByRole('button', { name: 'À deux', exact: true }).click()
+      const electricity = checkedPill(page, 'Électricité 60 €, à deux, cochée')
+      await expect(electricity).toBeVisible()
+      await expect(initials(electricity)).toHaveText(['S', 'L'])
+      await expect(counter(page, 'À deux, par mois')).toContainText(spaced('60 €'))
+      await expect(counter(page, 'À toi, par mois')).toContainText(spaced('0 €'))
+      await capture(page, '04-pose-logement')
+
+      await card(page, 'Logement').getByRole('button', { name: 'C’est tout' }).click()
+      await sayCharge(page, 'Prêt personnel', '300', 'À Léa')
+      const loan = checkedPill(page, 'Prêt personnel 300 €, à Léa, cochée')
+      await expect(loan).toBeVisible()
+      await expect(initials(loan)).toHaveText(['L'])
+      await expect(counter(page, 'À deux, par mois')).toContainText(spaced('60 €'))
+      await expect(counter(page, 'À toi, par mois')).toContainText(spaced('0 €'))
+
+      await passThemes(page, 'Crédits', 'Voiture et transports', 'Manger', 'Abonnements', 'Santé et loisirs', 'Enfants et animaux')
+      await page.getByRole('button', { name: 'Rien de tout ça' }).click()
+      const people = page.getByRole('list', { name: 'Les charges de chacun' }).getByRole('listitem')
+      await expect(people).toHaveCount(1)
+      await expect(people).toContainText('À Léa')
+      await expect(people).toContainText('1 charge')
+      await expect(people).toContainText(spaced('300 €'))
+    })
+
+    test('4. un crédit dit au Logement se retrouve dans Crédits, déjà coché, en pointillés, sans compter deux fois', async ({ page, world }) => {
+      await page.goto('/budget/poser')
+      await page.getByRole('button', { name: 'Loyer ou crédit', exact: true }).click()
+      await choose(page, 'Crédit')
+      await page.getByRole('textbox', { name: 'Combien ?' }).fill('900')
+      await page.getByRole('button', { name: 'À deux', exact: true }).click()
+      await expect(checkedPill(page, 'Crédit du logement 900 €, à deux, cochée')).toBeVisible()
+      expect(world.writesTo('/budget/charges').map(({ body }) => ({ code: body.code, theme: body.theme }))).toEqual([{ code: 'home_loan', theme: 1 }])
+
+      await card(page, 'Logement').getByRole('button', { name: 'C’est tout' }).click()
+      const elsewhere = checkedPill(page, 'Crédit du logement 900 €, à deux, déjà dite dans Logement')
+      await expect(elsewhere).toBeVisible()
+      await expect(elsewhere).toHaveCSS('border-top-style', 'dashed')
+      await expect(card(page, 'Crédits').getByRole('button', { name: 'Rien d’autre' })).toBeVisible()
+      await expect(bubble(page)).toHaveText('Les crédits. Celui du logement, je l’ai déjà.')
+      await expect(counter(page, 'À deux, par mois')).toContainText(spaced('900 €'))
+      await expect(counter(page, 'À toi, par mois')).toContainText(spaced('0 €'))
+      await capture(page, '05-pose-credits')
+    })
+  })
+
+  test.describe('au dernier thème', () => {
+    test.use({
+      start: {
+        step: 'charges',
+        theme: 7,
+        charges: [charge('property_tax', 'Taxe foncière', 1, 120_000, 'shared', 'year')],
+      },
+    })
+
+    test('5. « Rien ici » sur Enfants et animaux ouvre les oublis, sans une charge déjà posée', async ({ page, world }) => {
+      await page.goto('/budget/poser')
+      await expect(bubble(page)).toHaveText('Enfants, animaux ? Rien chez vous : passe.')
+      await capture(page, '07-pose-rien-ici')
+      await card(page, 'Enfants et animaux').getByRole('button', { name: 'Rien ici' }).click()
+
+      const forgotten = card(page, 'On oublie souvent')
+      await expect(forgotten.getByRole('button', { name: 'Assurance auto', exact: true })).toBeVisible()
+      await expect(forgotten.getByRole('button', { name: 'Cadeaux', exact: true })).toBeVisible()
+      await expect(forgotten.getByRole('button', { name: /Taxe foncière/ })).toHaveCount(0)
+      expect(world.writesTo('/budget/plan').map(({ body }) => body)).toEqual([{ step: 'charges', theme: null }])
+      await capture(page, '09-oublis')
+    })
+  })
+
+  test.describe('reprise', () => {
+    test.use({
+      start: {
+        step: 'charges',
+        theme: 4,
+        charges: [charge('electricity', 'Électricité', 1, 6_000)],
+      },
+    })
+
+    test('6. fermer l’appli ne pose rien et la rouvre au même thème ; « C’est tout bon » puis « C’est bon » posent le budget', async ({ page, world }) => {
+      await page.goto('/budget/poser')
+      await sayCharge(page, 'Courses', '400', 'À deux')
+      await expect(checkedPill(page, 'Courses 400 €, à deux, cochée')).toBeVisible()
+
+      await page.goto('about:blank')
+      await page.goto('/budget')
+      await expect(page).toHaveURL(/\/budget\/poser$/)
+      await expect(page.getByRole('heading', { name: 'Manger' })).toBeVisible()
+      await expect(checkedPill(page, 'Courses 400 €, à deux, cochée')).toBeVisible()
+      expect(world.writesTo('/budget/plan-validations')).toEqual([])
+      expect(world.state).toBe('drafting')
+
+      await passThemes(page, 'Manger', 'Abonnements', 'Santé et loisirs', 'Enfants et animaux')
+      await page.getByRole('button', { name: 'Rien de tout ça' }).click()
+      await expect(bubble(page)).toHaveText('Voilà votre budget. Tout est juste ?')
+      await capture(page, '11-oublis-recap')
+      await page.getByRole('button', { name: 'C’est tout bon' }).click()
+      await expect(bubble(page)).toHaveText(spaced('460 € par mois. Reste à voir qui verse quoi.'))
+      await capture(page, '12-oublis-valide')
+
+      await expect(page.getByRole('radio', { name: 'Selon les revenus' })).toBeChecked()
+      await expect(page.getByRole('list', { name: 'Les parts' })).toContainText(spaced('299 €'))
+      expect(world.state).toBe('drafting')
+      await page.getByRole('button', { name: 'C’est bon' }).click()
+      await expect(bubble(page)).toHaveText(spaced('C’est réglé ! Chaque mois : toi 299 €, Léa 161 €.'))
+      expect(world.state).toBe('posed')
+      expect(world.writesTo('/budget/share').map(({ body }) => body)).toEqual([{ rule: 'income' }])
+      await capture(page, '15-partage-regle')
+    })
+  })
+
+  test.describe('le partage', () => {
+    test.use({ start: { step: 'share', charges: HOUSEHOLD_CHARGES } })
+
+    test('7. passer à « Moitié-moitié » montre les parts rendues par l’API, 532 € chacun, et l’effort de chacun change', async ({ page, world }) => {
+      await page.goto('/budget/poser')
+      const parts = page.getByRole('list', { name: 'Les parts' }).getByRole('listitem')
+      await expect(parts).toHaveText([spaced('Sam verse 691,60 € 27 % de son salaire'), spaced('Léa verse 372,40 € 27 % de son salaire')])
+      await expect(bubble(page)).toHaveText('Qui verse combien ? Je propose selon vos revenus.')
+      await capture(page, '13-partage')
+
+      await choose(page, 'Moitié-moitié')
+      await expect(parts).toHaveText([spaced('Sam verse 532 € 20 % de son salaire'), spaced('Léa verse 532 € 38 % de son salaire')])
+      await expect(bubble(page)).toHaveText(spaced('532 € chacun. Léa y laisserait 38 % de son salaire, toi 20 %.'))
+      await expect(page.getByText(spaced('= 1 064 € par mois sur le compte joint, pour vos 5 charges.'))).toBeVisible()
+      expect(world.writesTo('/budget/share')).toEqual([])
+      await capture(page, '14-partage-moitie')
+    })
+  })
+})
+
+test.describe('brancher le compte joint', () => {
+  test.use({ start: { step: 'posed', charges: HOUSEHOLD_CHARGES } })
+
+  /** De l'écran de la banque jusqu'à la banque d'essai : l'adresse de retour qu'elle propose, selon que Sam accepte ou refuse. */
+  async function goToBank(page: Page, answer: 'J’accepte' | 'Je refuse') {
+    await page.goto('/budget/banque')
+    await expect(bubble(page)).toHaveText('Le compte joint. Il est dans quelle banque ?')
+    await capture(page, '16-banque')
+    await page.getByRole('button', { name: 'Banque d’essai' }).click()
+    await capture(page, '18-avant')
+    await page.getByRole('button', { name: 'Aller chez ma banque' }).click()
+    const link = page.getByRole('link', { name: answer })
+    const back = await link.getAttribute('href')
+    if (back === null) throw new Error('la banque d’essai n’a pas d’adresse de retour')
+    await link.click()
+    return back
+  }
+
+  test('8. revenu avec son accord, Sam choisit le compte joint, rien n’est coché d’avance, et la première lecture s’affiche', async ({
+    page,
+    world,
+    problemes,
+  }) => {
+    const back = await goToBank(page, 'J’accepte')
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received$/)
+    await expect(page.getByRole('radio')).toHaveCount(2)
+    await expect(page.getByRole('radio', { name: 'Finit par 4821' })).not.toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Finit par 0937' })).not.toBeChecked()
+    const connect = page.getByRole('button', { name: 'Brancher le compte joint' })
+    await expect(connect).toHaveAttribute('aria-disabled', 'true')
+    // Le bouton en pause se touche, mais n'ouvre rien : Playwright attend d'ordinaire qu'il cesse d'être en pause.
+    await connect.click({ force: true })
+    await expect(page.getByText('Léa verra toutes les opérations de ce compte.')).toBeHidden()
+    await capture(page, '20-comptes')
+
+    await page.getByRole('radio', { name: 'Finit par 4821' }).check()
+    await connect.click()
+    await expect(page.getByText('Léa verra toutes les opérations de ce compte.')).toBeVisible()
+    await page.getByRole('button', { name: 'Oui, c’est lui' }).click()
+    await expect(page.getByText('37 opérations lues', { exact: true })).toBeVisible()
+    await expect(bubble(page)).toHaveText('37 opérations. Je les range ce soir, et tu valides.')
+    await capture(page, '21-branche')
+    expect(
+      world.bankConnections().map(({ state, accounts: chosen }) => ({
+        state,
+        accounts: chosen.map(({ last4 }) => last4),
+      })),
+    ).toEqual([{ state: 'connected', accounts: ['4821'] }])
+
+    // L'adresse de retour rejouée (l'historique, un lien gardé) : le jeton a déjà servi, rien de plus n'est branché.
+    await page.goto(back)
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=lost$/)
+    await expect(bubble(page)).toHaveText('Le délai est dépassé. Rien n’est branché.')
+    expect(world.bankConnections()).toHaveLength(1)
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
+  })
+
+  test('8. revenu après un refus, rien n’est branché', async ({ page, world }) => {
+    await goToBank(page, 'Je refuse')
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=refused$/)
+    await expect(bubble(page)).toHaveText('Tu as dit non à ta banque. Rien n’est branché.')
+    expect(world.bankConnections()).toEqual([])
+    expect(world.writesTo('/budget/bank-connections')).toEqual([])
+    expect(world.writesTo('/budget/bank-readings')).toEqual([])
+  })
+})
