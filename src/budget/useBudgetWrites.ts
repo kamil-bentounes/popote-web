@@ -4,12 +4,12 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
-import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer, type ReadTransfer } from '../api/ressources/budget-transfer'
+import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
 import { useEnLigne } from '../etats/reseau'
 
 /**
- * Une écriture de l'écran Budget. Sa clé naît au toucher et se garde d'un essai à l'autre : « Réessayer » rejoue la même, sauf après
- * un refus pour version périmée.
+ * Une écriture de l'écran Budget. Sa clé naît au toucher et se garde d'un essai à l'autre : « Réessayer » ou un nouvel appui rejoue
+ * la même, sauf après un refus pour version périmée.
  */
 export type BudgetWrite =
   | { kind: 'declare' | 'retract'; transferId: string; transferVersion: number; key: CleIdempotence }
@@ -23,16 +23,17 @@ export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? 
 
 /**
  * Une écriture pas encore notée (spec du monde Budget, § 18 ; spec « Aujourd'hui », § 5), les cas jamais confondus : `checking` relit
- * le budget, `uncertain` ne l'y a pas trouvée après des reprises sans réponse, `unverified` n'a pas pu relire, `refused` a reçu une
- * erreur de l'API, `outdated` un refus pour version périmée (`plan_perime`, `virement_perime`) : la rejouer serait encore refusé.
+ * le budget après des reprises sans réponse, `uncertain` ne l'y a pas trouvée, `unverified` n'a pas pu relire, `refused` a reçu une
+ * erreur de l'API, `stale` visait un virement ou un budget qui a changé depuis sa lecture (le budget relu montre la version à jour).
  */
-export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'outdated'; write: BudgetWrite }
+export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale'; write: BudgetWrite }
 
 /** Où va le focus une fois l'écriture notée : la ligne du virement de la personne, ou la bulle et son nouveau texte. */
 export type FocusTarget = { kind: 'transfer'; id: string } | { kind: 'bubble' }
 
 const SCOPE = 'budget-writes'
-const OUTDATED_CODES: ReadonlySet<string> = new Set(['plan_perime', 'virement_perime'])
+// Ce que la personne a lu n'est plus : rejouer la même demande serait refusé encore.
+const STALE_CODES: ReadonlySet<string> = new Set(['virement_perime', 'plan_perime'])
 
 const transferOf = (state: BudgetState, id: string) => [...state.transfers, ...state.next_transfers].find((transfer) => transfer.id === id)
 
@@ -60,49 +61,20 @@ export function holds(state: BudgetState, write: BudgetWrite): boolean {
   }
 }
 
-/**
- * L'écriture refusée pour version périmée, refaite sur le budget relu : la version d'aujourd'hui et une clé neuve, tant que le montant
- * affiché n'a pas changé (spec du monde Budget, § 5 : on ne valide que ce qui est affiché). `null` : rien à renvoyer, l'écran relu
- * se montre d'abord. La version du plan n'est pas dans B1 : `acceptPlan` la relit pour la clé neuve.
- */
-function renewed(shown: BudgetState | undefined, fresh: BudgetState, write: BudgetWrite): BudgetWrite | null {
-  if (shown === undefined) return null
-  switch (write.kind) {
-    case 'declare':
-    case 'retract': {
-      const before = transferOf(shown, write.transferId)
-      const now = transferOf(fresh, write.transferId)
-      if (before === undefined || now === undefined || now.version === null || now.amount.amount_cents !== before.amount.amount_cents) return null
-      return { ...write, transferVersion: now.version, key: nouvelleCle() }
-    }
-    case 'accept': {
-      const before = shown.my_share?.amount
-      const now = fresh.my_share?.amount
-      if (before == null || now == null || now.amount_cents !== before.amount_cents) return null
-      return { ...write, key: nouvelleCle() }
-    }
-    // Rien n'y porte de version : jamais refusées comme périmées.
-    case 'remind':
-    case 'claim':
-    case 'answer':
-      return null
-  }
-}
-
 // La cible : un second appui vers elle, tant que le premier est en route, n'envoie rien.
 const target = (write: BudgetWrite | BudgetWish): string => ('transferId' in write ? `${write.kind}:${write.transferId}` : write.kind)
 // La même demande, clé mise à part : seule elle peut rejouer la clé d'un essai manqué (une autre réponse en voudrait une neuve).
 const sameWish = (first: BudgetWrite | BudgetWish, second: BudgetWrite | BudgetWish) =>
   JSON.stringify({ ...first, key: undefined }) === JSON.stringify({ ...second, key: undefined })
 
-const read = (write: { transferId: string; transferVersion: number }): ReadTransfer => ({ id: write.transferId, version: write.transferVersion })
-
 async function send(write: BudgetWrite): Promise<void> {
   switch (write.kind) {
     case 'declare':
-      return declareTransfer(read(write), write.key).then(() => undefined)
+      await declareTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'retract':
-      return retractTransfer(read(write), write.key).then(() => undefined)
+      await retractTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'remind':
       try {
         await remindTransfer(write.transferId, write.key)
@@ -166,6 +138,13 @@ export function useBudgetWrites() {
     }
   }
 
+  // Rejouer la même version serait refusé encore : le budget relu montre ce qui a changé, que la personne relit avant de retoucher (le
+  // montant a pu changer). Son nouvel appui part avec la version à jour, celle du bouton ou celle que relit `acceptPlan`.
+  const stale = async (write: BudgetWrite) => {
+    setFailure({ status: 'stale', write })
+    await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+  }
+
   const mutation = useMutation<void, Error, BudgetWrite>({
     scope: { id: SCOPE },
     retry: reessaie,
@@ -173,30 +152,13 @@ export function useBudgetWrites() {
     onSuccess: (_data, write) => written(write),
     onError: (error, write) => {
       if (error instanceof ErreurReseau) return check(write)
-      const outdated = error instanceof ErreurApi && OUTDATED_CODES.has(error.code ?? '')
-      setFailure({ status: outdated ? 'outdated' : 'refused', write })
-      // Un conflit dit que l'écran a lu un budget périmé : le relire montre ce qui a changé, et le prochain appui en part.
+      if (error instanceof ErreurApi && STALE_CODES.has(error.code ?? '')) return stale(write)
+      setFailure({ status: 'refused', write })
+      // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
+      // « Réessayer » rejoue, lui, la demande refusée.
       if (error instanceof ErreurApi && error.status === 409) void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     },
   })
-
-  const renew = async (write: BudgetWrite) => {
-    // Lu avant la relecture : ce que la personne a sous les yeux quand elle touche « Réessayer ».
-    const shown = queryClient.getQueryData(budgetOptions.queryKey)
-    setFailure({ status: 'checking', write })
-    let fresh: BudgetState
-    try {
-      fresh = await queryClient.fetchQuery({ ...budgetOptions, staleTime: 0 })
-    } catch {
-      setFailure({ status: 'outdated', write })
-      return
-    }
-    if (holds(fresh, write)) return written(write)
-    const next = renewed(shown, fresh, write)
-    if (next !== null) return launch(next)
-    setFailure(null)
-    setFocus(focusAfter(write))
-  }
 
   const onItsWay = (write: BudgetWrite | BudgetWish) =>
     queryClient
@@ -204,24 +166,20 @@ export function useBudgetWrites() {
       .findAll({ status: 'pending', predicate: (other) => other.options.scope?.id === SCOPE })
       .some((other) => other.state.variables !== undefined && target(other.state.variables as BudgetWrite) === target(write))
 
-  function launch(write: BudgetWrite) {
+  function start(write: BudgetWrite) {
+    if (onItsWay(write) || (failure?.status === 'checking' && target(failure.write) === target(write))) return
     setFailure(null)
     setFocus(null)
     mutation.mutate(write)
   }
 
-  function start(write: BudgetWrite) {
-    if (onItsWay(write) || (failure?.status === 'checking' && target(failure.write) === target(write))) return
-    launch(write)
-  }
-
   return {
     /**
      * La personne touche : la clé naît ici, une fois. Après un échec, retoucher le même bouton rejoue la clé de l'essai manqué, sauf
-     * s'il a été refusé pour version périmée : `acceptPlan` relit alors la version du plan pour la clé neuve.
+     * après un refus pour version périmée : une clé neuve fait relire à `acceptPlan` la version du budget, que la demande ne porte pas.
      */
     write: (wish: BudgetWish) => {
-      const replays = failure !== null && failure.status !== 'outdated' && sameWish(failure.write, wish)
+      const replays = failure !== null && failure.status !== 'stale' && sameWish(failure.write, wish)
       start({ ...wish, key: replays ? failure.write.key : nouvelleCle() } as BudgetWrite)
     },
     /** Une cible en cours d'envoi (le bouton tourne). */
@@ -229,7 +187,7 @@ export function useBudgetWrites() {
     // Une écriture en file derrière une autre est aussi « en pause » : seule l'absence de réseau fait dire « En attente. ».
     pending: mutation.isPaused && !online,
     failure,
-    retry: (failed: Failure) => (failed.status === 'outdated' ? void renew(failed.write) : start(failed.write)),
+    retry: (failed: Failure) => start(failed.write),
     verify: (failed: Failure) => void check(failed.write),
     reminded: (transferId: string) => reminded.has(transferId),
     claimed: (transferId: string) => claimed.has(transferId),
