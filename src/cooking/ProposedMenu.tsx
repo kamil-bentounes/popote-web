@@ -194,38 +194,40 @@ function Card({ item, pending, alone, edits }: CardProps) {
   const pendingHere = pending !== null && 'card' in pending && pending.card === item.recipe_id ? pending.kind : null
   const resizing = pendingHere === 'resize'
   return (
-    <li className="bloc relative flex items-center gap-3 px-3 py-2.5">
+    // Au téléphone, une colonne serrée entre la photo et « Changer » cassait le titre, les parts et la raison : le titre a la place à côté
+    // de la photo, les boutons et la raison toute la largeur de la carte.
+    <li className="bloc relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-2.5">
       {/* Le carré se pose sur son cadre : la photo, elle, prend toute la largeur qu'on lui donne. */}
-      <div className="size-16 shrink-0">
+      <div className="size-16">
         <RecipePicture
           recipe={{ id: item.recipe_id, title: item.title, image_id: item.image_id }}
           className="aspect-square rounded-petit border-[length:var(--trait)] border-encre text-titre-m"
         />
       </div>
-      <div className="flex min-w-0 flex-auto flex-col items-start gap-1">
-        <Link
-          to="/recettes/$id"
-          params={{ id: item.recipe_id }}
-          className="titre text-texte break-words after:absolute after:inset-0 after:content-['']"
-        >
-          {title}
-        </Link>
-        <div className="flex items-center gap-2">
-          {edits !== undefined && (
-            <Button
-              size="petit"
-              variant="blanc"
-              className={classes(STEP, 'relative z-10')}
-              aria-label={cooking.menu.fewer(title)}
-              busy={resizing}
-              disabled={alone && item.servings <= 1}
-              onClick={() => edits.resize(item.servings - 1)}
-            >
-              <Minus className="size-5" />
-            </Button>
-          )}
-          <span className="text-note font-extrabold">{texts.servings(item.servings)}</span>
-          {edits !== undefined && (
+      <Link
+        to="/recettes/$id"
+        params={{ id: item.recipe_id }}
+        className="titre text-texte break-words after:absolute after:inset-0 after:content-['']"
+      >
+        {title}
+      </Link>
+      <div className="col-span-2 flex flex-wrap items-center gap-2">
+        {edits !== undefined && (
+          <Button
+            size="petit"
+            variant="blanc"
+            className={classes(STEP, 'relative z-10')}
+            aria-label={cooking.menu.fewer(title)}
+            busy={resizing}
+            disabled={alone && item.servings <= 1}
+            onClick={() => edits.resize(item.servings - 1)}
+          >
+            <Minus className="size-5" />
+          </Button>
+        )}
+        <span className="text-note font-extrabold whitespace-nowrap">{texts.servings(item.servings)}</span>
+        {edits !== undefined && (
+          <>
             <Button
               size="petit"
               variant="blanc"
@@ -237,21 +239,21 @@ function Card({ item, pending, alone, edits }: CardProps) {
             >
               <Plus className="size-5" />
             </Button>
-          )}
-        </div>
-        {reason !== null && <span className="pastille pastille--menthe max-w-full whitespace-normal">{reason}</span>}
+            <Button
+              size="petit"
+              variant="blanc"
+              className="relative z-10 ml-auto"
+              aria-label={texts.changeLabel(title)}
+              busy={pendingHere === 'change'}
+              onClick={edits.change}
+            >
+              {texts.change}
+            </Button>
+          </>
+        )}
       </div>
-      {edits !== undefined && (
-        <Button
-          size="petit"
-          variant="blanc"
-          className="relative z-10 shrink-0"
-          aria-label={texts.changeLabel(title)}
-          busy={pendingHere === 'change'}
-          onClick={edits.change}
-        >
-          {texts.change}
-        </Button>
+      {reason !== null && (
+        <span className="pastille pastille--menthe col-span-2 max-w-full justify-self-start whitespace-normal">{reason}</span>
       )}
     </li>
   )
