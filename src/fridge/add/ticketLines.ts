@@ -1,4 +1,4 @@
-import type { BatchItem, RecapItem, StockAmount, StockPlace, StockPlaces } from '../../api/ressources/stock'
+import type { BatchItem, PhotoRecapProduct, RecapItem, StockAmount, StockPlace, StockPlaces } from '../../api/ressources/stock'
 import { fridge } from '../../textes/fridge'
 
 const errors = fridge.add.error
@@ -26,6 +26,10 @@ export interface NewLine {
   asDish: boolean
   /** Le nom est dans « Nos produits ». */
   known: boolean
+  /** Lue sur une photo : vue (`sure`) ou devinée (`guess`) ; nul pour une ligne dite ou écrite. */
+  seen: PhotoRecapProduct['confidence'] | null
+  /** Lue sur une photo, ce produit est déjà au même lieu. */
+  alreadyThere: boolean
 }
 
 /** Un produit déjà rangé dont la quantité change : l'avant vient du frigo, jamais de Popote. */
@@ -63,6 +67,8 @@ export const blankLine = (): NewLine => ({
   dish: null,
   asDish: false,
   known: false,
+  seen: null,
+  alreadyThere: false,
 })
 
 /** « Un plat tout prêt » : des parts à nommer, aux valeurs lues sur l'étiquette tant que la personne ne les dit pas estimées. */
@@ -102,6 +108,20 @@ export function linesOf(items: readonly RecapItem[]): TicketLine[] {
     }
   })
 }
+
+/** Ce que Popote voit sur une photo : des produits, aucun coché d'avance, même vu, même sûr (une consigne lue n'est qu'une ligne). */
+export const photoLinesOf = (items: readonly PhotoRecapProduct[]): NewLine[] =>
+  items.map((item) => ({
+    ...blankLine(),
+    checked: false,
+    name: item.name,
+    place: item.place,
+    quantity: written(item.quantity),
+    unit: item.unit ?? '',
+    known: item.values === 'known',
+    seen: item.confidence,
+    alreadyThere: item.already_there,
+  }))
 
 /** Un nombre écrit à la française (« 1,5 ») ; `null` si ce n'en est pas un. */
 export function numberOf(text: string): number | null {

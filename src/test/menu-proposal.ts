@@ -63,7 +63,8 @@ const OPEN_MENU: CookingSession['state'][] = ['menu']
 
 /**
  * Le classement (`ranking`) : `propose` et `complete` rendent le premier, `another` et `complete` avec `rank` celui qui suit, au-delà
- * `409 plus_de_menu`. « Changer » prend la remplaçante suivante (`replacements`) pour la carte, à ses parts, dans un menu sans rang.
+ * `409 plus_de_menu`. « Changer » prend la remplaçante suivante (`replacements`) pour la carte, à ses parts, dans un menu sans rang ;
+ * « moins » et « plus » donnent à la carte ses nouvelles parts, ou la retirent à 0, sauf la dernière (`422 derniere_carte`).
  * Un menu servi se valide (la session passe aux courses, avec ses recettes) ; la même clé rejoue ; un menu jamais servi est périmé.
  * Les calculs de temps (`jobs`) rendent leurs états l'un après l'autre, le dernier ensuite. Chaque envoi est noté dans `api.writes`.
  * Une phrase connue (`readings`) rend le premier menu de son classement et ce qu'elle a compris ; une autre ne dit aucun filtre. Les
@@ -122,6 +123,24 @@ export function fakeMenuProposals(
           if (replacement === undefined) return problem(409, 'plus_de_menu')
           const menu = shown.menu.map((item) => (item === card ? { ...replacement, servings: card.servings } : item))
           return serve({ ...shown, menu, rank: null, menu_hash: hashOf(1000 + served.size) })
+        }
+        case 'resize': {
+          const shown = served.get(body.menu_hash ?? '')
+          if (shown === undefined) return problem(409, 'menu_perime')
+          if (!shown.menu.some((item) => item.recipe_id === body.card)) return problem(422, 'carte_hors_du_menu')
+          const servings = body.servings ?? 0
+          const menu = shown.menu
+            .map((item) => (item.recipe_id === body.card ? { ...item, servings } : item))
+            .filter((item) => item.servings > 0)
+          if (menu.length === 0) return problem(422, 'derniere_carte')
+          const total = menu.reduce((sum, item) => sum + item.servings, 0)
+          return serve({
+            ...shown,
+            menu,
+            summary: { ...shown.summary, servings: total },
+            rank: null,
+            menu_hash: hashOf(1000 + served.size),
+          })
         }
       }
     }),
