@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLApi } from './aides/semaine.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -15,7 +15,6 @@ async function tropPetits(page: Page) {
   )
 }
 
-const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
 test.use({ serviceWorkers: 'block' })
 
@@ -39,7 +38,7 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   await expect(bandeau.getByRole('button', { name: /^samedi 14,/ })).not.toBeInViewport()
   await expect(bandeau.getByRole('button', { name: /^samedi 21,/ })).toBeInViewport()
 
-  expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   // Sous WebKit, toute capture glisse un `<style>` dans la page (pour synchroniser les animations) : la CSP du banc le refuse
@@ -48,7 +47,7 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
 
   await page.getByRole('button', { name: 'Les sept jours d’avant' }).click()
   await expect(page.getByRole('region', { name: 'sam. 14' })).toBeVisible()
-  expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
   // Une pastille amène la liste à son jour et y pose le focus.

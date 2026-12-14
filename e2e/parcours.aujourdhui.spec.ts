@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
+import { expectNoHorizontalScroll } from './garde.ts'
 import { bubble, capture, closePopote, expect, fakeVoice, mealRow, openPopote, recordBubble, spaced, tellPopote, test, tile } from './parcours/today-journey.ts'
 import { FORBIDDEN, INJECTED_FOOD, MEAL_SENTENCE } from './parcours/today-popote.ts'
 
@@ -569,6 +570,6 @@ test('à 320 px, au clavier et sans mouvement : la chose d’abord, « Mangé »
   await expect(eatButton).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(mealRow(page).getByText('Mangé !')).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 })

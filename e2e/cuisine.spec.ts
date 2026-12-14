@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { capture, expect, test } from './garde.ts'
+import { capture, expect, expectNoHorizontalScroll, test } from './garde.ts'
 import { rapport } from './aides/contraste.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
@@ -151,7 +151,7 @@ async function verifieLaPage(page: Page) {
   await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
     elements
       .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
@@ -203,11 +203,14 @@ async function feuilleAeree(feuille: Locator) {
 async function carteLisible(page: Page) {
   const carte = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2 }) }).first()
   await expect(carte).toBeVisible()
-  const { deborde, dehors } = await carte.evaluate((article) => {
-    const geste = article.querySelector('h2')!
-    const boite = article.getBoundingClientRect()
-    return { deborde: geste.scrollWidth > geste.clientWidth, dehors: boite.left < 0 || boite.right > innerWidth }
-  })
+  const { deborde, dehors } = await carte.evaluate(
+    (article, largeur) => {
+      const geste = article.querySelector('h2')!
+      const boite = article.getBoundingClientRect()
+      return { deborde: geste.scrollWidth > geste.clientWidth, dehors: boite.left < 0 || boite.right > largeur }
+    },
+    page.viewportSize()!.width,
+  )
   expect(deborde, 'le geste ne déborde pas de sa carte').toBe(false)
   expect(dehors, 'la carte tient dans l’écran').toBe(false)
 }
