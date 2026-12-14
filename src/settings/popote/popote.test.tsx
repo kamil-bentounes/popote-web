@@ -376,7 +376,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
   })
 })
 
-// Ce que rend `GET /assistant/services` (popote-api #552), tiré de sa configuration des modèles.
+// Ce que rend `GET /me/popote-knows` (popote-api #1008) : les listes de `ia/charge.py`, et les services de sa configuration des modèles.
 const GOOGLE = {
   name: 'Google, service payant',
   location: 'n’importe quel pays',
@@ -386,14 +386,23 @@ const GOOGLE = {
   used_for: ['repondre'],
 }
 const GROQ = { name: 'Groq', location: 'États-Unis', kept: '30 jours', may_train: true, human_review: true, used_for: ['dicter'] }
+const LU = ['first_name', 'my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'allergies']
+const PART = ['my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'photos', 'voice']
+const JAMAIS = ['first_name', 'email_address', 'household_name', 'weight']
+const savoirDe = (autres: object = {}) => ({
+  read_in_app: LU,
+  sent_to_provider: { data: PART, free_text: true, never: JAMAIS },
+  services: [GOOGLE, GROQ],
+  ...autres,
+})
 
-/** Les services où partent les données ; `lectures` compte les lectures. */
-function services(rendus: object = { services: [GOOGLE, GROQ] }) {
-  const lectures = { services: 0 }
+/** Ce que Popote sait ; `lectures` compte les lectures. */
+function savoirRendu(rendu: object = savoirDe()) {
+  const lectures = { savoir: 0 }
   serveur.use(
-    http.get(`${API}/assistant/services`, () => {
-      lectures.services += 1
-      return HttpResponse.json(rendus)
+    http.get(`${API}/me/popote-knows`, () => {
+      lectures.savoir += 1
+      return HttpResponse.json(rendu)
     }),
   )
   return lectures
@@ -401,12 +410,13 @@ function services(rendus: object = { services: [GOOGLE, GROQ] }) {
 
 const savoir = () => screen.findByRole('heading', { name: textes.knowledge.title, level: 1 })
 const lignes = (liste: string) => within(screen.getByRole('region', { name: liste })).getAllByRole('listitem')
+const ditsDe = (codes: readonly string[]) => codes.map((code) => textes.knowledge.categories[code as keyof typeof textes.knowledge.categories])
 
 describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
   it('« Voir », sous « Ce que je sais de toi » de « Popote et moi », ouvre la page', async () => {
     voixDeLAppareil()
     api()
-    services()
+    savoirRendu()
     const user = userEvent.setup()
     monte()
     await titre()
@@ -416,26 +426,33 @@ describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
     await waitFor(() => expect(document.title).toBe(navigation.titreSavoir))
   })
 
-  it('deux listes sans élément commun : le texte libre part, ni le prénom, ni l’adresse, ni le nom du foyer, ni les objectifs de l’autre, ni le poids (40)', async () => {
+  it('ce que Popote lit, ce qui part et ce qui ne part jamais, chacun dans sa liste, tels que l’API les rend ; le texte libre part (40)', async () => {
     api()
-    services()
+    savoirRendu()
     const { container } = monte('/reglages/popote/savoir')
     await savoir()
 
-    const lu = lignes(textes.knowledge.read.title).map((ligne) => ligne.textContent)
-    const part = lignes(textes.knowledge.sent.title).map((ligne) => ligne.textContent)
-    expect(lu).toContain('Ton prénom')
-    expect(lu.filter((chose) => part.includes(chose))).toEqual([])
-    expect(part).toContain('Toute phrase que tu m’écris ou me dis, telle quelle')
-    expect(part.join(' ')).not.toMatch(/prénom|adresse|nom du foyer|l’autre|poids/i)
-    const jamais = within(screen.getByRole('region', { name: textes.knowledge.sent.title })).getByText(/^Jamais/)
-    expect(jamais).toHaveTextContent(/ton prénom, ton adresse mail, le nom du foyer, les objectifs ni les jauges de l’autre, ni ton poids/)
+    expect((await screen.findAllByRole('listitem')).length).toBeGreaterThan(0)
+    expect(lignes(textes.knowledge.read.title).map((ligne) => ligne.textContent)).toEqual(ditsDe(LU))
+    expect(lignes(textes.knowledge.sent.title).map((ligne) => ligne.textContent)).toEqual([textes.knowledge.sent.freeText, ...ditsDe(PART)])
+    expect(lignes(textes.knowledge.never.title).map((ligne) => ligne.textContent)).toEqual(ditsDe(JAMAIS))
+    expect(container).not.toHaveTextContent(/Sam|Léa|exemple\.fr/)
     await verifieAxe(container)
+  })
+
+  it('un code que l’écran ne sait pas encore dire est laissé de côté, le reste de sa liste montré', async () => {
+    api()
+    savoirRendu(savoirDe({ read_in_app: ['first_name', 'code_a_venir', 'fridge'] }))
+    monte('/reglages/popote/savoir')
+    await savoir()
+
+    await screen.findByRole('region', { name: textes.knowledge.read.title })
+    expect(lignes(textes.knowledge.read.title).map((ligne) => ligne.textContent)).toEqual(ditsDe(['first_name', 'fridge']))
   })
 
   it('les services extérieurs tels que l’API les rend : leur nom, où ils tournent, ce qu’ils gardent ; l’entraînement et la relecture là où ils sont vrais', async () => {
     api()
-    services()
+    savoirRendu()
     monte('/reglages/popote/savoir')
     await savoir()
 
@@ -450,7 +467,7 @@ describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
 
   it('un seul service : « Ce service est extérieur à Popote. »', async () => {
     api()
-    services({ services: [GROQ] })
+    savoirRendu(savoirDe({ services: [GROQ] }))
     monte('/reglages/popote/savoir')
     await savoir()
     expect(await screen.findByRole('region', { name: 'Ce service est extérieur à Popote.' })).toBeInTheDocument()
@@ -459,7 +476,7 @@ describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
   it('mène à « Ce que j’ai retenu » et à « Mes données » ; son retour, à « Popote et moi »', async () => {
     voixDeLAppareil()
     api()
-    services()
+    savoirRendu()
     const user = userEvent.setup()
     monte('/reglages/popote/savoir')
     // Sur un grand écran, « Mes données » est aussi dans la colonne des sujets : les liens cherchés sont ceux de la page.
@@ -471,18 +488,20 @@ describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
     expect(await titre()).toBeInTheDocument()
   })
 
-  it('les services illisibles : les deux listes restent, la page le dit, et « Réessayer » les relit', async () => {
+  it('illisible : la page le dit sans liste vide, ses liens restent, et « Réessayer » la relit', async () => {
     api()
-    const lectures = services()
-    serveur.use(http.get(`${API}/assistant/services`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: PROBLEME }), { once: true }))
+    const lectures = savoirRendu()
+    serveur.use(http.get(`${API}/me/popote-knows`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: PROBLEME }), { once: true }))
     const user = userEvent.setup()
     monte('/reglages/popote/savoir')
-    await savoir()
+    const page = within((await savoir()).parentElement!)
 
-    expect(await screen.findByText(textes.knowledge.services.readFailed)).toBeInTheDocument()
-    expect(lignes(textes.knowledge.read.title)).not.toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: etats.reessayer }))
+    expect(await page.findByText(textes.knowledge.readFailed)).toBeInTheDocument()
+    expect(page.queryByRole('listitem')).not.toBeInTheDocument()
+    expect(page.getByRole('link', { name: textes.knowledge.data })).toBeInTheDocument()
+    await user.click(page.getByRole('button', { name: etats.reessayer }))
     expect(await screen.findByRole('region', { name: textes.knowledge.services.title(2) })).toBeInTheDocument()
-    expect(lectures.services).toBe(1)
+    expect(lignes(textes.knowledge.read.title)).toHaveLength(LU.length)
+    expect(lectures.savoir).toBe(1)
   })
 })

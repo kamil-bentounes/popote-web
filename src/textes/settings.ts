@@ -1,3 +1,5 @@
+import type { DataCategory } from '../api/ressources/popote-knows'
+
 const number = new Intl.NumberFormat('fr-FR')
 const kcal = (value: number) => `${number.format(value)} kcal`
 const grams = (value: number) => `${number.format(value)} g`
@@ -380,6 +382,9 @@ export const settings = {
       sent_notifications: { name: 'Les notifications envoyées', agreement: 'es' },
       abandoned_notifications: { name: 'Les notifications abandonnées', agreement: 'es' },
       model_call_log: { name: 'Le journal des appels au modèle', agreement: '' },
+      popote_feedback: { name: 'Tes «\u00a0Ce n’est pas ça\u00a0», sans ta phrase', agreement: 's' },
+      kept_phrases: { name: 'Les phrases que tu m’as laissé garder pour me corriger', agreement: 'es' },
+      private_set_phrases: { name: 'Les phrases gardées, sorties de l’appli vers mes essais privés', agreement: 'es' },
       account_after_departure: { name: 'Ton compte, après un départ du foyer', agreement: '' },
       forgotten_snapshot: { name: 'Ce que tu fais oublier à Popote, le temps d’«\u00a0Annuler\u00a0»', agreement: '' },
     },
@@ -469,39 +474,35 @@ export const settings = {
       title: 'Ce que je sais de toi',
       see: 'Voir',
       back: 'Retour à « Popote et moi »',
-      read: {
-        title: 'Ce que je lis dans l’appli pour te répondre',
-        items: [
-          'Ton prénom',
-          'Tes objectifs, pas ceux de l’autre',
-          'Ce que tu notes avoir mangé',
-          'Tes faits et tes habitudes',
-          'Le frigo et la semaine du foyer',
-          'Vos recettes et vos sessions de cuisine',
-          'Le budget du foyer',
-        ],
-      },
-      sent: {
-        title: 'Ce qui part au service qui me fait réfléchir',
-        items: [
-          'Ta question',
-          'Toute phrase que tu m’écris ou me dis, telle quelle',
-          'Des repas notés',
-          'Tes objectifs, en chiffres',
-          'Le frigo',
-          'Des recettes',
-          'Du budget, seulement ce que le Budget permet d’envoyer',
-        ],
-        never:
-          'Jamais : ton prénom, ton adresse mail, le nom du foyer, les objectifs ni les jauges de l’autre, ni ton poids (il ne quitte pas ton téléphone ; si tu me l’écris, c’est une phrase comme une autre).',
-      },
+      // Les listes sont celles que rend l'API ; chaque code a ses mots, la même ligne d'une liste à l'autre. Hors spec, à relire : les mots de
+      // ce que la spec ne nommait pas (la journée de l'autre, les courses, les photos, la dictée), la troisième liste et la lecture en échec.
+      read: { title: 'Ce que je lis dans l’appli pour te répondre' },
+      sent: { title: 'Ce qui part au service qui me fait réfléchir', freeText: 'Toute phrase que tu m’écris ou me dis, les prénoms du foyer masqués' },
+      never: { title: 'Ce qui ne part jamais' },
+      categories: {
+        first_name: 'Ton prénom',
+        email_address: 'Ton adresse mail',
+        household_name: 'Le nom du foyer',
+        other_member_day: 'La journée de l’autre : ses objectifs, ses jauges, ses repas',
+        weight: 'Ton poids : il ne quitte pas ton téléphone (si tu me l’écris, c’est une phrase comme une autre)',
+        my_goals: 'Tes objectifs',
+        my_meals: 'Ce que tu notes avoir mangé',
+        week: 'La semaine du foyer',
+        fridge: 'Le frigo',
+        shopping: 'Les courses',
+        recipes: 'Vos recettes',
+        facts: 'Ce que j’ai retenu de toi et du foyer',
+        allergies: 'Les allergies, pour juger une recette que j’invente',
+        photos: 'Les photos que tu me montres : ticket, étiquette, prix',
+        voice: 'Ce que tu me dictes',
+      } satisfies Record<DataCategory, string>,
+      readFailed: 'Je n’arrive pas à relire ce que je sais de toi.',
       services: {
         title: (count: number) => (count > 1 ? 'Ces services sont extérieurs à Popote.' : 'Ce service est extérieur à Popote.'),
         where: (location: string) => `Où il tourne : ${location}.`,
         kept: (kept: string) => `Ce qu’il en garde : ${kept}.`,
         trains: 'Il peut s’en servir pour entraîner ses modèles.',
         humanReview: 'Une personne peut les relire.',
-        readFailed: 'Je n’arrive pas à lire le nom du service.',
       },
       voice: 'Ma voix est celle de ton appareil : rien ne part pour me faire parler.',
       remembered: 'Ce que j’ai retenu',
