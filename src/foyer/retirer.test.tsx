@@ -129,6 +129,8 @@ describe('/foyer/retirer/:id : ce qui change pour elle, la preuve, puis le maint
     await confirme(enPause)
     expect(vu.retraits).toEqual([])
     expect(screen.getByRole('link', { name: compte.retourEnArriere })).toHaveAttribute('href', '/foyer')
+    // Le retour et « Annuler » mènent au foyer, l'écran parent : aucun des deux n'est la page courante.
+    expect(screen.queryAllByRole('link', { current: 'page' })).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.annuler }))
     await titre()
     expect(routeur.state.location.pathname).toBe('/foyer')

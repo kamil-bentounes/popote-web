@@ -121,6 +121,8 @@ describe('/compte/partir : quitter le foyer, ou tout supprimer', () => {
     expect(screen.getByText(textes.dansLesDeuxCas('Léa'))).toBeInTheDocument()
     expect(screen.getByRole('link', { name: `${textes.quitterLeFoyer} ${textes.quitterLeFoyerDetail}` })).toHaveAttribute('href', '/compte/quitter')
     expect(screen.getByRole('link', { name: `${textes.supprimerMonCompte} ${textes.supprimerMonCompteDetail}` })).toHaveAttribute('href', '/compte/supprimer')
+    // Les deux chemins vers « Mon compte » mènent à l'écran parent : ni l'un ni l'autre n'est la page courante.
+    expect(screen.queryAllByRole('link', { current: 'page' })).toEqual([])
     await verifieAxe(container)
 
     await user.click(screen.getByRole('link', { name: textes.finalementJeReste }))
