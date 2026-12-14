@@ -144,6 +144,12 @@ test.describe('la part de Léa à confirmer', () => {
     await lea.goto('/budget')
     await expect(said(lea)).toHaveText(exactly('Sam a posé le budget. Ta part : 372 € par mois. D’accord ?'))
     await expect(transfers(lea)).toHaveText([exactly('LTon virement de décembre372 €À confirmer'), exactly('SSam, décembre691 €Reçu le 29')])
+    // « Voir le détail » : son revenu tel que Sam l'a dit, à corriger, puis le retour à sa part.
+    await lea.getByRole('link', { name: 'Voir le détail' }).click()
+    await expect(lea).toHaveURL(/\/budget\/reglages$/)
+    await expect(setting(lea, 'Revenus').getByRole('button', { name: 'Changer le mien' })).toBeVisible()
+    await lea.goBack()
+    await expect(said(lea)).toHaveText(exactly('Sam a posé le budget. Ta part : 372 € par mois. D’accord ?'))
     // Sam a versé le sien ; celui de Léa n'attend rien d'elle tant qu'elle n'a pas dit « D'accord » : il ne peut pas le lui rappeler.
     await page.goto('/budget')
     await expect(transfers(page)).toHaveText([exactly('STon virement de décembre691 €Reçu le 29'), exactly('LLéa, décembre372 €À confirmer')])

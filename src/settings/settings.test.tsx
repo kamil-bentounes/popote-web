@@ -116,7 +116,7 @@ describe('/reglages : les réglages et leurs cartes', () => {
     // Chaque carte dit son état en une ligne (R1) ; « Popote et moi » n'en a pas tant que l'API ne compte rien.
     await waitFor(() => expect(cartes()[0]).toHaveTextContent('2 400 kcal · 160 g'))
     expect(cartes().map((carte) => [carte.textContent, carte.getAttribute('href')])).toEqual([
-      [`${textes.cards.goals} 2\u202f400 kcal · 160 g`, '/reglages/objectifs'],
+      [`${textes.cards.goals} 2\u202f400\u00a0kcal · 160\u00a0g`, '/reglages/objectifs'],
       [`${textes.cards.notifications} Sur cet appareil`, '/reglages/notifications'],
       [`${textes.cards.kitchen} Four, plaques · skyr`, '/reglages/cuisine'],
       [`${textes.cards.household} Vous êtes deux`, '/reglages/foyer'],

@@ -178,6 +178,46 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(interrupteur(textes.tastes.moreProtein)).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('le refus d’un goût s’efface quand une autre écriture passe : il ne dit plus rien de l’écran', async () => {
+    api()
+    serveur.use(http.put(`${API}/me/food-preferences/:key`, REFUS, { once: true }))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(interrupteur(textes.tastes.vegetarian))
+    expect(await within(gouts()).findByRole('alert')).not.toBeEmptyDOMElement()
+
+    await user.click(interrupteur(textes.tastes.moreProtein))
+    await waitFor(() => expect(interrupteur(textes.tastes.moreProtein)).toHaveAttribute('aria-checked', 'false'))
+    expect(within(gouts()).queryByRole('alert')).toBeNull()
+    expect(interrupteur(textes.tastes.vegetarian)).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('un goût encore en route quand l’autre passe garde sa fin : il bascule, puis se touche de nouveau', async () => {
+    const { envois } = api()
+    let libere!: () => void
+    const porte = new Promise<void>((resolve) => (libere = resolve))
+    // Après la porte, la réponse est celle de l'API simulée.
+    serveur.use(http.put(`${API}/me/food-preferences/vegetarian`, () => porte.then(() => undefined), { once: true }))
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(interrupteur(textes.tastes.vegetarian))
+    await user.click(interrupteur(textes.tastes.moreProtein))
+    await waitFor(() => expect(interrupteur(textes.tastes.moreProtein)).toHaveAttribute('aria-checked', 'false'))
+
+    libere()
+    await waitFor(() => expect(interrupteur(textes.tastes.vegetarian)).toHaveAttribute('aria-checked', 'true'))
+    await user.click(interrupteur(textes.tastes.vegetarian))
+    await waitFor(() => expect(interrupteur(textes.tastes.vegetarian)).toHaveAttribute('aria-checked', 'false'))
+    // La première, retenue à la porte, n'est notée qu'à son passage.
+    expect(envois.map(({ url }) => url)).toEqual([
+      '/api/v1/me/food-preferences/more_protein',
+      '/api/v1/me/food-preferences/vegetarian',
+      '/api/v1/me/food-preferences/vegetarian',
+    ])
+  })
+
   it('des allergies jamais dites : rien ne se choisit avant l’accord ; « Pas maintenant » n’envoie rien', async () => {
     const { envois } = api()
     const user = userEvent.setup()

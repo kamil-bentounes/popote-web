@@ -115,7 +115,7 @@ function EndQuestions({ id, ending, title, titleOf, outdated, onOutdated }: EndQ
 
   const offer = ending.kind === 'finish' ? ending.offer : null
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mt-5 flex flex-col gap-4">
       {offer !== null && (
         <div>
           <p>{texts.stepsLeft}</p>

@@ -12,8 +12,8 @@ import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.t
  */
 
 const TOMORROW = '2026-11-21'
-/** Les espaces des nombres français sont fines et insécables : les phrases attendues les lisent comme des espaces. */
-const spaced = (text: string) => new RegExp(text.replace(/ (?=\d{3}\b)/g, '\\s'))
+/** Les espaces des nombres français, et celle avant une unité, sont insécables : les phrases attendues les lisent comme des espaces. */
+const spaced = (text: string) => new RegExp(text.replace(/ (?=\d{3}\b|kcal\b|g\b)/g, '\\s'))
 
 const energyField = (page: Page) => page.getByRole('textbox', { name: /^Énergie/ })
 const proteinField = (page: Page) => page.getByRole('textbox', { name: /^Protéines/ })
@@ -40,6 +40,16 @@ async function expectLegendInsideItsBlock(group: Locator) {
     return block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).borderTopWidth) - legend.getBoundingClientRect().top
   })
   expect(overlap, 'la légende chevauche la bordure de son bloc').toBeLessThanOrEqual(0)
+}
+
+/** Le texte d'un bouton tient sur une ligne : aucun mot n'est coupé ni renvoyé sous les autres. */
+async function expectOnOneLine(button: Locator) {
+  const lines = await button.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
+  })
+  expect(lines, `« ${await button.textContent()} » tient sur une ligne`).toBe(1)
 }
 
 /** « Aide-moi à choisir », ses trois réponses, puis « Proposer ». */
@@ -176,6 +186,8 @@ test.describe('les réglages et les objectifs', () => {
       await askForHelp(page, aim, activity, weight)
       await expect(bubble(page)).toContainText(spaced(proposal))
       await expect(bubble(page)).toContainText(limit)
+      await expectOnOneLine(page.getByRole('button', { name: 'Je prends' }))
+      await expectOnOneLine(page.getByRole('button', { name: 'Je règle moi-même' }))
       await page.getByRole('button', { name: 'Je règle moi-même' }).click()
     }
   })

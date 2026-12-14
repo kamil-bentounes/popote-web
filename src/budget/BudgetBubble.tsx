@@ -98,7 +98,16 @@ function BubbleActions({ state, writes, proposal }: { state: BudgetState; writes
       return partner && !writes.reminded(partner.id) ? <Action writes={writes} wish={{ kind: 'remind', transferId: partner.id }} variant="blanc" label={texts.remind} /> : null
     }
     case 'share_to_confirm':
-      return state.my_share?.state === 'to_confirm' ? <Action writes={writes} wish={{ kind: 'accept' }} variant="jaune" label={texts.agree} /> : null
+      if (state.my_share?.state !== 'to_confirm') return null
+      // Le détail (son revenu, à corriger ; les charges à deux ; la règle) est déjà l'écran des réglages : le lien y mène (§ 12.1).
+      return (
+        <>
+          <Action writes={writes} wish={{ kind: 'accept' }} variant="jaune" label={texts.agree} />
+          <Link to="/budget/reglages" className="lien mt-2 block text-center font-extrabold">
+            {texts.seeDetail}
+          </Link>
+        </>
+      )
     case 'plan_change_to_answer': {
       const pending = state.pending_for_me.proposal
       if (pending === null || proposal.status === 'reading') return null
