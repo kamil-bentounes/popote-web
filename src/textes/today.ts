@@ -188,6 +188,8 @@ export const today = {
     separator: ' : ',
     week: {
       name: 'Semaine',
+      /** Proposé : la spec ne dit que « Demain » et le jour ; le jour même, son nom (« Lundi » un lundi) se lirait lundi prochain. */
+      sameDay: (meal: Meal) => capitalized(moment[meal]),
       tomorrow: 'Demain',
       weekday: capitalized,
       upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),
@@ -426,12 +428,12 @@ export const today = {
     correct: 'Corriger',
     failed: didNotWork,
     /**
-     * « **C'est noté.** 190 kcal de trop, rien de grave. Ta part de lasagnes reste au frigo. » La spec dit « Les lasagnes restent… » ;
-     * la part laissée se dit ici comme dans la semaine (« Sa part de gratin reste au frigo. ») : l'article d'un nom de plat ne se devine pas.
+     * « **C'est noté.** 190 kcal de trop, rien de grave. » La part prévue ne se dit pas : elle attend sa réponse, et la bulle demande
+     * ensuite « Et ta part de lasagnes ? » (critère 65 du monde Semaine et frigo).
      */
-    noted: (over: number | null, kept: string | null): Phrase => ({
+    noted: (over: number | null): Phrase => ({
       strong: 'C’est noté.',
-      after: `${over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`}${kept === null ? '' : ` Ta part ${of(kept)} reste au frigo.`}`,
+      after: over === null ? '' : ` ${number.format(over)} kcal de trop, rien de grave.`,
     }),
   },
   /** La feuille d'attente de ce qui n'existe pas encore (le rattrapage de la semaine y renvoie la voix). */

@@ -482,6 +482,29 @@ describe('La fin (§ 12.3, § 12.5)', () => {
     })
   })
 
+  it('le coût connu par la banque : « 6,60 € de courses par part »', async () => {
+    await stored({ cost: { cents_per_part: 660, approximate: false } })
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    expect(await within(card).findByText('6,60 € de courses par part', { normalizer: plain })).toBeInTheDocument()
+  })
+
+  it('une sortie qui portait autre chose que la session : « environ »', async () => {
+    await stored({ cost: { cents_per_part: 660, approximate: true } })
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    expect(await within(card).findByText('Environ 6,60 € de courses par part', { normalizer: plain })).toBeInTheDocument()
+  })
+
+  it('sans coût réel, la carte ne montre pas de prix', async () => {
+    const { storing } = await stored()
+
+    const card = await screen.findByRole('region', { name: 'La session' })
+    await within(card).findByText('1 h 52 en cuisine', { normalizer: plain })
+    await waitFor(() => expect(storing.costReads()).toBe(1))
+    expect(within(card).queryByText(/€/)).toBeNull()
+  })
+
   it('un pouce levé : « On aime », une écriture avec sa clé', async () => {
     const { storing, user } = await stored()
     const card = await screen.findByRole('region', { name: 'La session' })

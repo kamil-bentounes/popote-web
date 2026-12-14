@@ -6,6 +6,7 @@ import { Effet, GesteSensible } from '../compte/GesteSensible'
 import { foyer as textes } from '../textes/foyer'
 import { Avatar } from '../ui/Avatar'
 import { initiale } from '../ui/initiale'
+import { memberTone } from '../ui/memberTone'
 
 /**
  * « Retirer {Prénom} du foyer ? » (spec « Entrer », § 4.10) : le responsable retire l'autre personne. La route n'y mène que lui, et que pour
@@ -33,7 +34,7 @@ export function PageRetirer({ membre }: { membre: MembreDuFoyer }) {
     <GesteSensible
       titre={textes.retirerDuFoyerTitre(prenom)}
       sousTitre={textes.elleEstDeconnectee}
-      illustration={prenom && <Avatar name={prenom} letter={initiale(prenom)} tone="menthe" aria-hidden="true" className="size-21.5 flex-none text-[40px]" />}
+      illustration={prenom && <Avatar name={prenom} letter={initiale(prenom)} tone={memberTone(membre.color_slot)} aria-hidden="true" className="size-21.5 flex-none text-[40px]" />}
       retour="/foyer"
       renonce={{ texte: textes.annuler, vers: '/foyer' }}
       effets={

@@ -33,11 +33,23 @@ async function saveGoals(page: Page, question: string) {
   await expect(bubble(page)).toHaveText('Réglé !')
 }
 
+/** La légende d'un groupe encadré se lit sous la bordure de son bloc : WebKit annule son `float` quand le `fieldset` est en flex, et la pose sur la bordure. */
+async function expectLegendInsideItsBlock(group: Locator) {
+  const overlap = await group.locator('legend').evaluate((legend) => {
+    const block = legend.closest('.bloc')!
+    return block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).borderTopWidth) - legend.getBoundingClientRect().top
+  })
+  expect(overlap, 'la légende chevauche la bordure de son bloc').toBeLessThanOrEqual(0)
+}
+
 /** « Aide-moi à choisir », ses trois réponses, puis « Proposer ». */
 async function askForHelp(page: Page, aim: string, activity: string, weight: number) {
   await page.getByRole('button', { name: 'Aide-moi à choisir' }).click()
+  await expectLegendInsideItsBlock(page.getByRole('group', { name: 'Tu veux…' }))
   await page.getByRole('button', { name: aim }).click()
+  await expectLegendInsideItsBlock(page.getByRole('group', { name: 'Tu bouges…' }))
   await page.getByRole('button', { name: activity, exact: true }).click()
+  await expectLegendInsideItsBlock(page.getByRole('group', { name: 'Ton poids, à peu près ?' }))
   await page.getByRole('textbox', { name: /^Ton poids/ }).fill(String(weight))
   await page.getByRole('button', { name: 'Proposer' }).click()
 }

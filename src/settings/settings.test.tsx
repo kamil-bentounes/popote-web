@@ -345,6 +345,7 @@ describe('les sujets des réglages (§ 3)', () => {
     expect(await screen.findByRole('heading', { name: nom, level: 1 })).toBeInTheDocument()
     await waitFor(() => expect(document.title).toBe(titreDeLaPage))
     expect(within(sujets()).getByRole('link', { current: 'page' })).toHaveTextContent(nom)
+    expect(screen.getByRole('link', { name: textes.back })).not.toHaveAttribute('aria-current')
     await verifieAxe(container)
     await user.click(screen.getByRole('link', { name: textes.back }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/reglages'))

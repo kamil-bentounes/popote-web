@@ -108,7 +108,10 @@ async function center(element: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-/** Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. */
+/**
+ * Glisse une carte à la souris sur une cible (qui paraît à la prise de la carte) ; `whileCarried` se joue avant de la lâcher. Carte
+ * en main, la page défile jusqu'à la cible, comme sous la molette : au bord de l'écran, elle serait sous la barre du bas.
+ */
 async function drag(page: Page, card: Locator, target: Locator, whileCarried: () => Promise<void> = async () => {}) {
   await card.scrollIntoViewIfNeeded()
   const start = await center(card)
@@ -116,10 +119,15 @@ async function drag(page: Page, card: Locator, target: Locator, whileCarried: ()
   await page.mouse.down()
   await page.mouse.move(start.x, start.y + 20)
   await expect(target).toBeVisible()
+  await target.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   const end = await center(target)
   for (let step = 1; step <= 10; step++) await page.mouse.move(start.x + ((end.x - start.x) * step) / 10, start.y + ((end.y - start.y) * step) / 10)
   await expect(target).toHaveAttribute('data-over')
   await whileCarried()
+  // Une capture de la page entière la redimensionne et peut la faire défiler : la carte se lâche là où la cible est alors.
+  const drop = await center(target)
+  await page.mouse.move(drop.x, drop.y)
+  await expect(target).toHaveAttribute('data-over')
   await page.mouse.up()
 }
 
@@ -372,9 +380,13 @@ test.describe('mercredi 18, midi', () => {
 
     await expect(sheet.getByRole('heading', { name: 'Hier soir : tu avais prévu une part de gratin : mangée ?' })).toBeVisible()
     await capture(page, '22-hier-soir')
-    // « Autre chose » se dit à Popote, qui n'écoute pas encore : l'écran le dit, et « Retour » ramène à la question.
+    // « Autre chose » ouvre la saisie d'« Aujourd'hui », visée sur ce repas ; fermée sans rien dire, la question revient.
     await sheet.getByRole('button', { name: 'Autre chose' }).click()
-    await sheet.getByRole('button', { name: 'Retour' }).click()
+    const saying = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await expect(saying).toContainText('Hier soir : dis-le-moi, je le note.')
+    await accessible(page)
+    await saying.getByRole('button', { name: 'Fermer' }).click()
+    await expect(saying).toBeHidden()
     await sheet.getByRole('button', { name: 'Rien' }).click()
 
     await expect(sheet.getByText('Hier soir : rien.')).toBeVisible()

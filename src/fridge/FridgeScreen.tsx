@@ -63,7 +63,6 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             <Fleche className="size-5 rotate-180" />
           </Link>
           <h1 className="sr-seul">{texts.heading}</h1>
-          {!wide && <PlaceTabs selected={selected} onSelect={setSelected} />}
           <Link
             to="/frigo/ajouter"
             search={true}
@@ -74,6 +73,12 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
             <Plus className="size-5" />
           </Link>
         </header>
+        {/* Sur leur propre ligne : entre le retour et le « + », « Congélateur » ne tiendrait pas sur un téléphone. */}
+        {!wide && (
+          <div className="relative z-10 px-4 pt-2">
+            <PlaceTabs selected={selected} onSelect={setSelected} />
+          </div>
+        )}
         <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />
           <div className="min-w-0 flex-auto">

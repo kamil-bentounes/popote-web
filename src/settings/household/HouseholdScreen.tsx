@@ -15,7 +15,7 @@ import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { ColorPalette } from './ColorPalette'
-import { householdTitle } from './name'
+import { currentName, householdTitle } from './name'
 import { NameEditor } from './NameEditor'
 import { useMemberColor } from './useMemberColor'
 import { useRename } from './useRename'
@@ -54,7 +54,7 @@ export function HouseholdScreen() {
 
   const renameOutcome = {
     onRenamed: (customName: string | null) => {
-      setSpeech({ after: textes.renamed(householdTitle({ ...household, custom_name: customName }, myName)) })
+      setSpeech({ after: textes.renamed(currentName({ ...household, custom_name: customName }, myName)) })
       closeEditor()
     },
     onStale: () => {

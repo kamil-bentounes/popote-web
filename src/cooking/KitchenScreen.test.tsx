@@ -152,15 +152,42 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await user.click(flip)
     expect(flip).toHaveAttribute('aria-expanded', 'true')
     const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
-    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru3', 'sel'])
+    // L'aliment reconnu, la ligne telle que la recette l'écrit (un aliment mal reconnu se voit), la quantité aux parts.
+    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru3 oignons3', 'sel'])
     const lasagnes = await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })
-    expect(lasagnes).toHaveTextContent('Bœuf haché900 g')
+    expect(lasagnes).toHaveTextContent('Bœuf haché600 g de bœuf haché900 g')
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
     expect([...api.sheetReads].sort()).toEqual([`${CURRY}?servings=4`, `${LASAGNES}?servings=6`])
 
     await user.click(flip)
     expect(flip).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('list', { name: ingredientsOf('Curry') })).not.toBeInTheDocument()
+  })
+
+  it('au dos, les lignes que l’étape demande, portées par la carte : sans lire la fiche, même sans réseau ; une recette sans ligne liée montre sa fiche', async () => {
+    const { api, user } = open({
+      screens: {
+        me: kitchen({
+          current: card('c1', {
+            text: 'Émince les oignons.',
+            recipe_ids: [CURRY, LASAGNES],
+            ingredients: [{ recipe_id: CURRY, text: '2 oignons', quantity: 3, unit: null, food: { id: 'a1', name: 'oignon, cru' } }],
+          }),
+        }),
+      },
+      sheets: [sheet(LASAGNES, 'Lasagnes', [{ rank: 1, text: 'sel', quantity: null, unit: null, state: 'seasoning', food: null }])],
+    })
+    const flip = await screen.findByRole('button', { name: 'Retourner la carte' })
+    onlineManager.setOnline(false)
+
+    await user.click(flip)
+    const curry = await screen.findByRole('list', { name: ingredientsOf('Curry') })
+    expect(within(curry).getAllByRole('listitem').map((line) => line.textContent)).toEqual(['Oignon, cru2 oignons3'])
+    expect(screen.getByRole('heading', { level: 3, name: ingredientsOf('Lasagnes') }).parentElement).toHaveTextContent('Je cherche les ingrédients…')
+
+    onlineManager.setOnline(true)
+    expect(await screen.findByRole('list', { name: ingredientsOf('Lasagnes') })).toHaveTextContent('sel')
+    expect(api.sheetReads).toEqual([`${LASAGNES}?servings=6`])
   })
 
   it('au dos, une fiche qui se cherche puis ne se lit pas le dit sous son titre ; les ingrédients des autres recettes restent', async () => {

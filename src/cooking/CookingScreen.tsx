@@ -55,7 +55,7 @@ export function CookingScreen() {
             {state === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(state.bubble)} />}
           </Bubble>
         </div>
-        {state !== undefined && <BubbleButton state={state} startNew={startNew} />}
+        {state !== undefined && <BubbleButton state={state} />}
         <div className="flex flex-col gap-3 pt-14">
           {state === undefined ? (
             <div aria-hidden="true" className="flex flex-col gap-3">
@@ -115,8 +115,9 @@ export function CookingScreen() {
 }
 
 /** Le bouton de la bulle : la chose à faire, à son écran. */
-function BubbleButton({ state, startNew }: { state: CookingState; startNew: () => void }) {
+function BubbleButton({ state }: { state: CookingState }) {
   const action = bubbleAction(state.bubble)
+  if (action === null) return null
   switch (action.to) {
     case 'session':
       return (
@@ -129,12 +130,6 @@ function BubbleButton({ state, startNew }: { state: CookingState; startNew: () =
         <Link to="/courses" className="bouton self-start">
           {action.label}
         </Link>
-      )
-    case 'new':
-      return (
-        <Button className="self-start" onClick={startNew}>
-          {action.label}
-        </Button>
       )
   }
 }

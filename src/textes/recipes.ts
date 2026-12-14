@@ -1,3 +1,5 @@
+import type { EmptyReason } from '../recipes/useRecipeBrowser'
+import type { Phrase } from './budget'
 import type { LineState, RecipeFilter, RecipeSheet, StepNature, ValuesUnknownReason } from '../api/ressources/recipes'
 
 // Les textes de la liste des recettes et de leur fiche (spec du monde Cuisiner, § 7.1 et § 7.2), au mot près.
@@ -24,7 +26,14 @@ export const recipes = {
   forYou: (duration: string) => `${duration} pour toi`,
   missing: (count: number) => (count === 0 ? 'tout est là' : `il manque ${ingredients(count)}`),
   more: 'Les 10 suivantes',
-  nothing: { strong: 'Rien ne correspond.', after: ' Enlève un filtre, ou demande-moi d’inventer.' },
+  // Ce que la bulle dit d'une liste vide dépend de ce qui l'a vidée : aucun filtre ni recherche, c'est que le foyer n'a aucune recette.
+  nothing: {
+    filtered: { strong: 'Rien ne correspond.', after: ' Enlève un filtre, ou demande-moi d’inventer.' },
+    searched: { strong: 'Rien ne correspond.', after: ' Cherche autrement, ou demande-moi d’inventer.' },
+    none: { strong: 'Pas encore de recette.', after: ' Ajoute la première, ou demande-moi d’en inventer une.' },
+  } satisfies Record<EmptyReason, Phrase>,
+  add: 'Ajouter une recette',
+  invent: 'Inventer une recette',
 } as const
 
 export const recipeSheet = {
@@ -73,6 +82,8 @@ export const recipeSheet = {
     not_recognized: 'pas reconnu',
   } satisfies Record<Exclude<LineState, 'recognized'>, string>,
   steps: 'Étapes',
+  // Proposé : des recettes du catalogue n'ont que leurs ingrédients.
+  noSteps: 'Cette recette n’écrit pas ses étapes.',
   nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' } satisfies Record<StepNature, string>,
   estimated: 'estimé',
   toCheck: 'à vérifier',

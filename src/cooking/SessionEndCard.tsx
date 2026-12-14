@@ -1,10 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { costOptions } from '../api/ressources/cooking-cost'
 import { kitchenOptions } from '../api/ressources/cooking-kitchen'
 import { answerDurationProposal, giveThumb, type DurationProposal, type Thumb } from '../api/ressources/cooking-storing'
 import { optionsEcriture } from '../api/reprises'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import { formatAmount } from '../budget/amount'
 import { formatDuration } from '../recipes/format'
 import { kitchen } from '../textes/kitchen'
 import { Block } from '../ui/Block'
@@ -21,8 +23,8 @@ export interface EndedRecipe {
 
 /**
  * La carte « La session », à la fin du rangement (spec du monde Cuisiner, § 12.5) : le temps passé en cuisine, lu dans le bilan de la
- * cuisine, les cuissons qu'il propose d'allonger (§ 4.5), et pour chaque recette « On refait ? ». Rien n'est obligatoire : la carte se
- * ferme.
+ * cuisine, les courses par part quand la banque les connaît (§ 13), les cuissons qu'il propose d'allonger (§ 4.5), et pour chaque
+ * recette « On refait ? ». Rien n'est obligatoire : la carte se ferme.
  */
 export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: readonly EndedRecipe[]; onClose: () => void }) {
   const heading = useId()
@@ -33,6 +35,7 @@ export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: 
     refetchOnWindowFocus: false,
     select: (read) => read.kitchen.finished,
   }).data
+  const cost = useQuery(costOptions(id)).data
 
   return (
     <Block as="section" aria-labelledby={heading} className="flex w-full flex-col gap-3 px-5 py-4 text-left text-texte">
@@ -49,6 +52,7 @@ export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: 
           )
         )
       })}
+      {cost !== undefined && cost.cents_per_part !== null && <p>{texts.perPart(formatAmount(cost.cents_per_part), cost.approximate)}</p>}
       <ul className="flex flex-col gap-3">
         {recipes.map((recipe) => (
           <Thumbs key={recipe.recipeId} id={id} recipe={recipe} />

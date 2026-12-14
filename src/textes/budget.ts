@@ -35,10 +35,13 @@ export const budget = {
       after: share === null ? ' D’accord ?' : ` Ta part : ${share} par mois. D’accord ?`,
     }),
     planChange: (author: string): Phrase => ({ strong: `${author} propose un changement.` }),
-    /** « Sam propose : reprendre les 60 € de novembre. Toi 21 €, Sam 39 €. D’accord ? » (§ 10) */
-    leftoverProposal: (author: string, choice: 'take' | 'cushion' | 'deduct', amount: string, months: string, shares: string | null): Phrase => ({
+    /**
+     * « Sam propose : reprendre les 60 € de novembre. Toi 21 €, Sam 39 €. D’accord ? » (§ 10). Hors spec : « , et toujours pareil »,
+     * quand l'accepter en ferait aussi la règle du foyer.
+     */
+    leftoverProposal: (author: string, choice: 'take' | 'cushion' | 'deduct', always: boolean, amount: string, months: string, shares: string | null): Phrase => ({
       strong: `${author} propose :`,
-      after: ` ${LEFTOVER_CHOICE[choice]} les ${amount} ${of(months)}.${shares === null ? '' : ` ${shares}.`} D’accord ?`,
+      after: ` ${LEFTOVER_CHOICE[choice]} les ${amount} ${of(months)}${always ? ', et toujours pareil' : ''}.${shares === null ? '' : ` ${shares}.`} D’accord ?`,
     }),
     monthReview: (month: string): Phrase => ({ strong: `${capitalized(month)} est bouclé !`, after: ' On fait le point ?' }),
     transferPrepared: (month: string, amount: string): Phrase => ({

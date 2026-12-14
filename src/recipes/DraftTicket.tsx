@@ -9,6 +9,7 @@ import { asEdit, moving, replacing, without, type FullEdit } from './draftEdit'
 import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditors'
 import { formatDuration } from './format'
 import { InventedBand, Values } from './RecipeFacts'
+import { STEP_BODY, STEP_FACTS, STEP_TEXT } from './RecipeLines'
 
 const ROW = 'flex items-start gap-3 border-b-2 border-dashed border-filet py-2.5 last:border-b-0'
 const NATURE = { hands: 'pastille--menthe', watch: '', alone: 'pastille--lilas' } as const
@@ -400,21 +401,23 @@ function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; chan
       >
         {rank}
       </span>
-      <span className="min-w-0 flex-auto pt-1 break-words">
-        {step.text}
-        {changed && <span className="sr-seul"> {invention.changed}</span>}
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{recipeSheet.nature[step.nature]}</span>}
-        {step.minutes === null ? (
-          <span className={DOUBT}>{texts.howLong}</span>
-        ) : (
-          <span className="text-note">
-            <strong>{formatDuration(step.minutes)}</strong>
-            {step.time_origin === 'estimated' && <span className="texte-doux"> {recipeSheet.estimated}</span>}
-          </span>
-        )}
-        {step.checks.length > 0 && <span className={DOUBT}>{recipeSheet.toCheck}</span>}
+      <span className={STEP_BODY}>
+        <span className={STEP_TEXT}>
+          {step.text}
+          {changed && <span className="sr-seul"> {invention.changed}</span>}
+        </span>
+        <span className={STEP_FACTS}>
+          {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{recipeSheet.nature[step.nature]}</span>}
+          {step.minutes === null ? (
+            <span className={DOUBT}>{texts.howLong}</span>
+          ) : (
+            <span className="text-note">
+              <strong>{formatDuration(step.minutes)}</strong>
+              {step.time_origin === 'estimated' && <span className="texte-doux"> {recipeSheet.estimated}</span>}
+            </span>
+          )}
+          {step.checks.length > 0 && <span className={DOUBT}>{recipeSheet.toCheck}</span>}
+        </span>
       </span>
     </>
   )

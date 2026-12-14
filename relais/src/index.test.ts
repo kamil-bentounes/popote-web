@@ -108,8 +108,30 @@ describe('relais — le cache des fichiers', () => {
     expect(await cacheDe(chemin, fichier(type))).toBe(IMMUABLE)
   })
 
-  it('une adresse inconnue sous /assets/, qui retombe sur index.html (repli SPA), n’est JAMAIS immuable', async () => {
-    expect(await cacheDe('/assets/inconnu.js', fichier('text/html; charset=utf-8', '<html></html>'))).toBe('no-cache')
+  it('une adresse inconnue sous /assets/, qui retombe sur index.html (repli SPA), rend 404 et ne se garde nulle part', async () => {
+    const { env, assets } = environnement({ CSP_MODE: 'enforce' })
+    assets.mockResolvedValueOnce(fichier('text/html; charset=utf-8', '<html></html>'))
+
+    const r = await appelle(env, '/assets/entrer-ancien.js')
+
+    // Safari lirait la page comme un module (« 'text/html' is not a valid JavaScript MIME type ») : un vrai 404 lui fait dire
+    // « Importing a module script failed », que le routeur et `chargement-module.ts` reconnaissent.
+    expect(r.status).toBe(404)
+    expect(r.headers.get('Content-Type')).toBe('text/plain; charset=utf-8')
+    expect(r.headers.get('Cache-Control')).toBe('no-store')
+    expect(await r.text()).not.toContain('<html')
+    expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(r.headers.get('Content-Security-Policy')).toBe("default-src 'self'")
+  })
+
+  it('une adresse inconnue hors de /assets/ retombe toujours sur la page (les routes de l’appli)', async () => {
+    const { env, assets } = environnement()
+    assets.mockResolvedValueOnce(fichier('text/html', '<html></html>'))
+
+    const r = await appelle(env, '/semaine/jour/2026-12-14')
+
+    expect(r.status).toBe(200)
+    expect(await r.text()).toBe('<html></html>')
   })
 
   it.each([
@@ -120,10 +142,6 @@ describe('relais — le cache des fichiers', () => {
     ['/accueil', 'text/html'],
   ])('%s se revalide à chaque visite (no-cache)', async (chemin, type) => {
     expect(await cacheDe(chemin, fichier(type))).toBe('no-cache')
-  })
-
-  it('même sous /assets/, un fichier HTML n’est jamais immuable', async () => {
-    expect(await cacheDe('/assets/page.html', fichier('text/html'))).toBe('no-cache')
   })
 
   it('une erreur ou une redirection sous /assets/ n’est pas immuable : elle garde ce que les fichiers ont posé', async () => {

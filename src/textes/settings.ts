@@ -41,7 +41,8 @@ export const settings = {
     household: { two: 'Vous êtes deux', alone: 'Une place libre' },
     popote: {
       remaining: (percent: number) => `Il reste ${count(percent)} %`,
-      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', global: 'Limite atteinte' },
+      resting: 'Au repos',
     },
     help: {
       fine: 'Tout va bien',
@@ -454,7 +455,8 @@ export const settings = {
       resting: {
         day: 'J’ai atteint ma limite pour aujourd’hui.',
         month: 'J’ai atteint ma limite du mois.',
-        other: 'Je ne peux plus répondre pour l’instant.',
+        // « pas », non « plus » : sans cause connue (aucun modèle admis, une panne), Popote n'a peut-être jamais répondu.
+        other: 'Je ne peux pas répondre pour l’instant.',
         after: 'Les réglages restent à l’écran.',
       },
       readFailed: 'Je n’arrive pas à lire mon compteur.',
@@ -475,7 +477,7 @@ export const settings = {
       see: 'Voir',
       back: 'Retour à « Popote et moi »',
       // Les listes sont celles que rend l'API ; chaque code a ses mots, la même ligne d'une liste à l'autre. Hors spec, à relire : les mots de
-      // ce que la spec ne nommait pas (la journée de l'autre, les courses, les photos, la dictée), la troisième liste et la lecture en échec.
+      // ce que la spec ne nommait pas (la journée de l'autre, les courses, les goûts du foyer, les photos, la dictée), la troisième liste et la lecture en échec.
       read: { title: 'Ce que je lis dans l’appli pour te répondre' },
       sent: { title: 'Ce qui part au service qui me fait réfléchir', freeText: 'Toute phrase que tu m’écris ou me dis, les prénoms du foyer masqués' },
       never: { title: 'Ce qui ne part jamais' },
@@ -493,6 +495,7 @@ export const settings = {
         recipes: 'Vos recettes',
         facts: 'Ce que j’ai retenu de toi et du foyer',
         allergies: 'Les allergies, pour juger une recette que j’invente',
+        tastes: 'Les goûts du foyer : végétarien, plus de protéines',
         photos: 'Les photos que tu me montres : ticket, étiquette, prix',
         voice: 'Ce que tu me dictes',
       } satisfies Record<DataCategory, string>,

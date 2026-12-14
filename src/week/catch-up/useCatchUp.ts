@@ -33,12 +33,13 @@ export type CatchUpMeal = Pick<CatchUpCard, 'day' | 'meal'>
 
 /**
  * Où en est la carte montrée : sa question ; le récapitulatif de « Rien », avec le devenir choisi pour la part et celui que le serveur
- * vient de refuser ; « Bientôt » (« Autre chose ») ; ou, la réponse notée, la part reposée que Popote propose de remettre.
+ * vient de refuser ; « Autre chose », dit à Popote (`saying`), ou « Bientôt » pour un autre membre (`soon`) ; ou, la réponse notée, la
+ * part reposée que Popote propose de remettre.
  */
 export type CatchUpStep =
   | { kind: 'question' }
   | { kind: 'nothing'; fate: PartFate | null; refused: { fate: PartFate; reason: IneligibleReason } | null }
-  | { kind: 'soon' }
+  | { kind: 'saying' | 'soon' }
   | { kind: 'offer'; offer: MealOffer; dish: Dish }
 
 /** Une écriture du rattrapage. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
@@ -210,8 +211,17 @@ export function useCatchUp({ week, personId, only }: { week: Week; personId: str
     noteNothing: () => {
       if (step.kind === 'nothing') answer('nothing', step.fate)
     },
-    /** « Autre chose », « Je le dis » : la saisie d'« Aujourd'hui » n'est pas encore là. */
-    otherThing: () => settle(null, { kind: 'soon' }),
+    /**
+     * « Autre chose », « Je le dis » : la saisie d'« Aujourd'hui », visée sur ce repas ; son récapitulatif note le repas, et la part
+     * prévue attend sa réponse. Popote ne note pas encore pour un autre membre : « Bientôt ».
+     */
+    otherThing: () => settle(null, { kind: personId === week.me ? 'saying' : 'soon' }),
+    /** La saisie fermée : ce qu'elle a pu noter sort des cartes, de la semaine et des journées. */
+    saidIt: async () => {
+      settle(null)
+      await rereadCards()
+      await rereadWeek()
+    },
     back: () => settle(null),
     /** « Oui » : la part reposée va au repas vide que le serveur a trouvé, à la version lue de sa case. */
     acceptOffer: () => {
