@@ -114,6 +114,7 @@ export function HomeScreen() {
   const bubble = useRef<HTMLOutputElement>(null)
   const bubbleAction = useRef<HTMLButtonElement>(null)
   const [otherOpen, setOtherOpen] = useState(false)
+  const otherNoted = useRef(false)
   const [dessertOpen, setDessertOpen] = useState(false)
   // L'instant de l'appui sur « + Dessert » : la bulle dit ce qui reste, jusqu'à ce que la ligne ou la chose à faire reprenne la parole.
   const [offeredSince, setOfferedSince] = useState<number | null>(null)
@@ -206,10 +207,17 @@ export function HomeScreen() {
               <OtherSheet
                 open={otherOpen}
                 onClose={() => setOtherOpen(false)}
+                // § 12 : le lien ou le bouton qui l'a ouverte se retire pendant la note ; le focus va au bouton de la ligne.
+                afterClose={() => {
+                  if (otherNoted.current) action.current?.focus()
+                  otherNoted.current = false
+                }}
                 state={state}
                 held={eaten.busy}
                 onNote={(dish) => {
-                  if (eaten.noteOther(dish)) setOtherOpen(false)
+                  if (!eaten.noteOther(dish)) return
+                  otherNoted.current = true
+                  setOtherOpen(false)
                 }}
               />
             )}

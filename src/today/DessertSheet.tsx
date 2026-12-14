@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Ref } from 'react'
 import { estRefus } from '../api/erreurs'
 import { foodsOptions, type EditableFood } from '../api/ressources/foods'
 import { dosageOptions, habitsOptions, type Habit } from '../api/ressources/habits'
@@ -8,6 +8,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
+import { focusOnMount } from '../ui/focusOnMount'
 import { canStep, dosedLines, isUsable, proposalOf, referenceOf, usualLines, valuesOf, type DessertLine } from './dessert'
 import { Bubble, Dots, PopoteSheet } from './PopoteSheet'
 
@@ -17,7 +18,8 @@ const SHORTCUTS = 3
 /**
  * La feuille « Quoi d'autre ? » de « + Dessert » (spec § 5.3) : la feuille de Popote, avec pour raccourcis les trois habitudes
  * utilisables les plus récentes. Une habitude choisie est dosée par l'API au reste du jour ; Popote au repos ne dose plus, et
- * l'habitude se note alors à ses quantités habituelles. Rouverte, la feuille repart du choix.
+ * l'habitude se note alors à ses quantités habituelles. Rouverte, la feuille repart du choix. Au clavier (§ 12), le focus suit ce
+ * qui remplace le bouton touché : le premier « − » du dosage après un choix, la première habitude après « Autre dessert » ou un échec.
  */
 export function DessertSheet({
   open,
@@ -35,10 +37,15 @@ export function DessertSheet({
 }) {
   const queryClient = useQueryClient()
   const [chosen, setChosen] = useState<Habit | null>(null)
+  // Une habitude a été choisie depuis l'ouverture : les raccourcis qui reviennent prennent le focus ; à l'ouverture, il reste au champ.
+  const [chosenOnce, setChosenOnce] = useState(false)
   const [openSeen, setOpenSeen] = useState(open)
   if (openSeen !== open) {
     setOpenSeen(open)
-    if (open) setChosen(null)
+    if (open) {
+      setChosen(null)
+      setChosenOnce(false)
+    }
   }
   const habits = useQuery({ ...habitsOptions, enabled: open, select: (all) => all.filter(isUsable).slice(0, SHORTCUTS) })
   const foods = useQuery({ ...foodsOptions, enabled: open })
@@ -56,6 +63,7 @@ export function DessertSheet({
   }, [obsolete, queryClient])
 
   function choose(habit: Habit) {
+    setChosenOnce(true)
     if (habit.id === chosen?.id) void dosage.refetch()
     else setChosen(habit)
   }
@@ -70,8 +78,8 @@ export function DessertSheet({
       shortcuts={
         offered.length === 0
           ? null
-          : offered.map((habit) => (
-              <Button key={habit.id} size="petit" variant="blanc" onClick={() => choose(habit)}>
+          : offered.map((habit, index) => (
+              <Button key={habit.id} ref={chosenOnce && index === 0 ? focusOnMount : undefined} size="petit" variant="blanc" onClick={() => choose(habit)}>
                 {habit.name}
               </Button>
             ))
@@ -144,7 +152,13 @@ function DosageBlock({
               <span className="font-extrabold">{line.name}</span>
               <span className="text-note text-gris">{referenceOf(line, foodOf(line))}</span>
             </span>
-            <Stepper label={words.less(line.name)} mark={words.lessMark} allowed={canStep(line, -1)} onStep={() => step(index, -1)} />
+            <Stepper
+              ref={index === 0 ? focusOnMount : undefined}
+              label={words.less(line.name)}
+              mark={words.lessMark}
+              allowed={canStep(line, -1)}
+              onStep={() => step(index, -1)}
+            />
             <strong className="min-w-14 text-center">{words.quantity(line.quantity, line.unit)}</strong>
             <Stepper label={words.more(line.name)} mark={words.moreMark} allowed={canStep(line, 1)} onStep={() => step(index, 1)} />
           </li>
@@ -168,9 +182,9 @@ function DosageBlock({
   )
 }
 
-function Stepper({ label, mark, allowed, onStep }: { label: string; mark: string; allowed: boolean; onStep: () => void }) {
+function Stepper({ ref, label, mark, allowed, onStep }: { ref?: Ref<HTMLButtonElement>; label: string; mark: string; allowed: boolean; onStep: () => void }) {
   return (
-    <Button size="petit" variant="blanc" aria-label={label} pause={!allowed} onClick={onStep} className="min-w-11 px-0">
+    <Button ref={ref} size="petit" variant="blanc" aria-label={label} pause={!allowed} onClick={onStep} className="min-w-11 px-0">
       <span aria-hidden="true">{mark}</span>
     </Button>
   )
