@@ -307,10 +307,7 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
 
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
 
-test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({
-  page,
-  problemes,
-}) => {
+test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
   const planned = plan(api, sessionId(1))

@@ -279,7 +279,7 @@ test('choisir soi-même : le compteur, « Avec mon frigo », la fiche, puis 10 p
 
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
 
-test('le plan : qui cuisine, le plan à deux, seul, puis le décompte', async ({ page, problemes }) => {
+test('le plan : qui cuisine, le plan à deux, seul, puis le décompte', async ({ page }) => {
   phoneOnly()
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
@@ -452,7 +452,7 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
 test.describe('au PC', () => {
   test.use({ viewport: { width: 1500, height: 940 } })
 
-  test('le plan à deux, la frise à côté du menu', async ({ page, problemes }) => {
+  test('le plan à deux, la frise à côté du menu', async ({ page }) => {
     test.skip(test.info().project.name !== 'pc', 'la référence du PC est en 1500 × 940')
     const unexpected: string[] = []
     const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])

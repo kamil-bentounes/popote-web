@@ -74,10 +74,7 @@ test('21. une session en cuisine : « C’est parti ! » d’une autre propose d
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
 })
 
-test('27. un menu que le placard couvre en entier : « Ça me va » rend la session prête et mène à son plan, sans passer par les courses', async ({
-  page,
-  problemes,
-}) => {
+test('27. un menu que le placard couvre en entier : « Ça me va » rend la session prête et mène à son plan, sans passer par les courses', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { target_servings: 4 })])
   const covered = proposal(0, [menuItem(1, 4, { code: 'freezes_well' })])
@@ -214,10 +211,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   expect(unexpected).toEqual([])
 })
 
-test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvelle carte de cuisine est annoncée, et l’alarme d’un minuteur aussitôt', async ({
-  page,
-  problemes,
-}) => {
+test('24. au lecteur d’écran, la frise du plan se lit en liste, chaque nouvelle carte de cuisine est annoncée, et l’alarme d’un minuteur aussitôt', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
   let skipped = 0
