@@ -489,7 +489,7 @@ test.describe('la cuisine', () => {
 })
 
 test.describe('Popote et moi', () => {
-  test('40. « Ce que je sais de toi » sépare ce que Popote lit de ce qui part, dit où tourne le service, et ne nomme personne', async ({ page }) => {
+  test('40. « Ce que je sais de toi » sépare ce que Popote lit, ce qui part et ce qui ne part jamais, dit où tourne le service, et ne nomme personne', async ({ page }) => {
     await page.goto('/reglages')
     await page.getByRole('link', { name: /^Popote et moi/ }).click()
     await page.getByRole('link', { name: 'Voir', exact: true }).click()
@@ -498,6 +498,7 @@ test.describe('Popote et moi', () => {
     const screen = title.locator('..')
     await expect(screen.getByRole('heading', { name: 'Ce que je lis dans l’appli pour te répondre', level: 2 })).toBeVisible()
     await expect(screen.getByRole('heading', { name: 'Ce qui part au service qui me fait réfléchir', level: 2 })).toBeVisible()
+    await expect(screen.getByRole('heading', { name: 'Ce qui ne part jamais', level: 2 })).toBeVisible()
     await expect(screen.getByText('Où il tourne : États-Unis.')).toBeVisible()
     const shown = await screen.innerText()
     for (const personal of [/Sam/, /Léa/, /exemple\.fr/, /2\s?400/, /2\s?000/, /\b110\b/, /\bkg\b/]) expect(shown).not.toMatch(personal)
