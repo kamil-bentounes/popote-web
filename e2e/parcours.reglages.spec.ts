@@ -608,14 +608,14 @@ test.describe('Popote et moi', () => {
 })
 
 test.describe('Popote règle en parlant', () => {
-  test('15. « mets-moi 2 200 kcal » récapitule, et rien ne change avant « Valider » au toucher, pas même un « oui » ; « supprime mon compte » mène à l’écran', async ({
+  test('15. « mets-moi 2 200 kcal » récapitule, et rien ne change avant « Valider » au toucher, pas même un « oui » ; « supprime mon compte » et « on a un autocuiseur » mènent à l’écran', async ({
     page,
     world,
     isMobile,
   }) => {
     const before = world.goalsOf(world.sam)
     await page.goto('/reglages/objectifs')
-    const sheet = await openPopote(page, isMobile)
+    let sheet = await openPopote(page, isMobile)
     await say(sheet, 'mets-moi 2 200 kcal', 'Touche « Valider » si c’est bon.')
     await expect(sheet.locator('[data-block]')).toContainText(spaced('Énergie : 2 200 kcal, à partir de demain.'))
     await say(sheet, 'oui', 'Pour régler, touche « Valider » sous le récapitulatif.')
@@ -633,6 +633,17 @@ test.describe('Popote règle en parlant', () => {
     await expect(page).toHaveURL(/\/compte\/supprimer$/)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(world.requests.filter(({ method }) => method === 'DELETE')).toEqual([])
+
+    // L'écran de suppression n'a pas Popote : elle se retrouve sur l'écran d'avant.
+    await page.goBack()
+    sheet = await openPopote(page, isMobile)
+    await say(sheet, 'on a un autocuiseur', 'Les appareils se règlent sur l’écran de la cuisine.')
+    await expect(sheet.locator('[data-block]')).toHaveCount(1)
+    await sheet.getByRole('button', { name: 'Mes appareils' }).click()
+    await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+    await expect(page.getByRole('heading', { name: 'Mes appareils' })).toBeVisible()
+    expect(validationsSent(world.requests)).toHaveLength(1)
+    expect(world.requests.filter(({ method, url }) => method === 'PUT' && url.includes('/household/kitchen'))).toEqual([])
   })
 
   test('26. « je fais 82 kg, perdre un peu » part comme toute phrase et peut mener à « Aide-moi à choisir » ; « 2 kg de farine » n’est pas filtré', async ({

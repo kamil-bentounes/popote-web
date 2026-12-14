@@ -132,6 +132,11 @@ const FIXED_ANSWERS: Readonly<Record<string, FixedAnswer>> = {
     segments: [{ t: 'txt', v: 'Ça se décide sur l’écran, pas ici.' }],
     action: { type: 'go', screen: '/compte/supprimer', title: 'Supprimer mon compte', params: {} },
   },
+  // Un appareil est un réglage du foyer, qui se fait à l'écran : pas de bloc (spec § 9.4).
+  'on a un autocuiseur': {
+    segments: [{ t: 'txt', v: 'Les appareils se règlent sur l’écran de la cuisine.' }],
+    action: { type: 'go', screen: '/reglages/cuisine', title: 'Mes appareils', params: {} },
+  },
   'je fais 82 kg, perdre un peu': {
     segments: [{ t: 'txt', v: 'Je peux t’aider à choisir tes objectifs.' }],
     action: { type: 'go', screen: '/reglages/objectifs', title: 'Aide-moi à choisir', params: {} },
