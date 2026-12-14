@@ -27,6 +27,7 @@ export function Charges({
   onShow,
   countedAt,
   counting,
+  onNoted,
 }: {
   setup: Setup
   writes: DraftWrites
@@ -36,6 +37,8 @@ export function Charges({
   /** L'heure de la dernière lecture du brouillon, et si une relecture est en cours : les compteurs datent de là. */
   countedAt: number
   counting: boolean
+  /** Un oubli est posé, corrigé (la charge) ou retiré (rien) : Popote dit ce qu'il pèse par mois. */
+  onNoted: (charge: string | undefined) => void
 }) {
   const { data: catalog } = useCatalog()
   // Le focus va au titre d'un thème qu'on vient d'ouvrir, pas à celui de l'arrivée sur l'écran.
@@ -66,7 +69,7 @@ export function Charges({
       {shown === 'summary' ? (
         <SummaryCheck setup={setup} writes={writes} onChange={() => onShow(1)} />
       ) : shown === 'forgotten' ? (
-        <ForgottenCard catalog={catalog} setup={setup} writes={writes} onNext={() => onShow('summary')} focusHeading={moved} />
+        <ForgottenCard catalog={catalog} setup={setup} writes={writes} onNext={() => onShow('summary')} focusHeading={moved} onNoted={onNoted} />
       ) : (
         theme && (
           <ThemeCard
@@ -99,7 +102,21 @@ const asPastille = ({ code, label, period, nature }: Forgotten): CatalogPill => 
  * La carte « On oublie souvent » (§ 5.3) : les oublis que rend l'API, qui ne contiennent jamais une charge posée. Un oubli posé ici
  * quitte la liste de l'API mais reste dans la carte, coché, à sa place : on le voit, on le corrige ou on le retire comme ailleurs.
  */
-function ForgottenCard({ catalog, setup, writes, onNext, focusHeading }: { catalog: Catalog; setup: Setup; writes: DraftWrites; onNext: () => void; focusHeading: boolean }) {
+function ForgottenCard({
+  catalog,
+  setup,
+  writes,
+  onNext,
+  focusHeading,
+  onNoted,
+}: {
+  catalog: Catalog
+  setup: Setup
+  writes: DraftWrites
+  onNext: () => void
+  focusHeading: boolean
+  onNoted: (charge: string | undefined) => void
+}) {
   const [offered] = useState(setup.forgotten)
   const forgotten = [...offered, ...setup.forgotten.filter((late) => !offered.some((first) => first.code === late.code))]
   const pastilles = forgotten.map((said) => ({ pastille: asPastille(said), theme: said.theme }))
@@ -117,6 +134,7 @@ function ForgottenCard({ catalog, setup, writes, onNext, focusHeading }: { catal
       setup={setup}
       writes={writes}
       focusHeading={focusHeading}
+      onNoted={onNoted}
     />
   )
 }

@@ -151,7 +151,7 @@ export function HomeScreen() {
     setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
   }
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant={second ? 'rose' : undefined} />
       <Ground className="top-58" />
       {/* À la largeur de la barre sur un téléphone ; sur PC, plus large, à gauche de la colonne de Popote (spec § 9). */}

@@ -258,7 +258,7 @@ test.describe('Popote parle', () => {
   })
 })
 
-test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo » y mène ; « Je veux cuisiner dimanche » mène à « Nouvelle session »', async ({ page, isMobile }) => {
+test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo » y mène ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
   await page.goto('/')
   let popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
@@ -271,7 +271,8 @@ test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo »
   popote = await tellPopote(page, isMobile, 'Je veux cuisiner dimanche')
   await expect(popote).toContainText('Dimanche 15, 16 parts comme la dernière fois ?')
   await popote.getByRole('button', { name: 'C’est parti' }).click()
-  await expect(page).toHaveURL(/\/cuisiner\/nouvelle$/)
+  await expect(page).toHaveURL(/\/cuisiner\/nouvelle\?jour=2026-11-15&parts=16$/)
+  await expect(page.getByText('16 parts.')).toBeVisible()
 })
 
 test('9. le stock réel : des petits pois rangés depuis la photo du congélateur, Popote les cite à la question suivante', async ({ page, world, isMobile }) => {

@@ -138,13 +138,13 @@ export function fakeCooking(
       return HttpResponse.json(changed)
     }),
     http.post(`${API}/cooking-sessions`, async ({ request }) => {
-      const body = (await request.json()) as { id: string; target_servings: number; reuse?: boolean }
+      const body = (await request.json()) as { id: string; target_servings: number; day?: string | null; reuse?: boolean }
       writes.push({ method: 'POST', path: 'cooking-sessions', key: keyOf(request), body })
       const replayed = sessions.get(body.id)
       if (replayed !== undefined) return HttpResponse.json(replayed)
       const menu = [...sessions.values()].find((each) => each.state === 'menu')
       if (body.reuse !== false && menu !== undefined) return problem(409, 'session_au_menu_existe', { id: menu.id })
-      const created: CookingSession = { ...session(0), id: body.id, target_servings: body.target_servings, retained_servings: 0, version: 1 }
+      const created: CookingSession = { ...session(0), id: body.id, target_servings: body.target_servings, day: body.day ?? null, retained_servings: 0, version: 1 }
       sessions.set(created.id, created)
       return HttpResponse.json(created, { status: 201 })
     }),

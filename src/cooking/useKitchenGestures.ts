@@ -54,6 +54,8 @@ const DOUBLE_TAP_MS = 500
  */
 export type KitchenNotice =
   | { kind: 'stale' | 'undone' | 'too_late' | 'nobody_left' | 'too_many_timers' }
+  /** « Je suis là ! » pendant la pause : l'arrivée ne la reprend pas, le plan ne se refait qu'à la reprise. */
+  | { kind: 'back_in_pause' }
   | { kind: 'timer'; minutes: number }
   | { kind: 'taken'; holder: OtherCook | null }
   | { kind: 'failed'; gesture: KitchenGesture['kind'] | Gesture['kind'] }
@@ -248,6 +250,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
       }
       case 'arrive': {
         await thenReread(sendArrival(id, gesture.cookId, gesture.key))
+        if (reread()?.session_state === 'paused') return { kind: 'back_in_pause' }
         return { kind: 'back', finishAt: finishNow() }
       }
       case 'outage': {

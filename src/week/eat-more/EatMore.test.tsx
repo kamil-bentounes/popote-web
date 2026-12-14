@@ -79,7 +79,7 @@ function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answe
   const details = new Map(DETAILS.map((detail) => [detail.dish.dish_id, detail]))
   const entries: Sent[] = []
   const changes: Record<string, unknown>[] = []
-  const reads = { fridge: 0, week: 0 }
+  const reads = { fridge: 0, week: 0, dishes: 0, selections: 0 }
   serveur.use(
     http.get(`${API}/me/week`, () => {
       reads.week += 1
@@ -89,8 +89,12 @@ function eatMoreApi(options: { before?: Week; fridge?: (() => Response)[]; answe
       reads.fridge += 1
       return fridge[Math.min(reads.fridge, fridge.length) - 1]!()
     }),
-    http.get(`${API}/dishes/:id`, ({ params }) => HttpResponse.json(details.get(String(params.id)))),
+    http.get(`${API}/dishes/:id`, ({ params }) => {
+      reads.dishes += 1
+      return HttpResponse.json(details.get(String(params.id)))
+    }),
     http.get(`${API}/dishes/:id/selections`, ({ params, request }) => {
+      reads.selections += 1
       const url = new URL(request.url)
       expect(url.searchParams.get('gesture')).toBe('eat')
       const eatable = details.get(String(params.id))!.portions.filter((candidate) => candidate.allowed.eat)
@@ -203,11 +207,16 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(within(sheet).getByText('Il en manquera une à Léa demain soir.')).toBeVisible()
     expect(title(sheet)).toHaveFocus()
     expect(api.entries).toEqual([])
+    const read = { ...api.reads }
 
     await tap(user, sheet, texts.eatMore.note)
 
     await closed()
     await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+    // Notées, les parts prises ne se relisent pas : un plat mangé jusqu'au bout n'existe plus.
+    await waitFor(() => expect(api.reads.week).toBe(2))
+    expect(api.reads.selections).toBe(read.selections)
+    expect(api.reads.dishes).toBe(read.dishes)
     expect(document.activeElement?.closest('.bulle')).not.toBeNull()
     const [{ key, body }] = api.entries as [Sent]
     expect(estCleIdempotence(key)).toBe(true)
@@ -363,6 +372,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(plain((await within(sheet).findByText(texts.eatMore.changed.strong)).parentElement!.textContent)).toBe('Les parts ont changé. Regarde, et réessaie.')
     expect(title(sheet)).toHaveFocus()
     await waitFor(() => expect(api.reads.fridge).toBe(2))
+    await waitFor(() => expect(api.reads.selections).toBe(2))
     expect(screen.getByRole('dialog', { name: 'Ce soir' })).toBe(sheet)
   })
 

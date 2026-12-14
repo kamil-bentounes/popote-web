@@ -34,11 +34,15 @@ export function SetupScreen() {
   // Un thème passé où l'on est revenu, ou, les sept passés, le récapitulatif ; `null` : la carte où en est le brouillon.
   const [viewing, setViewing] = useState<Shown | null>(null)
   const shown: Shown = setup && viewing !== null && (setup.theme === null || (typeof viewing === 'number' && viewing < setup.theme)) ? viewing : (setup?.theme ?? 'forgotten')
-  // Ce que l'écran a vu changer sous ses yeux : l'arrivée aux charges juste après les revenus (« Noté ! »), le dernier thème passé
-  // (« 7 thèmes passés »), le récapitulatif validé (la fête). Un brouillon repris là n'a rien vu se passer.
+  // Ce que l'écran a vu changer sous ses yeux : l'arrivée aux charges juste après les revenus (« Noté ! »), le thème qu'on vient de
+  // finir (« 5 de notées. »), le dernier thème passé (« 7 thèmes passés »), le récapitulatif validé (la fête). Un brouillon repris
+  // là n'a rien vu se passer.
   const [seen, setSeen] = useState(setup && { step: setup.step, theme: setup.theme })
   const [justArrived, setJustArrived] = useState(false)
+  const [finished, setFinished] = useState<number | null>(null)
   const [themesDoneHere, setThemesDoneHere] = useState(false)
+  // L'oubli qu'on vient de poser ou de corriger : Popote dit ce qu'il pèse par mois.
+  const [forgottenNoted, setForgottenNoted] = useState<string | null>(null)
   const [justValidated, setJustValidated] = useState(false)
   // Le budget posé par « C'est bon », ici : l'écran dit « C'est réglé ! » avec les parts qu'on a lues.
   const [posedHere, setPosedHere] = useState(false)
@@ -48,6 +52,7 @@ export function SetupScreen() {
     setSeen({ step: setup.step, theme: setup.theme })
     if (seen !== undefined) {
       if (setup.step !== seen.step) setJustArrived(seen.step !== 'charges' && setup.step === 'charges')
+      setFinished(seen.step === 'charges' && setup.step === 'charges' && seen.theme !== null && setup.theme === seen.theme + 1 ? seen.theme : null)
       if (seen.step === 'charges' && seen.theme !== null && setup.step === 'charges' && setup.theme === null) setThemesDoneHere(true)
       if (seen.step === 'charges' && setup.step === 'share') setJustValidated(true)
     }
@@ -57,7 +62,7 @@ export function SetupScreen() {
   // le brouillon relu posé arrive juste avant qu'elle le dise.
   if (setup !== undefined && setup.state !== 'drafting' && !posedHere && !writes.busy(SHARE)) return <Navigate to="/budget" replace />
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="rose" />
       <Ground className="top-57.5" />
       <BudgetColumn>
@@ -74,7 +79,11 @@ export function SetupScreen() {
             {setup === undefined ? (
               budget.loading
             ) : (
-              <StrongPhrase phrase={writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, choice, { justArrived, themesDoneHere, celebrating })} />
+              <StrongPhrase
+                phrase={
+                  writes.changed ? texts.bubble.changedBy(otherName(setup)) : bubbleOf(setup, catalog, shown, choice, { justArrived, finished, themesDoneHere, forgottenNoted, celebrating })
+                }
+              />
             )}
           </Bubble>
         </div>
@@ -82,7 +91,20 @@ export function SetupScreen() {
           {setup === undefined ? (
             <div aria-hidden="true" className="squelette h-21" />
           ) : step === 'charges' ? (
-            <Charges setup={setup} writes={writes} shown={shown} onShow={setViewing} countedAt={dataUpdatedAt} counting={isFetching} />
+            <Charges
+              setup={setup}
+              writes={writes}
+              shown={shown}
+              // Le thème qu'on vient de finir et l'oubli qu'on vient de poser ne se disent qu'une fois : changer de carte les tait.
+              onShow={(next) => {
+                setViewing(next)
+                setFinished(null)
+                setForgottenNoted(null)
+              }}
+              countedAt={dataUpdatedAt}
+              counting={isFetching}
+              onNoted={(charge) => setForgottenNoted(charge ?? null)}
+            />
           ) : celebrating ? (
             <Validated setup={setup} onDone={() => setCelebrated(true)} />
           ) : step === 'share' ? (
@@ -99,24 +121,41 @@ export function SetupScreen() {
 const LAST_THEME = 7
 
 /**
- * Ce que Popote dit (§ 5.1 à § 5.4) : l'étape, puis la carte montrée ; un thème qui montre une charge dite ailleurs dit qu'elle
- * l'a déjà ; le dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par « 7 thèmes passés » quand on vient de
- * finir les thèmes, et par ce qu'ils proposent quand on y revient. Le récapitulatif validé dit le total, le temps de la fête.
+ * Ce que Popote dit (§ 5.1 à § 5.4) : l'étape, puis la carte montrée ; le thème qui suit celui qu'on vient de finir dit ce que
+ * pèse par mois chaque charge qui n'y tombe pas chaque mois ; un thème qui montre une charge dite ailleurs dit qu'elle l'a déjà ; le
+ * dernier sans charge dite dit qu'on peut passer. Les oublis s'annoncent par « 7 thèmes passés » quand on vient de finir les thèmes,
+ * et par ce qu'ils proposent quand on y revient ; un oubli posé qui ne tombe pas chaque mois dit ce qu'il pèse par mois. Le
+ * récapitulatif validé dit le total, le temps de la fête.
  */
 function bubbleOf(
   setup: Setup,
   catalog: Catalog | undefined,
   shown: Shown,
   choice: ShareChoice,
-  { justArrived, themesDoneHere, celebrating }: { justArrived: boolean; themesDoneHere: boolean; celebrating: boolean },
+  {
+    justArrived,
+    finished,
+    themesDoneHere,
+    forgottenNoted,
+    celebrating,
+  }: { justArrived: boolean; finished: number | null; themesDoneHere: boolean; forgottenNoted: string | null; celebrating: boolean },
 ): Phrase {
   if (setup.step === null || setup.step === 'incomes') return texts.bubble.incomes
   if (setup.step === 'share') return celebrating ? texts.bubble.validated(formatAmount(setup.totals.shared.amount_cents)) : shareBubble(setup, choice)
   if (setup.step !== 'charges') return texts.bubble.noted
-  if (shown === 'forgotten') return themesDoneHere ? texts.bubble.themesDone : texts.bubble.forgotten
+  if (shown === 'forgotten') {
+    const noted = setup.charges.find((charge) => charge.id === forgottenNoted)
+    if (noted && noted.period !== 'month') return texts.bubble.forgottenNoted(formatAmount(noted.monthly.amount_cents), noted.scope === 'shared')
+    return themesDoneHere ? texts.bubble.themesDone : texts.bubble.forgotten
+  }
   if (shown === 'summary') return setup.charges.some((charge) => charge.scope === 'shared') ? texts.bubble.summary : texts.bubble.noSharedCharge
   const said = (theme: number) => setup.charges.some((charge) => charge.theme === theme)
   if (justArrived && shown === setup.theme && setup.theme === 1 && !said(1)) return texts.bubble.noted
+  if (finished !== null && shown === setup.theme) {
+    const noted = setup.charges.filter((charge) => charge.theme === finished)
+    const converted = noted.filter((charge) => charge.period !== 'month')
+    if (converted.length > 0) return texts.bubble.themeNoted(noted.length, converted.map((charge) => ({ label: charge.label, perMonth: formatAmount(charge.monthly.amount_cents) })))
+  }
   const theme = catalog?.themes.find((other) => other.number === shown)
   const opening = texts.bubble.themes[shown as keyof typeof texts.bubble.themes]
   const already = theme ? [...new Set(saidElsewhere(theme, setup.charges).map((charge) => alreadySaid(charge, shown)))] : []

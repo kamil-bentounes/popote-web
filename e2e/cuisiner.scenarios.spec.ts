@@ -307,10 +307,7 @@ test('11. « J’ai fini » avec un ingrédient qui compte, puis « Enlève-les 
 
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
 
-test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({
-  page,
-  problemes,
-}) => {
+test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre, sa frise ; Léa éteinte, il est refait pour un cuisinier, plus long ; rallumée, le même plan qu’avant', async ({ page }) => {
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
   const planned = plan(api, sessionId(1))
@@ -330,8 +327,6 @@ test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre
   await expect(bubbleSaying(page, 'à deux')).toHaveText(loosely('1 h 10 à deux, au lieu de 2 h 15 l’une après l’autre.'))
   expect(planned.versions()).toEqual([together, expect.not.stringMatching(together!)])
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan : c'est le seul message admis.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 test('14. « Fait » : la carte suivante arrive et l’anneau avance ; « Annuler » dans les 10 secondes remet l’étape', async ({ page }) => {

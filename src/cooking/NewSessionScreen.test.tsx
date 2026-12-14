@@ -38,6 +38,56 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     await verifieAxe(container)
   })
 
+  it('venue de « C’est parti » chez Popote, 16 parts dans « Autre » d’avance ; la session s’ouvre pour le jour dit', async () => {
+    const api = fakeCooking(server, [])
+    const { user } = mount('/cuisiner/nouvelle?jour=2026-11-15&parts=16')
+
+    expect(await screen.findByText('16 parts.')).toBeVisible()
+    expect(pill('Autre')).toHaveAttribute('aria-pressed', 'true')
+    expect(other()).toHaveValue('16')
+    await user.click(choose())
+
+    await screen.findByText('0 / 16 parts')
+    expect(api.writes[0]?.body).toMatchObject({ target_servings: 16, day: '2026-11-15' })
+  })
+
+  it('des parts que les pastilles ont : la pastille d’avance ; sans jour, la session n’en porte pas', async () => {
+    const api = fakeCooking(server, [])
+    const { user } = mount('/cuisiner/nouvelle?parts=8')
+
+    expect(await screen.findByText('8 parts.')).toBeVisible()
+    expect(pill('8')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(choose())
+
+    await screen.findByText('0 / 8 parts')
+    expect(api.writes[0]?.body).toMatchObject({ target_servings: 8, day: null })
+  })
+
+  it('un jour ou des parts que l’adresse porte mal sont ignorés', async () => {
+    const api = fakeCooking(server, [])
+    const { user } = mount('/cuisiner/nouvelle?jour=dimanche&parts=41')
+
+    expect(await screen.findByText('10 parts.')).toBeVisible()
+    await user.click(choose())
+
+    await screen.findByText('0 / 10 parts')
+    expect(api.writes[0]?.body).toMatchObject({ target_servings: 10, day: null })
+  })
+
+  it('un jour passé entre-temps se dit ; l’appui suivant ouvre la session sans jour', async () => {
+    const api = fakeCooking(server, [])
+    server.use(http.post(`${API}/cooking-sessions`, () => problem(422, 'jour_passe'), { once: true }))
+    const { user } = mount('/cuisiner/nouvelle?jour=2026-11-15&parts=8')
+
+    await user.click(await screen.findByRole('button', { name: 'Je choisis' }))
+    expect(await screen.findByText('Ce jour est déjà passé : touche encore, je l’ouvre sans jour.')).toBeVisible()
+
+    await user.click(choose())
+    await screen.findByText('0 / 8 parts')
+    expect(api.writes).toHaveLength(1)
+    expect(api.writes[0]?.body).toMatchObject({ target_servings: 8, day: null })
+  })
+
   it('« Je choisis » ouvre la session aux parts choisies et mène à son menu, sans garder l’écran des parts', async () => {
     const api = fakeCooking(server, [])
     const { user, routeur } = mount('/cuisiner/nouvelle')
