@@ -33,7 +33,7 @@ afterAll(() => serveur.close())
  * Ceux qui reçoivent des données des personnes, d'après le code et les docs de popote-api (docs/securite.md § 7.7, docs/ia.md,
  * docs/security/*.md, ia/llm-config.yaml) : en ajouter un à l'appli, c'est l'ajouter ici, et la page doit le nommer.
  */
-const SOUS_TRAITANTS = ['Supabase', 'Scaleway', 'Cloudflare', 'Google', 'Groq', 'Enable Banking', 'Apple', 'Mozilla', 'Microsoft']
+const SOUS_TRAITANTS = ['Supabase', 'Scaleway', 'Cloudflare', 'Google', 'Groq', 'Enable Banking', 'Apple', 'Mozilla', 'Microsoft', 'Sentry']
 
 function monte(adresse: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -118,5 +118,19 @@ describe('/confidentialite', () => {
       'href',
       'https://www.cnil.fr/fr/adresser-une-plainte',
     )
+  })
+})
+
+describe('/conditions', () => {
+  // Les mentions de la LCEN (art. 1-1) pour un éditeur non professionnel : le nom, l'adresse et le téléphone de chaque hébergeur.
+  it.each([
+    ['Cloudflare, Inc.', '101 Townsend St, San Francisco, CA 94107, États-Unis', '+1 650 319 8930', 'tel:+16503198930'],
+    ['Scaleway SAS', '8 rue de la Ville-l’Évêque, 75008 Paris, France', '+33 1 84 13 00 00', 'tel:+33184130000'],
+  ])('nomme l’hébergeur %s, son adresse et un téléphone qu’on peut appeler', async (nom, adresse, telephone, lien) => {
+    monte('/conditions')
+    const mentions = await screen.findByRole('region', { name: legal.terms.legalNotice.title })
+    const hebergeur = within(mentions).getByText(nom, { exact: false }).closest('li')!
+    expect(hebergeur).toHaveTextContent(adresse)
+    expect(within(hebergeur).getByRole('link', { name: telephone })).toHaveAttribute('href', lien)
   })
 })
