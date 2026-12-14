@@ -42,13 +42,14 @@ const REGLES: readonly Regle[] = [
   { nom: 'popLayout', motif: /popLayout/, horsDeLApi: false },
   // Rien de la personne ne s'écrit dans le navigateur (une saisie en cours, une donnée du foyer : `useSaisieEnCours` compte en mémoire).
   // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer ; et la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14)
-  // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche.
+  // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche ; la porte retient qu'une clé
+  // d'accès est connue ici (un drapeau, rien de la personne : `entrer/empreinte.ts`).
   // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
   {
     nom: 'stockage du navigateur',
     motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/,
     horsDeLApi: false,
-    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts'],
+    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts'],
   },
 ]
 
@@ -220,6 +221,11 @@ describe('les leurres de la garde', () => {
   it('laisse le nettoyage de l’ancien front toucher au stockage, et lui seul', () => {
     expect(infractionsDe(faussesSources({ 'ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual([])
     expect(infractionsDe(faussesSources({ 'ecran/ancien-front.ts': 'localStorage.removeItem(cle)' }))).toEqual(['ecran/ancien-front.ts : stockage du navigateur'])
+  })
+
+  it('laisse la porte retenir qu’une clé est connue ici, et elle seule', () => {
+    expect(infractionsDe(faussesSources({ 'entrer/empreinte.ts': "localStorage.setItem(CLE, '1')" }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'entrer/Porte.tsx': "localStorage.getItem(CLE)" }))).toEqual(['entrer/Porte.tsx : stockage du navigateur'])
   })
 
   it('laisse la cuisine gardée sur l’appareil ouvrir IndexedDB, et elle seule', () => {
