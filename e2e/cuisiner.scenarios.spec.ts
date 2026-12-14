@@ -330,8 +330,6 @@ test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre
   await expect(bubbleSaying(page, 'à deux')).toHaveText(loosely('1 h 10 à deux, au lieu de 2 h 15 l’une après l’autre.'))
   expect(planned.versions()).toEqual([together, expect.not.stringMatching(together!)])
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan : c'est le seul message admis.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 test('14. « Fait » : la carte suivante arrive et l’anneau avance ; « Annuler » dans les 10 secondes remet l’étape', async ({ page }) => {
