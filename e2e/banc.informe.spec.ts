@@ -1,18 +1,8 @@
 import { test, expect } from './garde.ts'
 import { CONTROLES, ouvreLeBanc } from './banc.ts'
+import { rapport } from './aides/contraste.ts'
 
 const SECTION = '[data-section="Bloc, pastille, tampon, avatar"]'
-
-/** Le rapport de contraste WCAG de deux couleurs `rgb(r, g, b)` lues dans le style calculé. */
-function rapport(premiere: string, seconde: string): number {
-  const luminance = (rgb: string) => {
-    const [r, g, b] = (rgb.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((c) => Number(c) / 255)
-    const lin = (c = 0) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-  }
-  const [a, b] = [luminance(premiere), luminance(seconde)]
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-}
 
 // Axe ne mesure pas le « + » de la place libre : un signe seul n'est pas du texte pour lui (ni réussi ni incomplet). On le mesure ici,
 // tel que Chromium le dessine : c'est un signe qu'il faut voir (WCAG 1.4.11, 3:1) ; on exige 4,5:1, comme le gris sur papier du texte.
