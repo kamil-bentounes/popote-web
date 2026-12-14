@@ -11,7 +11,7 @@ import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { refusal, weekPatchOf } from '../../test/meals'
-import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
+import { API, bubbleText, ME, mountWeek, plain, popoteApi } from '../../test/week-screen'
 import { day, LEA, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
@@ -104,28 +104,6 @@ function catchUpApi(options: { cards: readonly CatchUpCard[] | (() => Response)[
     }),
   )
   return { reads, sent, marks, changes, weekReads: () => weekReads }
-}
-
-type SentTurn = { text: string; target: unknown }
-
-/** Popote, juste ce qu'il faut pour qu'un tour parte : un fil neuf, et les tours reçus. */
-function popoteApi() {
-  const turns: SentTurn[] = []
-  const THREAD_ID = '00000000-0000-4000-8000-0000000000f1'
-  serveur.use(
-    http.get(`${API}/assistant/limite`, () =>
-      HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: 80, remaining_month_pct: 90, day_back_at: null, month_back_at: null, warn_below_pct: 20 }),
-    ),
-    http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
-    http.post(`${API}/threads`, () => HttpResponse.json({ id: THREAD_ID }, { status: 201 })),
-    http.get(`${API}/threads/:id`, () => HttpResponse.json({ id: THREAD_ID, messages: [], pending_block: null, last_block: null, last_turn: null })),
-    http.post(`${API}/threads/:id/messages`, async ({ request }) => {
-      const body = (await request.json()) as SentTurn & { turn_id: string }
-      turns.push({ text: body.text, target: body.target })
-      return HttpResponse.json({ turn_id: body.turn_id, segments: [], action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
-    }),
-  )
-  return { turns }
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -363,7 +341,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
   it('un repas « pas là » : « Je le dis », « Rien », « Je ne sais plus » ; « Je le dis » ouvre la saisie visée sur ce repas, « Rien » note tout de suite', async () => {
     const api = catchUpApi({ cards: [nothingPlanned({ kind: 'away', day: day(-1), meal: 'lunch' })] })
-    const popote = popoteApi()
+    const popote = popoteApi(serveur)
     const { user, sheet } = await opens()
 
     expect(await question(sheet)).toBe('Hier midi, tu n’étais pas là : tu as mangé quoi ?')
@@ -397,7 +375,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
   it('« Autre chose » sur une part prévue : la saisie d’« Aujourd’hui » visée sur ce repas et sa part, jamais un sort de la part choisi d’office ; fermée, les cartes se relisent', async () => {
     const api = catchUpApi({ cards: [card()] })
-    const popote = popoteApi()
+    const popote = popoteApi(serveur)
     const { user, sheet } = await opens()
 
     expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?')
