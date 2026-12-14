@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { attendLeRepos } from './banc.ts'
 import { simuleLApi } from './aides/budget-poser.ts'
+import { NO_GOALS } from './aides/objectifs.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -85,6 +86,7 @@ test('sur un téléphone, au clavier, la barre et le micro viennent après le co
 })
 
 test('la barre n’est pas sur « /bienvenue »', async ({ page }) => {
+  await page.route('**/api/v1/me/goals', (route) => route.fulfill({ json: NO_GOALS }))
   await page.goto('/bienvenue')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Parle-moi, ou écris' })).toHaveCount(0)
