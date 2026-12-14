@@ -14,6 +14,7 @@ import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
 import { Dictation, NOTHING_DICTATED, type Dictated } from './Dictation'
+import { RecipePhotos } from './RecipePhotos'
 import { readableAddress, textRefusal, useManualDraft, useRecipeReading, type ReadingRequest } from './useRecipeReading'
 
 const route = getRouteApi('/_connecte/recettes/ajouter')
@@ -22,12 +23,12 @@ const TILE =
   'relative flex h-28 items-end rounded-bloc border-[length:var(--trait)] border-encre px-3.5 py-3 text-left text-encre shadow-dur ' +
   'aria-disabled:opacity-60 disabled:opacity-60'
 
-type Opened = 'text' | 'link' | 'dictation' | null
+type Opened = 'text' | 'photo' | 'link' | 'dictation' | null
 
 /**
- * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte, donner une page ou dicter, ce que l'API lit dans un
- * brouillon ; ou « L'écrire moi-même », sans modèle ni quota. Ce qui est collé ou dicté reste dans sa feuille après un échec : le
- * redonner rejoue la même lecture. La photo et l'invention ne sont pas encore construites.
+ * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte, prendre des photos, donner une page ou dicter, ce que
+ * l'API lit dans un brouillon ; ou « L'écrire moi-même », sans modèle ni quota. Ce qui est collé, photographié ou dicté reste dans sa
+ * feuille après un échec : le redonner rejoue la même lecture. L'invention n'est pas encore construite.
  */
 export function AddRecipeScreen() {
   const navigate = route.useNavigate()
@@ -38,9 +39,12 @@ export function AddRecipeScreen() {
   const [text, setText] = useState('')
   const [address, setAddress] = useState('')
   const [dictated, setDictated] = useState<Dictated>(NOTHING_DICTATED)
+  const [photos, setPhotos] = useState<readonly Blob[]>([])
+  const [given, setGiven] = useState<ReadingRequest['kind'] | null>(null)
 
   const read = (request: ReadingRequest) => {
     setOpened(null)
+    setGiven(request.kind)
     reading.read(request)
   }
   const open = (sheet: Exclude<Opened, null>) => {
@@ -75,11 +79,17 @@ export function AddRecipeScreen() {
             )}
           </Bubble>
         </div>
+        {/* Des photos que Popote n'a pas lues se reprennent dans leur feuille, où elles attendent (§ 8.1). */}
+        {reading.failure !== null && given === 'photo' && (
+          <Button variant="blanc" className="self-start" onClick={() => open('photo')}>
+            {texts.again}
+          </Button>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Tile tone="bg-jaune-pale" busy={reading.busy} onClick={() => open('text')}>
             {texts.tiles.text}
           </Tile>
-          <Tile tone="bg-menthe-pale" soon>
+          <Tile tone="bg-menthe-pale" busy={reading.busy} onClick={() => open('photo')}>
             {texts.tiles.photo}
           </Tile>
           <Tile tone="bg-lilas-pale" busy={reading.busy} onClick={() => open('link')}>
@@ -99,6 +109,9 @@ export function AddRecipeScreen() {
 
       <Sheet open={opened === 'text'} onClose={() => setOpened(null)} title={texts.text.title}>
         <TextForm text={text} change={setText} read={(pasted) => read({ kind: 'text', text: pasted })} />
+      </Sheet>
+      <Sheet open={opened === 'photo'} onClose={() => setOpened(null)} title={texts.photo.title}>
+        <RecipePhotos photos={photos} change={setPhotos} read={(pages) => read({ kind: 'photo', photos: pages })} />
       </Sheet>
       <Sheet open={opened === 'link'} onClose={() => setOpened(null)} title={texts.link.title}>
         <LinkForm address={address} change={setAddress} read={(url) => read({ kind: 'link', url })} />

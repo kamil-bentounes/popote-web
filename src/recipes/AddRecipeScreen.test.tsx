@@ -48,17 +48,26 @@ const emptyDraft = (id: string): ReadyDraft => ({
 })
 
 /**
- * Chaque lecture rend la réponse suivante de `answers` (`201 {draft_id}` quand il n'en reste plus) ; le brouillon de chaque
- * identifiant lu ou ouvert se relit, prêt et vide.
+ * Chaque lecture rend la réponse suivante de `answers` (`201 {draft_id}` quand il n'en reste plus) ; une lecture en photos est
+ * notée à part, telle que son formulaire est arrivé. Le brouillon de chaque identifiant lu ou ouvert se relit, prêt et vide.
  */
 function fakeApi(answers: (() => Response)[] = []) {
   const readings: Reading[] = []
+  const forms: FormData[] = []
   const opened: { id: string; key: string | null; ifMatch: string | null; body: unknown }[] = []
   serveur.use(
     http.post(`${API}/recipe-readings`, async ({ request }) => {
-      const reading = (await request.json()) as Reading
-      readings.push(reading)
-      return answers.shift()?.() ?? HttpResponse.json({ draft_id: reading.id }, { status: 201 })
+      let id: string
+      if (request.headers.get('Content-Type')?.startsWith('multipart/form-data;') === true) {
+        const form = await request.formData()
+        forms.push(form)
+        id = String(form.get('id'))
+      } else {
+        const reading = (await request.json()) as Reading
+        readings.push(reading)
+        id = reading.id
+      }
+      return answers.shift()?.() ?? HttpResponse.json({ draft_id: id }, { status: 201 })
     }),
     http.put(`${API}/recipe-drafts/:id`, async ({ request, params }) => {
       const id = String(params.id)
@@ -67,7 +76,7 @@ function fakeApi(answers: (() => Response)[] = []) {
     }),
     http.get(`${API}/recipe-drafts/:id`, ({ params }) => HttpResponse.json(emptyDraft(String(params.id)))),
   )
-  return { readings, opened }
+  return { readings, forms, opened }
 }
 
 function mount(address = '/recettes/ajouter') {
@@ -125,7 +134,7 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     expect(read(bubble())).toBe('Ta recette, comme tu veux. Je m’occupe du reste.')
     expect(button('Coller un texte')).toBeEnabled()
     expect(button('Un lien')).toBeEnabled()
-    expect(button(/^Prendre en photo/)).toBeDisabled()
+    expect(button('Prendre en photo')).toBeEnabled()
     expect(button('La dicter')).toBeEnabled()
     expect(button(/^Invente-moi une recette/)).toBeDisabled()
     expect(button('L’écrire moi-même')).toBeEnabled()
@@ -492,5 +501,188 @@ describe('La dicter', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.click(within(sheet).getByRole('button', { name: 'Coller un texte' }))
     expect(await screen.findByRole('dialog', { name: 'Coller un texte' })).toBeInTheDocument()
+  })
+})
+
+describe('Prendre en photo', () => {
+  const MASK = 'Masque ta carte bancaire et ta carte de fidélité avant de photographier.'
+  const WHERE = 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.'
+  const MEBIBYTE = 1024 * 1024
+
+  // happy-dom ne décode ni ne dessine d'image : chaque photo se décode à son nom, et le canevas l'encode en « réduite:<nom> ». Une
+  // photo « illisible… » ne se décode pas ; « lourde… » pèse plus de 4 Mio même réduite, « dense… » 3 Mio.
+  type Bitmap = { width: number; height: number; name: string; close: () => void }
+  let drawn: Bitmap
+  let decoded: Promise<void>
+
+  beforeEach(() => {
+    decoded = Promise.resolve()
+    vi.stubGlobal('createImageBitmap', async (file: File): Promise<Bitmap> => {
+      await decoded
+      if (file.name.startsWith('illisible')) throw new DOMException('', 'InvalidStateError')
+      return { width: 4000, height: 3000, name: file.name, close: () => undefined }
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: (bitmap: Bitmap) => {
+        drawn = bitmap
+      },
+    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      const { name } = drawn
+      if (name.startsWith('lourde')) callback(new Blob([new Uint8Array(4 * MEBIBYTE + 1)], { type: 'image/jpeg' }))
+      else if (name.startsWith('dense')) callback(new Blob([new Uint8Array(3 * MEBIBYTE)], { type: 'image/jpeg' }))
+      else callback(new Blob([`réduite:${name}`], { type: 'image/jpeg' }))
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const taken = (...names: string[]) => names.map((name) => new File([`les octets de ${name}, lieu compris`], name, { type: 'image/jpeg' }))
+
+  async function photograph(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(button('Prendre en photo'))
+    return screen.findByRole('dialog', { name: 'Prendre en photo' })
+  }
+  const picker = (sheet: HTMLElement) => sheet.querySelector<HTMLInputElement>('input[type="file"]')!
+  const pages = (sheet: HTMLElement) => within(sheet).queryAllByRole('listitem').map((page) => page.firstChild?.textContent)
+  const sent = (form: FormData) => Promise.all(form.getAll('photo').map((photo) => (photo as File).text()))
+
+  it('avant tout envoi, la feuille dit de masquer ses cartes et où part la photo ; « Lire » les redit', async () => {
+    const api = fakeApi()
+    const { user, container } = await opens()
+
+    const sheet = await photograph(user)
+
+    expect(read(within(sheet).getByText(/^Masque ta carte bancaire/).closest('p'))).toBe(MASK)
+    expect(within(sheet).getByText(WHERE)).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Ajouter une photo' })).toHaveAccessibleDescription(MASK)
+    expect(within(sheet).queryByRole('button', { name: 'Lire' })).not.toBeInTheDocument()
+    await user.upload(picker(sheet), taken('page.jpg'))
+    expect(await within(sheet).findByRole('button', { name: 'Lire' })).toHaveAccessibleDescription(`${MASK} ${WHERE}`)
+    expect(api.forms).toEqual([])
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('réduit chaque photo sur l’appareil, envoie les pages dans l’ordre sous un identifiant neuf, puis ouvre le récapitulatif', async () => {
+    const api = fakeApi()
+    const { user, routeur } = await opens()
+    const sheet = await photograph(user)
+
+    await user.upload(picker(sheet), taken('page-1.heic', 'page-2.png'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2']))
+    await user.upload(picker(sheet), taken('page-3.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2', 'Page 3']))
+    await user.click(within(sheet).getByRole('button', { name: 'Lire' }))
+
+    await waitFor(() => expect(api.forms).toHaveLength(1))
+    const form = api.forms[0]!
+    expect([...form.keys()]).toEqual(['id', 'photo', 'photo', 'photo'])
+    expect(form.get('id')).toMatch(UUID)
+    expect(await sent(form)).toEqual(['réduite:page-1.heic', 'réduite:page-2.png', 'réduite:page-3.jpg'])
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${String(form.get('id'))}`))
+    expect(api.readings).toEqual([])
+  })
+
+  it('une quatrième photo est refusée, choisie avec les autres ou après elles ; retirer une page en laisse ajouter une', async () => {
+    fakeApi()
+    const { user } = await opens()
+    const sheet = await photograph(user)
+    const choose = vi.spyOn(picker(sheet), 'click')
+
+    await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg', 'page-3.jpg', 'page-4.jpg'))
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Trois photos au plus : retires-en une pour en ajouter une autre.')
+    expect(pages(sheet)).toEqual([])
+
+    await user.upload(picker(sheet), taken('page-1.jpg', 'page-2.jpg', 'page-3.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2', 'Page 3']))
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument()
+    choose.mockClear()
+    await user.click(within(sheet).getByRole('button', { name: 'Ajouter une photo' }))
+    expect(choose).not.toHaveBeenCalled()
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Trois photos au plus : retires-en une pour en ajouter une autre.')
+
+    await user.click(within(sheet).getByRole('button', { name: 'Retirer la page 2' }))
+    expect(pages(sheet)).toEqual(['Page 1', 'Page 2'])
+    await user.click(within(sheet).getByRole('button', { name: 'Ajouter une photo' }))
+    expect(choose).toHaveBeenCalledOnce()
+  })
+
+  it('une photo illisible ou trop lourde le dit et n’est pas ajoutée ; des photos trop lourdes ensemble aussi', async () => {
+    const api = fakeApi()
+    const { user } = await opens()
+    const sheet = await photograph(user)
+
+    await user.upload(picker(sheet), taken('page-1.jpg', 'illisible.jpg'))
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent('Je ne sais pas ouvrir cette photo. Choisis-en une autre.')
+    expect(pages(sheet)).toEqual([])
+
+    await user.upload(picker(sheet), taken('lourde.jpg'))
+    await waitFor(() => expect(within(sheet).getByRole('alert')).toHaveTextContent('Cette photo est trop lourde, même réduite. Choisis-en une autre.'))
+    expect(pages(sheet)).toEqual([])
+
+    await user.upload(picker(sheet), taken('dense-1.jpg', 'dense-2.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2']))
+    await user.upload(picker(sheet), taken('dense-3.jpg'))
+    await waitFor(() => expect(within(sheet).getByRole('alert')).toHaveTextContent('Ces photos sont trop lourdes ensemble : retires-en une.'))
+    expect(pages(sheet)).toEqual(['Page 1', 'Page 2'])
+    expect(api.forms).toEqual([])
+  })
+
+  it('pendant que les photos se préparent, « Lire » et « Retirer » n’agissent pas', async () => {
+    const api = fakeApi()
+    const { user } = await opens()
+    const sheet = await photograph(user)
+    await user.upload(picker(sheet), taken('page-1.jpg'))
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1']))
+    let decode!: () => void
+    decoded = new Promise((resolve) => (decode = resolve))
+
+    await user.upload(picker(sheet), taken('page-2.jpg'))
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Je prépare la photo…')
+    await user.click(within(sheet).getByRole('button', { name: 'Retirer la page 1' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Lire' }))
+    expect(pages(sheet)).toEqual(['Page 1'])
+    expect(api.forms).toEqual([])
+
+    await act(async () => decode())
+    await waitFor(() => expect(pages(sheet)).toEqual(['Page 1', 'Page 2']))
+    expect(within(sheet).getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('la feuille fermée pendant qu’une photo se prépare l’abandonne : rouverte, elle ne la reçoit pas après coup', async () => {
+    fakeApi()
+    const { user } = await opens()
+    let sheet = await photograph(user)
+    let decode!: () => void
+    decoded = new Promise((resolve) => (decode = resolve))
+    await user.upload(picker(sheet), taken('page-1.jpg'))
+
+    act(() => void sheet.closest('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Prendre en photo' })).not.toBeInTheDocument())
+    sheet = await photograph(user)
+    await act(async () => decode())
+
+    expect(pages(sheet)).toEqual([])
+    expect(within(sheet).getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('illisible pour Popote : « Reprendre » rouvre la feuille, qui a gardé les photos ; les redonner rejoue le même identifiant', async () => {
+    const api = fakeApi([() => problem(422, 'lecture_illisible')])
+    const { user } = await opens()
+    let sheet = await photograph(user)
+    await user.upload(picker(sheet), taken('page.jpg'))
+    await user.click(await within(sheet).findByRole('button', { name: 'Lire' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Je n’arrive pas à lire. Reprends la photo, bien à plat.'))
+    await user.click(button('Reprendre'))
+    sheet = await screen.findByRole('dialog', { name: 'Prendre en photo' })
+    expect(pages(sheet)).toEqual(['Page 1'])
+    await user.click(within(sheet).getByRole('button', { name: 'Lire' }))
+
+    await waitFor(() => expect(api.forms).toHaveLength(2))
+    expect(api.forms[1]!.get('id')).toBe(api.forms[0]!.get('id'))
+    expect(await sent(api.forms[1]!)).toEqual(['réduite:page.jpg'])
   })
 })

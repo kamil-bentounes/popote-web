@@ -51,6 +51,22 @@ export const addRecipe = {
     tooShort: 'C’est un peu court pour une recette : dis-la en entier.',
     tooLong: 'C’est trop long pour une seule recette : dis-la seule.',
   },
+  // Les deux lignes d'avant l'envoi (`mask` et `where`) sont celles du § 8.1 ; le reste est proposé.
+  photo: {
+    title: 'Prendre en photo',
+    mask: { strong: 'Masque ta carte bancaire et ta carte de fidélité', after: ' avant de photographier.' },
+    where: 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.',
+    help: 'Une à trois photos de la même recette : une page, une capture d’écran.',
+    add: 'Ajouter une photo',
+    page: (count: number) => `Page ${count}`,
+    remove: (count: number) => `Retirer la page ${count}`,
+    preparing: 'Je prépare la photo…',
+    tooMany: 'Trois photos au plus : retires-en une pour en ajouter une autre.',
+    unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
+    tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
+    tooHeavyTogether: 'Ces photos sont trop lourdes ensemble : retires-en une.',
+    read: 'Lire',
+  },
   link: {
     title: 'Un lien',
     label: 'L’adresse de la page',

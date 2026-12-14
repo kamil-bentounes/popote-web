@@ -4,6 +4,7 @@ import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import type { components, paths } from '../recipe-draft-schema'
+import type { paths as photoPaths } from '../recipe-photo-schema'
 
 /*
  * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, ou l'écrire soi-même, dans un brouillon
@@ -14,6 +15,8 @@ import type { components, paths } from '../recipe-draft-schema'
 const draftClient = client as unknown as Client<paths>
 // Une lecture attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s, l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 }) as unknown as Client<paths>
+// La lecture en photos (popote-api #1006) a ses types dans `recipe-photo-schema.d.ts` : elle n'est pas encore dans le contrat épinglé.
+const photoReadingClient = readingClient as unknown as Client<photoPaths>
 type Schemas = components['schemas']
 
 export type Draft = paths['/api/v1/recipe-drafts/{id}']['get']['responses'][200]['content']['application/json']
@@ -22,7 +25,17 @@ export type DraftIngredient = Schemas['DraftIngredient']
 export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
-export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+/** Les pages d'une même recette, dans l'ordre, déjà réduites sur l'appareil. */
+export interface PhotoReading {
+  id: string
+  kind: 'photo'
+  photos: readonly Blob[]
+}
+export type Reading = Schemas['TextReading'] | Schemas['LinkReading'] | PhotoReading
+
+/** Ce que l'API lit en une fois : 3 photos (4 Mio chacune au plus), et 8 Mio pour tout le formulaire, dont 64 Kio laissés à ses en-têtes. */
+export const PHOTOS_MAX = 3
+export const PHOTOS_MAX_BYTES = 8 * 1024 * 1024 - 64 * 1024
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40
@@ -39,11 +52,29 @@ export const draftOptions = (id: string) =>
     refetchInterval: (query) => (query.state.data?.state === 'reading' ? READING_POLL_MS : false),
   })
 
+/** Le formulaire d'une lecture en photos : l'identifiant du brouillon, puis les pages dans l'ordre. */
+function photoForm({ id, photos }: PhotoReading): FormData {
+  const form = new FormData()
+  form.append('id', id)
+  for (const photo of photos) form.append('photo', photo, 'page.jpg')
+  return form
+}
+
 /**
- * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
- * lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué.
+ * Lit un texte collé, une dictée, une page ou des photos dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le
+ * brouillon déjà lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué. Les photos partent
+ * en formulaire, dont le navigateur pose la frontière (`multipart/form-data`) : le client généré ne sait typer que le corps JSON
+ * d'une route qui prend les deux, `body` n'est là que pour lui.
  */
-export const readRecipe = (reading: Reading) => lit(readingClient.POST('/api/v1/recipe-readings', { body: reading }))
+export const readRecipe = (reading: Reading) =>
+  lit(
+    reading.kind === 'photo'
+      ? photoReadingClient.POST('/api/v1/recipe-readings', {
+          body: { id: reading.id, photo: [] },
+          bodySerializer: () => photoForm(reading),
+        })
+      : readingClient.POST('/api/v1/recipe-readings', { body: reading }),
+  )
 
 /** « L'écrire moi-même » : un brouillon vide, sans modèle ni quota. Sa clé rejoue la même ouverture. */
 export const openManualDraft = (id: string, key: CleIdempotence) =>
