@@ -71,15 +71,22 @@ export async function codeRecu(adresse: string): Promise<string> {
   return code
 }
 
-/** Demande le code sur `/entrer`, le lit dans la boîte et le tape : la personne arrive sur `retour` avec sa session. */
-export async function entreParLeCode(page: Page, personne: Personne, retour = '/') {
+/**
+ * Demande le code sur `/entrer`, le lit dans la boîte et le tape : la session est ouverte, et un navigateur qui sait créer une clé d'accès
+ * la propose (`/entrer/cle`).
+ */
+export async function tapeLeCode(page: Page, personne: Personne, retour = '/') {
   await page.goto(`/entrer?retour=${encodeURIComponent(retour)}`)
   await page.getByLabel('Ton e-mail').fill(personne.email)
   await page.getByRole('button', { name: 'Continuer' }).click()
   await page.getByRole('heading', { name: 'Regarde tes mails' }).waitFor()
   await page.getByLabel('Code à 6 chiffres').pressSequentially(await codeRecu(personne.email))
-  // Un navigateur qui sait créer une clé d'accès la propose après le code : la personne passe.
   await expect(page).toHaveURL(/\/entrer\/cle\?/)
+}
+
+/** Entre par le code et passe la clé d'accès : la personne arrive sur `retour` avec sa session. */
+export async function entreParLeCode(page: Page, personne: Personne, retour = '/') {
+  await tapeLeCode(page, personne, retour)
   await page.getByRole('button', { name: 'Plus tard' }).click()
   await expect(page).toHaveURL(new URL(retour, page.url()).href)
 }

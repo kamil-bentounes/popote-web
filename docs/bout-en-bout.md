@@ -49,6 +49,22 @@ Les essais sont dans `e2e/bout-en-bout/`. Le banc (`playwright.config.ts`) les i
 `sql()` n'écrit dans la base qu'en administrateur, pour ce que l'appli ne sait pas faire (créer un foyer sans passer par une invitation).
 Tout le reste passe par l'écran ou par `/api`, comme une personne.
 
+## Ce que les essais prouvent
+
+- `entree.spec.ts` : l'entrée par le code lu dans la boîte. La session est un cookie `__Host-` (httpOnly, secure, Lax), et `/me` la
+  reconnaît.
+- `sans-mot-de-passe.spec.ts` (plan 0.4bis, S16, part web) : la clé d'accès, de bout en bout, avec l'authentificateur virtuel de Chromium.
+  Les clés de l'authentificateur sont synchronisées (BE, BS). L'essai couvre :
+  - l'enregistrement après le code ;
+  - l'entrée par le bouton sans adresse, qui ouvre une nouvelle session (`opened_with = cle`) ;
+  - le cookie de la session fermée, refusé ;
+  - l'entrée par le remplissage du champ e-mail (médiation conditionnelle : prouvée dans Chromium sans écran) ;
+  - le compteur qui recule, refusé et noté `cle_suspecte` ;
+  - la garde d'origine à travers le relais.
+
+  Ce que le harnais ne peut pas prouver : une requête qui arrive à l'API sans l'en-tête secret du relais. L'API locale ne l'exige pas ;
+  ce refus est prouvé par les tests de `popote-api`.
+
 ## En CI
 
 Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par la règle de branche. Il tourne :
