@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { swallowNextClick } from '../../ui/swallowNextClick'
 import type { MealTarget } from './useMealChange'
 
@@ -37,9 +37,10 @@ export function useCardDrag({ moving, pickUp, putBack }: { moving: boolean; pick
   // Ce qui porte la carte : le doigt la cache, elle se montre au-dessus de lui.
   const [carrying, setCarrying] = useState<'pointer' | 'finger' | null>(null)
   const [over, setOver] = useState<string | null>(null)
-  // Les écouteurs vivent le temps d'un geste : ils doivent voir la carte prise entre-temps, que `putBack` remet à sa ligne.
+  // Les écouteurs vivent le temps d'un geste : ils doivent voir la carte prise entre-temps, que `putBack` remet à sa ligne. Dès le
+  // rendu posé : la carte prise par le minuteur de l'appui long, le doigt peut se lever avant les effets passifs.
   const latest = useRef({ pickUp, putBack })
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { pickUp, putBack }
   })
 
