@@ -177,10 +177,7 @@ export function ShoppingScreen() {
   }
   useEffect(focusAfterRemoval)
 
-  const focusable = (lineKey: string | null) => {
-    const box = lineKey === null ? undefined : boxes.current.get(lineKey)
-    return box?.disabled === false ? box : undefined
-  }
+  const focusable = (lineKey: string | null) => (lineKey === null ? undefined : boxes.current.get(lineKey))
   // La ligne changée garde le focus ; partie (« On fait sans »), il va à la suivante de son rayon, ou à « Ajouter un article ».
   const focusAfterNotFound = () => {
     const target = refocus.current
@@ -217,7 +214,7 @@ export function ShoppingScreen() {
   const toggle = (line: ShoppingLine, next: ShoppingLine[]) => {
     if (line.state === 'checked') return void writes.uncheck(line)
     // Au rayon, on coche en marchant : la case suivante prend le focus tout de suite, sans attendre la réponse.
-    if (writes.check(line)) next.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined && !box.disabled)?.focus()
+    if (writes.check(line)) next.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined)?.focus()
   }
 
   const waiting = writes.waiting(online)

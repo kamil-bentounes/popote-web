@@ -73,16 +73,16 @@ function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
 
 /**
  * Une ligne (§ 9.2) : une grande case, le nom, la quantité à droite, en petit pour quoi elle est là et ce qu'on en a. La case est un
- * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Une ligne déjà prise dont le besoin a monté, ou sans quantité,
- * n'a pas de quantité à prendre que l'API sache écrire : sa case ne se coche pas.
+ * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Toute ligne se coche de ce qu'elle montre à acheter : une
+ * ligne déjà prise dont le besoin a monté, de son reste ; un article ajouté sans quantité, de rien (0381).
  */
 export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onNotFound, onRemove, boxRef }: ShoppingLineRowProps) {
   const id = useId()
   const checked = line.state === 'checked'
   // Une ligne prise n'est plus à trouver.
   const swipe = useSwipe(onRemove, checked ? null : onNotFound)
-  const checkable = checked || (line.taken === null && line.to_buy.length > 0)
-  const quantity = checked && line.taken !== null ? texts.line.taken(writtenQuantities(line.taken)) : writtenQuantities(line.to_buy)
+  const taken = checked ? writtenQuantities(line.taken ?? []) : ''
+  const quantity = taken === '' ? writtenQuantities(line.to_buy) : texts.line.taken(taken)
   const atHome = atHomeOf(line)
   const details = [
     ...(line.state === 'to_resume' ? [texts.line.toResume] : []),
@@ -115,9 +115,8 @@ export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, o
             aria-labelledby={`${id}-nom`}
             aria-describedby={`${id}-details`}
             aria-busy={progress !== null}
-            disabled={!checkable}
             onClick={onToggle}
-            className="lien grid size-11.5 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 disabled:opacity-50"
+            className="lien grid size-11.5 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0"
           >
             {checked && <Coche className="size-6" />}
           </button>
