@@ -338,12 +338,14 @@ export const kitchen = {
     later: 'Plus tard',
   },
   /**
-   * La carte « La session », à la fin (§ 12.5). Proposé : le nom des pouces, la réponse « Pas tout de suite », la fermeture et l'envoi
-   * qui échoue ; le coût par part vient avec le coût de la session (§ 13).
+   * La carte « La session », à la fin (§ 12.5). Proposé : le nom des pouces, la réponse « Pas tout de suite », la fermeture, l'envoi
+   * qui échoue, et « Environ » devant les courses par part d'une sortie qui portait autre chose que la session (§ 13).
    */
   sessionEnd: {
     title: 'La session',
     duration: (duration: string) => `${duration} en cuisine`,
+    /** « 6,60 € de courses par part » */
+    perPart: (amount: string, approximate: boolean) => `${approximate ? 'Environ ' : ''}${amount} de courses par part`,
     again: 'On refait ?',
     up: (title: string) => `${title} : on aime`,
     down: (title: string) => `${title} : pas pour nous`,

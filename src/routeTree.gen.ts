@@ -38,6 +38,7 @@ import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.b
 import { Route as ConnecteComptePartirRouteImport } from './routes/_connecte.compte_.partir'
 import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.compte_.quitter'
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
+import { Route as ConnecteCoursesTicketRouteImport } from './routes/_connecte.courses_.ticket'
 import { Route as ConnecteCuisinerIndexRouteImport } from './routes/_connecte.cuisiner.index'
 import { Route as ConnecteCuisinerNouvelleRouteImport } from './routes/_connecte.cuisiner.nouvelle'
 import { Route as ConnecteFrigoAjouterRouteImport } from './routes/_connecte.frigo.ajouter'
@@ -220,6 +221,11 @@ const ConnecteCompteQuitterRoute = ConnecteCompteQuitterRouteImport.update({
 const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
   id: '/compte_/supprimer',
   path: '/compte/supprimer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteCoursesTicketRoute = ConnecteCoursesTicketRouteImport.update({
+  id: '/courses_/ticket',
+  path: '/courses/ticket',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteCuisinerIndexRoute = ConnecteCuisinerIndexRouteImport.update({
@@ -459,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/courses/ticket': typeof ConnecteCoursesTicketRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -524,6 +531,7 @@ export interface FileRoutesByTo {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/courses/ticket': typeof ConnecteCoursesTicketRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -594,6 +602,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/partir': typeof ConnecteComptePartirRoute
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/_connecte/courses_/ticket': typeof ConnecteCoursesTicketRoute
   '/_connecte/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/_connecte/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -664,6 +673,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/courses/ticket'
     | '/cuisiner/nouvelle'
     | '/frigo/ajouter'
     | '/recettes/$id'
@@ -729,6 +739,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/courses/ticket'
     | '/cuisiner/nouvelle'
     | '/frigo/ajouter'
     | '/recettes/$id'
@@ -798,6 +809,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/partir'
     | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
+    | '/_connecte/courses_/ticket'
     | '/_connecte/cuisiner/nouvelle'
     | '/_connecte/frigo/ajouter'
     | '/_connecte/recettes/$id'
@@ -1054,6 +1066,13 @@ declare module '@tanstack/react-router' {
       path: '/compte/supprimer'
       fullPath: '/compte/supprimer'
       preLoaderRoute: typeof ConnecteCompteSupprimerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/courses_/ticket': {
+      id: '/_connecte/courses_/ticket'
+      path: '/courses/ticket'
+      fullPath: '/courses/ticket'
+      preLoaderRoute: typeof ConnecteCoursesTicketRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/cuisiner/': {
@@ -1435,6 +1454,7 @@ interface ConnecteRouteChildren {
   ConnecteComptePartirRoute: typeof ConnecteComptePartirRoute
   ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
+  ConnecteCoursesTicketRoute: typeof ConnecteCoursesTicketRoute
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
   ConnecteRecettesAjouterRoute: typeof ConnecteRecettesAjouterRoute
@@ -1469,6 +1489,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteComptePartirRoute: ConnecteComptePartirRoute,
   ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
+  ConnecteCoursesTicketRoute: ConnecteCoursesTicketRoute,
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
   ConnecteRecettesAjouterRoute: ConnecteRecettesAjouterRoute,

@@ -96,6 +96,17 @@ describe('depuisReponse, corps problem+json', () => {
     expect(nonTenue('allergen', 'gruyère').food).toBeUndefined()
   })
 
+  it('garde les sessions à préciser d’un rattachement, chacune avec un identifiant et un jour valides', () => {
+    const refus = (sessions: unknown) => depuisReponse(reponse(409, { 'Content-Type': PROBLEME }), { code: 'session_a_preciser', sessions })
+    const dimanche = { id: 's1', day: '2026-11-15' }
+    expect(refus([dimanche, { id: 's2', day: '2026-11-13' }]).sessionsToChoose).toEqual([dimanche, { id: 's2', day: '2026-11-13' }])
+    expect(
+      refus([dimanche, { id: 's2', day: '15/11' }, { id: 42, day: '2026-11-13' }, { day: '2026-11-13' }, 'x', null]).sessionsToChoose,
+    ).toEqual([dimanche])
+    expect(refus([dimanche, { ...dimanche }]).sessionsToChoose).toEqual([dimanche])
+    expect(refus('x').sessionsToChoose).toBeUndefined()
+  })
+
   it('accepte le pointeur de la racine (chaîne vide, RFC 6901) : l’erreur porte sur tout le corps', () => {
     const erreur = depuisReponse(reponse(422, { 'Content-Type': PROBLEME }), { errors: [{ pointer: '', message: 'Corps refusé.' }] })
     expect(erreur.errors).toEqual([{ message: 'Corps refusé.', pointer: '', parameter: null }])
