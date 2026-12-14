@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useRef, useState, type Ref } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import { addLine, shoppingListOptions } from '../../api/ressources/shopping'
 import type { ShoppingOffer } from '../../api/ressources/stock'
@@ -13,13 +13,16 @@ import { unknownOutcome } from './useAddSheet'
 const texts = fridge.add
 const write = fridge.gestures.write
 
-/** Une région qui annonce ce que Popote dit, montée avant la phrase : un lecteur d'écran l'entend quand elle change. */
-export function Said({ phrase }: { phrase: Phrase | string | null }) {
-  return <output className="block">{phrase === null ? null : typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}</output>
+/**
+ * Une région qui annonce ce que Popote dit, montée avant la phrase : un lecteur d'écran l'entend quand elle change. Avec `ref`, elle peut
+ * prendre le focus, quand ce qu'elle dit remplace la question qu'on vient de quitter.
+ */
+export function Said({ phrase, ref }: { phrase: Phrase | string | null; ref?: Ref<HTMLOutputElement> }) {
+  return <output ref={ref} tabIndex={ref === undefined ? undefined : -1} className="block">{phrase === null ? null : typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}</output>
 }
 
 /** « Plus de café. Je le mets sur la liste de courses ? » : l'article et sa clé naissent avec la question, et se rejouent tels quels. */
-export function OfferQuestion({ offer, onAnswered }: { offer: ShoppingOffer; onAnswered: (added: boolean) => void }) {
+export function OfferQuestion({ offer, onAnswered, ref }: { offer: ShoppingOffer; onAnswered: (added: boolean) => void; ref?: Ref<HTMLParagraphElement> }) {
   const queryClient = useQueryClient()
   // Un double appui ne doit ni ajouter deux fois, ni sauter la question suivante : le verrou ne se lève que sur un échec.
   const asked = useRef(false)
@@ -40,7 +43,7 @@ export function OfferQuestion({ offer, onAnswered }: { offer: ShoppingOffer; onA
   const failure = adding.error === null ? null : unknownOutcome(adding.error) ? 'uncertain' : 'refused'
   return (
     <div className="flex flex-col gap-2">
-      <p>
+      <p ref={ref} tabIndex={-1}>
         <StrongPhrase phrase={texts.shoppingOffer(offer.label)} />
       </p>
       <div className="flex gap-2">

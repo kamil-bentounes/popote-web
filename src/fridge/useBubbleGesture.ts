@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
-import { answerCatchUp, CatchUpRefused, type CatchUpAnswer, type MealOffer } from '../api/ressources/catch-up'
+import type { MealOffer } from '../api/ressources/catch-up'
 import { answerPortionFate, GestureRefused, type PortionFateAnswer } from '../api/ressources/dish'
 import { fridgeKey } from '../api/ressources/fridge'
 import { changeMeal, MealRefused, type MealChange } from '../api/ressources/meals'
@@ -29,7 +29,6 @@ export type BubbleWrite =
   | { kind: 'discard'; portionIds: readonly string[]; notEaten: boolean }
   | { kind: 'take_out'; portionIds: readonly string[]; when: string }
   | { kind: 'cancel'; resolutionId: string }
-  | { kind: 'eaten'; answer: CatchUpAnswer }
   | { kind: 'fate'; portionId: string; answer: PortionFateAnswer; dish: BubbleDish }
   | { kind: 'plan'; change: MealChange; said: Phrase }
 
@@ -74,9 +73,6 @@ async function perform({ write, key }: Sent): Promise<Done> {
     case 'cancel':
       await postChoreCancellation(write.resolutionId, key)
       return saying(today.chore.undone)
-    case 'eaten':
-      await answerCatchUp(write.answer, key)
-      return saying(fridge.bubble.noted)
     case 'fate': {
       const { offer } = await answerPortionFate(write.portionId, write.answer, key)
       return offer === null ? saying(fatePhrase(write.answer.fate, write.dish)) : { said: null, offer: { offer, dish: write.dish } }
@@ -97,15 +93,15 @@ function refusal(error: Error): { phrase: Phrase; changed: boolean } {
     return { phrase: { strong: ineligibleText(error.reasons[0]) }, changed: true }
   }
   // Un `404` : la part est partie entre la lecture et l'appui, ou n'est pas de ce foyer.
-  if (error instanceof GestureRefused || error instanceof CatchUpRefused || error instanceof MealRefused || (error instanceof ErreurApi && error.status === 404)) {
+  if (error instanceof GestureRefused || error instanceof MealRefused || (error instanceof ErreurApi && error.status === 404)) {
     return { phrase: fridge.bubble.changed, changed: true }
   }
   return { phrase: { strong: fridge.gestures.write.refused }, changed: false }
 }
 
 /**
- * Les boutons de la bulle du frigo (§ 8) : jeter, sortir, répondre à « Tu l'as mangée ? » et à « Et ta part ? », prévoir la part du
- * jour. Fait, le frigo, l'accueil, la semaine et le rattrapage sont à relire, et Popote dit ce qui est fait 2,3 s, ou 6 s quand
+ * Les boutons de la bulle du frigo (§ 8) : jeter, sortir, répondre « Non » à « Tu l'as mangée ? » et à « Et ta part ? », prévoir la
+ * part du jour. Fait, le frigo, l'accueil, la semaine et le rattrapage sont à relire, et Popote dit ce qui est fait 2,3 s, ou 6 s quand
  * « Annuler » s'offre, puis la bulle revient à ce que dit le frigo. Refusé, rien n'est écrit et Popote le dit. Sans réponse, « Réessayer »
  * rejoue la même écriture. Un seul envoi à la fois, même sous un double appui. `land` porte le focus sur la bulle, qui dit la suite.
  */

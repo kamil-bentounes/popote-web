@@ -15,6 +15,7 @@ import {
   type PartFate,
 } from '../../api/ressources/catch-up'
 import { daysKey } from '../../api/ressources/day'
+import { fridgeKey } from '../../api/ressources/fridge'
 import { reviewsKey } from '../../api/ressources/review'
 import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
 import { todayOptions } from '../../api/ressources/today'
@@ -92,6 +93,8 @@ export function useCatchUp({ week, personId, only }: { week: Week; personId: str
     await queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
     await queryClient.invalidateQueries({ queryKey: daysKey })
     await queryClient.invalidateQueries({ queryKey: reviewsKey })
+    // Une part mangée, jetée ou remise quitte le frigo, ou y change de coin.
+    await queryClient.invalidateQueries({ queryKey: fridgeKey })
   }
 
   const settle = (phrase: Phrase | null, next: CatchUpStep = { kind: 'question' }) => {

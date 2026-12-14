@@ -164,8 +164,19 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(quantity()).toHaveValue('500')
     expect(within(sheet()).getByRole('radio', { name: texts.place.pantry })).toBeChecked()
     expect(within(sheet()).getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual(['fridge', 'freezer', 'pantry'])
-    expect(within(sheet()).getByLabelText(texts.product.dueOn)).toHaveValue('2027-03-01')
+    expect(within(sheet()).getByLabelText(texts.product.dueOn)).toHaveValue('2027-02-28')
     expect(await verifieAxe(sheet())).toEqual([])
+  })
+
+  it('« Bon jusqu’au » nomme le dernier bon jour : l’API compte le jour où il cesse de l’être, la feuille passe de l’un à l’autre', async () => {
+    const received = answers({ detail: coffee(), change: () => saved(coffee({ version: 4, due_on: '2027-03-11' })) })
+    const user = userEvent.setup()
+    await opens(user)
+
+    fireEvent.change(within(sheet()).getByLabelText(texts.product.dueOn), { target: { value: '2027-03-10' } })
+    await user.click(button(texts.product.save))
+
+    await waitFor(() => expect(received.changes).toEqual([{ due_on: '2027-03-11' }]))
   })
 
   it('un produit décongelé n’a pas la pastille « Congélateur » ; un produit à vérifier le dit', async () => {
