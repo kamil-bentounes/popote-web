@@ -124,27 +124,30 @@ export function AccountChoice({ connection, onChosen }: { connection: BankConnec
         {texts.connect(selected.length)}
       </Button>
       {confirming && (
-        <fieldset ref={confirmation} tabIndex={-1} className="bloc flex flex-col gap-2.5 px-3.5 py-3">
-          <legend className="float-left mb-2.5 text-texte">
+        // En bloc, jamais en flex : sous WebKit, la légende d'un `fieldset` en flex perd son `float` et se pose sur la bordure.
+        <fieldset ref={confirmation} tabIndex={-1} className="bloc px-3.5 py-3">
+          <legend className="float-left mb-2.5 w-full text-texte">
             <StrongPhrase phrase={texts.confirm(nameOf(budget?.partner), selected.length)} />
           </legend>
-          <div className="flex gap-2">
-            <Button ref={yes} className="flex-1" size="petit" busy={choose.isPending || checking} onClick={send}>
-              {texts.yes(selected.length)}
-            </Button>
-            <Button
-              className="flex-1"
-              size="petit"
-              variant="blanc"
-              onClick={() => {
-                opener.current?.focus()
-                setConfirming(false)
-              }}
-            >
-              {budgetBank.accounts.no}
-            </Button>
+          <div className="clear-both flex flex-col gap-2.5">
+            <div className="flex gap-2">
+              <Button ref={yes} className="flex-1" size="petit" busy={choose.isPending || checking} onClick={send}>
+                {texts.yes(selected.length)}
+              </Button>
+              <Button
+                className="flex-1"
+                size="petit"
+                variant="blanc"
+                onClick={() => {
+                  opener.current?.focus()
+                  setConfirming(false)
+                }}
+              >
+                {budgetBank.accounts.no}
+              </Button>
+            </div>
+            <WriteLine waiting={choose.isPending && !online} checking={checking} unsure={unsure} notSaved={notSaved} onCheck={() => void check()} onRetry={send} fallback={yes} />
           </div>
-          <WriteLine waiting={choose.isPending && !online} checking={checking} unsure={unsure} notSaved={notSaved} onCheck={() => void check()} onRetry={send} fallback={yes} />
         </fieldset>
       )}
     </BankLayout>
