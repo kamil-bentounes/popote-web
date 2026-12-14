@@ -82,6 +82,18 @@ export function capturesOf(world: string, desktop: Record<string, string>) {
   }
 }
 
+/** Rien ne reste dans le navigateur hors les trois exceptions de la spec (cookie de session, précache, abonnement) : ce banc n'en a aucune. */
+export async function expectNothingStored(page: Page) {
+  if (!page.url().startsWith('http')) return
+  const stored = await page.evaluate(async () => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    databases: (await indexedDB.databases()).length,
+    caches: (await caches.keys()).length,
+  }))
+  expect(stored, 'rien dans le stockage du navigateur').toEqual({ local: 0, session: 0, databases: 0, caches: 0 })
+}
+
 /**
  * La capture de toute la page, sans la déranger : pour une page plus haute que la fenêtre, `fullPage` fait passer Chromium, le temps de la
  * prise, par une fenêtre d'un pixel. La page y franchit le seuil du PC (900 px), et un écran qui change de structure avec la largeur (le

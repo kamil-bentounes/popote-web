@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, test } from './garde.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DANS_SEPT_JOURS = new Date(Date.now() + 7 * 86_400_000).toISOString()
@@ -71,6 +72,7 @@ async function simuleLApi(page: Page, { membres: presents = [SAM], invitations: 
       membres = membres.filter(({ id }) => pathname !== `/api/v1/household/members/${id}`)
       return route.fulfill({ status: 204 })
     }
+    if (pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
