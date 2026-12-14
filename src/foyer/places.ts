@@ -1,5 +1,6 @@
 import type { Foyer, MembreDuFoyer } from '../api/ressources/foyer'
 import type { Invitation } from '../api/ressources/invitations'
+import { MEMBER_TONES, memberTone, type MemberTone } from '../ui/memberTone'
 
 /** Une place du foyer, telle que « Notre foyer » la montre. */
 export type Place =
@@ -32,3 +33,13 @@ export function placesDuFoyer(foyer: Foyer, invitations: readonly Invitation[], 
 /** L'invitation qui occupe une place, s'il y en a une. */
 export const invitationSuivie = (places: readonly Place[]): Invitation | undefined =>
   places.find((place) => place.type === 'invitee')?.invitation
+
+/**
+ * La couleur d'une place : celle que le membre a choisie (spec « Foyer et réglages », § 8 : elle change son avatar partout) ; pour
+ * l'invitée, la première libre, celle qu'elle recevra en arrivant (R-C9). Une place libre n'en a pas.
+ */
+export function couleurDeLaPlace(place: Place, foyer: Foyer): MemberTone | undefined {
+  if (place.type === 'libre') return undefined
+  if (place.type === 'membre') return memberTone(place.membre.color_slot)
+  return MEMBER_TONES.find((_, rang) => !foyer.members.some((membre) => membre.color_slot === rang + 1)) ?? MEMBER_TONES[0]
+}

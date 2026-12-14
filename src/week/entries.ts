@@ -44,11 +44,11 @@ export const cardKey = (card: MealCard) => `${card.kind}-${card.kind === 'portio
 
 const NOTED: readonly MealSlot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
 
-/** Le point d'un repas sur le bandeau (§ 5) : creux tant qu'un membre montré n'a rien de prévu, « noté » quand tous l'ont noté. */
+/** Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a quelque chose, « noté » quand tous ceux-là l'ont noté. */
 export function dotState(meal: WeekMeal, shown: ReadonlySet<string>): 'empty' | 'planned' | 'noted' {
-  const slots = meal.slots.filter((slot) => shown.has(slot.person_id))
-  if (slots.length === 0 || slots.some((slot) => slot.state === 'nothing_planned')) return 'empty'
-  return slots.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
+  const filled = meal.slots.filter((slot) => shown.has(slot.person_id) && slot.state !== 'nothing_planned')
+  if (filled.length === 0) return 'empty'
+  return filled.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
 }
 
 /** Les lignes d'un repas, dans l'ordre de l'API pour les cartes, puis les repas vides, « pas là » et « rien ». */

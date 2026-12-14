@@ -26,7 +26,8 @@ export const compte = {
   hier: (heure: string) => `hier à ${heure}`,
   /** Deux jours au moins : toujours au pluriel. */
   ilYA: (jours: number) => `il y a ${jours} jours`,
-  heure: (heures: number, minutes: number) => `${heures} h ${String(minutes).padStart(2, '0')}`,
+  // Insécables : « 11 h » et « 53 » ne se séparent jamais d'une ligne à l'autre.
+  heure: (heures: number, minutes: number) => `${heures}\u00a0h\u00a0${String(minutes).padStart(2, '0')}`,
 
   deconnecter: 'Déconnecter',
   /** Le nom du bouton d'une ligne : son texte, puis l'appareil (le texte visible ouvre le nom, WCAG 2.5.3). */

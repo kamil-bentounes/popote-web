@@ -49,9 +49,9 @@ function useFocusOnArrival<T extends HTMLElement>(): Ref<T> {
 function Choices({ question, answers }: { question: string; answers: { label: string; pick: () => void }[] }) {
   const group = useFocusOnArrival<HTMLFieldSetElement>()
   return (
-    <fieldset ref={group} tabIndex={-1} className="bloc flex flex-col gap-3 p-4">
-      <legend className="float-left titre font-semibold">{question}</legend>
-      <div className="flex flex-wrap gap-2.5">
+    <fieldset ref={group} tabIndex={-1} className="bloc p-4">
+      <legend className="titre float-left mb-3 w-full font-semibold">{question}</legend>
+      <div className="clear-both flex flex-wrap gap-2.5">
         {answers.map(({ label, pick }) => (
           <Button key={label} variant="blanc" size="petit" onClick={pick}>
             {label}
@@ -86,40 +86,42 @@ function WeightCounter({ onPropose }: { onPropose: (weight: number) => void }) {
 
   return (
     <form onSubmit={propose} noValidate>
-      <fieldset ref={group} tabIndex={-1} className="bloc flex flex-col gap-3 p-4">
-        <legend id={`${id}-question`} className="float-left titre font-semibold">
+      <fieldset ref={group} tabIndex={-1} className="bloc p-4">
+        <legend id={`${id}-question`} className="titre float-left mb-3 w-full font-semibold">
           {texts.weight.question}
         </legend>
-        <div className="flex items-center justify-center gap-4">
-          <Button variant="blanc" size="petit" aria-label={texts.weight.less} pause={valid && weight <= WEIGHT.min} onClick={() => step(-1)}>
-            <span aria-hidden="true">−</span>
-          </Button>
-          <span className="titre flex items-baseline gap-1.5 text-titre-l">
-            <input
-              value={typed}
-              inputMode="numeric"
-              autoComplete="off"
-              aria-labelledby={`${id}-question ${id}-unit`}
-              aria-invalid={refused}
-              aria-describedby={refused ? `${id}-message` : undefined}
-              className="w-[3.2ch] bg-transparent text-right"
-              onChange={(event) => {
-                setTyped(event.target.value)
-                setRefused(false)
-              }}
-            />
-            <span id={`${id}-unit`}>{texts.weight.unit}</span>
-          </span>
-          <Button variant="blanc" size="petit" aria-label={texts.weight.more} pause={valid && weight >= WEIGHT.max} onClick={() => step(1)}>
-            <span aria-hidden="true">+</span>
-          </Button>
+        <div className="clear-both flex flex-col gap-3">
+          <div className="flex items-center justify-center gap-4">
+            <Button variant="blanc" size="petit" aria-label={texts.weight.less} pause={valid && weight <= WEIGHT.min} onClick={() => step(-1)}>
+              <span aria-hidden="true">−</span>
+            </Button>
+            <span className="titre flex items-baseline gap-1.5 text-titre-l">
+              <input
+                value={typed}
+                inputMode="numeric"
+                autoComplete="off"
+                aria-labelledby={`${id}-question ${id}-unit`}
+                aria-invalid={refused}
+                aria-describedby={refused ? `${id}-message` : undefined}
+                className="w-[3.2ch] bg-transparent text-right"
+                onChange={(event) => {
+                  setTyped(event.target.value)
+                  setRefused(false)
+                }}
+              />
+              <span id={`${id}-unit`}>{texts.weight.unit}</span>
+            </span>
+            <Button variant="blanc" size="petit" aria-label={texts.weight.more} pause={valid && weight >= WEIGHT.max} onClick={() => step(1)}>
+              <span aria-hidden="true">+</span>
+            </Button>
+          </div>
+          {refused && (
+            <p id={`${id}-message`} role="alert" className="text-center text-erreur">
+              {texts.weight.between(WEIGHT.min, WEIGHT.max)}
+            </p>
+          )}
+          <Button type="submit">{texts.weight.propose}</Button>
         </div>
-        {refused && (
-          <p id={`${id}-message`} role="alert" className="text-center text-erreur">
-            {texts.weight.between(WEIGHT.min, WEIGHT.max)}
-          </p>
-        )}
-        <Button type="submit">{texts.weight.propose}</Button>
       </fieldset>
     </form>
   )

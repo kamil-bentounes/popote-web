@@ -10,8 +10,8 @@ import {
   type Scope,
 } from '../api/ressources/recipe-drafts'
 import { inventRecipe } from '../api/ressources/recipe-readings'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { invention as texts, type Said } from '../textes/recipe-drafts'
+import { commonFailure } from './commonFailure'
 
 export interface InventionRequest {
   wish: string
@@ -72,7 +72,7 @@ export function inventionFailure(error: Error, scope: Scope | null): Said | stri
   const reason = error instanceof ErreurApi && error.code !== undefined ? FAILURE_OF_CODE[error.code] : undefined
   if (reason !== undefined) return texts.failure(reason)
   if (isUncertain(error)) return texts.failure('unavailable')
-  return phraseDErreur(error).phrase
+  return commonFailure(error)
 }
 
 /**

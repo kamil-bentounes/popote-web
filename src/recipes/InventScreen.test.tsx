@@ -37,6 +37,7 @@ const amount = (value: number) => ({ value, low: value, high: value })
 const CREAM = { id: 'a2', name: 'crème' }
 const GRUYERE = { id: 'a3', name: 'gruyère' }
 const SKYR = { id: 'a4', name: 'skyr' }
+const POULET = { id: 'a5', name: 'poulet' }
 
 const invented = (id: string, title: string, version = 1): ReadyDraft => ({
   id,
@@ -284,6 +285,11 @@ describe('Inventer une recette (/recettes/inventer)', () => {
       'Je n’y arrive pas sans risque pour vos allergies : « gruyère » pourrait en contenir.',
     ],
     [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Libre',
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
+    ],
+    [
       () => problem(409, 'invention_non_tenue', { why: 'implausible', food: null }),
       'Libre',
       'Je n’ai pas trouvé de recette qui tienne : essaie une autre envie.',
@@ -291,6 +297,7 @@ describe('Inventer une recette (/recettes/inventer)', () => {
     [() => problem(422, 'invention_refusee'), 'Libre', 'Je ne peux pas inventer pour cette envie : dis-la autrement.'],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Libre', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     [() => problem(429, 'limite_assistant'), 'Libre', 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [() => problem(429, 'trop_de_requetes'), 'Libre', 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
     [() => HttpResponse.error(), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('dit en français pourquoi l’invention n’a pas abouti (%#), sans quitter l’écran ni perdre l’envie', async (answer, scope, said) => {
@@ -399,7 +406,12 @@ describe('La recette inventée', () => {
       () => problem(409, 'invention_non_tenue', { why: 'needs_ingredient', food: GRUYERE }),
       'Je n’y arrive pas avec ton frigo seul : il faut « gruyère ».',
     ],
+    [
+      () => problem(409, 'invention_non_tenue', { why: 'diet', food: POULET }),
+      'Je n’y arrive pas sans viande ni poisson : il faudrait « poulet ».',
+    ],
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus d’invention ce mois-ci : ça repart le 1er.'],
+    [() => problem(429, 'trop_de_requetes'), 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('un ajustement qui n’aboutit pas le dit (%#) et laisse la recette telle qu’elle était', async (answer, said) => {
     const { api, user } = await inventsAGratin()

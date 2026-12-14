@@ -63,7 +63,7 @@ export function BudgetScreen() {
   ) : undefined
   const bankTrouble = state?.bank.state === 'unreachable' || state?.bubble?.situation === 'bank_access_stopped'
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun />
       <Ground className="top-57.5" />
       <BudgetColumn wide>

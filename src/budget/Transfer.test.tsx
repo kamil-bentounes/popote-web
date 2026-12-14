@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
-import { bubble, budgetState, euros, transfer } from '../test/budget'
+import { bubble, budgetState, euros, SAM_SEAT, transfer } from '../test/budget'
 import { MotionProvider } from '../ui/MotionProvider'
 import { holds } from './useBudgetWrites'
 import { nouvelleCle } from '../api/idempotence'
@@ -21,6 +21,8 @@ const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household
 const MINE = '00000000-0000-4000-8000-0000000000a1'
 const HERS = '00000000-0000-4000-8000-0000000000a2'
 const PROPOSAL = '00000000-0000-4000-8000-0000000000e1'
+const CREDIT = '00000000-0000-4000-8000-0000000000c9'
+const LATER_CREDIT = '00000000-0000-4000-8000-0000000000ca'
 const KEY = /^"[0-9a-f-]{36}"$/
 
 type Sent = { path: string; key: string | null; body: unknown }
@@ -81,7 +83,7 @@ function fakeApi(initial: BudgetState) {
     write('transfers/:id/declarations'),
     write('transfers/:id/retractions'),
     write('transfers/:id/reminders'),
-    write('transfers/:id/claims'),
+    write('operations/:id/transfer-attributions'),
     write('acceptances'),
     write('proposals/:id/answers'),
   )
@@ -297,6 +299,28 @@ describe('le virement du mois', () => {
       expect(api.sent[1]).toEqual(api.sent[0])
       expect(api.sent[1]!.body).toEqual({ plan_version: 7 })
     })
+
+    it('le budget a changé depuis sa lecture (`409 plan_perime`) : il est relu, et « D’accord » repart avec la version d’aujourd’hui et une clé neuve', async () => {
+      const toConfirm = (cents: number) => herView({ my_share: { state: 'to_confirm', amount: euros(cents) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm', amount: euros(cents) })
+      const { api, user } = await opens(toConfirm(37_200))
+      api.status.set('acceptances', 409)
+      api.codes.set('acceptances', 'plan_perime')
+      api.state = toConfirm(40_000)
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      api.planVersion = 8
+      await waitFor(() => expect(bubbleText()).toBe('Sam a posé le budget. Ta part : 400 € par mois. D’accord ?'))
+      expect(writeLine()).toBe('Le budget a changé entre-temps : le voici à jour.')
+      expect(button('Réessayer')).toBeNull()
+
+      api.status.delete('acceptances')
+      api.after.set('acceptances', herView({ bubble: bubble({ situation: 'all_sorted' }) }, { state: 'waiting_for_partner' }))
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(bubbleText()).not.toContain('a posé le budget'))
+      expect(api.sent.map(({ body }) => body)).toEqual([{ plan_version: 7 }, { plan_version: 8 }])
+      expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
+      expect(writeLine()).toBe('')
+    })
   })
 
   describe('une proposition reçue', () => {
@@ -330,7 +354,9 @@ describe('le virement du mois', () => {
   describe('deux virements du même montant, un seul arrivé', () => {
     const same = (mine: Partial<BudgetTransfer>, hers: Partial<BudgetTransfer>) =>
       due({ amount: euros(53_200), ...mine }, { amount: euros(53_200), ...hers }, { today: '2026-12-02', bubble: bubble({ situation: 'all_sorted' }) })
-    const tied = () => same({ state: 'tied' }, { state: 'tied' })
+    const credit = (my_answer: 'mine' | 'not_mine' | null = null, operation_id = CREDIT) => ({ operation_id, date: '2026-12-02', my_answer })
+    const tied = (mine = [credit()]) => same({ state: 'tied', tied_credits: mine }, { state: 'tied', tied_credits: [credit()] })
+    const question = () => screen.queryByRole('group', { name: /C’est le tien/ })
 
     it('annoncé par un seul : l’API l’attribue, aucune question', async () => {
       await opens(same({ state: 'received', received: euros(53_200), received_on: '2026-12-02' }, { state: 'to_pay' }))
@@ -338,31 +364,49 @@ describe('le virement du mois', () => {
       expect(screen.queryByText(/C’est le tien/)).toBeNull()
     })
 
-    it('annoncé par les deux : « 1 virement reçu, à départager » et « C’est le tien ? » ; les réponses s’accordent : attribué', async () => {
+    it('annoncé par les deux : « 1 virement reçu, à départager » et « C’est le tien ? » ; « le mien » donne sa place au crédit : attribué', async () => {
       const { api, user, container } = await opens(tied())
-      api.after.set('claims', same({ state: 'received', received: euros(53_200), received_on: '2026-12-02' }, { state: 'to_pay' }))
+      api.after.set('transfer-attributions', same({ state: 'received', received: euros(53_200), received_on: '2026-12-02' }, { state: 'to_pay' }))
       expect(rowTexts()).toEqual(['STon virement532 €1 virement reçu, à départager', 'LLéa532 €1 virement reçu, à départager'])
-      const question = screen.getByRole('group', { name: /Un virement de 532\s€ est arrivé\. C’est le tien \?/ })
+      const asked = screen.getByRole('group', { name: /Un virement de 532\s€ est arrivé\. C’est le tien \?/ })
       expect(await verifieAxe(container)).toEqual([])
-      await user.click(within(question).getByRole('button', { name: 'Oui, c’est le mien' }))
+      await user.click(within(asked).getByRole('button', { name: 'Oui, c’est le mien' }))
       await waitFor(() => expect(rowTexts()[0]).toBe('STon virement532 €Reçu le 2'))
-      expect(api.sent).toEqual([{ path: `/budget/transfers/${MINE}/claims`, key: expect.stringMatching(KEY), body: { mine: true } }])
-      expect(screen.queryByRole('group', { name: /C’est le tien/ })).toBeNull()
+      expect(api.sent).toEqual([{ path: `/budget/operations/${CREDIT}/transfer-attributions`, key: expect.stringMatching(KEY), body: { seat_id: SAM_SEAT } }])
+      expect(question()).toBeNull()
       await waitFor(() => expect(document.activeElement).toBe(rows()[0]))
     })
 
-    it('la relecture après une panne ne voit plus le virement : la réponse n’est pas tenue pour notée', () => {
-      const write = { kind: 'claim' as const, transferId: MINE, mine: true, key: nouvelleCle() }
-      expect(holds(budgetState({ transfers: [], next_transfers: [] }), write)).toBe(false)
-      expect(holds(same({ state: 'received' }, {}), write)).toBe(true)
+    it('« Non » : aucune place ; l’autre n’a pas répondu, le budget relu garde la réponse et la question ne revient pas', async () => {
+      const { api, user } = await opens(tied())
+      api.after.set('transfer-attributions', tied([credit('not_mine')]))
+      await user.click(within(question()!).getByRole('button', { name: 'Non' }))
+      await waitFor(() => expect(question()).toBeNull())
+      expect(api.sent[0]!.body).toEqual({ seat_id: null })
+      expect(rowTexts()).toEqual(['STon virement532 €1 virement reçu, à départager', 'LLéa532 €1 virement reçu, à départager'])
     })
 
-    it('les réponses ne s’accordent pas : rien n’est attribué, la question ne revient pas', async () => {
-      const { api, user } = await opens(tied())
-      await user.click(within(screen.getByRole('group', { name: /C’est le tien/ })).getByRole('button', { name: 'Non' }))
-      await waitFor(() => expect(screen.queryByRole('group', { name: /C’est le tien/ })).toBeNull())
-      expect(api.sent[0]!.body).toEqual({ mine: false })
-      expect(rowTexts()).toEqual(['STon virement532 €1 virement reçu, à départager', 'LLéa532 €1 virement reçu, à départager'])
+    it('déjà répondu (sur un autre appareil, avant de recharger) : le budget le dit, la question ne se pose plus', async () => {
+      await opens(tied([credit('mine')]))
+      expect(rowTexts()[0]).toBe('STon virement532 €1 virement reçu, à départager')
+      expect(question()).toBeNull()
+    })
+
+    it('deux crédits à départager : la question porte sur le premier sans réponse', async () => {
+      const { api, user } = await opens(tied([credit('mine'), credit(null, LATER_CREDIT)]))
+      await user.click(within(question()!).getByRole('button', { name: 'Oui, c’est le mien' }))
+      await waitFor(() => expect(api.sent).toHaveLength(1))
+      expect(api.sent[0]!.path).toBe(`/budget/operations/${LATER_CREDIT}/transfer-attributions`)
+    })
+
+    it('la relecture après une panne : la réponse n’est notée que si le budget la porte', () => {
+      const write = { kind: 'claim' as const, transferId: MINE, operationId: CREDIT, seatId: SAM_SEAT, key: nouvelleCle() }
+      expect(holds(budgetState({ transfers: [], next_transfers: [] }), write)).toBe(false)
+      expect(holds(tied(), write)).toBe(false)
+      expect(holds(tied([credit('not_mine')]), write)).toBe(false)
+      expect(holds(tied([credit('mine')]), write)).toBe(true)
+      expect(holds(tied([credit('not_mine')]), { ...write, seatId: null })).toBe(true)
+      expect(holds(same({ state: 'received' }, {}), write)).toBe(true)
     })
   })
 

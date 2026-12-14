@@ -13,8 +13,8 @@ import {
 } from '../api/ressources/recipe-drafts'
 import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft, splitDraft } from '../api/ressources/recipe-readings'
 import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { fix, type FixFailure, type Said } from '../textes/recipe-drafts'
+import { commonFailure } from './commonFailure'
 import { inventionBody, isUncertain, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
 
 /**
@@ -45,6 +45,8 @@ interface DraftWriteEvents {
   onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
   /** « Autre idée » a inventé une autre recette, dans un autre brouillon. */
   onInvented?: (draftId: string, memory: InventionMemory) => void
+  /** La recette est gardée, sous cet identifiant. */
+  onKept?: (recipeId: string) => void
 }
 
 /** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
@@ -67,7 +69,7 @@ const isMoved = (error: Error) =>
  * fois. Un ajustement ou une invention, qui attendent le modèle, ne se reprennent pas seuls : le redemander après une coupure garde
  * leur identifiant, que l'API rejoue.
  */
-export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented }: DraftWriteEvents) {
+export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, onKept }: DraftWriteEvents) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<DraftWriteOutcome | null>(null)
   const [keptRecipe, setKeptRecipe] = useState<string | null>(null)
@@ -145,6 +147,7 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented }
       // Une correction gardée change la recette, ou en fait la copie : une fiche déjà lue montrerait l'ancienne.
       void rereadSheets(queryClient)
       setKeptRecipe(recipe_id)
+      onKept?.(recipe_id)
     },
     onError: failed,
   })
@@ -247,5 +250,5 @@ export function fixFailure(error: Error): Said | string {
   const reason = error instanceof ErreurApi && error.code !== undefined ? FIX_FAILURE_OF_CODE[error.code] : undefined
   if (reason !== undefined) return fix.failure(reason)
   if (isUncertain(error)) return fix.failure('unavailable')
-  return phraseDErreur(error).phrase
+  return commonFailure(error)
 }

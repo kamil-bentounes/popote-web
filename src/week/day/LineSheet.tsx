@@ -6,6 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
 import { WriteLine } from '../meal/WriteLine'
+import { StepHeading } from '../StepHeading'
 import type { DayWrites, EditableLine } from './useDayWrites'
 
 const GRAMS = 'g'
@@ -22,9 +23,9 @@ function gramsOf(text: string): number | null {
  * La feuille d'une ligne (§ 6) : changer sa quantité, en grammes ou au compteur dans son unité ; l'enregistrer ; la retirer. Une part
  * mangée n'a pas de quantité : elle se retire seulement. Revenue au frigo après sa date, elle demande « Tu l'as jetée ? ».
  */
-export function LineSheet({ line, writes, open, onClose }: { line: EditableLine; writes: DayWrites; open: boolean; onClose: () => void }) {
+export function LineSheet({ line, writes, open, onClose, afterClose }: { line: EditableLine; writes: DayWrites; open: boolean; onClose: () => void; afterClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title={line.label}>
+    <Sheet open={open} onClose={onClose} afterClose={afterClose} title={line.label}>
       <div className="mt-3 flex flex-col gap-3">
         {writes.said !== null && (
           <p>
@@ -36,9 +37,10 @@ export function LineSheet({ line, writes, open, onClose }: { line: EditableLine;
           <LineEditor key={line.line_version} line={line} writes={writes} onClose={onClose} />
         ) : (
           <>
-            <p>
+            {/* La question remplace le bouton « Retirer » touché : elle prend son focus. */}
+            <StepHeading id="discard">
               <StrongPhrase phrase={texts.day.discarded} />
-            </p>
+            </StepHeading>
             <div className="flex flex-wrap gap-2">
               <Button variant="jaune" busy={writes.busy} onClick={writes.discardPortion}>
                 {texts.day.discardedYes}
@@ -109,16 +111,16 @@ function LineEditor({ line, writes, onClose }: { line: EditableLine; writes: Day
   )
 }
 
-/** Le compteur d'une ligne en pièces : un entier de 1 à 20, dans l'unité de la ligne. */
+/** Le compteur d'une ligne en pièces : un entier de 1 à 20, dans l'unité de la ligne. À sa borne, un bouton attend sans quitter le focus. */
 function Counter({ unit, count, onCount }: { unit: string; count: number; onCount: (count: number) => void }) {
   return (
     <fieldset className="flex items-center gap-3">
       <legend className="sr-only">{texts.day.line.count(unit)}</legend>
-      <Button variant="blanc" size="petit" aria-label={texts.day.line.fewer} disabled={count <= 1} onClick={() => onCount(count - 1)}>
+      <Button variant="blanc" size="petit" aria-label={texts.day.line.fewer} pause={count <= 1} onClick={() => onCount(count - 1)}>
         −
       </Button>
       <output className="titre min-w-16 text-center font-extrabold">{texts.day.quantity(count, unit)}</output>
-      <Button variant="blanc" size="petit" aria-label={texts.day.line.more} disabled={count >= MAX_PIECES} onClick={() => onCount(count + 1)}>
+      <Button variant="blanc" size="petit" aria-label={texts.day.line.more} pause={count >= MAX_PIECES} onClick={() => onCount(count + 1)}>
         +
       </Button>
     </fieldset>

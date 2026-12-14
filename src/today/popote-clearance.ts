@@ -7,6 +7,9 @@ export const POPOTE_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bott
 /** La place de la barre seule, à réserver sous son contenu par l'écran qui la garde sur PC (`alwaysBar` : la cuisine, le menu proposé). */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'
 
+/** Le bas d'un bouton collant d'un écran qui garde la barre sur PC (`alwaysBar`) : juste au-dessus d'elle, sur un téléphone comme sur PC. */
+export const ABOVE_TALK_BAR = 'bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))]'
+
 /**
  * Le bas d'une barre d'un écran, fixe ou collante, pour que Popote ne la couvre pas. Sur un téléphone, juste au-dessus de la barre
  * de Popote : 3,5 de marge, 16,5 de barre, 3 d'écart. Sur PC, la colonne laisse le bas libre : 3,5 de marge.

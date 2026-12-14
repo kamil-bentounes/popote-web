@@ -161,6 +161,9 @@ const LINE_TEXTS = {
   stale: texts.write.stale,
 } satisfies Record<Failure['status'], string>
 
+// Périmé, l'accord au budget posé (`accept`) vise le budget ; toute autre écriture, un virement.
+const lineText = ({ status, write }: Failure) => (status === 'stale' && write.kind === 'accept' ? texts.write.planStale : LINE_TEXTS[status])
+
 /** La petite ligne d'une écriture (§ 18) : toujours posée, pour que chaque changement s'annonce. */
 function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure | null }) {
   // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
@@ -168,7 +171,7 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   const status = line?.status
   return (
     <div data-write-line className="flex flex-wrap items-center gap-x-2">
-      <output className="text-note">{writes.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
+      <output className="text-note">{writes.pending ? texts.write.pending : line && lineText(line)}</output>
       {line && (status === 'uncertain' || status === 'refused') && (
         <Button variant="jaune" size="petit" onClick={() => writes.retry(line)}>
           {texts.write.retry}
@@ -184,13 +187,15 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
 }
 
 /**
- * « Un virement de 532 € est arrivé. C'est le tien ? » : deux virements du même montant, un seul crédit, rien pour départager (§ 7).
- * L'API n'attribue que sur des réponses qui s'accordent ; B1 ne dit pas qui a déjà répondu, la question se tait donc après la réponse.
+ * « Un virement de 532 € est arrivé. C'est le tien ? » : deux virements du même montant, un crédit que rien ne départage (§ 7).
+ * L'API n'attribue que sur des réponses qui s'accordent ; la question porte sur le premier crédit auquel la personne n'a pas répondu.
  */
 export function TieQuestion({ state, writes }: { state: BudgetState; writes: BudgetWrites }) {
   const mine = shown(state).find((transfer): transfer is BudgetTransfer & { id: string } => transfer.person.is_me && transfer.state === 'tied' && transfer.id !== null)
-  if (mine === undefined || writes.claimed(mine.id)) return null
+  const credit = mine?.tied_credits.find((candidate) => candidate.my_answer === null)
+  if (mine === undefined || credit === undefined) return null
   const failure = writes.failure?.write.kind === 'claim' ? writes.failure : null
+  const answer = (seatId: string | null) => ({ kind: 'claim' as const, transferId: mine.id, operationId: credit.operation_id, seatId })
   return (
     // Un `fieldset` : la question nomme ses deux réponses. La légende flotte pour rester dans le bloc, pas sur sa bordure.
     <fieldset className="bloc px-3 py-2.5">
@@ -198,8 +203,8 @@ export function TieQuestion({ state, writes }: { state: BudgetState; writes: Bud
         <StrongPhrase phrase={texts.tie(formatAmount(mine.amount.amount_cents))} />
       </legend>
       <span className="clear-both flex gap-2">
-        <Action writes={writes} wish={{ kind: 'claim', transferId: mine.id, mine: true }} variant="jaune" label={texts.tieMine} />
-        <Action writes={writes} wish={{ kind: 'claim', transferId: mine.id, mine: false }} variant="blanc" label={texts.tieNotMine} />
+        <Action writes={writes} wish={answer(mine.seat_id)} variant="jaune" label={texts.tieMine} />
+        <Action writes={writes} wish={answer(null)} variant="blanc" label={texts.tieNotMine} />
       </span>
       <WriteLine writes={writes} failure={failure} />
     </fieldset>

@@ -34,6 +34,14 @@ afterAll(() => serveur.close())
 const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam' } }
+const FOYER_DE_SAM = {
+  id: 'f1',
+  name: 'Foyer de Sam',
+  custom_name: null,
+  name_version: 0,
+  seats: 2,
+  members: [{ id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slot: 4 }],
+}
 const IL_Y_A = (jours: number) => new Date(Date.now() - jours * 86_400_000).toISOString()
 const ICI: Appareil = { id: 's-ici', browser: 'chrome', os: 'android', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(0), opened_with: 'cle', current: true }
 const PC: Appareil = { id: 's-pc', browser: 'chrome', os: 'windows', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(1), opened_with: 'code', current: false }
@@ -57,6 +65,7 @@ function apiDuCompte({ moi = SAM as object, appareils = [PC, ICI, IPHONE], empre
     http.delete(`${API}/me/sessions/:id`, ({ request }) => (releve(request), ferme())),
     http.delete(`${API}/me/sessions`, ({ request }) => (releve(request), ferme())),
     http.get(`${API}/me/passkeys`, () => HttpResponse.json({ items: empreintes, next_cursor: null })),
+    http.get(`${API}/household`, () => HttpResponse.json(FOYER_DE_SAM)),
   )
   return fermetures
 }
@@ -102,6 +111,19 @@ describe('/compte : la personne et ses appareils', () => {
     // Deux appareils du même nom se distinguent par leur ligne d'activité, que le bouton cite.
     expect(deconnecter('Chrome sur Windows')).toHaveAccessibleDescription(/hier/)
     await verifieAxe(container)
+  })
+
+  it('l’avatar a la couleur choisie dans les réglages du foyer ; sans foyer, celle par défaut', async () => {
+    apiDuCompte()
+    const avecFoyer = monte()
+    await titre()
+    expect(screen.getByRole('img', { name: 'Sam' })).toHaveClass('avatar--rose')
+    avecFoyer.unmount()
+
+    apiDuCompte({ moi: { ...SAM, household: null } })
+    monte()
+    await titre()
+    expect(screen.getByRole('img', { name: 'Sam' }).className).not.toMatch(/avatar--/)
   })
 
   it('lit toutes les pages des appareils, cent par cent', async () => {

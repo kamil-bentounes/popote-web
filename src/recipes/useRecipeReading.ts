@@ -5,10 +5,12 @@ import { nouvelleCle } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { TEXT_MAX, TEXT_MIN, URL_MAX, type DraftFailure, type Reading } from '../api/ressources/recipe-drafts'
 import { openManualDraft, readRecipe } from '../api/ressources/recipe-readings'
-import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
+import { commonFailure } from './commonFailure'
+import { rememberDishPhoto } from './dishPhotoMemory'
 
-export type ReadingRequest = { kind: 'text' | 'dictation'; text: string } | { kind: 'link'; url: string }
+export type ReadingRequest =
+  { kind: 'text' | 'dictation'; text: string } | { kind: 'link'; url: string } | { kind: 'photo'; photos: readonly Blob[] }
 
 /** Pourquoi un texte collé, ou dicté, ne part pas : la personne le reprend avant tout envoi. */
 export function textRefusal(text: string, said: { tooShort: string; tooLong: string } = texts.text): string | null {
@@ -46,25 +48,43 @@ function failureOf(error: Error, reading: Reading): Said | string {
   if (reason !== undefined) return texts.failure(reason, reading.kind)
   // Coupée en route, la lecture a pu aboutir : la redemander avec le même identifiant rend le brouillon sans relire.
   if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) return texts.unavailable
-  return phraseDErreur(error).phrase
+  return commonFailure(error)
 }
 
-const sameRequest = (left: ReadingRequest, right: ReadingRequest) =>
-  left.kind === 'link' ? right.kind === 'link' && right.url === left.url : right.kind === left.kind && right.text === left.text
+function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
+  switch (left.kind) {
+    case 'link':
+      return right.kind === 'link' && right.url === left.url
+    case 'photo':
+      return (
+        right.kind === 'photo' &&
+        right.photos.length === left.photos.length &&
+        right.photos.every((photo, page) => photo === left.photos[page])
+      )
+    default:
+      return right.kind === left.kind && right.text === left.text
+  }
+}
 
 /**
- * Lit une recette collée, dictée ou une page, puis ouvre son brouillon (`opened`). Redonner la même source rejoue le même identifiant :
+ * Lit une recette collée, dictée, une page ou des photos, puis ouvre son brouillon (`opened`), la première photo gardée en mémoire
+ * pour le plat (`dishPhotoMemory.ts`). Redonner la même source (les mêmes photos, dans le même ordre) rejoue le même identifiant :
  * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
  * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
  */
 export function useRecipeReading(opened: (draftId: string) => void) {
   const last = useRef<{ request: ReadingRequest; id: string } | null>(null)
   const pending = useRef(false)
+  const open = (draftId: string, reading: Reading) => {
+    const [first] = reading.kind === 'photo' ? reading.photos : []
+    if (first !== undefined) rememberDishPhoto(draftId, first)
+    opened(draftId)
+  }
   const mutation = useMutation({
     mutationFn: (reading: Reading) => readRecipe(reading),
-    onSuccess: ({ draft_id: draftId }) => opened(draftId),
+    onSuccess: ({ draft_id: draftId }, reading) => open(draftId, reading),
     onError: (error, reading) => {
-      if (estRefus(error, 409, 'requete_en_cours')) opened(reading.id)
+      if (estRefus(error, 409, 'requete_en_cours')) open(reading.id, reading)
     },
     onSettled: () => {
       pending.current = false
@@ -74,10 +94,11 @@ export function useRecipeReading(opened: (draftId: string) => void) {
   const read = (request: ReadingRequest) => {
     if (pending.current) return
     pending.current = true
-    const read: ReadingRequest = request.kind === 'link' ? request : { kind: request.kind, text: request.text.trim() }
+    const read: ReadingRequest =
+      request.kind === 'text' || request.kind === 'dictation' ? { kind: request.kind, text: request.text.trim() } : request
     const id = last.current !== null && sameRequest(last.current.request, read) ? last.current.id : crypto.randomUUID()
     last.current = { request: read, id }
-    mutation.mutate(read.kind === 'link' ? { id, kind: 'link', url: read.url } : { id, kind: read.kind, text: read.text })
+    mutation.mutate({ ...read, id })
   }
 
   const { error, variables } = mutation
@@ -102,5 +123,5 @@ export function useManualDraft(opened: (draftId: string) => void) {
     pending.current = true
     mutation.mutate({ id: crypto.randomUUID(), key: nouvelleCle() })
   }
-  return { open, busy: mutation.isPending, failure: mutation.error === null ? null : phraseDErreur(mutation.error).phrase }
+  return { open, busy: mutation.isPending, failure: mutation.error === null ? null : commonFailure(mutation.error) }
 }

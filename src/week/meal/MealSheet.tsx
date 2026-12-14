@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { mealChoicesOptions, type GuestPlan, type MealChoice, type MealGuest } from '../../api/ressources/meals'
 import type { MealCard, Week, WeekMeal } from '../../api/ressources/week'
 import { urgencyWord } from '../../fridge/phrases'
@@ -168,20 +168,36 @@ function Dishes({ target, week, busy, onChoose }: { target: MealTarget; week: We
   // La part proposée est celle d'un convive : moi si j'en suis, sinon l'autre.
   const personId = personIds.includes(week.me) ? week.me : personIds[0]!
   const choices = useQuery(mealChoicesOptions(target.day, target.meal.meal, personId))
+  const [retried, setRetried] = useState(false)
+  // La réponse emporte « Réessayer » : ce qui le remplace prend le focus, une fois.
+  const replacing = useCallback((node: HTMLElement | null) => void (retried && node?.focus()), [retried])
   if (choices.isPending) return <p className="text-note">{etats.chargement}</p>
   if (choices.isError) {
     return (
       <>
         <p>{texts.meal.dishesUnread}</p>
-        <Button variant="blanc" busy={choices.isFetching} onClick={() => void choices.refetch()}>
+        <Button
+          variant="blanc"
+          busy={choices.isFetching}
+          onClick={() => {
+            setRetried(true)
+            void choices.refetch()
+          }}
+        >
           {texts.write.retry}
         </Button>
       </>
     )
   }
-  if (choices.data.choices.length === 0) return <p>{texts.meal.noDish}</p>
+  if (choices.data.choices.length === 0) {
+    return (
+      <p ref={replacing} tabIndex={-1} className="outline-none">
+        {texts.meal.noDish}
+      </p>
+    )
+  }
   return (
-    <ul className="flex flex-col gap-2">
+    <ul ref={replacing} tabIndex={-1} className="flex flex-col gap-2 outline-none">
       {choices.data.choices.map((choice) => {
         const takeOut = choice.still_frozen
           ? texts.label.still_frozen

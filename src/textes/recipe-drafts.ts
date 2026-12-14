@@ -26,6 +26,9 @@ export interface Said {
 
 const unavailable: Said = { strong: 'Je n’ai pas réussi à lire.', after: ' Réessaie dans un instant.' }
 
+/** Un `429` qui dit combien attendre, comme la lecture d'une étiquette dans « Aujourd'hui ». */
+export const tooFast = (wait: string): Said => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` })
+
 export const addRecipe = {
   heading: 'Ajouter une recette',
   back: 'Retour aux recettes',
@@ -64,6 +67,22 @@ export const addRecipe = {
     done: 'C’est tout',
     tooShort: 'C’est un peu court pour une recette : dis-la en entier.',
     tooLong: 'C’est trop long pour une seule recette : dis-la seule.',
+  },
+  // Les deux lignes d'avant l'envoi (`mask` et `where`) sont celles du § 8.1 ; le reste est proposé.
+  photo: {
+    title: 'Prendre en photo',
+    mask: { strong: 'Masque ta carte bancaire et ta carte de fidélité', after: ' avant de photographier.' },
+    where: 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.',
+    help: 'Une à trois photos de la même recette : une page, une capture d’écran.',
+    add: 'Ajouter une photo',
+    page: (count: number) => `Page ${count}`,
+    remove: (count: number) => `Retirer la page ${count}`,
+    preparing: 'Je prépare la photo…',
+    tooMany: 'Trois photos au plus : retires-en une pour en ajouter une autre.',
+    unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
+    tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
+    tooHeavyTogether: 'Ces photos sont trop lourdes ensemble : retires-en une.',
+    read: 'Lire',
   },
   link: {
     title: 'Un lien',
@@ -182,6 +201,8 @@ export const invention = {
     }
     if (food !== undefined && why === 'allergen')
       return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
+    if (food !== undefined && why === 'diet')
+      return { strong: 'Je n’y arrive pas sans viande ni poisson :', after: ` il faudrait « ${food} ».` }
     return notHeld
   },
 } as const
@@ -298,6 +319,14 @@ export const recipeDraft = {
       see: 'Voir le menu',
     },
   },
+  dishPhoto: {
+    keep: 'Garder cette photo pour le plat',
+    // Proposés.
+    picture: 'Ta première photo',
+    sending: 'J’ajoute la photo…',
+    failed: { strong: 'Je n’ai pas pu ajouter la photo.', after: ' La recette, elle, est gardée.' },
+    again: 'Réessayer',
+  },
 } as const
 
 const CONTAINER: Record<Container, string> = {
@@ -328,6 +357,8 @@ export const draftQuestions = {
   servings: { strong: 'Pour combien de parts ?', after: ' Ce n’était pas écrit.' },
   // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
   confirmFood: (line: string): Said => ({ strong: `« ${line} » : lequel de ces aliments ?`, after: '' }),
+  // Proposé : sans aucun aliment à proposer, on cherche d'emblée.
+  confirmFoodSearch: (line: string): Said => ({ strong: `« ${line} » : c’est quel aliment ?`, after: ' Cherche-le.' }),
   containerWeight: (container: Container, food: string): Said => ({
     strong: `${CONTAINER[container]}, c’est combien ?`,
     after: ` (${food})`,

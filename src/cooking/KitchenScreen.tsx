@@ -17,7 +17,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { readPlatform, usePermission } from '../push/platform'
 import { browserSubscriptionOptions } from '../push/subscription'
 import { formatDuration } from '../recipes/format'
-import { TALK_BAR_CLEARANCE } from '../today/popote-clearance'
+import { ABOVE_TALK_BAR, TALK_BAR_CLEARANCE } from '../today/popote-clearance'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
@@ -106,6 +106,9 @@ export function KitchenScreen() {
   const myAbsentCookId = kitchen.my_absent_cook_id
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
+  // Le retour pendant la pause se dit dans la pause, en haut de l'écran : la bulle du bas, souvent hors de vue, ne le redit pas.
+  const { notice } = gestures
+  const backInPause = notice?.kind === 'back_in_pause'
 
   return (
     <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
@@ -138,6 +141,7 @@ export function KitchenScreen() {
               serverNow={kitchen.server_now}
               readAt={read.readAt}
               busy={gestures.busy}
+              back={backInPause}
               onResume={gestures.resume}
               onStop={() => setStopping(true)}
             />
@@ -191,8 +195,10 @@ export function KitchenScreen() {
       </div>
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
-      <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
-        {gestures.notice !== null && <NoticeSaid notice={gestures.notice} nameOf={nameOf} titleOf={titleOf} />}
+      <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'text-texte'}>
+        {notice !== null && notice.kind !== 'back_in_pause' && (
+          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
+        )}
       </Bubble>
 
       <DeviceFallbacks screenOn={screenOn} />
@@ -208,98 +214,100 @@ export function KitchenScreen() {
         }}
         title={texts.actions}
       >
-        <HandsFreeSwitch />
-        {gestures.lastDone !== null && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.undo()
-              setActions(false)
-            }}
-          >
-            {texts.undoLast}
-          </Button>
-        )}
-        {!wide && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              setSharing(!sharing)
-              setActions(false)
-            }}
-          >
-            {sharing ? texts.unshare : texts.share}
-          </Button>
-        )}
-        {myCookId !== null && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.leaveMyself(myCookId)
-              setActions(false)
-            }}
-          >
-            {texts.leave}
-          </Button>
-        )}
-        {kitchen.others.map((cook) => (
-          <Button
-            key={cook.cook_id}
-            variant="blanc"
-            onClick={() => {
-              gestures.leave(cook)
-              setActions(false)
-            }}
-          >
-            {texts.leaves(nameOf(cook))}
-          </Button>
-        ))}
-        {appliances.map(({ code }) => (
-          <Button
-            key={code}
-            variant="blanc"
-            onClick={() => {
-              gestures.outage(code)
-              setActions(false)
-            }}
-          >
-            {texts.taken(code)}
-          </Button>
-        ))}
-        {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
-        {online && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              asked.current = () => setTiming(true)
-              setActions(false)
-            }}
-          >
-            {texts.customTimer.open}
-          </Button>
-        )}
-        {!gestures.paused && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.pause()
-              setActions(false)
-            }}
-          >
-            {texts.paused.open}
-          </Button>
-        )}
-        {online && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              asked.current = () => setStopping(true)
-              setActions(false)
-            }}
-          >
-            {texts.end.stop}
-          </Button>
-        )}
+        <div className="mt-5 flex flex-col gap-3">
+          <HandsFreeSwitch />
+          {gestures.lastDone !== null && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.undo()
+                setActions(false)
+              }}
+            >
+              {texts.undoLast}
+            </Button>
+          )}
+          {!wide && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                setSharing(!sharing)
+                setActions(false)
+              }}
+            >
+              {sharing ? texts.unshare : texts.share}
+            </Button>
+          )}
+          {myCookId !== null && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.leaveMyself(myCookId)
+                setActions(false)
+              }}
+            >
+              {texts.leave}
+            </Button>
+          )}
+          {kitchen.others.map((cook) => (
+            <Button
+              key={cook.cook_id}
+              variant="blanc"
+              onClick={() => {
+                gestures.leave(cook)
+                setActions(false)
+              }}
+            >
+              {texts.leaves(nameOf(cook))}
+            </Button>
+          ))}
+          {appliances.map(({ code }) => (
+            <Button
+              key={code}
+              variant="blanc"
+              onClick={() => {
+                gestures.outage(code)
+                setActions(false)
+              }}
+            >
+              {texts.taken(code)}
+            </Button>
+          ))}
+          {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
+          {online && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                asked.current = () => setTiming(true)
+                setActions(false)
+              }}
+            >
+              {texts.customTimer.open}
+            </Button>
+          )}
+          {!gestures.paused && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.pause()
+                setActions(false)
+              }}
+            >
+              {texts.paused.open}
+            </Button>
+          )}
+          {online && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                asked.current = () => setStopping(true)
+                setActions(false)
+              }}
+            >
+              {texts.end.stop}
+            </Button>
+          )}
+        </div>
       </Sheet>
 
       <EndSheet id={id} ending={{ kind: 'stop' }} open={stopping} onClose={() => setStopping(false)} titleOf={titleOf} />
@@ -321,20 +329,22 @@ export function KitchenScreen() {
       </Sheet>
 
       <Sheet open={helping} onClose={() => setHelping(false)} title={texts.help(helped === null ? '' : nameOf(helped))}>
-        {kitchen.others_todo
-          .filter((step) => step.cook_id === helped?.cook_id)
-          .map((step) => (
-            <Button
-              key={step.step_id}
-              variant="blanc"
-              onClick={() => {
-                gestures.claim(step)
-                setHelping(false)
-              }}
-            >
-              {gestureOf(step)}
-            </Button>
-          ))}
+        <div className="mt-5 flex flex-col gap-3">
+          {kitchen.others_todo
+            .filter((step) => step.cook_id === helped?.cook_id)
+            .map((step) => (
+              <Button
+                key={step.step_id}
+                variant="blanc"
+                onClick={() => {
+                  gestures.claim(step)
+                  setHelping(false)
+                }}
+              >
+                {gestureOf(step)}
+              </Button>
+            ))}
+        </div>
       </Sheet>
 
       <KitchenAlarms
@@ -399,16 +409,19 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
         <NoCard ref={nothingRef} phrase={noCard} />
       ) : (
         <>
-          <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
-          <Button
-            variant="jaune"
-            busy={gestures.busy}
-            onClick={() => gestures.done(cookId, card.step_id)}
-            aria-label={forOwner(texts.done)}
-            className="min-h-16 text-titre-s"
-          >
-            {texts.done}
-          </Button>
+          {/* « Fait » colle au-dessus de la barre tant que sa carte est à l'écran : une longue carte ne le pousse pas dessous. */}
+          <div className="flex flex-col gap-5">
+            <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
+            <Button
+              variant="jaune"
+              busy={gestures.busy}
+              onClick={() => gestures.done(cookId, card.step_id)}
+              aria-label={forOwner(texts.done)}
+              className={`sticky z-10 min-h-16 text-titre-s ${ABOVE_TALK_BAR}`}
+            >
+              {texts.done}
+            </Button>
+          </div>
           <div className="flex flex-wrap justify-center gap-2.5">
             <Button
               variant="blanc"
@@ -483,36 +496,48 @@ function TroubleSheet({ open, onClose, onFail }: { open: boolean; onClose: () =>
 
   return (
     <Sheet open={open} onClose={onClose} afterClose={() => setFailed(false)} title={texts.trouble}>
-      {failed ? (
-        <>
-          <p>
-            <StrongPhrase phrase={texts.failedQuestion} />
-          </p>
-          <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
-            {texts.redo}
-          </Button>
-          <Button variant="blanc" onClick={() => onFail('drop')}>
-            {texts.drop}
-          </Button>
-        </>
-      ) : (
-        <Button variant="blanc" onClick={() => setFailed(true)}>
-          {texts.failed}
-        </Button>
+      {failed && (
+        <p>
+          <StrongPhrase phrase={texts.failedQuestion} />
+        </p>
       )}
+      <div className="mt-5 flex flex-col gap-3">
+        {failed ? (
+          <>
+            <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
+              {texts.redo}
+            </Button>
+            <Button variant="blanc" onClick={() => onFail('drop')}>
+              {texts.drop}
+            </Button>
+          </>
+        ) : (
+          <Button variant="blanc" onClick={() => setFailed(true)}>
+            {texts.failed}
+          </Button>
+        )}
+      </div>
     </Sheet>
   )
 }
 
+/** Ce que dit la bulle du bas : tout, sauf le retour pendant la pause, que la pause dit. */
+type SaidNotice = Exclude<KitchenNotice, { kind: 'back_in_pause' }>
+
 interface NoticeSaidProps {
-  notice: KitchenNotice
+  notice: SaidNotice
+  /** La fin prévue de l'écran lu, qui suit le recalcul parti après le geste. */
+  finishAt: string | null
   nameOf: (cook: OtherCook) => string
   titleOf: (recipeId: string) => string
 }
 
-/** Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. */
-function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
-  const finishAt = 'finishAt' in notice ? notice.finishAt : null
+/**
+ * Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. La fin
+ * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit.
+ */
+function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
+  const replanned = 'finishAt' in notice
   return (
     <>
       <StrongPhrase phrase={noticePhrase(notice, nameOf, titleOf)} />
@@ -523,7 +548,7 @@ function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
             <span className="block">{gestureOf(step)}</span>
           </Fragment>
         ))}
-      {finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
+      {replanned && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
     </>
   )
 }
@@ -576,7 +601,7 @@ function DeviceFallbacks({ screenOn }: { screenOn: boolean | null }) {
   ))
 }
 
-function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
+function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
   switch (notice.kind) {
     case 'stale':
       return texts.notices.stale

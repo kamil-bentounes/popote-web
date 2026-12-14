@@ -5,12 +5,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DraftAnswer, DraftQuestion, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { fakeCooking, householdRecipe, problem, recipeId, session, sessionId } from '../test/cooking'
 import { MotionProvider } from '../ui/MotionProvider'
+import { dishPhotoOf, forgetDishPhoto, rememberDishPhoto } from './dishPhotoMemory'
 
 // Le récapitulatif d'une recette lue (spec § 8.2), sur le VRAI arbre de routes et le vrai client : seule l'API est simulée. Elle
 // rend les états du brouillon l'un après l'autre, le dernier ensuite.
@@ -373,7 +374,7 @@ function keeps(reply: () => Response = () => HttpResponse.json({ recipe_id: RECI
 }
 const refusal = (status: number, code: string) => () =>
   HttpResponse.json({ code, title: code, status }, { status, headers: { 'Content-Type': 'application/problem+json' } })
-const question = () => screen.getByRole('region', { name: /combien|lequel|quelle|vérifier|parts/ })
+const question = () => screen.getByRole('region', { name: /combien|lequel|quel|vérifier|parts/ })
 // Les durées et les poids s'écrivent avec une espace insécable (spec § 19) : on les nomme avec une espace simple.
 const pill = (name: string) =>
   within(question()).getByRole('button', {
@@ -525,6 +526,21 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(pill(labels[0]!))
 
     await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer }]))
+  })
+
+  it('un aliment à confirmer sans aucun choix ne demande pas « lequel de ces aliments » : il fait chercher, et celui qu’on touche répond', async () => {
+    fakeApi({ ...GRATIN, questions: [{ id: 'q', kind: 'confirm_food', ingredient_id: 'i3', choices: [] }] }, DONE)
+    const sent = answers()
+    serveur.use(http.get(`${API}/food-references`, () => HttpResponse.json({ items: [{ id: 'f9', name: 'chèvre frais' }] })))
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(read(question().querySelector('p'))).toBe('« du fromage » : c’est quel aliment ? Cherche-le.')
+    await user.type(within(question()).getByRole('searchbox', { name: 'Chercher un aliment' }), 'chèvre')
+    const found = await within(question()).findByRole('list', { name: 'Chercher un aliment' })
+    await user.click(within(found).getByRole('button', { name: 'chèvre frais' }))
+
+    await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer: { kind: 'food', food_id: 'f9' } }]))
   })
 
   it('« Un filet (pas compté) » répond que la ligne ne compte pas', async () => {
@@ -875,6 +891,112 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
   })
 })
 
+describe('« Garder cette photo pour le plat »', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000000d2'
+  const PHOTO = new Blob(['la page 1, réduite'], { type: 'image/jpeg' })
+  const choice = () => screen.queryByRole('checkbox', { name: 'Garder cette photo pour le plat' })
+  afterEach(() => {
+    forgetDishPhoto(ID)
+    forgetDishPhoto(OTHER)
+    vi.restoreAllMocks()
+  })
+
+  /** Les photos reçues par l'API pour la recette gardée ; chacune rend `reply` (par défaut `204`). */
+  function photos(reply: () => Response | Promise<Response> = () => new HttpResponse(null, { status: 204 })) {
+    const sent: { bytes: string; headers: Headers }[] = []
+    serveur.use(
+      http.put(`${API}/recipes/${RECIPE_ID}/photo`, async ({ request }) => {
+        sent.push({ bytes: await request.text(), headers: request.headers })
+        return reply()
+      }),
+    )
+    return sent
+  }
+
+  it('n’est proposé que pour le brouillon dont on vient de lire les photos', async () => {
+    rememberDishPhoto(OTHER, PHOTO)
+    fakeApi(DONE)
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(screen.getByRole('button', { name: 'Garder la recette' })).toBeInTheDocument()
+    expect(choice()).toBeNull()
+  })
+
+  it('montre la première photo, décochée : gardée sans qu’on le demande, la recette part seule, et la photo est oubliée', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    const kept = keeps()
+    const sent = photos()
+    const { user, container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(choice()).not.toBeChecked()
+    const shown = screen.getByRole('img', { name: 'Ta première photo' }).getAttribute('src')
+    expect(shown).toMatch(/^blob:/)
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(kept).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(dishPhotoOf(ID)).toBeNull()
+    expect(revoke).toHaveBeenCalledWith(shown)
+  })
+
+  it('cochée, elle part sur la recette gardée, telle quelle et sans clé d’idempotence ; la fiche se relit ensuite', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sent = photos(async () => {
+      await held
+      return new HttpResponse(null, { status: 204 })
+    })
+    const { user, queryClient } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    await screen.findByText('Gardée')
+    expect(await screen.findByText('J’ajoute la photo…')).toBeInTheDocument()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]!.bytes).toBe('la page 1, réduite')
+    expect(sent[0]!.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(sent[0]!.headers.get('Idempotency-Key')).toBeNull()
+    queryClient.setQueryData(['recettes', 'fiche', RECIPE_ID, null], { id: RECIPE_ID })
+    release()
+    await waitFor(() => expect(screen.queryByText('J’ajoute la photo…')).toBeNull())
+    expect(queryClient.getQueryState(['recettes', 'fiche', RECIPE_ID, null])?.isInvalidated).toBe(true)
+    expect(dishPhotoOf(ID)).toBeNull()
+  })
+
+  it('refusée, la photo le dit sans défaire la recette gardée ; « Réessayer » la renvoie', async () => {
+    rememberDishPhoto(ID, PHOTO)
+    fakeApi(DONE)
+    keeps()
+    const replies = [refusal(422, 'lecture_illisible'), () => new HttpResponse(null, { status: 204 })]
+    const sent = photos(() => replies.shift()!())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(choice()!)
+    await user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+
+    expect(read(await screen.findByRole('alert'))).toBe('Je n’ai pas pu ajouter la photo. La recette, elle, est gardée.')
+    expect(screen.getByText('Gardée')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(sent.map(({ bytes }) => bytes)).toEqual(['la page 1, réduite', 'la page 1, réduite'])
+    expect(dishPhotoOf(ID)).toBeNull()
+  })
+})
+
 describe('« Je l’ajoute à la session ? », après « Gardée »', () => {
   const KEPT = householdRecipe(1)
   const MENU = sessionId(1)
@@ -1062,6 +1184,29 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent[0]!.headers.get('Idempotency-Key')).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(api.reads()).toBe(2)
     expect(within(ticket()).queryByRole('form')).toBeNull()
+  })
+
+  it.each([
+    ['sa quantité', '800 g de courgettes', '600', 'g', '600 g de courgettes'],
+    ['sa quantité et son unité', '800 g de courgettes', '1,5', 'kg', '1,5 kg de courgettes'],
+    ['sa quantité, devant une unité au pluriel', '2 pots de crème', '3', 'pot', '3 pots de crème'],
+    ['une quantité qu’elle n’écrivait pas', 'du fromage', '100', 'g', 'du fromage'],
+  ])('une ligne dont on change %s se réécrit de même, si elle l’écrivait', async (_case, before, quantity, unit, after) => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton(before))
+    await user.clear(field('Quantité (facultatif)'))
+    await user.type(field('Quantité (facultatif)'), quantity)
+    await user.clear(field('Unité (facultatif)'))
+    await user.type(field('Unité (facultatif)'), unit)
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    const line = (sent[0]!.body as typeof AS_SENT).ingredients.find((each) => each.text === after)
+    expect(line).toMatchObject({ quantity: parseFloat(quantity.replace(',', '.')), unit })
   })
 
   it('une quantité et une unité vidées deviennent nulles ; une quantité qui n’est pas un nombre positif se dit, sans rien envoyer', async () => {
@@ -1490,6 +1635,7 @@ describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
     [refusal(422, 'remarque_refusee'), 'Je n’ai pas su corriger la recette ainsi : dis-le autrement.'],
     [refusal(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Corrige-la toi-même, ligne à ligne.'],
     [refusal(429, 'limite_assistant'), 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [refusal(429, 'trop_de_requetes'), 'Trop de demandes. Réessaie dans 10 secondes.'],
     [refusal(503, 'assistant_indisponible'), 'Je n’ai pas réussi à corriger. Réessaie dans un instant.'],
     [refusal(409, 'brouillon_vide'), 'Il n’y a encore rien à corriger : écris d’abord la recette.'],
   ])('une correction qui n’aboutit pas le dit (%#) et laisse la recette et la phrase telles quelles', async (reply, said) => {

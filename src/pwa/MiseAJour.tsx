@@ -9,7 +9,7 @@ import { useUneSaisieEstEnCours } from './saisie-en-cours'
 /**
  * La mise à jour de l'appli. Le service worker est inscrit ici, par un module (jamais par un `<script>` en ligne, que la CSP refuse), et
  * le nouveau attend : quand il est prêt, une phrase le dit dans une région `status` présente dès le premier rendu et un bouton propose de
- * recharger. JAMAIS de rechargement sans clic. Le bouton attend (`pause`, il reste focalisable) tant qu'une saisie est modifiée
+ * recharger. JAMAIS de rechargement sans clic (seule exception, hors d'ici : une page qui a perdu un morceau de code, `ErreurRoute`). Le bouton attend (`pause`, il reste focalisable) tant qu'une saisie est modifiée
  * (`useSaisieEnCours`) ou qu'une écriture n'est pas partie (`pending` : une écriture suspendue hors ligne l'est aussi) : recharger les
  * perdrait. Il se libère tout seul. Ni Motion ni `Enter` : ce bandeau ne doit rien exiger de ce qui a peut-être changé.
  *

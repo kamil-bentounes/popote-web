@@ -16,7 +16,8 @@ export function parisTime(instant: string): string {
   const parts = parisClock.formatToParts(new Date(instant))
   const hour = Number(parts.find((part) => part.type === 'hour')?.value)
   const minute = parts.find((part) => part.type === 'minute')?.value ?? '00'
-  return minute === '00' ? `${hour} h` : `${hour} h ${minute}`
+  // Insécables : l'heure ne se coupe jamais en fin de ligne.
+  return minute === '00' ? `${hour}\u00a0h` : `${hour}\u00a0h\u00a0${minute}`
 }
 
 /** Le jour du mois d'un instant, à Paris. */
