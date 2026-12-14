@@ -26,6 +26,8 @@ const SCREENS: Record<ScreenId, true> = {
   '/compte/quitter': true,
   '/foyer': true,
   '/foyer/retirer/$id': true,
+  '/reglages/cuisine': true,
+  '/reglages/foyer': true,
   '/reglages/objectifs': true,
   '/reglages/notifications': true,
   '/reglages/aide/bug': true,
@@ -47,11 +49,14 @@ export function screenOf(pathname: string): ScreenId {
 
 const isScreen = (screen: string): screen is ScreenId => Object.hasOwn(SCREENS, screen)
 
+const REPORT: ScreenId = '/reglages/aide/bug'
+
 /**
  * Le chemin où emmène un bouton de Popote : un écran de la liste, chaque `$nom` rempli par son paramètre (échappé, ni vide ni `..`), sans
- * paramètre de trop ; sinon rien, et pas de bouton.
+ * paramètre de trop ; sinon rien, et pas de bouton. « Signaler un bug » emporte `origin`, le code de l'écran d'où l'on parle
+ * (`screenCode`) : sans lui, le ticket dirait « Aide et bugs ».
  */
-export function destinationOf({ screen, params }: GoAction): string | null {
+export function destinationOf({ screen, params }: GoAction, origin: string): string | null {
   if (!isScreen(screen)) return null
   const names = screen.split('/').filter((part) => part.startsWith('$'))
   if (Object.keys(params).length !== names.length) return null
@@ -62,5 +67,5 @@ export function destinationOf({ screen, params }: GoAction): string | null {
     if (value === undefined || value === '' || value === '.' || value === '..') return null
     path = path.replace(name, encodeURIComponent(String(value)))
   }
-  return path
+  return screen === REPORT ? `${path}?${new URLSearchParams({ ecran: origin })}` : path
 }

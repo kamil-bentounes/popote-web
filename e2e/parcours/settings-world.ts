@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios « Foyer et réglages » (spec § 16) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et
@@ -13,9 +14,8 @@ import { AUJOURDHUI } from '../aides/aujourdhui.ts'
  */
 
 type Schemas = components['schemas']
-// Le bloc « réglage » est hors du contrat jusqu'à l'entrée de popote-api #996 dans main, comme dans `src/api/ressources/assistant.ts`.
-type Block = Omit<Schemas['Block'], 'kind'> & { kind: Schemas['Block']['kind'] | 'reglage' }
-type Thread = Omit<Schemas['Thread'], 'pending_block' | 'last_block'> & { pending_block: Block | null; last_block: Block | null }
+type Thread = Schemas['Thread']
+type Segment = Schemas['ThreadMessage']['segments'][number]
 type DatedGoal = Schemas['DatedGoal']
 type PushWorld = Schemas['Monde']
 interface Appliance {
@@ -55,11 +55,17 @@ const RETENTION: Schemas['DataRetention'] = {
 }
 /** Le code de preuve que reçoit la personne par mail : ce monde n'en envoie qu'un. */
 export const PROOF_CODE = '482913'
-const SERVICES = [
-  { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
-]
+const POPOTE_KNOWS: Schemas['PopoteKnows'] = {
+  read_in_app: ['first_name', 'my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'allergies'],
+  sent_to_provider: {
+    data: ['my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'photos', 'voice'],
+    free_text: true,
+    never: ['first_name', 'email_address', 'household_name', 'weight'],
+  },
+  services: [{ name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] }],
+}
 /** La limite de Popote, celle du foyer : la même pour Sam et Léa. Le retour du jour, 6 h à Paris, est 5 h UTC en hiver. */
-const ASSISTANT_LIMIT = {
+const ASSISTANT_LIMIT: Schemas['AssistantLimit'] = {
   available: true,
   mode: 'normal',
   cause: null,
@@ -69,7 +75,7 @@ const ASSISTANT_LIMIT = {
   day_back_at: '2026-11-21T05:00:00Z',
   month_back_at: '2026-12-01T05:00:00Z',
   warn_below_pct: 20,
-} satisfies Schemas['AssistantLimit']
+}
 const REPORTS_PER_DAY = 10
 const OPEN_REPORTS = 5
 const WORDS_PER_REPORT = 20
@@ -95,6 +101,10 @@ const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWei
   kind,
   in_use: false,
 })
+const knownFact = (ownerId: string | null, category: Schemas['Fact']['category'], label: string, value: Schemas['Fact']['value'] = null): KnownFact => ({
+  ownerId,
+  fact: { id: randomUUID(), version: 1, scope: ownerId === null ? 'foyer' : 'moi', category, food_id: value === null ? randomUUID() : null, value, label, review_at: '2099-01-01T00:00:00Z' },
+})
 const habit = (name: string, foodName: string): Schemas['Habit'] => ({
   id: randomUUID(),
   version: 1,
@@ -108,7 +118,7 @@ const habit = (name: string, foodName: string): Schemas['Habit'] => ({
  * réglage n'a qu'un genre ici, les objectifs, et ne change rien avant « Valider ».
  */
 interface FixedAnswer {
-  segments: Schemas['Segment'][]
+  segments: Segment[]
   action?: Schemas['GoAction']
   goals?: { energy_kcal: number; protein_g: number }
 }
@@ -143,6 +153,12 @@ interface Person {
   speaksReplies: boolean
   /** Une preuve récente, que demande la lecture de ses données. */
   proved: boolean
+}
+
+/** Un fait que Popote a retenu en parlant : à la personne (`ownerId`), ou au foyer (`null`). */
+interface KnownFact {
+  ownerId: string | null
+  fact: Schemas['Fact']
 }
 
 /** Un signalement tel que son auteur le lit, à qui il est, et le type de son image tel que l'API l'a reçu. */
@@ -213,9 +229,11 @@ export class SettingsWorld {
   /** Ce que Popote a retenu du foyer, et ce que chaque oubli a retiré, le temps d'« Annuler ». */
   private remembered = [unitWeight('Yaourt nature', 'pot', 125, 'container'), unitWeight('Banane', 'pièce', 120, 'piece')]
   private readonly forgettings = new Map<string, UnitWeight[]>()
-  /** « De toi » : chacun ses habitudes, que l'autre ne lit pas. */
+  /** « De toi » : chacun ses faits et ses habitudes ; ceux du foyer, tout le monde les lit. */
+  private facts: KnownFact[] = []
   private habits: { ownerId: string; habit: Schemas['Habit'] }[] = []
   private readonly reports: Report[] = []
+  private assistantLimit = ASSISTANT_LIMIT
   /** Les fils avec Popote, et à qui chacun est. */
   private readonly threads: { ownerId: string; thread: Thread }[] = []
 
@@ -224,6 +242,11 @@ export class SettingsWorld {
     this.addPerson('Sam', 'sam@exemple.fr', 'owner', 1, goals ? { energy_kcal: 2400, protein_g: 160, effective_from: '2026-11-01' } : null)
     this.addPerson('Léa', 'lea@exemple.fr', 'member', 2, goals ? { energy_kcal: 2000, protein_g: 110, effective_from: '2026-11-01' } : null)
     const [sam, lea] = this.people as [Person, Person]
+    this.facts = [
+      knownFact(sam.id, 'n_aime_pas', 'N’aime pas : Champignon de Paris'),
+      knownFact(lea.id, 'n_aime_pas', 'N’aime pas : Poivron'),
+      knownFact(null, 'rythme', 'Cuisine le week-end', 'cuisine_le_week_end'),
+    ]
     this.habits = [
       { ownerId: sam.id, habit: habit('Mon dessert', 'Skyr') },
       { ownerId: lea.id, habit: habit('Petit-déjeuner de Léa', 'Flocons d’avoine') },
@@ -260,6 +283,19 @@ export class SettingsWorld {
       if (person.pending?.effective_from !== this.day) continue
       person.current = person.pending
       person.pending = null
+    }
+  }
+
+  /** Le foyer a épuisé le compteur du jour (critère 35) : Popote se repose jusqu'à 6 h demain, le mois garde 40 %. */
+  reachDayLimit() {
+    this.assistantLimit = {
+      ...ASSISTANT_LIMIT,
+      available: false,
+      mode: 'rest',
+      cause: 'day',
+      back_at: ASSISTANT_LIMIT.day_back_at,
+      remaining_day_pct: 0,
+      remaining_month_pct: 40,
     }
   }
 
@@ -319,6 +355,7 @@ export class SettingsWorld {
     const [, forgettingId] = /^\/me\/forgettings\/([^/]+)$/.exec(path) ?? []
     const [, foodId] = /^\/foods\/([^/]+)$/.exec(path) ?? []
     const [, reportId] = /^\/me\/bug-reports\/([^/]+)/.exec(path) ?? []
+    const [, factId] = /^\/assistant\/faits\/([^/]+)$/.exec(path) ?? []
     const [, habitId] = /^\/me\/habits\/([^/]+)$/.exec(path) ?? []
     const [, threadId] = /^\/threads\/([^/]+)/.exec(path) ?? []
     const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
@@ -341,7 +378,9 @@ export class SettingsWorld {
     if (route === 'GET /me/data-retention') return { status: 200, json: RETENTION }
     if (route === 'GET /me/preferences') return { status: 200, json: { device: { hands_free: false }, person: { speak_replies: me.speaksReplies } } satisfies Schemas['Preferences'] }
     if (route === 'PUT /me/preferences/speak_replies') return this.setSpeakReplies(me, body)
-    if (route === 'GET /assistant/services') return { status: 200, json: { services: SERVICES } }
+    if (route === 'GET /me/popote-knows') return { status: 200, json: POPOTE_KNOWS }
+    if (route === 'GET /assistant/faits') return { status: 200, json: { facts: this.factsOf(me).map(({ fact }) => fact) } }
+    if (route === `DELETE /assistant/faits/${factId}`) return this.forgetFact(me, factId!)
     if (route === 'GET /me/habits') return { status: 200, json: { items: this.habits.filter(({ ownerId }) => ownerId === me.id).map(({ habit }) => habit), next_cursor: null } }
     if (route === `DELETE /me/habits/${habitId}`) return this.forgetHabit(me, request, habitId!)
     if (route === 'POST /me/passkey-challenges') return problem(409, 'aucune_cle', 'Pas de clé sur ce compte.')
@@ -357,7 +396,7 @@ export class SettingsWorld {
     if (route === `PUT /me/bug-reports/${reportId}/image`) return this.attachImage(me, reportId!, request)
     if (!me.inHousehold) return problem(403, 'aucun_foyer', 'Tu n’as plus de foyer.')
     if (route === 'GET /household') return { status: 200, json: this.describeHousehold(me) }
-    if (route === 'GET /assistant/limite') return { status: 200, json: ASSISTANT_LIMIT }
+    if (route === 'GET /assistant/limite') return { status: 200, json: this.assistantLimit }
     if (route === 'GET /household/food-preferences') return { status: 200, json: { members: this.foodPreferences(me) } }
     if (route === 'PATCH /household') return this.rename(request, body)
     if (route === `GET /household/members/${memberId}/goals`) return this.memberGoals(memberId!)
@@ -372,11 +411,13 @@ export class SettingsWorld {
     if (route === `GET /me/remembered/${genre}`) return { status: 200, json: { items: genre === 'unit_weight' ? this.remembered : [], next_cursor: null } }
     if (route === 'POST /me/forgettings') return this.forget(body)
     if (route === `DELETE /me/forgettings/${forgettingId}`) return this.undoForgetting(forgettingId!)
-    if (route === 'GET /threads') return { status: 200, json: { items: this.threadsOf(me), next_cursor: null } }
+    if (route === 'GET /threads') return { status: 200, json: { items: this.threadsOf(me), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
     if (route === 'POST /threads') return this.openThread(me)
     if (route === `GET /threads/${threadId}`) return this.threadReply(me, threadId!, (thread) => ({ status: 200, json: thread }))
     if (route === `POST /threads/${threadId}/messages`) return this.threadReply(me, threadId!, (thread) => this.playTurn(me, thread, body))
     if (route === `POST /threads/${threadId}/blocks/${blockId}/validations`) return this.threadReply(me, threadId!, (thread) => this.validateBlock(me, thread, blockId!, body))
+    const popote = QUIET_POPOTE[new URL(request.url()).pathname]
+    if (popote !== undefined) return { status: 200, json: popote }
     return problem(404, 'introuvable', `${route} n’existe pas dans ce monde.`)
   }
 
@@ -687,7 +728,7 @@ export class SettingsWorld {
   }
 
   /** Le réglage des objectifs, comme le récapitule popote-api #996 : de l'objectif actuel au nouveau, à partir de demain. */
-  private goalsBlock(me: Person, goals: NonNullable<FixedAnswer['goals']>): Block {
+  private goalsBlock(me: Person, goals: NonNullable<FixedAnswer['goals']>): Schemas['SettingBlock'] {
     const effectiveFrom = me.current === null ? this.day : nextDay(this.day)
     const energy = new Intl.NumberFormat('fr-FR').format(goals.energy_kcal)
     return {
@@ -718,8 +759,9 @@ export class SettingsWorld {
     const block = thread.last_block
     if (block?.id !== id) return problem(404, 'bloc_introuvable', 'Ce bloc n’existe pas.')
     if (body.action !== 'valider' || body.version !== block.version) return problem(409, 'bloc_version_perimee', 'Le bloc a changé.', { block })
-    if (block.state === 'pending') {
-      const { energy_kcal, protein_g, effective_from } = (block.content as { action: DatedGoal }).action
+    // Le monde ne compose que des réglages d'objectifs.
+    if (block.state === 'pending' && block.kind === 'reglage' && block.content.action.kind === 'set_goals') {
+      const { energy_kcal, protein_g, effective_from } = block.content.action
       const goal = { energy_kcal, protein_g, effective_from }
       if (me.current === null) me.current = goal
       else me.pending = goal
@@ -810,7 +852,19 @@ export class SettingsWorld {
     return { status: 204 }
   }
 
-  /** L'habitude d'un autre est introuvable, comme une inconnue. */
+  /** Ce que la personne lit : ses faits et ceux du foyer, jamais ceux de l'autre. */
+  private factsOf(me: Person) {
+    return this.facts.filter(({ ownerId }) => ownerId === null || ownerId === me.id)
+  }
+
+  /** Le fait d'un autre est introuvable, comme un inconnu. */
+  private forgetFact(me: Person, id: string): Reply {
+    const forgotten = this.factsOf(me).find(({ fact }) => fact.id === id)
+    if (!forgotten) return problem(404, 'fait_introuvable', 'Ce fait n’existe pas.')
+    this.facts = this.facts.filter((known) => known !== forgotten)
+    return { status: 204 }
+  }
+
   private forgetHabit(me: Person, request: Request, id: string): Reply {
     const forgotten = this.habits.find(({ ownerId, habit }) => ownerId === me.id && habit.id === id)
     if (!forgotten) return problem(404, 'habitude_introuvable', 'Cette habitude n’existe pas.')

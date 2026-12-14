@@ -4,7 +4,7 @@ import { isTooMany, SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceK
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
 import { SoonMark } from '../today/SoonMark'
-import { ABOVE_TALK_BAR } from '../today/TalkBar'
+import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../today/popote-clearance'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
@@ -184,7 +184,7 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
     })
 
   return (
-    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_TALK_BAR}`}>
+    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE}`}>
       <div className="bloc mx-auto flex max-w-300 flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">

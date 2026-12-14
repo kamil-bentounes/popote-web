@@ -59,6 +59,10 @@ export const advances = {
       strong: `${theCharge(label, lower)} est déjà passée`,
       after: ` sur le compte joint, le ${day === 1 ? '1er' : day}.`,
     }),
+    /** « Pas deux fois », la charge déjà avancée ce mois-ci (proposée) : « **L'électricité a déjà son avance** ce mois-ci. » */
+    alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci.' }),
+    /** Une avance sans virement d'où se retirer : ce que doit le compte joint, seul. */
+    owed: (amount: string): Phrase => ({ strong: `Le compte joint te doit ${amount}.` }),
     /** « **D'accord.** Vire-toi 102,40 € depuis le compte joint, je le verrai passer. » */
     reimburse: (amount: string): Phrase => ({ strong: 'D’accord.', after: ` Vire-toi ${amount} depuis le compte joint, je le verrai passer.` }),
   },
@@ -76,13 +80,11 @@ export const advances = {
     /** « **Tu as avancé 102,40 €.** Décembre : 588,60 € à verser. » (§ 6) */
     advanced: (who: string | null, amount: string): string => (who === null ? `Tu as avancé ${amount}.` : `${who} a avancé ${amount}.`),
     next: (month: string, amount: string) => ` ${month} : ${amount} à verser.`,
-    /** Le report (proposée). */
-    carried: (amount: string, month: string) => ` Le reste, ${amount}, passe sur ${month}.`,
   },
 
   confirm: {
-    /** « **Sam dit que tu as payé le restaurant, 45 €.** C'est ça ? » */
-    question: (who: string, label: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé ${label}, ${amount}.`, after: ' C’est ça ?' }),
+    /** « **Sam dit que tu as payé : Restaurants, 45 €.** C'est ça ? » (proposée : l'API nomme les postes et les charges payés, pas ce que Sam a dit). */
+    question: (who: string, labels: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé : ${labels}, ${amount}.`, after: ' C’est ça ?' }),
     /** Les deux réponses (proposées). */
     yes: 'Oui, c’est ça',
     no: 'Non',

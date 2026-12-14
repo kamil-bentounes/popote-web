@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { createContext, use, useRef, useState } from 'react'
 import { ErreurApi, TropDeDemandes } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import {
@@ -8,7 +8,9 @@ import {
   sendTurn,
   TurnInterrupted,
   todayThreadOptions,
+  voiceTodayThreadOptions,
   type AssistantLimit,
+  type Asker,
   type Segment,
   type Thread,
   type TurnReply,
@@ -28,14 +30,13 @@ const THREAD = todayThreadOptions.queryKey
 const LIMIT = assistantLimitOptions.queryKey
 
 /**
- * La conversation avec Popote (spec § 6, § 8). Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti
- * continue la feuille fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à
- * la fois. Une panne garde le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
+ * La conversation avec Popote (spec § 6, § 8), une pour toute la coque (`PopoteConversation`) : la barre et « + Dessert » ouvrent la
+ * même feuille sur le même tour. Elle vit au-dessus de la feuille, qui jette son contenu fermée : un tour parti continue la feuille
+ * fermée (couper le flux couperait le tour côté serveur), et la feuille rouverte le retrouve. Un seul tour à la fois. Une panne garde
+ * le message de la personne ; « Réessayer » rejoue le même tour, que l'API reprend sans le doubler.
  */
-export function usePopote({ open, pathname }: { open: boolean; pathname: string }) {
+export function usePopote({ pathname }: { pathname: string }) {
   const queryClient = useQueryClient()
-  const thread = useQuery({ ...todayThreadOptions, enabled: open })
-  const limit = useQuery({ ...assistantLimitOptions, enabled: open })
   const [exchange, setExchange] = useState<Exchange | null>(null)
   // Le bouton ou la question de la dernière réponse : le prochain envoi l'efface.
   const [action, setAction] = useState<TurnReply['action']>(null)
@@ -48,28 +49,33 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     void queryClient.invalidateQueries({ queryKey: LIMIT })
   }
 
-  async function threadId(): Promise<string> {
-    const current = await queryClient.ensureQueryData(todayThreadOptions)
+  async function threadId(asker: Asker): Promise<string> {
+    const current = await queryClient.ensureQueryData(asker === 'voice' ? voiceTodayThreadOptions : todayThreadOptions)
     if (current !== null) return current.id
     threadKey.current ??= nouvelleCle()
-    const { id } = await createThread(threadKey.current)
+    const { id } = await createThread(threadKey.current, asker)
     threadKey.current = null
     const created: Thread = { id, messages: [], pending_block: null, last_block: null, last_turn: null }
     queryClient.setQueryData(THREAD, created)
     return id
   }
 
-  async function play(request: TurnRequest) {
+  async function play(request: TurnRequest, asker: Asker) {
     if (playing.current) return
     playing.current = true
     setAction(null)
     setExchange({ request, reply: null, status: 'waiting' })
     try {
-      const id = await threadId()
-      const reply = await sendTurn(id, request, (progress) => {
-        if (progress.kind === 'text') setExchange({ request, reply: progress.segments, status: 'waiting' })
-        else rest(progress.backAt)
-      })
+      const id = await threadId(asker)
+      const reply = await sendTurn(
+        id,
+        request,
+        (progress) => {
+          if (progress.kind === 'text') setExchange({ request, reply: progress.segments, status: 'waiting' })
+          else rest(progress.backAt)
+        },
+        { asker },
+      )
       if (reply.mode === 'rest') rest(reply.back_at)
       await queryClient.cancelQueries({ queryKey: THREAD })
       queryClient.setQueryData(THREAD, (known) => known && { ...known, messages: [...known.messages, ...turnMessages(request, reply.segments)] })
@@ -93,12 +99,12 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     }
   }
 
-  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). */
-  function send(text: string): boolean {
+  /** Part si Popote est libre : faux sinon (le texte reste dans le champ). Le mode vocal se nomme (`Asker`) : il dit lui-même le réveil. */
+  function send(text: string, { asker = 'app' }: { asker?: Asker } = {}): boolean {
     const content = text.trim()
     if (content === '' || playing.current) return false
     const screen = screenOf(pathname)
-    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null })
+    void play({ turn_id: crypto.randomUUID(), text: content, screen, target: screen === '/' ? homeTarget() : null }, asker)
     return true
   }
 
@@ -109,11 +115,22 @@ export function usePopote({ open, pathname }: { open: boolean; pathname: string 
     return { day: today.day, meal: today.meal, portion_id: today.meal_row.dish?.portion_id ?? null }
   }
 
-  const retry = () => {
-    if (exchange?.status === 'failed') void play(exchange.request)
+  const retry = ({ asker = 'app' }: { asker?: Asker } = {}) => {
+    if (exchange?.status === 'failed') void play(exchange.request, asker)
   }
 
-  return { thread: thread.data ?? null, threadLoading: thread.isLoading, limit: limit.data, exchange, action, send, retry }
+  return { exchange, action, send, retry }
+}
+
+export type Conversation = ReturnType<typeof usePopote>
+
+/** Posée par la coque connectée, qui tient la conversation. */
+export const PopoteConversation = createContext<Conversation | null>(null)
+
+export function useConversation(): Conversation {
+  const conversation = use(PopoteConversation)
+  if (conversation === null) throw new Error('useConversation hors de PopoteConversation')
+  return conversation
 }
 
 // Le 429 qui met Popote au repos avant que la limite ait été lue : le reste vient de la relecture.

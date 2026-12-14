@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ErreurApi, estRefus } from '../../api/erreurs'
+import { FACT_VALUES, isValueCategory, type Fact, type FactChange, type FactValue } from '../../api/ressources/assistant-facts'
 import type { Habit, HabitChange } from '../../api/ressources/all-habits'
+import { Choices } from '../../budget/setup/Choices'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { useSaisieEnCours } from '../../pwa/saisie-en-cours'
 import { composants } from '../../textes/composants'
@@ -26,6 +28,83 @@ const finish =
     announce(outcome === 'gone' ? textes.alreadyGone : done)
     close(removes || outcome === 'gone')
   }
+
+/** Le fait que Popote a retenu : « Toujours vrai ? » passé sa date de revue, la portée, la valeur d'une catégorie fermée, puis l'oubli. */
+export function FactEditor({ thing: fact, writer, announce, close }: EditorProps<Fact>) {
+  const [scope, setScope] = useState(fact.scope)
+  const [value, setValue] = useState(fact.value)
+  // Le fait relu après un `412` remplace ce qui était choisi : la personne regarde, puis recommence.
+  const [version, setVersion] = useState(fact.version)
+  if (fact.version !== version) {
+    setVersion(fact.version)
+    setScope(fact.scope)
+    setValue(fact.value)
+  }
+  // La feuille repart à neuf à chaque ouverture : « Toujours vrai ? » se juge à ce moment-là.
+  const [openedAt] = useState(Date.now)
+  const reviewDue = Date.parse(fact.review_at) <= openedAt
+  useSaisieEnCours(scope !== fact.scope || value !== fact.value)
+  const failure = writer.failureOf(fact.id)
+  const busy = writer.pending === fact.id
+  const corrected = finish({ announce, close }, textes.corrected, false)
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    const change: FactChange = { ...(scope !== fact.scope && { scope }), ...(value !== null && value !== fact.value && { value }) }
+    if (Object.keys(change).length === 0) close(false)
+    else writer.correctFact(fact, change, corrected)
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {reviewDue && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-extrabold">{textes.review.question}</p>
+          <Button size="petit" busy={busy} pause={writer.pending !== undefined && !busy} onClick={() => writer.correctFact(fact, {}, corrected)}>
+            {textes.review.yes}
+          </Button>
+        </div>
+      )}
+      <form noValidate onSubmit={save} className="flex flex-col gap-3">
+        <Choices
+          legend={textes.scope.legend}
+          name={`portee-${fact.id}`}
+          options={[
+            { value: 'moi', text: textes.scope.moi },
+            { value: 'foyer', text: textes.scope.foyer },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
+        {isValueCategory(fact.category) && (
+          <Choices<FactValue>
+            legend={textes.value}
+            name={`valeur-${fact.id}`}
+            options={FACT_VALUES[fact.category].map((one) => ({ value: one, text: textes.values[one] }))}
+            value={value}
+            onChange={setValue}
+            wrap
+          />
+        )}
+        {failure !== undefined && <Refusal error={failure} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" busy={busy} pause={writer.pending !== undefined && !busy}>
+            {textes.save}
+          </Button>
+          <LinkButton onClick={() => close(false)}>{composants.annuler}</LinkButton>
+        </div>
+      </form>
+      <ConfirmForget
+        label={textes.forgetFact}
+        question={textes.confirm.question(fact.label)}
+        after={textes.confirm.fact}
+        writer={writer}
+        id={fact.id}
+        onForget={() => writer.forgetFact(fact, finish({ announce, close }, textes.forgotten, true))}
+      />
+    </div>
+  )
+}
 
 const NAME_MAX = 80
 const WHOLE = /^\d{1,3}$/
@@ -137,13 +216,14 @@ interface ConfirmForgetProps {
   label: string
   question: string
   after: string
+  yes?: string
   writer: AboutYouWriter
   id: string
   onForget: () => void
 }
 
 /** « Oublier… », qui demande d'abord : le focus passe à « Garder », puis revient au bouton si la personne garde. */
-function ConfirmForget({ label, question, after, writer, id, onForget }: ConfirmForgetProps) {
+export function ConfirmForget({ label, question, after, yes = textes.confirm.yes, writer, id, onForget }: ConfirmForgetProps) {
   const [confirming, setConfirming] = useState(false)
   const askButton = useRef<HTMLButtonElement>(null)
   const keepButton = useRef<HTMLButtonElement>(null)
@@ -174,7 +254,7 @@ function ConfirmForget({ label, question, after, writer, id, onForget }: Confirm
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="danger" busy={busy} pause={writer.pending !== undefined && !busy} onClick={onForget}>
-          {textes.confirm.yes}
+          {yes}
         </Button>
         <Button ref={keepButton} variant="blanc" pause={writer.pending !== undefined} onClick={() => toggle(false)}>
           {textes.confirm.keep}
@@ -184,16 +264,21 @@ function ConfirmForget({ label, question, after, writer, id, onForget }: Confirm
   )
 }
 
-/** Un refus sans champ : l'habitude changée entre-temps, sinon la phrase de l'erreur. */
+/** Un refus sans champ : le fait déjà su ou le plafond du foyer, la chose changée entre-temps, sinon la phrase de l'erreur. */
 function Refusal({ error }: { error: Error }) {
+  const phrase = estRefus(error, 409, 'fait_deja_retenu')
+    ? textes.factTaken
+    : estRefus(error, 409, 'faits_au_plafond')
+      ? textes.factsFull
+      : error instanceof ErreurApi && error.status === 412
+        ? null
+        : phraseDErreur(error).phrase
   return (
     <p role="alert" className="text-note text-erreur">
-      {error instanceof ErreurApi && error.status === 412 ? (
+      {phrase ?? (
         <>
           <strong>{textes.stale.strong}</strong> {textes.stale.after}
         </>
-      ) : (
-        phraseDErreur(error).phrase
       )}
     </p>
   )

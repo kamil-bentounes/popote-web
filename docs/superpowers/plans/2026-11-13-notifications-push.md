@@ -211,16 +211,26 @@ jamais dans un fichier de plus.
   (« preuve sur l'essai, dépend du propriétaire ») : **si F8 l'a faite, reprendre sa conclusion** ; sinon la jouer sur la pile locale avec
   un écouteur qui imprime les octets reçus : `net.http_post(url := 'http://host.docker.internal:<port>/x', body := '{}'::jsonb, …)`, relever le
   corps exact et comparer son `sha256` à celui que la fonction SQL signe. Attendu : mêmes octets (`{}`) ; sinon N6 signe le corps relevé.
-- [ ] **E2 : un vrai Chromium peut s'abonner** (sert N13 et N14). Reprendre le script de C15 et essayer, dans l'ordre : (a) `launchPersistentContext` avec
+- [x] **E2 : un vrai Chromium peut s'abonner** (sert N13 et N14). Reprendre le script de C15 et essayer, dans l'ordre : (a) `launchPersistentContext` avec
   un dossier de profil dont `Default/Preferences` pose `profile.default_content_setting_values.notifications = 1` ; (b) Chromium avec interface sous
   `xvfb-run` ; (c) `channel: 'chrome'` si Chrome est installé. Critère : `pushManager.subscribe({userVisibleOnly: true, applicationServerKey})` rend
   une adresse dont l'hôte est `fcm.googleapis.com`. **Le réseau de Kamil intercepte le TLS** (mémoire du projet) : si `subscribe` échoue pour cette
   raison, jouer l'essai sur un runner GitHub (`workflow_dispatch`, `ubuntu-24.04`, Chromium sous `xvfb-run`) et le dire. Sortie : la recette qui marche,
   ou « impossible » : alors la preuve réelle en Chromium se limite à l'envoi chiffré vers FCM accepté (`201`) sans affichage, et N14 le dit.
-- [ ] **E3 : les hôtes réels** (sert N2). Avec la recette de E2, relever l'adresse d'abonnement rendue par Chromium (FCM) et, si possible, celles de
+  **Résultat (14/12/2026, sur la machine de Kamil, réseau compris)** : la recette (a) marche **sans `xvfb-run` ni Chrome de marque**, à une
+  condition : le Chromium complet en mode sans interface (`chromium.launchPersistentContext(dossier, { channel: 'chromium', headless: true })`, Chrome for
+  Testing 156), avec le profil ci-dessus et `grantPermissions(['notifications'])` ; `subscribe` rend une adresse en quelques secondes. La coquille
+  sans interface de Playwright (le défaut de `headless: true`) échoue : `AbortError: Registration failed - push service not available`. Le Chromium
+  d'Ubuntu (159, snap) donne le même résultat que (a). L'interception TLS du réseau n'a pas gêné l'abonnement. Critère d'hôte : **non tenu**, voir E3.
+- [x] **E3 : les hôtes réels** (sert N2). Avec la recette de E2, relever l'adresse d'abonnement rendue par Chromium (FCM) et, si possible, celles de
   Firefox (`updates.push.services.mozilla.com`) et de WebKit (`web.push.apple.com`, `playwright install webkit` est déjà là : WebKit de Playwright ne
   s'abonne pas à Apple, noter l'écart). Les hôtes relevés doivent passer `adresse_push_valide` ; ceux qui ne passent pas sont **une question à
   trancher**, pas un trou à boucher en élargissant la liste.
+  **Résultat (14/12/2026)** : les deux Chromium libres rendent `https://jmt17.google.com/fcm/send/…`, **pas** `fcm.googleapis.com` : la liste blanche
+  de l'API (`push/adresse.py`, hôtes exacts `fcm.googleapis.com` et `updates.push.services.mozilla.com`) **le refuse**. Question posée à Kamil (journal
+  du 14/12) : ajouter `jmt17.google.com` aux hôtes exacts, ou s'en tenir aux navigateurs de marque ; rien n'est élargi d'ici là. Firefox n'est pas
+  installé ici ; le WebKit de Playwright ne démarre pas sur cette machine (bibliothèques système absentes, déjà vu en N10) : leurs hôtes restent à
+  relever, sans changer ce plan (Firefox et Apple sont déjà dans la liste).
 - [ ] **E4 : la sémantique du `PATCH` des secrets d'un conteneur Scaleway** (sert N8). Le modèle `gestes-13-11.py` envoie une seule clé secrète et constate
   ensuite que les autres tiennent ; **un constat après coup arrive trop tard si le `PATCH` remplace la collection** (les valeurs des secrets ne se relisent
   pas). N8 contient donc une **auto-épreuve obligatoire** (mode `--epreuve`, lancée **toute seule avant** toute écriture sur le conteneur de l'essai) : elle
@@ -1622,6 +1632,7 @@ export const notifications = {
 ### N13 : L'essai de bout en bout avec un faux service de push — ≈ 330 lignes
 
 **Pourquoi :** exigence 5 (« un faux service push local pour l'e2e (autorisé seulement en test) »). **Dépend de :** N7, N12, et du harnais d'e2e contre l'API locale de la fondation (relais local `wrangler dev`, API réelle pour les parcours) : s'il n'existe pas encore, **cette tâche attend** (la preuve côté serveur est déjà dans N7).
+**État (14/12/2026)** : l'étape 1 est livrée (`e2e/aides/chiffrement.ts`, #206). Les étapes 2 à 4 attendent le harnais : les e2e de `popote-web` se jouent contre une API simulée (`API_ORIGIN` vers un port fermé), et une API locale lancée à part garde ses mails en mémoire, hors de portée d'un test Playwright.
 **Fichiers :** `e2e/push.spec.ts`, `e2e/aides/faux-service-push.mjs`, `e2e/aides/chiffrement.mjs` + `e2e/aides/chiffrement.test.mjs`, `e2e/aides/abonne-factice.ts`, `package.json` (script).
 
 - [ ] **Étape 1 : `chiffrement.mjs`** : déchiffrement RFC 8291 / RFC 8188 (`aes128gcm`) avec `node:crypto` (ECDH P-256, HKDF-SHA256, AES-128-GCM), une seule fonction `dechiffre(corps, clePriveeDeLAgent, secretAuth) → Buffer`. **Test du vecteur de l'annexe A de la RFC 8291** (valeurs recopiées de la RFC) : le déchiffrement du corps de la RFC rend « When I grow up, I want to be a watermelon » ; **et** un aller-retour avec un corps produit par `http_ece` (octets figés dans le test, produits une fois par la commande donnée dans le test) : les deux mondes (Python qui chiffre, Node qui déchiffre) s'entendent. **Mutation** : un octet changé dans le corps → échec d'authentification.

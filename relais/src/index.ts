@@ -15,6 +15,13 @@ export interface Env {
 
 /** Au-delà, l'amont est tenu pour injoignable : un Worker n'a sinon aucune borne à ses appels. */
 const DELAI_AMONT_MS = 30_000
+/**
+ * Une lecture ou une invention de recette attend le modèle en une seule requête, que l'API borne à 75 s : le relais l'attend 90 s, sous
+ * les 100 s après lesquelles Cloudflare coupe. Ce sont les routes que l'API laisse durer (`LONG_READING_PATHS` de `limites.py`), sauf
+ * les tours de l'assistant, diffusés en flux, dont les premiers octets arrivent avant 30 s.
+ */
+const DELAI_LECTURE_MS = 90_000
+const LECTURES = /^\/api\/v1\/(recipe-readings|receipt-readings|recipe-inventions|recipe-drafts\/[^/]+\/adjustments)$/
 
 const HSTS = 'max-age=63072000; includeSubDomains'
 
@@ -105,7 +112,7 @@ async function relaie(request: Request, url: URL, env: Env): Promise<Response> {
       // tout », pour tout statut, et vaut aussi si l'option `cache` n'était pas prise en charge.
       cache: 'no-store',
       cf: { cacheTtlByStatus: { '100-599': -1 } },
-      signal: AbortSignal.timeout(DELAI_AMONT_MS),
+      signal: AbortSignal.timeout(LECTURES.test(url.pathname) ? DELAI_LECTURE_MS : DELAI_AMONT_MS),
     })
   } catch (erreur) {
     // Seulement le type de l'erreur : jamais l'URL, ni l'en-tête secret, ni un message de l'amont.

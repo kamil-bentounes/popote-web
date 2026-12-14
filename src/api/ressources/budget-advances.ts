@@ -4,15 +4,13 @@ import { lit } from '../appel'
 import { client } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
-import type { BudgetState } from './budget'
-import type { Operation } from './budget-operations'
 
 /*
- * Les dépenses à la main et les avances (B9), la validation d'un bloc de Popote (plan IA, P5) et la réponse à « Payée deux fois ? »
- * (B9, D28) : routes ABSENTES DU CONTRAT au moment d'écrire ces écrans. Leurs formes sont écrites ici, à la main, d'après le plan de
- * l'API (C8, C12) et le plan IA, et passent par le vrai client : quand le contrat les portera, `MissingPaths` s'efface au profit de
- * `paths`. Tant qu'elles manquent, `routes-protegees.ts` ne les connaît pas : une `401` sur l'une d'elles ne mène pas à « Session
- * expirée ». Chaque montant vient de l'API : l'écran n'additionne ni ne retranche rien.
+ * Les dépenses à la main et les avances (B9) : la liste du mois, confirmer, annuler, répéter une avance et répondre à « Payée deux
+ * fois ? » suivent le contrat. La validation d'un bloc d'argent de Popote (plan IA, P5) y MANQUE encore : la route du contrat ne valide
+ * que les blocs du repas, des faits, des charges et des réglages. Sa forme est écrite ici, à la main, et passe par le vrai client :
+ * quand le contrat la portera, `MissingPaths` s'efface au profit de `paths`. Tant qu'elle manque, `routes-protegees.ts` ne la connaît
+ * pas : une `401` n'y mène pas à « Session expirée ». Chaque montant vient de l'API : l'écran n'additionne ni ne retranche rien.
  */
 
 type Amount = components['schemas']['Montant']
@@ -89,49 +87,13 @@ export type BlockResult =
 export type BlockAction = 'valider' | 'rembourser' | 'abandonner'
 
 /** Une avance ou une dépense à la main du mois (« Les dernières opérations »), que son payeur ou celui qui l'a dite peut annuler. */
-export interface AdvanceEntry {
-  id: string
-  version: number
-  kind: 'expense' | 'advance'
-  /** Le poste ou les charges, tels que le budget les nomme. */
-  label: string
-  amount: Amount
-  payer: Person
-  incurred_on: string
-  state: 'pending_confirmation' | 'confirmed'
-  /** Faux une fois le point du mois validé, ou pour qui n'est ni le payeur ni celui qui l'a dite. */
-  can_cancel: boolean
-}
+export type AdvanceEntry = components['schemas']['AvanceDuMois']
 
-/** Une avance dite pour moi, à confirmer (B1, `pending_for_me.advances_to_confirm`) : « Sam dit que tu as payé le restaurant, 45 €. » */
-export interface AdvanceToConfirm {
-  id: string
-  version: number
-  said_by: Person
-  /** Ce qui a été payé, tel que l'autre l'a dit (« le restaurant ») : une donnée, jamais du HTML. */
-  label: string
-  amount: Amount
-}
+/** Une avance que l'autre a dite pour moi, à confirmer (B1, `pending_for_me.advances_to_confirm`) : rien ne change avant ma réponse. */
+export type AdvanceToConfirm = components['schemas']['AvanceAConfirmer']
 
-/** Une carte d'avance de l'écran Budget (B1, `advances`) : une par personne qui a avancé ce mois-ci. */
-export interface AdvanceCard {
-  person: Person
-  advanced: Amount
-  /** Le virement d'où elle est retirée (`YYYY-MM`) et ce qu'il devient. */
-  next_month: string
-  next_transfer: Amount
-  carried: Carry | null
-}
-
-/** Le double paiement d'une opération (B9, D28) : la charge avancée qui passe aussi sur le compte joint. */
-export interface DoublePayment {
-  advance_line_id: string
-  charge_label: string
-  payer: Person
-}
-
-/** L'opération telle que B7 la rendra avec C8 : `double_payment` dit « Payée deux fois ? ». */
-export type OperationWithConflict = Operation & { double_payment?: DoublePayment | null }
+/** « Payée deux fois ? » (B1, `double_payments`, D28) : la charge avancée qui passe aussi sur le compte joint. */
+export type DoublePayment = components['schemas']['DoublePaiement']
 
 type Json<T> = { content: { 'application/json': T } }
 type Fail = { content: { 'application/problem+json': Problem } }
@@ -146,37 +108,6 @@ interface MissingPaths {
       responses: { 200: Json<{ result: BlockResult }> } & Fails
     }
   }
-  '/api/v1/budget/advances': {
-    get: {
-      responses: { 200: Json<{ advances: AdvanceEntry[] }> } & Fails
-    }
-  }
-  '/api/v1/budget/advances/{id}': {
-    patch: {
-      parameters: { path: { id: string } } & Writes
-      requestBody: Json<{ recurring: boolean }>
-      responses: { 200: Json<{ id: string; version: number; recurring: boolean }> } & Fails
-    }
-  }
-  '/api/v1/budget/advances/{id}/confirmations': {
-    post: {
-      parameters: { path: { id: string } } & Writes
-      responses: { 200: Json<{ id: string; version: number }> } & Fails
-    }
-  }
-  '/api/v1/budget/advances/{id}/cancellations': {
-    post: {
-      parameters: { path: { id: string } } & Writes
-      responses: { 200: Json<{ id: string; version: number }> } & Fails
-    }
-  }
-  '/api/v1/budget/operations/{id}': {
-    patch: {
-      parameters: { path: { id: string } } & Writes
-      requestBody: Json<{ double_payment: 'paid_twice' | 'mistaken' }>
-      responses: { 200: Json<{ operation: OperationWithConflict }> } & Fails
-    }
-  }
 }
 
 const api = client as unknown as Client<MissingPaths>
@@ -184,7 +115,7 @@ const api = client as unknown as Client<MissingPaths>
 /** Les avances et dépenses à la main du mois en cours : l'API choisit le mois. */
 export const advancesOptions = queryOptions({
   queryKey: ['budget', 'advances'],
-  queryFn: ({ signal }) => lit(api.GET('/api/v1/budget/advances', { signal })),
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/advances', { signal })),
 })
 
 // Une panne de cette lecture ne prend pas l'écran : les lignes ne se montrent pas.
@@ -200,26 +131,23 @@ export const postBlockValidation = (block: Pick<BudgetBlock, 'id' | 'thread_id' 
 
 export const patchRecurring = (advance: { id: string; version: number }, recurring: boolean, key: CleIdempotence) =>
   lit(
-    api.PATCH('/api/v1/budget/advances/{id}', {
-      params: { path: { id: advance.id }, header: { 'If-Match': `"v${advance.version}"`, 'Idempotency-Key': key } },
+    client.PATCH('/api/v1/budget/advances/{avance_id}', {
+      params: { path: { avance_id: advance.id }, header: { 'If-Match': `"v${advance.version}"`, 'Idempotency-Key': key } },
       body: { recurring },
     }),
   )
 
 export const postConfirmation = (id: string, key: CleIdempotence) =>
-  lit(api.POST('/api/v1/budget/advances/{id}/confirmations', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+  lit(client.POST('/api/v1/budget/advances/{avance_id}/confirmations', { params: { path: { avance_id: id }, header: { 'Idempotency-Key': key } } }))
 
 export const postCancellation = (id: string, key: CleIdempotence) =>
-  lit(api.POST('/api/v1/budget/advances/{id}/cancellations', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+  lit(client.POST('/api/v1/budget/advances/{avance_id}/cancellations', { params: { path: { avance_id: id }, header: { 'Idempotency-Key': key } } }))
 
-export const patchDoublePayment = (operation: Pick<Operation, 'id' | 'version'>, answer: 'paid_twice' | 'mistaken', key: CleIdempotence) =>
+/** La réponse vaut pour la version de l'opération que la question donne : rangée entre-temps, l'API rend `412`. */
+export const patchDoublePayment = (question: Pick<DoublePayment, 'operation_id' | 'operation_version'>, answer: 'paid_twice' | 'mistaken', key: CleIdempotence) =>
   lit(
-    api.PATCH('/api/v1/budget/operations/{id}', {
-      params: { path: { id: operation.id }, header: { 'If-Match': `"v${operation.version}"`, 'Idempotency-Key': key } },
+    client.PATCH('/api/v1/budget/operations/{id}', {
+      params: { path: { id: question.operation_id }, header: { 'If-Match': `"v${question.operation_version}"`, 'Idempotency-Key': key } },
       body: { double_payment: answer },
     }),
   )
-
-// B1 rend ces deux listes sans forme dans le contrat (« forme de C8 ») : elles se lisent ici, à la forme du plan de l'API.
-export const advanceCardsOf = (state: BudgetState) => state.advances as unknown as AdvanceCard[]
-export const advancesToConfirmOf = (state: BudgetState) => state.pending_for_me.advances_to_confirm as unknown as AdvanceToConfirm[]

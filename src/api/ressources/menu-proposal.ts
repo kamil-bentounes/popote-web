@@ -7,27 +7,27 @@ import type { CookingSession } from './cooking'
 
 /*
  * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : le meilleur du classement, le suivant, une carte changée, ou les recettes
- * retenues complétées ; « Ça me va » le valide.
+ * retenues complétées, sous les filtres qu'une phrase a dits ; « Ça me va » le valide.
  */
 type Schemas = components['schemas']
 export type MenuDemand = Schemas['MenuDemand']
 export type MenuProposal = Schemas['MenuProposal']
 export type MenuItem = Schemas['MenuItem']
 export type MenuReason = MenuItem['reason']
+/** Les filtres en vigueur d'un menu, à renvoyer tels quels avec les demandes suivantes. */
+export type MenuFilters = MenuProposal['filters']
+/** Ce que Popote a compris d'une phrase, pour le récapitulatif. */
+export type UnderstoodFilters = Schemas['UnderstoodFilters']
+export type DishType = Schemas['DishType']
 export type MenuJob = Schemas['PlanJob']
 export type ConfirmedMenu = Schemas['ConfirmedMenu']
 
 /** Le temps d'un menu se relit toutes les 1 à 2 secondes (contrat de `GET …/plan-jobs/{job_id}`), comme le calcul d'un plan. */
 export const MINUTES_POLL_MS = 1500
 
-/** Un menu de l'API : les mêmes entrées redonnent le même menu, sans clé d'idempotence (rien n'est retenu). */
+/** Un menu de l'API : les mêmes entrées redonnent le même menu, rien n'est retenu, d'où aucune clé d'idempotence. */
 export const proposeMenu = (id: string, demand: MenuDemand) =>
-  lit(
-    client.POST('/api/v1/cooking-sessions/{id}/menu-proposals', {
-      params: { path: { id } },
-      body: demand,
-    }),
-  )
+  lit(client.POST('/api/v1/cooking-sessions/{id}/menu-proposals', { params: { path: { id } }, body: demand }))
 
 /** Le menu affiché, et le rang du classement d'où il vient : un menu changé d'une carte n'en a plus, « Autre menu » part du sien. */
 export interface ShownMenu {
@@ -35,8 +35,12 @@ export interface ShownMenu {
   rank: number
 }
 
-/** Le menu suivant du classement : celui d'après, ou la complétion d'après quand des recettes étaient déjà retenues. */
-export const nextDemand = (completing: boolean, rank: number): MenuDemand => ({ mode: completing ? 'complete' : 'another', rank })
+/** Le menu suivant du classement, sous les mêmes filtres : celui d'après, ou la complétion d'après quand des recettes étaient retenues. */
+export const nextDemand = (completing: boolean, rank: number, filters: MenuFilters): MenuDemand => ({
+  mode: completing ? 'complete' : 'another',
+  rank,
+  filters,
+})
 
 /**
  * Le menu affiché pour cette version de la session : le meilleur, ou ses recettes retenues complétées jusqu'à la cible. « Autre menu »

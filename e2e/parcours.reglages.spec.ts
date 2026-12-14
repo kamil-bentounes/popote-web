@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { openPopote, popoteColumn } from './aides/popote.ts'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
 import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.ts'
 
@@ -51,13 +52,6 @@ const turnsSent = (requests: readonly SeenRequest[]) => sentTo(requests, /^\/api
 const validationsSent = (requests: readonly SeenRequest[]) => sentTo(requests, /^\/api\/v1\/threads\/[^/]+\/blocks\/[^/]+\/validations$/)
 
 /** La barre « Parle-moi » ouvre la feuille de Popote. */
-async function openPopote(page: Page) {
-  await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
-  await expect(sheet).toBeVisible()
-  return sheet
-}
-
 /** Une phrase écrite à Popote, envoyée par Entrée, jusqu'à sa réponse fixée. */
 async function say(sheet: Locator, text: string, answer: string) {
   const field = sheet.getByRole('textbox', { name: 'Ta demande' })
@@ -181,7 +175,8 @@ test.describe('les réglages et les objectifs', () => {
     await expect(page.getByText(spaced('2 000 kcal · 110 g'))).toBeVisible()
     await expect(page.getByText(spaced('Aujourd’hui : 980 / 2 000 kcal'))).toBeVisible()
     await expect(page.getByRole('slider')).toHaveCount(0)
-    await expect(page.getByRole('textbox')).toHaveCount(0)
+    // Sur PC, la colonne de Popote garde son champ : l'écran, lui, n'en a aucun.
+    await expect(page.getByRole('textbox').and(page.locator(':not(section[aria-label="Popote"] *)'))).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Enregistrer' })).toHaveCount(0)
 
     await lea.page.goto('/reglages/objectifs')
@@ -458,22 +453,26 @@ test.describe('la cuisine', () => {
     await expect(lea.page.getByText(potLine)).toHaveCount(0)
   })
 
-  test('47. « De toi » : Sam lit, puis oublie, ses habitudes ; jamais celles de Léa, qui garde les siennes', async ({ page, lea }) => {
+  test('47. « De toi » : Sam lit, puis oublie, ce que Popote sait de lui, le focus au titre ; jamais ce qu’il sait de Léa, qui garde le sien', async ({ page, lea }) => {
     await page.goto('/reglages/cuisine/retenu')
     const aboutSam = page.getByRole('region', { name: 'De toi' })
-    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toContainText('Skyr 150 g')
+    await expect(aboutSam.getByRole('button', { name: 'N’aime pas : Champignon de Paris' })).toBeVisible()
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'De vous' }).getByRole('button', { name: 'Cuisine le week-end' })).toBeVisible()
+    await expect(page.getByText('Poivron')).toHaveCount(0)
     await expect(page.getByText('Petit-déjeuner de Léa')).toHaveCount(0)
 
-    await aboutSam.getByRole('button', { name: /^Mon dessert/ }).click()
-    const sheet = page.getByRole('dialog', { name: 'Mon dessert' })
-    await sheet.getByRole('button', { name: 'Oublier cette habitude' }).click()
+    await aboutSam.getByRole('button', { name: 'N’aime pas : Champignon de Paris' }).click()
+    const sheet = page.getByRole('dialog', { name: 'N’aime pas : Champignon de Paris' })
+    await sheet.getByRole('button', { name: 'Oublier ce fait' }).click()
     await sheet.getByRole('button', { name: 'Oublier', exact: true }).click()
-    await expect(page.getByText('Mon dessert')).toHaveCount(0)
-    await expect(aboutSam.getByText('Rien d’appris pour l’instant.')).toBeVisible()
+    await expect(page.getByText('Champignon de Paris')).toHaveCount(0)
     await expect(aboutSam.getByRole('heading', { name: 'De toi' })).toBeFocused()
+    await expect(aboutSam.getByRole('button', { name: /^Mon dessert/ })).toBeVisible()
 
     await lea.page.goto('/reglages/cuisine/retenu')
     const aboutLea = lea.page.getByRole('region', { name: 'De toi' })
+    await expect(aboutLea.getByRole('button', { name: 'N’aime pas : Poivron' })).toBeVisible()
     await expect(aboutLea.getByRole('button', { name: /^Petit-déjeuner de Léa/ })).toBeVisible()
     await expect(lea.page.getByText('Mon dessert')).toHaveCount(0)
   })
@@ -507,7 +506,7 @@ test.describe('la cuisine', () => {
 })
 
 test.describe('Popote et moi', () => {
-  test('40. « Ce que je sais de toi » sépare ce que Popote lit de ce qui part, dit où tourne le service, et ne nomme personne', async ({ page }) => {
+  test('40. « Ce que je sais de toi » sépare ce que Popote lit, ce qui part et ce qui ne part jamais, dit où tourne le service, et ne nomme personne', async ({ page }) => {
     await page.goto('/reglages')
     await page.getByRole('link', { name: /^Popote et moi/ }).click()
     await page.getByRole('link', { name: 'Voir', exact: true }).click()
@@ -516,6 +515,7 @@ test.describe('Popote et moi', () => {
     const screen = title.locator('..')
     await expect(screen.getByRole('heading', { name: 'Ce que je lis dans l’appli pour te répondre', level: 2 })).toBeVisible()
     await expect(screen.getByRole('heading', { name: 'Ce qui part au service qui me fait réfléchir', level: 2 })).toBeVisible()
+    await expect(screen.getByRole('heading', { name: 'Ce qui ne part jamais', level: 2 })).toBeVisible()
     await expect(screen.getByText('Où il tourne : États-Unis.')).toBeVisible()
     const shown = await screen.innerText()
     for (const personal of [/Sam/, /Léa/, /exemple\.fr/, /2\s?400/, /2\s?000/, /\b110\b/, /\bkg\b/]) expect(shown).not.toMatch(personal)
@@ -533,6 +533,36 @@ test.describe('Popote et moi', () => {
       await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveClass(/jauge--jaune/)
       expect(new Set((await usage.textContent())?.match(/\d+/g))).toEqual(new Set(['62', '6', '18', '1']))
     }
+  })
+
+  test('35. Limite du jour atteinte : Popote ne répond plus et le dit avec son retour, le mois n’est pas plein, et tout se règle à l’écran', async ({ page, world, isMobile }) => {
+    world.reachDayLimit()
+    // La feuille ne dit « demain » que d'un retour au lendemain du jour de l'appareil : celui du monde, un soir.
+    await page.clock.setSystemTime(new Date(`${TODAY}T19:00:00Z`))
+    await page.goto('/reglages/popote')
+    await expect(page.getByTestId('bulle-popote')).toHaveText('J’ai atteint ma limite pour aujourd’hui. Les réglages restent à l’écran. Je reviens à 6 h.')
+    const usage = page.getByRole('region', { name: 'Ce qu’on m’a demandé' })
+    await expect(usage).toContainText('Limite du jour atteinte')
+    await expect(usage.getByRole('progressbar', { name: 'Pris aujourd’hui' })).toHaveAttribute('aria-valuenow', '100')
+    await expect(usage).toContainText('Il reste 40 %')
+    await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveAttribute('aria-valuenow', '60')
+
+    // Sur un téléphone, Popote est la barre et sa feuille ; sur PC, sa colonne (spec § 9).
+    if (isMobile) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+    const popote = isMobile ? page.getByRole('dialog', { name: 'Je me repose' }) : popoteColumn(page)
+    await expect(popote.getByRole('heading', { name: 'Je me repose' })).toBeVisible()
+    await expect(popote).toContainText('De retour demain à 6 h.')
+    await expect(popote.getByRole('textbox', { name: 'Ta demande' })).toBeDisabled()
+    if (isMobile) {
+      await page.keyboard.press('Escape')
+      await expect(popote).toBeHidden()
+    }
+
+    await page.goto('/reglages/cuisine')
+    await page.getByRole('button', { name: 'Four · 2 plats' }).click()
+    await expect(page.getByRole('button', { name: 'Four', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    expect(world.ownedAppliances()).toEqual(['plaques'])
+    expect(world.requests.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.startsWith('/api/v1/threads'))).toEqual([])
   })
 
   test('45. « Popote parle » s’allume pour Sam seul, « Écouter » prend la voix de l’appareil ; sans voix, la ligne est grisée', async ({ page, lea, world }) => {
@@ -581,10 +611,11 @@ test.describe('Popote règle en parlant', () => {
   test('15. « mets-moi 2 200 kcal » récapitule, et rien ne change avant « Valider » au toucher, pas même un « oui » ; « supprime mon compte » mène à l’écran', async ({
     page,
     world,
+    isMobile,
   }) => {
     const before = world.goalsOf(world.sam)
     await page.goto('/reglages/objectifs')
-    const sheet = await openPopote(page)
+    const sheet = await openPopote(page, isMobile)
     await say(sheet, 'mets-moi 2 200 kcal', 'Touche « Valider » si c’est bon.')
     await expect(sheet.locator('[data-block]')).toContainText(spaced('Énergie : 2 200 kcal, à partir de demain.'))
     await say(sheet, 'oui', 'Pour régler, touche « Valider » sous le récapitulatif.')
@@ -607,9 +638,10 @@ test.describe('Popote règle en parlant', () => {
   test('26. « je fais 82 kg, perdre un peu » part comme toute phrase et peut mener à « Aide-moi à choisir » ; « 2 kg de farine » n’est pas filtré', async ({
     page,
     world,
+    isMobile,
   }) => {
     await page.goto('/')
-    const sheet = await openPopote(page)
+    const sheet = await openPopote(page, isMobile)
     await say(sheet, '2 kg de farine', 'C’est noté.')
     await say(sheet, 'je fais 82 kg, perdre un peu', 'Je peux t’aider à choisir tes objectifs.')
     expect(turnsSent(world.requests).map(({ text, screen }) => ({ text, screen }))).toEqual([
@@ -660,7 +692,7 @@ test.describe('aide et bugs', () => {
 
   /** Sam dit ce qui s'est passé, depuis l'aide : l'écran récapitule ce qui part, le ticket. */
   async function tell(page: Page, said: string) {
-    await page.goto('/reglages/aide/signaler')
+    await page.goto('/reglages/aide/bug')
     await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill(said)
     await page.getByRole('button', { name: 'Continuer' }).click()
     return page.getByRole('region', { name: 'Signalement' })

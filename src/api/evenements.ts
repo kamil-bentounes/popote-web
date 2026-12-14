@@ -1,12 +1,14 @@
 // Le seul point de contact entre la couche API et les états transverses (réveil, limite, réseau, session) :
 // ils s'y abonnent sans toucher à `client.ts`.
 export type Evenements = {
-  'requete:debut': { id: string; methode: string; chemin: string }
+  /** `reveilGere` : l'écran qui attend la réponse dit lui-même le réveil de l'API (le mode vocal) ; l'écran de réveil ne le recouvre pas. */
+  'requete:debut': { id: string; methode: string; chemin: string; reveilGere?: boolean }
   'requete:fin': { id: string; methode: string; chemin: string; issue: 'reponse' | 'coupure' | 'delai' | 'annulee'; statut?: number }
   /** Une réponse en échec ; `reference` est son `X-Request-Id`, tel que reçu : les dernières erreurs en gardent le numéro (§ 10.1). */
   'reponse:echec': { methode: string; chemin: string; statut: number; reference: string | null }
   limite: { methode: string; chemin: string; retryApresS: number }
-  'non-authentifie': { methode: string; chemin: string }
+  /** `fermee` : l'API a dit `session_fermee` (cet appareil déconnecté ailleurs), et non une session échue ou inconnue. */
+  'non-authentifie': { methode: string; chemin: string; fermee: boolean }
   /** Une route du foyer a répondu `403 aucun_foyer` : la personne est connectée mais n'a plus de foyer. */
   'aucun-foyer': { methode: string; chemin: string }
   'reseau:erreur': { methode: string; chemin: string; nature: 'coupure' | 'delai' }

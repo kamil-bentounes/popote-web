@@ -133,6 +133,8 @@ export const budget = {
     /** « 262 / 500 € » : le dépensé sans symbole, le prévu avec. */
     spentOfPlanned: (spent: string, planned: string) => `${spent} / ${planned}`,
     overBy: (amount: string) => `dépassé de ${amount}`,
+    /** Ce qui reste du prévu, dit sous un thème de « Mon compte » (§ 8.1). */
+    remaining: (amount: string) => `reste ${amount}`,
     fixedPassed: (passed: number, total: number) => `${passed} ${isOne(passed) ? 'passée' : 'passées'} sur ${total}`,
     myAccount: 'Mon compte',
     myAccountToSort: (count: number) => `${count} à ranger`,
