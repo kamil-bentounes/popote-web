@@ -21,7 +21,9 @@ export async function exigeUneSession(queryClient: QueryClient, location: { path
     if (erreur instanceof ErreurApi && erreur.status === 401) {
       // Plus de session : rien de ce que la page d'avant avait lu ne doit rester pour la personne qui se connectera ensuite.
       queryClient.clear()
-      throw redirect({ to: '/entrer', search: { retour: cheminSur(location.pathname + location.searchStr) } })
+      // Fermée ailleurs : le jeton de cet appareil a servi, la porte le dit, même à la réouverture de l'appli.
+      const raison = erreur.code === 'session_fermee' ? 'fermee' : undefined
+      throw redirect({ to: '/entrer', search: { retour: cheminSur(location.pathname + location.searchStr), raison } })
     }
     throw erreur
   }

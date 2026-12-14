@@ -1,7 +1,6 @@
 import { Link, Navigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useBudget, type BudgetState } from '../api/ressources/budget'
-import { advanceCardsOf, advancesToConfirmOf } from '../api/ressources/budget-advances'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { Avatar } from '../ui/Avatar'
@@ -55,7 +54,7 @@ export function BudgetScreen() {
   const myName = me.display_name
   const read = state ? bubblePhrase(state, myName) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
-  const first = state ? advancesToConfirmOf(state)[0] : undefined
+  const first = state?.pending_for_me.advances_to_confirm[0]
   const toConfirm = first?.id === answered?.id ? undefined : first
   const question = toConfirm ? (
     <AdvanceToConfirm key={toConfirm.id} advance={toConfirm} onAnswered={(said) => setAnswered({ id: toConfirm.id, said })} />
@@ -129,7 +128,7 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
             <Transfers state={state} />
           </Enter>
         )}
-        {advanceCardsOf(state).length > 0 && (
+        {state.advances.length > 0 && (
           <Enter rang={2}>
             <AdvanceCards state={state} />
           </Enter>

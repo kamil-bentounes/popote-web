@@ -94,3 +94,46 @@ export const postHouseholdAnswer = (id: string, answer: Answer, key: CleIdempote
 /** « C'est ton virement vers le compte joint ? » : `yes` annonce le virement et range l'opération dessus ; `no` la range pour soi. */
 export const postTransferLinkAnswer = (id: string, answer: Answer, key: CleIdempotence) =>
   lit(client.POST('/api/v1/budget/operations/{id}/transfer-link-answers', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: { answer } }))
+
+/** Le bloc validé : le brouillon de « Oui », sa charge choisie, son montant au plus celui de l'opération. */
+export type HouseholdAdvanceBlock = components['schemas']['AvanceDuBrouillon']
+/** L'avance notée, confirmée et retirée du prochain virement ; l'opération, rangée « pour le foyer ». */
+export type HouseholdAdvance = components['schemas']['AvanceDepuisLOperation']
+
+/** « Pas deux fois » (§ 9) : la charge est déjà passée sur le compte joint ce mois-ci (le jour dit), ou déjà avancée. */
+export type TwiceRefusal = { status: 'deja_passee'; paid_on: string } | { status: 'deja_avancee' }
+export type HouseholdAdvanceOutcome = ({ status: 'noted' } & HouseholdAdvance) | TwiceRefusal
+
+class Twice extends Error {
+  override readonly name = 'Twice'
+  readonly refusal: TwiceRefusal
+
+  constructor(refusal: TwiceRefusal) {
+    super(refusal.status)
+    this.refusal = refusal
+  }
+}
+
+const twiceOf = ({ code, paid_on: paidOn }: Pick<components['schemas']['ProblemeDejaPassee'], 'code' | 'paid_on'>): TwiceRefusal | null => {
+  if (code === 'deja_avancee') return { status: 'deja_avancee' }
+  if (code === 'deja_passee' && paidOn) return { status: 'deja_passee', paid_on: paidOn }
+  return null
+}
+
+/** Valide le bloc de « Oui, pour le foyer » : l'avance se note et l'opération se range d'un même geste, ou rien, « pas deux fois ». */
+export const postHouseholdAdvance = (id: string, block: HouseholdAdvanceBlock, key: CleIdempotence): Promise<HouseholdAdvanceOutcome> =>
+  lit(
+    client
+      .POST('/api/v1/budget/operations/{id}/household-advances', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: block })
+      .then((result) => {
+        const twice = result.response.status === 409 && result.error ? twiceOf(result.error) : null
+        if (twice) throw new Twice(twice)
+        return result
+      }),
+  ).then(
+    (noted) => ({ status: 'noted', ...noted }),
+    (error: unknown) => {
+      if (error instanceof Twice) return error.refusal
+      throw error
+    },
+  )

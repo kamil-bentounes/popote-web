@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
-import { openCorrection } from '../api/ressources/recipe-drafts'
+import { openCorrection } from '../api/ressources/recipe-readings'
 import {
   deleteRecipe,
   forgetSheet,

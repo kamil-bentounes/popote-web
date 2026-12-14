@@ -238,6 +238,38 @@ export const sendDeparture = (id: string, cookId: string, key: CleIdempotence) =
     }),
   )
 
+/** Un cuisinier revient (« Je suis là ! ») : le plan se refait avec lui ; une session en pause le reste, « Reprendre » la relance. */
+export const sendArrival = (id: string, cookId: string, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/cooks/{cook_id}/arrivals', {
+      params: { path: { id, cook_id: cookId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
+/** L'écoute mains libres de la session : tenue par cet appareil, ou prise par un autre (`personId` : mon compte ailleurs, ou l'autre). */
+export type HandsFreeLease = { kind: 'held' } | { kind: 'taken'; personId: string }
+
+/**
+ * Prendre, ou reprendre, l'écoute mains libres : un seul appareil de la session écoute (critère 52). Le bail dure 60 s ; l'écran le
+ * reprend avant qu'il ne tombe. Un autre appareil qui le tient le dit (`taken`) ; toute autre erreur remonte.
+ */
+export async function takeHandsFree(id: string): Promise<HandsFreeLease> {
+  const answer = client.POST('/api/v1/cooking-sessions/{id}/hands-free', { params: { path: { id } } })
+  try {
+    await lit(answer)
+    return { kind: 'held' }
+  } catch (error) {
+    if (!(error instanceof ErreurApi && error.status === 409 && error.code === 'mains_libres_prises')) throw error
+    const body: unknown = (await answer).error
+    const listener = typeof body === 'object' && body !== null && 'listener' in body ? body.listener : undefined
+    if (typeof listener !== 'string' || listener === '') throw error
+    return { kind: 'taken', personId: listener }
+  }
+}
+
+/** Rendre l'écoute : un autre appareil peut la prendre sans attendre la fin du bail. */
+export const releaseHandsFree = (id: string) => lit(client.DELETE('/api/v1/cooking-sessions/{id}/hands-free', { params: { path: { id } } }))
+
 /** Un appareil de la session n'est plus là (« Le four est pris ») : le plan se refait sans lui. */
 export const reportOutage = (id: string, appliance: string, key: CleIdempotence) =>
   lit(

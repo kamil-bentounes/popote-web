@@ -12,6 +12,9 @@ const parts = (count: number) => counted(count, 'part', 'parts')
 const trays = (count: number) => counted(count, 'barquette', 'barquettes')
 const items = (count: number) => counted(count, 'article', 'articles')
 
+/** Le foyer n'a pas dit ses allergies (§ 4.7) : au menu proposé comme au remplaçant d'un article. */
+export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies :', after: ' vérifie les ingrédients.' }
+
 // Proposé : la spec ne nomme que la soupe et le plat au four.
 const DISH_TYPES: Readonly<Record<DishType, string>> = {
   soup: 'soupe',
@@ -170,8 +173,7 @@ export const cooking = {
     here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va ?' : ' Ça te va ?' }),
     /** Proposé : la spec ne dit que la limite de 30 parts ; l'API rend les parts du menu quand la cible ne se fait pas. */
     reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)} :`, after: ' je n’ai pas de quoi en faire plus. Ça te va ?' }),
-    /** Proposé. */
-    allergiesUnknown: 'Je ne connais pas vos allergies : ce menu n’en tient pas compte.',
+    allergiesUnknown,
     /** Proposé : la liste des cartes et le résumé, nommés pour un lecteur d'écran. */
     list: 'Le menu proposé',
     summary: 'Le menu en bref',
@@ -198,9 +200,10 @@ export const cooking = {
     choose: 'Je choisis',
     stamp: 'Menu validé',
     validated: { strong: 'Menu validé !', after: ' Je prépare la liste de courses.' },
-    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, ou sans rien à proposer. */
+    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, de la dernière carte qu'on retire, ou sans rien à proposer. */
     noMore: 'Je n’ai pas d’autre menu à te proposer.',
     stale: 'Le menu a changé entre-temps : en voici un à jour.',
+    lastCard: 'Je garde au moins une recette au menu.',
     nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
     /**
      * « Le dire » : le récapitulatif de ce que Popote a compris (« **Sans soupe : compris.** »), et la phrase qui ne dit aucun filtre.
