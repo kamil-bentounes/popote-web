@@ -52,7 +52,7 @@ export function ReviewScreen() {
 function ReviewOf({ personId, period, name }: { personId: string; period: ReviewPeriod; name: string | null }) {
   const read = useQuery({ ...reviewOptions(period, personId), throwOnError: firstReadOnly }).data
   if (read === undefined) return <p className="text-note">{texts.review.loading}</p>
-  const phrase = phraseOf(read.phrase)
+  const phrase = phraseOf(read.phrase, name)
   return (
     <>
       {phrase !== null && (
@@ -70,9 +70,10 @@ function ReviewOf({ personId, period, name }: { personId: string; period: Review
   )
 }
 
-/** La phrase de Popote ; un code hors de la liste fermée (une API plus récente que ce front) n'en dit aucune. */
-function phraseOf(code: string): Phrase | null {
-  return Object.hasOwn(texts.review.phrases, code) ? texts.review.phrases[code as keyof typeof texts.review.phrases] : null
+/** La phrase de Popote, au nom de l'autre membre s'il en a un ; un code hors de la liste fermée (une API plus récente que ce front) n'en dit aucune. */
+function phraseOf(code: string, name: string | null): Phrase | null {
+  const phrases: Record<string, Phrase> = name === null ? texts.review.phrases : { ...texts.review.phrases, ...texts.review.phrasesFor(name) }
+  return Object.hasOwn(phrases, code) ? phrases[code]! : null
 }
 
 /**
