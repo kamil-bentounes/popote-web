@@ -65,6 +65,6 @@ dans `src/textes/<domaine>.ts` et sont **la seule source** de cet état : un par
 `#coque`, que le réveil rend inerte) ou dans la coque (`__root.tsx`) s'il doit rester dans le flux.
 
 ## Les gardes qui font échouer la CI
-Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/` sauf `sw/push-api.ts`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur…),
+Lint (oxlint, `jsx-a11y`), `tsc -b` et `tsc -p relais`, `npm test` (`architecture.test.ts` : aucun `fetch` hors de `api/` sauf `sw/push-api.ts`, pas de `VITE_`, de `innerHTML`, de stockage du navigateur… ; `relais/workerd.test.ts` : dans workerd, le délai du relais ne coupe pas un flux),
 `jetons:verifie`, `contrat:verifie`, la garde du build (`garde-du-build.sh` : CSP, service worker, PWA), le banc (CSP en `enforce`, axe, cibles, clavier, comparaison stricte avec
 `reference.html`), Lighthouse (les budgets), gitleaks, `npm audit`.
