@@ -4,7 +4,7 @@ import { describe, euros, problem, serveApi, type Answer, type Person, type Repl
 import { CATALOG } from './budget-world.ts'
 
 /*
- * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23, 25, 30, 31 et 37 à 39) : le budget de Sam et Léa est
+ * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 21, 23, 25, 26, 28 à 31 et 37 à 39) : le budget de Sam et Léa est
  * posé, le compte joint branché par Sam (ou aucune banque), parfois son compte perso, et novembre est ouvert. L'API simulée calcule ce
  * que l'écran lit (B1, les opérations, les virements, les avances, « Mon compte », les questions du perso) à partir de son état, comme
  * la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
@@ -92,6 +92,8 @@ export interface SeedOperation {
   unplanned?: boolean
   /** Au perso : la pastille du catalogue de l'enseigne que le libellé désigne, ce que « Je l'ajoute à tes charges ? » propose. */
   brand?: string
+  /** Au perso : un débit du montant du virement de Sam, sans crédit qui le confirme : « C'est ton virement vers le compte joint ? ». */
+  transferToJoint?: boolean
 }
 
 /**
@@ -108,6 +110,8 @@ export interface MonthStart {
   /** Le jour de novembre où l'API se croit. */
   day: number
   toSort?: SeedOperation[]
+  /** Les opérations du joint déjà validées en novembre, déjà comptées dans leur poste. */
+  validated?: SeedOperation[]
   /** La banque du compte joint : lue la veille au soir (par défaut), qui ne répond plus depuis, ou jamais branchée. */
   bank?: 'read' | 'down' | 'none'
   advances?: SeedAdvance[]
@@ -127,14 +131,16 @@ export class MonthWorld {
   private readonly requests: SeenRequest[] = []
   private readonly people: [Person, Person]
   private today: string
-  private readonly bank: NonNullable<MonthStart['bank']>
+  private bank: NonNullable<MonthStart['bank']>
   private readonly connectionId = randomUUID()
   private readonly reservedId = randomUUID()
   private readonly posts: Post[]
   private readonly personalPosts: (PersonalPost & { id: string })[]
+  /** L'accès du compte perso de Sam : ce qu'un renouvellement désigne. */
+  readonly personalConnectionId = randomUUID()
   private readonly personalAccountId = randomUUID()
   /** Sam a branché son compte perso. */
-  private readonly personalConnected: boolean
+  private personalConnected: boolean
   private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité', theme: 1, cents: 6_000 }]
   private readonly advances: HeldAdvance[]
   private readonly operations: Operation[]
@@ -150,8 +156,10 @@ export class MonthWorld {
   private readonly transfers: HeldTransfer[]
   /** Les virements que la prochaine lecture de la banque trouvera, avec leur jour. */
   private readonly arriving = new Map<string, string>()
+  /** Léa a quitté le foyer : le budget attend qu'ils soient de nouveau deux. */
+  private paused = false
 
-  constructor({ day, toSort = [], bank = 'read', advances = [], personal }: MonthStart) {
+  constructor({ day, toSort = [], validated = [], bank = 'read', advances = [], personal }: MonthStart) {
     this.people = [
       { id: randomUUID(), firstName: 'Sam', email: 'sam@exemple.fr', seatId: randomUUID() },
       { id: randomUUID(), firstName: 'Léa', email: 'lea@exemple.fr', seatId: randomUUID() },
@@ -169,6 +177,7 @@ export class MonthWorld {
     this.personalPosts = (personal?.posts ?? []).map((post) => ({ ...post, id: randomUUID() }))
     this.operations = [
       ...toSort.map((seed) => this.operationOf(seed)),
+      ...validated.map((seed) => this.operationOf(seed, 'household', 'validated')),
       ...(personal?.toSort ?? []).map((seed) => this.operationOf(seed, 'personal')),
       ...(personal?.validated ?? []).map((seed) => this.operationOf(seed, 'personal', 'validated')),
     ]
@@ -209,6 +218,23 @@ export class MonthWorld {
     this.arriving.set(transfer.id, this.today)
   }
 
+  /**
+   * Le 30, la banque du perso de Sam montre un débit du montant exact de son virement de décembre : l'API, sûre du rapprochement,
+   * l'annonce d'elle-même (`personal_auto`).
+   */
+  transferLeavesPersonal() {
+    const transfer = this.transfers.find(({ person, month }) => person.first_name === 'Sam' && month === NEXT_MONTH)
+    if (transfer === undefined || !this.personalConnected) throw new Error('ni virement de décembre ni compte perso pour Sam')
+    this.announce(transfer, 'personal_auto')
+  }
+
+  /** Léa quitte le foyer : comme le départ de popote-api (0203), le plan passe en pause et ses virements sont effacés. */
+  leaLeaves() {
+    this.paused = true
+    const lea = this.people[1]
+    this.transfers.splice(0, this.transfers.length, ...this.transfers.filter(({ person }) => person.first_name !== lea.firstName))
+  }
+
   async connect(context: BrowserContext, personId: string) {
     await serveApi(context, this.requests, (request, path, body) => this.answer(this.person(personId), request, path, body))
   }
@@ -218,6 +244,8 @@ export class MonthWorld {
     const query = new URL(request.url()).searchParams
     const [, transferId, action] = /^\/budget\/transfers\/([^/]+)\/(declarations|reminders)$/.exec(path) ?? []
     const [, operationId] = /^\/budget\/operations\/([^/]+)$/.exec(path) ?? []
+    const [, linkedId] = /^\/budget\/operations\/([^/]+)\/transfer-link-answers$/.exec(path) ?? []
+    const [, connectionId] = /^\/budget\/bank-connections\/([^/]+)$/.exec(path) ?? []
     const [, advanceId] = /^\/budget\/advances\/([^/]+)\/cancellations$/.exec(path) ?? []
     const [, seatId] = /^\/budget\/personal-accounts\/([^/]+)\/overview$/.exec(path) ?? []
     const [, answeredId, household] = /^\/budget\/operations\/([^/]+)\/household-(answers|advances)$/.exec(path) ?? []
@@ -227,9 +255,21 @@ export class MonthWorld {
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/advances')
       return { status: 200, json: { advances: this.advancesOfMonth(me) } satisfies Answer<'/api/v1/budget/advances', 'get'> }
-    if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.bank === 'none' ? [] : [this.connection(me)] } }
+    if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.connections(me) } }
+    if (connectionId !== undefined && request.method() === 'DELETE') return this.disconnect(me, connectionId, request)
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
     if (route === 'GET /budget/catalog') return { status: 200, json: CATALOG }
+    // Les réglages : ni proposition, ni reste à décider, ni règle apprise dans ce mois.
+    if (route === 'GET /budget/share-options') return { status: 200, json: this.shareOptions() }
+    if (route === 'GET /budget/proposals/current')
+      return { status: 200, json: { proposal: null, last_answered: null } satisfies Answer<'/api/v1/budget/proposals/current', 'get'> }
+    if (route === 'GET /budget/leftovers/current')
+      return {
+        status: 200,
+        json: { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null } satisfies Answer<'/api/v1/budget/leftovers/current', 'get'>,
+      }
+    if (route === 'GET /budget/label-rules')
+      return { status: 200, json: { items: [], next_cursor: null } satisfies Answer<'/api/v1/budget/label-rules', 'get'> }
     if (seatId !== undefined && request.method() === 'GET') return this.personalOverview(me, seatId)
     // Comme l'API : sans `scope`, le joint et le perso des deux, celui de l'autre en lecture seule.
     if (route === 'GET /budget/operations') {
@@ -252,6 +292,7 @@ export class MonthWorld {
     if (operationId !== undefined && request.method() === 'PATCH' && 'double_payment' in body) return this.answerDouble(me, operationId, request, body)
     if (operationId !== undefined && request.method() === 'PATCH') return this.relabel(me, operationId, request, body)
     if (advanceId !== undefined && request.method() === 'POST') return this.cancel(me, advanceId)
+    if (linkedId !== undefined && request.method() === 'POST') return this.answerTransferLink(me, linkedId, body)
     if (household === 'answers' && request.method() === 'POST') return this.answerForHousehold(me, answeredId, body)
     if (household === 'advances' && request.method() === 'POST') return this.advanceForHousehold(me, answeredId, body)
     if (route === 'POST /budget/personal-charge-suggestions') return this.suggest(me, body)
@@ -276,10 +317,7 @@ export class MonthWorld {
     if (typeof body.transfer_version !== 'number') return problem(422, 'requete_invalide')
     if (transfer.state === 'received') return problem(409, 'virement_recu')
     if (body.transfer_version !== transfer.version) return problem(409, 'virement_perime')
-    transfer.state = 'announced'
-    transfer.announced_at = `${this.today}T09:00:00Z`
-    transfer.announced_source = 'declared'
-    transfer.version += 1
+    this.announce(transfer, 'declared')
     return {
       status: 201,
       json: { outcome: 'done', transfer: { ...transfer, person: { ...transfer.person, is_me: true } } } satisfies Answer<
@@ -288,6 +326,62 @@ export class MonthWorld {
         201
       >,
     }
+  }
+
+  private announce(transfer: HeldTransfer, source: NonNullable<Transfer['announced_source']>) {
+    Object.assign(transfer, { state: 'announced', announced_at: `${this.today}T09:00:00Z`, announced_source: source, version: transfer.version + 1 })
+  }
+
+  /**
+   * « C'est ton virement vers le compte joint ? », par le titulaire seul : `yes` annonce son virement de décembre et range le débit en
+   * « Virement vers le joint ». Le « non » n'est pas joué ici.
+   */
+  private answerTransferLink(me: Person, id: string, body: Record<string, unknown>): Reply {
+    const operation = this.operations.find((one) => one.id === id)
+    if (operation === undefined) return problem(404, 'introuvable')
+    if (operation.owner?.first_name !== me.firstName) return problem(403, 'compte_d_un_autre')
+    if (operation.question !== 'transfer_to_joint') return problem(409, 'question_close')
+    if (body.answer !== 'yes') return problem(422, 'requete_invalide')
+    const transfer = this.transfers.find(({ person, month }) => person.first_name === me.firstName && month === NEXT_MONTH)!
+    this.announce(transfer, 'personal_validation')
+    Object.assign(operation, { label: { kind: 'transfer_to_joint', ...NO_TARGET }, question: null, version: operation.version + 1 })
+    this.markValidated(me, operation)
+    return { status: 200, json: this.operationFor(me, operation) satisfies Answer<'/api/v1/budget/operations/{id}/transfer-link-answers', 'post'> }
+  }
+
+  /** Les accès que le foyer lit : le joint d'abord, puis le perso de Sam, que lui seul gère. */
+  private connections(me: Person): Schemas['ConnexionBancaire'][] {
+    const sam = me === this.people[0]
+    const personal: Schemas['ConnexionBancaire'] = {
+      id: this.personalConnectionId,
+      version: 1,
+      account_use: 'personal',
+      state: 'connected',
+      read_state: 'ok',
+      valid_until: '2027-05-12T20:00:00Z',
+      can_manage: sam,
+      owner: { first_name: 'Sam', is_me: sam },
+      accounts: [{ id: this.personalAccountId, last4: '5310', kind: 'CACC', chosen: true }],
+    }
+    return [...(this.bank === 'none' ? [] : [this.connection(me)]), ...(this.personalConnected ? [personal] : [])]
+  }
+
+  /**
+   * Débrancher, par le donneur seul, à la version lue (`If-Match`) ; rejoué, `204`. Le joint perd ses opérations non validées, les
+   * validées et les totaux restent ; le perso perd toutes ses opérations, les avances qu'elles ont faites restent.
+   */
+  private disconnect(me: Person, id: string, request: Request): Reply {
+    if (id !== this.connectionId && id !== this.personalConnectionId) return problem(404, 'introuvable')
+    const connection = this.connections(me).find((one) => one.id === id)
+    if (connection === undefined) return { status: 204 }
+    if (!connection.can_manage) return problem(403, 'compte_d_un_autre')
+    if (request.headers()['if-match'] !== `"v${connection.version}"`) return problem(412, 'version_perimee')
+    const joint = connection.account_use === 'joint'
+    if (joint) this.bank = 'none'
+    else this.personalConnected = false
+    const kept = this.operations.filter(({ scope, status }) => (joint ? scope === 'personal' || status === 'validated' : scope === 'household'))
+    this.operations.splice(0, this.operations.length, ...kept)
+    return { status: 204 }
   }
 
   /** Une lecture de la banque : ce qu'elle trouve se range, sauf quand la banque ne répond pas. */
@@ -680,7 +774,18 @@ export class MonthWorld {
 
   /** Une opération du joint ou du perso de Sam, à ranger ou déjà validée par lui ; `post` désigne une charge de son compte. */
   private operationOf(
-    { bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false, forHousehold, unplanned = false, brand }: SeedOperation,
+    {
+      bankLabel,
+      cents,
+      post,
+      direction = 'debit',
+      pattern,
+      alreadyAdvanced = false,
+      forHousehold,
+      unplanned = false,
+      brand,
+      transferToJoint = false,
+    }: SeedOperation,
     scope: Operation['scope'] = 'household',
     status: 'to_sort' | 'validated' = 'to_sort',
   ): Operation {
@@ -712,7 +817,7 @@ export class MonthWorld {
           : { ...NO_TARGET, kind: 'post', charge_id: charge.id, charge_label: charge.label },
       status,
       estimated: false,
-      question: alreadyAdvanced ? 'double_payment' : forHousehold !== undefined ? 'for_household' : null,
+      question: alreadyAdvanced ? 'double_payment' : forHousehold !== undefined ? 'for_household' : transferToJoint ? 'transfer_to_joint' : null,
       validated_at: validated ? '2026-11-05T21:00:00Z' : null,
       validated_by: validated ? { first_name: 'Sam', is_me: false } : null,
       scope,
@@ -830,6 +935,13 @@ export class MonthWorld {
     }
   }
 
+  /** Le partage selon les revenus : les parts de chaque mois (`SHARES`). */
+  private shareOptions(): Answer<'/api/v1/budget/share-options', 'get'> {
+    const sum = euros(SHARES[0] + SHARES[1])
+    const parts = this.people.map(({ seatId }, index) => ({ seat_id: seatId, slot: index + 1, share: euros(SHARES[index]), effort_percent: null }))
+    return { total: sum, custom_bps: null, rules: [{ rule: 'income', available: true, sum, parts }] }
+  }
+
   private transferOf(person: Person, month: string, cents: number, receivedOn: string | null): HeldTransfer {
     return {
       id: randomUUID(),
@@ -871,6 +983,7 @@ export class MonthWorld {
   /** Ce que la bulle dit d'abord (§ 6) : le virement du mois montré, la banque qui ne répond pas, les opérations à ranger. */
   private bubble(mine: Transfer | undefined, partner: Transfer | undefined, toSort: number): BudgetState['bubble'] {
     const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
+    if (this.paused) return { ...quiet, situation: 'paused' }
     if (mine?.state === 'to_pay')
       return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: mine.month === MONTH ? 'month_start' : 'prepared' }
     if (mine?.state === 'announced') return { ...quiet, situation: 'transfer_announced', month: mine.month }
@@ -904,8 +1017,8 @@ export class MonthWorld {
       month: MONTH,
       days_left: 30 - Number(this.today.slice(-2)),
       currency: 'EUR',
-      setup: { state: 'posed', started: true, step: null, theme: null, tracking_from: '2026-10-01', transfers_from: '2026-11-01' },
-      partner: { joined: true, first_name: other.firstName },
+      setup: { state: this.paused ? 'paused' : 'posed', started: true, step: null, theme: null, tracking_from: '2026-10-01', transfers_from: '2026-11-01' },
+      partner: this.paused ? { joined: false, first_name: null } : { joined: true, first_name: other.firstName },
       my_share: { state: 'accepted', amount: shown.find(({ person }) => person.is_me)!.amount },
       pending_for_me: { proposal: null, advances_to_confirm: [] },
       bubble: this.bubble(
@@ -946,7 +1059,7 @@ export class MonthWorld {
       },
       review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
       bank: this.bankState(me),
-      tile: { state: 'remaining', remaining_cents: toFinish.amount?.amount_cents ?? null, month: MONTH },
+      tile: this.paused ? { state: 'paused' } : { state: 'remaining', remaining_cents: toFinish.amount?.amount_cents ?? null, month: MONTH },
     }
   }
 

@@ -4,11 +4,13 @@ import { CONDO_SENTENCE, type SeedCharge } from './parcours/budget-world.ts'
 import { closePopote, tellPopote } from './parcours/today-journey.ts'
 
 /*
- * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8), sur l'API simulée de
+ * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8 et 27), sur l'API simulée de
  * `budget-world.ts`. Au critère 3, la pastille dit le montant tel qu'il a été dit, avec sa période (« 240 € par trimestre ») : les
- * 80 € par mois sont dans le compteur « À deux, par mois », et dans ce que dit Popote. Ce que seule l'API prouve (elle ne propose
- * aucun compte perso, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api : ici, l'écran montre ce
- * qu'elle rend, et n'écrit rien d'autre.
+ * 80 € par mois sont dans le compteur « À deux, par mois », et dans ce que dit Popote. Du critère 27, ce fichier tient le
+ * branchement du compte perso ; ses opérations vues par Léa, en lecture seule avec l'avatar de Sam, sont au critère 39
+ * (`parcours.budget-mois.spec.ts`), et tous les autres scénarios marchent sans compte perso. Ce que seule l'API prouve (elle ne
+ * propose aucun compte perso pour le joint, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api : ici,
+ * l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
  */
 
 /**
@@ -265,23 +267,38 @@ test.describe('la mise en place', () => {
   })
 })
 
+/** Le départ du parcours de la banque (§ 11.1), pour le compte joint ou un compte perso (§ 11.6) : sa question, et sa promesse des données lues. */
+const BANK_STARTS = {
+  joint: {
+    path: '/budget/banque',
+    question: 'Le compte joint. Il est dans quelle banque ?',
+    data: 'Date, montant, libellé, et le solde du compte. Rien d’autre.',
+  },
+  personal: { path: '/budget/banque/perso', question: 'Ton compte perso. Il est dans quelle banque ?', data: 'Date, montant, libellé. Rien d’autre.' },
+} as const
+
+/**
+ * De l'écran de la banque jusqu'à la banque d'essai : l'adresse de retour qu'elle propose, selon que Sam accepte ou refuse. Seul le
+ * compte joint a ses captures de référence.
+ */
+async function goToBank(page: Page, answer: 'J’accepte' | 'Je refuse', use: keyof typeof BANK_STARTS = 'joint') {
+  const { path, question, data } = BANK_STARTS[use]
+  await page.goto(path)
+  await expect(bubble(page)).toHaveText(question)
+  if (use === 'joint') await capture(page, '16-banque')
+  await page.getByRole('button', { name: 'Banque d’essai' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Date, montant, libellé' })).toHaveText(data)
+  if (use === 'joint') await capture(page, '18-avant')
+  await page.getByRole('button', { name: 'Aller chez ma banque' }).click()
+  const link = page.getByRole('link', { name: answer })
+  const back = await link.getAttribute('href')
+  if (back === null) throw new Error('la banque d’essai n’a pas d’adresse de retour')
+  await link.click()
+  return back
+}
+
 test.describe('brancher le compte joint', () => {
   test.use({ start: { step: 'posed', charges: HOUSEHOLD_CHARGES } })
-
-  /** De l'écran de la banque jusqu'à la banque d'essai : l'adresse de retour qu'elle propose, selon que Sam accepte ou refuse. */
-  async function goToBank(page: Page, answer: 'J’accepte' | 'Je refuse') {
-    await page.goto('/budget/banque')
-    await expect(bubble(page)).toHaveText('Le compte joint. Il est dans quelle banque ?')
-    await capture(page, '16-banque')
-    await page.getByRole('button', { name: 'Banque d’essai' }).click()
-    await capture(page, '18-avant')
-    await page.getByRole('button', { name: 'Aller chez ma banque' }).click()
-    const link = page.getByRole('link', { name: answer })
-    const back = await link.getAttribute('href')
-    if (back === null) throw new Error('la banque d’essai n’a pas d’adresse de retour')
-    await link.click()
-    return back
-  }
 
   test('8. revenu avec son accord, Sam choisit le compte joint, rien n’est coché d’avance, et la première lecture s’affiche', async ({
     page,
@@ -329,5 +346,33 @@ test.describe('brancher le compte joint', () => {
     expect(world.bankConnections()).toEqual([])
     expect(world.writesTo('/budget/bank-connections')).toEqual([])
     expect(world.writesTo('/budget/bank-readings')).toEqual([])
+  })
+})
+
+test.describe('brancher un compte perso', () => {
+  test.use({ start: { step: 'posed', charges: HOUSEHOLD_CHARGES } })
+
+  test('27. Sam suit le même parcours que le compte joint, rien n’est coché d’avance, la confirmation dit « Léa verra les opérations de ce compte. », puis la première lecture', async ({
+    page,
+    world,
+  }) => {
+    await goToBank(page, 'J’accepte', 'personal')
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received$/)
+    await expect(page.getByRole('checkbox')).toHaveCount(2)
+    await expect(page.getByRole('checkbox', { name: 'Finit par 5310' })).not.toBeChecked()
+    await expect(page.getByRole('checkbox', { name: 'Finit par 2264' })).not.toBeChecked()
+
+    await page.getByRole('checkbox', { name: 'Finit par 5310' }).check()
+    await page.getByRole('button', { name: 'Brancher ce compte perso' }).click()
+    await expect(page.getByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso ?' })).toBeVisible()
+    await page.getByRole('button', { name: 'Oui, c’est lui' }).click()
+    await expect(page.getByText('37 opérations lues', { exact: true })).toBeVisible()
+    expect(
+      world.bankConnections().map(({ account_use, state, accounts: chosen }) => ({
+        account_use,
+        state,
+        accounts: chosen.map(({ last4 }) => last4),
+      })),
+    ).toEqual([{ account_use: 'personal', state: 'connected', accounts: ['5310'] }])
   })
 })

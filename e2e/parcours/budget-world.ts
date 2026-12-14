@@ -81,15 +81,19 @@ const CONDO_ANSWER: Segment[] = [
 ]
 const NOT_UNDERSTOOD: Segment[] = [{ t: 'txt', v: 'Je n’ai pas compris.' }]
 
-/** Ce que dit la banque d'essai des comptes de Sam : l'API n'y propose pour le compte joint que des comptes courants (§ 11.1). */
-const JOINT_ACCOUNTS = ['4821', '0937']
-/** Ce que la première lecture trouve : 90 jours du compte joint. */
+/**
+ * Ce que dit la banque d'essai des comptes de Sam, selon l'usage de l'accès : l'API n'y propose pour le compte joint que des comptes
+ * courants (§ 11.1), et pour un compte perso, un ou plusieurs à cocher (§ 11.6).
+ */
+const PROPOSED_ACCOUNTS = { joint: ['4821', '0937'], personal: ['5310', '2264'] } as const
+/** Ce que la première lecture trouve : 90 jours du compte branché. */
 const FIRST_READING_OPERATIONS = 37
 
 interface Authorization {
   id: string
   token: string
   ownerId: string
+  accountUse: Connection['account_use']
   used: boolean
 }
 
@@ -289,7 +293,13 @@ export class BudgetWorld {
       }
     }
     if (route === 'POST /budget/bank-authorizations') {
-      const authorization = { id: body.id as string, token: `${randomUUID()}.${randomBytes(32).toString('base64url')}`, ownerId: me.id, used: false }
+      const authorization: Authorization = {
+        id: body.id as string,
+        token: `${randomUUID()}.${randomBytes(32).toString('base64url')}`,
+        ownerId: me.id,
+        accountUse: body.account_use as Connection['account_use'],
+        used: false,
+      }
       this.authorizations.push(authorization)
       const back = new URL('/budget/banque/retour', request.headers().origin ?? request.url()).href
       return {
@@ -398,23 +408,26 @@ export class BudgetWorld {
     const connection: Connection = {
       id: authorization.id,
       version: 1,
-      account_use: 'joint',
+      account_use: authorization.accountUse,
       state: 'choosing_account',
       read_state: null,
       valid_until: '2027-05-12T20:00:00Z',
       can_manage: true,
       owner: { first_name: owner.firstName, is_me: false },
-      accounts: JOINT_ACCOUNTS.map((last4) => ({ id: randomUUID(), last4, kind: 'CACC', chosen: false })),
+      accounts: PROPOSED_ACCOUNTS[authorization.accountUse].map((last4) => ({ id: randomUUID(), last4, kind: 'CACC', chosen: false })),
     }
     this.connections.push({ ownerId: owner.id, connection })
     return { status: 200, json: { outcome: 'received' } satisfies Answer<'/api/v1/budget/bank-authorizations/returns', 'post'> }
   }
 
+  /** Le choix des comptes, avec la case que la personne a cochée : `confirm_joint` pour le joint, `confirm_personal` pour un perso. */
   private chooseAccounts(me: Person, id: string, request: Request, body: Record<string, unknown>): Reply {
     const held = this.connections.find(({ connection }) => connection.id === id)
     if (held === undefined) return problem(404, 'introuvable')
     const { connection } = held
     if (request.headers()['if-match'] !== `"v${connection.version}"`) return problem(412, 'version_perimee')
+    const expected = `confirm_${connection.account_use}`
+    if (body.confirmation !== expected) return problem(422, 'confirmation_requise', { expected })
     const chosen = body.account_ids as string[]
     connection.accounts = connection.accounts.filter((account) => chosen.includes(account.id)).map((account) => ({ ...account, chosen: true }))
     connection.state = 'reading'

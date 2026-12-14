@@ -2,13 +2,13 @@ import type { Page } from '@playwright/test'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
 
 /*
- * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23, 25, 30, 31, 37, 38 et
- * 39), sur l'API
- * simulée de `budget-month-world.ts`.
+ * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 21, 23, 25, 26, 28 à 31 et
+ * 37 à 39), sur l'API simulée de `budget-month-world.ts`.
  * Ce que seule l'API tient est vérifié dans popote-api : le rappel du 29 et son texte sans montant (9, 16), le jour de préparation
- * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15), la règle apprise sur un compte perso qui ne
- * vaut que pour les comptes perso de son titulaire (37). Le critère 11 attend la validation d'un bloc d'argent dit à Popote, que le
- * contrat n'a pas encore.
+ * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15), au départ de Léa la coupure de ses accès
+ * bancaires et l'effacement de leurs opérations (21), ce que débrancher efface (26, 28), le rapprochement sûr d'un débit du perso
+ * (29), la règle apprise sur un compte perso qui ne vaut que pour les comptes perso de son titulaire (37). Le critère 11 attend la
+ * validation d'un bloc d'argent dit à Popote, que le contrat n'a pas encore.
  */
 
 /** La phrase de la bulle de l'écran Budget, sans ses boutons. */
@@ -212,6 +212,62 @@ test.describe('sans banque branchée', () => {
   })
 })
 
+test.describe('Léa quitte le foyer', () => {
+  test.use({ month: { day: 29 } })
+
+  test('21. l’écran de Sam dit « Le budget est en pause. » et ne demande plus aucun virement', async ({ page, world }) => {
+    await page.goto('/budget')
+    await expect(transferRow(page, 'Ton virement de décembre')).toBeVisible()
+
+    world.leaLeaves()
+    await page.reload()
+    await expect(said(page)).toHaveText('Le budget est en pause. Il reprend quand vous serez deux.')
+    await expect(post(page, 'Courses')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Les virements' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^(C’est fait|Lui rappeler)$/ })).toHaveCount(0)
+    expect(world.writesTo('/budget/transfers')).toEqual([])
+  })
+})
+
+test.describe('Sam débranche le compte joint', () => {
+  test.use({
+    month: {
+      day: 13,
+      validated: [{ bankLabel: 'CB CARREFOUR MARKET 08/11', cents: 6_240, post: 'Courses' }],
+      toSort: [{ bankLabel: 'CB MONOPRIX 12/11', cents: 1_850, post: 'Courses' }],
+    },
+  })
+
+  test('26. rien ne part avant la confirmation ; débranché, les opérations rangées et les totaux restent visibles de Léa', async ({ page, lea, world }) => {
+    await page.goto('/budget/reglages')
+    const bank = page.getByRole('listitem', { name: 'Banque' })
+    await expect(bank).toContainText('Banque d’essai. Compte joint, branché par toi.')
+    await bank.getByRole('button', { name: 'Débrancher' }).click()
+    const confirmation = bank.getByRole('group')
+    await expect(confirmation).toContainText(
+      'Débrancher ta banque ? Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
+    )
+    expect(world.writesTo('/budget/bank-connections')).toEqual([])
+
+    await confirmation.getByRole('button', { name: 'Débrancher' }).click()
+    await expect(bank).toContainText('Le compte joint n’est pas branché.')
+    expect(world.writesTo('/budget/bank-connections')).toEqual([
+      { method: 'DELETE', path: expect.stringMatching(/^\/budget\/bank-connections\/[^/]+$/), body: {} },
+    ])
+
+    await lea.goto('/budget')
+    await expect(post(lea, 'Courses')).toContainText(spaced('325 / 500 €'))
+    await expect(post(lea, 'Restaurants')).toContainText(spaced('118 / 200 €'))
+    // Sur PC, l'écran Budget montre aussi les dernières opérations (§ 14) : la rangée y reste, celle qui ne l'était pas est partie.
+    if (lea.viewportSize()!.width >= 900) {
+      await expect(latest(lea, 'CB CARREFOUR MARKET')).toContainText('Courses')
+      await expect(latest(lea, 'CB MONOPRIX')).toHaveCount(0)
+    }
+    await lea.goto('/budget/reglages')
+    await expect(lea.getByRole('listitem', { name: 'Banque' })).toContainText('Le compte joint n’est pas branché.')
+  })
+})
+
 test.describe('le sens des opérations', () => {
   test.use({
     month: {
@@ -402,6 +458,104 @@ test.describe('le compte perso de Sam, lu par Léa', () => {
     await lea.getByRole('button', { name: 'Tout valider' }).click()
     await expect(lea).toHaveURL(/\/budget$/)
     expect(world.writesTo('/budget/operation-validations').map(({ body }) => body.operations)).toEqual([[expect.objectContaining({ version: 1 })]])
+  })
+})
+
+test.describe('le compte perso de Sam, débranché', () => {
+  test.use({
+    month: { day: 29, personal: { ...samPersonal, toSort: [{ bankLabel: 'CB CARREFOUR CITY 27/11', cents: 4_500, post: null, forHousehold: 'Courses' }] } },
+  })
+
+  test('28. Léa ne peut ni le renouveler ni le débrancher', async ({ lea, world }) => {
+    await lea.goto('/budget/reglages')
+    const leaAccounts = lea.getByRole('listitem', { name: 'Comptes perso' })
+    await expect(leaAccounts).toContainText('Compte perso de Sam')
+    await expect(leaAccounts.getByRole('button')).toHaveCount(0)
+    await expect(leaAccounts.getByRole('link')).toHaveText(['Brancher un compte perso'])
+    await lea.goto(`/budget/banque/renouveler?compte=${world.personalConnectionId}`)
+    await expect(lea.getByText('Il n’y a plus d’accès à renouveler.')).toBeVisible()
+    await expect(lea.getByRole('button', { name: 'Aller chez ma banque' })).toHaveCount(0)
+  })
+
+  test('28. Sam le débranche : ses opérations partent des deux écrans, l’avance qu’il en a faite reste', async ({ page, lea, world }) => {
+    await page.goto('/budget/operations')
+    const carrefour = operation(page, 'CB CARREFOUR CITY')
+    await carrefour.getByRole('button', { name: 'Oui, pour le foyer' }).click()
+    await carrefour.getByRole('button', { name: 'Valider' }).click()
+    await expect(bubble(page)).toHaveText(spaced('Le compte joint te doit 45 €. Retirés de ton virement de décembre.'))
+
+    await page.goto('/budget/reglages')
+    const accounts = page.getByRole('listitem', { name: 'Comptes perso' })
+    await expect(accounts).toContainText('Ton compte perso : •••• 5310.')
+    await accounts.getByRole('button', { name: 'Débrancher •••• 5310' }).click()
+    await accounts.getByRole('group').getByRole('button', { name: 'Débrancher' }).click()
+    await expect(accounts).toContainText('Aucun compte perso branché.')
+    expect(world.writesTo('/budget/bank-connections')).toEqual([{ method: 'DELETE', path: `/budget/bank-connections/${world.personalConnectionId}`, body: {} }])
+
+    await page.goto('/budget')
+    await expect(page.getByRole('link', { name: /^Mon compte/ })).toHaveCount(0)
+    await expect(page.getByText(spaced('Tu as avancé 45 €. Décembre : 646 € à verser.'))).toBeVisible()
+    await page.goto('/budget/operations')
+    await expect(page.getByRole('button', { name: 'Annuler : Courses' })).toBeVisible()
+    await expect(page.getByText('CB CARREFOUR CITY')).toHaveCount(0)
+
+    await lea.goto('/budget/perso')
+    await expect(lea).toHaveURL(/\/budget$/)
+    await expect(lea.getByRole('link', { name: /^Mon compte/ })).toHaveCount(0)
+  })
+})
+
+test.describe('le virement de Sam, vu sur son compte perso', () => {
+  test.use({ month: { day: 29, personal: samPersonal } })
+
+  test('29. le débit du montant exact, le 30, passe sa ligne à « Annoncé, vu sur ton compte perso », puis le crédit du joint à « Reçu le 30 »', async ({
+    page,
+    lea,
+    world,
+  }) => {
+    await page.goto('/budget')
+    const mine = transferRow(page, 'Ton virement de décembre')
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €À verser'))
+
+    world.nextDay()
+    world.transferLeavesPersonal()
+    await page.reload()
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €Annoncé, vu sur ton compte perso'))
+    await lea.goto('/budget')
+    await expect(transferRow(lea, 'Sam, décembre')).toHaveText(exactly('SSam, décembre691 €Annoncé'))
+
+    world.transferArrives('Sam')
+    await page.getByRole('button', { name: /Actualiser$/ }).click()
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €Reçu le 30'))
+    expect(world.writesTo('/budget/transfers')).toEqual([])
+  })
+})
+
+test.describe('un débit du perso qui a le montant du virement', () => {
+  test.use({
+    month: { day: 30, personal: { ...samPersonal, toSort: [{ bankLabel: 'VIR SEPA SAM MARTIN 30/11', cents: 69_100, post: null, transferToJoint: true }] } },
+  })
+
+  test('29. le rapprochement pas sûr : Popote demande « C’est ton virement vers le compte joint ? » et rien ne bouge avant « Oui, c’est lui »', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/budget')
+    const mine = transferRow(page, 'Ton virement de décembre')
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €À verser'))
+
+    await page.goto('/budget/operations')
+    const debit = operation(page, 'VIR SEPA SAM MARTIN')
+    const question = debit.getByRole('group', { name: spaced('Un débit de 691 € est parti de ton compte perso. C’est ton virement vers le compte joint ?') })
+    await expect(question).toBeVisible()
+    expect(world.writesTo('/budget/')).toEqual([])
+
+    await question.getByRole('button', { name: 'Oui, c’est lui' }).click()
+    await expect(debit).toHaveCount(0)
+    expect(world.writesTo('/budget/')).toEqual([{ method: 'POST', path: expect.stringMatching(/transfer-link-answers$/), body: { answer: 'yes' } }])
+
+    await page.goto('/budget')
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €Annoncé, vu sur ton compte perso'))
   })
 })
 
