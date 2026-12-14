@@ -10,7 +10,7 @@ import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
-import { Appliances, Summary, Values } from './RecipeFacts'
+import { Appliances, InventedBand, Summary, Values } from './RecipeFacts'
 import { Ingredients, Steps } from './RecipeLines'
 import { RecipePicture } from './RecipePicture'
 import { RemovalSheet } from './RemovalSheet'
@@ -20,7 +20,6 @@ const route = getRouteApi('/_connecte/recettes/$id')
 
 const ROUND =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
-const STRIPES = 'bg-[repeating-linear-gradient(-45deg,var(--color-rose)_0_14px,var(--color-rose-pale)_14px_28px)]'
 
 function said(outcome: PreferenceOutcome | null) {
   if (outcome === null) return ''
@@ -120,9 +119,7 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
           className="aspect-2/1 border-b-[length:var(--trait)] border-encre text-titre-xl min-[900px]:aspect-3/1"
         />
         {sheet.provenance === 'invented' && (
-          <p className={classes('border-b-[length:var(--trait)] border-encre px-5 py-2 text-center', STRIPES)}>
-            <span className="pastille bg-papier">{texts.provenance.invented}</span>
-          </p>
+          <InventedBand className="border-b-[length:var(--trait)] border-encre">{texts.provenance.invented}</InventedBand>
         )}
         <div className="flex flex-col gap-4 p-5">
           <div className="flex flex-col gap-1">

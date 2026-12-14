@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { INGREDIENTS_MAX, STEPS_MAX, type DraftIngredient, type DraftStep, type ReadyDraft } from '../api/ressources/recipe-drafts'
-import { draftEdits, recipeDraft as texts } from '../textes/recipe-drafts'
+import { draftEdits, invention, recipeDraft as texts } from '../textes/recipe-drafts'
 import { recipeSheet } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
@@ -8,11 +8,14 @@ import { Coche, Plus, Poignee } from '../ui/icones'
 import { asEdit, moving, replacing, without, type FullEdit } from './draftEdit'
 import { IngredientForm, ServingsForm, StepForm, TitleForm } from './DraftEditors'
 import { formatDuration } from './format'
-import { Values } from './RecipeFacts'
+import { InventedBand, Values } from './RecipeFacts'
 
 const ROW = 'flex items-start gap-3 border-b-2 border-dashed border-filet py-2.5 last:border-b-0'
 const NATURE = { hands: 'pastille--menthe', watch: '', alone: 'pastille--lilas' } as const
 const DOUBT = 'pastille pastille--rose'
+const NOTHING: ReadonlySet<string> = new Set()
+/** Ce qu'un ajustement vient de changer s'éclaire ; un lecteur d'écran l'entend (« changée »). */
+const CHANGED = 'bg-jaune-pale'
 const HEADING = 'titre text-titre-s'
 /** Une ligne se touche pour se corriger : elle en a l'air au survol et au focus, sans un mot de plus dans ce qu'elle dit. */
 const TOUCHABLE =
@@ -29,6 +32,8 @@ interface DraftTicketProps {
   busy: boolean
   /** Envoie le brouillon corrigé ; faux si une écriture est déjà en cours et que la correction ne part pas. */
   onEdit: (next: FullEdit) => boolean
+  /** Une recette inventée : les aliments à acheter (par leur identifiant), et les lignes et étapes qu'un ajustement vient de changer. */
+  marks?: { toBuy: ReadonlySet<string>; changed: ReadonlySet<string> }
 }
 
 /**
@@ -38,8 +43,10 @@ interface DraftTicketProps {
  *
  * Tout s'y corrige (§ 8.4) : toucher une ligne l'ouvre, et une étape se glisse ou se déplace aux flèches. Rien ne change avant la
  * réponse de l'API : le brouillon relu, sur une version neuve, referme ce qui était ouvert, et le focus revient où on en était.
+ *
+ * Une recette inventée porte son bandeau, « à acheter » sur ses lignes et, après un ajustement, ce qui a changé éclairé (§ 8.5).
  */
-export function DraftTicket({ draft, busy, onEdit }: DraftTicketProps) {
+export function DraftTicket({ draft, busy, onEdit, marks = { toBuy: NOTHING, changed: NOTHING } }: DraftTicketProps) {
   const ticket = useRef<HTMLElement>(null)
   const [open, setOpen] = useState<{ target: Target; version: number } | null>(null)
   const editing = open?.version === draft.version ? open.target : null
@@ -63,10 +70,11 @@ export function DraftTicket({ draft, busy, onEdit }: DraftTicketProps) {
     if (onEdit(next)) focusAfter.current = focus
   }
   const current = asEdit(draft)
-  const shared = { busy, editing, edit, close, current, send }
+  const shared = { busy, editing, edit, close, current, send, changed: marks.changed }
 
   return (
     <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
+      {draft.source === 'invented' && <InventedBand className="rounded-petit">{invention.untested}</InventedBand>}
       <div className="flex flex-col gap-2">
         <h1 className="titre text-titre-l break-words">
           {editing === 'title' ? (
@@ -96,7 +104,7 @@ export function DraftTicket({ draft, busy, onEdit }: DraftTicketProps) {
           <Servings draft={draft} onEdit={() => edit('servings')} />
         )}
       </div>
-      <Ingredients lines={draft.ingredients} {...shared} />
+      <Ingredients lines={draft.ingredients} toBuy={marks.toBuy} {...shared} />
       <Steps steps={draft.steps} {...shared} />
       <DraftValues draft={draft} />
     </article>
@@ -110,6 +118,7 @@ interface Editing {
   edit: (target: Target) => void
   close: (target: Target) => void
   send: (next: FullEdit, focus: Target) => void
+  changed: ReadonlySet<string>
 }
 
 function Servings({ draft, onEdit }: { draft: ReadyDraft; onEdit: () => void }) {
@@ -153,7 +162,17 @@ function AddButton({
   )
 }
 
-function Ingredients({ lines, busy, editing, current, edit, close, send }: Editing & { lines: DraftIngredient[] }) {
+function Ingredients({
+  lines,
+  toBuy,
+  busy,
+  editing,
+  current,
+  edit,
+  close,
+  send,
+  changed,
+}: Editing & { lines: DraftIngredient[]; toBuy: ReadonlySet<string> }) {
   const headingId = useId()
   const add: Target = 'ingredient:add'
   return (
@@ -166,7 +185,7 @@ function Ingredients({ lines, busy, editing, current, edit, close, send }: Editi
           {lines.map((line) => {
             const target: Target = `ingredient:${line.id}`
             return (
-              <li key={line.id} className={ROW}>
+              <li key={line.id} className={classes(ROW, changed.has(line.id) && CHANGED)}>
                 {editing === target ? (
                   <IngredientForm
                     line={line}
@@ -182,7 +201,7 @@ function Ingredients({ lines, busy, editing, current, edit, close, send }: Editi
                     className={classes(TOUCHABLE, 'flex w-full items-start gap-3')}
                     onClick={() => edit(target)}
                   >
-                    <IngredientLine line={line} />
+                    <IngredientLine line={line} toBuy={line.food !== null && toBuy.has(line.food.id)} changed={changed.has(line.id)} />
                   </button>
                 )}
               </li>
@@ -210,13 +229,15 @@ function Ingredients({ lines, busy, editing, current, edit, close, send }: Editi
   )
 }
 
-function IngredientLine({ line }: { line: DraftIngredient }) {
+function IngredientLine({ line, toBuy, changed }: { line: DraftIngredient; toBuy: boolean; changed: boolean }) {
   return (
     <>
       <span className="flex min-w-0 flex-auto flex-col">
         <span className="break-words">{line.text}</span>
         {line.food !== null && <span className="text-note break-words texte-doux">{line.food.name}</span>}
+        {changed && <span className="sr-seul">{invention.changed}</span>}
       </span>
+      {toBuy && <span className="pastille pastille--lilas shrink-0">{invention.toBuy}</span>}
       {line.state === 'recognized' ? (
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-menthe-pale">
           <Coche className="size-4" />
@@ -229,7 +250,7 @@ function IngredientLine({ line }: { line: DraftIngredient }) {
   )
 }
 
-function Steps({ steps, busy, editing, current, edit, close, send }: Editing & { steps: DraftStep[] }) {
+function Steps({ steps, busy, editing, current, edit, close, send, changed }: Editing & { steps: DraftStep[] }) {
   const headingId = useId()
   const helpId = useId()
   const add: Target = 'step:add'
@@ -251,7 +272,7 @@ function Steps({ steps, busy, editing, current, edit, close, send }: Editing & {
           {steps.map((step, index) => {
             const target: Target = `step:${step.id}`
             return (
-              <li key={step.id} className={classes(ROW, 'relative bg-papier')}>
+              <li key={step.id} className={classes(ROW, 'relative', changed.has(step.id) ? CHANGED : 'bg-papier')}>
                 {editing === target ? (
                   <StepForm
                     step={step}
@@ -275,7 +296,7 @@ function Steps({ steps, busy, editing, current, edit, close, send }: Editing & {
                       className={classes(TOUCHABLE, 'flex min-w-0 flex-auto items-start gap-3')}
                       onClick={() => edit(target)}
                     >
-                      <StepLine step={step} rank={index + 1} />
+                      <StepLine step={step} rank={index + 1} changed={changed.has(step.id)} />
                     </button>
                   </>
                 )}
@@ -370,7 +391,7 @@ function MoveHandle({ target, rank, helpId, onMove }: { target: Target; rank: nu
   )
 }
 
-function StepLine({ step, rank }: { step: DraftStep; rank: number }) {
+function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; changed: boolean }) {
   return (
     <>
       <span
@@ -379,7 +400,10 @@ function StepLine({ step, rank }: { step: DraftStep; rank: number }) {
       >
         {rank}
       </span>
-      <span className="min-w-0 flex-auto pt-1 break-words">{step.text}</span>
+      <span className="min-w-0 flex-auto pt-1 break-words">
+        {step.text}
+        {changed && <span className="sr-seul"> {invention.changed}</span>}
+      </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {step.nature !== null && <span className={classes('pastille', NATURE[step.nature])}>{recipeSheet.nature[step.nature]}</span>}
         {step.minutes === null ? (

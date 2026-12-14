@@ -29,7 +29,10 @@ afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
 const problem = (status: number, code: string, headers: Record<string, string> = {}) =>
-  HttpResponse.json({ code, title: 'Refus', status, detail: '' }, { status, headers: { 'Content-Type': 'application/problem+json', ...headers } })
+  HttpResponse.json(
+    { code, title: 'Refus', status, detail: '' },
+    { status, headers: { 'Content-Type': 'application/problem+json', ...headers } },
+  )
 
 const emptyDraft = (id: string): ReadyDraft => ({
   id,
@@ -119,7 +122,7 @@ async function link(user: ReturnType<typeof userEvent.setup>, address: string) {
 }
 
 describe('Ajouter une recette (/recettes/ajouter)', () => {
-  it('propose les quatre chemins, « Invente-moi une recette » et « L’écrire moi-même » ; ce qui n’est pas encore construit est grisé', async () => {
+  it('propose les quatre chemins, « Invente-moi une recette » et « L’écrire moi-même » ; la photo et la dictée ne sont pas encore construites', async () => {
     fakeApi()
     const { container } = await opens()
     expect(read(bubble())).toBe('Ta recette, comme tu veux. Je m’occupe du reste.')
@@ -127,9 +130,18 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     expect(button('Un lien')).toBeEnabled()
     expect(button(/^Prendre en photo/)).toBeDisabled()
     expect(button('La dicter')).toBeEnabled()
-    expect(button(/^Invente-moi une recette/)).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Invente-moi une recette' })).toBeVisible()
     expect(button('L’écrire moi-même')).toBeEnabled()
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('« Invente-moi une recette » mène à l’invention', async () => {
+    fakeApi()
+    const { user, routeur } = await opens()
+
+    await user.click(screen.getByRole('link', { name: 'Invente-moi une recette' }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes/inventer'))
   })
 
   it('lit un texte collé, tel quel, puis ouvre son récapitulatif', async () => {
@@ -170,18 +182,21 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     await waitFor(() => expect(api.readings).toHaveLength(2))
   })
 
-  it.each(['http://exemple.fr/gratin', 'https://exemple.fr:8443/gratin', 'https://sam:secret@exemple.fr/gratin', 'ftp://exemple.fr', 'gratin'])(
-    'refuse avant tout envoi une adresse que l’API ne lirait pas : %s',
-    async (address) => {
-      const api = fakeApi()
-      const { user } = await opens()
+  it.each([
+    'http://exemple.fr/gratin',
+    'https://exemple.fr:8443/gratin',
+    'https://sam:secret@exemple.fr/gratin',
+    'ftp://exemple.fr',
+    'gratin',
+  ])('refuse avant tout envoi une adresse que l’API ne lirait pas : %s', async (address) => {
+    const api = fakeApi()
+    const { user } = await opens()
 
-      const sheet = await link(user, address)
+    const sheet = await link(user, address)
 
-      expect(within(sheet).getByRole('alert')).toHaveTextContent('Je ne peux pas lire cette adresse. Colle plutôt le texte.')
-      expect(api.readings).toEqual([])
-    },
-  )
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Je ne peux pas lire cette adresse. Colle plutôt le texte.')
+    expect(api.readings).toEqual([])
+  })
 
   it('lit une page en https, puis ouvre son récapitulatif', async () => {
     const api = fakeApi()

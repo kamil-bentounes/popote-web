@@ -1,4 +1,4 @@
-import type { CheckCode, Container, DraftFailure, DraftSource } from '../api/ressources/recipe-drafts'
+import type { CheckCode, Container, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
 import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
@@ -74,12 +74,10 @@ export const addRecipe = {
       case 'link_refused':
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
-        return source === 'invented'
-          ? { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
-          : { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+        return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
         return dayLimitReached
-      // Les raisons d'une invention : la lecture d'une recette ne les rend jamais.
+      // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
       case 'declined':
       case 'unavailable':
@@ -88,6 +86,80 @@ export const addRecipe = {
   },
   unavailable,
   again: 'Reprendre',
+} as const
+
+const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne :', after: ' essaie une autre envie.' }
+const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after: ' Réessaie dans un instant.' }
+
+/**
+ * Inventer une recette (spec § 8.5). Les phrases d'un refus le disent au mot près quand la spec l'écrit (le frigo seul, le quota du
+ * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment est cité tel que la table le nomme, sans article :
+ * son genre n'est pas connu.
+ */
+export const invention = {
+  heading: 'Inventer une recette',
+  back: 'Retour à l’ajout',
+  hello: { strong: 'Une envie ?', after: ' Dis-moi, je t’invente une recette.' },
+  // Proposé : la spec ne dit pas la question des pastilles, que la bulle pose déjà.
+  scopes: 'Avec quoi ?',
+  scope: { fridge: 'Avec mon frigo', plus3: '+ 3 courses', free: 'Libre' } satisfies Record<Scope, string>,
+  // Proposé.
+  wish: 'Ton envie',
+  wishHelp: 'Par exemple : un truc réconfortant avec mes épinards et le jambon.',
+  wishRefused: { empty: 'Dis-moi ton envie.', tooLong: 'Ton envie en 300 caractères au plus.' },
+  invent: 'Inventer',
+  inventing: 'J’invente…',
+  untested: 'Inventée, jamais testée',
+  toBuy: 'à acheter',
+  /** La bulle d'une recette inventée : ce qu'il manque, quand l'invention vient d'avoir lieu ; sinon, une invitation (Proposé). */
+  made: (title: string, toBuy: readonly string[] | null): Said => {
+    if (toBuy === null) return { strong: `${title}.`, after: ' Dis-moi ce que tu changes, ou garde-la.' }
+    // Proposé : rien à acheter.
+    if (toBuy.length === 0) return { strong: `${title}.`, after: ' Tu as tout ce qu’il faut.' }
+    return { strong: `${title}.`, after: ` Il te manque : ${list.format(toBuy)}.` }
+  },
+  allergiesUnknown: 'Je ne connais pas tes allergies : cette recette n’en tient pas compte.',
+  // Proposé : l'API ne dit pas ce qu'elle a changé (« je mets du skyr ») ; l'écran éclaire les lignes changées.
+  adjust: 'Ce que tu changes',
+  adjustHelp: 'Par exemple : sans crème.',
+  adjustSend: 'Ajuster',
+  adjustRefused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+  adjusted: (phrase: string): Said => ({ strong: `${phrase} :`, after: ' c’est fait. Ce qui a changé est éclairé.' }),
+  changed: 'changée',
+  another: 'Autre idée',
+  /** Pourquoi une invention n'a pas abouti, selon la raison qu'en donne l'API ou son brouillon `failed`. */
+  failure: (reason: DraftFailure): Said => {
+    switch (reason) {
+      case 'quota_exhausted':
+        return { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
+      case 'declined':
+        return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
+      case 'assistant_limited':
+        return dayLimitReached
+      case 'not_held':
+      case 'too_large':
+        return notHeld
+      case 'illegible':
+      case 'link_refused':
+      case 'unavailable':
+        return notInvented
+    }
+  },
+  /**
+   * Ce qui ne tient pas, et l'aliment en cause : « avec ton frigo seul » est de la spec ; le reste est proposé. Sans le périmètre
+   * (une recette rouverte par son adresse), l'ingrédient manquant se dit sans lui.
+   */
+  notHeld: (why: string | undefined, food: string | undefined, scope: Scope | null): Said => {
+    if (food !== undefined && why === 'needs_ingredient') {
+      if (scope === 'fridge') return { strong: 'Je n’y arrive pas avec ton frigo seul :', after: ` il faut « ${food} ».` }
+      if (scope === 'plus3') return { strong: 'Je n’y arrive pas avec trois courses :', after: ` il faudrait aussi « ${food} ».` }
+      return { strong: 'Je n’y arrive pas avec ce que tu as :', after: ` il faut « ${food} ».` }
+    }
+    if (food !== undefined && why === 'allergen')
+      return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
+    return notHeld
+  },
 } as const
 
 export const recipeDraft = {
