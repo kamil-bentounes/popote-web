@@ -16,6 +16,7 @@ import { KeepBar, KeptEnd } from './DraftKeep'
 import { DraftQuestionCard } from './DraftQuestionCard'
 import { DraftTicket } from './DraftTicket'
 import { formatAmount } from './format'
+import { SessionOffer } from './SessionOffer'
 import { fixFailure, useDraftWrites, type DraftWriteOutcome } from './useDraftWrites'
 import { excluding, inventionFailure, type InventionMemory } from './useInvention'
 
@@ -138,7 +139,9 @@ export function RecipeDraftScreen() {
       <Screen className="relative min-h-dvh overflow-hidden">
         <Sun variant="ciel" />
         <div className="relative z-10 mx-auto w-full max-w-200 px-4 pt-4 pb-32">
-          <KeptEnd recipeId={writes.keptRecipe} />
+          <KeptEnd recipeId={writes.keptRecipe}>
+            <SessionOffer recipeId={writes.keptRecipe} />
+          </KeptEnd>
         </div>
       </Screen>
     )

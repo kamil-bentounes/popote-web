@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Draft, DraftAnswer, DraftQuestion, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { fakeCooking, householdRecipe, problem, recipeId, session, sessionId } from '../test/cooking'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // Le récapitulatif d'une recette lue (spec § 8.2), sur le VRAI arbre de routes et le vrai client : seule l'API est simulée. Elle
@@ -22,7 +23,11 @@ const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 beforeEach(() => {
   onlineManager.setOnline(true)
-  serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)))
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    // Aucune session au menu : une recette gardée ne demande pas « Je l'ajoute à la session ? ».
+    http.get(`${API}/cooking/state`, () => HttpResponse.json({ bubble: { situation: 'nothing' }, ringing: [], sessions: [] })),
+  )
 })
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
@@ -865,6 +870,99 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     expect(read(bubble())).toBe('Corrige ce qui ne va pas. Je recalcule le reste.')
     await user.click(screen.getByRole('link', { name: 'Retour' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
+  })
+})
+
+describe('« Je l’ajoute à la session ? », après « Gardée »', () => {
+  const KEPT = householdRecipe(1)
+  const MENU = sessionId(1)
+  const ask = () => screen.queryByText('Je l’ajoute à la session ?')
+
+  /** Garde la recette, que l'API rend sous l'identifiant de `KEPT`, et attend le tampon. */
+  async function keepIt() {
+    fakeApi(DONE)
+    keeps(() => HttpResponse.json({ recipe_id: KEPT.item.id }, { status: 201 }))
+    const mounted = mount()
+    await screen.findByRole('heading', { level: 1 })
+    await mounted.user.click(screen.getByRole('button', { name: 'Garder la recette' }))
+    await screen.findByText('Gardée')
+    return mounted
+  }
+
+  it('ne demande rien quand aucune session n’est au menu', async () => {
+    const cooking = fakeCooking(serveur, [session(1, { state: 'shopping' })], { recipes: [KEPT] })
+    await keepIt()
+
+    await waitFor(() => expect(cooking.reads).toContain('state'))
+    expect(ask()).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Oui/ })).toBeNull()
+  })
+
+  it('« Oui, 4 parts » la retient au menu avec les parts qu’elle écrit, sous une clé ; « Voir le menu » mène à la session', async () => {
+    const cooking = fakeCooking(serveur, [session(1)], { recipes: [KEPT] })
+    const { user, container } = await keepIt()
+
+    expect(await screen.findByText('Je l’ajoute à la session ?')).toBeInTheDocument()
+    expect(await verifieAxe(container)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Oui, 4 parts' }))
+
+    expect(await screen.findByText('C’est au menu.')).toBeInTheDocument()
+    expect(cooking.writes).toEqual([
+      {
+        method: 'POST',
+        path: `recipes/${MENU}`,
+        key: expect.stringMatching(/^"[0-9a-f-]{36}"$/),
+        body: { recipe_id: KEPT.item.id, servings: 4 },
+      },
+    ])
+    expect(cooking.find(MENU)?.recipes.map(({ recipe_id }) => recipe_id)).toEqual([KEPT.item.id])
+    expect(screen.queryByRole('button', { name: 'Oui, 4 parts' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${MENU}`)
+  })
+
+  it('« Pas cette fois » ne retient rien, et la question s’en va', async () => {
+    const cooking = fakeCooking(serveur, [session(1)], { recipes: [KEPT] })
+    const { user } = await keepIt()
+
+    await user.click(await screen.findByRole('button', { name: 'Pas cette fois' }))
+
+    expect(ask()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Oui, 4 parts' })).toBeNull()
+    expect(cooking.writes).toEqual([])
+    expect(screen.getByRole('link', { name: 'Voir la recette' })).toBeInTheDocument()
+  })
+
+  it('un menu plein le dit, sans défaire la recette gardée', async () => {
+    const full = Array.from({ length: 8 }, (_, rank) => ({
+      recipe_id: recipeId(10 + rank),
+      title: `Recette ${10 + rank}`,
+      image_id: null,
+      servings: 1,
+      recipe_servings: 1,
+    }))
+    fakeCooking(serveur, [session(1, { recipes: full })], { recipes: [KEPT] })
+    const { user } = await keepIt()
+
+    await user.click(await screen.findByRole('button', { name: 'Oui, 4 parts' }))
+
+    expect(await screen.findByText('8 recettes au plus dans une session.')).toBeInTheDocument()
+    expect(ask()).toBeNull()
+    expect(screen.getByText('Gardée')).toBeInTheDocument()
+    expect(screen.queryByText('C’est au menu.')).toBeNull()
+  })
+
+  it('une session qui a quitté le menu entre-temps le dit, au lieu de faire disparaître la question', async () => {
+    const cooking = fakeCooking(serveur, [session(1)], { recipes: [KEPT] })
+    const { user } = await keepIt()
+    const yes = await screen.findByRole('button', { name: 'Oui, 4 parts' })
+    cooking.change(MENU, { state: 'shopping' })
+    serveur.use(http.post(`${API}/cooking-sessions/${MENU}/recipes`, () => problem(409, 'session_etat_incompatible')))
+
+    await user.click(yes)
+
+    expect(await screen.findByText('La cuisine a commencé : le menu ne change plus.')).toBeInTheDocument()
+    await waitFor(() => expect(cooking.reads.filter((read) => read === 'state').length).toBeGreaterThan(1))
+    expect(screen.getByText('La cuisine a commencé : le menu ne change plus.')).toBeInTheDocument()
   })
 })
 
