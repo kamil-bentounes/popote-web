@@ -180,6 +180,115 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     ])
   })
 
+  it('« − » et « + » changent les parts, le résumé suit, à 0 la carte s’en va ; « Autre menu » repart du rang d’avant', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST, SECOND] })
+    const { user } = mount(PROPOSED)
+    const summary = async () => summaryOf(await screen.findByRole('list', { name: 'Le menu en bref' }))[0]
+
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+    await waitFor(() => expect(within(card(1)).getByText('5 parts')).toBeVisible())
+    expect(await summary()).toBe('11 parts')
+
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 3 »' }))
+    await waitFor(() => expect(within(card(3)).getByText('1 part')).toBeVisible())
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 3 »' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Recette 3' })).toBeNull())
+    expect(await summary()).toBe('9 parts')
+    expect(bubble()).toHaveTextContent('Voilà un menu. Ça te va ?')
+
+    await user.click(screen.getByRole('button', { name: 'Autre menu' }))
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    const resized = (hash: string, card: number, servings: number) => ({
+      mode: 'resize',
+      menu_hash: hash,
+      card: recipeId(card),
+      servings,
+      filters: NO_FILTERS,
+    })
+    const [, , second, third] = proposalsSent(api).map((write) => (write.body as { menu_hash?: string }).menu_hash)
+    expect(proposalsSent(api).map((write) => write.body)).toEqual([
+      { mode: 'propose' },
+      resized(FIRST.menu_hash, 1, 5),
+      resized(second as string, 3, 1),
+      resized(third as string, 3, 0),
+      { mode: 'another', rank: 0, filters: NO_FILTERS },
+    ])
+  })
+
+  it('« + » appuyé de nouveau avant la réponse ne part pas : une part de plus, pas deux', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST] })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(`${API}/cooking-sessions/:id/menu-proposals`, async ({ request }) => {
+        const { mode } = (await request.clone().json()) as { mode: string }
+        if (mode === 'resize') await held
+      }),
+    )
+    const { user } = mount(PROPOSED)
+
+    const more = await screen.findByRole('button', { name: 'Une part de plus pour « Recette 2 »' })
+    await user.click(more)
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-busy', 'true')
+    release()
+
+    await waitFor(() => expect(within(card(2)).getByText('5 parts')).toBeVisible())
+    expect(proposalsSent(api).map((write) => write.body)).toEqual([
+      { mode: 'propose' },
+      { mode: 'resize', menu_hash: FIRST.menu_hash, card: recipeId(2), servings: 5, filters: NO_FILTERS },
+    ])
+  })
+
+  it('« − » ne retire pas la dernière carte, « + » s’arrête à 20 parts ; un refus de l’API le dit et le menu reste', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 1), menuItem(2, 20)])] })
+    // L'écran n'offre pas de retirer la dernière carte ; si l'API le refuse quand même, Popote le dit.
+    server.use(
+      http.post(`${API}/cooking-sessions/:id/menu-proposals`, async ({ request }) => {
+        const { mode } = (await request.clone().json()) as { mode: string }
+        if (mode === 'resize') return problem(422, 'derniere_carte')
+      }),
+    )
+    const { user } = mount(PROPOSED)
+
+    expect(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 2 »' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' }))
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Je garde au moins une recette au menu.'))
+    expect(cards()).toHaveLength(2)
+  })
+
+  it('une seule carte, à une part : « − » ne s’offre pas', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 1)])] })
+    mount(PROPOSED)
+
+    expect(await screen.findByRole('button', { name: 'Une part de moins pour « Recette 1 »' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Une part de plus pour « Recette 1 »' })).toBeEnabled()
+  })
+
+  it('des parts changées sur un menu périmé : Popote le dit et en demande un à jour', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST] })
+    server.use(
+      http.post(`${API}/cooking-sessions/:id/menu-proposals`, async ({ request }) => {
+        const { mode } = (await request.clone().json()) as { mode: string }
+        if (mode === 'resize') return problem(409, 'menu_perime')
+      }),
+    )
+    const { user } = mount(PROPOSED)
+
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Le menu a changé entre-temps : en voici un à jour.'))
+    await waitFor(() => expect(proposalsSent(api).map((write) => (write.body as { mode: string }).mode)).toEqual(['propose', 'propose']))
+    expect(within(card(1)).getByText('4 parts')).toBeVisible()
+  })
+
   it('« Ça me va » deux fois ne valide qu’une fois : le tampon, Popote, puis les courses', async () => {
     const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
     fakeMenuProposals(server, api, { ranking: [FIRST] })
@@ -191,6 +300,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     expect(await screen.findByText('Menu validé')).toHaveClass('tampon')
     await waitFor(() => expect(bubble()).toHaveTextContent('Menu validé ! Je prépare la liste de courses.'))
     expect(screen.queryByRole('button', { name: 'Ça me va' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Une part de/ })).toBeNull()
     await untilElapsed(() => expect(routeur.state.location.pathname).toBe('/courses'))
     expect(confirmationsSent(api)).toEqual([
       expect.objectContaining({
