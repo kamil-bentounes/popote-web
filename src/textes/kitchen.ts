@@ -361,10 +361,10 @@ export const kitchen = {
     longer: (title: string, minutes: string): Phrase => ({ strong: `${title} :`, after: ` ${minutes} de cuisson la prochaine fois ?` }),
     yes: 'Oui',
     no: 'Non',
-    /** La réponse gardée, la sienne ou celle que l'autre a donnée avant (Proposé). */
-    decided: ({ accepted, minutes, already }: { accepted: boolean; minutes: string; already: boolean }) => {
-      if (already) return accepted ? `Déjà répondu : ${minutes} la prochaine fois.` : 'Déjà répondu : rien ne change.'
-      return accepted ? `C’est noté : ${minutes} la prochaine fois.` : 'D’accord, rien ne change.'
+    /** La réponse gardée, la sienne ou celle que l'autre a donnée avant, au nom de sa recette comme la question (Proposé). */
+    decided: ({ title, accepted, minutes, already }: { title: string; accepted: boolean; minutes: string; already: boolean }): Phrase => {
+      const kept = accepted ? `${minutes} la prochaine fois` : 'rien ne change'
+      return { strong: `${title} :`, after: already ? ` déjà répondu, ${kept}.` : accepted ? ` ${kept}, c’est noté.` : ` d’accord, ${kept}.` }
     },
   },
   /**
