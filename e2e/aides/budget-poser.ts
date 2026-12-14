@@ -54,6 +54,7 @@ export const charge = (id: string, code: string, label: string, scope: 'shared' 
   code,
   theme,
   amount: euros(cents),
+  monthly: euros(cents),
   period: 'month',
   due_month: null,
   nature: 'fixed',

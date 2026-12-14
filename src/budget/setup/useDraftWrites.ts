@@ -155,7 +155,7 @@ const upsert = (charge: Charge): DraftPatch => (setup) => {
 const without = (id: string): DraftPatch => (setup) => ({ ...setup, charges: setup.charges.filter((charge) => charge.id !== id) })
 
 // Une réponse d'écriture porte aussi l'issue (créée, déjà là, une proposition) : seule la charge entre dans le brouillon.
-const chargeOf = ({ id, scope, owner_seat_id, label, code, theme, amount, period, due_month, nature, version }: Charge): Charge => ({
+const chargeOf = ({ id, scope, owner_seat_id, label, code, theme, amount, monthly, period, due_month, nature, version }: Charge): Charge => ({
   id,
   scope,
   owner_seat_id,
@@ -163,6 +163,7 @@ const chargeOf = ({ id, scope, owner_seat_id, label, code, theme, amount, period
   code,
   theme,
   amount,
+  monthly,
   period,
   due_month,
   nature,

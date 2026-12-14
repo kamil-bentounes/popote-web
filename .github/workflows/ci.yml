@@ -65,17 +65,17 @@ jobs:
   banc-part:
     # Le banc (banc.html) sous le vrai relais, CSP en `enforce`, dans Chromium (téléphone, PC) et WebKit (iPhone) : garde de CSP,
     # axe (contraste compris), cibles de 44 px, parcours au clavier, anneaux de focus, lien d'évitement. Plan de la fondation, F8.
-    # CI complète seulement. Il joue en trois parts (`--shard`) : d'un seul tenant, il durait de 18 à 25 min à plus de 800 essais
+    # CI complète seulement. Il joue en quatre parts (`--shard`) : d'un seul tenant, il durait de 18 à 25 min à plus de 800 essais
     # (docs/ci.md). Une part qui échoue n'arrête pas les autres : on voit tout ce qui casse d'un coup.
-    name: banc, part ${{ matrix.part }} sur 3
+    name: banc, part ${{ matrix.part }} sur 4
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
-    # Un tiers du banc dure 6 à 9 min d'essais. Le délai empêche une part bloquée de tourner six heures (le défaut) ; s'il devient
-    # court, on ajoute une part, jamais en jouant moins d'essais.
+        part: [1, 2, 3, 4]
+    # La dernière part, faite d'essais sous WebKit, est la plus lente. Le délai empêche une part bloquée de tourner six heures (le
+    # défaut) ; s'il devient court, on ajoute une part, jamais en jouant moins d'essais.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -97,7 +97,7 @@ jobs:
       # Le build du banc passe la même garde que celui de la prod (seul `banc.html` y est admis, par `--banc`).
       - run: npm run build:banc
       - run: node scripts/verifie-build.mjs dist --banc
-      - run: npx playwright test --shard=${{ matrix.part }}/3
+      - run: npx playwright test --shard=${{ matrix.part }}/4
         env:
           BANC_CONSTRUIT: "1" # le serveur des tests sert le `dist` contrôlé ci-dessus
       # La comparaison avec reference.html : une ligne par cas, les deux captures côte à côte (e2e/comparaison.spec.ts).

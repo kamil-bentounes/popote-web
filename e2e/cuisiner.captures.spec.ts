@@ -279,7 +279,7 @@ test('choisir soi-même : le compteur, « Avec mon frigo », la fiche, puis 10 p
 
 const cooks = (page: Page) => page.getByRole('region', { name: 'Les cuisiniers' })
 
-test('le plan : qui cuisine, le plan à deux, seul, puis le décompte', async ({ page, problemes }) => {
+test('le plan : qui cuisine, le plan à deux, seul, puis le décompte', async ({ page }) => {
   phoneOnly()
   const unexpected: string[] = []
   const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
@@ -312,8 +312,6 @@ test('le plan : qui cuisine, le plan à deux, seul, puis le décompte', async ({
   await expect(bubbleSaying(page, '2')).toBeVisible()
   await captureNextToReference(page, '53-plan-compte')
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `404 plan_introuvable` de la session encore sans plan : c'est le seul message admis.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
 })
 
 test('la cuisine : la carte, « Fait », la voix, le minuteur qui sonne, puis « C’est cuit ! »', async ({ page }) => {
@@ -454,7 +452,7 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
 test.describe('au PC', () => {
   test.use({ viewport: { width: 1500, height: 940 } })
 
-  test('le plan à deux, la frise à côté du menu', async ({ page, problemes }) => {
+  test('le plan à deux, la frise à côté du menu', async ({ page }) => {
     test.skip(test.info().project.name !== 'pc', 'la référence du PC est en 1500 × 940')
     const unexpected: string[] = []
     const api = household([session(1, { state: 'ready', recipes: EXAMPLE })])
@@ -464,6 +462,5 @@ test.describe('au PC', () => {
     await expect(bubbleSaying(page, 'à deux')).toBeVisible()
     await captureNextToReference(page, '78-pc')
     expect(unexpected).toEqual([])
-    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 404/)])
   })
 })

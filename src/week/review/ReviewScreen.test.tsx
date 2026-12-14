@@ -237,6 +237,20 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(rows()[0]).toEqual(['dimanche 8 novembre', '2 300 kcal', '162 g', 'complet, dans ses objectifs'])
   })
 
+  it.each<[ReviewPhrase, string]>([
+    ['no_complete_day', 'Rien à mesurer encore. Note les repas de Léa, et je te montre sa semaine.'],
+    ['few_complete_days', 'Peu de jours complets : note les midis de Léa, je verrai mieux.'],
+    ['great_week', 'Belle semaine !'],
+  ])('le bilan de Léa : la phrase parle d’elle à celui qui lit (%s)', async (phrase, said) => {
+    reviewApi({ [`${SAM}:last_7_days`]: reviewRead(), [`${LEA}:last_7_days`]: reviewRead({ person_id: LEA, phrase }) })
+    const { user } = await opens()
+
+    await user.click(screen.getByRole('button', { name: 'Léa' }))
+
+    await screen.findByRole('heading', { level: 1, name: texts.review.titleFor('Léa') })
+    expect(phraseOf((await screen.findByText(texts.review.phrases[phrase].strong)).textContent!)).toBe(said)
+  })
+
   it('Léa sans objectifs : ils ne se règlent pas d’ici', async () => {
     reviewApi({
       [`${SAM}:last_7_days`]: reviewRead(),

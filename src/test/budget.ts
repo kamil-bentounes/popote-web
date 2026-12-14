@@ -246,9 +246,14 @@ export const forgottenList = (): Forgotten[] => [
   oubli('water', 'Eau', 1, 'quarter'),
 ]
 
+const MONTHS = { month: 1, quarter: 3, year: 12 } as const
+
+/** Une charge telle que l'API la rend : avec ce qu'elle pèse par mois, comme `budget_mensualise`, au centime supérieur. */
+export const withMonthly = (said: Omit<Charge, 'monthly'>): Charge => ({ ...said, monthly: euros(Math.ceil(said.amount.amount_cents / MONTHS[said.period])) })
+
 // Une charge du foyer de Sam et Léa : l'électricité à deux, 60 € par mois, sauf mention contraire.
 export function charge(overrides: Partial<Charge> = {}): Charge {
-  return {
+  return withMonthly({
     id: '00000000-0000-4000-8000-0000000000e1',
     scope: 'shared',
     owner_seat_id: null,
@@ -261,7 +266,7 @@ export function charge(overrides: Partial<Charge> = {}): Charge {
     nature: 'fixed',
     version: 1,
     ...overrides,
-  }
+  })
 }
 
 // Le brouillon aux deux revenus dits, sur les charges : le thème en cours est le premier, sauf mention contraire.
