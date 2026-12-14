@@ -32,7 +32,8 @@ const REGLES: readonly Regle[] = [
   { nom: 'sendBeacon', motif: /\bsendBeacon\b/, horsDeLApi: true },
   { nom: 'openapi-fetch', motif: /openapi-fetch/, horsDeLApi: true },
   { nom: 'VITE_', motif: /\bVITE_/, horsDeLApi: false },
-  { nom: 'supabase', motif: /supabase/i, horsDeLApi: false },
+  // La page de confidentialité doit nommer l'hébergeur parmi les sous-traitants : ce fichier de textes est le seul à le pouvoir.
+  { nom: 'supabase', motif: /supabase/i, horsDeLApi: false, sauf: ['textes/legal.ts'] },
   { nom: 'dangerouslySetInnerHTML', motif: /dangerouslySetInnerHTML/, horsDeLApi: false },
   { nom: 'innerHTML', motif: /\b(?:innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|createContextualFragment)\b|\bdocument\s*\.\s*write\s*\(/, horsDeLApi: false },
   { nom: 'eval', motif: /\beval\b/, horsDeLApi: false },
@@ -226,6 +227,11 @@ describe('les leurres de la garde', () => {
   it('laisse la porte retenir qu’une clé est connue ici, et elle seule', () => {
     expect(infractionsDe(faussesSources({ 'entrer/empreinte.ts': "localStorage.setItem(CLE, '1')" }))).toEqual([])
     expect(infractionsDe(faussesSources({ 'entrer/Porte.tsx': "localStorage.getItem(CLE)" }))).toEqual(['entrer/Porte.tsx : stockage du navigateur'])
+  })
+
+  it('laisse la page de confidentialité nommer l’hébergeur, et elle seule', () => {
+    expect(infractionsDe(faussesSources({ 'textes/legal.ts': "name: 'Supabase'" }))).toEqual([])
+    expect(infractionsDe(faussesSources({ 'legal/legal.ts': "name: 'Supabase'" }))).toEqual(['legal/legal.ts : supabase'])
   })
 
   it('laisse la cuisine gardée sur l’appareil ouvrir IndexedDB, et elle seule', () => {
