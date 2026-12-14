@@ -6,6 +6,9 @@ import type { Catalog, CatalogPill, Charge, Forgotten, Seat, Setup } from '../ap
 
 export const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 
+export const SAM_SEAT = '00000000-0000-4000-8000-0000000000b1'
+export const LEA_SEAT = '00000000-0000-4000-8000-0000000000b2'
+
 export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfer {
   return {
     id: '00000000-0000-4000-8000-0000000000a1',
@@ -14,8 +17,10 @@ export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfe
     calendar: 'open',
     month: '2026-11',
     person: { first_name: 'Sam', is_me: true },
+    seat_id: SAM_SEAT,
     amount: euros(69_100),
     state: 'received',
+    tied_credits: [],
     announced_at: null,
     announced_source: null,
     received: euros(69_100),
@@ -25,7 +30,7 @@ export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfe
 }
 
 const partnerTransfer = (overrides: Partial<BudgetTransfer> = {}) =>
-  transfer({ id: '00000000-0000-4000-8000-0000000000a2', person: { first_name: 'Léa', is_me: false }, amount: euros(37_200), received: euros(37_200), ...overrides })
+  transfer({ id: '00000000-0000-4000-8000-0000000000a2', person: { first_name: 'Léa', is_me: false }, seat_id: LEA_SEAT, amount: euros(37_200), received: euros(37_200), ...overrides })
 
 export const COURSES = '00000000-0000-4000-8000-0000000000c1'
 
@@ -84,7 +89,7 @@ export function budgetState(overrides: Partial<BudgetState> = {}): BudgetState {
     },
     to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
     set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
-    leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
+    leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposed_choice: null, proposed_always: null, proposer: null, effective_month: null, rule: 'ask' },
     personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
     review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
     bank: {
@@ -108,8 +113,6 @@ export function bubble(overrides: Partial<Bubble>): Bubble {
   return { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, ...overrides }
 }
 
-export const SAM_SEAT = '00000000-0000-4000-8000-0000000000b1'
-export const LEA_SEAT = '00000000-0000-4000-8000-0000000000b2'
 
 export function seat(overrides: Partial<Seat> = {}): Seat {
   return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, share_accepted: false, ...overrides }

@@ -4520,7 +4520,7 @@ export interface paths {
         put?: never;
         /**
          * Inventer une recette pour une envie
-         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache) et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` et l'aliment en cause, `food`). Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
+         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache) et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` et l'aliment en cause, `food`). Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
          */
         post: operations["invent_recipe"];
         delete?: never;
@@ -8012,6 +8012,26 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** CreditADepartager */
+        CreditADepartager: {
+            /**
+             * Date
+             * Format: date
+             * @description Un jour du calendrier AAAA-MM-JJ, au sens de Europe/Paris.
+             */
+            date: string;
+            /**
+             * My Answer
+             * @description Ce que la personne qui lit a déjà répondu ; nulle tant qu'elle n'a pas répondu.
+             */
+            my_answer: ("mine" | "not_mine") | null;
+            /**
+             * Operation Id
+             * Format: uuid
+             * @description Le crédit : « C'est le tien ? » y répond par `POST /budget/operations/{id}/transfer-attributions`.
+             */
+            operation_id: string;
         };
         /**
          * Crew
@@ -16492,6 +16512,16 @@ export interface components {
              * @description La proposition ouverte, que l'autre accepte ou refuse.
              */
             proposal_id: string | null;
+            /**
+             * Proposed Always
+             * @description « Toujours pareil » : acceptée, la réponse proposée devient aussi la règle du foyer ; nul hors de `proposed`.
+             */
+            proposed_always: boolean | null;
+            /**
+             * Proposed Choice
+             * @description La réponse que la proposition ouverte demande d'accepter ; nulle hors de `proposed`.
+             */
+            proposed_choice: ("take" | "cushion" | "deduct") | null;
             /** @description L'auteur de la proposition ouverte. */
             proposer: components["schemas"]["PersonneNommee"] | null;
             /**
@@ -17743,6 +17773,16 @@ export interface components {
             effective_month: string | null;
             /** Months */
             months: string[];
+            /**
+             * Proposed Always
+             * @description « Toujours pareil » : acceptée, elle devient aussi la règle du foyer ; nul hors de `proposed`.
+             */
+            proposed_always: boolean | null;
+            /**
+             * Proposed Choice
+             * @description La réponse que la proposition ouverte demande d'accepter ; nulle hors de `proposed`.
+             */
+            proposed_choice: ("take" | "cushion" | "deduct") | null;
             proposer: components["schemas"]["PersonneNommee"] | null;
             /**
              * Rule
@@ -20786,10 +20826,21 @@ export interface components {
             /** Received On */
             received_on: string | null;
             /**
+             * Seat Id
+             * Format: uuid
+             * @description La place du virement : « le mien » l'envoie à `transfer-attributions`.
+             */
+            seat_id: string;
+            /**
              * State
              * @enum {string}
              */
             state: "to_pay" | "announced" | "received" | "partly_received" | "late" | "tied" | "to_confirm" | "waiting_for_partner";
+            /**
+             * Tied Credits
+             * @description Pour `tied` : les crédits du même montant que rien ne départage, du plus ancien au plus récent ; vide sinon.
+             */
+            tied_credits: components["schemas"]["CreditADepartager"][];
             /** Version */
             version: number | null;
         };

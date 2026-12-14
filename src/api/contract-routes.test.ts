@@ -29,11 +29,6 @@ const EXCEPTIONS: ReadonlyArray<{ file: string; outside: readonly string[]; reas
     outside: [CAST],
     reason: 'la route des blocs est au contrat, mais ni les blocs dépense et avance du Budget, ni l’action « rembourser », ni leur réponse',
   },
-  {
-    file: 'api/ressources/budget-transfer.ts',
-    outside: [CAST, '/api/v1/budget/transfers/{}/claims'],
-    reason: 'le contrat pose « C’est le tien ? » sur l’opération (`transfer-attributions`), que le budget lu ne donne pas',
-  },
 ]
 
 const CODE = /\.[cm]?[jt]sx?$/i

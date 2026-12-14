@@ -87,6 +87,8 @@ const QUESTION: Schemas['QuestionDuReste'] = {
   deduct_month: '2027-01',
   effective_month: null,
   choice: null,
+  proposed_choice: null,
+  proposed_always: null,
   by_rule: false,
   proposal_id: null,
   proposer: null,
@@ -116,7 +118,7 @@ const budget = (review: Schemas['EtatDuBudget']['review']): Schemas['EtatDuBudge
   fixed: { passed: 0, total: 0, items: [] },
   to_sort: { count: 0, pending_at_bank: 0, household: 0, personal_mine: 0 },
   set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
-  leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
+  leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposed_choice: null, proposed_always: null, proposer: null, effective_month: null, rule: 'ask' },
   personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
   review,
   bank: { state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null, can_take_over: false, unreachable_since: null, consents: [] },
@@ -180,7 +182,11 @@ async function simuleLApi(context: BrowserContext, issue: 'reste' | 'manque') {
       return route.fulfill({ status: 201, json: api.point })
     }
     if (method === 'POST' && path === `/api/v1/budget/leftovers/${RESTE}/proposals`) {
-      api.reste = { ...api.reste, leftover: { ...QUESTION, version: 2, state: 'proposed', proposer: SAM, proposal_id: PROPOSITION } }
+      const { choice, always } = request.postDataJSON() as Schemas['ReponseProposee']
+      api.reste = {
+        ...api.reste,
+        leftover: { ...QUESTION, version: 2, state: 'proposed', proposer: SAM, proposal_id: PROPOSITION, proposed_choice: choice, proposed_always: always },
+      }
       return route.fulfill({ status: 201, json: api.reste })
     }
     return route.abort()

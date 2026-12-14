@@ -1,4 +1,5 @@
 import type { BudgetState } from '../api/ressources/budget'
+import type { LeftoverChoice } from '../api/ressources/budget-leftover'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatMonths } from './calendar'
@@ -50,20 +51,29 @@ export function bubblePhrase(state: BudgetState, myName: string | null): Phrase 
 function proposalPhrase(state: BudgetState): Phrase {
   const proposal = state.pending_for_me.proposal
   const author = nameOf(proposal?.author ?? state.partner)
-  const leftover = state.leftover
-  if (proposal?.kind === 'leftover' && leftover.choice !== null && leftover.amount !== null && leftover.months.length > 0) {
-    // Ma part d'abord : « Toi 21 €, Sam 39 € ».
-    const shares = [...leftover.shares].sort((a, b) => Number(b.person.is_me) - Number(a.person.is_me))
-    const written = shares.map((share) => `${share.person.is_me ? texts.you : nameOf(share.person)} ${formatAmount(share.amount.amount_cents)}`)
-    return texts.bubble.leftoverProposal(
-      author,
-      leftover.choice,
-      formatAmount(leftover.amount.amount_cents),
-      formatMonths(leftover.months),
-      written.length === 0 ? null : written.join(', '),
-    )
-  }
-  return texts.bubble.planChange(author)
+  return (proposal?.kind === 'leftover' && leftoverProposalPhrase(author, state.leftover)) || texts.bubble.planChange(author)
+}
+
+type Share = { person: { first_name: string | null; is_me: boolean }; amount: { amount_cents: number } }
+
+/** Ce que l'autre propose pour le reste (§ 10), quand l'API le dit : la bulle du Budget et celle du point le disent pareil. */
+export function leftoverProposalPhrase(
+  author: string,
+  leftover: { proposed_choice: LeftoverChoice | null; proposed_always: boolean | null; amount: { amount_cents: number } | null; months: readonly string[]; shares: readonly Share[] },
+): Phrase | null {
+  const { proposed_choice: choice, amount } = leftover
+  if (choice === null || amount === null || leftover.months.length === 0) return null
+  // Ma part d'abord : « Toi 21 €, Sam 39 € ». Au coussin, rien ne se partage.
+  const shares = choice === 'cushion' ? [] : [...leftover.shares].sort((a, b) => Number(b.person.is_me) - Number(a.person.is_me))
+  const written = shares.map((share) => `${share.person.is_me ? texts.you : nameOf(share.person)} ${formatAmount(share.amount.amount_cents)}`)
+  return texts.bubble.leftoverProposal(
+    author,
+    choice,
+    leftover.proposed_always === true,
+    formatAmount(amount.amount_cents),
+    formatMonths(leftover.months),
+    written.length === 0 ? null : written.join(', '),
+  )
 }
 
 function allSortedPhrase(state: BudgetState): Phrase {

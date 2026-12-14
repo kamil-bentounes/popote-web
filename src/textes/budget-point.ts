@@ -44,14 +44,6 @@ export const point = {
       strong: `${author} propose :`,
       after: ` verser les ${amount} de plus ${of(month)}.${shares === null ? '' : ` ${shares}.`} D’accord ?`,
     }),
-    /**
-     * Hors spec : la proposition de l'autre pour le reste. Le contrat ne dit pas encore quelle réponse elle propose (`choice` de la
-     * question reste nul tant qu'elle attend) : la phrase de la spec (« Léa propose : le garder en coussin… ») attend qu'il la donne.
-     */
-    leftoverProposal: (author: string, amount: string, months: string): Phrase => ({
-      strong: `${author} propose`,
-      after: ` une réponse pour les ${amount} ${of(months)}. D’accord ?`,
-    }),
     rule: {
       cushion: (month: string, amount: string): Phrase => ({ strong: `${capitalized(month)} :`, after: ` les ${amount} vont au coussin, comme d’habitude.` }),
       /** Hors spec, comme la suivante : la spec ne donne que la phrase du coussin. */
