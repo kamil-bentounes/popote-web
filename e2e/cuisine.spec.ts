@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { capture, expect, test } from './garde.ts'
 import { rapport } from './aides/contraste.ts'
@@ -171,6 +171,27 @@ async function bullesLisibles(page: Page) {
   for (const { texte, couleur, fond } of bulles) expect(rapport(couleur, fond), `« ${texte} » se lit sur sa bulle`).toBeGreaterThanOrEqual(4.5)
 }
 
+/**
+ * Une feuille de la cuisine s'aère comme celles du reste de Popote : le halo de focus d'un bouton (11 px) ne mange pas le titre, et
+ * l'ombre dure d'un bouton (7 px) ne touche pas le suivant. Posés bout à bout, le premier bouton focalisé recouvrait le bas du titre.
+ */
+async function feuilleAeree(feuille: Locator) {
+  const serres = await feuille.evaluate((dialogue) => {
+    const boites = [...dialogue.querySelectorAll('h2, p, button')].map((element) => ({
+      bouton: element.tagName === 'BUTTON',
+      nom: element.textContent?.trim() ?? '',
+      boite: element.getBoundingClientRect(),
+    }))
+    return boites.slice(1).flatMap(({ bouton, nom, boite }, rang) => {
+      const dessus = boites[rang]!
+      const ecart = Math.round(boite.top - dessus.boite.bottom)
+      const voulu = dessus.bouton ? 10 : 12
+      return bouton && ecart < voulu ? [`« ${nom} » à ${ecart} px de « ${dessus.nom} »`] : []
+    })
+  })
+  expect(serres).toEqual([])
+}
+
 /** Le geste de la carte tient dans sa carte, et la carte dans l'écran : rien ne déborde, rien ne se coupe au milieu d'un mot. */
 async function carteLisible(page: Page) {
   const carte = page.getByRole('article').filter({ has: page.getByRole('heading', { level: 2 }) }).first()
@@ -213,10 +234,28 @@ test('l’écran de cuisine : la nuit, l’anneau, la carte et son dos, « Penda
   await capture(page, info, 'cuisine-dos.png')
 
   await page.getByRole('button', { name: 'Plus d’actions' }).click()
+  await feuilleAeree(page.getByRole('dialog', { name: 'En cuisine' }))
   await page.getByRole('button', { name: 'On partage cet écran' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Rince le riz.' })).toBeVisible()
   await verifieLaPage(page)
   await capture(page, info, 'cuisine-partagee.png')
+})
+
+test('« Un souci » : « C’est raté », puis sa question, aérés sous le titre ; axe', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
+  await simuleLApi(page)
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await page.getByRole('button', { name: /^Un souci/ }).click()
+  const feuille = page.getByRole('dialog', { name: 'Un souci' })
+  await expect(feuille.getByRole('button', { name: 'C’est raté' })).toBeVisible()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+
+  await feuille.getByRole('button', { name: 'C’est raté' }).click()
+  await expect(feuille.getByRole('button', { name: 'Je la refais' })).toBeFocused()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+  await capture(page, info, 'cuisine-souci.png')
 })
 
 test('à 320 px, puis le texte à 200 % sur 640 px : la carte reste lisible, rien ne déborde', async ({ page }, info) => {
