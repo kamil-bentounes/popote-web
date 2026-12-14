@@ -96,4 +96,4 @@ Le workflow `bout-en-bout.yml` est à part de `ci.yml` et n'est pas exigé par l
 - à la main. La case `push_reel` y ajoute l'essai du vrai service de push : c'est le seul endroit où le jouer quand le réseau local
   intercepte le TLS.
 
-Il récupère `popote-api` à la référence `POPOTE_API_REF`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.
+Il récupère `popote-api` sur sa branche `main`. Le rapport et les traces sont déposés en artefact `bout-en-bout`.

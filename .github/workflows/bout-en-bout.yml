@@ -33,9 +33,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    env:
-      # La branche de popote-api qui porte la boîte Mailpit et l'origine du front local (popote-api#1094) : `main` une fois fusionnée.
-      POPOTE_API_REF: feat/harnais-du-front
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +40,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: kamil-bentounes/popote-api
-          ref: ${{ env.POPOTE_API_REF }}
           path: popote-api
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
