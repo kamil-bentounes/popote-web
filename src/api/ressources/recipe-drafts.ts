@@ -6,7 +6,7 @@ import type { CleIdempotence } from '../idempotence'
 import type { components, paths } from '../recipe-draft-schema'
 
 /*
- * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, ou l'écrire soi-même, dans un brouillon
+ * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, l'inventer ou l'écrire soi-même, dans un brouillon
  * gardé par le serveur. Ces routes ont leurs types dans `recipe-draft-schema.d.ts` et passent par `draftClient` : elles ne sont pas
  * encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y ouvre pas « session expirée »). Ce transtypage
  * disparaît au `contrat:sync` qui les apporte.
@@ -23,6 +23,9 @@ export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
 export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+export type Scope = Schemas['Scope']
+export type Invention = Schemas['RecipeInvention']
+export type IngredientFood = Schemas['IngredientFood']
 export type DraftQuestion = ReadyDraft['questions'][number]
 export type DraftAnswer = Schemas['DraftAnswer']['answer']
 export type CheckCode = Schemas['CheckCode']
@@ -42,6 +45,8 @@ export const UNIT_MAX = 30
 export const STEP_MAX = 600
 export const INGREDIENTS_MAX = 60
 export const STEPS_MAX = 40
+export const WISH_MAX = 300
+export const EXCLUDED_TITLES_MAX = 10
 
 // La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
 const READING_POLL_MS = 2000
@@ -101,5 +106,23 @@ export const keepDraft = (id: string, version: number, force: boolean, key: CleI
     draftClient.POST('/api/v1/recipe-drafts/{id}/keeps', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } },
       body: { force },
+    }),
+  )
+
+/**
+ * Invente une recette de 4 parts pour l'envie (spec § 8.5), dans le brouillon `id` tiré par l'écran ; le rejouer rend le même
+ * brouillon sans réinventer. « Autre idée » : la même envie sous un autre `id`, sans les titres déjà proposés.
+ */
+export const inventRecipe = (invention: Invention) => lit(readingClient.POST('/api/v1/recipe-inventions', { body: invention }))
+
+/**
+ * Ajuste en une phrase (« Sans crème ») la recette inventée, à la `version` lue. `adjustmentId`, un par ajustement, rejoue la même
+ * réponse sans réinventer.
+ */
+export const adjustDraft = (id: string, version: number, adjustmentId: string, phrase: string) =>
+  lit(
+    readingClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version) } },
+      body: { id: adjustmentId, phrase },
     }),
   )

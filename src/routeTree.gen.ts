@@ -40,6 +40,7 @@ import { Route as ConnecteCuisinerNouvelleRouteImport } from './routes/_connecte
 import { Route as ConnecteRecettesIndexRouteImport } from './routes/_connecte.recettes.index'
 import { Route as ConnecteRecettesIdRouteImport } from './routes/_connecte.recettes.$id'
 import { Route as ConnecteRecettesAjouterRouteImport } from './routes/_connecte.recettes.ajouter'
+import { Route as ConnecteRecettesInventerRouteImport } from './routes/_connecte.recettes.inventer'
 import { Route as ConnecteReglagesIndexRouteImport } from './routes/_connecte.reglages.index'
 import { Route as ConnecteReglagesAProposRouteImport } from './routes/_connecte.reglages.a-propos'
 import { Route as ConnecteReglagesAideRouteImport } from './routes/_connecte.reglages.aide'
@@ -228,6 +229,12 @@ const ConnecteRecettesAjouterRoute = ConnecteRecettesAjouterRouteImport.update({
   path: '/recettes/ajouter',
   getParentRoute: () => ConnecteRoute,
 } as any)
+const ConnecteRecettesInventerRoute =
+  ConnecteRecettesInventerRouteImport.update({
+    id: '/recettes/inventer',
+    path: '/recettes/inventer',
+    getParentRoute: () => ConnecteRoute,
+  } as any)
 const ConnecteReglagesIndexRoute = ConnecteReglagesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -429,6 +436,7 @@ export interface FileRoutesByFullPath {
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
+  '/recettes/inventer': typeof ConnecteRecettesInventerRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
   '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -489,6 +497,7 @@ export interface FileRoutesByTo {
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
+  '/recettes/inventer': typeof ConnecteRecettesInventerRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
   '/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -554,6 +563,7 @@ export interface FileRoutesById {
   '/_connecte/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
   '/_connecte/recettes/ajouter': typeof ConnecteRecettesAjouterRoute
+  '/_connecte/recettes/inventer': typeof ConnecteRecettesInventerRoute
   '/_connecte/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/_connecte/reglages/aide': typeof ConnecteReglagesAideRoute
   '/_connecte/reglages/cuisine': typeof ConnecteReglagesCuisineRoute
@@ -619,6 +629,7 @@ export interface FileRouteTypes {
     | '/cuisiner/nouvelle'
     | '/recettes/$id'
     | '/recettes/ajouter'
+    | '/recettes/inventer'
     | '/reglages/a-propos'
     | '/reglages/aide'
     | '/reglages/cuisine'
@@ -679,6 +690,7 @@ export interface FileRouteTypes {
     | '/cuisiner/nouvelle'
     | '/recettes/$id'
     | '/recettes/ajouter'
+    | '/recettes/inventer'
     | '/reglages/a-propos'
     | '/reglages/aide'
     | '/reglages/cuisine'
@@ -743,6 +755,7 @@ export interface FileRouteTypes {
     | '/_connecte/cuisiner/nouvelle'
     | '/_connecte/recettes/$id'
     | '/_connecte/recettes/ajouter'
+    | '/_connecte/recettes/inventer'
     | '/_connecte/reglages/a-propos'
     | '/_connecte/reglages/aide'
     | '/_connecte/reglages/cuisine'
@@ -1006,6 +1019,13 @@ declare module '@tanstack/react-router' {
       path: '/recettes/ajouter'
       fullPath: '/recettes/ajouter'
       preLoaderRoute: typeof ConnecteRecettesAjouterRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/recettes/inventer': {
+      id: '/_connecte/recettes/inventer'
+      path: '/recettes/inventer'
+      fullPath: '/recettes/inventer'
+      preLoaderRoute: typeof ConnecteRecettesInventerRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/reglages/': {
@@ -1338,6 +1358,7 @@ interface ConnecteRouteChildren {
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
   ConnecteRecettesAjouterRoute: typeof ConnecteRecettesAjouterRoute
+  ConnecteRecettesInventerRoute: typeof ConnecteRecettesInventerRoute
   ConnecteBudgetIndexRoute: typeof ConnecteBudgetIndexRoute
   ConnecteCuisinerIndexRoute: typeof ConnecteCuisinerIndexRoute
   ConnecteRecettesIndexRoute: typeof ConnecteRecettesIndexRoute
@@ -1370,6 +1391,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
   ConnecteRecettesAjouterRoute: ConnecteRecettesAjouterRoute,
+  ConnecteRecettesInventerRoute: ConnecteRecettesInventerRoute,
   ConnecteBudgetIndexRoute: ConnecteBudgetIndexRoute,
   ConnecteCuisinerIndexRoute: ConnecteCuisinerIndexRoute,
   ConnecteRecettesIndexRoute: ConnecteRecettesIndexRoute,
