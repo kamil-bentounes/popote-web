@@ -63,12 +63,12 @@ async function opens(options: Parameters<typeof fakeSettings>[1] = {}) {
 }
 
 async function opensShared(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Changer' }))
+  await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Charges à deux' }))
   await within(setting('Charges à deux')).findByRole('region', { name: 'Logement' })
 }
 
 async function opensPersonal(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(within(setting('Charges perso')).getByRole('button', { name: 'Changer' }))
+  await user.click(within(setting('Charges perso')).getByRole('button', { name: 'Charges perso' }))
   await within(setting('Charges perso')).findByRole('region', { name: 'Les tiennes' })
 }
 
@@ -80,7 +80,7 @@ async function changes(user: ReturnType<typeof userEvent.setup>, where: string, 
 }
 
 describe('Les charges à deux dans les réglages', () => {
-  it('« Changer » ouvre la liste par thème, le focus sur le premier ; une pastille dite perso y est cochée, à qui elle est', async () => {
+  it('la ligne ouvre la liste par thème, le focus sur le premier ; une pastille dite perso y est cochée, à qui elle est', async () => {
     const { user, container } = await opens({ setup: withHealth() })
     await opensShared(user)
     const cards = within(setting('Charges à deux')).getAllByRole('region')
@@ -102,12 +102,12 @@ describe('Les charges à deux dans les réglages', () => {
     expect(checked('Santé et loisirs')).toEqual([])
   })
 
-  it('« Fermer » referme la liste et rend le focus à « Changer »', async () => {
+  it('« Fermer » referme la liste et rend le focus à la ligne', async () => {
     const { user } = await opens()
     await opensShared(user)
     await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Fermer' }))
     expect(within(setting('Charges à deux')).queryByRole('region')).not.toBeInTheDocument()
-    expect(document.activeElement).toBe(within(setting('Charges à deux')).getByRole('button', { name: 'Changer' }))
+    expect(document.activeElement).toBe(within(setting('Charges à deux')).getByRole('button', { name: 'Charges à deux' }))
   })
 
   it('corriger une charge à deux l’écrit à sa version et la propose à Léa : la ligne attend, le focus sur elle', async () => {
@@ -119,7 +119,7 @@ describe('Les charges à deux dans les réglages', () => {
     await waitFor(() => expect(settingText('Charges à deux')).toContain('3 charges, 1 075 € par mois'))
     expect(settingText('Charges à deux')).toContain('En attente de Léa')
     expect(within(setting('Charges à deux')).queryByRole('region')).not.toBeInTheDocument()
-    expect(within(setting('Charges à deux')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+    expect(within(setting('Charges à deux')).queryByRole('button', { name: 'Charges à deux' })).not.toBeInTheDocument()
     await waitFor(() => expect(plain(document.activeElement?.textContent ?? null)).toBe('En attente de Léa'))
   })
 
@@ -169,7 +169,7 @@ describe('Les charges à deux dans les réglages', () => {
     const { user } = await opens()
     let down = true
     serveur.use(http.get(`${API}/budget/catalog`, () => (down ? problem(503, 'indisponible') : undefined)))
-    await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Changer' }))
+    await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Charges à deux' }))
     expect(await within(setting('Charges à deux')).findByText('Je n’arrive pas à lire les thèmes.', {}, { timeout: 4000 })).toBeInTheDocument()
     down = false
     await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Réessayer' }))
@@ -180,8 +180,8 @@ describe('Les charges à deux dans les réglages', () => {
     const waiting = proposal({ author_seat_id: LEA_SEAT, author_name: 'Léa', i_am_author: false })
     await opens({ current: { proposal: waiting, last_answered: null } })
     expect(settingText('Charges à deux')).toContain('En attente de ta réponse')
-    expect(within(setting('Charges à deux')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
-    expect(within(setting('Charges perso')).getByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    expect(within(setting('Charges à deux')).queryByRole('button', { name: 'Charges à deux' })).not.toBeInTheDocument()
+    expect(within(setting('Charges perso')).getByRole('button', { name: 'Charges perso' })).toBeInTheDocument()
   })
 
   it('Léa a proposé entre-temps (409 proposition_en_cours) : rien ne change, sa proposition se montre et la ligne attend', async () => {
@@ -236,7 +236,7 @@ describe('Les charges à deux dans les réglages', () => {
 })
 
 describe('Les charges perso dans les réglages', () => {
-  it('« Changer » ouvre la liste par personne, la sienne d’abord', async () => {
+  it('la ligne ouvre la liste par personne, la sienne d’abord', async () => {
     const { user, container } = await opens({ setup: withHealth() })
     await opensPersonal(user)
     expect(within(setting('Charges perso')).getAllByRole('region').map((region) => within(region).getByRole('heading', { level: 3 }).textContent)).toEqual([
@@ -260,7 +260,7 @@ describe('Les charges perso dans les réglages', () => {
       { method: 'PATCH', path: `/budget/charges/${HEALTH}`, ifMatch: '"v1"', key: KEY, body: { amount: euros(5_000) } },
     ])
     noNote()
-    expect(within(setting('Charges à deux')).getByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    expect(within(setting('Charges à deux')).getByRole('button', { name: 'Charges à deux' })).toBeInTheDocument()
   })
 
   it('retirer la dernière d’une personne : sa carte dit qu’il n’y en a plus, le focus sur son titre', async () => {

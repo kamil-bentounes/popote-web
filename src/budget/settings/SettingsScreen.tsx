@@ -1,5 +1,5 @@
 import { Link, Navigate } from '@tanstack/react-router'
-import { useId, type ReactNode } from 'react'
+import { useId } from 'react'
 import { useProposal, type CurrentProposal } from '../../api/ressources/budget-proposals'
 import { useSetup, type Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
@@ -21,6 +21,7 @@ import { LearnedSetting } from './LearnedSetting'
 import { LeftoverSetting } from './LeftoverSetting'
 import { PersonalAccountsSetting } from './PersonalAccountsSetting'
 import { ProposalNote } from './ProposalNote'
+import { SettingRow } from './SettingRow'
 import { ShareSetting } from './ShareSetting'
 
 /**
@@ -71,51 +72,34 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
   const waiting =
     setup.state === 'paused' ? texts.paused : current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
   return (
-    <Block className="p-0">
-      <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
-        <Setting name={texts.bank.name}>
-          <BankSetting />
-        </Setting>
-        <Setting name={texts.personalAccounts.name}>
+    <>
+      <BankCard />
+      <Block className="px-3.5 py-0.5">
+        <ul aria-label={texts.list} className="flex flex-col divide-y-[length:var(--trait-fin)] divide-filet">
           <PersonalAccountsSetting />
-        </Setting>
-        <Setting name={texts.leftover.name}>
           <LeftoverSetting partner={partner} paused={setup.state === 'paused'} />
-        </Setting>
-        <Setting name={texts.share.name}>
           <ShareSetting setup={setup} waiting={waiting} />
-        </Setting>
-        <Setting name={texts.incomes.name}>
           <IncomeSetting setup={setup} waiting={waiting} />
-        </Setting>
-        <Setting name={texts.sharedCharges.name}>
           <SharedChargesSetting setup={setup} waiting={waiting} />
-        </Setting>
-        <Setting name={texts.personalCharges.name}>
           <PersonalChargesSetting setup={setup} />
-        </Setting>
-        <Setting name={texts.advances.name}>
           <AdvancesSetting />
-        </Setting>
-        <Setting name={texts.learned.name}>
           <LearnedSetting />
-        </Setting>
-        <Setting name={texts.memory.name}>
-          <p>{texts.memory.text}</p>
-        </Setting>
-      </ul>
-    </Block>
+          <SettingRow name={texts.memory.name} summary={texts.memory.text} />
+        </ul>
+      </Block>
+    </>
   )
 }
 
-function Setting({ name, children }: { name: string; children: ReactNode }) {
+/** La banque du compte joint garde sa carte, ses boutons en vue (capture 49) : c'est d'elle que tout le budget se lit. */
+function BankCard() {
   const headingId = useId()
   return (
-    <li aria-labelledby={headingId} className="flex flex-col gap-1 px-3 py-2.25 text-texte">
-      <h2 id={headingId} className="text-libelle">
-        {name}
+    <Block as="section" aria-labelledby={headingId} className="flex flex-col gap-1 px-3.5 py-2.5 text-texte">
+      <h2 id={headingId} className="leading-tight font-extrabold">
+        {texts.bank.name}
       </h2>
-      {children}
-    </li>
+      <BankSetting />
+    </Block>
   )
 }

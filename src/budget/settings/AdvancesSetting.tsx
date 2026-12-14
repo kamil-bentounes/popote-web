@@ -2,6 +2,7 @@ import { useBudgetSettings, type BudgetSettings } from '../../api/ressources/bud
 import { budget } from '../../textes/budget'
 import { budgetSettings } from '../../textes/budget-settings'
 import { ReadFailure } from './ReadFailure'
+import { SettingRow } from './SettingRow'
 
 const texts = budgetSettings.advances
 
@@ -19,14 +20,20 @@ function linesOf(settings: BudgetSettings): { seatId: string; text: string }[] {
  */
 export function AdvancesSetting() {
   const { data: settings, isError, refetch } = useBudgetSettings()
-  if (settings === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} /> : null
+  if (settings === undefined) {
+    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+  }
   const lines = linesOf(settings)
-  if (lines.length === 0) return <p>{texts.none}</p>
   return (
-    <ul className="flex flex-col">
-      {lines.map((line) => (
-        <li key={line.seatId}>{line.text}</li>
-      ))}
-    </ul>
+    <SettingRow
+      name={texts.name}
+      summary={
+        lines.length === 0
+          ? texts.none
+          : lines.map((line) => (
+              <p key={line.seatId}>{line.text}</p>
+            ))
+      }
+    />
   )
 }

@@ -11,6 +11,7 @@ import { pillsOf, type Pill } from '../setup/pills'
 import { ThemeCard } from '../setup/ThemeCard'
 import { useDraftWrites } from '../setup/useDraftWrites'
 import { ReadFailure } from './ReadFailure'
+import { SettingRow } from './SettingRow'
 import { useEditing } from './useEditing'
 
 /**
@@ -34,14 +35,24 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
   const shared = setup.charges.filter((charge) => charge.scope === 'shared')
 
   return (
-    <>
-      <p>{shared.length === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared.length, formatAmount(setup.totals.shared.amount_cents))}</p>
-      <ChangedNote setup={setup} shown={writes.changed && (editing || waiting !== null)} />
-      {waiting !== null ? (
-        <p ref={waitingLine} tabIndex={-1} className="text-note">
-          {waiting}
-        </p>
-      ) : editing ? (
+    <SettingRow
+      name={texts.sharedCharges.name}
+      summary={shared.length === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared.length, formatAmount(setup.totals.shared.amount_cents))}
+      disclosure={
+        waiting === null
+          ? {
+              open: editing,
+              onToggle: () => {
+                if (editing) return close()
+                setInterrupted(false)
+                writes.forget()
+                open()
+              },
+              opener,
+            }
+          : undefined
+      }
+      panel={
         <ChargesEditor onClose={close}>
           {(catalog) =>
             catalog.themes.map((theme, index) => (
@@ -59,22 +70,15 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
             ))
           }
         </ChargesEditor>
-      ) : (
-        <Button
-          ref={opener}
-          variant="blanc"
-          size="petit"
-          className="self-start"
-          onClick={() => {
-            setInterrupted(false)
-            writes.forget()
-            open()
-          }}
-        >
-          {texts.sharedCharges.change}
-        </Button>
+      }
+    >
+      <ChangedNote setup={setup} shown={writes.changed && (editing || waiting !== null)} />
+      {waiting !== null && (
+        <p ref={waitingLine} tabIndex={-1} className="text-note">
+          {waiting}
+        </p>
       )}
-    </>
+    </SettingRow>
   )
 }
 
@@ -95,10 +99,19 @@ export function PersonalChargesSetting({ setup }: { setup: Setup }) {
   // En pause (§ 11.5), la place partie n'a plus de charges, et rien ne se pose à un seul : seule la sienne.
   const places = setup.places.filter((place) => setup.state !== 'paused' || place.is_me).toSorted((first, second) => Number(second.is_me) - Number(first.is_me))
   return (
-    <>
-      <p>{texts.personalCharges.text}</p>
-      <ChangedNote setup={setup} shown={writes.changed && editing} />
-      {editing ? (
+    <SettingRow
+      name={texts.personalCharges.name}
+      summary={texts.personalCharges.text}
+      disclosure={{
+        open: editing,
+        onToggle: () => {
+          if (editing) return close()
+          writes.forget()
+          open()
+        },
+        opener,
+      }}
+      panel={
         <ChargesEditor onClose={close}>
           {(catalog) =>
             places.map((place, index) => (
@@ -117,21 +130,10 @@ export function PersonalChargesSetting({ setup }: { setup: Setup }) {
             ))
           }
         </ChargesEditor>
-      ) : (
-        <Button
-          ref={opener}
-          variant="blanc"
-          size="petit"
-          className="self-start"
-          onClick={() => {
-            writes.forget()
-            open()
-          }}
-        >
-          {texts.personalCharges.change}
-        </Button>
-      )}
-    </>
+      }
+    >
+      <ChangedNote setup={setup} shown={writes.changed && editing} />
+    </SettingRow>
   )
 }
 
@@ -148,7 +150,7 @@ function ChangedNote({ setup, shown }: { setup: Setup; shown: boolean }) {
 function ChargesEditor({ onClose, children }: { onClose: () => void; children: (catalog: Catalog) => ReactNode }) {
   const { data: catalog, isError, refetch } = useQuery(catalogOptions)
   return (
-    <div className="flex flex-col gap-2.25 pt-1">
+    <div className="flex flex-col gap-2.25">
       {catalog !== undefined ? (
         children(catalog)
       ) : isError ? (

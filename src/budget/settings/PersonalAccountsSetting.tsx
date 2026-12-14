@@ -7,6 +7,7 @@ import { budgetSettings } from '../../textes/budget-settings'
 import { nameOf } from '../phrases'
 import { Disconnect } from './Disconnect'
 import { ReadFailure } from './ReadFailure'
+import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useDisconnect, validity } from './bankAccess'
 
@@ -22,48 +23,60 @@ const maskedAccounts = (connection: BankConnection) => connection.accounts.filte
 export function PersonalAccountsSetting() {
   const { data: state, isError, refetch } = useQuery(budgetOptions)
   const { data: connections } = useQuery(bankConnectionsOptions)
-  const summary = useRef<HTMLDivElement>(null)
-  const write = useDisconnect(summary)
+  const [open, setOpen] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
+  const write = useDisconnect(row)
   const [removing, setRemoving] = useState<string | null>(null)
   const remove = (connection: BankConnection) => {
     setRemoving(connection.id)
     write.start(connection)
   }
-  if (state === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} /> : null
+  if (state === undefined) {
+    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+  }
   const mine = connections?.items.filter((connection) => connection.account_use === 'personal' && connection.can_manage && isInPlace(connection)) ?? []
   const { personal } = state
+  const lines = [
+    !personal.any_connected && mine.length === 0 && texts.none,
+    ...mine.map((connection) => [texts.mine(maskedAccounts(connection)), validity(connection.state === 'expired', connection.valid_until)].filter(Boolean).join(' ')),
+    personal.partner.connected && texts.partner(nameOf(state.partner)),
+  ].filter((line) => typeof line === 'string')
   return (
-    <>
-      <div ref={summary} tabIndex={-1} className="flex flex-col gap-1">
-        {!personal.any_connected && mine.length === 0 && <p>{texts.none}</p>}
-        {mine.map((connection) => (
-          <p key={connection.id}>
-            {[texts.mine(maskedAccounts(connection)), validity(connection.state === 'expired', connection.valid_until)].filter(Boolean).join(' ')}
-          </p>
-        ))}
-        {personal.partner.connected && <p>{texts.partner(nameOf(state.partner))}</p>}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {mine.map((connection) => (
-          <Link key={connection.id} to="/budget/banque/renouveler" search={{ compte: connection.id }} className="lien">
-            {texts.renew(maskedAccounts(connection))}
-          </Link>
-        ))}
-        <Link to="/budget/banque/perso" className="lien">
-          {texts.connect}
-        </Link>
-      </div>
-      {mine.map((connection) => (
-        <Disconnect
-          key={connection.id}
-          label={texts.disconnect(maskedAccounts(connection))}
-          confirm={texts.confirm}
-          busy={write.busy && removing === connection.id}
-          pause={write.busy && removing !== connection.id}
-          onConfirm={() => remove(connection)}
-        />
+    <SettingRow
+      ref={row}
+      name={texts.name}
+      summary={lines.map((line) => (
+        <span key={line} className="block">
+          {line}
+        </span>
       ))}
+      disclosure={{ open, onToggle: () => setOpen(!open) }}
+      panel={
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {mine.map((connection) => (
+              <Link key={connection.id} to="/budget/banque/renouveler" search={{ compte: connection.id }} className="lien">
+                {texts.renew(maskedAccounts(connection))}
+              </Link>
+            ))}
+            <Link to="/budget/banque/perso" className="lien">
+              {texts.connect}
+            </Link>
+          </div>
+          {mine.map((connection) => (
+            <Disconnect
+              key={connection.id}
+              label={texts.disconnect(maskedAccounts(connection))}
+              confirm={texts.confirm}
+              busy={write.busy && removing === connection.id}
+              pause={write.busy && removing !== connection.id}
+              onConfirm={() => remove(connection)}
+            />
+          ))}
+        </>
+      }
+    >
       <SettingsWriteLine write={write} onRetry={remove} />
-    </>
+    </SettingRow>
   )
 }

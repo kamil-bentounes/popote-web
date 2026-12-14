@@ -181,7 +181,7 @@ test.describe('« Toujours pareil »', () => {
       await openSettings(page)
       const setting = leftoverSetting(page)
       await expect(setting).toContainText('Toujours : le déduire.')
-      await setting.getByRole('button', { name: 'Changer' }).click()
+      await setting.getByRole('button', { name: 'Le reste du mois' }).click()
       // Le bouton radio est caché sous son étiquette : c'est elle qu'on touche.
       await setting
         .locator('label')

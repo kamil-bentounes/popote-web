@@ -62,7 +62,6 @@ export const budgetSettings = {
     // Les trois réponses du § 10, puis la question de chaque mois. Hors spec : le titre du choix.
     choices: { take: 'Le reprendre', cushion: 'Le garder en coussin', deduct: 'Le déduire', ask: 'On nous le demande' },
     legend: 'Chaque mois, le reste',
-    change: 'Changer',
     confirm: 'Proposer',
     cancel: 'Annuler',
     /** « C'est proposé à Léa. À partir du prochain point : « Le garder en coussin ». » (§ 10, à partir du point suivant). */
@@ -78,7 +77,6 @@ export const budgetSettings = {
     part: (name: string, percent: number) => `${name} ${percent} %`,
     // Hors spec : sa propre place sans prénom.
     you: 'toi',
-    change: 'Changer',
     confirm: 'C’est bon',
     cancel: 'Annuler',
   },
@@ -86,7 +84,6 @@ export const budgetSettings = {
     name: 'Revenus',
     /** « 2 600 € et 1 400 € nets par mois », le sien d'abord. */
     perMonth: (amounts: readonly string[]) => (amounts.length === 1 ? `${amounts[0]} net par mois` : `${amounts.join(' et ')} nets par mois`),
-    change: 'Changer le mien',
     field: 'Ton revenu net par mois',
     invalid: 'Un montant de 0 à 99 999 €.',
     confirm: 'C’est bon',
@@ -96,12 +93,10 @@ export const budgetSettings = {
     name: 'Charges à deux',
     perMonth: (count: number, amount: string) => `${count} ${count === 1 ? 'charge' : 'charges'}, ${amount} par mois`,
     none: 'Aucune charge à deux.',
-    change: 'Changer',
   },
   personalCharges: {
     name: 'Charges perso',
     text: 'Les charges de chacun',
-    change: 'Changer',
     // Hors spec : les titres de la liste par personne (§ 12), et une personne sans charge.
     mine: 'Les tiennes',
     theirs: (name: string) => `Celles de ${name}`,
@@ -122,8 +117,6 @@ export const budgetSettings = {
     /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
     count: (count: number, more: boolean) =>
       more ? `Plus de ${count} libellés appris` : count === 0 ? 'Aucun libellé appris.' : `${count} ${count === 1 ? 'libellé appris' : 'libellés appris'}`,
-    show: 'Voir',
-    hide: 'Masquer',
     list: 'Les libellés appris',
     /** « « edf » : Électricité » : le libellé, puis ce qu'il range. */
     rule: (pattern: string, target: string) => `« ${pattern} » : ${target}`,

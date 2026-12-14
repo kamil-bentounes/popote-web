@@ -38,6 +38,32 @@ export const euros = (cents: number): Schemas['Montant'] => ({ amount_cents: cen
 export const monthlyOf = ({ amount, period }: Pick<Schemas['Charge'], 'amount' | 'period'>) => euros(Math.ceil(amount.amount_cents / { month: 1, quarter: 3, year: 12 }[period]))
 export const problem = (status: number, code: string, more: object = {}): Reply => ({ status, json: { title: code, status, code, ...more } })
 
+/** Les réglages du budget (`GET /budget/settings`) tels que l'API les tire du plan : aucune avance ne se répète dans ces parcours. */
+export function settingsOf(setup: Schemas['Setup']): Answer<'/api/v1/budget/settings', 'get'> {
+  const counted = (charges: Schemas['Charge'][]) => ({ count: charges.length, monthly: euros(charges.reduce((sum, charge) => sum + charge.monthly.amount_cents, 0)) })
+  return {
+    bank: null,
+    changes_from: null,
+    leftover_rule: 'ask',
+    memory: 'one_year',
+    personal_accounts: [],
+    plan: { state: setup.state, version: setup.plan_version },
+    remembered_rules: 0,
+    seats: setup.places.map((place) => ({
+      seat_id: place.id,
+      slot: place.slot,
+      person: place.linked ? { first_name: place.display_name, is_me: place.is_me } : null,
+      income: place.income,
+      income_editable: place.is_me,
+      personal_charges: counted(setup.charges.filter((charge) => charge.scope === 'seat' && charge.owner_seat_id === place.id)),
+      recurring_advance_charges: 0,
+      share_bps: null,
+    })),
+    share_rule: setup.share_rule,
+    shared_charges: counted(setup.charges.filter((charge) => charge.scope === 'shared')),
+  }
+}
+
 /** Chaque requête vers `/api` est gardée dans `requests`, puis reçoit la réponse du monde (`answer`), chemin sans `/api/v1`. */
 export async function serveApi(
   context: BrowserContext,

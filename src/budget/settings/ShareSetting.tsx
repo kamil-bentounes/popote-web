@@ -7,6 +7,7 @@ import { budgetSettings as texts } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
 import { Parts, RuleChoices, Sliders } from '../setup/ShareParts'
 import { partOf, useShareChoice } from '../setup/useShareChoice'
+import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useEditing } from './useEditing'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -41,19 +42,15 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
   const send = (rule: ShareRule, customBps: number | null) => write.start({ rule, customBps, planVersion: setup.plan_version })
 
   return (
-    <>
-      {setup.state !== 'paused' && <ShareSummary setup={setup} />}
-      {waiting !== null ? (
-        <p className="text-note">{waiting}</p>
-      ) : editing ? (
-        <ShareForm setup={setup} busy={write.busy} onSave={send} onCancel={close} />
-      ) : (
-        <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
-          {texts.share.change}
-        </Button>
-      )}
+    <SettingRow
+      name={texts.share.name}
+      summary={setup.state === 'paused' ? undefined : <ShareSummary setup={setup} />}
+      disclosure={waiting === null ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
+      panel={<ShareForm setup={setup} busy={write.busy} onSave={send} onCancel={close} />}
+    >
+      {waiting !== null && <p className="text-note">{waiting}</p>}
       <SettingsWriteLine write={write} onRetry={({ rule, customBps }) => send(rule, customBps)} />
-    </>
+    </SettingRow>
   )
 }
 
@@ -62,7 +59,7 @@ function ShareSummary({ setup }: { setup: Setup }) {
   const { data } = useQuery(shareOptionsOf(setup.plan_version, null))
   if (setup.share_rule === null) return null
   const option = data?.rules.find((candidate) => candidate.rule === setup.share_rule && candidate.available)
-  return <p>{texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)}</p>
+  return <>{texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)}</>
 }
 
 /** La part de chacun dans la somme versée, la sienne d'abord, en pour cent entiers qui font 100 : la dernière prend le reste de l'arrondi. */
