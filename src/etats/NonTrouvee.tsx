@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, type ReactNode } from 'react'
+import { checkForNewVersion } from '../pwa/new-version'
 import { etats } from '../textes/etats'
 import { navigation } from '../textes/navigation'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
@@ -30,5 +31,8 @@ export function NonTrouvee() {
   // Un `notFound()` levé par un chargeur n'exécute pas le `head` de la route fautive (ni celui de la route `$`, qui n'est pas appariée) :
   // la page prend elle-même son titre (WCAG 2.4.2). Pour la route `$`, c'est le même texte que son `head`.
   useEffect(() => void (document.title = navigation.titreIntrouvable), [])
+  // Une page ouverte avant un déploiement ne connaît pas les pages qu'il ajoute : s'il y a une nouvelle version, elle prend la main et la
+  // page se recharge (`MiseAJour`) ; sinon la page reste, elle est vraiment introuvable.
+  useEffect(() => void checkForNewVersion(), [])
   return <ContenuIntrouvable retour={<Link to="/" className="lien">{etats.retourAccueil}</Link>} />
 }
