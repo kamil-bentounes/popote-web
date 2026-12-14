@@ -106,6 +106,9 @@ export function KitchenScreen() {
   const myAbsentCookId = kitchen.my_absent_cook_id
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
+  // Le retour pendant la pause se dit dans la pause, en haut de l'écran : la bulle du bas, souvent hors de vue, ne le redit pas.
+  const { notice } = gestures
+  const backInPause = notice?.kind === 'back_in_pause'
 
   return (
     <div className={`flex flex-col gap-5 ${TALK_BAR_CLEARANCE}`}>
@@ -138,6 +141,7 @@ export function KitchenScreen() {
               serverNow={kitchen.server_now}
               readAt={read.readAt}
               busy={gestures.busy}
+              back={backInPause}
               onResume={gestures.resume}
               onStop={() => setStopping(true)}
             />
@@ -191,8 +195,10 @@ export function KitchenScreen() {
       </div>
 
       {/* Montée vide dès l'ouverture : une région `status` posée avec son texte n'est pas annoncée de façon fiable. */}
-      <Bubble announce aria-label={texts.popote} className={gestures.notice === null ? 'sr-seul' : 'text-texte'}>
-        {gestures.notice !== null && <NoticeSaid notice={gestures.notice} nameOf={nameOf} titleOf={titleOf} />}
+      <Bubble announce aria-label={texts.popote} className={notice === null || backInPause ? 'sr-seul' : 'text-texte'}>
+        {notice !== null && notice.kind !== 'back_in_pause' && (
+          <NoticeSaid notice={notice} finishAt={kitchen.finish_at} nameOf={nameOf} titleOf={titleOf} />
+        )}
       </Bubble>
 
       <DeviceFallbacks screenOn={screenOn} />
@@ -512,15 +518,23 @@ function TroubleSheet({ open, onClose, onFail }: { open: boolean; onClose: () =>
   )
 }
 
+/** Ce que dit la bulle du bas : tout, sauf le retour pendant la pause, que la pause dit. */
+type SaidNotice = Exclude<KitchenNotice, { kind: 'back_in_pause' }>
+
 interface NoticeSaidProps {
-  notice: KitchenNotice
+  notice: SaidNotice
+  /** La fin prévue de l'écran lu, qui suit le recalcul parti après le geste. */
+  finishAt: string | null
   nameOf: (cook: OtherCook) => string
   titleOf: (recipeId: string) => string
 }
 
-/** Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. */
-function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
-  const finishAt = 'finishAt' in notice ? notice.finishAt : null
+/**
+ * Ce que dit la bulle (§ 11.2, § 11.4) : sa phrase, les étapes à refaire une par ligne, puis la nouvelle fin d'un plan refait. La fin
+ * est celle de l'écran, pas celle de la réponse au geste : le recalcul la décale parfois juste après, et l'en-tête la redit.
+ */
+function NoticeSaid({ notice, finishAt, nameOf, titleOf }: NoticeSaidProps) {
+  const replanned = 'finishAt' in notice
   return (
     <>
       <StrongPhrase phrase={noticePhrase(notice, nameOf, titleOf)} />
@@ -531,7 +545,7 @@ function NoticeSaid({ notice, nameOf, titleOf }: NoticeSaidProps) {
             <span className="block">{gestureOf(step)}</span>
           </Fragment>
         ))}
-      {finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
+      {replanned && finishAt !== null && ` ${texts.notices.finishAfter(formatTime(finishAt))}`}
     </>
   )
 }
@@ -584,7 +598,7 @@ function DeviceFallbacks({ screenOn }: { screenOn: boolean | null }) {
   ))
 }
 
-function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
+function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, titleOf: (recipeId: string) => string): Phrase {
   switch (notice.kind) {
     case 'stale':
       return texts.notices.stale
