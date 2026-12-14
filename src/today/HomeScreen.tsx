@@ -63,7 +63,7 @@ function bubblePhrase(state: Today, { step, dessert, other }: Pick<Eaten, 'step'
     case 'refused':
       return texts.eaten.refused
     case 'noted':
-      if (other !== null) return otherNotedPhrase(state.journey, other.kept)
+      if (other) return otherNotedPhrase(state.journey)
       return dessert ? dessertNotedPhrase(state) : notedPhrase(state)
     case 'cancelled':
       return texts.eaten.cancelled
