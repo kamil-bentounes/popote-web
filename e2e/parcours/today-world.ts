@@ -24,6 +24,8 @@ export const SERVER_NOW = `${TODAY}T19:30:00Z`
 /** La limite du jour atteinte : Popote revient demain à 6 h, heure de Paris. */
 const BACK_AT = `${TOMORROW}T05:00:00Z`
 const PROBLEM = 'application/problem+json'
+/** Le repas que dit chaque récapitulatif du monde. */
+const DINNER: Schemas['MealTarget'] = { day: TODAY, meal: 'dinner', portion_id: null }
 const BUDGET_TILE: Today['worlds']['budget'] = { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }
 const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 /** Le Budget du foyer, tout rangé, que dit sa tuile : 1 150 € pour finir novembre. */
@@ -116,7 +118,7 @@ interface Entry {
 interface Conversation {
   id: string
   messages: Schemas['ThreadMessage'][]
-  block: Schemas['Block'] | null
+  block: Schemas['RecapBlock'] | null
   lines: RecapLine[]
 }
 
@@ -462,7 +464,7 @@ export class TodayWorld {
     const dinner = toNote.some((line) => line.id === 'lasagnes')
     if (!dinner && this.mealEntry(me) === undefined) return problem(422, 'saisie_hors_monde', { detail: 'ce qui s’ajoute va avec le repas noté' })
     if (dinner) this.take(me.planned!)
-    const { total } = recapContent(conversation.lines, 'dinner')
+    const { total } = recapContent(conversation.lines, DINNER)
     const id = randomUUID()
     this.entries.push({
       id,
@@ -489,14 +491,14 @@ export class TodayWorld {
     return { status: 200, json: conversation.block }
   }
 
-  private recap(lines: RecapLine[], id: string, version: number, state: 'pending' | 'validated'): Schemas['Block'] {
-    const content = recapContent(lines, 'dinner')
+  private recap(lines: RecapLine[], id: string, version: number, state: 'pending' | 'validated'): Schemas['RecapBlock'] {
+    const content = recapContent(lines, DINNER)
     return {
       id,
       kind: 'recapitulatif',
       version,
       state,
-      can_validate: state === 'pending' && content.missing === 0,
+      can_validate: state === 'pending' && content.can_validate,
       content,
       day: TODAY,
       expires_at: `${TODAY}T22:59:59Z`,

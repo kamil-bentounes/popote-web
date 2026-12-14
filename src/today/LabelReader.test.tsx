@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { assistantLimitOptions, todayThreadOptions, type Asker, type Block, type LabelReading, type Thread } from '../api/ressources/assistant'
+import { assistantLimitOptions, todayThreadOptions, type Asker, type Block, type LabelReading, type MealRecap, type MealRecapBlock, type MealRecapLine, type Thread } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { API, plain } from '../test/home'
@@ -18,7 +18,7 @@ const THREAD_ID = '00000000-0000-4000-8000-0000000000a1'
 const BLOCK_ID = '00000000-0000-4000-8000-0000000000b1'
 const PROBLEM = { 'Content-Type': 'application/problem+json' }
 
-const line = (id: string, more: object) => ({
+const line = (id: string, more: Partial<MealRecapLine>): MealRecapLine => ({
   id: `00000000-0000-4000-8000-0000000000${id}`,
   mark: 'compris',
   label: 'Yaourt',
@@ -36,10 +36,10 @@ const YAOURT = line('c1', {})
 const FROMAGE_BLANC = line('c2', { mark: 'estime', label: 'Fromage blanc', quantity: { value: 2, unit: 'piece' }, kcal: 180, protein_g: 14, source: 'modele' })
 // § 5.6 : Popote n'a pas su estimer, elle demande les valeurs sans rien proposer.
 const GRANOLA = line('c3', { mark: 'a_preciser', label: 'Granola', quantity: { value: 40, unit: 'g' }, kcal: null, protein_g: null, source: null, question: { text: 'Combien de calories, à peu près ?', answers: [] } })
-const LEARNED = { ...FROMAGE_BLANC, mark: 'compris', kcal: 160, protein_g: 16, source: 'foyer', food_id: '00000000-0000-4000-8000-0000000000f1' }
+const LEARNED: MealRecapLine = { ...FROMAGE_BLANC, mark: 'compris', kcal: 160, protein_g: 16, source: 'foyer', food_id: '00000000-0000-4000-8000-0000000000f1' }
 
-const content = (lines: object[]) => ({ target: { day: '2026-11-13', meal: 'dinner', portion_id: null }, lines, total: { kcal: 280, protein_g: 24, estimated: true }, missing: 0, can_validate: true, question: null })
-const recapBlock = (lines: object[], more: Partial<Block> = {}): Block => ({
+const content = (lines: MealRecapLine[]): MealRecap => ({ target: { day: '2026-11-13', meal: 'dinner', portion_id: null }, lines, total: { kcal: 280, protein_g: 24, estimated: true }, missing: 0, can_validate: true, question: null })
+const recapBlock = (lines: MealRecapLine[], more: Partial<MealRecapBlock> = {}): MealRecapBlock => ({
   id: BLOCK_ID,
   version: 1,
   kind: 'recapitulatif',

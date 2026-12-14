@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { INACTIVITE_MS, reveil } from '../etats/reveil'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
@@ -159,7 +159,7 @@ function assistant({
 const reply = (turnId: string, segments: Segment[]): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
 
 const NOTED_DAY = { goals_set: true, energy: { value: 1980, goal: 2000 }, protein: { value: 111, goal: 120 } }
-const recapLine = (id: string, label: string, more: object = {}) => ({
+const recapLine = (id: string, label: string, more: Partial<MealRecapLine> = {}): MealRecapLine => ({
   id: `00000000-0000-4000-8000-0000000000${id}`,
   mark: 'compris',
   label,
@@ -172,7 +172,7 @@ const recapLine = (id: string, label: string, more: object = {}) => ({
   already_noted: false,
   ...more,
 })
-const recap = (more: object = {}): Block => ({
+const recap = (more: Partial<MealRecap> = {}): MealRecapBlock => ({
   id: '00000000-0000-4000-8000-0000000000b1',
   version: 1,
   kind: 'recapitulatif',
@@ -558,7 +558,13 @@ describe('valider à la voix (spec § 7)', () => {
   })
 
   it('un récapitulatif à préciser ne se valide pas : le « oui » répond à la question de Popote', async () => {
-    const question = { text: 'C’était le déjeuner ou le dîner ?', answers: ['Le déjeuner', 'Le dîner'] }
+    const question = {
+      text: 'C’était le déjeuner ou le dîner ?',
+      answers: [
+        { label: 'Le déjeuner', meal: 'lunch', quantity: null },
+        { label: 'Le dîner', meal: 'dinner', quantity: null },
+      ],
+    } satisfies MealRecap['question']
     const { turns, validations } = assistant({ block: recap({ question, can_validate: false }), transcribe: dictated('Oui') })
     await openVoice()
     await waitFor(() => expect(microphone.feed).not.toBeNull())

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
@@ -352,7 +352,7 @@ describe('la feuille de Popote', () => {
   describe('les blocs (H5b)', () => {
     const words = texts.popote.recap
     const RECAP_ID = '00000000-0000-4000-8000-0000000000b1'
-    const recapLine = (id: string, label: string, more: object = {}) => ({
+    const recapLine = (id: string, label: string, more: Partial<MealRecapLine> = {}): MealRecapLine => ({
       id: `00000000-0000-4000-8000-0000000000${id}`,
       mark: 'compris',
       label,
@@ -368,10 +368,17 @@ describe('la feuille de Popote', () => {
     const LASAGNES = recapLine('c1', 'Lasagnes aux légumes', { quantity: { value: 1, unit: 'portion' }, kcal: 480, protein_g: 31, source: 'plat_prevu' })
     const YAOURT = recapLine('c2', 'Yaourt', { kcal: 100, protein_g: 10 })
     const CHIPS = recapLine('c3', 'Chips', { mark: 'estime', quantity: { value: 30, unit: 'g' }, kcal: 160, protein_g: 2, source: 'modele' })
-    const QUANTITY_QUESTION = { text: 'Quelle quantité, à peu près ?', answers: ['Une poignée, 30 g', 'Un paquet, 150 g', 'Autre'] }
-    const DINNER = { day: '2026-11-13', meal: 'dinner', portion_id: LASAGNES_PORTION }
-    const content = (lines: object[], more: object = {}) => ({ target: DINNER, lines, total: { kcal: 740, protein_g: 43, estimated: true }, missing: 0, can_validate: true, question: null, ...more })
-    const recapBlock = (more: Partial<Block> = {}): Block => ({
+    const QUANTITY_QUESTION = {
+      text: 'Quelle quantité, à peu près ?',
+      answers: [
+        { label: 'Une poignée, 30 g', meal: null, quantity: { value: 30, unit: 'g' } },
+        { label: 'Un paquet, 150 g', meal: null, quantity: { value: 150, unit: 'g' } },
+        { label: 'Autre', meal: null, quantity: null },
+      ],
+    } satisfies MealRecapLine['question']
+    const DINNER: MealRecap['target'] = { day: '2026-11-13', meal: 'dinner', portion_id: LASAGNES_PORTION }
+    const content = (lines: MealRecapLine[], more: Partial<MealRecap> = {}): MealRecap => ({ target: DINNER, lines, total: { kcal: 740, protein_g: 43, estimated: true }, missing: 0, can_validate: true, question: null, ...more })
+    const recapBlock = (more: Partial<MealRecapBlock> = {}): MealRecapBlock => ({
       id: RECAP_ID,
       version: 1,
       kind: 'recapitulatif',
@@ -521,7 +528,7 @@ describe('la feuille de Popote', () => {
     })
 
     it('une ligne à préciser retire « Tout valider » ; sa réponse corrige la quantité, et le bloc recomposé se valide', async () => {
-      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const toSpecify: MealRecapLine = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([LASAGNES, toSpecify], { missing: 1, can_validate: false }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -536,7 +543,7 @@ describe('la feuille de Popote', () => {
     })
 
     it('« Autre » ouvre la ligne à corriger, sa quantité prête', async () => {
-      const toSpecify = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
+      const toSpecify: MealRecapLine = { ...CHIPS, mark: 'a_preciser', quantity: null, kcal: null, protein_g: null, question: QUANTITY_QUESTION }
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([toSpecify], { missing: 1, can_validate: false }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -546,7 +553,13 @@ describe('la feuille de Popote', () => {
     })
 
     it('le repas que le récapitulatif demande : « Dîner » le lui donne', async () => {
-      const mealQuestion = { text: 'C’était à quel repas ?', answers: ['Déjeuner', 'Dîner'] }
+      const mealQuestion = {
+        text: 'C’était à quel repas ?',
+        answers: [
+          { label: 'Déjeuner', meal: 'lunch', quantity: null },
+          { label: 'Dîner', meal: 'dinner', quantity: null },
+        ],
+      } satisfies MealRecap['question']
       const { threads } = assistant({ thread: withBlock(recapBlock({ can_validate: false, content: content([YAOURT], { target: null, missing: 1, can_validate: false, question: mealQuestion }) })) })
       const sent = blockRoutes(threads, {})
       const { user } = await openPopote()
@@ -588,7 +601,9 @@ describe('la feuille de Popote', () => {
     })
 
     it('ne montre pas un récapitulatif illisible, et ne laisse pas le valider', async () => {
-      assistant({ thread: withBlock(recapBlock({ content: content([{ ...YAOURT, mark: 'devine' }]) })) })
+      // Hors du contrat, exprès : une API en avance ou abîmée.
+      const unknownMark = { ...YAOURT, mark: 'devine' } as unknown as MealRecapLine
+      assistant({ thread: withBlock(recapBlock({ content: content([unknownMark]) })) })
       await openPopote()
       await waitFor(() => expect(plain(recap().textContent)).toBe(plain(`${words.unreadable.strong}${words.unreadable.after}`)))
       expect(within(recap()).queryByRole('button')).toBeNull()

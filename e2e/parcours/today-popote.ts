@@ -8,18 +8,7 @@ import type { components } from '../../src/api/schema.d.ts'
 type Schemas = components['schemas']
 type Segment = Schemas['Segment']
 
-export type Meal = 'lunch' | 'dinner'
-
-export interface RecapLine {
-  id: string
-  mark: 'compris' | 'estime' | 'a_preciser'
-  label: string
-  quantity: { value: number; unit: 'g' | 'piece' | 'portion' } | null
-  kcal: number | null
-  protein_g: number | null
-  question: { text: string; answers: string[] } | null
-  already_noted: boolean
-}
+export type RecapLine = Schemas['RecapLine']
 
 /** La réponse à un message : ses mots, son bouton ou sa question, et les lignes du récapitulatif qu'elle pose. */
 export interface Answer {
@@ -54,14 +43,23 @@ const lasagnes = (noted: boolean): RecapLine => ({
   kcal: 480,
   protein_g: 31,
   question: null,
+  source: 'plat_prevu',
+  food_id: null,
   already_noted: noted,
 })
 
-const yaourt: RecapLine = { id: 'yaourt', mark: 'compris', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 10, question: null, already_noted: false }
+const yaourt: RecapLine = { id: 'yaourt', mark: 'compris', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 10, question: null, source: 'dit', food_id: null, already_noted: false }
 
 /** Des chips, estimées comme celles de la spec : 160 kcal et 2 g de protéines les 30 g. Sans quantité, Popote la demande. */
 export function chips(grams: number | null): RecapLine {
-  const asked = { text: 'Quelle quantité\u202f?', answers: ['Une poignée, 30 g', 'Un paquet, 150 g', 'Autre'] }
+  const asked: Schemas['Question'] = {
+    text: 'Quelle quantité\u202f?',
+    answers: [
+      { label: 'Une poignée, 30 g', meal: null, quantity: { value: 30, unit: 'g' } },
+      { label: 'Un paquet, 150 g', meal: null, quantity: { value: 150, unit: 'g' } },
+      { label: 'Autre', meal: null, quantity: null },
+    ],
+  }
   return {
     id: 'chips',
     mark: 'estime',
@@ -70,6 +68,8 @@ export function chips(grams: number | null): RecapLine {
     kcal: grams === null ? null : Math.round((grams * 16) / 3),
     protein_g: grams === null ? null : Math.round(grams / 15),
     question: grams === null ? asked : null,
+    source: 'modele',
+    food_id: null,
     already_noted: false,
   }
 }
@@ -92,7 +92,7 @@ export function popoteAnswer(request: string, household: Household): Answer | nu
       })
     case INJECTED_FOOD:
       return answer([strong('Yaourt\u202f:'), text(' je n’en connais pas les valeurs, alors j’estime.')], {
-        lines: [{ id: 'nom', mark: 'estime', label: INJECTED_FOOD, quantity: null, kcal: 100, protein_g: 4, question: null, already_noted: false }],
+        lines: [{ id: 'nom', mark: 'estime', label: INJECTED_FOOD, quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false }],
       })
     case FORBIDDEN[0]:
       return answer([strong('Je ne peux pas inviter quelqu’un.'), text(' Ça se fait dans Foyer.')], { action: go('/foyer', 'Ouvrir le foyer') })
@@ -126,14 +126,19 @@ export function corrected(lines: RecapLine[], corrections: Schemas['LineCorrecti
 }
 
 /** Le contenu d'un récapitulatif : le total de ce qui reste à noter, et ce qui manque encore (une question par ligne). */
-export function recapContent(lines: RecapLine[], meal: Meal) {
+export function recapContent(lines: RecapLine[], target: Schemas['MealTarget']): Schemas['MealRecap'] {
   const toNote = lines.filter((line) => !line.already_noted)
   const missing = lines.filter((line) => line.question !== null).length
   return {
-    target: { meal },
+    target,
     lines,
-    total: { kcal: sum(toNote.map((line) => line.kcal ?? 0)), protein_g: sum(toNote.map((line) => line.protein_g ?? 0)) },
+    total: {
+      kcal: sum(toNote.map((line) => line.kcal ?? 0)),
+      protein_g: sum(toNote.map((line) => line.protein_g ?? 0)),
+      estimated: toNote.some((line) => line.mark !== 'compris'),
+    },
     missing,
+    can_validate: missing === 0,
     question: null,
   }
 }
