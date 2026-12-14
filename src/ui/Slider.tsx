@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useId, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
 import { classes } from './classes'
 
 const numbers = new Intl.NumberFormat('fr-FR')
@@ -24,6 +24,8 @@ export interface SliderProps {
   /** `gris` : une valeur de départ que personne n'a encore choisie. */
   tone?: 'tomate' | 'ciel' | 'gris'
   onChange: (value: number) => void
+  /** La poignée, pour lui rendre le focus (après un refus du serveur, par exemple). */
+  ref?: Ref<HTMLInputElement>
 }
 
 /**
@@ -31,7 +33,7 @@ export interface SliderProps {
  * navigateur donne le rôle, les bornes et les flèches (d'un pas), habillé de la piste rayée de la jauge, et un champ pour taper la valeur.
  * Le champ ne rend une valeur qu'à Entrée ou en le quittant, ramenée au pas ; hors bornes, il garde la saisie et dit les bornes.
  */
-export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, outOfRangeMessage, error, tone = 'tomate', onChange }: SliderProps) {
+export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, outOfRangeMessage, error, tone = 'tomate', onChange, ref }: SliderProps) {
   const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
   const [refused, setRefused] = useState(false)
@@ -102,6 +104,7 @@ export function Slider({ name, hint, unit, spokenUnit, value, min, max, step, ou
           <i />
         </span>
         <input
+          ref={ref}
           type="range"
           aria-labelledby={nameId}
           aria-valuetext={`${numbers.format(value)} ${spokenUnit}`}

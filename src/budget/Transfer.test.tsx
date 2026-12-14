@@ -278,6 +278,15 @@ describe('le virement du mois', () => {
       await waitFor(() => expect(document.activeElement).toBe(bubbleRegion()))
     })
 
+    it('« Voir le détail » mène aux réglages du budget (ses revenus à corriger, les charges à deux, la règle), puis part avec l’accord', async () => {
+      const toConfirm = herView({ my_share: { state: 'to_confirm', amount: euros(37_200) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm' })
+      const { api, user } = await opens(toConfirm)
+      api.after.set('acceptances', herView({ bubble: bubble({ situation: 'all_sorted' }) }, { state: 'waiting_for_partner' }))
+      expect(screen.getByRole('link', { name: 'Voir le détail' }).getAttribute('href')).toBe('/budget/reglages')
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Voir le détail' })).toBeNull())
+    })
+
     it('« Réessayer » après un refus rejoue la même clé avec la même version, même si le budget a changé depuis', async () => {
       const toConfirm = herView({ my_share: { state: 'to_confirm', amount: euros(37_200) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm' })
       const { api, user } = await opens(toConfirm)

@@ -83,9 +83,17 @@ export interface ShoppingWrite {
 
 const sameQuantities = (left: Quantity[] | null, right: Quantity[]) => JSON.stringify(left) === JSON.stringify(right)
 
+/** Ce qui est pris en tout, unité par unité, quand une ligne prise en partie se complète de son reste. */
+const summed = (taken: Quantity[], rest: Quantity[]) =>
+  [...taken, ...rest].reduce<Quantity[]>((sum, { amount, unit }) => {
+    const same = sum.find((each) => each.unit === unit)
+    return same === undefined ? [...sum, { amount, unit }] : sum.map((each) => (each === same ? { amount: each.amount + amount, unit } : each))
+  }, [])
+
 /**
  * La liste du foyer. Cocher écrit la quantité envoyée et met la ligne en bas de son rayon ; recocher de la même quantité rend
- * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Décocher rend tout au placard, sauf ce que
+ * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Une ligne prise en partie se complète de son
+ * reste, une ligne sans quantité se coche d'une prise vide (0381). Décocher rend tout au placard, sauf ce que
  * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main ;
  * déjà à acheter, il rend `already_on_list`, et son `id` renvoyé ne l'ajoute pas deux fois. Une ligne qu'une recette demande ne se
  * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
@@ -161,9 +169,12 @@ export function fakeShopping(
       await note(request, 'PUT', `${key}/taken`, { taken })
       const found = find(key)
       if (found === undefined) return stale()
-      if (found.taken !== null) return sameQuantities(found.taken, taken) ? HttpResponse.json({ outcome: 'already_done', ready_sessions: [], shopping_list: list }) : stale()
+      if (found.state === 'checked') return sameQuantities(found.taken, taken) ? HttpResponse.json({ outcome: 'already_done', ready_sessions: [], shopping_list: list }) : stale()
       if (request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
-      replace(key, (each) => ({ ...each, state: 'checked', taken, to_buy: [], checked_by: SAM.id, version: each.version + 1 }), true)
+      // Une prise vide ne coche qu'une ligne qui ne dit pas combien acheter (0381).
+      if (taken.length === 0 && found.to_buy.length > 0) return stale()
+      const all = found.taken === null ? taken : summed(found.taken, taken)
+      replace(key, (each) => ({ ...each, state: 'checked', taken: all, to_buy: [], checked_by: SAM.id, version: each.version + 1 }), true)
       return HttpResponse.json({ outcome: 'checked', ready_sessions: ready, shopping_list: list })
     }),
     http.delete(`${API}/shopping-lines/:key/taken`, async ({ request, params }) => {

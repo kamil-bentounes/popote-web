@@ -109,7 +109,7 @@ function shows(list: ShoppingList, gesture: Gesture): boolean {
   const now = inAisles.find((each) => each.line_key === key)
   switch (gesture.kind) {
     case 'check':
-      return now?.taken != null
+      return now?.state === 'checked'
     case 'uncheck':
       return now !== undefined && now.taken === null
     case 'out':

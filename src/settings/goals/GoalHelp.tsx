@@ -64,14 +64,22 @@ function Choices({ question, answers }: { question: string; answers: { label: st
 
 const clampWeight = (weight: number) => Math.min(Math.max(weight, WEIGHT.min), WEIGHT.max)
 
-/** Le compteur du poids, de 35 à 200 kg : les deux boutons s'arrêtent aux bornes ; une valeur tapée hors bornes est refusée et dite. */
+/** Le poids tapé, au kilo près : « 70,5 » est un poids « à peu près » comme un autre, pas une erreur. `NaN` si ce n'est pas un nombre. */
+function readWeight(typed: string) {
+  const number = typed.replace(/\s/g, '').replace(',', '.')
+  return /^\d+(?:\.\d+)?$/.test(number) ? Math.round(Number(number)) : Number.NaN
+}
+
+/**
+ * Le compteur du poids, de 35 à 200 kg, au kilo : les deux boutons s'arrêtent aux bornes ; une valeur tapée hors bornes est refusée et
+ * dite.
+ */
 function WeightCounter({ onPropose }: { onPropose: (weight: number) => void }) {
   const id = useId()
   const group = useFocusOnArrival<HTMLFieldSetElement>()
   const [typed, setTyped] = useState(String(WEIGHT.start))
   const [refused, setRefused] = useState(false)
-  const digits = typed.replace(/\s/g, '')
-  const weight = /^\d+$/.test(digits) ? Number(digits) : Number.NaN
+  const weight = readWeight(typed)
   const valid = weight >= WEIGHT.min && weight <= WEIGHT.max
 
   const step = (delta: number) => {
@@ -147,15 +155,18 @@ export function HelpWords({ step }: { step: HelpStep }) {
   )
 }
 
-/** « Je prends » et « Je règle moi-même », sous la proposition ; « Je prends » a le focus. */
+/**
+ * « Je prends » et « Je règle moi-même », sous la proposition ; « Je prends » a le focus. Dans une bulle étroite, chacun garde ses mots sur
+ * une ligne et le second passe sous le premier.
+ */
 export function ProposalActions({ onTake, onDecline }: { onTake: () => void; onDecline: () => void }) {
   const take = useFocusOnArrival<HTMLButtonElement>()
   return (
-    <span className="mt-2.5 flex gap-2.5">
-      <Button ref={take} size="petit" className="flex-1" onClick={onTake}>
+    <span className="mt-2.5 flex flex-wrap gap-2.5">
+      <Button ref={take} size="petit" className="flex-auto whitespace-nowrap" onClick={onTake}>
         {texts.proposal.take}
       </Button>
-      <Button variant="blanc" size="petit" className="flex-1" onClick={onDecline}>
+      <Button variant="blanc" size="petit" className="flex-auto whitespace-nowrap" onClick={onDecline}>
         {texts.proposal.myself}
       </Button>
     </span>
