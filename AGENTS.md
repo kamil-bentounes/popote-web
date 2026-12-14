@@ -5,7 +5,7 @@ Règles pour toute session d'agent sur `popote-web` (le front de Popote ; l'API 
 ## Commandes
 
 - Installer : `npm ci` · Lancer : `npm run dev` · Lint : `npm run lint` · Types : `npx tsc -b`
-- Tests : `npm test` · Construire : `npm run build` · Banc et e2e : `npm run build:banc` puis `npx playwright test` (ou `npm run e2e` ; voir `docs/banc.md`)
+- Tests : `npm test` · Construire : `npm run build` · Banc et e2e : `npm run build:banc` puis `npx playwright test` (ou `npm run e2e` ; voir `docs/banc.md`) · Contre la vraie API locale : `npm run e2e:bout-en-bout` (voir `docs/bout-en-bout.md`)
 - Types du relais : `npx tsc -p relais` · Contrat de l'API : `npm run contrat:sync`, `npm run contrat:genere`, `npm run contrat:verifie` (voir `docs/contrat.md`)
 - Gardes du build : `bash scripts/garde-du-build.sh dist` · Jetons du système : `npm run jetons:verifie` · Budgets de performance : `npm run lighthouse` (voir `docs/performance.md`)
 - Avant de proposer un commit, lint, types (`npx tsc -b` ET `npx tsc -p relais`), tests et construction doivent passer. Après `npm run e2e`, refaire `npm run build` avant tout déploiement à la main (le banc se construit dans `dist/`).

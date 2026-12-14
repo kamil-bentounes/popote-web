@@ -17,3 +17,5 @@ captures/
 # Lighthouse CI : rapports et état local
 lhci-resultats/
 .lighthouseci/
+test-results-bout-en-bout/
+playwright-report-bout-en-bout/
