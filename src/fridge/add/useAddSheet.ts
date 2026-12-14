@@ -3,18 +3,37 @@ import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { fridgeKey, type FridgeView } from '../../api/ressources/fridge'
-import { readStockRecap, StockChanged, storeStockBatch, type ShoppingOffer, type StockBatch, type StockBatchDone, type StockPlaces } from '../../api/ressources/stock'
+import {
+  readStockPhoto,
+  readStockRecap,
+  StockChanged,
+  storeStockBatch,
+  type PhotoKind,
+  type ShoppingOffer,
+  type StockBatch,
+  type StockBatchDone,
+  type StockPlaces,
+} from '../../api/ressources/stock'
 import { weekOptions } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
-import { blankLine, errorsOf, itemOf, linesOf, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
+import { PhotoTooHeavy, PhotoUnreadable, shrinkPhoto } from './photo'
+import { blankLine, errorsOf, itemOf, linesOf, photoLinesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
 
 const texts = fridge.add
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
 
-export type Step = 'tiles' | 'say' | 'ticket' | 'done'
+export type Step = 'tiles' | 'say' | 'photo' | 'ticket' | 'done'
+
+/** D'où vient le ticket : une phrase que Popote a comprise, une photo qu'elle a lue, ou la main de la personne. */
+export type TicketOrigin = 'said' | 'photo' | 'hand'
+
+/** Pourquoi Popote n'a rien vu sur la photo ; chacun a son texte et sa sortie (§ 11 et § 11.2). */
+export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'unavailable'
+
+type TakenPhoto = { kind: PhotoKind; file: File }
 
 /** Le lot et sa clé naissent à « Ranger », et se gardent d'un essai à l'autre : rejoué, il ne range rien de plus. */
 type Sent = { batch: StockBatch; key: CleIdempotence; lines: readonly TicketLine[] }
@@ -24,6 +43,24 @@ type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
 
 // Le serveur traite encore la même clé, ou la réponse s'est perdue : l'issue n'est pas connue, et rejouer la même clé ne refera rien.
 export const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
+
+function photoFailureOf(error: Error): PhotoFailure {
+  if (error instanceof PhotoUnreadable) return 'unreadable'
+  if (error instanceof PhotoTooHeavy) return 'tooHeavy'
+  if (!(error instanceof ErreurApi)) return 'unavailable'
+  switch (error.status) {
+    case 413:
+      return 'tooHeavy'
+    // La photo part toujours en JPEG : seul son contenu peut être refusé.
+    case 415:
+    case 422:
+      return 'unreadable'
+    case 429:
+      return 'quota'
+    default:
+      return 'unavailable'
+  }
+}
 
 /** Les plats rangés avec des valeurs estimées : Popote propose après coup d'en photographier l'étiquette (§ 11.1). */
 function storedPhrase(lines: readonly TicketLine[]): Phrase {
@@ -40,7 +77,8 @@ export function useAddSheet() {
   const online = useEnLigne()
   const [step, setStep] = useState<Step>('tiles')
   const [lines, setLines] = useState<TicketLine[]>([])
-  const [understood, setUnderstood] = useState(false)
+  const [origin, setOrigin] = useState<TicketOrigin>('hand')
+  const [seenCount, setSeenCount] = useState(0)
   const [truncated, setTruncated] = useState(false)
   const [editing, setEditing] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
@@ -54,7 +92,21 @@ export function useAddSheet() {
     onSuccess: (recap) => {
       if (!recap.understood || recap.items.length === 0) return
       setLines(linesOf(recap.items))
-      setUnderstood(true)
+      setOrigin('said')
+      setTruncated(recap.warnings.includes('truncated'))
+      setEditing(false)
+      setStep('ticket')
+    },
+  })
+
+  // Réduite à chaque envoi, « Réessayer » compris : seul le fichier choisi est gardé pour réessayer, jamais une copie réduite de plus.
+  const looking = useMutation({
+    mutationFn: async ({ kind, file }: TakenPhoto) => readStockPhoto(kind, await shrinkPhoto(file)),
+    onSuccess: (recap) => {
+      if (!recap.understood || recap.items.length === 0) return
+      setLines(photoLinesOf(recap.items))
+      setOrigin('photo')
+      setSeenCount(recap.items.length)
       setTruncated(recap.warnings.includes('truncated'))
       setEditing(false)
       setStep('ticket')
@@ -101,6 +153,16 @@ export function useAddSheet() {
     })
   }
 
+  const writeOne = (line: NewLine) => {
+    setLines([line])
+    setOrigin('hand')
+    setTruncated(false)
+    setEditing(true)
+    setShowErrors(false)
+    setSaid(null)
+    setStep('ticket')
+  }
+
   const store = () => {
     const toStore = lines.filter((line) => line.checked)
     if (toStore.some((line) => Object.keys(errorsOf(line)).length > 0)) {
@@ -115,8 +177,10 @@ export function useAddSheet() {
   return {
     step,
     lines,
-    /** Le ticket vient de Popote (« Si j'ai bien compris : ») ; écrit à la main, il ne le dit pas. */
-    understood,
+    /** Une phrase comprise dit « Si j'ai bien compris : », une photo lue « J'en vois N. » ; écrit à la main, le ticket ne dit rien. */
+    origin,
+    /** Ce que Popote a vu sur la photo, avant toute correction. */
+    seenCount,
     truncated,
     editing,
     showErrors,
@@ -129,8 +193,11 @@ export function useAddSheet() {
     readFailure: reading.data?.understood === false || reading.data?.items.length === 0 ? ('notUnderstood' as const) : reading.isError ? ('unavailable' as const) : null,
     storing: storing.isPending,
     failure: failure?.status ?? null,
+    looking: looking.isPending,
+    photoFailure:
+      looking.data?.understood === false || looking.data?.items.length === 0 ? ('unreadable' as const) : looking.error === null ? null : photoFailureOf(looking.error),
     /** Hors ligne, l'envoi attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
-    pending: (storing.isPaused || reading.isPaused) && !online,
+    pending: (storing.isPaused || reading.isPaused || looking.isPaused) && !online,
     say: () => {
       reading.reset()
       setStep('say')
@@ -138,21 +205,28 @@ export function useAddSheet() {
     read: (text: string) => {
       if (text.trim() !== '' && !reading.isPending) reading.mutate(text)
     },
-    /** « À la main » : un ticket d'une ligne vide, à écrire. */
-    byHand: () => {
-      setLines([blankLine()])
-      setUnderstood(false)
-      setTruncated(false)
-      setEditing(true)
-      setShowErrors(false)
-      setSaid(null)
-      setStep('ticket')
+    photo: () => {
+      looking.reset()
+      setStep('photo')
     },
+    look: (kind: PhotoKind, file: File) => {
+      if (!looking.isPending) looking.mutate({ kind, file })
+    },
+    /** « Réessayer » quand Popote ne répond pas : la même photo, du même genre. */
+    lookAgain: () => {
+      if (looking.variables !== undefined && !looking.isPending) looking.mutate(looking.variables)
+    },
+    /** « À la main » : un ticket d'une ligne vide, à écrire. */
+    byHand: () => writeOne(blankLine()),
+    /** « Un plat tout prêt » (§ 11.3) : un ticket d'une ligne de parts, à écrire. */
+    readyDish: () => writeOne(readyDishLine()),
     back: () => setStep('tiles'),
     edit: () => setEditing(true),
     change: (id: string, patch: Partial<NewLine> | Partial<ChangeLine>) =>
       setLines((current) => current.map((line) => (line.id === id ? ({ ...line, ...patch } as TicketLine) : line))),
     remove: (id: string) => setLines((current) => current.filter((line) => line.id !== id)),
+    /** « Tout cocher » : sauf un produit que Popote n'a pas trouvé, qui ne se range pas. */
+    checkAll: () => setLines((current) => current.map((line) => (line.kind === 'change' && line.productId === null ? line : { ...line, checked: true }))),
     addForgotten: () => {
       setLines((current) => [...current, blankLine()])
       setEditing(true)

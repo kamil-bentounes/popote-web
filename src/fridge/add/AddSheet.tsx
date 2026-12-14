@@ -1,11 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from 'react'
-import { nouvelleCle } from '../../api/idempotence'
-import { addLine, shoppingListOptions } from '../../api/ressources/shopping'
-import type { ShoppingOffer } from '../../api/ressources/stock'
-import { reessaie } from '../../api/reprises'
-import { StrongPhrase } from '../../budget/StrongPhrase'
-import type { Phrase } from '../../textes/budget'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ComponentType, type FormEvent } from 'react'
+import type { PhotoKind } from '../../api/ressources/stock'
+import { Choices } from '../../budget/setup/Choices'
 import { fridge } from '../../textes/fridge'
 import { today } from '../../textes/today'
 import { SoonMark } from '../../today/SoonMark'
@@ -13,15 +8,16 @@ import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Casserole, Frigo, Micro, Pencil, Sparkle } from '../../ui/icones'
 import { Sheet } from '../../ui/Sheet'
+import { OfferQuestion, Said } from './OfferQuestion'
 import { Ticket } from './Ticket'
-import { unknownOutcome, useAddSheet, type AddSheetState } from './useAddSheet'
+import { useAddSheet, type AddSheetState } from './useAddSheet'
 
 const texts = fridge.add
 const write = fridge.gestures.write
 
 /**
- * Ajouter (spec du monde Semaine et Frigo, § 11), en feuille par-dessus le frigo : cinq tuiles, puis ce que Popote a compris, à
- * corriger avant « Ranger ». La photo, l'étiquette et le plat tout prêt viennent plus tard : leurs tuiles disent « Bientôt ».
+ * Ajouter (spec du monde Semaine et Frigo, § 11), en feuille par-dessus le frigo : cinq tuiles, puis ce que Popote a compris ou vu, à
+ * corriger avant de ranger. L'étiquette vient plus tard : sa tuile dit « Bientôt ».
  */
 export function AddSheet({ onLeave }: { onLeave: () => void }) {
   const [open, setOpen] = useState(true)
@@ -30,6 +26,7 @@ export function AddSheet({ onLeave }: { onLeave: () => void }) {
     <Sheet open={open} onClose={() => setOpen(false)} afterClose={onLeave} title={texts.title}>
       {add.step === 'tiles' && <Tiles add={add} />}
       {add.step === 'say' && <Say add={add} />}
+      {add.step === 'photo' && <Photo add={add} />}
       {add.step === 'ticket' && <Ticket add={add} />}
       {add.step === 'ticket' && <StoreStatus add={add} />}
       {add.step === 'done' && <Done add={add} />}
@@ -58,17 +55,12 @@ function Tiles({ add }: { add: AddSheetState }) {
   return (
     <div className="grid grid-cols-2 gap-3 pt-2">
       <Tile name={texts.tiles.say} Icon={Micro} tone="bg-ciel-clair" onClick={add.say} />
-      <Tile name={texts.tiles.photo} Icon={Frigo} tone="bg-menthe-pale" />
+      <Tile name={texts.tiles.photo} Icon={Frigo} tone="bg-menthe-pale" onClick={add.photo} />
       <Tile name={texts.tiles.label} Icon={Sparkle} tone="bg-jaune-pale" />
-      <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" />
+      <Tile name={texts.tiles.ready} Icon={Casserole} tone="bg-rose-pale" onClick={add.readyDish} />
       <Tile name={texts.tiles.hand} Icon={Pencil} tone="bg-papier" onClick={add.byHand} />
     </div>
   )
-}
-
-/** Une région qui annonce ce que Popote dit, montée avant la phrase : un lecteur d'écran l'entend quand elle change. */
-function Said({ phrase }: { phrase: Phrase | string | null }) {
-  return <output className="block">{phrase === null ? null : typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}</output>
 }
 
 /** « Le dire », par écrit : la voix vient plus tard. Popote lit la phrase ; rien n'est rangé avant le ticket. */
@@ -111,6 +103,75 @@ function Say({ add }: { add: AddSheetState }) {
   )
 }
 
+/** Ce que Popote dit de la photo : elle attend le réseau, elle regarde, ou elle n'a rien pu voir (§ 11). */
+function photoSaid(add: AddSheetState, kind: PhotoKind) {
+  if (add.pending) return write.pending
+  if (add.looking) return texts.photo.looking
+  switch (add.photoFailure) {
+    case null:
+      return null
+    // Le conseil vaut pour ce qui va être repris : le genre choisi maintenant.
+    case 'unreadable':
+      return texts.photo.unreadable[kind === 'receipt' ? 'receipt' : 'inside']
+    case 'unavailable':
+      return texts.say.unavailable
+    default:
+      return texts.photo[add.photoFailure]
+  }
+}
+
+/**
+ * La photo (§ 11.2) : l'appareil photo de l'appareil, dos à la personne ; sur un ordinateur, un fichier. Elle est réduite avant de partir,
+ * et Popote n'en garde rien. L'écran rappelle à chaque fois ce que le fournisseur du modèle peut garder.
+ */
+function Photo({ add }: { add: AddSheetState }) {
+  const input = useRef<HTMLInputElement>(null)
+  const choiceName = useId()
+  const [kind, setKind] = useState<Extract<PhotoKind, 'fridge' | 'receipt'>>('fridge')
+  const take = (event: ChangeEvent<HTMLInputElement>) => {
+    const [file] = event.target.files ?? []
+    // Vidé, le champ rend la même photo reprise : sinon, la choisir à nouveau ne ferait rien.
+    event.target.value = ''
+    if (file !== undefined) add.look(kind, file)
+  }
+  const failure = add.photoFailure
+  return (
+    <div className="flex flex-col gap-3 pt-2">
+      <Button variant="blanc" size="petit" className="self-start" onClick={add.back}>
+        {texts.back}
+      </Button>
+      <Choices
+        legend={texts.photo.kind}
+        name={choiceName}
+        options={[
+          { value: 'fridge', text: texts.photo.inside },
+          { value: 'receipt', text: texts.photo.receipt },
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
+      <p className="text-note">{texts.photo.provider}</p>
+      <Button busy={add.looking} onClick={() => input.current?.click()}>
+        {failure === 'unreadable' || failure === 'tooHeavy' ? texts.photo.retake : texts.photo.take}
+      </Button>
+      <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={take} />
+      <Said phrase={photoSaid(add, kind)} />
+      {(failure === 'quota' || failure === 'unavailable') && (
+        <div className="flex gap-2">
+          <Button variant="blanc" className="flex-1" onClick={add.byHand}>
+            {texts.tiles.hand}
+          </Button>
+          {failure === 'unavailable' && (
+            <Button variant="jaune" className="flex-1" onClick={add.lookAgain}>
+              {write.retry}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Ce que devient « Ranger » quand il n'est pas fait : en attente du réseau, l'issue inconnue (à rejouer), refusé, ou le frigo changé. */
 function StoreStatus({ add }: { add: AddSheetState }) {
   const status = add.pending ? write.pending : add.failure === null ? add.said : write[add.failure]
@@ -144,44 +205,6 @@ function Done({ add }: { add: AddSheetState }) {
           }}
         />
       )}
-    </div>
-  )
-}
-
-/** « Plus de café. Je le mets sur la liste de courses ? » : l'article et sa clé naissent avec la question, et se rejouent tels quels. */
-function OfferQuestion({ offer, onAnswered }: { offer: ShoppingOffer; onAnswered: (added: boolean) => void }) {
-  const queryClient = useQueryClient()
-  // Un double appui ne doit ni ajouter deux fois, ni sauter la question suivante : le verrou ne se lève que sur un échec.
-  const asked = useRef(false)
-  const [sent] = useState(() => ({ item: { id: crypto.randomUUID(), name: offer.label }, key: nouvelleCle() }))
-  const adding = useMutation({
-    retry: reessaie,
-    mutationFn: () => addLine(sent.item, sent.key),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: shoppingListOptions.queryKey })
-      onAnswered(true)
-    },
-  })
-  const yes = () => {
-    if (asked.current) return
-    asked.current = true
-    adding.mutate(undefined, { onError: () => void (asked.current = false) })
-  }
-  const failure = adding.error === null ? null : unknownOutcome(adding.error) ? 'uncertain' : 'refused'
-  return (
-    <div className="flex flex-col gap-2">
-      <p>
-        <StrongPhrase phrase={texts.shoppingOffer(offer.label)} />
-      </p>
-      <div className="flex gap-2">
-        <Button className="flex-1" busy={adding.isPending} onClick={yes}>
-          {failure === 'uncertain' ? write.retry : texts.yes}
-        </Button>
-        <Button variant="blanc" className="flex-1" disabled={adding.isPending} onClick={() => onAnswered(false)}>
-          {texts.no}
-        </Button>
-      </div>
-      <Said phrase={failure === null ? null : write[failure]} />
     </div>
   )
 }

@@ -75,12 +75,6 @@ export const addRecipe = {
         return source === 'invented'
           ? { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
           : { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
-      case 'not_held':
-        // Proposé : la raison précise vient avec l'invention.
-        return { strong: 'Je n’y arrive pas avec ce que tu as.', after: ' Redis-moi ton envie autrement.' }
-      case 'declined':
-        // Proposé.
-        return { strong: 'Je ne peux pas inventer ça.', after: ' Demande-moi autre chose.' }
       case 'assistant_limited':
       case 'unavailable':
         return unavailable

@@ -642,6 +642,26 @@ describe('le code', () => {
     expect(champDuCode()).toHaveValue('')
   })
 
+  it('la pause finie, les cases se vident et reprennent le focus : un code tapé de nouveau repart', async () => {
+    const user = userEvent.setup()
+    const essais: unknown[] = []
+    serveur.use(
+      codeAccepte(),
+      http.post(`${API}/sessions`, async ({ request }) => {
+        essais.push(await request.json())
+        return refuse(429, 'trop_de_demandes', { 'Retry-After': '1' })
+      }),
+    )
+    await versLeCode(user)
+    await user.type(champDuCode(), '482913')
+    await screen.findByText(entrer.pause('1 seconde'))
+    await waitFor(() => expect(champDuCode()).not.toHaveAttribute('readonly'), { timeout: 3000 })
+    expect(champDuCode()).toHaveValue('')
+    expect(champDuCode()).toHaveFocus()
+    await user.type(champDuCode(), '135790')
+    await waitFor(() => expect(essais).toHaveLength(2))
+  })
+
   it('un collage pendant la pause ne change rien', async () => {
     const user = userEvent.setup()
     serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))
