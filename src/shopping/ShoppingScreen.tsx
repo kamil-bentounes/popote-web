@@ -5,6 +5,7 @@ import { useShoppingList, type Aisle, type ShoppingLine, type ShoppingList } fro
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { useEnLigne } from '../etats/reseau'
 import type { Phrase } from '../textes/budget'
+import { receipt } from '../textes/receipt'
 import { shopping as texts } from '../textes/shopping'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
@@ -286,6 +287,11 @@ export function ShoppingScreen() {
             <Button ref={addButton} variant="blanc" onClick={() => setAdding(true)}>
               {texts.add.open}
             </Button>
+            {list.counts.done > 0 && (
+              <Link to="/courses/ticket" className="bouton bouton--blanc">
+                {receipt.open}
+              </Link>
+            )}
             {list.at_home.length > 0 && (
               <AtHomeCard
                 lines={list.at_home}
