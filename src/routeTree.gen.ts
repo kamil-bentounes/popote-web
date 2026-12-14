@@ -38,6 +38,7 @@ import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.co
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
 import { Route as ConnecteCuisinerIndexRouteImport } from './routes/_connecte.cuisiner.index'
 import { Route as ConnecteCuisinerNouvelleRouteImport } from './routes/_connecte.cuisiner.nouvelle'
+import { Route as ConnecteFrigoAjouterRouteImport } from './routes/_connecte.frigo.ajouter'
 import { Route as ConnecteRecettesIndexRouteImport } from './routes/_connecte.recettes.index'
 import { Route as ConnecteRecettesIdRouteImport } from './routes/_connecte.recettes.$id'
 import { Route as ConnecteReglagesIndexRouteImport } from './routes/_connecte.reglages.index'
@@ -217,6 +218,11 @@ const ConnecteCuisinerNouvelleRoute =
     path: '/cuisiner/nouvelle',
     getParentRoute: () => ConnecteRoute,
   } as any)
+const ConnecteFrigoAjouterRoute = ConnecteFrigoAjouterRouteImport.update({
+  id: '/ajouter',
+  path: '/ajouter',
+  getParentRoute: () => ConnecteFrigoRoute,
+} as any)
 const ConnecteRecettesIndexRoute = ConnecteRecettesIndexRouteImport.update({
   id: '/recettes/',
   path: '/recettes/',
@@ -420,6 +426,7 @@ export interface FileRoutesByFullPath {
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
+  '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
@@ -479,6 +486,7 @@ export interface FileRoutesByTo {
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
+  '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
   '/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/reglages/aide': typeof ConnecteReglagesAideRoute
@@ -543,6 +551,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
   '/_connecte/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
+  '/_connecte/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
   '/_connecte/reglages/a-propos': typeof ConnecteReglagesAProposRoute
   '/_connecte/reglages/aide': typeof ConnecteReglagesAideRoute
@@ -607,6 +616,7 @@ export interface FileRouteTypes {
     | '/compte/quitter'
     | '/compte/supprimer'
     | '/cuisiner/nouvelle'
+    | '/frigo/ajouter'
     | '/recettes/$id'
     | '/reglages/a-propos'
     | '/reglages/aide'
@@ -666,6 +676,7 @@ export interface FileRouteTypes {
     | '/compte/quitter'
     | '/compte/supprimer'
     | '/cuisiner/nouvelle'
+    | '/frigo/ajouter'
     | '/recettes/$id'
     | '/reglages/a-propos'
     | '/reglages/aide'
@@ -729,6 +740,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
     | '/_connecte/cuisiner/nouvelle'
+    | '/_connecte/frigo/ajouter'
     | '/_connecte/recettes/$id'
     | '/_connecte/reglages/a-propos'
     | '/_connecte/reglages/aide'
@@ -980,6 +992,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnecteCuisinerNouvelleRouteImport
       parentRoute: typeof ConnecteRoute
     }
+    '/_connecte/frigo/ajouter': {
+      id: '/_connecte/frigo/ajouter'
+      path: '/ajouter'
+      fullPath: '/frigo/ajouter'
+      preLoaderRoute: typeof ConnecteFrigoAjouterRouteImport
+      parentRoute: typeof ConnecteFrigoRoute
+    }
     '/_connecte/recettes/': {
       id: '/_connecte/recettes/'
       path: '/recettes'
@@ -1208,10 +1227,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface ConnecteFrigoRouteChildren {
+  ConnecteFrigoAjouterRoute: typeof ConnecteFrigoAjouterRoute
   ConnecteFrigoPlatDishIdRoute: typeof ConnecteFrigoPlatDishIdRoute
 }
 
 const ConnecteFrigoRouteChildren: ConnecteFrigoRouteChildren = {
+  ConnecteFrigoAjouterRoute: ConnecteFrigoAjouterRoute,
   ConnecteFrigoPlatDishIdRoute: ConnecteFrigoPlatDishIdRoute,
 }
 

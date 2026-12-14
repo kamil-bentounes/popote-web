@@ -1,0 +1,173 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { ErreurApi, ErreurReseau } from '../../api/erreurs'
+import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
+import { fridgeKey, type FridgeView } from '../../api/ressources/fridge'
+import { readStockRecap, StockChanged, storeStockBatch, type ShoppingOffer, type StockBatch, type StockBatchDone, type StockPlaces } from '../../api/ressources/stock'
+import { weekOptions } from '../../api/ressources/week'
+import { reessaie } from '../../api/reprises'
+import { useEnLigne } from '../../etats/reseau'
+import type { Phrase } from '../../textes/budget'
+import { fridge } from '../../textes/fridge'
+import { blankLine, errorsOf, itemOf, linesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
+
+const texts = fridge.add
+const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+
+export type Step = 'tiles' | 'say' | 'ticket' | 'done'
+
+/** Le lot et sa clé naissent à « Ranger », et se gardent d'un essai à l'autre : rejoué, il ne range rien de plus. */
+type Sent = { batch: StockBatch; key: CleIdempotence; lines: readonly TicketLine[] }
+
+/** Un lot pas rangé : son issue est inconnue (à rejouer à l'identique), ou il est refusé sans raison à dire. */
+type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
+
+// Le serveur traite encore la même clé, ou la réponse s'est perdue : l'issue n'est pas connue, et rejouer la même clé ne refera rien.
+export const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
+
+/** Les plats rangés avec des valeurs estimées : Popote propose après coup d'en photographier l'étiquette (§ 11.1). */
+function storedPhrase(lines: readonly TicketLine[]): Phrase {
+  const estimated = lines.filter((line) => line.checked && line.kind === 'new' && line.asDish && line.dish?.estimated === true).map((line) => line.name.trim())
+  return texts.stored(estimated.length === 0 ? null : list.format(estimated))
+}
+
+/**
+ * Ajouter (§ 11) : les tuiles, « Le dire » et le ticket de ce que Popote a compris, qui se corrige ligne à ligne avant « Ranger ».
+ * Rien n'est rangé avant ; « Ranger » écrit tout d'un coup, une seule fois même sous un double appui.
+ */
+export function useAddSheet() {
+  const queryClient = useQueryClient()
+  const online = useEnLigne()
+  const [step, setStep] = useState<Step>('tiles')
+  const [lines, setLines] = useState<TicketLine[]>([])
+  const [understood, setUnderstood] = useState(false)
+  const [truncated, setTruncated] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [showErrors, setShowErrors] = useState(false)
+  const [invalidAttempts, setInvalidAttempts] = useState(0)
+  const [said, setSaid] = useState<Phrase | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [offers, setOffers] = useState<readonly ShoppingOffer[]>([])
+
+  const reading = useMutation({
+    mutationFn: readStockRecap,
+    onSuccess: (recap) => {
+      if (!recap.understood || recap.items.length === 0) return
+      setLines(linesOf(recap.items))
+      setUnderstood(true)
+      setTruncated(recap.warnings.includes('truncated'))
+      setEditing(false)
+      setStep('ticket')
+    },
+  })
+
+  // Ce que l'API a relu prend la place du frigo lu ; la semaine (des parts sont peut-être arrivées) et le frigo sont à relire.
+  const showPlaces = (places: StockPlaces, door?: StockBatchDone['door']) => {
+    queryClient.setQueriesData<FridgeView>({ queryKey: fridgeKey }, (view) => view && { ...view, places, door: door ?? view.door })
+    void queryClient.invalidateQueries({ queryKey: fridgeKey })
+    void queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
+  }
+
+  const storing = useMutation<StockBatchDone, Error, Sent>({
+    retry: reessaie,
+    mutationFn: ({ batch, key }) => storeStockBatch(batch, key),
+    onSuccess: (done, sent) => {
+      showPlaces(done.places, done.door)
+      setSaid(storedPhrase(sent.lines))
+      setOffers(done.shopping_offers)
+      setStep('done')
+    },
+    onError: (error, sent) => {
+      if (unknownOutcome(error)) setFailure({ status: 'uncertain', sent })
+      else if (error instanceof StockChanged) {
+        showPlaces(error.places)
+        setLines((current) => rebase(current, error.places))
+        setSaid(texts.ticket.changed)
+      } else setFailure({ status: 'refused' })
+    },
+  })
+
+  // L'état de la mutation ne se rend qu'après coup : deux appuis rapprochés le verraient libre tous les deux.
+  // Rangé, le verrou reste pris : il n'y a plus rien à ranger. À l'issue inconnue, seul « Réessayer » le reprend,
+  // même si un second appui sur « Ranger » arrive avant que le ticket se fige.
+  const sending = useRef<'free' | 'busy' | 'uncertain'>('free')
+  const send = (sent: Sent, from: 'free' | 'uncertain') => {
+    if (sending.current !== from) return
+    sending.current = 'busy'
+    setFailure(null)
+    setSaid(null)
+    storing.mutate(sent, {
+      onError: (error) => void (sending.current = unknownOutcome(error) ? 'uncertain' : 'free'),
+    })
+  }
+
+  const writeOne = (line: NewLine) => {
+    setLines([line])
+    setUnderstood(false)
+    setTruncated(false)
+    setEditing(true)
+    setShowErrors(false)
+    setSaid(null)
+    setStep('ticket')
+  }
+
+  const store = () => {
+    const toStore = lines.filter((line) => line.checked)
+    if (toStore.some((line) => Object.keys(errorsOf(line)).length > 0)) {
+      setEditing(true)
+      setShowErrors(true)
+      setInvalidAttempts((count) => count + 1)
+      return
+    }
+    send({ batch: { id: crypto.randomUUID(), items: toStore.map(itemOf) }, key: nouvelleCle(), lines }, 'free')
+  }
+
+  return {
+    step,
+    lines,
+    /** Le ticket vient de Popote (« Si j'ai bien compris : ») ; écrit à la main, il ne le dit pas. */
+    understood,
+    truncated,
+    editing,
+    showErrors,
+    /** Les « Ranger » refusés pour une ligne à corriger : chacun mène le focus à son premier champ en erreur. */
+    invalidAttempts,
+    said,
+    offers,
+    reading: reading.isPending,
+    /** Popote n'a rien reconnu, ou ne répond pas. */
+    readFailure: reading.data?.understood === false || reading.data?.items.length === 0 ? ('notUnderstood' as const) : reading.isError ? ('unavailable' as const) : null,
+    storing: storing.isPending,
+    failure: failure?.status ?? null,
+    /** Hors ligne, l'envoi attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
+    pending: (storing.isPaused || reading.isPaused) && !online,
+    say: () => {
+      reading.reset()
+      setStep('say')
+    },
+    read: (text: string) => {
+      if (text.trim() !== '' && !reading.isPending) reading.mutate(text)
+    },
+    /** « À la main » : un ticket d'une ligne vide, à écrire. */
+    byHand: () => writeOne(blankLine()),
+    /** « Un plat tout prêt » (§ 11.3) : un ticket d'une ligne de parts, à écrire. */
+    readyDish: () => writeOne(readyDishLine()),
+    back: () => setStep('tiles'),
+    edit: () => setEditing(true),
+    change: (id: string, patch: Partial<NewLine> | Partial<ChangeLine>) =>
+      setLines((current) => current.map((line) => (line.id === id ? ({ ...line, ...patch } as TicketLine) : line))),
+    remove: (id: string) => setLines((current) => current.filter((line) => line.id !== id)),
+    addForgotten: () => {
+      setLines((current) => [...current, blankLine()])
+      setEditing(true)
+    },
+    store,
+    /** Rejoue le lot à l'issue inconnue, même identifiant, même clé : le serveur ne le rangera pas deux fois. */
+    retry: () => {
+      if (failure?.status === 'uncertain') send(failure.sent, 'uncertain')
+    },
+    nextOffer: () => setOffers((current) => current.slice(1)),
+  }
+}
+
+export type AddSheetState = ReturnType<typeof useAddSheet>
