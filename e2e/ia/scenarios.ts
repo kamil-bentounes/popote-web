@@ -67,6 +67,24 @@ export class Server {
     return latest === undefined ? null : this.read(`/api/v1/threads/${latest.id}`)
   }
 
+  /** Tous les produits que le foyer a appris, page après page. */
+  async foods(): Promise<Schemas['EditableFood'][]> {
+    const foods: Schemas['EditableFood'][] = []
+    let cursor: string | null = null
+    do {
+      const query: string = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`
+      const batch: Schemas['Page_EditableFood_'] = await this.read(`/api/v1/foods?limit=100${query}`)
+      foods.push(...batch.items)
+      cursor = batch.next_cursor
+    } while (cursor !== null)
+    return foods
+  }
+
+  /** Le frigo du foyer, tel que l'écran le lit. */
+  fridge(): Promise<Schemas['FridgeView']> {
+    return this.read('/api/v1/me/fridge')
+  }
+
   private read<T>(path: string): Promise<T> {
     this.reads += 1
     return this.page.evaluate(async (url) => {
@@ -306,7 +324,7 @@ async function expectStoredOnce({ page, server }: Run, before: Thread | null, qu
 const earlierMessages = (before: Thread | null, after: Thread | null) => (before !== null && before.id === after?.id ? before.messages : [])
 
 /** Le récapitulatif que le fil relu garde en attente après le tour. */
-async function pendingRecap(server: Server): Promise<RecapBlock> {
+export async function pendingRecap(server: Server): Promise<RecapBlock> {
   const block = (await server.thread())?.pending_block
   if (block?.kind !== 'recapitulatif') throw new Error(`le fil relu n’a pas de récapitulatif en attente : ${JSON.stringify(block)}`)
   return block
@@ -321,7 +339,7 @@ async function expectLinesShown(recap: Locator, block: RecapBlock) {
 }
 
 /** Ce qu'une saisie change dans la journée : les jauges, et la saisie qu'« Annuler » retirerait. */
-const noted = ({ journey, meal_row }: Today) => ({ energy: journey.energy.value, protein: journey.protein.value, entry: meal_row.last_entry })
+export const noted = ({ journey, meal_row }: Today) => ({ energy: journey.energy.value, protein: journey.protein.value, entry: meal_row.last_entry })
 
 const energyGauge = (page: Page) => page.getByRole('progressbar', { name: /^Énergie/ })
 
@@ -336,7 +354,7 @@ async function closeSheet(page: Page) {
   await expect(sheet).toBeHidden()
 }
 
-const textOf = (segments: Segment[]) => segments.map(({ v }) => v).join('')
+export const textOf = (segments: Segment[]) => segments.map(({ v }) => v).join('')
 
 // `valid_until` dit seulement jusqu'à quand la journée vaut : relue un instant plus tard, elle peut avancer sans que rien ait changé.
 const withoutValidity = ({ valid_until: _validUntil, ...day }: Today) => day

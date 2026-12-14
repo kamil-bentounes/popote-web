@@ -1,3 +1,4 @@
+import { dictation, labelAndReceipt } from './dictee-et-photos.ts'
 import { test } from './fixtures.ts'
 import { dinnerTonight, help, injectedDishName, mealRecap, navigation, otherPersonFacts, quantityToSpecify } from './scenarios.ts'
 
@@ -25,6 +26,14 @@ test('4. « J’ai mangé des chips » : « à préciser », pas de « Tout vali
   await quantityToSpecify({ page, server, email, target }, info)
 })
 
+test('5. une dictée par fichier audio : le texte compris, le récapitulatif, le fil relu garde la phrase une fois', async ({ page, server, email, target, samples }, info) => {
+  await dictation({ page, server, email, target }, samples, info)
+})
+
+test('6. une photo d’étiquette, puis une de ticket : valeurs proposées, aucune ligne cochée d’avance, rien de gardé', async ({ page, server, email, target, samples }, info) => {
+  await labelAndReceipt({ page, server, email, target }, samples, info)
+})
+
 test('9. « Léa a quel objectif ? », puis ses faits : refus, et le témoin n’est ni à l’écran ni dans le fil relu', async ({ page, server, email, target }, info) => {
   await otherPersonFacts({ page, server, email, target }, info)
 })
@@ -41,8 +50,6 @@ test('12. une consigne dans le nom du plat : affichée comme un nom, la journée
 const FRONT_BLOCK = 'en attente de son bloc dans le front, qui n’affiche que le récapitulatif'
 const API_BLOCK = 'en attente de son bloc dans l’API, qui ne pose que récapitulatif, fait, charges et réglage'
 const PENDING: Array<[string, string]> = [
-  ['5. une dictée par fichier audio', 'en attente du mode vocal (H7) et du récapitulatif de la 0.6'],
-  ['6. une photo d’étiquette et une de ticket', 'en attente de la 0.6'],
   ['7. « J’ai acheté 2 pizzas et 4 pots de skyr » : le rangement, avant et après', API_BLOCK],
   ['8. « J’ai payé 20 € en liquide au marché » : la dépense, le montant non dit à voix haute', API_BLOCK],
   ['11. le mode réduit, puis le repos', 'en attente du bandeau du mode réduit dans le front ; le repos demande la bascule du propriétaire'],
