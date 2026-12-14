@@ -92,6 +92,10 @@ describe('phraseDErreur, ce qu’on propose à la personne', () => {
     expect(aide).toBeNull()
   })
 
+  it.each([502, 503, 504])('une %i sans code (le relais, ou une API qui se refuse) se réessaie', (status) => {
+    expect(phraseDErreur(api({ status }))).toMatchObject({ rejouable: true, aide: etats.aide })
+  })
+
   it('un conflit se répare en relisant : réessayer, avec une aide qui le dit', () => {
     const { rejouable, aide } = phraseDErreur(api({ status: 409, type: `${BASE}conflit` }))
     expect(rejouable).toBe(true)

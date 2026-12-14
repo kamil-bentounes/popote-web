@@ -238,6 +238,23 @@ test('à 320 px, aucune carte ne déborde : les noms et les lignes d’état pas
   expect(await chevauchent(cartes(page))).toEqual([])
 })
 
+test('notre foyer : un prénom de 30 lettres passe à la ligne, et les deux avatars restent dans la carte', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  const membres = [{ ...FOYER.members[0], first_name: 'Wolfeschlegelsteinhausenberger' }, FOYER.members[1]]
+  await page.route('**/api/v1/household', (route) => route.fulfill({ json: { ...FOYER, members: membres } }))
+  await page.goto('/reglages/foyer')
+  const avatars = page.getByRole('button', { name: /^Changer la couleur/ })
+  await expect(avatars).toHaveCount(2)
+  const carte = (await page.locator('.bloc', { has: avatars.first() }).boundingBox())!
+  for (const avatar of await avatars.all()) {
+    const boite = (await avatar.boundingBox())!
+    expect(boite.x, 'à droite du bord gauche de la carte').toBeGreaterThanOrEqual(carte.x)
+    expect(boite.x + boite.width, 'à gauche du bord droit de la carte').toBeLessThanOrEqual(carte.x + carte.width)
+  }
+  await verifieLaPage(page)
+})
+
 test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en colonne à gauche, le sien en couleur', async ({ page }, info) => {
   await simuleLApi(page)
   await page.goto('/reglages/cuisine')

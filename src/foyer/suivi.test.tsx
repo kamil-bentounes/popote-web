@@ -138,7 +138,7 @@ describe('/foyer : le suivi relu', () => {
     const focus = document.activeElement
     releve.invitations = [invitation({ status: 'opened' })]
     await avance(30_000)
-    expect(bulle()).toHaveTextContent(textes.bulleOuverte)
+    expect(bulle()).toHaveTextContent(textes.bulleOuverte('Léa'))
     expect(bulle()).toHaveAttribute('role', 'status')
     expect(etapes()[1]).toHaveTextContent(`${textes.ouverte}${etatsVisuels.etape.faite}`)
     expect(document.activeElement).toBe(focus)
@@ -396,7 +396,7 @@ describe('/foyer : « Annuler »', () => {
     const avant = { foyer: releve.lecturesDuFoyer, invitations: releve.lecturesDesInvitations }
     await user.click(annuler())
     await user.click(within(confirmation()).getByRole('button', { name: textes.oui }))
-    await waitFor(() => expect(alerte()).toHaveTextContent(textes.dejaArrivee))
+    await waitFor(() => expect(alerte()).toHaveTextContent(textes.dejaArrivee('Léa')))
     await waitFor(() => expect(releve.lecturesDuFoyer).toBeGreaterThan(avant.foyer))
     expect(releve.lecturesDesInvitations).toBeGreaterThan(avant.invitations)
   })

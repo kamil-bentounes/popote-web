@@ -13,7 +13,8 @@ export const preuveRequise = (erreur: unknown) => erreur instanceof ErreurApi &&
 /**
  * La preuve demandée en chemin (spec « Entrer », § 5) : après un refus `preuveRequise`, `demande()` fait paraître « Prouve que c'est toi »,
  * avec la raison, et y met le focus. La preuve faite, la personne refait son geste : rien ne repart tout seul (un geste rejoué après un code
- * tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis échue fait renaître un bouton neuf.
+ * tapé n'aurait plus l'activation que Safari exige pour créer une clé). Une preuve faite puis échue fait renaître un bouton neuf. Le geste
+ * repassé, réussi ou en panne, `oublie()` retire le bloc : il a servi.
  */
 export function usePreuveAuBesoin() {
   const { data: moi } = useMoi()
@@ -41,5 +42,7 @@ export function usePreuveAuBesoin() {
       />
     </>
   )
-  return { demande, rendu }
+  const oublie = () => setPreuve(undefined)
+
+  return { demande, oublie, rendu }
 }
