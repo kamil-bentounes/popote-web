@@ -3,9 +3,11 @@ import { phraseDErreur } from '../etats/phrase-erreur'
 import { cooking as texts } from '../textes/cooking'
 import { RECIPES_MAX, type MenuOutcome } from './useMenuWrites'
 
-/** Ce que Popote dit quand le menu n'a pas changé : au menu, et sous une recette qu'on vient de garder. */
+/** Ce que Popote dit du dernier appui : au menu, et sous une recette qu'on vient de garder. */
 export function MenuOutcomePhrase({ outcome }: { outcome: MenuOutcome }) {
   switch (outcome.kind) {
+    case 'short':
+      return <StrongPhrase phrase={texts.menu.goAnyway(outcome.missing)} />
     case 'no_servings':
       return <StrongPhrase phrase={texts.menu.noServings} />
     case 'never':

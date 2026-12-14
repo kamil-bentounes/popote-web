@@ -1,5 +1,5 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { nouvelleCle } from '../../api/idempotence'
 import {
   ALLERGENS,
@@ -61,16 +61,22 @@ function TastesCard({ me }: { me: MemberFood }) {
       <h2 id={headingId} className="titre text-titre-s">
         {textes.tastes.title}
       </h2>
-      <TasteSwitch name="vegetarian" label={textes.tastes.vegetarian} hint={textes.tastes.vegetarianHint} checked={me.vegetarian} />
-      <TasteSwitch name="more_protein" label={textes.tastes.moreProtein} hint={textes.tastes.moreProteinHint} checked={me.more_protein} />
+      <TasteSwitch name="vegetarian" label={textes.tastes.vegetarian} hint={textes.tastes.vegetarianHint} me={me} />
+      <TasteSwitch name="more_protein" label={textes.tastes.moreProtein} hint={textes.tastes.moreProteinHint} me={me} />
     </section>
   )
 }
 
 /** Un goût, qui s'écrit seul et ne bascule qu'à la réponse de l'API. */
-function TasteSwitch({ name, label, hint, checked }: { name: TasteKey; label: string; hint: string; checked: boolean }) {
+function TasteSwitch({ name, label, hint, me }: { name: TasteKey; label: string; hint: string; me: MemberFood }) {
   const queryClient = useQueryClient()
   const write = useTasteWrite()
+  // L'API rend la ligne de la personne après chaque écriture : une autre passée après un refus (un goût, les allergies), ce refus ne dit
+  // plus rien de l'écran. Une écriture encore en cours, elle, garde son état : l'oublier la priverait de sa fin.
+  const forgetRefusal = useEffectEvent(() => {
+    if (write.isError) write.reset()
+  })
+  useEffect(() => forgetRefusal(), [me])
   // L'état de l'écriture n'est vu qu'au rendu suivant : deux appuis dans le même instant liraient tous deux « rien ne part ».
   const attempt = useRef<AbortController>(undefined)
 
@@ -98,7 +104,7 @@ function TasteSwitch({ name, label, hint, checked }: { name: TasteKey; label: st
 
   return (
     <>
-      <Switch label={label} description={hint} checked={checked} pending={write.isPending} onToggle={toggle} onCancel={cancel} />
+      <Switch label={label} description={hint} checked={me[name]} pending={write.isPending} onToggle={toggle} onCancel={cancel} />
       {write.isError && (
         <p role="alert" className="text-note text-erreur">
           {phraseDErreur(write.error).phrase}

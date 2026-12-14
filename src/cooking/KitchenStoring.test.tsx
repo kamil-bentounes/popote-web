@@ -414,13 +414,13 @@ describe('La fin (§ 12.3, § 12.5)', () => {
       await verifieAxe(card)
     })
 
-    it('« Oui » : la réponse part avec sa clé, et la carte dit la durée gardée', async () => {
+    it('« Oui » : la réponse part avec sa clé, et la carte dit la durée gardée, au nom de la recette', async () => {
       const { storing, user } = await stored({ proposals: [LONGER] })
       const card = await screen.findByRole('region', { name: 'La session' })
 
       await user.click(within(await question(card)).getByRole('button', { name: 'Oui' }))
 
-      expect(await within(card).findByText('C’est noté : 40 min la prochaine fois.', { normalizer: plain })).toHaveFocus()
+      expect(await within(card).findByText(phrase('Lasagnes : 40 min la prochaine fois, c’est noté.'))).toHaveFocus()
       expect(within(card).queryByRole('group', { name: asking })).not.toBeInTheDocument()
       expect(answers(storing)).toEqual([
         {
@@ -438,14 +438,14 @@ describe('La fin (§ 12.3, § 12.5)', () => {
 
       await user.click(within(await question(card)).getByRole('button', { name: 'Non' }))
 
-      expect(await within(card).findByText('D’accord, rien ne change.')).toBeInTheDocument()
+      expect(await within(card).findByText(phrase('Lasagnes : d’accord, rien ne change.'))).toBeInTheDocument()
       expect(within(card).queryByRole('group', { name: asking })).not.toBeInTheDocument()
       expect(answers(storing).map(({ body }) => body)).toEqual([{ recipe_id: LASAGNES, step_rank: 4, accept: false }])
     })
 
     it.each([
-      { elsewhere: true, here: 'Non', kept: 'Déjà répondu : 40 min la prochaine fois.' },
-      { elsewhere: false, here: 'Oui', kept: 'Déjà répondu : rien ne change.' },
+      { elsewhere: true, here: 'Non', kept: 'Lasagnes : déjà répondu, 40 min la prochaine fois.' },
+      { elsewhere: false, here: 'Oui', kept: 'Lasagnes : déjà répondu, rien ne change.' },
     ])('l’autre téléphone a répondu le premier : « $kept », pas le « $here » d’ici', async ({ elsewhere, here, kept }) => {
       const { storing, user } = await stored({ proposals: [LONGER] })
       storing.answerElsewhere(LONGER, elsewhere)
@@ -453,7 +453,19 @@ describe('La fin (§ 12.3, § 12.5)', () => {
 
       await user.click(within(await question(card)).getByRole('button', { name: here }))
 
-      expect(await within(card).findByText(kept, { normalizer: plain })).toBeInTheDocument()
+      expect(await within(card).findByText(phrase(kept))).toBeInTheDocument()
+    })
+
+    it('deux cuissons, deux réponses : chacune dit sa recette', async () => {
+      const { user } = await stored({ proposals: [LONGER, { recipe_id: CURRY, step_rank: 2, new_minutes: 25 }] })
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      await user.click(within(await question(card)).getByRole('button', { name: 'Non' }))
+      const curry = await within(card).findByRole('group', { name: named('Curry : 25 min de cuisson la prochaine fois ?') })
+      await user.click(within(curry).getByRole('button', { name: 'Oui' }))
+
+      expect(await within(card).findByText(phrase('Curry : 25 min la prochaine fois, c’est noté.'))).toHaveFocus()
+      expect(within(card).getByText(phrase('Lasagnes : d’accord, rien ne change.'))).toBeInTheDocument()
     })
 
     it('une réponse refusée : la carte le dit, et la question reste posée', async () => {

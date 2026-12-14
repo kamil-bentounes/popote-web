@@ -51,11 +51,13 @@ export const excluding = (titles: readonly string[], title: string | null) =>
 
 /**
  * L'issue est incertaine : la réponse s'est perdue (coupure, délai, passerelle) et l'invention a pu aboutir. Une panne que l'API dit
- * elle-même (`503 assistant_indisponible`) laisse au contraire un brouillon `failed` : la redemander sous le même identifiant le
- * rendrait tel quel.
+ * elle-même (`503 assistant_indisponible`, `503 pas_encore_possible`) laisse au contraire un brouillon `failed` : la redemander
+ * sous le même identifiant le rendrait tel quel.
  */
+const LEAVES_A_FAILED_DRAFT: ReadonlySet<string | undefined> = new Set(['assistant_indisponible', 'pas_encore_possible'])
+
 export const isUncertain = (error: Error) =>
-  error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500 && error.code !== 'assistant_indisponible')
+  error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500 && !LEAVES_A_FAILED_DRAFT.has(error.code))
 
 const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
   invention_refusee: 'declined',
@@ -63,6 +65,7 @@ const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
   quota_cuisiner_epuise: 'quota_exhausted',
   limite_assistant: 'assistant_limited',
   assistant_indisponible: 'unavailable',
+  pas_encore_possible: 'not_yet',
 }
 
 /** Pourquoi une invention ou un ajustement n'a pas abouti ; le périmètre précise l'aliment qui manque. */

@@ -41,6 +41,7 @@ const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
   quota_cuisiner_epuise: 'quota_exhausted',
   limite_assistant: 'assistant_limited',
   assistant_indisponible: 'unavailable',
+  pas_encore_possible: 'not_yet',
 }
 
 function failureOf(error: Error, reading: Reading): Said | string {

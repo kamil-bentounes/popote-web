@@ -67,7 +67,7 @@ export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: 
 
 /**
  * « Lasagnes : 40 min de cuisson la prochaine fois ? », avec « Oui » et « Non » : rien ne change sans « Oui ». Une fois répondu, la
- * question laisse place à la réponse que le foyer garde, qui prend le focus.
+ * question laisse place à la réponse que le foyer garde, au nom de sa recette, qui prend le focus.
  */
 function LongerCooking({ id, title, proposal }: { id: string; title: string; proposal: DurationProposal }) {
   const decided = useRef<HTMLParagraphElement>(null)
@@ -85,11 +85,14 @@ function LongerCooking({ id, title, proposal }: { id: string; title: string; pro
   if (decision !== undefined) {
     return (
       <p ref={decided} tabIndex={-1}>
-        {texts.decided({
-          accepted: decision.accepted,
-          minutes: formatDuration(decision.minutes),
-          already: decision.outcome === 'already_done',
-        })}
+        <StrongPhrase
+          phrase={texts.decided({
+            title,
+            accepted: decision.accepted,
+            minutes: formatDuration(decision.minutes),
+            already: decision.outcome === 'already_done',
+          })}
+        />
       </p>
     )
   }

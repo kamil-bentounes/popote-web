@@ -213,7 +213,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(apercus).toEqual([])
   })
 
-  it('« Enregistrer » demande d’abord ; « Non » n’écrit rien et rend la bulle', async () => {
+  it('« Enregistrer » demande d’abord ; « Non » n’écrit rien, rend la bulle et le focus à « Enregistrer »', async () => {
     const { envois } = api()
     const user = userEvent.setup()
     monte()
@@ -224,6 +224,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     await user.click(bouton(textes.confirm.no))
     expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
     expect(screen.queryByRole('button', { name: textes.confirm.yes })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(bouton(textes.save))
     expect(envois).toEqual([])
   })
 
@@ -267,7 +268,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     await verifieAxe(container)
   })
 
-  it('le serveur refuse une valeur hors bornes : sa jauge dit les bornes, rien n’est réglé', async () => {
+  it('le serveur refuse une valeur hors bornes : sa jauge dit les bornes et prend le focus, rien n’est réglé', async () => {
     const { note } = api()
     serveur.use(
       http.post(`${API}/me/goal-changes`, async ({ request }) => {
@@ -283,6 +284,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     await user.click(bouton(textes.confirm.yes))
     expect(await screen.findByRole('alert')).toHaveTextContent('Entre 40 et 250 g.')
     expect(within(curseur('Protéines').closest('.curseur') as HTMLElement).getByRole('alert')).toBeInTheDocument()
+    expect(document.activeElement).toBe(curseur('Protéines'))
     expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
     expect(screen.queryByText(textes.done.stamp)).not.toBeInTheDocument()
   })
@@ -433,6 +435,21 @@ describe('« Aide-moi à choisir » : calculé dans le navigateur, rien n’en p
     await titre()
     await repond(user, aide.aim.muscle, aide.activity.high, '150')
     expect(bulle()).toBe('Je propose 4 000 kcal et 250 g. C’est un repère pour un adulte, pas un avis médical. C’est le maximum que je propose.')
+    // Une espace insécable avant l'unité : « g. » ne passe pas seul à la ligne.
+    expect(screen.getByTestId('bulle-objectifs').textContent).toContain('4\u202f000\u00a0kcal et 250\u00a0g.')
+  })
+
+  it.each([
+    ['70,5', 'Je propose 2 500 kcal et 115 g.'],
+    ['70.4', 'Je propose 2 500 kcal et 110 g.'],
+  ])('un poids à virgule (%s) est arrondi au kilo, pas refusé', async (kilos, proposition) => {
+    api()
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await repond(user, aide.aim.keep, aide.activity.high, kilos)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(bulle()).toContain(proposition)
   })
 
   it('le compteur refuse 34 et 201 ; ses boutons s’arrêtent à 35 et à 200', async () => {

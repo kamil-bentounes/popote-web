@@ -50,8 +50,13 @@ export function ProductEditor({ food, isSupplement, writer, outcome, onRemoved, 
   const nameTaken = estRefus(failure, 409, 'aliment_existe')
   const needsProtein = estRefus(failure, 422, 'complement_sans_proteines')
   const pending = writer.correcting ?? writer.removing
+  const refusedField: DraftField | undefined = nameTaken ? 'name' : needsProtein ? 'protein' : undefined
 
-  const edit = (field: DraftField) => (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [field]: event.target.value }))
+  const edit = (field: DraftField) => (event: { target: { value: string } }) => {
+    setDraft((current) => ({ ...current, [field]: event.target.value }))
+    // Le refus de l'API vise ce champ : corrigé, il ne dit plus rien de ce qui est écrit.
+    if (field === refusedField) writer.dismiss()
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -81,7 +86,7 @@ export function ProductEditor({ food, isSupplement, writer, outcome, onRemoved, 
   const fieldError = (field: DraftField) => (invalid.has(field) ? textes.invalid[field] : undefined)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mt-4 flex flex-col gap-4">
       <form noValidate onSubmit={submit} className="flex flex-col gap-2">
         <Field
           label={textes.fields.name}

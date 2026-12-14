@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
@@ -26,12 +26,36 @@ const RICE = line('Riz', { line_key: 'food:riz', version: 2 })
 const ONIONS = line('Oignons', { line_key: 'food:oignons', to_buy: [quantity(3, 'piece')], for: { manual: false, recipes: [{ recipe_id: 'r2', title: 'curry' }] } })
 const MILK = line('Lait', { line_key: 'food:lait', to_buy: [quantity(100, 'cl')] })
 const PASTA = line('Pâtes', { state: 'checked', to_buy: [], taken: [quantity(500)], checked_by: SAM.id, version: 4 })
+/** Du riz déjà pris, dont le besoin a monté depuis : il en manque 200 g. */
+const MORE_RICE = line('Riz', { line_key: 'food:riz', state: 'partly', to_buy: [quantity(200)], taken: [quantity(300)], at_home: [quantity(300)], version: 3 })
 
 const checkbox = (name: string) => screen.getByRole('checkbox', { name })
 const aisle = (name: string) => within(screen.getByRole('region', { name }))
 const lineText = (name: string) => plain(checkbox(name).closest('li')!.textContent)
 /** Le compteur tel qu'on le voit, puis tel qu'un lecteur d'écran le lit. */
 const counter = () => [plain(screen.getByText(/^\d+ \/ \d+$/).textContent), plain(screen.getByText(/pris sur/).textContent)]
+
+/**
+ * Le focus d'un navigateur autour d'une feuille modale, que happy-dom n'a pas : la page derrière la feuille ouverte refuse le focus, et
+ * le corps de la feuille, devenu inerte quand elle redescend, le perd (il tombe sur `body`).
+ */
+function focusLikeBrowsers() {
+  const focus = HTMLElement.prototype.focus
+  const refused = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+    const modals = [...document.querySelectorAll('dialog[open]')]
+    if (this.closest('[inert]') !== null || (modals.length > 0 && !modals.some((modal) => modal.contains(this)))) return
+    focus.call(this, options)
+  })
+  const inert = new MutationObserver(() => {
+    const focused = document.activeElement
+    if (focused instanceof HTMLElement && focused.closest('[inert]') !== null) focused.blur()
+  })
+  inert.observe(document.body, { subtree: true, attributeFilter: ['inert'] })
+  onTestFinished(() => {
+    inert.disconnect()
+    refused.mockRestore()
+  })
+}
 
 describe('la liste de courses (/courses)', () => {
   it('une liste vide : Popote le dit, sans compteur ni rayon', async () => {
@@ -73,22 +97,29 @@ describe('la liste de courses (/courses)', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('le besoin qui monte après l’achat : la ligne est à acheter pour la différence et dit ce qu’on a ; sa case ne se coche pas', async () => {
-    const more = line('Riz', { state: 'partly', to_buy: [quantity(200)], taken: [quantity(300)], at_home: [quantity(300)], version: 3 })
+  it('le besoin qui monte après l’achat : la ligne est à acheter pour la différence et dit ce qu’on a ; elle se coche de ce reste', async () => {
     const jar = line('Moutarde', { to_buy: [quantity(1, 'piece')], at_home_unknown: true })
-    fakeShopping(server, shoppingList({ dry_savory: [more, jar] }))
-    await opens()
+    const shop = fakeShopping(server, shoppingList({ dry_savory: [MORE_RICE, jar] }))
+    const { user } = await opens()
     expect(lineText('Riz')).toBe('Riz 200 g lasagnes · tu en as 300 g')
-    expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'false')
-    expect(checkbox('Riz')).toBeDisabled()
     expect(lineText('Moutarde')).toBe('Moutarde 1 lasagnes · tu en as, quantité inconnue')
+    expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'false')
+    await user.click(checkbox('Riz'))
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'food:riz/taken', ifMatch: '"v3"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [quantity(200)] } }])
+    expect(lineText('Riz')).toMatch(/^Riz 500 g pris lasagnes/)
   })
 
-  it('un article sans quantité ne se coche pas : il n’a rien à dire de ce qui est pris', async () => {
-    fakeShopping(server, shoppingList({ cleaning: [line('Essuie-tout', { to_buy: [], for: { manual: true, recipes: [] } })] }))
-    await opens()
+  it('un article ajouté sans quantité se coche d’une prise vide, et ne dit rien de ce qui est pris', async () => {
+    const paper = line('Essuie-tout', { line_key: 'label:essuie-tout', to_buy: [], for: { manual: true, recipes: [] } })
+    const shop = fakeShopping(server, shoppingList({ cleaning: [paper] }))
+    const { user } = await opens()
     expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main')
-    expect(checkbox('Essuie-tout')).toBeDisabled()
+    await user.click(checkbox('Essuie-tout'))
+    await waitFor(() => expect(checkbox('Essuie-tout')).toHaveAttribute('aria-checked', 'true'))
+    expect(shop.writes).toEqual([{ method: 'PUT', path: 'label:essuie-tout/taken', ifMatch: '"v0"', key: expect.stringMatching(/^"[\w-]+"$/), body: { taken: [] } }])
+    expect(lineText('Essuie-tout')).toBe('Essuie-tout ajouté à la main')
+    expect(counter()).toEqual(['1 / 1', '1 article pris sur 1'])
   })
 
   it('une ligne « à reprendre » le dit en mots, pas seulement en couleur', async () => {
@@ -217,8 +248,11 @@ describe('la liste de courses (/courses)', () => {
     expect(bubbleText()).toBe('1 article. Rangés dans l’ordre de ton magasin.')
   }, 15_000)
 
-  it('sans réponse, et la liste relue ne la montre pas cochée : « Pas sûr que ce soit fait. »', async () => {
-    fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+  it.each([
+    ['à acheter', RICE],
+    ['prise en partie, qui a déjà une prise', MORE_RICE],
+  ])('sans réponse, et la liste relue ne montre pas la ligne %s cochée : « Pas sûr que ce soit fait. »', async (_case, rice) => {
+    fakeShopping(server, shoppingList({ dry_savory: [rice] }))
     const { user } = await opens()
     server.use(http.put(`${API}/shopping-lines/:key/taken`, () => problem(503, 'base_indisponible')))
     await user.click(checkbox('Riz'))
@@ -374,6 +408,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     ['un nom vide', '   ', '', 'Dis-moi quoi acheter.'],
     ['une quantité qui n’est pas un nombre', 'Riz', 'beaucoup', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
     ['une quantité nulle', 'Riz', '0', 'Une quantité en chiffres, plus grande que zéro, ou rien.'],
+    ['des pièces à virgule', 'Yaourts nature', '4,5', 'Un nombre entier de pièces.'],
   ])('%s : le champ dit quoi faire, rien ne part', async (_case, name, amount, error) => {
     const shop = fakeShopping(server, shoppingList({}))
     const { user } = await opens()
@@ -434,9 +469,10 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(sheet.queryByRole('button', { name: 'Pas trouvé' })).toBeNull()
   })
 
-  it('« Retirer » à la version vue : la ligne s’en va, et le focus va à « Ajouter un article »', async () => {
+  it('« Retirer » à la version vue : la ligne s’en va, et le focus va à « Ajouter un article », la feuille redescendue', async () => {
     const shop = fakeShopping(server, shoppingList({ dry_savory: [RICE], cleaning: [PAPER] }))
     const { user } = await opens()
+    focusLikeBrowsers()
     await user.click(more('Essuie-tout'))
     await user.click(within(await screen.findByRole('dialog', { name: 'Essuie-tout' })).getByRole('button', { name: 'Retirer' }))
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Essuie-tout' })).toBeNull())
@@ -480,6 +516,7 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     const shop = fakeShopping(server, shoppingList({ produce: [both, MILK] }))
     const cooking = fakeCooking(server, [session(1)])
     const { user } = await opens()
+    focusLikeBrowsers()
     await user.click(more('Oignons'))
     await user.click(within(await screen.findByRole('dialog', { name: 'Oignons' })).getByRole('button', { name: 'Retirer' }))
     const question = within(await screen.findByRole('dialog', { name: 'Sans oignons, pas d’omelette ni de cette recette.' }))

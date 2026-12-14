@@ -14,7 +14,7 @@ const ALL_SET: SettingsCards = {
 describe('la ligne d’état de chaque carte (§ 4)', () => {
   it('dit ce que rend l’API, au mot de la spec ; la carte « Popote et moi » sans compteur n’a pas de ligne', () => {
     expect(cardLines(ALL_SET)).toEqual({
-      goals: '2\u202f400 kcal · 160 g',
+      goals: '2\u202f400\u00a0kcal · 160\u00a0g',
       notifications: 'Sur cet appareil',
       kitchen: 'Four, plaques · skyr',
       household: 'Vous êtes deux',
@@ -29,7 +29,7 @@ describe('la ligne d’état de chaque carte (§ 4)', () => {
   it('« Mes objectifs » : « À régler », ou les valeurs en attente « dès demain », jamais les seules valeurs d’aujourd’hui', () => {
     expect(cardLines({ ...ALL_SET, goals: { state: 'to_set', energy_kcal: null, protein_g: null, pending: null } }).goals).toBe('À régler')
     const pending = { state: 'set', energy_kcal: 2200, protein_g: 160, pending: { effective_from: '2026-11-21' } } as const
-    expect(cardLines({ ...ALL_SET, goals: pending }).goals).toBe('2\u202f200 kcal · 160 g dès demain')
+    expect(cardLines({ ...ALL_SET, goals: pending }).goals).toBe('2\u202f200\u00a0kcal · 160\u00a0g dès demain')
   })
 
   it.each([

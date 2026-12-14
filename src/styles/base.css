@@ -27,18 +27,9 @@
   /* L'écran de cuisine est sur la nuit : la page autour aussi (la marge de la barre « Parle-moi », le rebond du défilement). */
   html:has(.ecran-nuit), html:has(.ecran-nuit) body { background: var(--color-nuit); }
 
-  /* Du texte pour les lecteurs d'écran seulement. */
-  .sr-seul {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
+  /* Ce qui prend le focus en remontant s'arrête sous une bulle collée en haut, pas derrière elle (WCAG 2.4.11) : la place de
+     quatre lignes de bulle, en rem pour grandir avec le texte. */
+  html:has(.bulle-collee) { scroll-padding-top: 9rem; }
 
   /* Un conteneur qu'on focalise par programme n'est pas un contrôle : pas d'anneau. */
   main[tabindex="-1"]:focus { outline: none; }

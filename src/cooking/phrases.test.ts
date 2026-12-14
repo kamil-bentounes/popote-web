@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CookingBubble } from '../api/ressources/cooking'
-import { bubbleAction, bubblePhrase, sessionName } from './phrases'
+import { bubbleAction, bubblePhrase, formatTime, sessionName } from './phrases'
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
@@ -10,6 +10,14 @@ const said = (bubble: CookingBubble) => {
 }
 
 // Chaque ligne du tableau de la bulle (§ 5), dans l'ordre de priorité.
+describe('une heure', () => {
+  it('ne se coupe jamais en fin de ligne : ses espaces sont insécables, à l’heure de Paris', () => {
+    expect(formatTime('2026-11-15T19:47:00Z')).toBe('20\u00a0h\u00a047')
+    expect(formatTime('2026-11-15T08:05:00Z')).toBe('9\u00a0h\u00a005')
+    expect(formatTime('2026-11-15T08:00:00Z')).toBe('9\u00a0h')
+  })
+})
+
 describe('la bulle de l’entrée du monde (§ 5)', () => {
   it.each<[string, CookingBubble, string, string, string | null]>([
     ['un minuteur sonne', { situation: 'ringing', session_id: ID }, 'Dring !', 'Dring ! Un minuteur sonne.', 'Voir'],
