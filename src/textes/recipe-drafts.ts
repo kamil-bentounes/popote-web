@@ -182,6 +182,8 @@ export const invention = {
     }
     if (food !== undefined && why === 'allergen')
       return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
+    if (food !== undefined && why === 'diet')
+      return { strong: 'Je n’y arrive pas sans viande ni poisson :', after: ` il faudrait « ${food} ».` }
     return notHeld
   },
 } as const
