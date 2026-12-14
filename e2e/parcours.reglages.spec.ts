@@ -662,7 +662,8 @@ test.describe('Popote règle en parlant', () => {
 
     await sheet.getByRole('button', { name: 'Aide-moi à choisir' }).click()
     await expect(page).toHaveURL(/\/reglages\/objectifs$/)
-    await expect(page.getByRole('button', { name: 'Aide-moi à choisir' })).toBeVisible()
+    // Celui de l'écran : la feuille qui se ferme, ou la colonne sur PC, montre encore celui de Popote.
+    await expect(page.getByRole('main').getByRole('button', { name: 'Aide-moi à choisir' })).toBeVisible()
   })
 })
 
