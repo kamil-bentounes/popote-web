@@ -653,7 +653,7 @@ test.describe('Popote règle en parlant', () => {
     expect(world.goalsOf(world.sam)).toEqual({ current: before.current, pending: { energy_kcal: 2200, protein_g: 160, effective_from: TOMORROW } })
 
     await say(sheet, 'supprime mon compte', 'Ça se décide sur l’écran, pas ici.')
-    await sheet.getByRole('button', { name: 'Supprimer mon compte' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/compte\/supprimer$/)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(world.requests.filter(({ method }) => method === 'DELETE')).toEqual([])
@@ -663,7 +663,7 @@ test.describe('Popote règle en parlant', () => {
     sheet = await openPopote(page, isMobile)
     await say(sheet, 'on a un autocuiseur', 'Les appareils se règlent sur l’écran de la cuisine.')
     await expect(sheet.locator('[data-block]')).toHaveCount(1)
-    await sheet.getByRole('button', { name: 'Mes appareils' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/reglages\/cuisine$/)
     await expect(page.getByRole('heading', { name: 'Mes appareils' })).toBeVisible()
     expect(validationsSent(world.requests)).toHaveLength(1)
@@ -684,9 +684,9 @@ test.describe('Popote règle en parlant', () => {
       { text: 'je fais 82 kg, perdre un peu', screen: '/' },
     ])
 
-    await sheet.getByRole('button', { name: 'Aide-moi à choisir' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/reglages\/objectifs$/)
-    // Celui de l'écran, à côté de « Comme avant » : la feuille qui se ferme, ou la colonne sur PC (dans `main` elle aussi), montre encore celui de Popote.
+    // Celui de l'écran, à côté de « Comme avant ».
     const screenChips = page.getByRole('button', { name: 'Comme avant' }).locator('..')
     await expect(screenChips.getByRole('button', { name: 'Aide-moi à choisir' })).toBeVisible()
   })
