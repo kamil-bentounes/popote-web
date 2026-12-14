@@ -25,6 +25,8 @@ export const SERVER_NOW = `${TODAY}T19:30:00Z`
 const BACK_AT = `${TOMORROW}T05:00:00Z`
 const PROBLEM = 'application/problem+json'
 
+type Place = Schemas['NewProduct']['place']
+
 interface Portion {
   id: string
   dish: DishName
@@ -112,6 +114,8 @@ export class TodayWorld {
   readonly dictations: string[] = []
   private readonly people: Person[]
   private readonly stock: Portion[]
+  private readonly products: { place: Place; product: Schemas['Product'] }[] = []
+  private seen: Schemas['PhotoRecapProduct'][] = []
   private readonly entries: Entry[] = []
   private readonly replies = new Map<string, Reply>()
   private readonly discardable: Portion[]
@@ -160,6 +164,11 @@ export class TodayWorld {
   /** Les saisies que le serveur garde pour cette personne, annulées comprises. */
   entriesOf(personId: string): readonly Entry[] {
     return this.entries.filter((entry) => entry.personId === personId)
+  }
+
+  /** Popote verra `items` sur la prochaine photo. */
+  sees(items: Schemas['PhotoRecapProduct'][]) {
+    this.seen = items
   }
 
   /** Les écritures reçues (le serveur les ait-il traitées ou non), dans l'ordre. */
@@ -227,6 +236,8 @@ export class TodayWorld {
     if (blockGesture === 'validations') return this.validate(me, blockThreadId!, blockId!, body as Schemas['BlockValidation'])
     if (blockGesture === 'modifications') return this.modify(me, blockThreadId!, blockId!, body as Schemas['BlockModification'])
     if (path === '/assistant/transcriptions') return this.transcribe()
+    if (path === '/stock-photo-recaps') return { status: 200, json: { understood: this.seen.length > 0, items: this.seen, warnings: [] } satisfies Schemas['StockPhotoRecap'] }
+    if (path === '/stock-batches') return this.store(body as Schemas['StockBatch'])
     return problem(404, 'introuvable', { detail: `POST ${path} n’existe pas dans ce monde.` })
   }
 
@@ -361,7 +372,7 @@ export class TodayWorld {
   private turn(me: Person, threadId: string, request: Schemas['TurnRequest']): Reply {
     const conversation = this.conversations.get(me.id)
     if (conversation?.id !== threadId) return problem(404, 'fil_introuvable')
-    const said = popoteAnswer(request.text, { frozenChili: this.frozen().length, dinnerNoted: this.mealEntry(me) !== undefined })
+    const said = popoteAnswer(request.text, { frozenChili: this.frozen().length, frozenProducts: this.productsAt('freezer').map(({ label }) => label), dinnerNoted: this.mealEntry(me) !== undefined })
     if (said === null) return problem(422, 'hors_scenario', { detail: `Popote n’a pas de réponse à « ${request.text} » dans ce monde.` })
     if (said.lines !== null) {
       conversation.lines = said.lines
@@ -574,13 +585,28 @@ export class TodayWorld {
     return null
   }
 
+  /** « Ranger » : ce monde ne range que des produits nouveaux, ceux d'une photo. */
+  private store({ items }: Schemas['StockBatch']): Reply {
+    const stored = items.filter((item) => item.type === 'product')
+    if (stored.length !== items.length) return problem(422, 'hors_scenario', { detail: 'Ce monde ne range que des produits nouveaux.' })
+    for (const { id, label, place, quantity = null, unit = null, best_before = null } of stored) {
+      this.products.push({ place, product: { product_id: id, version: 1, label, quantity, unit, due_on: best_before, to_check: false } })
+    }
+    return { status: 201, json: { outcome: 'done', changes: [], shopping_offers: [], places: this.places(), door: this.fridge() } satisfies Schemas['StockBatchDone'] }
+  }
+
   /** Les parts de chili encore au congélateur : ni décongelées, ni sorties pour demain. */
   private frozen() {
     return this.stock.filter((portion) => portion.dish === 'chili' && !this.discardable.includes(portion) && !(this.takenOut && this.toTakeOut.includes(portion)))
   }
 
-  /** L'écran Frigo : les lasagnes et le chili décongelé au frigo, le reste du chili au congélateur. */
+  /** L'écran Frigo : sa porte, sa bulle et ses trois lieux. */
   private fridgeView(me: Person): Schemas['FridgeView'] {
+    return { server_now: SERVER_NOW, door: this.fridge(), bubble: this.chore(me) ?? { kind: 'all_fresh' }, places: this.places() }
+  }
+
+  /** Les lasagnes et le chili décongelé au frigo, le reste du chili au congélateur ; les produits rangés, chacun à son lieu. */
+  private places(): Schemas['Places'] {
     const shown = (id: string, shortName: string, portions: number, urgency: Schemas['FridgeDish']['urgency'], extra: Partial<Schemas['FridgeDish']> = {}) => ({
       dish_id: id,
       image_id: null,
@@ -601,15 +627,15 @@ export class TodayWorld {
     ]
     const takeOut = this.takenOut ? null : { count: this.toTakeOut.length, day: TOMORROW }
     return {
-      server_now: SERVER_NOW,
-      door: this.fridge(),
-      bubble: this.chore(me) ?? { kind: 'all_fresh' },
-      places: {
-        fridge: { dishes: fridge, products: [] },
-        freezer: { dishes: frozen > 0 ? [shown(CHILI_ID, 'chili', frozen, { code: 'freezer_until', until: '2027-02-10' }, { take_out: takeOut })] : [], products: [] },
-        pantry: { products: [] },
-      },
+      fridge: { dishes: fridge, products: this.productsAt('fridge') },
+      freezer: { dishes: frozen > 0 ? [shown(CHILI_ID, 'chili', frozen, { code: 'freezer_until', until: '2027-02-10' }, { take_out: takeOut })] : [], products: this.productsAt('freezer') },
+      pantry: { products: this.productsAt('pantry') },
     }
+  }
+
+  /** Les produits rangés à `place`. */
+  private productsAt(place: Place): Schemas['Product'][] {
+    return this.products.filter((stored) => stored.place === place).map(({ product }) => product)
   }
 
   private fridge(): Schemas['Fridge'] {

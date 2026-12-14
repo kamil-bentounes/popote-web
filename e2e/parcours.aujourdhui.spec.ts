@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { bubble, capture, closePopote, expect, fakeVoice, mealRow, openPopote, recordBubble, spaced, tellPopote, test, tile } from './parcours/today-journey.ts'
 import { FORBIDDEN, INJECTED_FOOD, MEAL_SENTENCE } from './parcours/today-popote.ts'
 
@@ -30,6 +30,16 @@ async function press(page: Page, name: string, hasTouch: boolean) {
   if (hasTouch) return button.tap()
   await button.click()
   await page.mouse.move(0, 0)
+}
+
+/** Une photo que le navigateur sait décoder, prise dans la feuille `sheet` : la feuille la réduit avant de l'envoyer. */
+async function takePhoto(sheet: Locator) {
+  const pixels = await sheet.page().evaluate(async () => {
+    const canvas = new OffscreenCanvas(800, 600)
+    canvas.getContext('2d')!.fillRect(0, 0, 800, 600)
+    return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]
+  })
+  await sheet.locator('input[type="file"]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(pixels) })
 }
 
 /** Les lignes que le navigateur journalise d'une requête coupée : les seules admises après une panne voulue. */
@@ -258,6 +268,29 @@ test('9. « Reste quoi au congélateur ? » cite le stock, « Ouvrir le frigo »
   await expect(popote).toContainText('Dimanche 15, 16 parts comme la dernière fois ?')
   await popote.getByRole('button', { name: 'C’est parti' }).click()
   await expect(page).toHaveURL(/\/cuisiner\/nouvelle$/)
+})
+
+test('9. le stock réel : des petits pois rangés depuis la photo du congélateur, Popote les cite à la question suivante', async ({ page, world, isMobile }) => {
+  world.sees([{ type: 'product', name: 'Petits pois', place: 'freezer', quantity: 1, unit: 'kg', values: 'none', already_there: false, confidence: 'sure' }])
+  await page.goto('/')
+  let popote = await openPopote(page, isMobile)
+  await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
+  await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
+  await popote.getByRole('button', { name: 'Ouvrir le frigo' }).click()
+
+  await page.getByRole('link', { name: 'Ajouter', exact: true }).click()
+  const add = page.getByRole('dialog', { name: 'Ajouter' })
+  await add.getByRole('button', { name: 'Photo du frigo' }).click()
+  await takePhoto(add)
+  await expect(add.getByText('J’en vois 1.')).toBeVisible()
+  await add.getByRole('checkbox', { name: 'Ranger Petits pois' }).check()
+  await add.getByRole('button', { name: 'Ajouter 1 produit' }).click()
+  await expect(add.getByText('C’est rangé !')).toBeVisible()
+  expect(world.writes().filter(({ path }) => path === '/stock-batches')).toHaveLength(1)
+
+  await page.goto('/')
+  popote = await tellPopote(page, isMobile, 'Reste quoi au congélateur ?')
+  await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Et aussi\u202f: Petits pois.')
 })
 
 test.describe('Léa, sans objectifs', () => {
