@@ -73,7 +73,7 @@ export function AboutYou({ facts, habits, withIntro, writer, announce }: AboutYo
         editor={(habit, close) => <HabitEditor thing={habit} writer={writer} announce={announce} close={close} />}
         onOpen={writer.dismiss}
       />
-      {known && !empty && <ForgetMe facts={mine} habits={habits.data} writer={writer} announce={announce} heading={heading} />}
+      {known && !empty && <ForgetMe writer={writer} announce={announce} heading={heading} />}
     </section>
   )
 }
@@ -102,15 +102,13 @@ export function FactList({ title, facts, fallback, writer, announce }: FactListP
 }
 
 interface ForgetMeProps {
-  facts: readonly Fact[]
-  habits: readonly Habit[]
   writer: AboutYouWriter
   announce: (phrase: string) => void
   heading: RefObject<HTMLHeadingElement | null>
 }
 
 /** « Tout oublier de moi », qui demande d'abord ; le focus va ensuite au titre de la partie, seule chose qui reste. */
-function ForgetMe({ facts, habits, writer, announce, heading }: ForgetMeProps) {
+function ForgetMe({ writer, announce, heading }: ForgetMeProps) {
   return (
     <>
       <ConfirmForget
@@ -121,7 +119,7 @@ function ForgetMe({ facts, habits, writer, announce, heading }: ForgetMeProps) {
         writer={writer}
         id={ALL}
         onForget={() =>
-          writer.forgetMe(facts, habits, () => {
+          writer.forgetMe(() => {
             announce(textes.forgotMe)
             heading.current?.focus()
           })

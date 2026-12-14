@@ -64,15 +64,18 @@ function api({ faits = [CHAMPIGNONS, FOUR, SOIRS], habitudes = [DESSERT, GOUTER]
   let facts = [...faits]
   let habits = [...habitudes]
   const envois: Envoi[] = []
-  const lectures = { faits: 0, habitudes: 0 }
+  const lectures = { resume: 0, faits: 0, habitudes: 0 }
   const note = async (request: Request) => {
-    const body = request.method === 'PATCH' ? await request.json() : null
+    const body = request.method === 'PATCH' || request.method === 'POST' ? await request.json() : null
     envois.push({ methode: request.method, url: new URL(request.url).pathname, body, ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key') })
     return body as Record<string, unknown>
   }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
-    http.get(`${API}/me/remembered`, () => HttpResponse.json({ total: 0, genres: [] })),
+    http.get(`${API}/me/remembered`, () => {
+      lectures.resume += 1
+      return HttpResponse.json({ total: 0, genres: [] })
+    }),
     http.get(`${API}/assistant/faits`, async () => {
       lectures.faits += 1
       return (await lectureDesFaits()) ?? HttpResponse.json({ facts })
@@ -117,6 +120,15 @@ function api({ faits = [CHAMPIGNONS, FOUR, SOIRS], habitudes = [DESSERT, GOUTER]
       if (!habits.some((one) => one.id === params.id)) return probleme(404, 'habitude_introuvable')
       habits = habits.filter((one) => one.id !== params.id)
       return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(`${API}/me/forgettings/about-me`, async ({ request }) => {
+      const { id } = await note(request)
+      const refus = refuse('POST', 'about-me')
+      if (refus) return refus
+      const count = facts.filter((one) => one.scope === 'moi').length + habits.length
+      facts = facts.filter((one) => one.scope !== 'moi')
+      habits = []
+      return HttpResponse.json({ id, count, undo_until: PLUS_TARD }, { status: 201 })
     }),
   )
   return {
@@ -544,39 +556,59 @@ describe('oublier une habitude', () => {
 })
 
 describe('« Tout oublier de moi »', () => {
-  it('demande d’abord, puis efface chaque fait de la personne et chaque habitude, jamais ceux du foyer', async () => {
-    const { envois } = api()
+  const oubliDeMoi = (envoi: Envoi | undefined) => {
+    expect(envoi).toMatchObject({ methode: 'POST', url: '/api/v1/me/forgettings/about-me', body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown } })
+    if (!envoi) throw new Error('aucun envoi')
+    expect(envoi.key).toBeTruthy()
+    return { id: (envoi.body as { id: string }).id, key: envoi.key }
+  }
+
+  it('demande d’abord, puis oublie d’un seul envoi ce qui est à la personne, jamais le foyer ; tout se relit, le focus au titre', async () => {
+    const { envois, lectures } = api()
     monte()
     const partie = await deToi()
     await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
     expect(within(partie).getByText(toi.forgetMeConfirm.question)).toBeVisible()
+    expect(envois).toEqual([])
+    const resumesLus = lectures.resume
     await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
     await annonce(toi.forgotMe)
-    expect(envois.map(({ methode, url }) => `${methode} ${url}`)).toEqual([
-      'DELETE /api/v1/assistant/faits/f-1',
-      'DELETE /api/v1/assistant/faits/f-2',
-      'DELETE /api/v1/me/habits/h-1',
-      'DELETE /api/v1/me/habits/h-2',
-    ])
+    expect(envois).toHaveLength(1)
+    oubliDeMoi(envois[0])
     expect(await within(partie).findByText(toi.empty)).toBeVisible()
     expect(screen.getByRole('heading', { name: toi.title })).toHaveFocus()
     expect(within(screen.getByRole('region', { name: textes.household })).getByText(SOIRS.label)).toBeVisible()
+    // Le nombre de choses retenues compte aussi ce qui est à la personne.
+    expect(lectures.resume).toBeGreaterThan(resumesLus)
   })
 
-  it('arrêté en route : ce qui est oublié quitte l’écran, le reste aussi le dit, et le reprendre finit le travail', async () => {
+  it('refusé : rien n’est oublié, l’écran le dit et garde tout ; le reprendre oublie tout, d’une clé neuve', async () => {
     let panne = true
-    const { envois } = api({ refuse: (methode, id) => (methode === 'DELETE' && id === 'h-1' && panne ? probleme(403, 'interdit') : undefined) })
+    const { envois } = api({ refuse: (methode) => (methode === 'POST' && panne ? probleme(403, 'aucun_foyer') : undefined) })
     monte()
     const partie = await deToi()
     await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
     await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
     expect(await within(partie).findByText(toi.forgetMeStopped)).toBeVisible()
-    await waitFor(() => expect(screen.queryByRole('list', { name: toi.facts })).toBeNull())
+    expect(lignesDe(toi.facts)).toEqual([CHAMPIGNONS.label, FOUR.label])
     expect(lignesDe(toi.habits)).toHaveLength(2)
     panne = false
     await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
     await annonce(toi.forgotMe)
-    expect(envois.map(({ url }) => url).slice(3)).toEqual(['/api/v1/me/habits/h-1', '/api/v1/me/habits/h-2'])
+    expect(oubliDeMoi(envois[1]).key).not.toBe(oubliDeMoi(envois[0]).key)
+  })
+
+  it('après une réponse incertaine, le reprendre rejoue le même oubli : même identifiant, même clé', async () => {
+    let pannes = 1
+    const { envois } = api({ refuse: (methode) => (methode === 'POST' && pannes-- > 0 ? probleme(409, 'requete_en_cours') : undefined) })
+    monte()
+    const partie = await deToi()
+    await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await within(partie).findByText(toi.forgetMeStopped)
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await annonce(toi.forgotMe)
+    expect(oubliDeMoi(envois[1])).toEqual(oubliDeMoi(envois[0]))
   })
 
   it('un double appui ne lance qu’un oubli', async () => {
@@ -586,6 +618,6 @@ describe('« Tout oublier de moi »', () => {
     await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
     await userEvent.dblClick(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
     await annonce(toi.forgotMe)
-    expect(envois).toHaveLength(4)
+    expect(envois).toHaveLength(1)
   })
 })

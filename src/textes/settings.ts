@@ -350,7 +350,7 @@ export const settings = {
       forgetMe: 'Tout oublier de moi',
       forgetMeConfirm: { question: 'Tout oublier de toi ?', after: 'Tes faits et tes habitudes s’effacent. Je te les redemanderai.', yes: 'Tout oublier' },
       forgotMe: 'J’ai tout oublié de toi.',
-      forgetMeStopped: 'Je n’ai pas tout oublié : ce qui reste est encore là. Réessaie.',
+      forgetMeStopped: 'Je n’ai rien oublié. Réessaie.',
     },
   },
 

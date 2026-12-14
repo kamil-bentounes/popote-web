@@ -92,7 +92,7 @@ const unitWeight = (foodName: string, unit: string, grams: number, kind: UnitWei
   kind,
   in_use: false,
 })
-const knownFact = (ownerId: string | null, category: string, label: string, value: string | null = null): KnownFact => ({
+const knownFact = (ownerId: string | null, category: Schemas['Fact']['category'], label: string, value: Schemas['Fact']['value'] = null): KnownFact => ({
   ownerId,
   fact: { id: randomUUID(), version: 1, scope: ownerId === null ? 'foyer' : 'moi', category, food_id: value === null ? randomUUID() : null, value, label, review_at: '2099-01-01T00:00:00Z' },
 })
@@ -120,10 +120,10 @@ interface Person {
   proved: boolean
 }
 
-/** Un fait que Popote a retenu en parlant (popote-api #939) : à la personne (`ownerId`), ou au foyer (`null`). */
+/** Un fait que Popote a retenu en parlant : à la personne (`ownerId`), ou au foyer (`null`). */
 interface KnownFact {
   ownerId: string | null
-  fact: { id: string; version: number; scope: 'moi' | 'foyer'; category: string; food_id: string | null; value: string | null; label: string; review_at: string }
+  fact: Schemas['Fact']
 }
 
 /** Un signalement tel que son auteur le lit, à qui il est, et le type de son image tel que l'API l'a reçu. */
