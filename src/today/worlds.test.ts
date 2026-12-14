@@ -59,16 +59,26 @@ describe('la phrase de la tuile Frigo (§ 4.5)', () => {
   })
 })
 
-describe('la phrase de la tuile Cuisiner (§ 4.5)', () => {
+describe('la phrase de la tuile Cuisiner (monde Cuisiner, § 14), dans l’ordre de la bulle', () => {
   it.each<[string, Worlds['kitchen'], string]>([
-    ['des repas prévus, aucune session', { state: 'new_session', highlight: false, suggested_day: '2026-11-15' }, 'Nouvelle session'],
-    ['plus aucun repas prévu : le jour de cuisine habituel', { state: 'suggest', highlight: true, suggested_day: '2026-11-15' }, 'On cuisine dimanche ?'],
-    ['une session en cours', { state: 'in_progress', highlight: false, suggested_day: '2026-11-15' }, 'Session en cours'],
+    ['un minuteur sonne', { state: 'ringing' }, 'Dring !'],
+    ['en cuisine : les étapes faites sur les étapes', { state: 'cooking', done: 7, total: 31 }, 'En cuisine : 7 / 31'],
+    ['à ranger', { state: 'to_store', portions: 10, since_minutes: 75 }, '10 barquettes à ranger'],
+    ['une seule barquette à ranger', { state: 'to_store', portions: 1, since_minutes: null }, '1 barquette à ranger'],
+    ['en pause', { state: 'paused', since: '2026-11-13T10:40:00Z' }, 'En pause'],
+    ['prête : tout est là', { state: 'ready' }, 'Tout est là'],
+    ['les courses', { state: 'shopping', to_buy: 12 }, '12 articles à prendre'],
+    ['un seul article', { state: 'shopping', to_buy: 1 }, '1 article à prendre'],
+    ['le menu : les parts retenues sur la cible', { state: 'menu', servings: 4, target: 10 }, 'Menu : 4 / 10 parts'],
+    ['un menu d’une part', { state: 'menu', servings: 0, target: 1 }, 'Menu : 0 / 1 part'],
+    ['sinon, des repas prévus', { state: 'new_session', highlight: false, suggested_day: '2026-11-15' }, 'Nouvelle session'],
+    // La mise en avant reste la règle d'« Aujourd'hui » (§ 4.5) : plus aucun repas prévu, la tuile propose le jour de cuisine.
+    ['sinon, plus aucun repas prévu : le jour de cuisine habituel', { state: 'new_session', highlight: true, suggested_day: '2026-11-15' }, 'On cuisine dimanche ?'],
   ])('%s', (_case, kitchen, phrase) => {
     expect(plain(kitchenPhrase(kitchen))).toBe(phrase)
   })
 
   it('le point d’interrogation ne part jamais seul à la ligne : une espace fine insécable le tient', () => {
-    expect(kitchenPhrase({ state: 'suggest', highlight: true, suggested_day: '2026-11-15' })).toBe('On cuisine dimanche\u202f?')
+    expect(kitchenPhrase({ state: 'new_session', highlight: true, suggested_day: '2026-11-15' })).toBe('On cuisine dimanche\u202f?')
   })
 })

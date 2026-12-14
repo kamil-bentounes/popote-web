@@ -517,6 +517,29 @@ describe('Glisser une carte (§ 5.2)', () => {
     expect(api.sent).toEqual([])
   })
 
+  it('le doigt levé à l’instant où la carte est prise : elle revient quand même à sa ligne', async () => {
+    const api = moveApi({ before: withCurry() })
+    await opens()
+
+    // Levé dès que les cibles paraissent, avant que React ait fini son rendu : la prise de la carte vient d'un minuteur, hors d'un
+    // évènement, et ses effets passifs passent plus tard.
+    const lifted = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (targets().length === 0) return
+        observer.disconnect()
+        release(document.body, FINGER)
+        resolve()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    press(touchable(), FINGER)
+    await lifted
+
+    expect(targets()).toEqual([])
+    expect(row()).toBeVisible()
+    expect(api.sent).toEqual([])
+  })
+
   it('une interruption du système (pointercancel) ou Échap pendant qu’on glisse : rien ne bouge', async () => {
     const api = moveApi({ before: withCurry() })
     const user = userEvent.setup()

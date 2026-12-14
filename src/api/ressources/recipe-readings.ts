@@ -1,15 +1,11 @@
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { paths as photoPaths } from '../recipe-photo-schema'
 import type { DraftAnswer, DraftEdit, Invention, PhotoReading, Reading } from './recipe-drafts'
 
 // Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
 // l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 })
-// La lecture en photos (popote-api #1006) a ses types dans `recipe-photo-schema.d.ts` : elle n'est pas encore dans le contrat épinglé.
-const photoReadingClient = readingClient as unknown as Client<photoPaths>
 
 /** Le formulaire d'une lecture en photos : l'identifiant du brouillon, puis les pages dans l'ordre. */
 function photoForm({ id, photos }: PhotoReading): FormData {
@@ -28,7 +24,7 @@ function photoForm({ id, photos }: PhotoReading): FormData {
 export const readRecipe = (reading: Reading) =>
   lit(
     reading.kind === 'photo'
-      ? photoReadingClient.POST('/api/v1/recipe-readings', {
+      ? readingClient.POST('/api/v1/recipe-readings', {
           body: { id: reading.id, photo: [] },
           bodySerializer: () => photoForm(reading),
         })

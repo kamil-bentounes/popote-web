@@ -37,14 +37,25 @@ export function fridgePhrase(fridge: Worlds['fridge']): string {
   }
 }
 
+/** L'état de la session, dans l'ordre de la bulle du monde Cuisiner (spec du monde Cuisiner, § 14). */
 export function kitchenPhrase(kitchen: Worlds['kitchen']): string {
   const words = texts.worlds.kitchen
   switch (kitchen.state) {
+    case 'ringing':
+      return words.ringing
+    case 'cooking':
+      return words.cooking(kitchen.done, kitchen.total)
+    case 'to_store':
+      return words.toStore(kitchen.portions)
+    case 'paused':
+      return words.paused
+    case 'ready':
+      return words.ready
+    case 'shopping':
+      return words.shopping(kitchen.to_buy)
+    case 'menu':
+      return words.menu(kitchen.servings, kitchen.target)
     case 'new_session':
-      return words.newSession
-    case 'suggest':
-      return words.suggest(formatWeekdayName(kitchen.suggested_day))
-    case 'in_progress':
-      return words.inProgress
+      return kitchen.highlight ? words.suggest(formatWeekdayName(kitchen.suggested_day)) : words.newSession
   }
 }

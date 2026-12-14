@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { getResponse, http, HttpResponse, type RequestHandler } from 'msw'
 import type { components } from '../../src/api/schema.d.ts'
+import { QUIET_POPOTE } from './popote.ts'
 
 type Schemas = components['schemas']
 type CookingSession = Schemas['CookingSession']
@@ -69,6 +70,9 @@ const everywhere = (): RequestHandler[] => [
     fresh({ ...HOUSEHOLD, members: HOUSEHOLD.members.map((member) => ({ ...member, is_me: member.id === whoSent(request).id })) }),
   ),
   http.get(`${API}/me/preferences`, () => fresh({ person: { speak_replies: false }, device: { hands_free: false } })),
+  // Sur PC, la colonne de Popote lit le fil du jour et la limite sur chaque écran connecté.
+  http.get(`${API}/threads`, () => fresh(QUIET_POPOTE['/api/v1/threads'])),
+  http.get(`${API}/assistant/limite`, () => fresh(QUIET_POPOTE['/api/v1/assistant/limite'])),
   http.get(`${API}/push-config`, () => fresh({ enabled: false, public_key: null })),
 ]
 

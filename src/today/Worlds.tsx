@@ -21,19 +21,16 @@ interface Tile {
 
 // La Semaine est bleue dans le prototype (#CFE0FF), une teinte que le système n'a pas : elle prend la pâle la plus proche, le lilas
 // (QUESTION posée à la session de design). La tuile Cuisiner mise en avant prend le rose vif du système.
-const tilesOf = (state: Today): Tile[] => [
-  { name: texts.worlds.week.name, phrase: weekPhrase(state.worlds.week, state.day), to: '/semaine', Icon: Calendrier, tone: 'bg-lilas-pale' },
-  { name: texts.worlds.fridge.name, phrase: fridgePhrase(state.worlds.fridge), to: '/frigo', Icon: Frigo, tone: 'bg-menthe-pale' },
-  { name: texts.worlds.budget.name, phrase: tilePhrase(state.worlds.budget), to: '/budget', Icon: Euro, tone: 'bg-jaune-pale' },
-  {
-    name: texts.worlds.kitchen.name,
-    phrase: kitchenPhrase(state.worlds.kitchen),
-    to: '/cuisiner',
-    Icon: Casserole,
-    tone: state.worlds.kitchen.highlight ? 'bg-rose' : 'bg-rose-pale',
-    highlight: state.worlds.kitchen.highlight,
-  },
-]
+const tilesOf = (state: Today): Tile[] => {
+  const { kitchen } = state.worlds
+  const highlight = kitchen.state === 'new_session' && kitchen.highlight
+  return [
+    { name: texts.worlds.week.name, phrase: weekPhrase(state.worlds.week, state.day), to: '/semaine', Icon: Calendrier, tone: 'bg-lilas-pale' },
+    { name: texts.worlds.fridge.name, phrase: fridgePhrase(state.worlds.fridge), to: '/frigo', Icon: Frigo, tone: 'bg-menthe-pale' },
+    { name: texts.worlds.budget.name, phrase: tilePhrase(state.worlds.budget), to: '/budget', Icon: Euro, tone: 'bg-jaune-pale' },
+    { name: texts.worlds.kitchen.name, phrase: kitchenPhrase(kitchen), to: '/cuisiner', Icon: Casserole, tone: highlight ? 'bg-rose' : 'bg-rose-pale', highlight },
+  ]
+}
 
 const TILE = 'h-32 rounded-bloc border-[length:var(--trait)] border-encre shadow-dur'
 

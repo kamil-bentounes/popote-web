@@ -5,8 +5,8 @@ import type { components, paths } from '../schema'
 
 /*
  * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte, d'une page ou de photos, l'inventer ou l'écrire soi-même,
- * dans un brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les écritures, que
- * seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
+ * dans un brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les
+ * écritures, que seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
  */
 type Schemas = components['schemas']
 
@@ -16,6 +16,13 @@ export type DraftIngredient = Schemas['DraftIngredient']
 export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
+/** Les pages d'une même recette, dans l'ordre, déjà réduites sur l'appareil. */
+export interface PhotoReading {
+  id: string
+  kind: 'photo'
+  photos: readonly Blob[]
+}
+export type Reading = Schemas['TextReading'] | Schemas['LinkReading'] | PhotoReading
 export type Scope = Schemas['Scope']
 export type Invention = Schemas['RecipeInvention']
 export type IngredientFood = Schemas['IngredientFood']
@@ -26,21 +33,15 @@ export type Container = Schemas['Container']
 export type DraftEdit = Schemas['DraftEdit']
 export type IngredientEdit = Schemas['IngredientEdit']
 export type StepEdit = Schemas['StepEdit']
-/** Les pages d'une même recette, dans l'ordre, déjà réduites sur l'appareil. */
-export interface PhotoReading {
-  id: string
-  kind: 'photo'
-  photos: readonly Blob[]
-}
-export type Reading = Schemas['TextReading'] | Schemas['LinkReading'] | PhotoReading
+
+/** Ce que l'API lit en une fois : 3 photos (4 Mio chacune au plus), et 8 Mio pour tout le formulaire, dont 64 Kio laissés à ses en-têtes. */
+export const PHOTOS_MAX = 3
+export const PHOTOS_MAX_BYTES = 8 * 1024 * 1024 - 64 * 1024
 
 /** Les bornes d'un texte à lire, comme l'API les pose : plus court, ce n'est pas une recette ; plus long, elle ne le lit pas. */
 export const TEXT_MIN = 40
 export const TEXT_MAX = 24_000
 export const URL_MAX = 2048
-/** Ce que l'API lit en une fois : 3 photos (4 Mio chacune au plus), et 8 Mio pour tout le formulaire, dont 64 Kio laissés à ses en-têtes. */
-export const PHOTOS_MAX = 3
-export const PHOTOS_MAX_BYTES = 8 * 1024 * 1024 - 64 * 1024
 /** Les bornes d'un brouillon corrigé, comme l'API les pose. */
 export const TITLE_MAX = 120
 export const LINE_MAX = 200
