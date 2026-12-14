@@ -14,6 +14,8 @@ export interface DishOpening {
   /** Le plat dont la fiche s'est ouverte depuis ce coin, s'il y en a un. */
   openedDishId: string | null
   onOpen: (dishId: string) => void
+  /** Un produit touché ouvre sa feuille, au-dessus du frigo. */
+  onOpenProduct: (product: Product) => void
 }
 
 /**
@@ -70,15 +72,18 @@ function DishCard({ dish, today, layout, opening }: { dish: FridgeDish; today: s
   )
 }
 
-function ProductLabel({ product, className }: { product: Product; className?: string }) {
+/** Un produit : un bouton qui ouvre sa feuille, et que le frigo retrouve par `data-product-id` quand elle se ferme. */
+function ProductLabel({ product, className, onOpen }: { product: Product; className: string; onOpen: (product: Product) => void }) {
   const text = productText(product)
   return (
-    <li className={className}>
-      <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
-      <span aria-hidden="true" className="flex flex-wrap items-center gap-1">
-        {text}
-        {product.to_check && <span className="pastille bg-jaune-pale py-0 text-pastille">{texts.toCheck}</span>}
-      </span>
+    <li className="flex">
+      <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre', className)} onClick={() => onOpen(product)}>
+        <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
+        <span aria-hidden="true" className="flex flex-wrap items-center gap-1">
+          {text}
+          {product.to_check && <span className="pastille bg-jaune-pale py-0 text-pastille">{texts.toCheck}</span>}
+        </span>
+      </button>
     </li>
   )
 }
@@ -130,6 +135,7 @@ export function FridgeShelves({ place, today, opening }: { place: ColdPlace; tod
                 <ProductLabel
                   key={product.product_id}
                   product={product}
+                  onOpen={opening.onOpenProduct}
                   className="rounded-[10px] border-[length:var(--trait-fin)] border-encre bg-papier px-2 py-1 text-note font-extrabold shadow-[0_2px_0_var(--color-encre)]"
                 />
               ))}
@@ -178,6 +184,7 @@ export function FreezerDrawer({ place, today, opening }: { place: ColdPlace; tod
                   <ProductLabel
                     key={product.product_id}
                     product={product}
+                    onOpen={opening.onOpenProduct}
                     className="rounded-[10px] border-[length:var(--trait-fin)] border-encre bg-papier px-2 py-1 text-note font-extrabold shadow-[0_2px_0_var(--color-encre)]"
                   />
                 ))}
@@ -196,7 +203,7 @@ const PLANKS =
   'bg-[repeating-linear-gradient(180deg,transparent_0_5.75rem,var(--color-encre)_5.75rem_6rem,var(--color-jaune-pale)_6rem_6.75rem,var(--color-encre)_6.75rem_7rem)]'
 
 /** Le placard (capture 36) : des planches de bois clair, une étiquette par produit, penchées tour à tour. */
-export function PantryShelves({ products }: { products: readonly Product[] }) {
+export function PantryShelves({ products, onOpenProduct }: { products: readonly Product[]; onOpenProduct: (product: Product) => void }) {
   return (
     <div className="rounded-bloc border-[length:var(--trait)] border-encre bg-creme p-4 shadow-dur">
       {products.length === 0 ? (
@@ -207,8 +214,9 @@ export function PantryShelves({ products }: { products: readonly Product[] }) {
             <ProductLabel
               key={product.product_id}
               product={product}
+              onOpen={onOpenProduct}
               className={classes(
-                'relative h-22 rounded-[12px] border-[length:var(--trait-fin)] border-encre bg-papier px-2.5 pt-3.5 font-titre text-tampon leading-tight shadow-[0_4px_0_var(--color-encre)]',
+                'relative h-22 w-full rounded-[12px] border-[length:var(--trait-fin)] border-encre bg-papier px-2.5 pt-3.5 font-titre text-tampon leading-tight shadow-[0_4px_0_var(--color-encre)]',
                 "before:absolute before:-top-2.5 before:left-1/2 before:h-4 before:w-11 before:-translate-x-1/2 before:rounded-[3px] before:border-2 before:border-encre before:bg-jaune/85 before:content-['']",
                 index % 2 === 0 ? '-rotate-2' : 'rotate-2',
               )}

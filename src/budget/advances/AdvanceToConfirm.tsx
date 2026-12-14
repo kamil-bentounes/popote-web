@@ -25,7 +25,7 @@ export function AdvanceToConfirm({ advance, onAnswered }: { advance: Advance; on
   )
   return (
     <>
-      <StrongPhrase phrase={texts.confirm.question(nameOf(advance.said_by), advance.label, formatAmount(advance.amount.amount_cents))} />{' '}
+      <StrongPhrase phrase={texts.confirm.question(nameOf(advance.said_by), advance.lines.map(({ label }) => label).join(', '), formatAmount(advance.total.amount_cents))} />{' '}
       <span className="mt-2 flex flex-wrap gap-2">
         <Button variant="jaune" size="petit" busy={answer.busy} onClick={() => answer.start(true)}>
           {texts.confirm.yes}

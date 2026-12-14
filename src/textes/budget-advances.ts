@@ -76,13 +76,11 @@ export const advances = {
     /** « **Tu as avancé 102,40 €.** Décembre : 588,60 € à verser. » (§ 6) */
     advanced: (who: string | null, amount: string): string => (who === null ? `Tu as avancé ${amount}.` : `${who} a avancé ${amount}.`),
     next: (month: string, amount: string) => ` ${month} : ${amount} à verser.`,
-    /** Le report (proposée). */
-    carried: (amount: string, month: string) => ` Le reste, ${amount}, passe sur ${month}.`,
   },
 
   confirm: {
-    /** « **Sam dit que tu as payé le restaurant, 45 €.** C'est ça ? » */
-    question: (who: string, label: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé ${label}, ${amount}.`, after: ' C’est ça ?' }),
+    /** « **Sam dit que tu as payé : Restaurants, 45 €.** C'est ça ? » (proposée : l'API nomme les postes et les charges payés, pas ce que Sam a dit). */
+    question: (who: string, labels: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé : ${labels}, ${amount}.`, after: ' C’est ça ?' }),
     /** Les deux réponses (proposées). */
     yes: 'Oui, c’est ça',
     no: 'Non',
