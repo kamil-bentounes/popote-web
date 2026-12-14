@@ -432,7 +432,7 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
 
     const freezer = screen.getByRole('button', { name: 'Au congélateur' })
     expect(freezer).toBeDisabled()
-    expect(screen.getByText('Elle a déjà été décongelée.')).toBeInTheDocument()
+    expect(screen.getByText('Elle a déjà été décongelée : elle ne se recongèle pas.')).toBeInTheDocument()
     await userEvent.click(freezer)
     expect(posts).toEqual([])
   })
