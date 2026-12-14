@@ -251,7 +251,11 @@ describe('la feuille de Popote', () => {
   it('n’envoie aucune cible hors de l’accueil, et nomme l’écran ouvert', async () => {
     const { turns } = assistant({ answer: replies([{ t: 'txt', v: 'D’accord.' }]) })
     const none = () => HttpResponse.json({ items: [], next_cursor: null })
-    server.use(http.get(`${API}/me/sessions`, none), http.get(`${API}/me/passkeys`, none))
+    server.use(
+      http.get(`${API}/me/sessions`, none),
+      http.get(`${API}/me/passkeys`, none),
+      http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM_MEMBER, LEA))),
+    )
     const user = userEvent.setup()
     mountHome({ address: '/compte', reduced: true })
     await user.click(await screen.findByRole('button', { name: texts.talkBar.prompt }))
