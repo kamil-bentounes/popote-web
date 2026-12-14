@@ -320,12 +320,11 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
   const sessionExpired = http.post(`${API}/cooking-sessions/${sessionId(1)}/gestures`, () =>
     expired ? problem(401, 'non_authentifie') : undefined,
   )
-  // La `401` ramène à la porte, qui prépare aussitôt l'entrée par empreinte.
-  let challenged = false
-  const door = http.post(`${API}/passkey-challenges`, () => {
-    challenged = true
-    return fresh({ options: { challenge: 'AQID', rpId: 'popote.invalid', userVerification: 'required', allowCredentials: [] } })
-  })
+  // La `401` ramène à la porte. Un navigateur qui propose les clés dans le champ (Chromium) y demande aussitôt un défi ; WebKit sous
+  // Playwright ne le propose pas, la porte le dit et rien ne part.
+  const door = http.post(`${API}/passkey-challenges`, () =>
+    fresh({ options: { challenge: 'AQID', rpId: 'popote.invalid', userVerification: 'required', allowCredentials: [] } }),
+  )
   await connect(page, SAM, [sessionExpired, door, ...api.handlers, ...cooking.handlers], unexpected)
   await page.goto(kitchenOf(sessionId(1)))
   await done(page)
@@ -341,7 +340,7 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
   expired = true
   await done(page)
   await expect.poll(() => keptKitchens(page)).toEqual([])
-  await expect.poll(() => challenged).toBe(true)
+  await expect(page.getByRole('status').filter({ hasText: 'Ta session a expiré. Reconnecte-toi pour continuer.' })).toBeVisible()
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 401/)])
   expect(unexpected).toEqual([])
 })
@@ -588,7 +587,7 @@ test('48. des objectifs différents : le dressage montre les parts de chacun en 
   await page.addInitScript(() => {
     const said: string[] = []
     Object.assign(window, { said })
-    speechSynthesis.speak = (utterance) => void said.push(utterance.text)
+    SpeechSynthesis.prototype.speak = (utterance) => void said.push(utterance.text) // le prototype : voir `deviceSpeech`
   })
   await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
   await page.goto(storingOf(sessionId(1)))

@@ -87,7 +87,9 @@ export async function deviceSpeech(page: Page) {
     const said: string[] = []
     const microphone = { listening: false }
     Object.assign(window, { heard, said, microphone })
-    speechSynthesis.speak = (utterance) => void said.push(utterance.text)
+    // Sur le prototype : WebKit remplace l'objet `speechSynthesis` de la page après les scripts d'amorce, et la voix d'un remplacement
+    // posé sur lui seul resterait celle de l'appareil.
+    SpeechSynthesis.prototype.speak = (utterance) => void said.push(utterance.text)
     class Recognition {
       onresult: ((event: unknown) => void) | null = null
       onerror: ((event: unknown) => void) | null = null

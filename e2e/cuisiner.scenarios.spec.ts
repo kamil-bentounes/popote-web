@@ -360,11 +360,17 @@ test('15. Sam finit « Enfourne les lasagnes » : un minuteur de 35 minutes sur 
 }, info) => {
   const unexpected: string[] = []
   const api = inKitchen()
-  const cooking = kitchen(sessionId(1), { [COOK.sam]: [STEPS.bake, STEPS.onions], [COOK.lea]: [STEPS.assemble] })
+  // Les 35 minutes passent d'un coup sur l'horloge simulée des deux navigateurs, et du même coup pour la fausse API : sa lecture suivante
+  // (une `200` entière sous WebKit, qui ne voit pas la `304`) dit l'heure d'après.
+  let skipped = 0
+  const cooking = kitchen(
+    sessionId(1),
+    { [COOK.sam]: [STEPS.bake, STEPS.onions], [COOK.lea]: [STEPS.assemble] },
+    { now: () => Date.now() + skipped },
+  )
   const lea = await secondPhone(browser, info)
   await connect(page, SAM, [...api.handlers, ...cooking.handlers], unexpected)
   await connect(lea.page, LEA, [...api.handlers, ...cooking.handlers], unexpected)
-  // Les 35 minutes passent d'un coup sur l'horloge simulée des deux navigateurs.
   await page.clock.install()
   await lea.page.clock.install()
   await page.goto(kitchenOf(sessionId(1)))
@@ -377,6 +383,7 @@ test('15. Sam finit « Enfourne les lasagnes » : un minuteur de 35 minutes sur 
     await expect(timers(phone)).toContainText(/3[45]:\d\d/)
   }
 
+  skipped += 35 * 60_000
   await page.clock.fastForward('35:00')
   await lea.page.clock.fastForward('35:00')
   await expect(alarm(page)).toContainText(`Sors « ${titleOf(1)} » du four.`)
