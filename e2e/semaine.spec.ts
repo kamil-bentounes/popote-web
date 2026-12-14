@@ -58,3 +58,26 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
 
   expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
 })
+
+test('« Aujourd’hui » et « Demain » se posent sur le filet du jour, sans rien couvrir ni dans leur jour ni au-dessus', async ({ page }) => {
+  await page.goto('/semaine')
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+
+  for (const mot of ['Aujourd’hui', 'Demain']) {
+    // Une seule mesure, dans la page : la liste peut encore défiler vers aujourd'hui entre deux appels.
+    const recouverts = await page.getByRole('region', { name: 'Les repas' }).evaluate((liste, nom) => {
+      const lien = [...liste.querySelectorAll('a')].find((element) => element.textContent?.trim() === nom)
+      if (lien === undefined) throw new Error(`« ${nom} » introuvable`)
+      const cible = lien.getBoundingClientRect()
+      return [...liste.querySelectorAll('a, button, p, li li')]
+        .filter((element) => !element.contains(lien) && !lien.contains(element))
+        .filter((element) => {
+          const boite = element.getBoundingClientRect()
+          return boite.width > 0 && boite.left < cible.right && cible.left < boite.right && boite.top < cible.bottom && cible.top < boite.bottom
+        })
+        .map((element) => element.textContent?.trim())
+    }, mot)
+    expect(recouverts, `« ${mot} » couvre`).toEqual([])
+  }
+})

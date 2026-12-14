@@ -78,26 +78,33 @@ export function DayList({
           </button>
         )}
       </div>
-      <ol className="bloc flex flex-col min-[900px]:grid min-[900px]:grid-cols-7 min-[900px]:pl-12">
-        {days.map((day, index) => (
-          <li
-            key={day.day}
-            className="border-filet max-[900px]:not-last:border-b-2 min-[900px]:row-span-3 min-[900px]:grid min-[900px]:grid-rows-subgrid min-[900px]:not-nth-[7n]:border-r-2 min-[900px]:nth-[n+8]:border-t-2"
-          >
-            <Day
-              day={day}
-              rowStart={index % 7 === 0}
-              view={{ today: week.today, day: day.day, people: week.people, shown }}
-              arrivals={arrivals}
-              opened={openedDay === day.day}
-              onOpenDay={() => setOpenedDay(day.day)}
-              onOpenMeal={picking === null ? onOpenMeal : undefined}
-              onGrab={onGrab}
-              picking={picking}
-            />
-          </li>
-        ))}
-      </ol>
+      {/*
+        Sur PC, une colonne-jour lisible demande 6,5rem : tant que la colonne de Popote lui en laisse moins (jusque vers 1 200 px),
+        la grille défile de côté plutôt que d'écraser ses cartes. Le haut et le bas gardent la place de l'étiquette « Aujourd’hui »
+        et de l'ombre, que le défilement couperait.
+      */}
+      <div className="pt-1.5 min-[900px]:-mb-2 min-[900px]:overflow-x-auto min-[900px]:pt-4 min-[900px]:pb-2">
+        <ol className="bloc flex flex-col min-[900px]:grid min-[900px]:grid-cols-[repeat(7,minmax(6.5rem,1fr))] min-[900px]:pl-12">
+          {days.map((day, index) => (
+            <li
+              key={day.day}
+              className="border-filet max-[900px]:not-last:border-b-2 min-[900px]:row-span-3 min-[900px]:grid min-[900px]:grid-rows-subgrid min-[900px]:not-nth-[7n]:border-r-2 min-[900px]:nth-[n+8]:border-t-2"
+            >
+              <Day
+                day={day}
+                rowStart={index % 7 === 0}
+                view={{ today: week.today, day: day.day, people: week.people, shown }}
+                arrivals={arrivals}
+                opened={openedDay === day.day}
+                onOpenDay={() => setOpenedDay(day.day)}
+                onOpenMeal={picking === null ? onOpenMeal : undefined}
+                onGrab={onGrab}
+                picking={picking}
+              />
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   )
 }
@@ -135,20 +142,26 @@ function Day({
   return (
     <section
       aria-labelledby={dayHeadingId(day.day)}
-      className="relative grid grid-cols-[3rem_1fr_1fr] items-start gap-2 p-2 min-[900px]:row-span-3 min-[900px]:grid-cols-1 min-[900px]:grid-rows-subgrid min-[900px]:items-stretch"
+      className={classes(
+        'relative grid grid-cols-[3rem_1fr_1fr] items-start gap-2 p-2 min-[900px]:row-span-3 min-[900px]:grid-cols-1 min-[900px]:grid-rows-subgrid min-[900px]:items-stretch',
+        word !== null && 'pt-8',
+      )}
     >
-      <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale', word !== null && 'pt-3')}>
-        {/* « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. */}
-        <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'pastille absolute -top-2.5 left-1 z-10 px-2 py-0')}>
+      <div className={classes('flex flex-col items-center gap-1 rounded-petit py-1.5 text-center font-extrabold', offset === 0 && 'bg-jaune-pale')}>
+        {/*
+          « Aujourd’hui » et « Demain » se posent sur le filet du jour, comme une étiquette : la colonne garde la date. Le lien
+          garde ses 44 px sous l'étiquette ; le jour commence après lui, pour qu'il ne couvre ni la date ni un repas.
+        */}
+        <h2 id={dayHeadingId(day.day)} tabIndex={-1} className={classes('scroll-mt-4 font-extrabold', word !== null && 'absolute -top-3.5 left-1 z-10')}>
           <Link
             to="/semaine/jour/$date"
             params={{ date: day.day }}
             state={{ fromWeek: true }}
             onClick={onOpenDay}
             data-focus-arrivee={opened || undefined}
-            className={classes('lien', word === null && 'block min-w-11')}
+            className={classes('lien', word === null ? 'block min-w-11' : 'flex items-start no-underline')}
           >
-            {word ?? date}
+            {word === null ? date : <span className="pastille px-2 py-0 underline underline-offset-3">{word}</span>}
           </Link>
         </h2>
         {word !== null && <p aria-hidden="true">{date}</p>}
@@ -158,7 +171,7 @@ function Day({
         const pickable = picking !== null && !meal.passed && !(picking.from.day === day.day && picking.from.meal === meal.meal)
         const moveTarget = moveTargetOf(day.day, meal.meal)
         return (
-          <div key={meal.meal} className="relative min-w-0">
+          <div key={meal.meal} className="@container relative min-w-0">
             {/* La phrase de chaque ligne dit déjà son moment : le nom de la ligne n'est que pour l'œil. */}
             {rowStart && (
               <span aria-hidden="true" className="absolute top-1/2 right-full mr-3 hidden -translate-y-1/2 text-pastille font-extrabold min-[900px]:block">
@@ -247,7 +260,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
       <span
         aria-hidden="true"
         className={classes(
-          'flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit',
+          'flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 hyphens-auto shadow-dur-petit wrap-anywhere @max-[8rem]:flex-col @max-[8rem]:items-start',
           entry.notNoted ? 'bg-rose-pale' : proposed ? 'bg-jaune-pale' : 'bg-papier',
         )}
       >
@@ -259,7 +272,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1 leading-tight font-extrabold break-words">
+          <span className="flex items-center gap-1 leading-tight font-extrabold">
             {entry.text}
             {entry.eaten && <Coche className="size-4 shrink-0" />}
           </span>
@@ -276,7 +289,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
     <span
       aria-hidden="true"
       className={classes(
-        'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold',
+        'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold hyphens-auto wrap-anywhere',
         entry.notNoted ? 'border-encre bg-rose-pale text-encre' : 'border-gris text-gris',
       )}
     >
