@@ -250,6 +250,17 @@ test('la photo du frigo part réduite à 2 048 px, ré-encodée en JPEG, sans so
       },
     })
   })
+  // WebKit rend à Playwright un fichier envoyé vide : la photo se lit aussi dans la page, à son départ, pour l'éprouver sur l'iPhone.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input instanceof Request && input.url.endsWith('/api/v1/stock-photo-recaps')) {
+        const sent = (await input.clone().formData()).get('photo') as Blob
+        Object.assign(window, { sentPhoto: [...new Uint8Array(await sent.arrayBuffer())] })
+      }
+      return send(input, init)
+    }
+  })
   const photo = await phonePhoto(page)
   expect(photo.includes('Exif') && photo.includes(GPS)).toBe(true)
 
@@ -264,13 +275,16 @@ test('la photo du frigo part réduite à 2 048 px, ré-encodée en JPEG, sans so
   await expect(sheet.getByText('J’en vois 3.')).toBeVisible()
   expect(sent).toHaveLength(1)
   const [{ headers, bytes, kind }] = sent as [(typeof sent)[number]]
+  const sentPhoto = Buffer.from(await page.evaluate(() => (window as unknown as { sentPhoto: number[] }).sentPhoto))
   expect(kind).toBe('fridge')
   expect(headers).toContain('filename="photo.jpg"')
   expect(headers).toContain('Content-Type: image/jpeg')
-  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xd8])
-  expect(jpegSize(bytes)).toEqual({ width: 2048, height: 1536 })
-  expect(bytes.includes('Exif')).toBe(false)
-  expect(bytes.includes(GPS)).toBe(false)
+  if (browserName === 'webkit') expect(bytes).toHaveLength(0)
+  else expect(bytes.equals(sentPhoto)).toBe(true)
+  expect([...sentPhoto.subarray(0, 2)]).toEqual([0xff, 0xd8])
+  expect(jpegSize(sentPhoto)).toEqual({ width: 2048, height: 1536 })
+  expect(sentPhoto.includes('Exif')).toBe(false)
+  expect(sentPhoto.includes(GPS)).toBe(false)
 
   await expect(sheet.getByRole('button', { name: 'Ajouter 0 produit' })).toBeDisabled()
   await sheet.getByRole('button', { name: 'Tout cocher' }).click()
