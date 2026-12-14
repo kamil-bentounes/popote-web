@@ -1,8 +1,8 @@
 // Les pages publiques `/confidentialite` et `/conditions`, lisibles sans compte : leurs adresses sont déclarées chez des tiers (Enable Banking)
 // et ne changent plus. Tout ce qu'elles disent vient du code et des docs de popote-api (origin/main du 14/12/2026) : les durées de
 // `domain/retention.py`, les prestataires de `docs/securite.md` § 7.7, `ia/llm-config.yaml` (dont ses lignes datées : le son chez Groq,
-// les images chez Cloudflare) et `docs/security/*.md`. Une durée ou un prestataire qui change là-bas change ici, à la main (`docs/front.md`). Proposé, à relire par le propriétaire : les bases légales, la
-// gratuité, le droit applicable.
+// les images chez Cloudflare) et `docs/security/*.md`. Une durée ou un prestataire qui change là-bas change ici, à la main (`docs/front.md`).
+// Les coordonnées des hébergeurs viennent de leurs pages officielles (lien de chacune à côté) : à relire si l'un déménage.
 
 const CONTACT = 'bonjour@notre-popote.fr'
 const PUBLISHER = 'Popote, projet personnel'
@@ -250,6 +250,28 @@ export const legal = {
         items: ['Ces conditions suivent le droit français.'],
       },
     ],
+    legalNotice: {
+      title: 'Mentions légales',
+      intro: 'Popote est éditée par un particulier, à titre non professionnel. Elle est hébergée par :',
+      phone: 'Téléphone :',
+      hosts: [
+        {
+          // https://www.cloudflare.com/website-terms/ (§ 15 et pied de page)
+          hosts: 'Le site',
+          name: 'Cloudflare, Inc.',
+          address: '101 Townsend St, San Francisco, CA 94107, États-Unis',
+          phone: { shown: '+1 650 319 8930', dialed: '+16503198930' },
+        },
+        {
+          // Nom et adresse : https://www.scaleway.com/fr/mentions-legales/ ; ce numéro n'y est pas, il vient de ses conditions
+          // publiées (https://www-uploads.scaleway.com/cgv_c14_en_3e058da64e.pdf, même société, RCS Paris 433 115 904).
+          hosts: 'L’appli',
+          name: 'Scaleway SAS',
+          address: '8 rue de la Ville-l’Évêque, 75008 Paris, France',
+          phone: { shown: '+33 1 84 13 00 00', dialed: '+33184130000' },
+        },
+      ],
+    },
     question: 'Une question',
   },
 } as const
