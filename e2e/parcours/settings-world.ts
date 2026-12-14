@@ -53,9 +53,15 @@ const RETENTION: Schemas['DataRetention'] = {
 }
 /** Le code de preuve que reçoit la personne par mail : ce monde n'en envoie qu'un. */
 export const PROOF_CODE = '482913'
-const SERVICES = [
-  { name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] },
-]
+const POPOTE_KNOWS: Schemas['PopoteKnows'] = {
+  read_in_app: ['first_name', 'my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'allergies'],
+  sent_to_provider: {
+    data: ['my_goals', 'my_meals', 'other_member_day', 'week', 'fridge', 'shopping', 'recipes', 'facts', 'photos', 'voice'],
+    free_text: true,
+    never: ['first_name', 'email_address', 'household_name', 'weight'],
+  },
+  services: [{ name: 'Modèles du Nord', location: 'États-Unis', kept: 'rien au-delà de 30 jours', may_train: false, human_review: false, used_for: ['answer'] }],
+}
 /** La limite de Popote, celle du foyer : la même pour Sam et Léa. Le retour du jour, 6 h à Paris, est 5 h UTC en hiver. */
 const ASSISTANT_LIMIT: Schemas['AssistantLimit'] = {
   available: true,
@@ -340,7 +346,7 @@ export class SettingsWorld {
     if (route === 'GET /me/data-retention') return { status: 200, json: RETENTION }
     if (route === 'GET /me/preferences') return { status: 200, json: { device: { hands_free: false }, person: { speak_replies: me.speaksReplies } } satisfies Schemas['Preferences'] }
     if (route === 'PUT /me/preferences/speak_replies') return this.setSpeakReplies(me, body)
-    if (route === 'GET /assistant/services') return { status: 200, json: { services: SERVICES } }
+    if (route === 'GET /me/popote-knows') return { status: 200, json: POPOTE_KNOWS }
     if (route === 'GET /assistant/faits') return { status: 200, json: { facts: this.factsOf(me).map(({ fact }) => fact) } }
     if (route === `DELETE /assistant/faits/${factId}`) return this.forgetFact(me, factId!)
     if (route === 'GET /me/habits') return { status: 200, json: { items: this.habits.filter(({ ownerId }) => ownerId === me.id).map(({ habit }) => habit), next_cursor: null } }
