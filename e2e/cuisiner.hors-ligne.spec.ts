@@ -10,6 +10,11 @@ test.skip(({ browserName }) => browserName !== 'chromium', 'service worker : Chr
 const KITCHEN = `/cuisiner/session/${sessionId(1)}/cuisine`
 const card = (page: Page, text: string) => page.getByRole('heading', { level: 2, name: text })
 const done = (page: Page) => page.getByRole('button', { name: 'Fait', exact: true })
+/**
+ * L'heure d'un appui se sait à quelques millisecondes : l'API date son jeton quand elle envoie la lecture, l'appareil compte le temps
+ * écoulé depuis qu'il l'a reçue, et la page rechargée refait ce compte d'une horloge à l'autre, à la milliseconde.
+ */
+const PRESS_SLACK_MS = 50
 
 test('18. sans réseau, « Fait » donne la carte suivante de la liste d’avance ; rechargée, la page garde la carte et les « Fait » en attente, qui partent au retour du réseau à l’heure de l’appui', async ({
   page,
@@ -57,9 +62,9 @@ test('18. sans réseau, « Fait » donne la carte suivante de la liste d’avanc
   ])
   const [first, second] = cooking.received
   // Chaque « Fait » dit l'heure de son appui, pas celle de son arrivée.
-  expect(first!.pressedAt).toBeGreaterThanOrEqual(firstPressed)
+  expect(first!.pressedAt).toBeGreaterThanOrEqual(firstPressed - PRESS_SLACK_MS)
   expect(first!.pressedAt).toBeLessThan(secondPressed)
-  expect(second!.pressedAt).toBeGreaterThanOrEqual(secondPressed)
+  expect(second!.pressedAt).toBeGreaterThanOrEqual(secondPressed - PRESS_SLACK_MS)
   expect(second!.pressedAt).toBeLessThan(restored)
   expect(first!.receivedAt).toBeGreaterThanOrEqual(restored)
   expect(unexpected).toEqual([])
