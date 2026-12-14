@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Asker, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
@@ -10,13 +10,29 @@ import type { Meal } from './recap'
 const words = texts.popote.recap
 const THREAD = todayThreadOptions.queryKey
 
-const REFUSED: Record<BlockRefusal, Phrase> = {
+// `null` : le bloc recomposé dit lui-même pourquoi il ne se valide plus.
+const REFUSED: Record<BlockRefusal, Phrase | null> = {
   bloc_version_perimee: words.refused.changed,
   moment_change: words.refused.changed,
   bloc_incomplet: words.refused.changed,
+  reglage_change: words.refused.changed,
+  couleur_prise: null,
+  // Le bloc qui en dit plus le dit par `explain`.
+  charges_refusees: words.failed,
   bloc_deja_traite: words.refused.done,
   bloc_expire: words.refused.gone,
   bloc_introuvable: words.refused.gone,
+}
+
+export interface BlockOptions {
+  /** Qui valide : la feuille, ou le mode voix. */
+  asker?: Asker
+  /** L'issue d'une validation : `true` une fois le bloc validé montré. */
+  onValidation?: (validated: boolean) => void
+  /** Ce que la validation change, hors du fil et de l'accueil : à relire une fois écrite. */
+  written?: readonly QueryKey[]
+  /** Ce que le bloc dit d'un refus, quand il en sait plus que son code ; `undefined` : la phrase du code. */
+  explain?: (refused: BlockRefused) => Phrase | undefined
 }
 
 export interface Correction {
@@ -35,16 +51,12 @@ function withBlock(thread: Thread, block: Block): Thread {
 }
 
 /**
- * Valider ou corriger un récapitulatif (spec § 5.7, § 6). Une écriture à la fois. Rien n'est écrit sans « Tout valider » ; la
- * validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle viserait une version
- * déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable n'agit plus.
- * `onValidation` apprend l'issue d'une validation : `true` une fois le bloc validé montré.
+ * Valider ou corriger un bloc (spec § 5.7, § 6 ; un réglage, spec Foyer § 9.4). Une écriture à la fois. Rien n'est écrit sans
+ * « Valider » ; la validation se rejoue sans risque (la version vue la rend idempotente), une correction jamais : rejouée, elle
+ * viserait une version déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable
+ * n'agit plus.
  */
-export function useRecap(
-  threadId: string,
-  shown: Block,
-  { asker = 'app', onValidation }: { asker?: Asker; onValidation?: (validated: boolean) => void } = {},
-) {
+export function useBlockActions(threadId: string, shown: Block, { asker = 'app', onValidation, written = [], explain }: BlockOptions = {}) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
@@ -66,7 +78,7 @@ export function useRecap(
       setNotice(words.failed)
       return
     }
-    setNotice(REFUSED[error.refusal])
+    setNotice(explain?.(error) ?? REFUSED[error.refusal])
     if (error.block === null) setLost(true)
     else void show(error.block)
   }
@@ -80,6 +92,7 @@ export function useRecap(
       // La conclusion de Popote vient dans le fil, et l'accueil a de nouvelles jauges.
       void queryClient.invalidateQueries({ queryKey: THREAD })
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
+      for (const queryKey of written) void queryClient.invalidateQueries({ queryKey })
       onValidation?.(true)
     },
     onError: (error) => {
