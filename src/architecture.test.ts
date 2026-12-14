@@ -45,13 +45,14 @@ const REGLES: readonly Regle[] = [
   // Seul le nettoyage des jetons de l'ancien front y touche, pour les effacer ; et la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14)
   // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche ; la porte retient qu'une clé
   // d'accès est connue ici (un drapeau, rien de la personne : `entrer/empreinte.ts`) ; le suivi des erreurs compte, le temps de l'onglet,
-  // les erreurs déjà envoyées (un nombre, rien de l'erreur ni de la personne : `error-tracking/report.ts`).
+  // les erreurs déjà envoyées (un nombre, rien de l'erreur ni de la personne : `error-tracking/report.ts`) ; l'écran d'erreur, l'heure de
+  // son dernier rechargement après un déploiement, pour ne jamais boucler (une date, rien de la personne : `etats/ErreurRoute.tsx`).
   // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
   {
     nom: 'stockage du navigateur',
     motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/,
     horsDeLApi: false,
-    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts', 'error-tracking/report.ts'],
+    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts', 'error-tracking/report.ts', 'etats/ErreurRoute.tsx'],
   },
 ]
 
