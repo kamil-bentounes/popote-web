@@ -1,12 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
 import { bubble, capture, expect, spaced, test } from './parcours/budget-journey.ts'
-import type { SeedCharge } from './parcours/budget-world.ts'
+import { CONDO_SENTENCE, type SeedCharge } from './parcours/budget-world.ts'
+import { closePopote, tellPopote } from './parcours/today-journey.ts'
 
 /*
- * Les scénarios au clic de la mise en place et de la banque (spec du monde Budget, § 19, critères 1, 2 et 4 à 8), sur l'API simulée
- * de `budget-world.ts`. Le critère 3 (« copro 240 par trimestre : à deux », dit à Popote) attend la conversation (G3). Ce que seule
- * l'API prouve (elle ne propose aucun compte perso, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api :
- * ici, l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
+ * Les scénarios de la mise en place et de la banque (spec du monde Budget, § 19, critères 1 à 8), sur l'API simulée de
+ * `budget-world.ts`. Au critère 3, la pastille dit le montant tel qu'il a été dit, avec sa période (« 240 € par trimestre ») : les
+ * 80 € par mois sont dans le compteur « À deux, par mois », et dans ce que dit Popote. Ce que seule l'API prouve (elle ne propose
+ * aucun compte perso, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api : ici, l'écran montre ce
+ * qu'elle rend, et n'écrit rien d'autre.
  */
 
 /**
@@ -124,6 +126,37 @@ test.describe('la mise en place', () => {
       await expect(people).toContainText('À Léa')
       await expect(people).toContainText('1 charge')
       await expect(people).toContainText(spaced('300 €'))
+    })
+
+    test('3. « copro 240 par trimestre : à deux », dit à Popote, coche Copropriété à « Tout valider » et compte 80 € par mois', async ({
+      page,
+      world,
+      isMobile,
+    }) => {
+      await page.goto('/budget/poser')
+      await expect(card(page, 'Logement')).toBeVisible()
+      const popote = await tellPopote(page, isMobile, CONDO_SENTENCE)
+      await expect(popote).toContainText('La copro : je compte 80\u00a0€ par mois.')
+      await expect(popote.getByRole('listitem').filter({ hasText: 'Copropriété' })).toHaveText(
+        spaced('Copropriété, 240 € par trimestre, la prochaine en janvier, à deux'),
+      )
+      await expect(page.getByRole('button', { name: /^Copropriété .*cochée$/ })).toHaveCount(0)
+
+      await popote.getByRole('button', { name: 'Tout valider', exact: true }).click()
+      await expect(popote.getByRole('button', { name: 'Tout valider', exact: true })).toBeDisabled()
+      await closePopote(page, isMobile)
+      const condo = checkedPill(page, 'Copropriété 240 € par trimestre, à deux, cochée')
+      await expect(condo).toBeVisible()
+      await expect(initials(condo)).toHaveText(['S', 'L'])
+      await expect(counter(page, 'À deux, par mois')).toContainText(spaced('80 €'))
+      // Posée par la validation du bloc, la charge ne repasse pas par l'écran.
+      expect(world.writesTo('/budget/charges')).toEqual([])
+      expect(
+        world
+          .writesTo('/threads')
+          .filter(({ path }) => path.endsWith('/validations'))
+          .map(({ body }) => body),
+      ).toEqual([{ action: 'valider', version: 1 }])
     })
 
     test('4. un crédit dit au Logement se retrouve dans Crédits, déjà coché, en pointillés, sans compter deux fois', async ({ page, world }) => {
