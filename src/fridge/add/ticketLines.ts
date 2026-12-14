@@ -49,7 +49,7 @@ export interface ChangeLine {
 }
 
 export type TicketLine = NewLine | ChangeLine
-export type LineField = 'name' | 'quantity' | 'unit' | 'left' | 'kcal' | 'protein'
+export type LineField = 'name' | 'quantity' | 'unit' | 'left' | 'kcal' | 'protein' | 'bestBefore'
 export type LineErrors = Partial<Record<LineField, string>>
 
 const written = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
@@ -131,8 +131,11 @@ export function numberOf(text: string): number | null {
 
 const within = (value: number | null, min: number, max: number) => value !== null && value >= min && value <= max
 
-/** Ce qui empêche de ranger une ligne cochée, champ par champ ; une ligne décochée ne se range pas, elle n'a rien à corriger. */
-export function errorsOf(line: TicketLine): LineErrors {
+/**
+ * Ce qui empêche de ranger une ligne cochée, champ par champ ; une ligne décochée ne se range pas, elle n'a rien à corriger. `today` :
+ * le jour de l'API à Paris, qui refuse un plat tout prêt à la date passée ; inconnu (le frigo pas encore lu), c'est elle qui juge.
+ */
+export function errorsOf(line: TicketLine, today: string | null): LineErrors {
   if (!line.checked) return {}
   const found: LineErrors = {}
   const name = line.name.trim()
@@ -149,6 +152,8 @@ export function errorsOf(line: TicketLine): LineErrors {
       if (kcal === null || !Number.isInteger(kcal) || !within(kcal, 0, 5000)) found.kcal = errors.kcal
       if (!within(numberOf(line.dish.proteinPerPart), 0, 500)) found.protein = errors.protein
     }
+    // Les dates s'écrivent AAAA-MM-JJ : leur ordre est celui des chaînes.
+    if (today !== null && line.bestBefore !== '' && line.bestBefore < today) found.bestBefore = errors.pastDate
   } else if (line.quantity.trim() === '') {
     if (line.unit.trim() !== '') found.quantity = errors.unitWithoutQuantity
   } else if (!within(quantity, 0.1, 1000)) found.quantity = errors.quantity

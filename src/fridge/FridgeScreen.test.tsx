@@ -11,6 +11,7 @@ import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { fridge as texts } from '../textes/fridge'
 import { today } from '../textes/today'
+import { week as weekTexts } from '../textes/week'
 import { verifieAxe } from '../test/axe'
 import { dish, door, fridgeView, portionIds, product, SAM, TODAY } from '../test/fridge'
 import { todayState } from '../test/today'
@@ -382,15 +383,32 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
     expect(posts).toHaveLength(1)
   })
 
-  it('« Tu l’as mangée mercredi soir ? » : « Oui » note le repas avec cette part, rien n’est jeté', async () => {
+  it('« Tu l’as mangée mercredi soir ? » : « Oui » ouvre le rattrapage de ce repas, avec cette part ; noté, le frigo se relit', async () => {
     const posts = fridgeApi(ASK_EATEN)
+    const reads: (string | null)[] = []
+    const planned = { day: day(-4), meal: 'dinner', slot_version: 3, kind: 'planned_portion', other_label: null }
+    const portion = { portion_id: ASK_EATEN.portion_ids[0], version: 2, to_discard: true, still_there: true }
+    serveur.use(
+      http.get(`${API}/me/catch-up`, ({ request }) => {
+        reads.push(new URL(request.url).searchParams.get('for_person_id'))
+        return HttpResponse.json({ meals: [{ ...planned, dish: { dish_id: LASAGNES, short_name: 'lasagnes', image_id: null }, portion }] })
+      }),
+    )
+    const user = userEvent.setup()
     await opens()
     expect(bubbleText()).toBe('Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.')
     expect(bubbleButtons()).toEqual(['Oui', 'Non'])
 
-    await press('Oui')
+    await user.click(screen.getByRole('button', { name: 'Oui' }))
 
-    await says('C’est noté.')
+    const sheet = await screen.findByRole('dialog')
+    expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Mercredi soir : tu avais prévu une part de lasagnes : mangée ?')
+    expect(reads).toEqual([SAM])
+    expect(posts).toEqual([])
+
+    await user.click(within(sheet).getByRole('button', { name: weekTexts.catchUp.eaten }))
+
+    await says('21 parts au frais. Rien à jeter !')
     expect(posts).toEqual([
       {
         path: 'answer',
@@ -498,6 +516,16 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
     ])
   })
 
+  it.each([['eaten'], ['eaten_other'], ['nothing_eaten']] as const)('mon soir est déjà noté (%s) : Popote le dit, sans « Je la mange ce soir » qui serait refusé', async (state) => {
+    const posts = fridgeApi(EAT_TODAY)
+    serveur.use(http.get(`${API}/me/week`, () => HttpResponse.json(week({ meals: { 0: { dinner: [{ people: [SAM], state, plan: other('Resto') }] } } }))))
+    await opens()
+
+    expect(await screen.findByText('Ton soir est déjà noté.')).toBeInTheDocument()
+    expect(bubbleButtons()).toEqual([])
+    expect(posts).toEqual([])
+  })
+
   it('le midi, le bouton suit le repas montré : « Je la mange ce midi »', async () => {
     fridgeApi(EAT_TODAY)
     serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState({ day: TODAY, meal: 'lunch' }))))
@@ -557,10 +585,10 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
   it('refusé sans raison à dire : « Pas noté. », et la bulle revient à sa question', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      fridgeApi(ASK_EATEN, { answer: () => problem(422, { code: 'donnees_invalides' }) })
+      fridgeApi(ASK_EATEN, { resolve: () => problem(422, { code: 'donnees_invalides' }) })
       await opens()
 
-      await press('Oui')
+      await press('Non')
       await says('Pas noté.')
       act(() => void vi.advanceTimersByTime(2_400))
 

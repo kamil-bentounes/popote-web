@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { ErreurApi, ErreurReseau } from '../../api/erreurs'
+import { ErreurApi, ErreurReseau, estRefus } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
-import { fridgeKey, type FridgeView } from '../../api/ressources/fridge'
+import { fridgeKey, fridgeOptions, type Arrival, type FridgeView } from '../../api/ressources/fridge'
 import {
   readStockPhoto,
   readStockRecap,
@@ -19,6 +19,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
+import { parisDay } from '../../week/days'
 import { PhotoTooHeavy, PhotoUnreadable, shrinkPhoto } from './photo'
 import { blankLine, errorsOf, itemOf, linesOf, photoLinesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
 
@@ -31,7 +32,7 @@ export type Step = 'tiles' | 'say' | 'photo' | 'ticket' | 'done'
 export type TicketOrigin = 'said' | 'photo' | 'hand'
 
 /** Pourquoi Popote n'a rien vu sur la photo ; chacun a son texte et sa sortie (§ 11 et § 11.2). */
-export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'unavailable'
+export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'notYet' | 'unavailable'
 
 type TakenPhoto = { kind: PhotoKind; file: File }
 
@@ -44,10 +45,14 @@ type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
 // Le serveur traite encore la même clé, ou la réponse s'est perdue : l'issue n'est pas connue, et rejouer la même clé ne refera rien.
 export const unknownOutcome = (error: Error) => error instanceof ErreurReseau || (error instanceof ErreurApi && error.code === 'requete_en_cours')
 
+// Aucun modèle admis ne sait encore faire cette lecture : réessayer rejouerait le même refus.
+const notYetPossible = (error: Error): boolean => estRefus(error, 503, 'pas_encore_possible')
+
 function photoFailureOf(error: Error): PhotoFailure {
   if (error instanceof PhotoUnreadable) return 'unreadable'
   if (error instanceof PhotoTooHeavy) return 'tooHeavy'
   if (!(error instanceof ErreurApi)) return 'unavailable'
+  if (notYetPossible(error)) return 'notYet'
   switch (error.status) {
     case 413:
       return 'tooHeavy'
@@ -72,8 +77,11 @@ function storedPhrase(lines: readonly TicketLine[]): Phrase {
  * Ajouter (§ 11) : les tuiles, « Le dire » et le ticket de ce que Popote a compris, qui se corrige ligne à ligne avant « Ranger ».
  * Rien n'est rangé avant ; « Ranger » écrit tout d'un coup, une seule fois même sous un double appui.
  */
-export function useAddSheet() {
+export function useAddSheet(arrival: Arrival) {
   const queryClient = useQueryClient()
+  const { data: view } = useQuery(fridgeOptions(arrival))
+  const today = view === undefined ? null : parisDay(view.server_now)
+  const lineErrors = (line: TicketLine) => errorsOf(line, today)
   const online = useEnLigne()
   const [step, setStep] = useState<Step>('tiles')
   const [lines, setLines] = useState<TicketLine[]>([])
@@ -134,6 +142,8 @@ export function useAddSheet() {
       else if (error instanceof StockChanged) {
         showPlaces(error.places)
         setLines((current) => rebase(current, error.places))
+        // Les lignes se relisent avant un nouveau « Ranger » : en saisie, l'avant recalé ne se verrait pas.
+        setEditing(false)
         setSaid(texts.ticket.changed)
       } else setFailure({ status: 'refused' })
     },
@@ -165,7 +175,7 @@ export function useAddSheet() {
 
   const store = () => {
     const toStore = lines.filter((line) => line.checked)
-    if (toStore.some((line) => Object.keys(errorsOf(line)).length > 0)) {
+    if (toStore.some((line) => Object.keys(lineErrors(line)).length > 0)) {
       setEditing(true)
       setShowErrors(true)
       setInvalidAttempts((count) => count + 1)
@@ -189,8 +199,17 @@ export function useAddSheet() {
     said,
     offers,
     reading: reading.isPending,
-    /** Popote n'a rien reconnu, ou ne répond pas. */
-    readFailure: reading.data?.understood === false || reading.data?.items.length === 0 ? ('notUnderstood' as const) : reading.isError ? ('unavailable' as const) : null,
+    /** Ce qui empêche de ranger une ligne, au jour de l'API. */
+    lineErrors,
+    /** Popote n'a rien reconnu, ne sait pas encore lire une phrase, ou ne répond pas. */
+    readFailure:
+      reading.data?.understood === false || reading.data?.items.length === 0
+        ? ('notUnderstood' as const)
+        : reading.error === null
+          ? null
+          : notYetPossible(reading.error)
+            ? ('notYet' as const)
+            : ('unavailable' as const),
     storing: storing.isPending,
     failure: failure?.status ?? null,
     looking: looking.isPending,
