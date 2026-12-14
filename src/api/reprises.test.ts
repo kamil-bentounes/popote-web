@@ -21,6 +21,11 @@ describe('reessaie : ce qui vaut une reprise', () => {
     expect(reessaie(0, api(status))).toBe(false)
   })
 
+  it('ne réessaie pas un 503 qui dit la banque pas branchée au serveur : recommencer n’y change rien', () => {
+    expect(reessaie(0, new ErreurApi({ status: 503, title: 'x', code: 'banque_non_configuree' }))).toBe(false)
+    expect(reessaie(0, new ErreurApi({ status: 503, title: 'x', code: 'banque_indisponible' }))).toBe(true)
+  })
+
   it('ne réessaie pas une 429 : l’écran montre le compte à rebours', () => {
     expect(reessaie(0, new TropDeDemandes({ status: 429, title: 'x', retryApresS: 5 }))).toBe(false)
   })

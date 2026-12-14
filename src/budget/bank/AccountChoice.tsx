@@ -10,31 +10,32 @@ import { Button } from '../../ui/Button'
 import { LinkButton } from '../../ui/LinkButton'
 import { nameOf } from '../phrases'
 import { StrongPhrase } from '../StrongPhrase'
-import { BankLayout, StepTitle } from './BankLayout'
+import { BankLayout, headingOf, StepTitle, type Purpose } from './BankLayout'
 import { readingTargetOf, type ReadingTarget } from './readingTarget'
 
 /** La connexion que l'API dit choisie, en lecture ou déjà lue : ce que « Vérifier » cherche après un choix resté sans réponse. */
 const isChosen = (connection: BankConnection | undefined): connection is BankConnection =>
   connection !== undefined && connection.state !== 'choosing_account' && connection.accounts.some((account) => account.chosen)
 
-const jointTexts = {
-  heading: budgetBank.heading,
+// Renouveler ou reprendre le joint garde son titre et son geste jusqu'au choix du compte (§ 11.2, § 11.4).
+const jointTexts = (purpose: Purpose) => ({
+  heading: headingOf('joint', purpose),
   bubble: budgetBank.accounts.bubble,
   stepTitle: budgetBank.accounts.stepTitle,
-  connect: () => budgetBank.accounts.connect,
+  connect: () => (purpose === 'new' ? budgetBank.accounts.connect : budgetBank.renewal[purpose].connect),
   confirm: (partner: string) => budgetBank.accounts.confirm(partner),
   yes: () => budgetBank.accounts.yes,
-}
-const personalTexts = { ...budgetBank.personalAccounts, heading: budgetBank.personal.heading }
+})
+const personalTexts = (purpose: Purpose) => ({ ...budgetBank.personalAccounts, heading: headingOf('personal', purpose) })
 
 /**
  * L'étape 5 : les comptes rendus par la banque, par leurs quatre derniers chiffres. Aucun n'est coché d'avance, le bouton attend un
  * choix, puis la personne confirme (« Léa verra toutes les opérations de ce compte. »). Un seul compte joint ; un ou plusieurs
  * comptes perso (§ 11.6). Les comptes non choisis ne sont ni lus ni gardés : l'API les efface au choix.
  */
-export function AccountChoice({ connection, onChosen }: { connection: BankConnection; onChosen: (target: ReadingTarget) => void }) {
+export function AccountChoice({ connection, purpose, onChosen }: { connection: BankConnection; purpose: Purpose; onChosen: (target: ReadingTarget) => void }) {
   const personal = connection.account_use === 'personal'
-  const texts = personal ? personalTexts : jointTexts
+  const texts = personal ? personalTexts(purpose) : jointTexts(purpose)
   const queryClient = useQueryClient()
   const online = useEnLigne()
   // Le prénom de l'autre, pour la confirmation : l'état du budget le donne (B1). Sans lui, « L'autre ».

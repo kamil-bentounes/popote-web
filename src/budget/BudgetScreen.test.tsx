@@ -678,6 +678,30 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     expect(within(bubbleRegion()).queryByRole('button', { name: 'Réessayer' })).toBeNull()
   })
 
+  it.each([
+    ['refusée', () => HttpResponse.json({ type: 'https://notre-popote.fr/problemes/erreur_interne', title: 'x', status: 500 }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } }), 'Pas noté.'],
+    ['sans réponse', () => HttpResponse.error(), 'Pas sûr que ce soit noté.'],
+  ])('%s : le dit, et « Réessayer » rejoue la même réponse, avec sa clé', { timeout: 15_000 }, async (_case, failure, said) => {
+    const { api, user } = await opensAsLea()
+    const keys: (string | null)[] = []
+    let down = true
+    serveur.use(
+      // Une fois la panne passée, la réponse tombe sur l'API simulée de `opensAsLea`.
+      http.post(`${API}/budget/advances/:id/:answer`, ({ request }) => {
+        if (!down) return
+        keys.push(request.headers.get('Idempotency-Key'))
+        return failure()
+      }),
+    )
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
+    await waitFor(() => expect(bubbleText()).toContain(said), { timeout: 8_000 })
+    expect(new Set(keys).size).toBe(1)
+    down = false
+    await user.click(within(bubbleRegion()).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(bubbleText()).toBe('C’est compté. Merci.'))
+    expect(api.sent).toEqual([{ path: `/budget/advances/${RESTAURANT}/confirmations`, key: keys[0] }])
+  })
+
   it('une avance de plusieurs charges les nomme toutes, au total de l’API', async () => {
     serveur.use(
       http.get(`${API}/me`, () => HttpResponse.json(LEA)),

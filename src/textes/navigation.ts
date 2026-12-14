@@ -18,6 +18,8 @@ export const navigation = {
   titreBudget: 'Budget · Popote',
   titreBanque: 'Brancher le compte joint · Popote',
   titreBanquePerso: 'Brancher un compte perso · Popote',
+  // Le retour de la banque ne sait pas, à son adresse, si c'est le joint, un perso, un renouvellement : le titre de l'écran le dit.
+  titreRetourBanque: 'Retour de la banque · Popote',
   titreRenouvelerBanque: 'Renouveler l’accès à la banque · Popote',
   titreReprendreBanque: 'Reprendre le compte joint · Popote',
   titrePoserBudget: 'Poser le budget · Popote',
