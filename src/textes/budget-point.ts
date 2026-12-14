@@ -25,6 +25,7 @@ export const point = {
   over: (amount: string) => `dépassé de ${amount}`,
   cushion: (amount: string) => `Dans le coussin : ${amount}`,
   readOn: (day: number, time: string) => `Chiffres lus le ${day === 1 ? '1er' : day} à ${time}`,
+  refresh: 'Actualiser',
   toDecide: (amount: string) => `${amount} à décider`,
 
   bubble: {
@@ -38,10 +39,18 @@ export const point = {
     }),
     proposed: (partner: string): Phrase => ({ strong: `C’est proposé à ${partner}.` }),
     refused: (partner: string, amount: string, months: string): Phrase => ({ strong: `${partner} a dit non`, after: ` pour les ${amount} ${of(months)}.` }),
-    /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste. */
-    payMoreProposal: (author: string, amount: string, month: string, shares: string): Phrase => ({
+    /** Hors spec : la proposition de « Verser plus », sur le modèle de celle du reste ; sans parts quand l'API ne les donne plus. */
+    payMoreProposal: (author: string, amount: string, month: string, shares: string | null): Phrase => ({
       strong: `${author} propose :`,
-      after: ` verser les ${amount} de plus ${of(month)}. ${shares}. D’accord ?`,
+      after: ` verser les ${amount} de plus ${of(month)}.${shares === null ? '' : ` ${shares}.`} D’accord ?`,
+    }),
+    /**
+     * Hors spec : la proposition de l'autre pour le reste. Le contrat ne dit pas encore quelle réponse elle propose (`choice` de la
+     * question reste nul tant qu'elle attend) : la phrase de la spec (« Léa propose : le garder en coussin… ») attend qu'il la donne.
+     */
+    leftoverProposal: (author: string, amount: string, months: string): Phrase => ({
+      strong: `${author} propose`,
+      after: ` une réponse pour les ${amount} ${of(months)}. D’accord ?`,
     }),
     rule: {
       cushion: (month: string, amount: string): Phrase => ({ strong: `${capitalized(month)} :`, after: ` les ${amount} vont au coussin, comme d’habitude.` }),
