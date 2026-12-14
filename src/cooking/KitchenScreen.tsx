@@ -17,7 +17,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { readPlatform, usePermission } from '../push/platform'
 import { browserSubscriptionOptions } from '../push/subscription'
 import { formatDuration } from '../recipes/format'
-import { TALK_BAR_CLEARANCE } from '../today/popote-clearance'
+import { ABOVE_TALK_BAR, TALK_BAR_CLEARANCE } from '../today/popote-clearance'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
@@ -399,16 +399,19 @@ function CookSlot({ cookId, owner, read, nothing, recipes, gestures }: CookSlotP
         <NoCard ref={nothingRef} phrase={noCard} />
       ) : (
         <>
-          <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
-          <Button
-            variant="jaune"
-            busy={gestures.busy}
-            onClick={() => gestures.done(cookId, card.step_id)}
-            aria-label={forOwner(texts.done)}
-            className="min-h-16 text-titre-s"
-          >
-            {texts.done}
-          </Button>
+          {/* « Fait » colle au-dessus de la barre tant que sa carte est à l'écran : une longue carte ne le pousse pas dessous. */}
+          <div className="flex flex-col gap-5">
+            <KitchenCard key={card.step_id} card={card} owner={owner} recipes={recipes} gestureRef={gestureRef} />
+            <Button
+              variant="jaune"
+              busy={gestures.busy}
+              onClick={() => gestures.done(cookId, card.step_id)}
+              aria-label={forOwner(texts.done)}
+              className={`sticky z-10 min-h-16 text-titre-s ${ABOVE_TALK_BAR}`}
+            >
+              {texts.done}
+            </Button>
+          </div>
           <div className="flex flex-wrap justify-center gap-2.5">
             <Button
               variant="blanc"
