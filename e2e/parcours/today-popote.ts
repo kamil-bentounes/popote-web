@@ -21,6 +21,8 @@ export interface Answer {
 export interface Household {
   /** Les parts de chili au congélateur. */
   frozenChili: number
+  /** Les produits rangés au congélateur, par leur nom. */
+  frozenProducts: readonly string[]
   /** Les lasagnes du dîner sont-elles déjà notées ? */
   dinnerNoted: boolean
 }
@@ -85,7 +87,13 @@ export function popoteAnswer(request: string, household: Household): Answer | nu
         { lines: [lasagnes(household.dinnerNoted), yaourt, chips(30)] },
       )
     case 'Reste quoi au congélateur ?':
-      return answer([strong(`${household.frozenChili} parts de chili`), text(', bonnes jusqu’au 10 février. Rien d’autre.')], { action: go('/frigo', 'Ouvrir le frigo') })
+      return answer(
+        [
+          strong(`${household.frozenChili} parts de chili`),
+          text(household.frozenProducts.length === 0 ? ', bonnes jusqu’au 10 février. Rien d’autre.' : `, bonnes jusqu’au 10 février. Et aussi\u202f: ${household.frozenProducts.join(', ')}.`),
+        ],
+        { action: go('/frigo', 'Ouvrir le frigo') },
+      )
     case 'Je veux cuisiner dimanche':
       return answer([text('Je t’emmène choisir les recettes.')], {
         action: { type: 'ask', question: 'Dimanche 15, 16 parts comme la dernière fois ?', choices: [go('/cuisiner/nouvelle', 'C’est parti', { jour: '2026-11-15', parts: 16 }), go('/cuisiner', 'Changer')] },

@@ -1,6 +1,6 @@
 # Le front, où est quoi
 
-Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`](conventions.md), le banc dans [`banc.md`](banc.md), le contrat de l'API dans
+Pour qui arrive sur le dépôt. Les règles durables sont dans [`conventions.md`](conventions.md), le banc dans [`banc.md`](banc.md), le harnais contre la vraie API dans [`bout-en-bout.md`](bout-en-bout.md), le contrat de l'API dans
 [`contrat.md`](contrat.md), l'exploitation dans [`exploitation-front.md`](exploitation-front.md), les budgets dans [`performance.md`](performance.md).
 
 ## La structure de `src/`
