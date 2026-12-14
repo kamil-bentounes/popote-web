@@ -1,6 +1,6 @@
 import { expect, test as guarded } from '../garde.ts'
 import { FAKE_SCRIPT, routeFakeApi, type FakeScript } from './routeur-factice.ts'
-import { Server, type Target } from './scenarios.ts'
+import { recordTurns, Server, type Target } from './scenarios.ts'
 
 /**
  * Les scénarios de Popote (I14b, § 5.1) : contre le routeur factice par défaut, contre l'essai avec `playwright.ia.config.ts`. La garde
@@ -15,6 +15,7 @@ export const test = guarded.extend<{ target: Target; email: string; fakeApi: Fak
   server: [
     async ({ page, context, target, fakeApi }, provide) => {
       if (target === 'factice') await routeFakeApi(context, fakeApi)
+      await recordTurns(context)
       const server = new Server(page)
       await provide(server)
       expect(server.reads, 'le scénario relit la base, pas seulement l’écran').toBeGreaterThan(0)

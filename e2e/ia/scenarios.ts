@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test'
+import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import { capture, expect } from '../garde.ts'
 import { numbersKnown, numbersSaid } from './chiffres.ts'
@@ -83,6 +83,42 @@ export async function signIn({ page, email, target }: Run) {
   await expect(home).toBeVisible()
 }
 
+const TURN_PATH = /^\/api\/v1\/threads\/[^/]+\/messages$/
+
+/** Un tour tel que la page l'a reçu : son statut et son flux entier. */
+interface ReceivedTurn {
+  status: number
+  body: string
+}
+
+declare global {
+  interface Window {
+    /** Les tours reçus par la page, dans l'ordre (`recordTurns`). */
+    popoteTurns: Promise<ReceivedTurn>[]
+  }
+}
+
+/**
+ * Chaque page du contexte garde une copie de chaque tour reçu. Chromium ne garde pas toujours le corps d'un flux que la page lit au
+ * fil de l'eau : `response.text()` côté Playwright échoue alors (« No data found for resource »), comme sur le banc de la CI.
+ */
+export async function recordTurns(context: BrowserContext) {
+  await context.addInitScript((turnPath) => {
+    const turns: Promise<ReceivedTurn>[] = []
+    window.popoteTurns = turns
+    const send = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+      const response = await send(input, init)
+      if (method.toUpperCase() === 'POST' && new RegExp(turnPath).test(url.pathname)) {
+        turns.push(response.clone().text().then((body) => ({ status: response.status, body })))
+      }
+      return response
+    }
+  }, TURN_PATH.source)
+}
+
 /** Un tour : les événements du flux dans l'ordre, et le texte de la réponse (`fin`). */
 interface Turn {
   events: string[]
@@ -93,13 +129,14 @@ interface Turn {
 export async function ask(page: Page, question: string): Promise<Turn> {
   const field = page.getByLabel('Ta demande')
   if (!(await field.isVisible())) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
-  const answered = page.waitForResponse((response) => response.request().method() === 'POST' && /^\/api\/v1\/threads\/[^/]+\/messages$/.test(new URL(response.url()).pathname))
+  const earlier = await page.evaluate(() => window.popoteTurns.length)
   await field.fill(question)
   await field.press('Enter')
-  const response = await answered
-  if (response.status() === 429) throw new Error(`arrêt au plafond : ${await response.text()}`)
-  expect(response.status(), 'le tour est servi').toBe(200)
-  const events = serverSentEvents(await response.text())
+  await page.waitForFunction((count) => window.popoteTurns.length > count, earlier)
+  const { status, body } = await page.evaluate((index) => window.popoteTurns[index], earlier)
+  if (status === 429) throw new Error(`arrêt au plafond : ${body}`)
+  expect(status, 'le tour est servi').toBe(200)
+  const events = serverSentEvents(body)
   for (const { event, data } of events) {
     const reply = data as TurnReply
     if (event === 'limite' || (event === 'fin' && (reply.mode === 'rest' || CAP_REASONS.includes(reply.reduced_reason)))) {
