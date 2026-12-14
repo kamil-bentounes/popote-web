@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Choices } from '../setup/Choices'
 import { StrongPhrase } from '../StrongPhrase'
 import { ReadFailure } from './ReadFailure'
+import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useEditing } from './useEditing'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -31,14 +32,14 @@ interface WithdrawalSend {
 /**
  * La ligne « Le reste du mois » des réglages (spec du monde Budget, § 10, § 12 et § 12.1) : la règle du foyer, puis le choix pour
  * la changer. Changer la règle est une proposition à l'autre, qui vaut à partir du point suivant ; elle ne se change pas tant
- * qu'une proposition sur la règle, ou sur le reste d'un mois, attend une réponse. Une proposition de budget ne la bloque pas : la
- * décision du reste est une demande à part.
+ * qu'une proposition sur la règle, ou sur le reste d'un mois, attend une réponse, ni en pause (`paused`, § 11.5). Une proposition
+ * de budget ne la bloque pas : la décision du reste est une demande à part.
  */
-export function LeftoverSetting({ partner }: { partner: string }) {
+export function LeftoverSetting({ partner, paused }: { partner: string; paused: boolean }) {
   const queryClient = useQueryClient()
   const { data: current, isError, refetch } = useLeftover()
   const { editing, opener, open, close, dismiss } = useEditing()
-  const summary = useRef<HTMLDivElement>(null)
+  const row = useRef<HTMLLIElement>(null)
   const proposal = useSettingsWrite<RuleSend>({
     scope: 'budget-settings-leftover',
     write: ({ rule, key }) => postLeftoverRule(rule, key),
@@ -50,51 +51,48 @@ export function LeftoverSetting({ partner }: { partner: string }) {
     replayable: true,
     onFinished: () => {
       dismiss()
-      summary.current?.focus()
+      row.current?.focus()
     },
   })
-  if (current === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} /> : null
+  if (current === undefined) {
+    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+  }
 
   const { rule, rule_proposal: ruleProposal } = current
-  const waiting = waitingOf(current, partner)
+  const waiting = paused ? budgetSettings.paused : waitingOf(current, partner)
   const changeable = ruleProposal === null && waiting === null
   // Une proposition arrivée pendant le choix (relue avec le reste du budget) le referme : la règle ne se change plus.
   if (editing && !changeable) dismiss()
   const propose = (chosen: LeftoverRule) => (chosen === rule ? close() : proposal.start({ rule: chosen, key: nouvelleCle() }))
 
   return (
-    <>
-      <div ref={summary} tabIndex={-1} className="flex flex-col gap-1">
-        <p>{texts.rules[rule]}</p>
-        {ruleProposal && (
-          <p className="flex flex-wrap items-baseline justify-between gap-2">
-            <StrongPhrase
-              phrase={
-                ruleProposal.proposer.is_me
-                  ? texts.proposed(partner, texts.choices[ruleProposal.rule])
-                  : texts.fromPartner(ruleProposal.proposer.first_name ?? partner, texts.choices[ruleProposal.rule])
-              }
-            />
-            {!ruleProposal.proposer.is_me && (
-              <Link to="/budget" className="lien">
-                {budgetSettings.proposal.see}
-              </Link>
-            )}
-          </p>
-        )}
-        {waiting !== null && <p className="text-note">{waiting}</p>}
-      </div>
-      {ruleProposal?.proposer.is_me && <Withdrawal key={ruleProposal.id} proposalId={ruleProposal.id} onFinished={() => summary.current?.focus()} />}
-      {changeable &&
-        (editing ? (
-          <LeftoverRuleForm rule={rule} busy={proposal.busy} onPropose={propose} onCancel={close} />
-        ) : (
-          <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
-            {texts.change}
-          </Button>
-        ))}
+    <SettingRow
+      ref={row}
+      name={texts.name}
+      summary={texts.rules[rule]}
+      disclosure={changeable ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
+      panel={<LeftoverRuleForm rule={rule} busy={proposal.busy} onPropose={propose} onCancel={close} />}
+    >
+      {ruleProposal && (
+        <p className="flex flex-wrap items-baseline justify-between gap-2">
+          <StrongPhrase
+            phrase={
+              ruleProposal.proposer.is_me
+                ? texts.proposed(partner, texts.choices[ruleProposal.rule])
+                : texts.fromPartner(ruleProposal.proposer.first_name ?? partner, texts.choices[ruleProposal.rule])
+            }
+          />
+          {!ruleProposal.proposer.is_me && (
+            <Link to="/budget" className="lien">
+              {budgetSettings.proposal.see}
+            </Link>
+          )}
+        </p>
+      )}
+      {waiting !== null && <p className="text-note">{waiting}</p>}
+      {ruleProposal?.proposer.is_me && <Withdrawal key={ruleProposal.id} proposalId={ruleProposal.id} onFinished={() => row.current?.focus()} />}
       <SettingsWriteLine write={proposal} onRetry={proposal.start} />
-    </>
+    </SettingRow>
   )
 }
 

@@ -26,9 +26,9 @@ async function openSettings(page: Page) {
   await expect(page).toHaveURL(/\/budget\/reglages$/)
 }
 
-/** Une charge changée dans les réglages : sa pastille ouvre sa ligne, « Entrée » envoie le nouveau montant. */
+/** Une charge changée dans les réglages : la ligne s'ouvre par son titre, la pastille ouvre la charge, « Entrée » envoie le nouveau montant. */
 async function changeCharge(page: Page, list: string, pill: string, amount: string) {
-  await setting(page, list).getByRole('button', { name: 'Changer' }).click()
+  await setting(page, list).getByRole('button', { name: list }).click()
   await checkedPill(page, pill).click()
   await page.getByRole('textbox', { name: 'Combien ?' }).fill(amount)
   await page.getByRole('textbox', { name: 'Combien ?' }).press('Enter')
@@ -60,7 +60,7 @@ test.describe('à deux', () => {
     await expect(lea.getByRole('region', { name: 'Les postes' })).toContainText(spaced('42 / 100 €'))
 
     await openSettings(lea)
-    await setting(lea, 'Charges perso').getByRole('button', { name: 'Changer' }).click()
+    await setting(lea, 'Charges perso').getByRole('button', { name: 'Charges perso' }).click()
     await expect(setting(lea, 'Charges perso').getByRole('heading', { level: 3 })).toHaveText(['Les tiennes', 'Celles de Sam'])
     await expect(card(lea, 'Les tiennes')).toContainText(spaced('Mutuelle 35 €'))
     await checkedPill(lea, 'Forfait mobile 20 €, à Sam, cochée').click()
@@ -75,7 +75,7 @@ test.describe('à deux', () => {
 
     await openSettings(page)
     await expect(proposalNote(page)).toHaveCount(0)
-    await setting(page, 'Charges perso').getByRole('button', { name: 'Changer' }).click()
+    await setting(page, 'Charges perso').getByRole('button', { name: 'Charges perso' }).click()
     await expect(card(page, 'Les tiennes').getByRole('button')).toHaveCount(1)
     await expect(checkedPill(page, 'Forfait mobile 25 €, à toi, cochée')).toBeVisible()
   })
@@ -87,7 +87,7 @@ test.describe('à deux', () => {
   }) => {
     await proposeElectricity(page)
     await lea.goto('/budget')
-    await expect(said(lea)).toHaveText('Sam propose un changement.')
+    await expect(said(lea)).toHaveText(exactly('Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ?'))
 
     world.prepareDecember()
     await page.goto('/budget')
@@ -126,9 +126,14 @@ test.describe('à deux', () => {
     expect(world.writesTo('/budget/proposals')).toEqual([{ method: 'POST', path: expect.stringMatching(/answers$/), body: { answer: 'refuse' } }])
 
     await openSettings(page)
-    await expect(proposalNote(page)).toHaveText(exactly('Léa a dit non.'))
+    await expect(proposalNote(page)).toHaveText(exactly('Léa a dit non pour la charge « Électricité » à 65 €.'))
     await expect(setting(page, 'Charges à deux')).toContainText(spaced('5 charges, 1 063 € par mois'))
-    await setting(page, 'Charges à deux').getByRole('button', { name: 'Changer' }).click()
+    // Le doigt sur le résumé, pas sur le titre : toute la ligne ouvre ses charges.
+    const summary = setting(page, 'Charges à deux').getByText(spaced('5 charges, 1 063 € par mois'))
+    await summary.scrollIntoViewIfNeeded()
+    const box = await summary.boundingBox()
+    if (box === null) throw new Error('résumé invisible')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await expect(checkedPill(page, 'Électricité 60 €, à deux, cochée')).toBeVisible()
   })
 })
@@ -147,7 +152,7 @@ test.describe('la part de Léa à confirmer', () => {
     // « Voir le détail » : son revenu tel que Sam l'a dit, à corriger, puis le retour à sa part.
     await lea.getByRole('link', { name: 'Voir le détail' }).click()
     await expect(lea).toHaveURL(/\/budget\/reglages$/)
-    await expect(setting(lea, 'Revenus').getByRole('button', { name: 'Changer le mien' })).toBeVisible()
+    await expect(setting(lea, 'Revenus').getByRole('button', { name: 'Revenus' })).toBeVisible()
     await lea.goBack()
     await expect(said(lea)).toHaveText(exactly('Sam a posé le budget. Ta part : 372 € par mois. D’accord ?'))
     // Sam a versé le sien ; celui de Léa n'attend rien d'elle tant qu'elle n'a pas dit « D'accord » : il ne peut pas le lui rappeler.
