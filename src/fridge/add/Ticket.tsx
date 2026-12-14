@@ -4,7 +4,7 @@ import { Choices } from '../../budget/setup/Choices'
 import { fridge } from '../../textes/fridge'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
-import { errorsOf, numberOf, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
+import { errorsOf, numberOf, type ChangeLine, type DishValues, type LineErrors, type NewLine, type TicketLine } from './ticketLines'
 import type { AddSheetState } from './useAddSheet'
 
 const texts = fridge.add
@@ -115,6 +115,8 @@ function Check({ line, add, frozen }: { line: TicketLine; add: AddSheetState; fr
 function NewText({ line }: { line: NewLine }) {
   const quantity = numberOf(line.quantity)
   const values = line.asDish ? line.dish : null
+  const kcal = numberOf(values?.kcalPerPart ?? '')
+  const protein = numberOf(values?.proteinPerPart ?? '')
   return (
     // Les espaces entre les morceaux ne se voient pas (flex) : ils séparent les mots du nom que la ligne donne à son bouton.
     <span className="flex flex-col">
@@ -122,9 +124,9 @@ function NewText({ line }: { line: NewLine }) {
         <b>{line.name}</b> <span className="pastille bg-menthe-pale">{fridge.place[line.place]}</span>
       </span>{' '}
       <small className="text-note">{line.asDish ? texts.ticket.parts(quantity ?? 0) : quantity === null ? texts.ticket.howMany : amount(quantity, line.unit.trim() || null)}</small>{' '}
-      {values !== null && (
+      {values !== null && kcal !== null && protein !== null && (
         <small className="text-note">
-          {texts.ticket.perPart(whole.format(values.kcalPerPart), whole.format(values.proteinPerPart), values.estimated)}{' '}
+          {texts.ticket.perPart(whole.format(kcal), whole.format(protein), values.estimated)}{' '}
           <span className="pastille">{values.estimated ? texts.ticket.estimated : texts.ticket.known}</span>
         </small>
       )}
@@ -194,6 +196,7 @@ function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
             erreur={errors.quantity}
             onChange={(event) => add.change(line.id, { quantity: event.target.value })}
           />
+          {line.asDish && line.dish !== null && <DishValueFields line={line} dish={line.dish} errors={errors} add={add} name={`${choiceName}-values`} />}
           {!line.asDish && (
             <Field
               label={texts.field.unit}
@@ -210,5 +213,40 @@ function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
         {texts.ticket.removeShort}
       </Button>
     </fieldset>
+  )
+}
+
+/** Les valeurs par part d'un plat : celles de Popote se corrigent, celles d'un plat tout prêt s'écrivent, lues ou estimées (§ 11.3). */
+function DishValueFields({ line, dish, errors, add, name }: { line: NewLine; dish: DishValues; errors: LineErrors; add: AddSheetState; name: string }) {
+  const change = (patch: Partial<DishValues>) => add.change(line.id, { dish: { ...dish, ...patch } })
+  return (
+    <>
+      <Field
+        label={texts.field.kcal}
+        autoComplete="off"
+        inputMode="numeric"
+        value={dish.kcalPerPart}
+        erreur={errors.kcal}
+        onChange={(event) => change({ kcalPerPart: event.target.value })}
+      />
+      <Field
+        label={texts.field.protein}
+        autoComplete="off"
+        inputMode="decimal"
+        value={dish.proteinPerPart}
+        erreur={errors.protein}
+        onChange={(event) => change({ proteinPerPart: event.target.value })}
+      />
+      <Choices
+        legend={texts.field.values}
+        name={name}
+        options={[
+          { value: 'read', text: texts.field.read },
+          { value: 'estimated', text: texts.field.estimatedValues },
+        ]}
+        value={dish.estimated ? 'estimated' : 'read'}
+        onChange={(values) => change({ estimated: values === 'estimated' })}
+      />
+    </>
   )
 }

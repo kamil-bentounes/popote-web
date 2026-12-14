@@ -275,6 +275,8 @@ export function kitchen(
     return {
       session_state: finished !== null ? 'to_store' : paused || present.size === 0 ? 'paused' : 'cooking',
       my_cook_id: present.has(me) ? me : null,
+      my_absent_cook_id: queues.has(me) && !present.has(me) ? me : null,
+      hands_free: null,
       current: current === null ? null : { ...cardOf(current), given_at: new Date(START).toISOString() },
       waiting_for: [],
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),

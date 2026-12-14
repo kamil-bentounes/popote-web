@@ -24,9 +24,10 @@ bibliothèques système (`npx playwright install-deps`) : sans elles, `--project
   Le test échoue si l'appariement est faux, si une capture est vide, **si une section de `reference.html` n'est pas portée ou si une légende est encore « reportée »** (la couverture est
   stricte depuis F25), jamais sur un écart de pixels : la session de design juge.
   `node --experimental-strip-types e2e/comparaison/ecrit-index.ts captures/comparaison` (Node 22.18 ou plus) en tire `index.html` (une ligne par cas,
-  la légende de la référence appariée, les deux images, les dimensions, « ÉCART » et un fond rouge au-delà de 2 px dans un sens) ; la CI le dépose en artefact `comparaison`.
+  la légende de la référence appariée, les deux images, les dimensions, « ÉCART » et un fond rouge au-delà de 2 px dans un sens) ; la CI le dépose en artefacts `comparaison-1` à `comparaison-3`, un par part du banc, chacun avec l'index de ses cas.
 - `cuisiner.captures.spec.ts` (critère 25 du monde Cuisiner) : chaque écran du prototype (`.design/cuisiner/captures/`) est rejoué sur la fausse API et capturé
-  à côté de sa référence, avec la part de pixels qui diffèrent (`captures/cuisiner/<projet>/<nom>.ecart.json`) ; la CI les dépose en artefact `captures-cuisiner`.
+  à côté de sa référence, avec la part de pixels qui diffèrent (`captures/cuisiner/<projet>/<nom>.ecart.json`) ; la CI les dépose en artefacts
+  `captures-cuisiner-1` à `captures-cuisiner-3`, un par part du banc.
   Le test échoue si une référence n'est ni capturée ni écartée avec sa raison (`NOT_CAPTURED`), jamais sur l'écart : les données du prototype ne sont pas
   celles du banc, la session de design juge.
 - `banc.entree.spec.ts` : l'entrée d'écran (`Enter`) en Chromium : départ invisible, rapetissé et plus bas, arrivée dans l'ordre des rangs (70 ms

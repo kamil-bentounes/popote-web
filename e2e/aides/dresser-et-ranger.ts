@@ -93,6 +93,8 @@ export function dressingAndStoring(
   const finished: Kitchen = {
     session_state: 'stored',
     my_cook_id: null,
+    my_absent_cook_id: null,
+    hands_free: null,
     current: null,
     waiting_for: [],
     ahead: [],
