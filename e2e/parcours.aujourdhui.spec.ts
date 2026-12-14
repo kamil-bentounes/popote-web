@@ -65,6 +65,8 @@ test('1. un soir de semaine : la salutation, puis la chose à faire ; le plat, l
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
   // Survolée, une tuile précharge son écran (`defaultPreload: 'intent'`) ; sous WebKit, une ligne qui rétrécit la glisse sous le pointeur.
   await Promise.all([page.waitForResponse('**/api/v1/me/budget'), tile(page, 'Budget').hover()])
+  // Le focus précharge aussi : au clavier, le lien des Réglages lit le foyer. Rien ne l'a pris avant, le foyer n'est pas encore lu.
+  await Promise.all([page.waitForResponse('**/api/v1/household'), page.getByRole('link', { name: 'Réglages' }).focus()])
 })
 
 test('2 et 3. « Mangé » : le tampon, les jauges, une part de moins, « + Dessert », et la même chose au rechargement ; « Annuler » rend tout', async ({ page, world }) => {
@@ -568,6 +570,4 @@ test('à 320 px, au clavier et sans mouvement : la chose d’abord, « Mangé »
   await expect(mealRow(page).getByText('Mangé !')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
-  // Le focus qui s'attarde sur un lien précharge son écran, comme le survol : celui des Réglages, passé au clavier, lit le foyer.
-  await Promise.all([page.waitForResponse('**/api/v1/household'), page.getByRole('link', { name: 'Réglages' }).focus()])
 })
