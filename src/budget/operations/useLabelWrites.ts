@@ -9,7 +9,7 @@ import {
   StaleOperation,
   toSortOptions,
   validatedOptions,
-  type Label,
+  type ChosenLabel,
   type LabelChange,
   type Operation,
   type OperationList,
@@ -24,7 +24,7 @@ export type ListName = 'to_sort' | 'validated'
 export interface LabelWrite {
   operationId: string
   list: ListName
-  label: Label
+  label: ChosenLabel
   key: CleIdempotence
 }
 
@@ -133,7 +133,7 @@ export function useLabelWrites(month: string | undefined, onWritten: (before: Op
   }
 
   return {
-    choose: (operation: Operation, list: ListName, label: Label) => start({ operationId: operation.id, list, label, key: nouvelleCle() }),
+    choose: (operation: Operation, list: ListName, label: ChosenLabel) => start({ operationId: operation.id, list, label, key: nouvelleCle() }),
     failureOf: (id: string) => failures.find((failure) => failure.write.operationId === id),
     // Une écriture en file derrière une autre est aussi « en pause » : seule l'absence de réseau fait dire « En attente. ».
     pendingFor: (id: string) => !online && paused.includes(id),
