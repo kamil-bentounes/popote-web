@@ -42,6 +42,8 @@ export const operations = {
     /** Le virement d'un compte perso vers le joint (§ 7), dit tel quel sous les deux onglets de « Mon compte ». */
     transferToJoint: 'Virement vers le compte joint',
     unplanned: 'Pas prévu',
+    /** Une dépense du perso rangée par le bloc d'avance de « C'était pour le foyer ? » (§ 8.1). */
+    forHousehold: 'Pour le foyer',
     other: 'Autre',
     /** Le nom d'un poste ou d'une charge manque (une charge retirée depuis) : l'étiquette se dit quand même. */
     unnamed: 'Sans nom',
@@ -107,15 +109,18 @@ export const operations = {
     ask: (amount: string): Phrase => ({ strong: `${amount}.`, after: ' C’était pour le foyer ?' }),
     yes: 'Oui, pour le foyer',
     no: 'Non, c’est perso',
-    /**
-     * « Oui » : le récapitulatif de l'avance (§ 9). La charge est celle que le libellé évoque, sinon « Pour le foyer ». Aucune route
-     * ne la note encore d'ici : c'est à Popote qu'on la dit.
-     */
+    /** « Oui » : le récapitulatif de l'avance (§ 9). La charge est celle que le libellé évoque ou celle choisie, sinon « Pour le foyer ». */
     draft: (charge: string | null, amount: string): Phrase => ({
       before: `${charge ?? 'Pour le foyer'}, ${amount}. Payé par toi, de ton compte perso. `,
       strong: `Le compte joint te doit ${amount}.`,
-      after: ' Pour la noter, dis-le-moi.',
     }),
+    validate: 'Valider',
+    modify: 'Modifier',
+    chargeField: 'Pour quelle charge ?',
+    chargeMissing: 'La charge, d’abord.',
+    /** Une partie seulement de l'opération peut être pour le foyer (proposé). */
+    amountField: 'Pour le foyer, combien ?',
+    amountInvalid: (most: string) => `Un montant de 0,01 à ${most}.`,
   },
 
   /** « C'est ton virement vers le compte joint ? » (§ 7) : un débit du perso du montant du virement, sans crédit qui le confirme. */
