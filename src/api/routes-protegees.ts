@@ -2,6 +2,7 @@
 // Les opérations du contrat qui exigent une session (`security`).
 export const routesProtegees = [
   'DELETE /api/v1/assistant/faits/{id}',
+  'DELETE /api/v1/assistant/retours/phrases',
   'DELETE /api/v1/budget/bank-connections/{id}',
   'DELETE /api/v1/budget/charges/{id}',
   'DELETE /api/v1/budget/label-rules/{regle_id}',
@@ -126,6 +127,7 @@ export const routesProtegees = [
   'PATCH /api/v1/products/{product_id}',
   'PATCH /api/v1/receipt-drafts/{id}',
   'POST /api/v1/assistant/etiquettes',
+  'POST /api/v1/assistant/retours',
   'POST /api/v1/assistant/transcriptions',
   'POST /api/v1/assistant/voix',
   'POST /api/v1/budget/acceptances',

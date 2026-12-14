@@ -579,6 +579,7 @@ describe('« Les derniers envois »', () => {
       deliveries: [
         { sent_at: '2026-11-16T18:00:00Z', subject: 'fridge' },
         { sent_at: '2026-11-16T07:05:00Z', subject: 'kitchen' },
+        { sent_at: '2026-11-16T06:00:00Z', subject: 'assistant' },
         { sent_at: '2026-11-15T09:30:00Z', subject: 'test' },
       ],
     })
@@ -588,11 +589,14 @@ describe('« Les derniers envois »', () => {
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'lundi 16 novembre à 19:00 · Frigo',
       'lundi 16 novembre à 08:05 · Cuisine',
+      // Le rapport de la semaine de Popote, qui mène à « Popote et moi ».
+      'lundi 16 novembre à 07:00 · Popote et moi',
       'dimanche 15 novembre à 10:30 · Essai',
     ])
     expect(within(list).getAllByRole('time').map((time) => time.getAttribute('datetime'))).toEqual([
       '2026-11-16T18:00:00Z',
       '2026-11-16T07:05:00Z',
+      '2026-11-16T06:00:00Z',
       '2026-11-15T09:30:00Z',
     ])
   })
