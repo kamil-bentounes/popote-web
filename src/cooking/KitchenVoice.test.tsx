@@ -7,6 +7,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA_ID, SAM_ID } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, sheet, timer } from '../test/kitchen'
+import { FakeRecognition } from '../test/recognition'
 import { ringAlarm } from './alarmSound'
 
 // « Maintenir pour parler » et mains libres (§ 11.5), sur le VRAI arbre de routes : seuls l'API, la reconnaissance, la voix et le son de
@@ -49,47 +50,6 @@ const CONSENT =
   'Ton appareil écoute tant que cet écran est ouvert, et son service de dictée peut recevoir ce qu’il entend. Popote, elle, n’en garde rien.'
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1'
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36'
-
-type Result = ArrayLike<{ transcript: string }> & { isFinal: boolean }
-
-/**
- * La reconnaissance de l'appareil : elle rend ce que le test lui fait entendre, et ne finit que quand le test le dit. Comme un
- * navigateur, chaque résultat d'une même écoute s'ajoute aux précédents, et `resultIndex` dit le premier nouveau.
- */
-class FakeRecognition {
-  static all: FakeRecognition[] = []
-  lang = ''
-  continuous = true
-  interimResults = true
-  state: 'new' | 'listening' | 'stopped' | 'aborted' = 'new'
-  onresult: ((event: { resultIndex: number; results: ArrayLike<Result> }) => void) | null = null
-  onerror: ((event: { error: string }) => void) | null = null
-  onend: (() => void) | null = null
-  private readonly results: Result[] = []
-
-  start() {
-    this.state = 'listening'
-    FakeRecognition.all.push(this)
-  }
-  stop() {
-    if (this.state === 'listening') this.state = 'stopped'
-  }
-  abort() {
-    this.state = 'aborted'
-  }
-  hear(transcript: string) {
-    this.results.push(Object.assign([{ transcript }], { isFinal: true }))
-    act(() => this.onresult?.({ resultIndex: this.results.length - 1, results: [...this.results] }))
-  }
-  fail(error: string) {
-    act(() => this.onerror?.({ error }))
-  }
-  /** Le navigateur a fini d'écouter : après le lâcher, ou seul, après la phrase. */
-  end() {
-    if (this.state === 'listening') this.state = 'stopped'
-    act(() => this.onend?.())
-  }
-}
 
 /** La voix de l'appareil ; `spoken` garde ce qu'elle a dit. */
 function deviceVoice() {

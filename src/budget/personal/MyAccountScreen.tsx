@@ -6,21 +6,19 @@ import { useCatalog, useSetup, type Catalog } from '../../api/ressources/budget-
 import { budget } from '../../textes/budget'
 import { operations } from '../../textes/budget-operations'
 import { budgetPersonal as texts } from '../../textes/budget-personal'
-import { Avatar } from '../../ui/Avatar'
-import { Badge } from '../../ui/Badge'
 import { Block } from '../../ui/Block'
 import { Bubble } from '../../ui/Bubble'
-import { classes } from '../../ui/classes'
-import { Coche, Fleche } from '../../ui/icones'
+import { Fleche } from '../../ui/icones'
 import { Ground } from '../../ui/Ground'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
+import { useWideScreen } from '../../ui/useWideScreen'
 import { formatAmount } from '../amount'
 import { BudgetColumn } from '../BudgetColumn'
 import { formatOperationDay } from '../calendar'
-import { labelText } from '../operations/labels'
 import { SignedAmount } from '../operations/OperationRow'
+import { HolderAvatar, OperationLabel, OperationsTable } from '../operations/OperationsTable'
 import { PostRow } from '../Posts'
 import { StrongPhrase } from '../StrongPhrase'
 
@@ -40,6 +38,7 @@ export function MyAccountScreen() {
   const { data: state } = useBudget()
   const { data: setup } = useSetup()
   const [chosen, setChosen] = useState<Owner | null>(null)
+  const wide = useWideScreen()
   if (state && !state.personal.any_connected) return <Navigate to="/budget" replace />
   const owners = state ? ownersOf(state.personal) : []
   // Un compte débranché entre deux lectures emporte son onglet : l'écran revient au premier qui reste.
@@ -51,7 +50,7 @@ export function MyAccountScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun />
       <Ground className="top-57.5" />
-      <BudgetColumn>
+      <BudgetColumn wide>
         <header className="flex items-center gap-2 px-4 pt-4">
           <Link to="/budget" aria-label={texts.backToBudget} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
             <Fleche className="size-5 rotate-180" />
@@ -67,7 +66,7 @@ export function MyAccountScreen() {
         <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
           {selected && seat ? (
             <OwnerTabs owners={owners} selected={selected} partner={partner} onSelect={setChosen}>
-              <Month key={seat.id} seatId={seat.id} />
+              <Month key={seat.id} seatId={seat.id} wide={wide} />
             </OwnerTabs>
           ) : (
             <div aria-hidden="true" className="squelette h-48" />
@@ -135,8 +134,11 @@ function OwnerTabs({ owners, selected, partner, onSelect, children }: OwnerTabsP
   )
 }
 
-/** Le mois perso d'une place : par thème, les charges fixes attendues, « Pas prévu », puis les dernières opérations. */
-function Month({ seatId }: { seatId: string }) {
+/**
+ * Le mois perso d'une place : par thème, les charges fixes attendues, « Pas prévu », puis les dernières opérations, en tableau sur PC
+ * (§ 14).
+ */
+function Month({ seatId, wide }: { seatId: string; wide: boolean }) {
   const { data: overview } = usePersonalOverview(seatId)
   const { data: catalog } = useCatalog()
   if (overview === undefined || catalog === undefined) return <div aria-hidden="true" className="squelette h-48" />
@@ -168,9 +170,11 @@ function Month({ seatId }: { seatId: string }) {
           </p>
         </Section>
       )}
-      <Section heading={texts.latest}>
+      <Section heading={operations.latestHeading}>
         {overview.latest_operations.length === 0 ? (
-          <p className="text-note texte-doux">{texts.noOperation}</p>
+          <p className="text-note texte-doux">{operations.noOperation}</p>
+        ) : wide ? (
+          <OperationsTable operations={overview.latest_operations} holder={holder} />
         ) : (
           <ul>
             {overview.latest_operations.map((operation) => (
@@ -213,9 +217,7 @@ function Themes({ themes, catalog }: { themes: PersonalOverview['themes']; catal
 function OperationLine({ operation, holder }: { operation: PersonalOperation; holder: string | null }) {
   return (
     <li className="flex gap-2 border-t-[2.5px] border-filet py-2.25 first:border-t-0">
-      {holder !== null && (
-        <Avatar name={texts.accountOf(holder)} letter={holder.charAt(0).toUpperCase()} tone="menthe" className="size-7 shrink-0 rounded-[10px] text-note shadow-none" />
-      )}
+      {holder !== null && <HolderAvatar holder={holder} />}
       <div className="min-w-0 flex-auto">
         <div className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 truncate text-pastille font-extrabold tracking-wide texte-doux">{operation.bank_label}</span>{' '}
@@ -224,20 +226,7 @@ function OperationLine({ operation, holder }: { operation: PersonalOperation; ho
         </div>{' '}
         <div className="mt-1.25 flex items-center gap-1.5">
           <span className="mr-auto text-pastille texte-doux">{formatOperationDay(operation.date, operation.counted_month)}</span>{' '}
-          {operation.estimated && (
-            <Badge tone="lilas" className="px-2 py-0.5">
-              {operations.label.estimated}
-            </Badge>
-          )}{' '}
-          <span className={classes('pastille px-2.75 py-1.25 text-note font-extrabold', operation.label === null ? 'bg-tomate-pale' : 'bg-papier')}>
-            {operation.label === null ? operations.label.unknown : labelText(operation.label)}
-            {operation.status === 'validated' && (
-              <>
-                <Coche className="ml-1 size-4" />
-                <span className="sr-seul"> {operations.validated}</span>
-              </>
-            )}
-          </span>
+          <OperationLabel operation={operation} />
         </div>
       </div>
     </li>
