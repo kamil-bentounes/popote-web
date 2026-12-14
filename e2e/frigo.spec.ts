@@ -41,8 +41,10 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
   await expect(plats.getByRole('listitem')).toHaveCount(4)
   await expect(plats.getByRole('listitem').first()).toBeInViewport()
   // Le doigt qui passe sur une carte précharge sa fiche (`defaultPreload: 'intent'`) : un plat du frigo a toujours la sienne.
+  // L'attente précède le survol : la fiche simulée répond parfois avant que `hover()` ne rende la main.
+  const ficheDuGratin = page.waitForResponse((response) => response.url().endsWith('/api/v1/dishes/00000000-0000-4000-8000-0000000000d2'))
   await plats.getByRole('link', { name: /^gratin,/ }).hover()
-  await page.waitForResponse((response) => response.url().endsWith('/api/v1/dishes/00000000-0000-4000-8000-0000000000d2'))
+  await ficheDuGratin
 
   for (const coin of ['Frigo', 'Congélateur', 'Placard']) {
     await page.getByRole('tab', { name: coin }).click()
