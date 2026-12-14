@@ -4,8 +4,8 @@ import { client } from '../client'
 import type { components, paths } from '../schema'
 
 /*
- * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, ou l'écrire soi-même, dans un brouillon
- * gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les écritures, que
+ * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, l'inventer ou l'écrire soi-même, dans un
+ * brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les écritures, que
  * seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
  */
 type Schemas = components['schemas']
@@ -17,6 +17,9 @@ export type DraftStep = Schemas['DraftStep']
 export type DraftSource = Draft['source']
 export type DraftFailure = Schemas['FailedDraft']['reason']
 export type Reading = Schemas['TextReading'] | Schemas['LinkReading']
+export type Scope = Schemas['Scope']
+export type Invention = Schemas['RecipeInvention']
+export type IngredientFood = Schemas['IngredientFood']
 export type DraftQuestion = ReadyDraft['questions'][number]
 export type DraftAnswer = Schemas['DraftAnswer']['answer']
 export type CheckCode = Schemas['CheckCode']
@@ -36,6 +39,8 @@ export const UNIT_MAX = 30
 export const STEP_MAX = 600
 export const INGREDIENTS_MAX = 60
 export const STEPS_MAX = 40
+export const WISH_MAX = 300
+export const EXCLUDED_TITLES_MAX = 10
 
 // La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
 const READING_POLL_MS = 2000

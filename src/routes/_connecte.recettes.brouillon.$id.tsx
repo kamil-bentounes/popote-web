@@ -10,6 +10,8 @@ export const Route = createFileRoute('/_connecte/recettes/brouillon/$id')({
   beforeLoad: ({ params }) => {
     if (!RECIPE_ID.test(params.id)) throw notFound()
   },
+  // « Autre idée » ouvre un autre brouillon à la même route : son écran repart de zéro, sans ce que disait le précédent.
+  remountDeps: ({ params }) => params.id,
   loader: ({ context, params }) => context.queryClient.ensureQueryData(draftOptions(params.id)),
   component: RecipeDraftScreen,
   head: () => ({ meta: [{ title: navigation.titreBrouillon }] }),
