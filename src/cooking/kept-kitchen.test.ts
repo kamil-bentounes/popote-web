@@ -100,11 +100,11 @@ describe('watchKeptKitchens : la purge (§ 19)', () => {
   it('à la réponse 401 d’une route protégée, oublie tout ; un 401 attendu (se connecter) ne touche à rien', async () => {
     await keepKitchen(keptKitchen('s1'))
     const { emetteur, stop } = watch()
-    emetteur.emet('non-authentifie', { methode: 'POST', chemin: '/api/v1/auth/login' })
+    emetteur.emet('non-authentifie', { methode: 'POST', chemin: '/api/v1/auth/login', fermee: false })
     expect(await sessionsKept('s1')).toEqual(['s1'])
 
     const [methode, chemin] = routesProtegees[0].split(' ') as [string, string]
-    emetteur.emet('non-authentifie', { methode, chemin })
+    emetteur.emet('non-authentifie', { methode, chemin, fermee: false })
     expect(await sessionsKept('s1')).toEqual([])
     stop()
   })

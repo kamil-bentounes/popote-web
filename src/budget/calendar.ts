@@ -46,6 +46,12 @@ export const formatWeekdayMonth = (day: string): string => weekdayMonthFormat.fo
 /** « dimanche » : le jour de la semaine seul. */
 export const formatWeekdayName = (day: string): string => weekdayNameFormat.format(civilDay(day))
 
+/** Le jour d'une opération ; son mois aussi, quand elle compte dans un autre mois que le sien (spec du monde Budget, § 10). */
+export function formatOperationDay(date: string, countedMonth: string | null | undefined): string {
+  const ownMonth = date.slice(0, 7)
+  return (countedMonth ?? ownMonth) === ownMonth ? formatWeekday(date) : formatWeekdayMonth(date)
+}
+
 /** Les jours du calendrier de `from` à `to` : 1 pour le lendemain, d'un mois ou d'une année à l'autre. */
 export const daysBetween = (from: string, to: string): number => Math.round((civilDay(to).getTime() - civilDay(from).getTime()) / 86_400_000)
 

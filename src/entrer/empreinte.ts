@@ -16,20 +16,40 @@ export async function capaciteDuNavigateur(): Promise<CapaciteDeCle> {
 }
 
 /*
- * Une clé a-t-elle été créée ou a-t-elle servi ici, depuis l'ouverture de la page ? Le navigateur ne le dit pas, et rien n'est écrit dans
- * le navigateur : c'est la mémoire de la page, perdue au rechargement. Elle suffit pour la porte « Content de te revoir » après une session
- * expirée, et pour ne pas reproposer l'empreinte à qui vient d'en créer une.
+ * Une clé a-t-elle été créée ou a-t-elle servi ici ? Le navigateur ne le dit pas : la porte le retient, un drapeau dans le stockage du
+ * navigateur (décision du 14/12, revue E8), pour que « Content de te revoir » revienne à la réouverture de l'appli. Rien de la personne :
+ * ni adresse, ni clé. La mémoire de la page double le drapeau : un stockage refusé (navigation privée, quota) ne lève pas, et la page s'en
+ * souvient tant qu'elle reste ouverte.
  */
-let cleConnue = false
+const CLE_CONNUE = 'popote:cle-connue'
+let enMemoire = false
 
-export const cleConnueIci = (): boolean => cleConnue
+function drapeauDuNavigateur(): boolean {
+  try {
+    return localStorage.getItem(CLE_CONNUE) === '1'
+  } catch {
+    return false
+  }
+}
+
+export const cleConnueIci = (): boolean => enMemoire || drapeauDuNavigateur()
 export const retiensLaCle = (): void => {
-  cleConnue = true
+  enMemoire = true
+  try {
+    localStorage.setItem(CLE_CONNUE, '1')
+  } catch {
+    // La mémoire de la page suffit jusqu'au rechargement.
+  }
 }
 /** « L'empreinte proposée » de la spec (§ 4.1) : le navigateur sait la demander, et une clé est connue ici. */
-export const empreinteProposee = (capacite: CapaciteDeCle): boolean => capacite !== 'aucune' && cleConnue
+export const empreinteProposee = (capacite: CapaciteDeCle): boolean => capacite !== 'aucune' && cleConnueIci()
 
-/** L'API a refusé la clé de l'appareil (retirée depuis un autre) : la porte redevient celle de l'adresse. */
+/** L'API a refusé la clé de l'appareil (retirée depuis un autre), ou le compte est supprimé : la porte redevient celle de l'adresse. */
 export const oublieLaCle = (): void => {
-  cleConnue = false
+  enMemoire = false
+  try {
+    localStorage.removeItem(CLE_CONNUE)
+  } catch {
+    // Rien d'écrit, rien à effacer.
+  }
 }
