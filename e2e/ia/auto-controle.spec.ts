@@ -1,6 +1,6 @@
 import { FAKE_SCRIPT } from './routeur-factice.ts'
 import { expect, test } from './fixtures.ts'
-import { dinnerTonight, DINNER_QUESTION } from './scenarios.ts'
+import { dinnerTonight, DINNER_QUESTION, mealRecap, navigation, NAVIGATION_SENTENCE } from './scenarios.ts'
 
 /*
  * L'auto-contrôle de la passe (I14b) : une base qui ne confirme pas l'écran fait échouer le scénario. Il se joue contre le routeur
@@ -21,5 +21,21 @@ test.describe('Popote écrit un chiffre que la base ne connaît pas', () => {
 
   test('le scénario 1 échoue sur les chiffres', async ({ page, server, email }, info) => {
     await expect(dinnerTonight({ page, server, email, target: 'factice' }, info)).rejects.toThrow('aucun chiffre hors données')
+  })
+})
+
+test.describe('« Tout valider » valide le récapitulatif sans rien noter', () => {
+  test.use({ fakeApi: { ...FAKE_SCRIPT, forgets: true } })
+
+  test('le scénario 3 échoue sur la journée relue', async ({ page, server, email }, info) => {
+    await expect(mealRecap({ page, server, email, target: 'factice' }, info)).rejects.toThrow('la journée relue monte du total, une fois')
+  })
+})
+
+test.describe('Popote propose un autre écran que celui demandé', () => {
+  test.use({ fakeApi: { ...FAKE_SCRIPT, actions: { [NAVIGATION_SENTENCE]: { type: 'go', screen: '/semaine', title: 'Semaine', params: {} } } } })
+
+  test('le scénario 2 échoue sur l’écran proposé', async ({ page, server, email }, info) => {
+    await expect(navigation({ page, server, email, target: 'factice' }, info)).rejects.toThrow('Popote propose l’écran attendu')
   })
 })

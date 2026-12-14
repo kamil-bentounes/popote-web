@@ -29,7 +29,7 @@ const DINNER: Schemas['MealTarget'] = { day: TODAY, meal: 'dinner', portion_id: 
 const BUDGET_TILE: Today['worlds']['budget'] = { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }
 const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 /** Le Budget du foyer, tout rangé, que dit sa tuile : 1 150 € pour finir novembre. */
-const BUDGET: Schemas['EtatDuBudget'] = {
+export const BUDGET: Schemas['EtatDuBudget'] = {
   today: TODAY,
   month: '2026-11',
   days_left: 18,
