@@ -45,9 +45,8 @@ const A_REVALIDER = new Set(['/sw.js', '/manifest.webmanifest', '/index.html'])
 
 /**
  * Le `Cache-Control` d'un fichier du front, ou `undefined` pour laisser celui des fichiers. Un fichier haché de `/assets/` est immuable ;
- * le service worker, le manifeste et TOUTE page HTML se revalident. Le repli SPA d'une adresse inconnue sous `/assets/` rend `index.html`
- * avec un statut 200 : c'est du HTML, il ne doit jamais être immuable (le navigateur le garderait un an pour un fichier qui n'existe pas).
- * Un `Cache-Control` posé exprès (autre que le défaut des fichiers) n'est pas écrasé.
+ * le service worker, le manifeste et TOUTE page HTML se revalident. Un `Cache-Control` posé exprès (autre que le défaut des fichiers)
+ * n'est pas écrasé.
  */
 function cacheDuFichier(chemin: string, reponse: Response): string | undefined {
   // Une 304 ne remplace pas ce que le navigateur a gardé au 200 (elle met ses en-têtes à jour) : on n'y pose rien, et `index.ts` retire celui
@@ -74,7 +73,7 @@ export default {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) return relaie(request, url, env)
     const fichier = await env.ASSETS.fetch(request)
-    const reponse = new Response(fichier.body, fichier)
+    const reponse = estLeRepliDUnFichierAbsent(url.pathname, fichier) ? await fichierAbsent(fichier) : new Response(fichier.body, fichier)
     reponse.headers.set('Strict-Transport-Security', hsts(env))
     for (const [k, v] of Object.entries(SECURITE)) reponse.headers.set(k, v)
     const cache = cacheDuFichier(url.pathname, reponse)
@@ -84,6 +83,24 @@ export default {
       : 'Content-Security-Policy-Report-Only', env.CSP)
     return reponse
   },
+}
+
+/**
+ * Le build ne met aucune page HTML sous `/assets/` : du HTML là, c'est le repli SPA d'un fichier qui n'existe pas (un morceau de code
+ * qu'un déploiement a retiré, demandé par une page ouverte avant lui). Rendu tel quel en 200, Safari le lirait comme un module et dirait
+ * « 'text/html' is not a valid JavaScript MIME type », une erreur que personne ne reconnaît comme un échec de chargement.
+ */
+function estLeRepliDUnFichierAbsent(chemin: string, fichier: Response): boolean {
+  return chemin.startsWith('/assets/') && (fichier.headers.get('Content-Type') ?? '').toLowerCase().startsWith('text/html')
+}
+
+/** Un 404 que personne ne garde : le même nom peut revenir avec un retour arrière du déploiement. */
+async function fichierAbsent(repli: Response): Promise<Response> {
+  await repli.body?.cancel()
+  return new Response('Fichier introuvable.', {
+    status: 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
 }
 
 async function relaie(request: Request, url: URL, env: Env): Promise<Response> {
