@@ -846,6 +846,8 @@ Deux colonnes et Popote ouverte à droite, comme sur l'accueil. À gauche : le b
 virements, les postes. Au centre : « Les dernières opérations » en tableau (jour, libellé, étiquette, montant),
 les opérations à ranger en tête. « Mon compte » (§ 8.1) est un écran à part : par thème, le prévu, le dépensé et le reste, puis le même tableau
 que les dernières opérations, avec l'avatar du titulaire en première colonne. La mise en place et la banque gardent leur colonne unique, centrée.
+La capture `50-pc.png` place autrement les mêmes blocs (les postes à droite du bloc du haut, les opérations dessous) :
+ce texte fait foi pour la place de chacun ; la capture vaut pour leur allure.
 Popote répond aux questions du budget : « On a dépensé combien au resto ce mois-ci ? » rend « **118 € sur 200 €**,
 en 4 fois. Le plus gros : 41 €, samedi 7. » et le bouton « Voir les 4 opérations ».
 
@@ -1018,8 +1020,8 @@ lieu le 1er ; le choix du compte montre une option « compte personnel » décoc
     leur valeur d'avant.
 19. *Sans banque branchée*, « C'est fait » tient lieu de reçu, le bloc du haut dit « Pour finir novembre », et tout
     le reste marche.
-20. *Sur téléphone (390 px)*, chaque écran correspond à sa capture de référence ; *sur PC*, l'écran Budget correspond
-    à la capture `50-pc.png`, et les autres écrans suivent la règle du § 14.
+20. *Sur téléphone (390 px)*, chaque écran correspond à sa capture de référence ; *sur PC*, chaque écran suit la
+    règle du § 14, et l'écran Budget a l'allure de la capture `50-pc.png` (la place des blocs est celle du § 14).
 21. *Quand* Léa quitte le foyer, *alors* l'écran de Sam dit « Le budget est en pause. », aucun virement n'est
     demandé, une demande d'accord bancaire commencée par Léa n'a plus aucun effet, et ses comptes perso sont
     débranchés, leurs opérations effacées.
