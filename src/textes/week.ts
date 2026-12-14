@@ -5,6 +5,7 @@ import type { Phrase } from './budget'
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 
 type Meal = 'lunch' | 'dinner'
 const MEAL = { lunch: 'midi', dinner: 'soir' } as const
@@ -46,6 +47,10 @@ export const week = {
   days: 'Les repas',
   today: 'Aujourd’hui',
   tomorrow: 'Demain',
+  /** Soi, dans l'interrupteur du détail d'un jour et du bilan. */
+  me: 'Moi',
+  /** Le retour du détail d'un jour et du bilan. */
+  backToWeek: 'Retour à la semaine',
   dayMarked: 'je ne note pas ce jour',
   meals: { lunch: 'Midi', dinner: 'Soir' },
   dayWord,
@@ -82,11 +87,16 @@ export const week = {
   bubble: {
     /** Le prénom manque quand celui qui a mangé la part a quitté le foyer (proposé, comme « L’autre » du budget). */
     someone: 'L’autre',
-    /** `when` manque quand l'API ne dit aucun repas perdu : la phrase s'arrête au plat. */
-    partTaken: (taker: string, count: number, dish: string | null, when: string | null): Phrase =>
-      count <= 1
-        ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after: when === null ? '' : ` Ton repas de ${when} est à remplir.` }
-        : { strong: `${taker} a mangé ${count} parts prévues pour toi.` },
+    /**
+     * `when` manque quand l'API ne dit aucun repas perdu : la phrase s'arrête au plat. `offer`, le remplacement proposé (§ 6.1), prend la
+     * place de « est à remplir » (proposé).
+     */
+    partTaken: (taker: string, count: number, dish: string | null, when: string | null, offer: string | null): Phrase => {
+      const after = offer !== null ? ` ${offer}` : count <= 1 && when !== null ? ` Ton repas de ${when} est à remplir.` : ''
+      return count <= 1 ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after } : { strong: `${taker} a mangé ${count} parts prévues pour toi.`, after }
+    },
+    /** Le bouton de la bulle 1 sans remplacement : la bulle ne dit plus ces parts, l'écran va au repas perdu. */
+    look: 'Je regarde',
     /** « votre semaine » à deux, « ta semaine » seul (proposé). */
     freshPortions: (count: number, alone: boolean): Phrase => {
       const yours = alone ? 'ta semaine' : 'votre semaine'
@@ -116,6 +126,8 @@ export const week = {
   placement: {
     placeThem: 'Oui, place-les',
     placeThese: 'Place-les',
+    /** La bulle 3, quand « Congeler » est permis : la fiche du plat congèle, après avoir dit ce qu'elle fait (§ 9). */
+    freezeThem: 'Congèle-les',
     myself: 'Je le fais',
     /** Proposé, sur le modèle de « Je lis la semaine… ». */
     reading: 'Je prépare ma proposition…',
@@ -303,6 +315,166 @@ export const week = {
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé !',
     close: 'Fermer',
+  },
+
+  /**
+   * Le détail d'un jour (§ 6) : ses jauges, ses trois blocs, la feuille d'une ligne. `name` est le prénom de l'autre membre, `null`
+   * pour moi.
+   */
+  day: {
+    title: (day: string) => capitalized(day),
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    loading: 'Je lis la journée…',
+    /** Proposé : le nom du groupe de l'interrupteur. */
+    whose: 'La journée de',
+    blocks: { lunch: 'Midi', dinner: 'Soir', rest: 'Le reste de la journée' },
+    /** Proposé : un bloc sans ligne. */
+    nothing: 'Rien de noté.',
+    quantity: (amount: number, unit: string) => `${number.format(amount)} ${unit}`,
+    values: (kcal: number, protein: number) => `${number.format(kcal)} kcal · ${number.format(protein)} g de protéines`,
+    estimated: 'estimé',
+    /** Proposé : les jauges de l'autre sans objectifs, qui se règlent chez lui. */
+    noGoals: (name: string) => `${name} n’a pas d’objectifs.`,
+    totals: (kcal: number, protein: number) => `Énergie : ${number.format(kcal)} kcal · Protéines : ${number.format(protein)} g`,
+    add: '+ Ajouter',
+    addFor: (name: string) => `Ajouter pour ${name}`,
+    noteMeal: 'Noter ce repas',
+    sayAway: (name: string | null) => (name === null ? 'Dire ce que tu as mangé' : `Dire ce qu’a mangé ${name}`),
+    planMeal: 'Prévoir ce repas',
+    /** La feuille d'une ligne. */
+    line: {
+      grams: 'Grammes',
+      /** Proposé. */
+      gramsInvalid: 'Entre 0,1 et 5 000 g.',
+      count: (unit: string) => `Combien (${unit}) ?`,
+      fewer: 'Un de moins',
+      more: 'Un de plus',
+      save: 'Enregistrer',
+      remove: 'Retirer',
+    },
+    /** Proposé : ce que dit l'écran d'une ligne retirée. */
+    removed: (label: string): Phrase => ({ strong: `${capitalized(label)} : retiré.` }),
+    restored: (label: string): Phrase => ({ strong: `${capitalized(label)} : retiré.`, after: ' La part revient où elle était.' }),
+    discarded: { strong: 'Tu l’as jetée ?' } satisfies Phrase,
+    discardedYes: 'Oui',
+    discardedNo: 'Non, je l’ai encore',
+    /** Proposé. */
+    thrown: { strong: 'Jetée.' } satisfies Phrase,
+    /** Proposé : la ligne a changé ailleurs ; la feuille montre la ligne à jour. */
+    stale: { strong: 'Cette ligne a changé entre-temps.', after: ' La voici à jour.' } satisfies Phrase,
+    /** Proposé : les refus d'une ligne. */
+    refusals: {
+      ligne_non_modifiable: { strong: 'Cette ligne ne se change pas.' },
+      saisie_non_derniere: { strong: 'Seule la dernière saisie du repas se retire.' },
+      part_plus_disponible: { strong: 'Cette part n’est plus là.' },
+    } satisfies Record<string, Phrase>,
+    estimate: {
+      title: 'C’est une estimation.',
+      question: 'Tu as les vraies valeurs ?',
+      fine: 'Non, ça ira',
+      give: 'Je les donne',
+    },
+  },
+
+  /**
+   * La semaine en chiffres (§ 7). `name` est le prénom de l'autre membre, `null` pour moi. Les phrases de Popote sont celles de la table
+   * du § 7, une par code de l'API ; un code inconnu n'en a pas.
+   */
+  review: {
+    link: 'Le bilan',
+    title: 'Ta semaine',
+    titleFor: (name: string) => `La semaine de ${name}`,
+    /** Proposé, sur le modèle de « Je lis la semaine… ». */
+    loading: 'Je fais les comptes…',
+    /** Proposé : le nom du groupe de l'interrupteur. */
+    whose: 'Le bilan de',
+    period: 'La période',
+    periods: { last_7_days: '7 derniers jours', last_28_days: '4 semaines' },
+    phrases: {
+      no_complete_day: { strong: 'Rien à mesurer encore.', after: ' Note tes repas, et je te montre ta semaine.' },
+      few_complete_days: { strong: 'Peu de jours complets :', after: ' note tes midis, je verrai mieux.' },
+      energy_above: { strong: 'Un peu au-dessus en énergie,', after: ' rien de grave.' },
+      protein_below: { strong: 'Les protéines,', after: ' il manque un petit quelque chose.' },
+      great_week: { strong: 'Belle semaine !' },
+    } satisfies Record<string, Phrase>,
+    /** `goal` : le chiffre, `'variable'` s'il a changé dans la période, `null` sans objectif. */
+    energy: (average: number, goal: number | 'variable' | null) =>
+      `Énergie : ${number.format(average)} par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : number.format(goal)}`}`,
+    protein: (average: number, goal: number | 'variable' | null) =>
+      `Protéines : ${number.format(average)} g par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : `${number.format(goal)} g`}`}`,
+    inGoals: (days: number, outOf: number, name: string | null) =>
+      `${days} ${isOne(days) ? 'jour' : 'jours'} dans ${name === null ? 'tes' : 'ses'} objectifs sur ${outOf} ${isOne(outOf) ? 'jour complet' : 'jours complets'}.`,
+    streak: (days: number) => `${days} ${isOne(days) ? 'jour' : 'jours'} de suite`,
+    streakLabel: 'Série : ',
+    discarded: (count: number, period: 'last_7_days' | 'last_28_days') =>
+      `${count} ${isOne(count) ? 'part jetée' : 'parts jetées'} ${period === 'last_7_days' ? 'cette semaine' : 'ces 4 semaines'}.`,
+    /** Un jour incomplet ; la couleur n'est jamais le seul signe. */
+    unknown: '?',
+    marked: 'je ne note pas',
+    /** Les signes des points des 4 semaines, chacun avec son état. */
+    legend: 'Légende',
+    signs: { inGoals: '✓', outOfGoals: '•', incomplete: '?' },
+    /** L'équivalent des colonnes pour un lecteur d'écran. */
+    table: {
+      caption: (period: 'last_7_days' | 'last_28_days') => (period === 'last_7_days' ? 'Les 7 derniers jours, jusqu’à hier' : 'Les 4 dernières semaines, jusqu’à hier'),
+      day: 'Jour',
+      energy: 'Énergie',
+      protein: 'Protéines',
+      state: 'État',
+      kcal: (value: number) => `${number.format(value)} kcal`,
+      grams: (value: number) => `${number.format(value)} g`,
+    },
+    /** L'état d'un jour, dans le tableau et la légende des 4 semaines. */
+    states: {
+      inGoals: (name: string | null) => `complet, dans ${name === null ? 'tes' : 'ses'} objectifs`,
+      outOfGoals: (name: string | null) => `complet, hors de ${name === null ? 'tes' : 'ses'} objectifs`,
+      complete: 'complet',
+      incomplete: 'incomplet',
+      marked: 'incomplet, je ne note pas',
+    },
+  },
+
+  /**
+   * « + Manger autre chose en plus » (§ 6.1). Une part reprise se dit « une part de gratin » : l'article et le genre du plat ne sont pas
+   * connus (proposé, la spec écrit « Je te mets du gratin ? »).
+   */
+  eatMore: {
+    open: '+ Manger autre chose en plus',
+    title: 'Tu as mangé quoi en plus ?',
+    fridge: 'Au frigo',
+    freezer: 'Au congélateur',
+    otherThing: 'Autre chose',
+    thaw: 'à décongeler',
+    /** Proposé. */
+    loading: 'Je regarde le frigo…',
+    /** Proposé. */
+    unread: 'Je n’ai pas pu lire le frigo.',
+    /** Proposé. */
+    empty: 'Rien au frigo ni au congélateur.',
+    /** Proposé : les deux boutons du compteur d'un plat. */
+    more: (dish: string) => `Une part ${of(dish)} en plus`,
+    less: (dish: string) => `Une part ${of(dish)} en moins`,
+    /** Proposé : passer au récapitulatif. */
+    done: 'C’est tout',
+    /** « 2 parts de gratin », « 1 part de curry (à décongeler) » */
+    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${of(dish)}${thaw ? ' (à décongeler)' : ''}`,
+    /** « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
+    recap: (items: readonly string[], kcal: number, protein: number): Phrase => ({
+      strong: 'Si j’ai bien compris :',
+      after: ` ${list.format(items)}, ≈ ${number.format(kcal)} kcal, ${number.format(protein)} g de protéines.`,
+    }),
+    /** « **Il t'en manquera une lundi soir.** », « Il en manquera une à Léa lundi soir. » */
+    missing: (when: string, name: string | null): Phrase => ({ strong: name === null ? `Il t’en manquera une ${when}.` : `Il en manquera une à ${name} ${when}.` }),
+    note: 'Noter',
+    edit: 'Modifier',
+    /** « **Je te mets du gratin ?** », avec le repas visé (proposé). */
+    replace: (dish: string, when: string) => `Je te mets une part ${of(dish)} ${when} ?`,
+    yes: 'Oui',
+    later: 'Je verrai',
+    /** Proposé. */
+    noted: { strong: 'C’est noté.' },
+    /** Proposé : une part choisie a changé, ou ne se prend plus, depuis la lecture. */
+    changed: { strong: 'Les parts ont changé.', after: ' Regarde, et réessaie.' },
   },
 
   /** Les trois cas d'une écriture (spec « Aujourd'hui », § 5), jamais confondus. */

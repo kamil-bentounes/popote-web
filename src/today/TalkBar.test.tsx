@@ -1,17 +1,34 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { setupServer } from 'msw/node'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
+import { API } from '../test/home'
 import { MotionProvider } from '../ui/MotionProvider'
 import { TalkBar } from './TalkBar'
 
+// La feuille de Popote ouverte lit le fil du jour et la limite : aucun fil, Popote disponible.
+const server = setupServer(
+  http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+  http.get(`${API}/assistant/limite`, () =>
+    HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }),
+  ),
+)
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
 function renderBar() {
   return render(
-    <MotionProvider reduit>
-      <button type="button">Dernier élément de l’écran</button>
-      <TalkBar />
-    </MotionProvider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MotionProvider reduit>
+        <button type="button">Dernier élément de l’écran</button>
+        <TalkBar pathname="/" />
+      </MotionProvider>
+    </QueryClientProvider>,
   )
 }
 
@@ -29,13 +46,20 @@ describe('TalkBar', () => {
     expect(microphone()).toHaveFocus()
   })
 
-  it.each([
-    ['la barre', bar],
-    ['le micro', microphone],
-  ])('%s ouvre au clavier la feuille « Bientôt », que « Fermer » referme en rendant le focus', async (_name, opener) => {
+  it('la barre ouvre au clavier la feuille de Popote, que sa croix referme', async () => {
     const user = userEvent.setup()
     renderBar()
-    opener().focus()
+    bar().focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: texts.popote.title })
+    await user.click(screen.getByRole('button', { name: texts.popote.close }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('le micro ouvre au clavier la feuille « Bientôt », que « Fermer » referme', async () => {
+    const user = userEvent.setup()
+    renderBar()
+    microphone().focus()
     await user.keyboard('{Enter}')
     const sheet = await screen.findByRole('dialog', { name: texts.soon.title })
     expect(sheet).toHaveTextContent(texts.soon.listening)
@@ -55,7 +79,7 @@ describe('TalkBar', () => {
     const { container } = renderBar()
     expect(await verifieAxe(container)).toEqual([])
     await user.click(bar())
-    await screen.findByRole('dialog', { name: texts.soon.title })
+    await screen.findByRole('dialog', { name: texts.popote.title })
     expect(await verifieAxe(document.body)).toEqual([])
   })
 })

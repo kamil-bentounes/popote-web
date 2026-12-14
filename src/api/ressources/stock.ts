@@ -4,24 +4,25 @@ import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, type ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components, paths as stockPaths } from '../stock-schema'
+import type { components } from '../schema'
+import type { components as photoComponents, paths as photoPaths } from '../stock-photo-schema'
 
 /*
  * Ranger (S10) : ce que Popote comprend d'une phrase ou voit sur une photo, sans rien écrire, puis le lot écrit tout d'un coup. Un produit (§ 11.4) : sa
  * feuille, son changement et son « Fini », qui s'annule.
  *
- * Ces routes (popote-api #875 et #918) ont leurs types dans `stock-schema.d.ts` et passent par `stockClient` : elles ne sont pas encore
- * dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce transtypage disparaît
- * au `contrat:sync` qui les apporte.
+ * La photo (popote-api #918) a ses types dans `stock-photo-schema.d.ts` et passe par `photoClient` : elle n'est pas encore dans le
+ * contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce transtypage disparaît au
+ * `contrat:sync` qui l'apporte.
  */
-const stockClient = client as unknown as Client<stockPaths>
+const photoClient = client as unknown as Client<photoPaths>
 
 type Schemas = components['schemas']
 export type StockRecap = Schemas['StockRecap']
 export type RecapItem = StockRecap['items'][number]
-export type StockPhotoRecap = Schemas['StockPhotoRecap']
-export type PhotoRecapProduct = Schemas['PhotoRecapProduct']
-export type PhotoKind = stockPaths['/api/v1/stock-photo-recaps']['post']['requestBody']['content']['multipart/form-data']['kind']
+export type StockPhotoRecap = photoComponents['schemas']['StockPhotoRecap']
+export type PhotoRecapProduct = photoComponents['schemas']['PhotoRecapProduct']
+export type PhotoKind = photoPaths['/api/v1/stock-photo-recaps']['post']['requestBody']['content']['multipart/form-data']['kind']
 export type RecapStockChange = Schemas['RecapStockChange']
 export type StockAmount = Schemas['StockAmount']
 export type StockBatch = Schemas['StockBatch']
@@ -38,7 +39,7 @@ export type ProductFinishCancelled = Schemas['ProductFinishCancelled']
 
 /** Ce que la personne a rangé, lu par Popote : `understood` faux quand rien n'est reconnu. `id` désigne la lecture dans sa trace. */
 export const readStockRecap = (text: string) =>
-  lit(stockClient.POST('/api/v1/stock-recaps', { body: { id: crypto.randomUUID(), text } }))
+  lit(client.POST('/api/v1/stock-recaps', { body: { id: crypto.randomUUID(), text } }))
 
 /**
  * Ce que Popote voit sur une photo déjà réduite sur l'appareil : `understood` faux quand rien n'est lisible. Le formulaire part tel quel :
@@ -46,7 +47,7 @@ export const readStockRecap = (text: string) =>
  */
 export const readStockPhoto = (kind: PhotoKind, photo: Blob) =>
   lit(
-    stockClient.POST('/api/v1/stock-photo-recaps', {
+    photoClient.POST('/api/v1/stock-photo-recaps', {
       body: { kind, photo: [photo as unknown as string] },
       bodySerializer: (body) => {
         const form = new FormData()
@@ -84,7 +85,7 @@ function throwingStockChanged<Data>(result: Result<Data>): Result<Data> {
 
 /** Range le lot, tout ou rien. Rejoué avec le même `id` et la même clé, il ne range rien de plus (`already_done`). */
 export const storeStockBatch = (batch: StockBatch, key: CleIdempotence) =>
-  lit(stockClient.POST('/api/v1/stock-batches', { params: { header: { 'Idempotency-Key': key } }, body: batch }).then(throwingStockChanged))
+  lit(client.POST('/api/v1/stock-batches', { params: { header: { 'Idempotency-Key': key } }, body: batch }).then(throwingStockChanged))
 
 const ifMatch = (version: number) => `"v${version}"`
 
@@ -94,7 +95,7 @@ export const productKey = (productId: string) => ['product', productId] as const
 export const productOptions = (productId: string) =>
   queryOptions({
     queryKey: productKey(productId),
-    queryFn: ({ signal }) => lit(stockClient.GET('/api/v1/products/{product_id}', { params: { path: { product_id: productId } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/products/{product_id}', { params: { path: { product_id: productId } }, signal })),
   })
 
 /** Le produit a changé depuis sa lecture (`412`) : rien n'est écrit, et l'API rend le produit à jour. */
@@ -119,7 +120,7 @@ function throwingStale<Data>(result: Result<Data>): Result<Data> {
 /** Change ce que `change` donne, sur la version lue ; rejoué sous la même clé, il ne change rien de plus. */
 export const changeProduct = (product: Pick<ProductDetail, 'product_id' | 'version'>, change: ProductChange, key: CleIdempotence) =>
   lit(
-    stockClient
+    client
       .PATCH('/api/v1/products/{product_id}', {
         params: { path: { product_id: product.product_id }, header: { 'If-Match': ifMatch(product.version), 'Idempotency-Key': key } },
         body: change,
@@ -130,7 +131,7 @@ export const changeProduct = (product: Pick<ProductDetail, 'product_id' | 'versi
 /** « Fini » : le produit quitte le stock. `finishId` désigne le « Fini » pour l'annuler ; renvoyé, il ne refait rien. */
 export const finishProduct = (productId: string, finishId: string, key: CleIdempotence) =>
   lit(
-    stockClient.POST('/api/v1/products/{product_id}/finishes', {
+    client.POST('/api/v1/products/{product_id}/finishes', {
       params: { path: { product_id: productId }, header: { 'Idempotency-Key': key } },
       body: { id: finishId },
     }),
@@ -138,4 +139,4 @@ export const finishProduct = (productId: string, finishId: string, key: CleIdemp
 
 /** « Annuler » un « Fini » : le produit revient tel qu'il était, avec une version de plus. */
 export const cancelProductFinish = (finishId: string, key: CleIdempotence) =>
-  lit(stockClient.POST('/api/v1/product-finishes/{finish_id}/cancellations', { params: { path: { finish_id: finishId }, header: { 'Idempotency-Key': key } } }))
+  lit(client.POST('/api/v1/product-finishes/{finish_id}/cancellations', { params: { path: { finish_id: finishId }, header: { 'Idempotency-Key': key } } }))

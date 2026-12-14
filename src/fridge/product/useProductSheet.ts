@@ -31,6 +31,7 @@ const errors = fridge.add.error
 
 /** Ce qui s'écrit dans la feuille, tel quel jusqu'à « Enregistrer ». */
 interface ProductForm {
+  label: string
   quantity: string
   place: StockPlace
   dueOn: string
@@ -50,9 +51,13 @@ type Outcome = { kind: 'saved'; saved: ProductSaved } | { kind: 'finished'; fini
 type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
 
 const written = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
-const formOf = (product: ProductDetail): ProductForm => ({ quantity: written(product.quantity), place: product.place, dueOn: product.due_on ?? '' })
+const formOf = (product: ProductDetail): ProductForm => ({ label: product.label, quantity: written(product.quantity), place: product.place, dueOn: product.due_on ?? '' })
 
 const MAX_QUANTITY = 1000
+/** La longueur que l'API accepte ; le champ ne laisse pas écrire au-delà. */
+export const MAX_LABEL = 80
+
+const labelError = (form: ProductForm) => (form.label.trim() === '' ? errors.name : undefined)
 
 /** Ce qui empêche d'enregistrer : une quantité hors des bornes, ou effacée alors que le produit se compte dans une unité. */
 function quantityError(form: ProductForm, base: ProductDetail): string | undefined {
@@ -64,6 +69,8 @@ function quantityError(form: ProductForm, base: ProductDetail): string | undefin
 /** Ce qui a changé depuis la lecture, et seulement cela. Une quantité effacée ne se compte plus (seul un produit sans unité le peut). */
 function changeOf({ base, form }: Draft): ProductChange {
   const change: ProductChange = {}
+  const label = form.label.trim()
+  if (label !== base.label) change.label = label
   const quantity = form.quantity.trim() === '' ? null : numberOf(form.quantity)
   if (quantity !== base.quantity) change.quantity = quantity
   if (form.place !== base.place) change.place = form.place
@@ -76,7 +83,7 @@ function changeOf({ base, form }: Draft): ProductChange {
 const stepped = (quantity: number, step: 1 | -1) => Math.round((quantity + step) * 1000) / 1000
 
 /**
- * La feuille d'un produit (§ 11.4) : sa quantité, son lieu et sa date, enregistrés d'un coup sur la version lue ; « Fini », qui s'annule
+ * La feuille d'un produit (§ 11.4) : son nom, sa quantité, son lieu et sa date, enregistrés d'un coup sur la version lue ; « Fini », qui s'annule
  * pendant six secondes, puis la proposition de le remettre sur la liste de courses. Un seul envoi à la fois, même sous un double appui.
  */
 export function useProductSheet(productId: string, { onSaved }: { onSaved: () => void }) {
@@ -85,7 +92,7 @@ export function useProductSheet(productId: string, { onSaved }: { onSaved: () =>
   const read = useQuery(productOptions(productId))
   const [draft, setDraft] = useState<Draft | null>(null)
   const [showErrors, setShowErrors] = useState(false)
-  const [invalidAttempts, setInvalidAttempts] = useState(0)
+  const [refused, setRefused] = useState<{ count: number; field: 'label' | 'quantity' }>({ count: 0, field: 'label' })
   const [said, setSaid] = useState<Phrase | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [gone, setGone] = useState(false)
@@ -196,9 +203,10 @@ export function useProductSheet(productId: string, { onSaved }: { onSaved: () =>
     form: current?.form ?? null,
     /** Le congélateur n'est offert qu'à un produit jamais décongelé, ou qui y est déjà. */
     places: (['fridge', 'freezer', 'pantry'] as const).filter((place) => place !== 'freezer' || current?.base.freezable === true || current?.base.place === 'freezer'),
+    labelError: showErrors && current !== null ? labelError(current.form) : undefined,
     quantityError: showErrors && current !== null ? quantityError(current.form, current.base) : undefined,
-    /** Les « Enregistrer » refusés pour une quantité à corriger : chacun y ramène le focus. */
-    invalidAttempts,
+    /** Les « Enregistrer » refusés pour un champ à corriger, et le premier de ces champs : chaque refus y ramène le focus. */
+    refused,
     // Une relecture en panne garde le produit déjà lu ; seule une 404 dit qu'il est parti (fini, retiré par l'autre).
     unreadable: product === undefined && read.isError && !readGone,
     gone: gone || readGone,
@@ -220,9 +228,10 @@ export function useProductSheet(productId: string, { onSaved }: { onSaved: () =>
     reread: () => void read.refetch(),
     save: () => {
       if (current === null) return
-      if (quantityError(current.form, current.base) !== undefined) {
+      const field = labelError(current.form) !== undefined ? 'label' : quantityError(current.form, current.base) !== undefined ? 'quantity' : null
+      if (field !== null) {
         setShowErrors(true)
-        setInvalidAttempts((count) => count + 1)
+        setRefused(({ count }) => ({ count: count + 1, field }))
         return
       }
       const change = changeOf(current)

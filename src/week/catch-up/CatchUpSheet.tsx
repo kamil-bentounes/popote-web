@@ -1,4 +1,3 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import type { CatchUpCard, IneligibleReason, PartFate } from '../../api/ressources/catch-up'
 import type { Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
@@ -10,36 +9,44 @@ import { Sheet } from '../../ui/Sheet'
 import { formatWeekdayIn } from '../days'
 import { momentIn } from '../meal/phrases'
 import { WriteLine } from '../meal/WriteLine'
-import { catchUpName, fateRefusal, useCatchUp, type CatchUpState, type CatchUpStep } from './useCatchUp'
+import { singleTap } from '../singleTap'
+import { StepHeading } from '../StepHeading'
+import { catchUpName, fateRefusal, useCatchUp, type CatchUpMeal, type CatchUpState, type CatchUpStep } from './useCatchUp'
 
 const FATES: readonly PartFate[] = ['fridge', 'freezer', 'trash']
-
-/**
- * Une réponse notée, la suivante se pose à la même place : le second clic d'un double appui (`detail` 2) tomberait sur elle. Il ne
- * répond pas ; le clavier (`detail` 0) et un appui simple, si.
- */
-const singleTap = (action: () => void) => (event: MouseEvent) => {
-  if (event.detail < 2) action()
-}
 
 const INELIGIBLE: Partial<Record<IneligibleReason, string>> = texts.catchUp.ineligible
 const reasonText = (reason: IneligibleReason) => INELIGIBLE[reason] ?? texts.catchUp.ineligible.other
 
 /**
  * La feuille du rattrapage (§ 5.3) : les repas pas notés d'un membre du foyer, une carte à la fois. Fermée, elle ne garde rien : elle
- * relit les cartes à chaque ouverture.
+ * relit les cartes à chaque ouverture. Avec `only`, celle d'un seul repas (« Noter ce repas » du détail d'un jour).
  */
-export function CatchUpSheet({ week, personId, open, onClose, afterClose }: { week: Week; personId: string; open: boolean; onClose: () => void; afterClose: () => void }) {
+export function CatchUpSheet({
+  week,
+  personId,
+  only,
+  open,
+  onClose,
+  afterClose,
+}: {
+  week: Week
+  personId: string
+  only?: CatchUpMeal
+  open: boolean
+  onClose: () => void
+  afterClose?: () => void
+}) {
   const name = catchUpName(week, personId)
   return (
     <Sheet open={open} onClose={onClose} afterClose={afterClose} title={name === null ? texts.catchUp.title : texts.catchUp.titleFor(name)}>
-      <CatchUpCards week={week} personId={personId} onClose={onClose} />
+      <CatchUpCards week={week} personId={personId} only={only} onClose={onClose} />
     </Sheet>
   )
 }
 
-function CatchUpCards({ week, personId, onClose }: { week: Week; personId: string; onClose: () => void }) {
-  const catchUp = useCatchUp({ week, personId })
+function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId: string; only: CatchUpMeal | undefined; onClose: () => void }) {
+  const catchUp = useCatchUp({ week, personId, only })
   const { cards, card, step, said, skippedDay } = catchUp
 
   if (cards.isPending) return <p className="mt-3 text-note">{texts.catchUp.loading}</p>
@@ -72,7 +79,7 @@ function CatchUpCards({ week, personId, onClose }: { week: Week; personId: strin
         <Offer week={week} catchUp={catchUp} step={step} />
       ) : card === null ? (
         <>
-          <Heading id="done">{texts.catchUp.done}</Heading>
+          <StepHeading id="done">{texts.catchUp.done}</StepHeading>
           <Button variant="blanc" onClick={singleTap(onClose)}>
             {texts.catchUp.close}
           </Button>
@@ -91,17 +98,6 @@ function CatchUpCards({ week, personId, onClose }: { week: Week; personId: strin
       )}
       <WriteLine change={catchUp} />
     </div>
-  )
-}
-
-/** Le titre de ce que montre la feuille : il prend le focus à chaque nouvelle carte, pour qu'un lecteur d'écran la lise. */
-function Heading({ id, children }: { id: string; children: ReactNode }) {
-  const ref = useRef<HTMLHeadingElement>(null)
-  useEffect(() => ref.current?.focus(), [id])
-  return (
-    <h3 ref={ref} tabIndex={-1} className="text-texte outline-none">
-      {children}
-    </h3>
   )
 }
 
@@ -126,9 +122,9 @@ function Question({ week, catchUp, card }: { week: Week; catchUp: CatchUpState; 
   const planned = card.kind === 'planned_portion' && card.dish !== null
   return (
     <>
-      <Heading id={cardId(card)}>
+      <StepHeading id={cardId(card)}>
         <StrongPhrase phrase={questionOf(card, momentIn(week.today, card.day, card.meal), catchUp.name)} />
-      </Heading>
+      </StepHeading>
       <div className="grid grid-cols-2 gap-2.5">
         {planned && (
           <Button busy={busy} onClick={singleTap(catchUp.eaten)}>
@@ -161,7 +157,7 @@ function Nothing({ week, catchUp, card, step }: { week: Week; catchUp: CatchUpSt
   const reasons = [...new Set(refusals.flatMap(({ reason }) => (reason === null ? [] : [reason])))]
   return (
     <>
-      <Heading id={`${cardId(card)}-nothing`}>{texts.catchUp.nothingEaten(momentIn(week.today, card.day, card.meal))}</Heading>
+      <StepHeading id={`${cardId(card)}-nothing`}>{texts.catchUp.nothingEaten(momentIn(week.today, card.day, card.meal))}</StepHeading>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2">{texts.catchUp.partFate(dish, catchUp.name)}</legend>
         <div className="flex flex-wrap gap-2">
@@ -201,7 +197,7 @@ function Offer({ week, catchUp, step }: { week: Week; catchUp: CatchUpState; ste
   const { offer } = step
   return (
     <>
-      <Heading id={`offer-${offer.portion_id}`}>{texts.catchUp.offer(momentIn(week.today, offer.day, offer.meal), catchUp.name)}</Heading>
+      <StepHeading id={`offer-${offer.portion_id}`}>{texts.catchUp.offer(momentIn(week.today, offer.day, offer.meal), catchUp.name)}</StepHeading>
       <div className="grid grid-cols-2 gap-2.5">
         <Button busy={catchUp.busy} onClick={singleTap(catchUp.acceptOffer)}>
           {texts.catchUp.yes}

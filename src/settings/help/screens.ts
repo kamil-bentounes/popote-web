@@ -11,6 +11,7 @@ const SCREENS = {
   'budget/banque/renouveler': 'titreRenouvelerBanque',
   'budget/banque/reprendre': 'titreReprendreBanque',
   'budget/operations': 'titreARanger',
+  'budget/perso': 'titreMonCompte',
   'budget/point': 'titrePoint',
   'budget/poser': 'titrePoserBudget',
   'budget/reglages': 'titreReglagesBudget',
@@ -36,8 +37,8 @@ const SCREENS = {
   reglages: 'titreReglages',
   'reglages/a-propos': 'titreAPropos',
   'reglages/aide': 'titreAide',
+  'reglages/aide/bug': 'titreSignaler',
   'reglages/aide/id': 'titreSignalement',
-  'reglages/aide/signaler': 'titreSignaler',
   'reglages/cuisine': 'titreCuisine',
   'reglages/cuisine/retenu': 'titreRetenu',
   'reglages/donnees': 'titreDonnees',
@@ -50,6 +51,8 @@ const SCREENS = {
   'reglages/popote/savoir': 'titreSavoir',
   'sans-foyer': 'titreSansFoyer',
   semaine: 'titreSemaine',
+  'semaine/bilan': 'titreBilan',
+  'semaine/jour/date': 'titreSemaine',
 } as const satisfies Record<string, keyof typeof navigation>
 
 export type ScreenCode = keyof typeof SCREENS

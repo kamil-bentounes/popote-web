@@ -8,14 +8,17 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
 import type { AdvanceCard, AdvanceToConfirm } from '../api/ressources/budget-advances'
+import type { Operation } from '../api/ressources/budget-operations'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
+import { energy, leaTransfer, martin, pharmacy } from '../test/budget-operations'
 import { jointConnection } from '../test/budget-settings'
 import { todayState } from '../test/today'
+import { DESKTOP, setViewport } from '../test/viewport'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // L'écran Budget sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé.
@@ -280,9 +283,11 @@ describe('l’écran Budget', () => {
     expect(plain(within(section('Les virements')).getAllByRole('listitem')[0]!.textContent)).toBe('STon virement de décembre691 €Reçu le 30')
   })
 
-  it('montre « Mon compte » avec ses opérations à ranger quand un compte perso est branché', async () => {
+  it('montre « Mon compte » avec ses opérations à ranger quand un compte perso est branché, et y mène', async () => {
     await shows(budgetState({ personal: { any_connected: true, mine: { connected: true, to_sort: 3, read_state: 'fresh' }, partner: { connected: false } } }))
-    expect(plain(screen.getByText('Mon compte').parentElement!.textContent)).toBe('Mon compte3 à ranger')
+    const line = screen.getByRole('link', { name: /^Mon compte/ })
+    expect(plain(line.textContent)).toBe('Mon compte3 à ranger')
+    expect(line.getAttribute('href')).toBe('/budget/perso')
   })
 
   it('des opérations à ranger : la bulle les dit, et « Voir » y mène', async () => {
@@ -497,7 +502,8 @@ describe('Actualiser (§ 11.3)', () => {
     expect(refreshLine()).toBe('C’est relu.')
     expect(posts).toHaveLength(1)
     expect(posts[0]?.body).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), connection_id: JOINT, account_id: null })
-    expect(posts[0]?.key).toMatch(/^"[0-9a-f-]{36}"$/)
+    // L'`id` fait l'idempotence de la lecture : aucune clé ne part.
+    expect(posts[0]?.key).toBeNull()
   })
 
   it('en pause 10 minutes après une lecture réussie', async () => {
@@ -683,5 +689,100 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     await opensAsLea('<img src=x onerror=alert(1)> le resto')
     expect(bubbleText()).toBe('Sam dit que tu as payé <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
     expect(bubbleRegion().querySelector('img')).toBeNull()
+  })
+})
+
+describe('sur PC, « Les dernières opérations » en tableau (§ 14, B14)', () => {
+  const validated = (operation: Operation): Operation => ({ ...operation, status: 'validated', validated_at: '2026-11-12T20:00:00Z', validated_by: { first_name: 'Sam', is_me: true } })
+  const page = (items: Operation[]) => HttpResponse.json({ items, next_cursor: null })
+
+  /** La fausse API des opérations : les deux lectures de l'écran, et chaque demande notée. */
+  function operationsAnswer({ toSort = [martin, pharmacy], done = [validated(energy), validated(leaTransfer)] }: { toSort?: Operation[] | 'down'; done?: Operation[] | 'down' } = {}) {
+    const asked: URLSearchParams[] = []
+    serveur.use(
+      http.get(`${API}/budget/operations`, ({ request }) => {
+        const query = new URL(request.url).searchParams
+        asked.push(query)
+        const answer = query.get('status') === 'to_sort' ? toSort : done
+        return answer === 'down' ? HttpResponse.json({ code: 'panne' }, { status: 500 }) : page(answer)
+      }),
+    )
+    return asked
+  }
+  const rows = (table: HTMLElement) => within(table).getAllByRole('row').map((row) => within(row).queryAllByRole('cell').map((cell) => plain(cell.textContent)))
+
+  it('à côté des blocs : jour, libellé, étiquette, montant ; celles du joint à ranger en tête, puis les validées du mois', async () => {
+    setViewport(DESKTOP)
+    const asked = operationsAnswer()
+    await shows(budgetState())
+    const table = await screen.findByRole('table', { name: 'Les dernières opérations' })
+    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Jour', 'Libellé', 'Étiquette', 'Montant'])
+    await waitFor(() =>
+      expect(rows(table).slice(1)).toEqual([
+        ['mardi 10', 'VIR SEPA M. MARTIN', 'À toi de dire', '−45,00 €'],
+        ['mardi 10', 'PRLV SEPA ENERGIE', 'Électricité validée', '−60,00 €'],
+        ['lundi 2', 'VIR SEPA LEA', 'estimé Le virement de Léa validée', '+372,00 € reçu : 372,00 €'],
+      ]),
+    )
+    // Mon compte perso a son écran (§ 8.1) : la pharmacie, à ranger chez moi, n'est pas une opération du joint.
+    expect(within(table).queryByText('CB PHARMACIE DES QUAIS')).toBeNull()
+    const done = asked.find((query) => query.get('status') === 'validated')
+    expect([done?.get('scope'), done?.get('month')]).toEqual(['household', '2026-11'])
+    expect(section('Les postes')).toBeTruthy()
+  })
+
+  it('une opération validée entre les deux lectures ne se montre qu’une fois, validée', async () => {
+    setViewport(DESKTOP)
+    operationsAnswer({ toSort: [martin, energy], done: [validated(energy)] })
+    await shows(budgetState())
+    const table = await screen.findByRole('table', { name: 'Les dernières opérations' })
+    await waitFor(() =>
+      expect(rows(table).slice(1).map((cells) => cells.slice(1, 3))).toEqual([
+        ['VIR SEPA M. MARTIN', 'À toi de dire'],
+        ['PRLV SEPA ENERGIE', 'Électricité validée'],
+      ]),
+    )
+  })
+
+  it('au téléphone, ni tableau ni lecture des opérations : elles se rangent dans « À ranger »', async () => {
+    const asked = operationsAnswer()
+    await shows(budgetState())
+    expect(section('Les postes')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  it('une lecture en panne ne cache que sa partie ; les deux en panne, le tableau ne se montre pas et le reste de l’écran demeure', async () => {
+    setViewport(DESKTOP)
+    operationsAnswer({ done: 'down' })
+    const first = await shows(budgetState())
+    const table = await screen.findByRole('table', { name: 'Les dernières opérations' })
+    await waitFor(() => expect(rows(table).slice(1).map((cells) => cells[1])).toEqual(['VIR SEPA M. MARTIN']))
+    first.unmount()
+
+    operationsAnswer({ toSort: 'down', done: 'down' })
+    await shows(budgetState())
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Les dernières opérations' })).toBeNull())
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(section('Les postes')).toBeTruthy()
+    expect(topBlock()).toBeTruthy()
+  })
+
+  it('sans opération ce mois-ci, la section le dit', async () => {
+    setViewport(DESKTOP)
+    operationsAnswer({ toSort: [], done: [] })
+    await shows(budgetState())
+    const latest = await screen.findByRole('region', { name: 'Les dernières opérations' })
+    await waitFor(() => expect(plain(latest.textContent)).toBe('Les dernières opérationsAucune opération ce mois-ci.'))
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('passe axe', async () => {
+    setViewport(DESKTOP)
+    operationsAnswer()
+    const { container } = await shows(budgetState())
+    const table = await screen.findByRole('table', { name: 'Les dernières opérations' })
+    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(4))
+    await verifieAxe(container)
   })
 })

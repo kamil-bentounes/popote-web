@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import type { RecipeSheet } from '../api/ressources/recipes'
+import { addressesPopote, lineFor, understood } from './kitchenVoice'
+
+describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
+  it.each([
+    ['Popote, c’est fait.', { kind: 'done' }],
+    ["C'est fait", { kind: 'done' }],
+    ['fait', { kind: 'done' }],
+    ['Popote répète', { kind: 'repeat' }],
+    ['tu peux répéter s’il te plaît', { kind: 'repeat' }],
+    ['Pause', { kind: 'pause' }],
+    ['popote mets en pause', { kind: 'pause' }],
+    ['Popote, annule', { kind: 'undo' }],
+    ['Popote, combien de lait de coco ?', { kind: 'quantity', food: 'lait de coco' }],
+    ['combien d’oignons', { kind: 'quantity', food: 'oignons' }],
+    ['il faut combien de BŒUF haché', { kind: 'quantity', food: 'boeuf hache' }],
+    ['Popote, un minuteur de 8 minutes', { kind: 'timer', minutes: 8 }],
+    ['lance un minuteur de huit minutes', { kind: 'timer', minutes: 8 }],
+    ['minuteur une minute', { kind: 'timer', minutes: 1 }],
+    ['un minuteur de 1h30', { kind: 'timer', minutes: 90 }],
+    ['un minuteur d’une heure et demie', { kind: 'timer', minutes: 90 }],
+    ['un minuteur de 2 heures', { kind: 'timer', minutes: 120 }],
+    ['un minuteur de 0 minute', { kind: 'timer', minutes: 0 }],
+    ['Popote, il reste combien au four ?', { kind: 'time_left', appliance: 'four' }],
+    ['combien de temps reste-t-il sur les plaques', { kind: 'time_left', appliance: 'plaques' }],
+    ['il reste combien ?', { kind: 'time_left', appliance: null }],
+    ['combien de temps', { kind: 'time_left', appliance: null }],
+  ])('« %s »', (heard, request) => {
+    expect(understood(heard)).toEqual(request)
+  })
+
+  it.each([
+    'Popote, arrête la session',
+    'arrête tout',
+    'supprime la recette',
+    'retire les lasagnes',
+    'termine quand même',
+    'combien ça coûte',
+    'un minuteur',
+    'un minuteur de beaucoup',
+    'fait chaud',
+    '',
+    'popote',
+  ])('« %s » : rien, aucune phrase n’arrête, ne retire, ni ne parle d’argent', (heard) => {
+    expect(understood(heard)).toBeNull()
+  })
+
+  it.each(['Popote, c’est fait', 'popote répète', 'POPOTE ! pause', 'Popote'])('« %s » s’adresse à Popote', (heard) => {
+    expect(addressesPopote(heard)).toBe(true)
+  })
+
+  it.each(['c’est fait', 'Je lui ai dit : Popote, c’est fait', 'Popotes, pause', 'pas Popote', ''])('« %s » ne s’adresse pas à elle', (heard) => {
+    expect(addressesPopote(heard)).toBe(false)
+  })
+})
+
+describe('la ligne d’ingrédient demandée', () => {
+  const line = (rank: number, text: string, name: string | null): RecipeSheet['ingredients'][number] => ({
+    rank,
+    text,
+    quantity: null,
+    unit: null,
+    state: name === null ? 'seasoning' : 'recognized',
+    food: name === null ? null : { id: `a${rank}`, name },
+  })
+  const lines = [
+    line(1, '3 oignons', 'oignon, cru'),
+    line(2, '40 cl de lait de coco', 'lait de coco'),
+    line(3, 'sel', null),
+    line(4, '1 bœuf', 'bœuf haché'),
+  ]
+
+  it.each([
+    ['lait de coco', 2],
+    ['oignons', 1],
+    ['sel', 3],
+    ['boeuf', 4],
+    ['boeuf hache', 4],
+  ])('« %s »', (food, rank) => {
+    expect(lineFor(food, lines)?.rank).toBe(rank)
+  })
+
+  it('un ingrédient absent, ou un mot d’un autre ingrédient, ne trouve rien', () => {
+    expect(lineFor('lait', [line(1, 'lait de coco', 'lait de coco')])?.rank).toBe(1)
+    expect(lineFor('coco', lines)).toBeUndefined()
+    expect(lineFor('farine', lines)).toBeUndefined()
+  })
+})

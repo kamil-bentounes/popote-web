@@ -1,10 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, Navigate, Outlet, useChildMatches } from '@tanstack/react-router'
-import { useSession } from '../api/ressources/cooking'
+import { sessionOptions } from '../api/ressources/cooking'
 import { cooking as texts } from '../textes/cooking'
 import { Block } from '../ui/Block'
+import { classes } from '../ui/classes'
 import { Fleche } from '../ui/icones'
 import { Screen } from '../ui/Screen'
-import { destinationOf, isOpen, pageShows, type Destination, type SessionPage } from './places'
+import { destinationOf, isStaged, pageShows, type Destination, type SessionPage } from './places'
 import { sessionName } from './phrases'
 import { SessionStages } from './SessionStages'
 
@@ -17,6 +19,14 @@ const PAGE_OF_ROUTE: Record<string, SessionPage> = {
   '/_connecte/cuisiner/session/$id/ranger': 'ranger',
 }
 
+// Sur PC (§ 15) : le menu et le plan en deux colonnes, la cuisine sur toute la largeur ; le rangement garde sa colonne, centrée.
+const WIDTH: Record<SessionPage, string> = {
+  menu: 'min-[900px]:max-w-300',
+  plan: 'min-[900px]:max-w-300',
+  cuisine: 'min-[900px]:max-w-none min-[900px]:px-8',
+  ranger: '',
+}
+
 const BACK =
   'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
 
@@ -24,24 +34,30 @@ const BACK =
  * Une session (spec du monde Cuisiner, § 3) : ses quatre étapes en haut, l'écran de son étape en dessous, sur la nuit en cuisine.
  * Une adresse à une étape qui n'est pas la sienne mène à l'étape en cours, sans laisser l'adresse quittée dans l'historique : aucun
  * écran n'agit sur une session dans un état qui n'est pas le sien. La session se relit (une minute, le retour sur l'écran) : celle que l'autre téléphone fait
- * avancer emmène celui-ci à sa nouvelle étape ; finie ou annulée, elle ramène à l'entrée du monde.
+ * avancer emmène celui-ci à sa nouvelle étape ; finie ou annulée, elle ramène à l'entrée du monde, sauf sur le rangement qui vient de
+ * la ranger. Rouverte sans réseau, la cuisine gardée sur l'appareil s'ouvre avant que la session se lise : son état est celui que la
+ * cuisine a gardé (§ 19).
  */
 export function SessionScreen() {
   const { id } = route.useParams()
-  const session = useSession(id)
+  // Lue par la route avant l'écran, sauf dans la cuisine rouverte sans réseau.
+  const session = useQuery(sessionOptions(id)).data
+  const reopened = route.useRouteContext({
+    select: ({ reopenedKitchen }) => (reopenedKitchen?.session === id ? reopenedKitchen.kitchen : null),
+  })
+  const state = session?.state ?? reopened?.session_state ?? 'cancelled'
   const page = useChildMatches({ select: (matches) => PAGE_OF_ROUTE[matches[0]?.routeId ?? ''] ?? null })
 
-  if (!isOpen(session.state) || page === null || !pageShows(page, session.state))
-    return <GoTo id={id} destination={destinationOf(session.state)} />
+  if (!isStaged(state) || page === null || !pageShows(page, state)) return <GoTo id={id} destination={destinationOf(state)} />
 
   const content = (
-    <div className="mx-auto flex w-full max-w-180 flex-col gap-4 px-4 pt-4 pb-8">
+    <div className={classes('mx-auto flex w-full max-w-180 flex-col gap-4 px-4 pt-4 pb-8', WIDTH[page])}>
       <header className="flex items-center gap-2">
         <Link to="/cuisiner" aria-label={texts.backToWorld} className={BACK}>
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="sr-seul">{sessionName(session)}</h1>
-        <SessionStages id={id} state={session.state} />
+        <h1 className="sr-seul">{session === undefined ? texts.kitchenOffline : sessionName(session)}</h1>
+        <SessionStages id={id} state={state} />
       </header>
       <Outlet />
     </div>

@@ -12,6 +12,7 @@ import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
+import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
 import { CatchUpSheet } from './catch-up/CatchUpSheet'
 import { dayHeadingId, offsetFrom } from './days'
@@ -23,6 +24,7 @@ import { MealSheet } from './meal/MealSheet'
 import { MoveBar } from './meal/MoveBar'
 import { useCardDrag } from './meal/useCardDrag'
 import { useMealChange } from './meal/useMealChange'
+import { WriteLine } from './meal/WriteLine'
 import { WeekMenu } from './WeekMenu'
 import { bubblePhrase } from './phrases'
 import { FillMealsSheet } from './placement/FillMealsSheet'
@@ -31,6 +33,7 @@ import { WeekReady } from './placement/WeekReady'
 import { placementPhrase } from './placement/phrases'
 import { previewWeek } from './placement/plan'
 import { hasChoices, usePlacement } from './placement/usePlacement'
+import { usePartTaken } from './taken/usePartTaken'
 
 /**
  * La semaine (spec du monde Semaine et Frigo, § 5) : Popote et sa bulle, le bandeau des jours, la liste des repas. Tout vient de l'état
@@ -41,10 +44,13 @@ import { hasChoices, usePlacement } from './placement/usePlacement'
 export function WeekScreen() {
   const { data: read } = useWeek()
   const reducedMotion = useMouvementReduit()
+  const wide = useWideScreen()
   const placement = usePlacement()
   const { step, landing, landed } = placement
   const bubbleRef = useRef<HTMLParagraphElement>(null)
   const mealChange = useMealChange({ step, land: () => bubbleRef.current?.focus() })
+  // `pick` se pose plus bas : la bulle n'y amène qu'après une réponse, quand l'écran est rendu.
+  const partTaken = usePartTaken({ say: mealChange.say, lookAt: (day) => pick(day) })
   const [onlyMe, setOnlyMe] = useState(false)
   const [pastOpen, setPastOpen] = useState(false)
   // Le membre dont on rattrape les repas ; il reste le temps que la feuille redescende.
@@ -86,13 +92,16 @@ export function WeekScreen() {
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun variant="ciel" />
       <Ground className="top-66" />
-      <div className="mx-auto w-full max-w-180">
+      <div className="mx-auto w-full max-w-180 min-[900px]:max-w-300">
         <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
           <Link to="/" aria-label={texts.backToHome} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
             <Fleche className="size-5 rotate-180" />
           </Link>
           <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{texts.heading}</h1>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link to="/semaine/bilan" className="bouton bouton--blanc bouton--petit">
+              {texts.review.link}
+            </Link>
             <WeekMenu week={read} placement={placement} onCatchUp={(personId) => setCatchUp({ personId, open: true })} />
           </div>
         </header>
@@ -107,9 +116,15 @@ export function WeekScreen() {
         ) : (
           <>
             <PlacementNotes placement={placement} />
-            <Enter rang={0}>
-              <DayStrip week={week} shown={shown} onPick={pick} />
-            </Enter>
+            <div className="relative z-10 px-5">
+              <WriteLine change={partTaken} />
+            </div>
+            {/* Sur PC, la grille montre déjà les sept jours : le bandeau, qui sert à y sauter, n'a plus lieu d'être (§ 12). */}
+            {!wide && (
+              <Enter rang={0}>
+                <DayStrip week={week} shown={shown} onPick={pick} />
+              </Enter>
+            )}
             <Enter rang={1}>
               <DayList
                 week={week}
@@ -150,7 +165,7 @@ export function WeekScreen() {
             {texts.seeFridge}
           </Link>
         </p>
-        {moving !== null ? <MoveBar change={mealChange} onCancel={cancelMove} /> : week !== undefined && <PlacementChoices week={week} placement={placement} onCatchUp={() => setCatchUp({ personId: week.me, open: true })} />}
+        {moving !== null ? <MoveBar change={mealChange} onCancel={cancelMove} /> : week !== undefined && <PlacementChoices week={week} placement={placement} partTaken={partTaken} onCatchUp={() => setCatchUp({ personId: week.me, open: true })} />}
         {step.kind === 'done' && <WeekReady key={placement.celebrations} />}
         {carrying !== null && moving !== null && <CarriedCard ref={carriedCardRef} name={moving.entry.name} lifted={carrying === 'finger'} />}
       </div>

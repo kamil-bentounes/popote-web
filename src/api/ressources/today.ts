@@ -14,6 +14,7 @@ export type MealRow = components['schemas']['MealRow']
 export type MealPatch = components['schemas']['MealPatch']
 export type NewMealEntry = components['schemas']['NewMealEntry']
 export type MealEntryNoted = components['schemas']['MealEntryNoted']
+export type ReplacementOffer = components['schemas']['ReplacementOffer']
 export type EntryCancellation = components['schemas']['EntryCancellation']
 export type MealEntryCancelled = components['schemas']['MealEntryCancelled']
 export type Chore = NonNullable<Today['chore']>
@@ -51,7 +52,7 @@ export function withPatch(state: Today, { meal_row, journey, streak, chore, worl
   return { ...state, meal_row, journey, streak, chore, worlds: { ...state.worlds, ...worlds } }
 }
 
-export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard_thawed'
+export const isResolvable = (chore: Chore): chore is ResolvableChore => chore.kind === 'take_out' || chore.kind === 'discard'
 
 /** P1 après une chose réglée ou un « Jeté » annulé : la chose suivante et la tuile Frigo. */
 export function withChorePatch(state: Today, { chore, worlds }: ChorePatch): Today {

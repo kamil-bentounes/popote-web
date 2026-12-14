@@ -24,7 +24,11 @@ test.beforeEach(async ({ context }) => {
   await simuleLApi(context)
 })
 
+// Sur PC, les trois coins sont ouverts côte à côte, sans onglets (§ 12) : `semaine-pc.spec.ts` les mesure.
+const SUR_PC = 'le PC ouvre les trois coins en colonnes, sans onglets : voir semaine-pc.spec.ts'
+
 test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px, rien ne déborde, aucune violation axe, rien de stocké', async ({ page, browserName }, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', SUR_PC)
   await page.goto('/frigo')
   await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeAttached()
   await expect(page.locator('.bulle')).toHaveText('2 parts de lasagnes périmées depuis le 14 novembre : à jeter.')
@@ -62,8 +66,10 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
 })
 
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
+  const pc = testInfo.project.name === 'pc'
   await page.goto('/frigo')
-  await page.getByRole('tab', { name: 'Congélateur' }).click()
+  // Sur PC, la colonne du congélateur est déjà ouverte.
+  if (!pc) await page.getByRole('tab', { name: 'Congélateur' }).click()
   const carte = page.getByRole('link', { name: /^curry,/ })
   await carte.focus()
   await page.keyboard.press('Enter')
@@ -82,7 +88,7 @@ test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et 
   await page.keyboard.press('Escape')
   await expect(fiche).toBeHidden()
   await expect(page).toHaveURL('/frigo')
-  await expect(page.getByRole('tab', { name: 'Congélateur' })).toHaveAttribute('aria-selected', 'true')
+  if (!pc) await expect(page.getByRole('tab', { name: 'Congélateur' })).toHaveAttribute('aria-selected', 'true')
   await expect(carte).toBeFocused()
 })
 
@@ -162,13 +168,13 @@ test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et a
   await expect(fiche.getByRole('button', { name: 'Annuler' })).toHaveCount(0)
 })
 
-test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async ({ page }) => {
+test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async ({ page }, testInfo) => {
   await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
   const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
   await fiche.getByRole('button', { name: 'Fermer' }).click()
   await expect(fiche).toBeHidden()
   await expect(page).toHaveURL('/frigo')
-  await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
+  await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
 })
 
 test('arrivé par le rappel « À sortir », l’écran le dit à l’API', async ({ page }) => {

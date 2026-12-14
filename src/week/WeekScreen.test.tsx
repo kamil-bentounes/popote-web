@@ -7,8 +7,11 @@ import type { Week } from '../api/ressources/week'
 import { etats } from '../textes/etats'
 import { week as texts } from '../textes/week'
 import { verifieAxe } from '../test/axe'
+import { refusal, weekPatchOf } from '../test/meals'
+import { DESKTOP, setViewport } from '../test/viewport'
 import { API, bubbleText, ME, mountWeek as mount, plain } from '../test/week-screen'
 import { day, LEA, other, portion, SAM, week } from '../test/week'
+import { bubblePhrase } from './phrases'
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
@@ -197,6 +200,32 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
   })
 })
 
+describe('l’écran Semaine sur PC (§ 12)', () => {
+  it.each([900, DESKTOP.width])('à %i px, la grille montre déjà les sept jours : pas de bandeau', async (width) => {
+    setViewport({ ...DESKTOP, width })
+    await shows(week())
+    expect(screen.queryByRole('navigation', { name: texts.strip })).toBeNull()
+    expect(within(screen.getByRole('region', { name: texts.days })).getAllByRole('heading', { level: 2 })).toHaveLength(7)
+  })
+
+  it('à 899 px, le bandeau est là', async () => {
+    setViewport({ ...DESKTOP, width: 899 })
+    await shows(week())
+    expect(within(strip()).getAllByRole('button')).toHaveLength(14)
+  })
+
+  it('le premier jour de chaque rangée de sept nomme la ligne du midi et celle du soir, pour l’œil seulement', async () => {
+    await shows(week())
+    const rowNames = (name: string) => within(dayRegion(name)).queryAllByText(/^(Midi|Soir)$/).map((label) => [label.textContent, label.getAttribute('aria-hidden')])
+    expect(rowNames('Aujourd’hui')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('Demain')).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: texts.daysBefore }))
+    expect(rowNames('dim. 8')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('Aujourd’hui')).toEqual([['Midi', 'true'], ['Soir', 'true']])
+    expect(rowNames('lun. 9')).toEqual([])
+  })
+})
+
 describe('l’écran Semaine : la bulle, la lecture et sa relecture (§ 3, § 5, § 16)', () => {
   it('mène au frigo (§ 3)', async () => {
     await shows(week())
@@ -267,5 +296,106 @@ describe('l’écran Semaine : la bulle, la lecture et sa relecture (§ 3, § 5,
     )
     await userEvent.click(screen.getByRole('button', { name: texts.daysBefore }))
     expect(await verifieAxe(container)).toEqual([])
+  })
+})
+
+describe('l’écran Semaine : la bulle d’une part mangée par l’autre (§ 5, priorité 1 ; § 6.1)', () => {
+  const lost = { day: day(1), meal: 'dinner' as const }
+  const replacement = { dish_id: 'l', short_name: 'lasagnes', portion_id: 'p9', portion_version: 2 }
+  const taken = (withReplacement: boolean): Week['bubble'] => ({
+    kind: 'part_taken',
+    taker_first_name: 'Léa',
+    dish_short_name: 'gratin',
+    lost_meals: [lost],
+    ids: ['n1', 'n2'],
+    replacement: withReplacement ? replacement : null,
+  })
+  // Mon soir de demain a perdu sa part : il est « rien de prévu », sa case est à la version 1.
+  const lostDinner = { 1: { dinner: [{ people: [SAM], state: 'nothing_planned' as const }, { people: [LEA], state: 'planned' as const, plan: portion('gratin') }] } }
+  const before = (withReplacement: boolean) => week({ bubble: taken(withReplacement), meals: lostDinner })
+  // Les avis lus : la bulle passe à la suite, rien d'autre ne change.
+  const read = week({ meals: lostDinner })
+  const after = week({ meals: { 1: { dinner: [{ people: [SAM], state: 'planned', plan: portion('lasagnes', { dish_id: 'l' }) }, { people: [LEA], state: 'planned', plan: portion('gratin') }] } } })
+  const said = (phrase: { strong: string; after?: string }) => plain(phrase.strong + (phrase.after ?? ''))
+
+  function writes() {
+    const sent: { path: string; key: string | null; body: unknown }[] = []
+    serveur.use(
+      http.post(`${API}/meal-changes`, async ({ request }) => {
+        sent.push({ path: 'meal-changes', key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        return HttpResponse.json({ outcome: 'done', meals: [lost], consequences: [], week_patch: weekPatchOf(after) }, { status: 201 })
+      }),
+      http.post(`${API}/me/taken-notices/reads`, async ({ request }) => {
+        sent.push({ path: 'reads', key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        return HttpResponse.json({ outcome: 'done', week_patch: weekPatchOf(read) })
+      }),
+    )
+    return sent
+  }
+
+  it('propose le remplacement que le serveur a choisi ; « Oui » le pose sur mon repas perdu, rien d’autre', async () => {
+    const sent = writes()
+    await shows(before(true))
+    expect(bubbleText()).toBe('Léa a mangé ta part de gratin. Je te mets une part de lasagnes demain soir ?')
+    expect(screen.queryByRole('button', { name: texts.bubble.look })).toBeNull()
+    const yes = screen.getByRole('button', { name: texts.eatMore.yes })
+    await userEvent.dblClick(yes)
+    await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain soir.'))
+    expect(sent).toEqual([
+      {
+        path: 'meal-changes',
+        key: expect.any(String),
+        body: { id: expect.any(String), day: day(1), meal: 'dinner', persons: [{ person_id: SAM, slot_version: 1, plan: { kind: 'portion', dish_id: 'l', portion_id: 'p9' } }] },
+      },
+    ])
+    expect(spoken(dayRegion('Demain'))).toContain('lundi 16, soir : lasagnes, pour Sam')
+    expect(screen.queryByRole('button', { name: texts.eatMore.later })).toBeNull()
+    expect(document.activeElement).toBe(screen.getAllByRole('status').find((region) => region.closest('.bulle') !== null))
+  })
+
+  it('« Je verrai » lit les avis : la bulle passe à la suite, le repas reste à remplir', async () => {
+    const sent = writes()
+    await shows(before(true))
+    await userEvent.click(screen.getByRole('button', { name: texts.eatMore.later }))
+    await waitFor(() => expect(bubbleText()).toBe(said(bubblePhrase(read))))
+    expect(sent).toEqual([{ path: 'reads', key: expect.any(String), body: { ids: ['n1', 'n2'] } }])
+    expect(spoken(dayRegion('Demain'))).toContain('lundi 16, soir : rien de prévu, pour Sam')
+    expect(screen.queryByRole('button', { name: texts.eatMore.yes })).toBeNull()
+  })
+
+  it('sans remplacement, « Je regarde » lit les avis et amène au jour du repas perdu', async () => {
+    const sent = writes()
+    await shows(before(false))
+    expect(bubbleText()).toBe('Léa a mangé ta part de gratin. Ton repas de demain soir est à remplir.')
+    expect(screen.queryByRole('button', { name: texts.eatMore.yes })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: texts.bubble.look }))
+    await waitFor(() => expect(sent).toEqual([{ path: 'reads', key: expect.any(String), body: { ids: ['n1', 'n2'] } }]))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Demain' })))
+  })
+
+  it('une lecture des avis à l’issue inconnue le dit, et « Réessayer » rejoue la même clé', async () => {
+    const keys: (string | null)[] = []
+    serveur.use(
+      http.post(`${API}/me/taken-notices/reads`, ({ request }) => {
+        keys.push(request.headers.get('Idempotency-Key'))
+        return keys.length === 1 ? refusal(409, 'requete_en_cours') : HttpResponse.json({ outcome: 'already_done', week_patch: weekPatchOf(read) })
+      }),
+    )
+    await shows(before(true))
+    await userEvent.click(screen.getByRole('button', { name: texts.eatMore.later }))
+    expect(await screen.findByText(texts.write.uncertain)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: texts.write.retry }))
+    await waitFor(() => expect(bubbleText()).toBe(said(bubblePhrase(read))))
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+    expect(screen.queryByText(texts.write.uncertain)).toBeNull()
+  })
+
+  it('un remplacement que le serveur refuse le dit, avec la semaine qu’il a relue', async () => {
+    serveur.use(http.post(`${API}/meal-changes`, () => refusal(409, 'plus_de_part', { person_ids: [SAM], dish_id: 'l', week_patch: weekPatchOf(before(false)) })))
+    await shows(before(true))
+    await userEvent.click(screen.getByRole('button', { name: texts.eatMore.yes }))
+    await waitFor(() => expect(bubbleText()).toBe('Il n’y a plus de lasagnes pour toi.'))
+    expect(screen.getByRole('button', { name: texts.bubble.look })).toBeTruthy()
   })
 })
