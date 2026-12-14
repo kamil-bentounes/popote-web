@@ -65,6 +65,37 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
   await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
 })
 
+for (const largeur of [320, 390]) {
+  test(`à ${largeur} px, chaque onglet montre son nom entier, sans que son dessin le touche`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'pc', SUR_PC)
+    await page.setViewportSize({ width: largeur, height: 844 })
+    await page.goto('/frigo')
+    await expect(page.getByRole('tab')).toHaveCount(3)
+    await page.evaluate(() => document.fonts.ready)
+
+    const rognes = await page.getByRole('tab').evaluateAll((onglets) =>
+      onglets.flatMap((onglet) => {
+        const boite = onglet.getBoundingClientRect()
+        const liste = onglet.parentElement!.getBoundingClientRect()
+        const texte = document.createRange()
+        texte.selectNodeContents(onglet.lastChild!)
+        const mot = texte.getBoundingClientRect()
+        const dessin = onglet.querySelector('svg')?.getBoundingClientRect()
+        const dedans = (r: DOMRect, dans: DOMRect) => r.left >= dans.left - 0.5 && r.right <= dans.right + 0.5
+        const nom = onglet.textContent
+        return [
+          ...(dedans(boite, liste) ? [] : [`${nom} sort de la liste`]),
+          ...(dedans(mot, boite) ? [] : [`${nom} est coupé`]),
+          ...(dessin !== undefined && dessin.width > 0 && (!dedans(dessin, boite) || dessin.right > mot.left) ? [`le dessin de ${nom} touche son nom`] : []),
+        ]
+      }),
+    )
+    expect(rognes).toEqual([])
+    expect(await pasDeDebordement(page)).toBe(true)
+    expect(await tropPetits(page)).toEqual([])
+  })
+}
+
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
   const pc = testInfo.project.name === 'pc'
   await page.goto('/frigo')

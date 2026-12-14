@@ -38,6 +38,17 @@ const jours = (page: Page) => page.getByRole('region', { name: 'Les repas' })
 const repas = (page: Page, jour: string, moment: 'midi' | 'soir') =>
   jours(page).locator('.sr-seul').filter({ hasText: new RegExp(`^${jour}, ${moment} :`) }).locator('xpath=..')
 
+/** Les textes qui dépassent à droite de la carte de leur repas. */
+const sortentDeLeurCarte = (page: Page) =>
+  jours(page)
+    .locator('li:has(> .sr-seul), li:has(> button > .sr-seul)')
+    .evaluateAll((cartes) =>
+      cartes.flatMap((carte) => {
+        const bord = carte.getBoundingClientRect().right
+        return [...carte.querySelectorAll('span')].filter((texte) => texte.getBoundingClientRect().right > bord + 0.5).map((texte) => texte.textContent?.trim())
+      }),
+    )
+
 /** Les jours de la semaine montrée, dans l'ordre de la liste. */
 const LES_SEPT = ['dimanche 15', 'lundi 16', 'mardi 17', 'mercredi 18', 'jeudi 19', 'vendredi 20', 'samedi 21']
 
@@ -80,6 +91,7 @@ for (const largeur of [900, 1440]) {
     await expect(page.getByRole('navigation', { name: 'Les jours' })).toBeHidden()
 
     expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+    expect(await sortentDeLeurCarte(page), 'un nom de plat se coupe plutôt que sortir de sa carte').toEqual([])
     expect(await tropPetits(page)).toEqual([])
     await sansViolation(page)
     await page.screenshot({ path: info.outputPath(`semaine-pc-${largeur}.png`), fullPage: true })
