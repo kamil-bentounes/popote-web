@@ -203,8 +203,8 @@ describe('« Fait » sans réseau (§ 19)', () => {
 })
 
 describe('la cuisine gardée sur l’appareil (§ 19 ; K-C14)', () => {
-  it('rechargée sans réseau, l’écran garde la carte et la file, sans prénom ; la file part au retour, sous le même compte', async () => {
-    const first = open({ others: [lea('Rince la salade.'), tom] })
+  it('rechargée sans réseau, l’écran garde la carte et la file, sans prénom ni qui écoute ; la file part au retour, sous le même compte', async () => {
+    const first = open({ others: [lea('Rince la salade.'), tom], hands_free: { person_id: LEA.id, mine: false } })
     await heading('Émince 3 oignons.')
     offline()
     await first.user.click(done())
@@ -215,6 +215,7 @@ describe('la cuisine gardée sur l’appareil (§ 19 ; K-C14)', () => {
     // Le relevé brut de l'appareil : ni prénom, ni ce que les autres ont à faire.
     expect(kept.kitchen.others.map((cook) => cook.display_name)).toEqual([null, null])
     expect(JSON.stringify(kept)).not.toMatch(/Tom|Sam|Léa/)
+    expect(kept.kitchen.hands_free).toBeNull()
 
     const { api } = open({ others: [lea('Rince la salade.'), tom] })
     expect(await heading('Rince le riz.')).toBeInTheDocument()
