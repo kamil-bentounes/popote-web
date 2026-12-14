@@ -25,12 +25,14 @@ async function expectNothingStored(page: Page) {
 
 /**
  * Les scénarios du Budget sur téléphone (spec du monde Budget, § 19) : un monde neuf par test, où le brouillon part de `start` ; le
- * navigateur du test est celui de Sam. Le service worker est bloqué, comme dans `journey.ts`.
+ * navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande. Le service worker est bloqué, comme dans
+ * `journey.ts`.
  */
 export const test = guarded.extend<{
   start: Start
   world: BudgetWorld
   sam: void
+  lea: Page
 }>({
   start: [{ step: 'incomes' }, { option: true }],
   serviceWorkers: 'block',
@@ -43,13 +45,18 @@ export const test = guarded.extend<{
     },
     { auto: true },
   ],
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
 })
 
-/** Les scénarios du mois (9 à 15) : le budget est posé, la banque branchée ; `month` dit le jour et ce que la banque a lu. */
+/**
+ * Les scénarios du mois (9 à 15, 18, 19, 23, 25, 30, 31 et 37 à 39) : le budget est posé, la banque branchée ; `month` dit le jour et
+ * ce que la banque a lu. Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande.
+ */
 export const monthTest = guarded.extend<{
   month: MonthStart
   world: MonthWorld
   sam: void
+  lea: Page
 }>({
   month: [{ day: 13 }, { option: true }],
   serviceWorkers: 'block',
@@ -62,6 +69,7 @@ export const monthTest = guarded.extend<{
     },
     { auto: true },
   ],
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
 })
 
 /** Le navigateur de Léa : un second contexte sur le même appareil et la même API, gardé comme celui du test. */

@@ -188,15 +188,43 @@ describe('La liste des recettes (/recettes)', () => {
     expect(within(tiles()[2]!).getByText('tout est là')).toBeInTheDocument()
   })
 
-  it('rien ne correspond : Popote le dit, dans sa bulle annoncée', async () => {
+  it('rien ne correspond aux filtres : Popote le dit, dans sa bulle annoncée', async () => {
     fakeApi([])
-    mount('/recettes?q=zzz')
+    mount('/recettes?q=zzz&filters=%5B%22quick%22%5D')
     const strong = await screen.findByText('Rien ne correspond.')
     expect(strong.tagName).toBe('STRONG')
     const bubble = strong.parentElement!
     expect(bubble).toHaveRole('status')
     expect(bubble).toHaveTextContent('Rien ne correspond. Enlève un filtre, ou demande-moi d’inventer.')
     expect(screen.queryByRole('list', { name: 'Les recettes' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Inventer une recette' })).toHaveAttribute('href', '/recettes/inventer')
+  })
+
+  it('une recherche sans filtre qui ne trouve rien ne demande pas d’enlever un filtre', async () => {
+    fakeApi([])
+    mount('/recettes?q=zzz')
+    const strong = await screen.findByText('Rien ne correspond.')
+    expect(strong.parentElement).toHaveTextContent('Rien ne correspond. Cherche autrement, ou demande-moi d’inventer.')
+    expect(screen.getByRole('link', { name: 'Inventer une recette' })).toHaveAttribute('href', '/recettes/inventer')
+  })
+
+  it('sans aucune recette : Popote invite à ajouter la première ou à l’inventer, et le bas de l’écran y mène', async () => {
+    fakeApi([])
+    const { container } = mount()
+    const strong = await screen.findByText('Pas encore de recette.')
+    expect(strong.parentElement).toHaveRole('status')
+    expect(strong.parentElement).toHaveTextContent('Pas encore de recette. Ajoute la première, ou demande-moi d’en inventer une.')
+    expect(screen.queryByText(/Enlève un filtre/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ajouter une recette' })).toHaveAttribute('href', '/recettes/ajouter')
+    expect(screen.getByRole('link', { name: 'Inventer une recette' })).toHaveAttribute('href', '/recettes/inventer')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('avec des recettes, le bas de l’écran ne propose ni d’ajouter ni d’inventer', async () => {
+    fakeApi()
+    await opens()
+    expect(screen.queryByRole('link', { name: 'Ajouter une recette' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Inventer une recette' })).not.toBeInTheDocument()
   })
 
   it('la photo d’une recette vient du relais des images ; une photo qui ne charge pas laisse place au carré de couleur', async () => {

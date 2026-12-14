@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, type ReactNode } from 'react'
+import { trackError } from '../error-tracking/report'
 import { phraseDErreur } from './phrase-erreur'
 import { etats } from '../textes/etats'
 import { ContenuErreur } from './ErreurEcran'
@@ -35,7 +36,7 @@ interface Etat {
 
 /**
  * Le dernier filet de `main.tsx`, autour de tout le reste. Une frontière d'erreur de React attrape les erreurs de RENDU (pas celles d'un
- * gestionnaire d'événement ni d'une promesse, que le suivi des erreurs du navigateur verra). Les routes ont chacune la leur (`ErreurRoute`) :
+ * gestionnaire d'événement ni d'une promesse, que le suivi des erreurs voit par ses écouteurs, `startErrorTracking`). Les routes ont chacune la leur (`ErreurRoute`) :
  * celle-ci ne sert que si la racine, le routeur ou un fournisseur lui-même plante.
  */
 export class FiletDeDernierRecours extends Component<Props, Etat> {
@@ -46,8 +47,10 @@ export class FiletDeDernierRecours extends Component<Props, Etat> {
   }
 
   override componentDidCatch(valeur: unknown): void {
+    const { reference } = phraseDErreur(valeur)
     // La référence seulement : ni message, ni pile, ni détail (React et le navigateur gardent les leurs dans la console).
-    console.error('erreur de dernier recours :', phraseDErreur(valeur).reference ?? 'sans référence')
+    console.error('erreur de dernier recours :', reference ?? 'sans référence')
+    trackError(valeur, { mechanism: 'last-resort', reference })
   }
 
   override render(): ReactNode {
