@@ -499,6 +499,46 @@ describe('HoldButton : la preuve d’identité', () => {
   })
 })
 
+describe('HoldButton : le geste en cours (`occupe`)', () => {
+  it('occupé après le maintien : la réussite reste dite, le bouton est en pause et ne repart pas', async () => {
+    const user = configure()
+    const { onHold, remonte } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(2000)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    remonte({ occupe: true })
+    expect(bouton()).toHaveAccessibleName(REUSSITE)
+    expect(bouton()).toHaveAttribute('data-abouti')
+    expect(bouton()).toHaveAttribute('aria-disabled', 'true')
+    expect(annonce()).toHaveTextContent("C'est fait")
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(5000)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    fireEvent.click(bouton())
+    avance(700)
+    fireEvent.click(bouton())
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(bouton()).toHaveAccessibleName(REUSSITE)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('le geste échoué (plus occupé) : le bouton revient au repos et se maintient de nouveau', async () => {
+    const user = configure()
+    const { onHold, remonte } = monte()
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(2000)
+    await user.pointer({ keys: '[/MouseLeft]' })
+    remonte({ occupe: true })
+    remonte({ occupe: false })
+    expect(bouton()).toHaveAccessibleName(LIBELLE)
+    expect(bouton()).not.toHaveAttribute('data-abouti')
+    expect(bouton()).not.toHaveAttribute('aria-disabled')
+    await user.pointer({ keys: '[MouseLeft>]', target: bouton() })
+    avance(2000)
+    expect(onHold).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('HoldButton : le mouvement', () => {
   it('en mouvement réduit le maintien marche de même, au même moment', async () => {
     const user = configure()

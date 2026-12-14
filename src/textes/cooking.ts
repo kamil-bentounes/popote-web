@@ -200,9 +200,10 @@ export const cooking = {
     choose: 'Je choisis',
     stamp: 'Menu validé',
     validated: { strong: 'Menu validé !', after: ' Je prépare la liste de courses.' },
-    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, ou sans rien à proposer. */
+    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, de la dernière carte qu'on retire, ou sans rien à proposer. */
     noMore: 'Je n’ai pas d’autre menu à te proposer.',
     stale: 'Le menu a changé entre-temps : en voici un à jour.',
+    lastCard: 'Je garde au moins une recette au menu.',
     nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
     /**
      * « Le dire » : le récapitulatif de ce que Popote a compris (« **Sans soupe : compris.** »), et la phrase qui ne dit aucun filtre.
