@@ -36,7 +36,7 @@ import { delaiDeReprise, reessaie } from '../api/reprises'
 import { useEnLigne } from '../etats/reseau'
 import type { Phrase } from '../textes/budget'
 import { IN_KITCHEN, keptKitchenOptions, ownerOf } from './kept-kitchen'
-import { forgetKitchens, keepKitchen, sameOwner, type KeptKitchen, type Owner } from './kitchen-store'
+import { forgetKitchens, keepKitchen, sameOwner, type KeptKitchen, type LastDone, type Owner } from './kitchen-store'
 import { shownTimers } from './shownTimers'
 
 /** « Annuler » reste sous la nouvelle carte 10 secondes (§ 11.2), puis seulement dans « … ». */
@@ -87,11 +87,12 @@ export interface KitchenFocus {
   leaving?: string
 }
 
-/** Le dernier « Fait » de ce téléphone : sa clé l'annule, et son cuisinier dit sous quelle carte proposer « Annuler ». */
-interface LastDone {
-  gestureKey: string
-  cookId: string | null
-}
+/**
+ * Ce que les gestes de ce compte gardent sur l'appareil : la file pas encore envoyée, et le dernier « Fait » écrit, dont la clé
+ * l'annule et dont le cuisinier dit sous quelle carte proposer « Annuler ».
+ */
+type KeptGestures = Pick<KeptKitchen, 'pending'> & { lastDone: LastDone | null }
+const NO_GESTURES: KeptGestures = { pending: [], lastDone: null }
 
 /**
  * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va ou qui revient, un appareil pris et « Reprendre » : ils demandent le
@@ -153,10 +154,11 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   const queryClient = useQueryClient()
   const online = useEnLigne()
   // Ce qu'un autre compte avait gardé ici n'est ni montré ni rejoué : la purge l'efface (`watchKeptKitchens`).
-  const queueOf = (kept: KeptKitchen | null | undefined) => (kept != null && owner !== null && sameOwner(kept, owner) ? kept.pending : [])
-  const pending = queueOf(useQuery(keptKitchenOptions(id)).data)
+  const gesturesOf = (kept: KeptKitchen | null | undefined): KeptGestures =>
+    kept != null && owner !== null && sameOwner(kept, owner) ? { pending: kept.pending, lastDone: kept.lastDone ?? null } : NO_GESTURES
+  const keptGestures = () => gesturesOf(queryClient.getQueryData(keptKitchenOptions(id).queryKey))
+  const { pending, lastDone } = gesturesOf(useQuery(keptKitchenOptions(id)).data)
   const finishAt = read.kitchen.finish_at
-  const [lastDone, setLastDone] = useState<LastDone | null>(null)
   const [undoShown, setUndoShown] = useState(false)
   // La bulle et la fin qu'elle a annoncée vont ensemble : une fin qui bouge se dit dans la même mise à jour.
   const [bubble, setBubble] = useState<{ notice: KitchenNotice | null; finish: string | null }>({ notice: null, finish: finishAt })
@@ -177,26 +179,29 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   }
 
   /**
-   * La file change, ou l'écran a été relu : la mémoire de la page d'abord, l'appareil ensuite, tant que la session est en cuisine. Un
-   * appareil qui refuse d'écrire (navigation privée, disque plein) ne gêne pas l'écran : seul un rechargement perdrait la file.
+   * La file ou le dernier « Fait » change, ou l'écran a été relu : la mémoire de la page d'abord, l'appareil ensuite, tant que la session
+   * est en cuisine. Un appareil qui refuse d'écrire (navigation privée, disque plein) ne gêne pas l'écran : seul un rechargement les
+   * perdrait.
    */
-  const keep = (change: (pending: readonly PendingGesture[]) => PendingGesture[]) => {
+  const keep = (change: (kept: KeptGestures) => Partial<KeptGestures>) => {
     const mine = queryClient.getQueryData(kitchenOptions(id, null).queryKey)
     if (owner === null || mine === undefined) return
     const now = Date.now()
-    const kept = {
+    const gestures = keptGestures()
+    const kept: KeptKitchen = {
       ...owner,
       session: id,
       kitchen: mine.kitchen,
       readOn: now - (performance.now() - mine.readAt),
-      pending: change(queueOf(queryClient.getQueryData(keptKitchenOptions(id).queryKey))),
+      ...gestures,
+      ...change(gestures),
       savedOn: now,
     }
     queryClient.setQueryData(keptKitchenOptions(id).queryKey, kept)
     if (IN_KITCHEN.has(mine.kitchen.session_state)) keepKitchen(kept).catch(() => undefined)
   }
 
-  const keepRead = useEffectEvent(() => keep((queued) => [...queued]))
+  const keepRead = useEffectEvent(() => keep(() => ({})))
   useEffect(() => keepRead(), [read])
 
   // L'écran relu de qui tient le téléphone : la fin prévue, et les autres cuisiniers.
@@ -288,12 +293,13 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
         queryClient.setQueryData(keptKitchenOptions(id).queryKey, null)
         return
       }
-      keep((queued) => queued.filter((each) => each.gesture.key !== gesture.key))
+      const written = answer === 'written' && gesture.kind === 'done'
+      keep(({ pending: queued, lastDone: last }) => ({
+        pending: queued.filter((each) => each.gesture.key !== gesture.key),
+        lastDone: written ? { gestureKey: gesture.key, cookId: gesture.cook_id ?? null } : last,
+      }))
       if (!isStepGesture(gesture)) return
-      if (answer === 'written' && gesture.kind === 'done') {
-        setLastDone({ gestureKey: gesture.key, cookId: gesture.cook_id ?? null })
-        setUndoShown(true)
-      }
+      if (written) setUndoShown(true)
       if (answer !== 'written') say(refusal(answer, gesture.target_id))
       else if (gesture.kind === 'skip') say({ kind: 'skipped', finishAt: finishNow() })
       setFocus({ cookId: gesture.cook_id ?? null })
@@ -301,7 +307,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     onError: (error, { gesture }) => {
       flushing.current = false
       setNotice({ kind: 'failed', gesture: gesture.kind })
-      if (!reessaie(0, error)) keep((queued) => queued.filter((each) => each.gesture.key !== gesture.key))
+      if (!reessaie(0, error)) keep(({ pending: queued }) => ({ pending: queued.filter((each) => each.gesture.key !== gesture.key) }))
       void rereadKitchen(queryClient, id)
     },
   })
@@ -320,7 +326,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     retryDelay: delaiDeReprise,
     mutationFn: run,
     onSuccess: (notice, gesture) => {
-      if (gesture.kind === 'undo') setLastDone(null)
+      if (gesture.kind === 'undo') keep(() => ({ lastDone: null }))
       say(notice)
       const cookId = focusedBy(gesture)
       if (cookId !== undefined) setFocus({ cookId })
@@ -352,20 +358,20 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     if (!online && now - (lastTap.current.get(cookId) ?? -Infinity) < DOUBLE_TAP_MS) return
     lastTap.current.set(cookId, now)
     // La file de la page, pas celle du dernier rendu : deux appuis dans le même instant la voient changer.
-    if (queueOf(queryClient.getQueryData(keptKitchenOptions(id).queryKey)).some(isStepOf(cookId, stepId))) {
+    if (keptGestures().pending.some(isStepOf(cookId, stepId))) {
       if (!flushing.current) setResend((count) => count + 1)
       return
     }
     setNotice(null)
     const gesture: StepGesture = { key: crypto.randomUUID(), kind, target_id: stepId, cook_id: cookId }
-    keep((queued) => [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }])
+    keep(({ pending: queued }) => ({ pending: [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }] }))
     if (!online) setFocus({ cookId, leaving: stepId })
   }
 
   /** Un geste sur un minuteur, ou « Pause » : la bulle se tait dès l'appui, et l'écran relu dit ce que l'API en a fait. */
   const queue = (gesture: KitchenGesture) => {
     setNotice(null)
-    keep((queued) => [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }])
+    keep(({ pending: queued }) => ({ pending: [...queued, { gesture: online ? gesture : timed(gesture, read), idempotencyKey: nouvelleCle() }] }))
   }
   const queueTimer = (kind: TimerGesture['kind'], timerId: string) => queue({ key: crypto.randomUUID(), kind, target_id: timerId })
 

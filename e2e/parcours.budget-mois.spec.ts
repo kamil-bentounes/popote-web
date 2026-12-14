@@ -293,7 +293,7 @@ test.describe('Sam débranche le compte joint', () => {
 
   test('26. rien ne part avant la confirmation ; débranché, les opérations rangées et les totaux restent visibles de Léa', async ({ page, lea, world }) => {
     await page.goto('/budget/reglages')
-    const bank = page.getByRole('listitem', { name: 'Banque' })
+    const bank = page.getByRole('region', { name: 'Banque' })
     await expect(bank).toContainText('Banque d’essai. Compte joint, branché par toi.')
     await bank.getByRole('button', { name: 'Débrancher' }).click()
     const confirmation = bank.getByRole('group')
@@ -317,7 +317,7 @@ test.describe('Sam débranche le compte joint', () => {
       await expect(latest(lea, 'CB MONOPRIX')).toHaveCount(0)
     }
     await lea.goto('/budget/reglages')
-    await expect(lea.getByRole('listitem', { name: 'Banque' })).toContainText('Le compte joint n’est pas branché.')
+    await expect(lea.getByRole('region', { name: 'Banque' })).toContainText('Le compte joint n’est pas branché.')
   })
 })
 
@@ -523,7 +523,8 @@ test.describe('le compte perso de Sam, débranché', () => {
     await lea.goto('/budget/reglages')
     const leaAccounts = lea.getByRole('listitem', { name: 'Comptes perso' })
     await expect(leaAccounts).toContainText('Compte perso de Sam')
-    await expect(leaAccounts.getByRole('button')).toHaveCount(0)
+    await leaAccounts.getByRole('button', { name: 'Comptes perso' }).click()
+    await expect(leaAccounts.getByRole('button', { name: /^Débrancher/ })).toHaveCount(0)
     await expect(leaAccounts.getByRole('link')).toHaveText(['Brancher un compte perso'])
     await lea.goto(`/budget/banque/renouveler?compte=${world.personalConnectionId}`)
     await expect(lea.getByText('Il n’y a plus d’accès à renouveler.')).toBeVisible()
@@ -540,6 +541,7 @@ test.describe('le compte perso de Sam, débranché', () => {
     await page.goto('/budget/reglages')
     const accounts = page.getByRole('listitem', { name: 'Comptes perso' })
     await expect(accounts).toContainText('Ton compte perso : •••• 5310.')
+    await accounts.getByRole('button', { name: 'Comptes perso' }).click()
     await accounts.getByRole('button', { name: 'Débrancher •••• 5310' }).click()
     await accounts.getByRole('group').getByRole('button', { name: 'Débrancher' }).click()
     await expect(accounts).toContainText('Aucun compte perso branché.')

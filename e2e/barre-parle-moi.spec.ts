@@ -85,6 +85,23 @@ test('sur un téléphone, au clavier, la barre et le micro viennent après le co
   await expect(microphone).toBeFocused()
 })
 
+test('au clavier, « Parle-moi, ou écris » ouvre « Dis-moi » le focus sur « Ta demande » ; Échap le rend à la barre', async ({ page }) => {
+  // La barre n'existe que sur un téléphone : le PC a la colonne de Popote à sa place.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budget/poser')
+  await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
+  const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
+  await bar.focus()
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  await expect(sheet).toBeVisible()
+  // Le champ se monte avant `showModal()` : son focus de montage ne compte pas, le dialogue le donnerait à la croix.
+  await expect(sheet.getByRole('textbox', { name: 'Ta demande' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(bar).toBeFocused()
+})
+
 test('la barre n’est pas sur « /bienvenue »', async ({ page }) => {
   await page.route('**/api/v1/me/goals', (route) => route.fulfill({ json: NO_GOALS }))
   await page.goto('/bienvenue')
