@@ -1,6 +1,7 @@
 import { Link, useMatch } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { TropDeDemandes } from '../api/erreurs'
+import { trackError } from '../error-tracking/report'
 import { screenCode } from '../settings/help/screen-code'
 import { etats } from '../textes/etats'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
@@ -51,7 +52,8 @@ export function ContenuErreur({ erreur, reessayer, retour, signaler, className }
 
 /**
  * L'écran d'erreur d'une route, dans la coque. Journalise UNE fois, avec la référence seulement (ni message, ni pile, ni détail : la
- * pile et l'erreur d'origine sont déjà dans le journal du routeur et de React, et l'API a gardé la sienne, reliée par la référence).
+ * pile et l'erreur d'origine sont déjà dans le journal du routeur et de React, et l'API a gardé la sienne, reliée par la référence), et
+ * la signale au suivi des erreurs, qui ne garde que ce qui ne dit rien de la personne (`src/error-tracking/`).
  * Pendant l'écran de réveil la coque est inerte : une alerte insérée là-dessous ne serait jamais annoncée (rien ne s'émet quand
  * `inert` tombe). L'écran attend donc la fermeture de l'écran de réveil, et pose alors son alerte, qui s'annonce. La barre « Parle-moi »
  * n'a rien à faire sous une panne : l'écran la cache.
@@ -68,6 +70,7 @@ export function ErreurEcran({ erreur, reessayer }: { erreur: unknown; reessayer:
     if (journalisee.current !== null && Object.is(journalisee.current[0], erreur)) return
     journalisee.current = [erreur]
     console.error('erreur de route :', reference ?? 'sans référence')
+    trackError(erreur, { mechanism: 'error-screen', reference })
   }, [erreur, reference])
   if (enVeille) return null
   const retour = <Link to="/" className="lien">{etats.retourAccueil}</Link>
