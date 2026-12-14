@@ -25,10 +25,21 @@ type Place = 'conversation' | 'microphone'
  * le même.
  *
  * Un écran qui écoute autrement (la cuisine, « maintenir pour parler ») pose Popote lui-même avec son `microphone` ; `null` : aucun
- * micro. Un écran qui prend toute la largeur du PC (la cuisine, spec Cuisiner § 15) garde la barre (`alwaysBar`). Un autre écran ouvre
- * Popote par `ref` (`useOpenPopote`).
+ * micro. Un écran qui prend toute la largeur du PC (la cuisine, spec Cuisiner § 15) garde la barre (`alwaysBar`). Un écran qui écoute
+ * déjà ce qu'on écrit (le menu proposé) donne à la barre ce qu'elle ouvre (`prompt`). Un autre écran ouvre Popote par `ref`
+ * (`useOpenPopote`).
  */
-export function TalkBar({ ref, microphone, alwaysBar = false }: { ref?: Ref<TalkBarHandle>; microphone?: ReactNode; alwaysBar?: boolean }) {
+export function TalkBar({
+  ref,
+  microphone,
+  alwaysBar = false,
+  prompt,
+}: {
+  ref?: Ref<TalkBarHandle>
+  microphone?: ReactNode
+  alwaysBar?: boolean
+  prompt?: () => void
+}) {
   const column = useWideScreen() && !alwaysBar
   const [popoteOpen, setPopoteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
@@ -87,7 +98,7 @@ export function TalkBar({ ref, microphone, alwaysBar = false }: { ref?: Ref<Talk
             <button
               ref={bar}
               type="button"
-              onClick={() => setPopoteOpen(true)}
+              onClick={prompt ?? (() => setPopoteOpen(true))}
               className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-petit border-0 bg-transparent p-0 text-left text-tampon text-gris focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-encre"
             >
               <Pot etat="repos" className="size-13.5 shrink-0" />

@@ -23,8 +23,6 @@ const GRID = 'grid grid-cols-2 gap-3 min-[600px]:grid-cols-3 min-[1200px]:grid-c
 // Sur PC, le menu et son résumé à gauche, les recettes au centre ; au téléphone, une colonne, dans l'ordre du DOM.
 const COLUMNS = 'flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[22rem_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-7'
 const COLUMN = 'flex min-w-0 flex-col gap-4'
-// Le menu proposé n'a pas de recettes à mettre à côté : sur PC, il garde la colonne du téléphone, centrée.
-const PROPOSED = 'flex flex-col gap-4 min-[900px]:mx-auto min-[900px]:w-full min-[900px]:max-w-180'
 const STEP = 'w-11.5 px-0'
 
 /**
@@ -35,13 +33,7 @@ export function MenuStep() {
   const { id } = route.useParams()
   const { state } = useSession(id)
   const { propose } = route.useSearch()
-  if (propose === true && state === 'menu') {
-    return (
-      <div className={PROPOSED}>
-        <ProposedMenu id={id} />
-      </div>
-    )
-  }
+  if (propose === true && state === 'menu') return <ProposedMenu id={id} />
   return <ChosenMenu id={id} />
 }
 

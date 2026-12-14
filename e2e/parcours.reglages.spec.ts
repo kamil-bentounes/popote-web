@@ -514,6 +514,32 @@ test.describe('Popote et moi', () => {
     }
   })
 
+  test('35. Limite du jour atteinte : la barre ne répond plus, Popote le dit avec son retour, le mois n’est pas plein, et tout se règle à l’écran', async ({ page, world }) => {
+    world.reachDayLimit()
+    // La feuille ne dit « demain » que d'un retour au lendemain du jour de l'appareil : celui du monde, un soir.
+    await page.clock.setSystemTime(new Date(`${TODAY}T19:00:00Z`))
+    await page.goto('/reglages/popote')
+    await expect(page.getByTestId('bulle-popote')).toHaveText('J’ai atteint ma limite pour aujourd’hui. Les réglages restent à l’écran. Je reviens à 6 h.')
+    const usage = page.getByRole('region', { name: 'Ce qu’on m’a demandé' })
+    await expect(usage).toContainText('Limite du jour atteinte')
+    await expect(usage.getByRole('progressbar', { name: 'Pris aujourd’hui' })).toHaveAttribute('aria-valuenow', '100')
+    await expect(usage).toContainText('Il reste 40 %')
+    await expect(usage.getByRole('progressbar', { name: 'Pris ce mois-ci' })).toHaveAttribute('aria-valuenow', '60')
+
+    await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Je me repose' })
+    await expect(sheet).toContainText('De retour demain à 6 h.')
+    await expect(sheet.getByRole('textbox', { name: 'Ta demande' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+
+    await page.goto('/reglages/cuisine')
+    await page.getByRole('button', { name: 'Four · 2 plats' }).click()
+    await expect(page.getByRole('button', { name: 'Four', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    expect(world.ownedAppliances()).toEqual(['plaques'])
+    expect(world.requests.filter(({ method, url }) => method === 'POST' && new URL(url).pathname.startsWith('/api/v1/threads'))).toEqual([])
+  })
+
   test('45. « Popote parle » s’allume pour Sam seul, « Écouter » prend la voix de l’appareil ; sans voix, la ligne est grisée', async ({ page, lea, world }) => {
     await page.addInitScript(() => {
       // La voix de l'appareil, simulée : ce qu'elle dit s'écrit dans `spoken`, avec la langue de la voix prise.
@@ -593,7 +619,7 @@ test.describe('aide et bugs', () => {
 
   /** Sam dit ce qui s'est passé, depuis l'aide : l'écran récapitule ce qui part, le ticket. */
   async function tell(page: Page, said: string) {
-    await page.goto('/reglages/aide/signaler')
+    await page.goto('/reglages/aide/bug')
     await page.getByRole('textbox', { name: 'Ce qui s’est passé' }).fill(said)
     await page.getByRole('button', { name: 'Continuer' }).click()
     return page.getByRole('region', { name: 'Signalement' })

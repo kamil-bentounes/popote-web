@@ -4,7 +4,7 @@
  */
 export const POPOTE_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))] min-[900px]:pr-90 min-[900px]:pb-0'
 
-/** La place de la barre seule, à réserver sous son contenu par l'écran qui la garde sur PC (`alwaysBar`, la cuisine). */
+/** La place de la barre seule, à réserver sous son contenu par l'écran qui la garde sur PC (`alwaysBar` : la cuisine, le menu proposé). */
 export const TALK_BAR_CLEARANCE = 'pb-[calc(--spacing(24)+env(safe-area-inset-bottom))]'
 
 /**

@@ -618,7 +618,8 @@ export class WeekWorld {
       const part = this.replacementFor(dish, offered)
       if (part === undefined) return []
       offered.add(part.portion_id)
-      return [{ day: lostDay, meal: lostMeal, person_id, dish_id: DISHES[part.dish].dish_id, short_name: DISHES[part.dish].short_name, portion_id: part.portion_id, slot_version: this.slot(lostDay, lostMeal, person).version }]
+      const { dish_id, short_name } = DISHES[part.dish]
+      return [{ day: lostDay, meal: lostMeal, person_id, portion_id: part.portion_id, slot_version: this.slot(lostDay, lostMeal, person).version, dish_id, short_name }]
     })
     return {
       entry: { id, day, meal, kind: 'addition', version: 1 },

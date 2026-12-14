@@ -1,12 +1,10 @@
-import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { delaiDeReprise, reessaie } from '../../api/reprises'
 import { budgetOptions } from '../../api/ressources/budget'
 import {
-  fetchFreshToSort,
-  fetchFreshValidated,
   patchLabel,
   StaleOperation,
   toSortOptions,
@@ -33,7 +31,8 @@ export interface LabelWrite {
 /**
  * Une écriture pas encore notée (spec du monde Budget, § 18), les cas jamais confondus : `checking` relit la liste après des reprises
  * sans réponse, `uncertain` n'y a pas trouvé l'étiquette, `unverified` n'a pas pu relire, `refused` a reçu une erreur que rejouer
- * peut guérir, `final` un refus que rejouer ne changerait pas (le point du mois validé, une étiquette hors de la liste).
+ * peut guérir, `final` un refus que rejouer ne changerait pas (le mois validé ou clos, l'opération d'un autre, une étiquette hors de la
+ * liste).
  */
 export interface WriteFailure {
   status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'final'
@@ -41,8 +40,7 @@ export interface WriteFailure {
 }
 
 const KEY = ['budget-operations', 'label'] as const
-const FINAL: ReadonlySet<number> = new Set([404, 409, 422])
-const optionsOf = (list: ListName) => (list === 'to_sort' ? toSortOptions : validatedOptions)
+const FINAL: ReadonlySet<number> = new Set([403, 404, 409, 422])
 const findIn = (list: OperationList | undefined, id: string) => [...(list?.household ?? []), ...(list?.personal ?? [])].find((one) => one.id === id)
 
 function replace(list: OperationList, operation: Operation): OperationList {
@@ -51,17 +49,12 @@ function replace(list: OperationList, operation: Operation): OperationList {
   return { ...list, household: list.household.map(swap), personal: list.personal.map(swap) }
 }
 
-function versionOf(queryClient: QueryClient, write: LabelWrite): Pick<Operation, 'id' | 'version'> {
-  const operation = findIn(queryClient.getQueryData(optionsOf(write.list).queryKey), write.operationId)
-  if (operation === undefined) throw new Error('une étiquette se choisit sur une opération lue')
-  return operation
-}
-
 /**
  * Les étiquettes choisies, une écriture à la fois (`scope`) : chacune part avec la version que la précédente a laissée, lue au moment
- * de partir. Le résultat se pose dans la liste lue, sans relecture. `onWritten` reçoit l'opération d'avant et ce que l'API a rendu.
+ * de partir. Le résultat se pose dans la liste lue, sans relecture. `month` est le mois ouvert du budget, celui des opérations
+ * validées qu'on corrige ; inconnu, elles ne sont pas montrées. `onWritten` reçoit l'opération d'avant et ce que l'API a rendu.
  */
-export function useLabelWrites(onWritten: (before: Operation | undefined, change: LabelChange, write: LabelWrite) => void) {
+export function useLabelWrites(month: string | undefined, onWritten: (before: Operation | undefined, change: LabelChange, write: LabelWrite) => void) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [failures, setFailures] = useState<readonly WriteFailure[]>([])
@@ -69,6 +62,17 @@ export function useLabelWrites(onWritten: (before: Operation | undefined, change
     filters: { mutationKey: KEY, status: 'pending' },
     select: (mutation) => (mutation.state.isPaused ? (mutation.state.variables as LabelWrite).operationId : null),
   })
+
+  const optionsOf = (list: ListName) => {
+    if (list === 'to_sort') return toSortOptions
+    if (month === undefined) throw new Error('les opérations validées se lisent dans le mois du budget')
+    return validatedOptions(month)
+  }
+  const versionOf = (write: LabelWrite): Pick<Operation, 'id' | 'version'> => {
+    const operation = findIn(queryClient.getQueryData(optionsOf(write.list).queryKey), write.operationId)
+    if (operation === undefined) throw new Error('une étiquette se choisit sur une opération lue')
+    return operation
+  }
 
   const fail = (failure: WriteFailure) => setFailures((current) => [...current.filter((other) => other.write.operationId !== failure.write.operationId), failure])
   const clear = (id: string) => setFailures((current) => current.filter((other) => other.write.operationId !== id))
@@ -89,7 +93,8 @@ export function useLabelWrites(onWritten: (before: Operation | undefined, change
   const check = async (write: LabelWrite, before: Operation | undefined) => {
     fail({ status: 'checking', write })
     try {
-      const list = await (write.list === 'to_sort' ? fetchFreshToSort : fetchFreshValidated)(queryClient)
+      // Sans se fier au cache : après des reprises sans réponse, c'est la liste relue qui dit ce qui est noté.
+      const list = await queryClient.fetchQuery({ ...optionsOf(write.list), staleTime: 0 })
       const operation = findIn(list, write.operationId)
       if (operation?.label && sameLabel(operation.label, write.label)) written(before, { operation, retained_rule: null }, write)
       else fail({ status: 'uncertain', write })
@@ -104,7 +109,7 @@ export function useLabelWrites(onWritten: (before: Operation | undefined, change
     retry: reessaie,
     retryDelay: delaiDeReprise,
     onMutate: (write) => findIn(queryClient.getQueryData(optionsOf(write.list).queryKey), write.operationId),
-    mutationFn: (write) => patchLabel(versionOf(queryClient, write), write.label, true, write.key),
+    mutationFn: (write) => patchLabel(versionOf(write), write.label, true, write.key),
     onSuccess: async (change, write, before) => {
       await store(write.list, change.operation)
       written(before, change, write)

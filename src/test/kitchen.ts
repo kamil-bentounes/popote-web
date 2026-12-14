@@ -15,6 +15,8 @@ export const CURRY = '00000000-0000-4000-8000-0000000c0001'
 export const LASAGNES = '00000000-0000-4000-8000-0000000c0002'
 export const TOM = '00000000-0000-4000-8000-0000000d0003'
 export const LEA_COOK = '00000000-0000-4000-8000-0000000d0002'
+/** Le cuisinier de qui tient le téléphone (`my_cook_id`). */
+export const MY_COOK = '00000000-0000-4000-8000-0000000d0001'
 /** Le jeton de synchro que rend la fausse API ; un geste fait sans réseau le renvoie. */
 export const SYNC_TOKEN = 'jeton-de-synchro'
 
@@ -23,6 +25,9 @@ type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
 
 export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => ({
   session_state: 'cooking',
+  my_cook_id: MY_COOK,
+  my_absent_cook_id: null,
+  hands_free: null,
   current: null,
   waiting_for: [],
   ahead: [],
@@ -34,7 +39,6 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   finished: null,
   forced_finish: null,
   sync_token: SYNC_TOKEN,
-  my_cook_id: null,
   ...overrides,
 })
 
@@ -115,6 +119,9 @@ interface KitchenScript {
   onClaim?: Answer<ClaimSent>
   onProblem?: Answer<ProblemSent>
   onDeparture?: Answer<string>
+  onArrival?: Answer<string>
+  /** Mains libres pris (`POST`) ou rendu (`DELETE`) : sans lui, cet appareil le prend toujours. */
+  onHandsFree?: (method: 'POST' | 'DELETE') => Response | void | Promise<Response | void>
   onOutage?: Answer<string>
   onTimer?: Answer<components['schemas']['CustomTimer']>
   /** « Pause » : sans lui, la session passe en pause. */
@@ -159,6 +166,8 @@ export function fakeKitchen(
     onClaim,
     onProblem,
     onDeparture,
+    onArrival,
+    onHandsFree,
     onOutage,
     onTimer,
     onPause,
@@ -177,6 +186,9 @@ export function fakeKitchen(
   const claims: ClaimSent[] = []
   const problems: ProblemSent[] = []
   const departures: string[] = []
+  const arrivals: { cookId: string; idempotencyKey: string | null }[] = []
+  /** Chaque prise (`POST`) et chaque rendu (`DELETE`) de mains libres, dans l'ordre où l'API les reçoit. */
+  const handsFree: ('POST' | 'DELETE')[] = []
   const outages: string[] = []
   const timersStarted: { body: components['schemas']['CustomTimer']; idempotencyKey: string | null }[] = []
   const pauses: PauseSent[] = []
@@ -253,6 +265,21 @@ export function fakeKitchen(
       departures.push(cookId)
       return onDeparture?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'cooking' })
     }),
+    http.post(`${API}/cooking-sessions/:id/cooks/:cookId/arrivals`, ({ params, request }) => {
+      const cookId = String(params.cookId)
+      arrivals.push({ cookId, idempotencyKey: request.headers.get('Idempotency-Key') })
+      return onArrival?.(cookId, change) ?? HttpResponse.json({ cook_id: cookId, present: true, outcome: 'applied', state: 'cooking' })
+    }),
+    http.post(`${API}/cooking-sessions/:id/hands-free`, async () => {
+      handsFree.push('POST')
+      const taken = handsFree.filter((method) => method === 'POST').length === 1 ? 'taken' : 'renewed'
+      const expiresAt = new Date(serverNow() + 60_000).toISOString()
+      return (await onHandsFree?.('POST')) ?? HttpResponse.json({ outcome: taken, expires_at: expiresAt })
+    }),
+    http.delete(`${API}/cooking-sessions/:id/hands-free`, async () => {
+      handsFree.push('DELETE')
+      return (await onHandsFree?.('DELETE')) ?? HttpResponse.json({ outcome: 'released' })
+    }),
     http.get(`${API}/cooking-sessions/:id/crew`, () => {
       crewReads += 1
       return crewNow === undefined ? problem(404, 'session_introuvable') : HttpResponse.json(crewNow)
@@ -308,6 +335,8 @@ export function fakeKitchen(
     claims,
     problems,
     departures,
+    arrivals,
+    handsFree,
     outages,
     timersStarted,
     pauses,

@@ -28,7 +28,7 @@ export function HelpScreen({ arrived }: { arrived: string | undefined }) {
           </li>
         )}
         <li>
-          <Link to="/reglages/aide/signaler" search={{ ecran: 'reglages/aide' }} className="carte-reglage carte-reglage--tomate">
+          <Link to="/reglages/aide/bug" search={{ ecran: 'reglages/aide' }} className="carte-reglage carte-reglage--tomate">
             <span className="carte-reglage-signe">
               <Bug />
             </span>

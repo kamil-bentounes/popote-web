@@ -55,6 +55,8 @@ export const kitchen = {
     ringing: (title: string): Phrase => ({ strong: NOTHING, after: ` Le minuteur de ${quoted(title)} sonne.` }),
     cook: (name: string): Phrase => ({ strong: NOTHING, after: ` ${name} s’en occupe.` }),
     alone: { strong: NOTHING } satisfies Phrase,
+    /** Proposé : hors de l'équipage, ou parti (« Je m'en vais »). */
+    away: { strong: 'Tu n’es pas en cuisine.' } satisfies Phrase,
   },
 
   meanwhile: 'Pendant ce temps',
@@ -133,7 +135,10 @@ export const kitchen = {
   failedQuestion: { strong: 'Raté ?', after: ' Je la refais, ou on laisse tomber cette recette ?' } satisfies Phrase,
   redo: 'Je la refais',
   drop: 'On laisse tomber',
-  /** Dans « … » (§ 11.4) : un autre cuisinier qui s'en va, un appareil qui n'est plus là. */
+  /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
+  leave: 'Je m’en vais',
+  /** Hors de « … » : parti, qui tient le téléphone revient. */
+  arrive: 'Je suis là !',
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
@@ -168,6 +173,10 @@ export const kitchen = {
       strong: `${name} s’en va ?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
     }),
+    /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
+    gone: { strong: 'C’est noté :', after: ' je refais le plan sans toi.' } satisfies Phrase,
+    /** Proposé : la spec ne dit que la phrase de ceux qui restent (« Léa est là ! Je lui donne la sauce. »). */
+    back: { strong: 'Te revoilà !', after: ' Je refais le plan avec toi.' } satisfies Phrase,
     nobodyLeft: { strong: 'Plus personne en cuisine :', after: ' je mets en pause.' } satisfies Phrase,
     /** Proposé : la spec dit les recettes qui attendent l'appareil, que l'API ne rend pas. */
     outage: (code: string): Phrase => ({ strong: `Sans ${applianceName(code).the},`, after: ' je refais le plan.' }),
@@ -184,6 +193,7 @@ export const kitchen = {
       skip: { strong: `Ton ${quoted('Passer')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       failed: { strong: `${quoted('C’est raté')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
+      arrive: { strong: 'Ton retour n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       out: { strong: `${quoted('Sorti')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
@@ -349,6 +359,11 @@ export const kitchen = {
    */
   voice: {
     hold: 'Maintenir pour parler',
+    handsFree: 'Mains libres',
+    /** Ce qu'implique le micro ouvert, sans rien promettre de faux (§ 11.5) : le service de dictée du navigateur entend tout. */
+    handsFreeConsent:
+      'Ton appareil écoute tant que cet écran est ouvert, et son service de dictée peut recevoir ce qu’il entend. Popote, elle, n’en garde rien.',
+    open: 'Micro ouvert',
     notUnderstood: {
       strong: 'Je n’ai pas compris.',
       after: ` Dis par exemple ${quoted('c’est fait')}, ${quoted('répète')} ou ${quoted('pause')}.`,
@@ -356,6 +371,9 @@ export const kitchen = {
     silence: { strong: 'Je n’ai rien entendu.', after: ' Garde le doigt sur le micro pendant que tu parles.' } satisfies Phrase,
     refused: { strong: 'Le micro est refusé.', after: ' Autorise-le dans les réglages du navigateur, ou fais-le au doigt.' } satisfies Phrase,
     failed: { strong: 'Je n’ai pas pu écouter.', after: ' Réessaie, ou fais-le au doigt.' } satisfies Phrase,
+    /** Un seul appareil écoute par session (§ 11.5, critère 52) : la phrase de la spec, et sa variante proposée quand c'est le mien. */
+    taken: (name: string): Phrase => ({ strong: `${name} écoute déjà sur son téléphone.` }),
+    takenByMe: { strong: 'Tu écoutes déjà sur un autre appareil.' } satisfies Phrase,
     /** Une fiche sans parts donne sa quantité écrite, sans échelle. */
     quantity: (quantity: string, servings: number | null): Phrase => ({
       strong: quantity,
