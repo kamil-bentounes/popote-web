@@ -5,6 +5,17 @@ import { classes } from '../ui/classes'
 import { Hob, Oven } from '../ui/icones'
 import { formatAmount, formatDuration } from './format'
 
+const STRIPES = 'bg-[repeating-linear-gradient(-45deg,var(--color-rose)_0_14px,var(--color-rose-pale)_14px_28px)]'
+
+/** Le bandeau rayé d'une recette inventée, et ce qu'il en dit. */
+export function InventedBand({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={classes('px-5 py-2 text-center', STRIPES, className)}>
+      <span className="pastille bg-papier">{children}</span>
+    </p>
+  )
+}
+
 const TILE = 'flex flex-col items-center rounded-champ border-[length:var(--trait)] border-encre px-1 py-2 text-center shadow-dur-petit'
 
 function Tile({ value, label, className, children }: { value: string; label: string; className: string; children?: ReactNode }) {
