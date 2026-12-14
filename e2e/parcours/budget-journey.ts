@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
-import { expect, test as guarded } from '../garde.ts'
+import { expect, test as guarded, surveille } from '../garde.ts'
 import { MonthWorld, type MonthStart } from './budget-month-world.ts'
+import { ReviewWorld } from './budget-review-world.ts'
 import { BudgetWorld, type Start } from './budget-world.ts'
 import { capturesOf } from './journey.ts'
 
@@ -60,6 +61,45 @@ export const monthTest = guarded.extend<{
     },
     { auto: true },
   ],
+})
+
+/**
+ * Les scénarios du point (12, 32, 33) : le 1er décembre, novembre est à boucler. Le navigateur du test est celui de Sam ; `lea`,
+ * celui de Léa, s'ouvre à la demande, sur le même appareil et la même API.
+ */
+export const reviewTest = guarded.extend<{ world: ReviewWorld; sam: void; lea: Page }>({
+  serviceWorkers: 'block',
+  // oxlint-disable-next-line no-empty-pattern -- Playwright lit dans ce motif les fixtures dont le monde dépend : il n'en a aucune
+  world: async ({}, provide) => provide(new ReviewWorld()),
+  sam: [
+    async ({ world, context, page }, provide) => {
+      await world.connect(context, world.sam)
+      await provide()
+      await expectNothingStored(page)
+    },
+    { auto: true },
+  ],
+  lea: async ({ world, browser }, provide, info) => {
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL } = info.project.use
+    const context = await browser.newContext({
+      viewport,
+      userAgent,
+      deviceScaleFactor,
+      isMobile,
+      hasTouch,
+      locale,
+      timezoneId,
+      baseURL,
+      serviceWorkers: 'block',
+    })
+    await world.connect(context, world.lea)
+    const page = await context.newPage()
+    const problems = await surveille(page)
+    await provide(page)
+    await expectNothingStored(page)
+    await context.close()
+    expect(problems, 'violations de CSP, erreurs de console ou exceptions du navigateur de Léa').toEqual([])
+  },
 })
 
 export { expect }
