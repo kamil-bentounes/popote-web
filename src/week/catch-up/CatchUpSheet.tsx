@@ -4,6 +4,7 @@ import { StrongPhrase } from '../../budget/StrongPhrase'
 import type { Phrase } from '../../textes/budget'
 import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
+import { PopoteSheet } from '../../today/PopoteSheet'
 import { Button } from '../../ui/Button'
 import { Sheet } from '../../ui/Sheet'
 import { formatWeekdayIn } from '../days'
@@ -97,7 +98,21 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
         <Question week={week} catchUp={catchUp} card={card} />
       )}
       <WriteLine change={catchUp} />
+      {card !== null && <SayIt week={week} card={card} open={step.kind === 'saying'} onClose={() => void catchUp.saidIt()} />}
     </div>
+  )
+}
+
+/** « Autre chose », « Je le dis » : la saisie d'« Aujourd'hui » (§ 5.5), visée sur le repas de la carte et la part qui y était prévue. */
+function SayIt({ week, card, open, onClose }: { week: Week; card: CatchUpCard; open: boolean; onClose: () => void }) {
+  return (
+    <PopoteSheet
+      open={open}
+      onClose={onClose}
+      heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, card.day, card.meal)) }}
+      shortcuts={null}
+      target={{ day: card.day, meal: card.meal, portion_id: card.portion?.portion_id ?? null }}
+    />
   )
 }
 

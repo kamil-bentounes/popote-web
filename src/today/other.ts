@@ -27,8 +27,8 @@ export function stockDishOf(detail: DishDetail, portionId: string): { dish: Stoc
   return { dish: { recipe_id: detail.dish.recipe_id, label: detail.dish.label, ...where }, kcal: Math.round(portion.kcal), protein: Math.round(portion.protein_g) }
 }
 
-/** § 5.5 : la bulle d'un autre plat noté, avec l'énergie de trop et la part prévue laissée au frigo, s'il y en a. */
-export function otherNotedPhrase({ goals_set, energy }: Today['journey'], kept: string | null): Phrase {
+/** § 5.5 : la bulle d'un autre plat noté, avec l'énergie de trop, s'il y en a. */
+export function otherNotedPhrase({ goals_set, energy }: Today['journey']): Phrase {
   const over = goals_set && energy.goal !== null && energy.value > energy.goal ? energy.value - energy.goal : null
-  return texts.other.noted(over, kept)
+  return texts.other.noted(over)
 }
