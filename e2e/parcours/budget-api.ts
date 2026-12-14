@@ -41,14 +41,15 @@ export async function serveApi(
   context: BrowserContext,
   requests: SeenRequest[],
   answer: (request: Request, path: string, body: Record<string, unknown>) => Reply,
+  quiet: Readonly<Record<string, object>> = QUIET_POPOTE,
 ) {
   await context.route('**/api/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     const body = (request.headers()['content-type']?.startsWith('application/json') ? request.postDataJSON() : {}) as Record<string, unknown>
     requests.push({ method: request.method(), path, body })
-    const quiet = request.method() === 'GET' ? QUIET_POPOTE[`/api/v1${path}`] : undefined
-    const { status, json } = quiet === undefined ? answer(request, path, body) : { status: 200, json: quiet }
+    const resting = request.method() === 'GET' ? quiet[`/api/v1${path}`] : undefined
+    const { status, json } = resting === undefined ? answer(request, path, body) : { status: 200, json: resting }
     await route.fulfill({ status, contentType: status >= 400 ? PROBLEM : 'application/json', body: json === undefined ? '' : JSON.stringify(json) })
   })
 }
