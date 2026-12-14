@@ -52,6 +52,9 @@ Les essais sont dans `e2e/bout-en-bout/`. Le banc (`playwright.config.ts`) les i
   parallèle dans la même base et ne se gênent pas ;
 - entre par le vrai parcours (`entreParLeCode`) : le code est lu dans la boîte Mailpit de la pile, puis retiré.
 
+Les notifications se lisent par `suisLesNotifications` (`aides/notifications.ts`), jamais par `getNotifications()` seul : lue entre
+son écriture et son affichage, Chromium efface une notification de sa base.
+
 `sql()` n'écrit dans la base qu'en administrateur, pour ce que l'appli ne sait pas faire (créer un foyer sans passer par une invitation).
 Tout le reste passe par l'écran ou par `/api`, comme une personne.
 
