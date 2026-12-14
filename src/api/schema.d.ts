@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * Les banques à brancher
-         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas.
+         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas, `503 banque_non_configuree` si elle n'est pas configurée.
          */
         get: operations["list_banks"];
         put?: never;
@@ -1758,7 +1758,7 @@ export interface paths {
         put?: never;
         /**
          * « Ça me va »
-         * @description Retient le menu proposé sous `menu_hash` en une écriture : les recettes hors du menu sont retirées, celles du menu retenues avec leurs parts, et le menu est validé. La même `key` rejoue la validation sans rien écrire. `409 menu_perime` pour un menu inconnu, de plus d'une heure, proposé avant un changement de la session, ou dont une recette n'est plus proposable ; `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée.
+         * @description Retient le menu proposé sous `menu_hash` en une écriture : les recettes hors du menu sont retirées, celles du menu retenues avec leurs parts, et le menu est validé. La même `key` rejoue la validation sans rien écrire. `409 menu_perime` pour un menu inconnu, de plus d'une heure, proposé avant un changement de la session, ou dont une recette n'est plus proposable. Sans `menu_hash` (« On passe aux courses » de « Je choisis »), le menu retenu à la main est validé tel quel, à la cible ou sous elle, sous `If-Match: "v<version>"` : `428` sans lui, `412` si la session a changé, `409 menu_vide` sans recette retenue ; un menu déjà validé ne s'écrit pas une seconde fois. `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée.
          */
         post: operations["confirm_cooking_menu"];
         delete?: never;
@@ -12575,9 +12575,9 @@ export interface components {
             key: string;
             /**
              * Menu Hash
-             * @description L'empreinte du menu proposé.
+             * @description L'empreinte du menu proposé ; absente, le menu retenu à la main est validé tel quel.
              */
-            menu_hash: string;
+            menu_hash?: string | null;
         };
         /** MenuDemand */
         MenuDemand: {
@@ -35677,6 +35677,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
                 /**
                  * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
                  * @example "depense-2026-11-12-0001"
@@ -35764,6 +35768,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -35788,6 +35803,17 @@ export interface operations {
             };
             /** @description Données invalides */
             422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
