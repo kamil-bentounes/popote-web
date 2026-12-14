@@ -266,6 +266,8 @@ export class TodayWorld {
     if (path === '/me/fridge') return { status: 200, json: this.fridgeView(me) }
     // La tuile Budget précharge son écran quand le pointeur la survole.
     if (path === '/me/budget') return { status: 200, json: BUDGET }
+    // Le lien des Réglages précharge le foyer dès que le clavier s'y attarde.
+    if (path === '/household') return { status: 200, json: this.household(me) }
     if (path === '/cooking/state') return { status: 200, json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } }
     if (path === '/assistant/limite') return { status: 200, json: this.limit() }
     if (path === '/threads') return { status: 200, json: this.threads(me) }
@@ -558,6 +560,23 @@ export class TodayWorld {
       left_reason: null,
       other_member_first_name: this.other(me).firstName,
       scheduled_deletion_at: null,
+    }
+  }
+
+  private household(me: Person): Schemas['Foyer'] {
+    return {
+      id: 'foyer-sam-lea',
+      name: 'Foyer de Sam et Léa',
+      custom_name: null,
+      name_version: 1,
+      seats: this.people.length,
+      members: this.people.map((person) => ({
+        id: person.id,
+        first_name: person.firstName,
+        color_slot: person.colorSlot,
+        is_me: person === me,
+        role: person === this.people[0] ? 'owner' : 'member',
+      })),
     }
   }
 

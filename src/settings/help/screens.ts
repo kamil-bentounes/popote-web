@@ -36,6 +36,7 @@ const SCREENS = {
   'recettes/ajouter': 'titreAjouterRecette',
   'recettes/brouillon/id': 'titreBrouillon',
   'recettes/id': 'titreRecette',
+  'recettes/inventer': 'titreInventerRecette',
   reglages: 'titreReglages',
   'reglages/a-propos': 'titreAPropos',
   'reglages/aide': 'titreAide',

@@ -4,16 +4,30 @@ import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import { draftOptions, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
-import { answerQuestion, editDraft, keepDraft } from '../api/ressources/recipe-readings'
+import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft } from '../api/ressources/recipe-readings'
 import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
+import { inventionBody, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
 
 /**
  * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
  * et il est relu, ou une panne. Une correction se refuse aussi : sa recette a changé depuis l'ouverture (`recipe_changed`), une
- * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie).
+ * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie). Une recette
+ * inventée a été ajustée (`adjusted` : sa phrase, la version qui en est née et les textes d'avant, pour éclairer ce qui a changé), ou
+ * son ajustement, comme « Autre idée », n'a pas abouti (`not_invented`).
  */
 export type DraftWriteOutcome =
-  { kind: 'moved' | 'recipe_changed' | 'cooking' } | { kind: 'replaced'; recipeId: string } | { kind: 'failed'; error: Error }
+  | { kind: 'moved' | 'recipe_changed' | 'cooking' }
+  | { kind: 'replaced'; recipeId: string }
+  | { kind: 'failed' | 'not_invented'; error: Error }
+  | { kind: 'adjusted'; phrase: string; version: number; before: ReadonlySet<string> }
+
+interface DraftWriteEvents {
+  onAnswered: () => void
+  /** L'API a ajusté la recette inventée : ce qu'il faut acheter et la note d'allergies ont pu changer. */
+  onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
+  /** « Autre idée » a inventé une autre recette, dans un autre brouillon. */
+  onInvented?: (draftId: string, memory: InventionMemory) => void
+}
 
 /** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
 const MOVED = new Set(['question_changee', 'questions_restantes', 'brouillon_incomplet', 'etape_a_verifier', 'brouillon_non_lu'])
@@ -21,11 +35,13 @@ const isMoved = (error: Error) =>
   error instanceof ErreurApi && (error.status === 412 || (error.status === 409 && MOVED.has(error.code ?? '')))
 
 /**
- * Répondre aux questions de Popote, corriger le brouillon et garder la recette (spec § 8.3, § 8.4). Rien ne change à l'écran avant
- * la réponse de l'API ; un second appui pendant l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui :
- * l'API ne répond, ne corrige ni ne garde deux fois.
+ * Répondre aux questions de Popote, corriger le brouillon et garder la recette (spec § 8.3, § 8.4) ; ajuster en une phrase une
+ * recette inventée, ou en demander une autre (§ 8.5). Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant
+ * l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui : l'API ne répond, ne corrige ni ne garde deux
+ * fois. Un ajustement ou une invention, qui attendent le modèle, ne se reprennent pas seuls : le redemander après une coupure garde
+ * leur identifiant, que l'API rejoue.
  */
-export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => void }) {
+export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented }: DraftWriteEvents) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<DraftWriteOutcome | null>(null)
   const [keptRecipe, setKeptRecipe] = useState<string | null>(null)
@@ -96,6 +112,42 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
     onError: failed,
   })
 
+  const adjustment = useRetryIdentity()
+  const adjust = useMutation({
+    scope: { id: `brouillon-${id}` },
+    mutationFn: ({ version, phrase, adjustmentId }: { version: number; phrase: string; adjustmentId: string }) =>
+      adjustDraft(id, version, adjustmentId, phrase),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: async ({ version, to_buy, allergy_notice }, { phrase }) => {
+      // Les lignes ajustées sont réécrites, sous d'autres identifiants : ce qui a changé se reconnaît à son texte.
+      const read = queryClient.getQueryData(queryKey)
+      const before = new Set(read?.state === 'ready' ? [...read.ingredients, ...read.steps].map(({ text }) => text) : [])
+      await reread()
+      setOutcome({ kind: 'adjusted', phrase, version, before })
+      onAdjusted?.(remembered(null, { to_buy, allergy_notice }))
+    },
+    onError: (error) => {
+      adjustment.failed(error)
+      if (isMoved(error) || (error instanceof ErreurApi && error.code === 'brouillon_garde')) return failed(error)
+      setOutcome({ kind: 'not_invented', error })
+    },
+  })
+
+  const invention = useRetryIdentity()
+  const another = useMutation({
+    mutationFn: ({ draftId, request }: { draftId: string; request: InventionRequest }) => inventRecipe(inventionBody(draftId, request)),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: (result, { request }) => onInvented?.(result.draft_id, remembered(request, result)),
+    onError: (error) => {
+      invention.failed(error)
+      setOutcome({ kind: 'not_invented', error })
+    },
+  })
+
   const start = () => {
     if (sending.current) return false
     sending.current = true
@@ -116,7 +168,16 @@ export function useDraftWrites(id: string, { onAnswered }: { onAnswered: () => v
       edit.mutate({ version, edit: next, key: nouvelleCle() })
       return true
     },
-    busy: answer.isPending || keep.isPending || edit.isPending,
+    adjust: (version: number, phrase: string) => {
+      if (start()) adjust.mutate({ version, phrase, adjustmentId: adjustment.take({ version, phrase }) })
+    },
+    /** « Autre idée » : la même demande, sans les titres déjà proposés. */
+    another: (request: InventionRequest) => {
+      if (start()) another.mutate({ draftId: invention.take(request), request })
+    },
+    busy: answer.isPending || keep.isPending || edit.isPending || adjust.isPending || another.isPending,
+    /** Popote invente : un ajustement ou une autre idée attend le modèle. */
+    inventing: adjust.isPending || another.isPending,
     outcome,
     keptRecipe,
   }

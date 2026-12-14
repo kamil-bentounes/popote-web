@@ -3,6 +3,7 @@ import { createRouter, type RouterHistory } from '@tanstack/react-router'
 import { Chargement } from './etats/Chargement'
 import { ErreurRoute } from './etats/ErreurRoute'
 import { NonTrouvee } from './etats/NonTrouvee'
+import type { InventionMemory } from './recipes/useInvention'
 import { routeTree } from './routeTree.gen'
 
 /** Les réglages communs, partagés avec les tests (qui montent d'autres arbres de routes). */
@@ -49,5 +50,7 @@ declare module '@tanstack/history' {
     fromFridge?: boolean
     /** Le détail d'un jour s'est ouvert depuis la semaine : sur PC, refermer son panneau revient en arrière. */
     fromWeek?: boolean
+    /** Ce que l'invention, puis chaque ajustement, ont dit de la recette du brouillon : sa demande (« Autre idée »), quoi acheter. */
+    invention?: InventionMemory
   }
 }
