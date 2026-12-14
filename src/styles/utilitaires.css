@@ -1,0 +1,14 @@
+/* Les utilitaires de l'appli, au-dessus des composants : posés sur un composant, ils l'emportent sur lui. */
+
+/* Du texte pour les lecteurs d'écran seulement : sur une `.bulle` qui se tait, sa boîte cachée ne garde ni marges ni place. */
+@utility sr-seul {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

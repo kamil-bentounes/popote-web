@@ -359,11 +359,6 @@ describe('base.css', () => {
     for (const cote of ['top', 'right', 'bottom', 'left']) expect(texte).toContain(`env(safe-area-inset-${cote})`)
   })
 
-  it('offre `.sr-seul`, qui masque sans retirer du lecteur d’écran', () => {
-    const texte = lisSansCommentaires('base.css')
-    expect(texte).toMatch(/\.sr-seul\s*\{[^}]*position:\s*absolute[^}]*width:\s*1px[^}]*overflow:\s*hidden/)
-  })
-
   it('ne redouble pas `[hidden]` : le preflight de Tailwind le pose déjà (et respecte `hidden=until-found`)', () => {
     expect(lisSansCommentaires('base.css')).not.toContain('[hidden]')
   })
@@ -406,5 +401,15 @@ describe('index.css compilé par Tailwind', () => {
     expect(couche('components')).not.toContain('.p-2')
     expect(couche('utilities')).toContain('.p-2')
     expect(couche('utilities')).not.toContain('.bouton')
+  })
+
+  it('offre `.sr-seul` parmi les utilitaires : posé sur un composant (une `.bulle` qui se tait), il masque sa boîte sans la laisser dans le flux', async () => {
+    const compilateur = await compile(lis('index.css'), { base, onDependency: () => undefined })
+    const css = postcss.parse(compilateur.build(['sr-seul']))
+    const declarations: string[] = []
+    css.walkRules('.sr-seul', (regle) => {
+      if (regle.parent?.type === 'atrule' && estCouche(regle.parent, 'utilities')) regle.walkDecls((decl) => void declarations.push(`${decl.prop}: ${decl.value}`))
+    })
+    expect(declarations).toEqual(expect.arrayContaining(['position: absolute', 'width: 1px', 'height: 1px', 'padding: 0', 'overflow: hidden', 'border: 0']))
   })
 })

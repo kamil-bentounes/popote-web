@@ -19,6 +19,13 @@ function amountOf(typed: string): number | null | undefined {
   return Number.isFinite(amount) && amount > 0 ? amount : undefined
 }
 
+/** Ce qui ne va pas dans la quantité lue : l'API arrondirait des pièces à virgule sans le dire. */
+function amountError(amount: number | null | undefined, unit: Quantity['unit']) {
+  if (amount === undefined) return texts.add.badQuantity
+  if (amount !== null && unit === 'piece' && !Number.isInteger(amount)) return texts.add.wholePieces
+  return undefined
+}
+
 interface NewItemSheetProps {
   open: boolean
   onClose: () => void
@@ -52,9 +59,9 @@ function NewItemForm({ onAdd }: Pick<NewItemSheetProps, 'onAdd'>) {
     event.preventDefault()
     const said = name.trim().replace(/\s+/g, ' ')
     const parsed = amountOf(amount)
-    const found = { name: said === '' ? texts.add.noName : undefined, amount: parsed === undefined ? texts.add.badQuantity : undefined }
+    const found = { name: said === '' ? texts.add.noName : undefined, amount: amountError(parsed, unit) }
     setErrors(found)
-    if (found.name !== undefined || parsed === undefined) return
+    if (found.name !== undefined || found.amount !== undefined || parsed === undefined) return
     onAdd(said, parsed === null ? null : { amount: parsed, unit })
   }
 

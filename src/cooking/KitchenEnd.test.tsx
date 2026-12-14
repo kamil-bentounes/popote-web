@@ -226,8 +226,9 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     const { api, cooking, routeur, user } = open({
       screens: { me: kitchen({ current: card('c1') }) },
       stopPreview: () => questions,
+      // L'API rend le bilan d'une session arrêtée avec une recette cuite ; ses étapes pas faites le restent.
       onStop: (_, change) => {
-        change('me', { session_state: 'to_store' })
+        change('me', { session_state: 'to_store', current: null, finished: ENDED })
         cooking.change(ID, { state: 'to_store' })
       },
     })
@@ -252,6 +253,9 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     ])
     // Le curry pas commencé laisse ses ingrédients au placard : la lecture ne le nomme pas.
     expect(api.stopPreviews).toEqual([[]])
+    // Un arrêt ne fête rien : « C'est cuit ! » est la dernière étape faite. On dresse.
+    await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
+    expect(screen.queryByRole('heading', { name: 'C’est cuit !' })).not.toBeInTheDocument()
   })
 
   it('sans aucune recette cuite, la session est arrêtée : retour à l’entrée de Cuisiner', async () => {
@@ -461,13 +465,13 @@ describe('« Terminer quand même » (§ 11.6)', () => {
 })
 
 describe('« C’est cuit ! » (§ 11.6)', () => {
-  /** La dernière étape : son « Fait » finit la cuisine, et la session passe au rangement. */
+  /** La dernière étape : son « Fait » finit la cuisine, toutes les étapes sont faites, et la session passe au rangement. */
   function lastStep(finished: typeof ENDED) {
     const opened = open({
-      screens: { me: kitchen({ current: card('c1') }) },
+      screens: { me: kitchen({ current: card('c1'), progress: { done: 30, total: 31 } }) },
       onGesture: (sent, change) => {
         if (sent.kind !== 'done') return
-        change('me', { session_state: 'to_store', current: null, finished })
+        change('me', { session_state: 'to_store', current: null, progress: { done: 31, total: 31 }, finished })
         opened.cooking.change(ID, { state: 'to_store' })
       },
     })

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { expectLegendInsideItsBlock } from './aides/legende.ts'
 import { openPopote, popoteColumn } from './aides/popote.ts'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
 import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.ts'
@@ -31,15 +32,6 @@ async function saveGoals(page: Page, question: string) {
   await expect(bubble(page)).toContainText(spaced(question))
   await page.getByRole('button', { name: 'Oui' }).click()
   await expect(bubble(page)).toHaveText('Réglé !')
-}
-
-/** La légende d'un groupe encadré se lit sous la bordure de son bloc : WebKit annule son `float` quand le `fieldset` est en flex, et la pose sur la bordure. */
-async function expectLegendInsideItsBlock(group: Locator) {
-  const overlap = await group.locator('legend').evaluate((legend) => {
-    const block = legend.closest('.bloc')!
-    return block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).borderTopWidth) - legend.getBoundingClientRect().top
-  })
-  expect(overlap, 'la légende chevauche la bordure de son bloc').toBeLessThanOrEqual(0)
 }
 
 /** Le texte d'un bouton tient sur une ligne : aucun mot n'est coupé ni renvoyé sous les autres. */

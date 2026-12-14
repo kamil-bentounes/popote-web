@@ -2,24 +2,33 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { FridgeBubble } from '../api/ressources/fridge'
 import { todayOptions } from '../api/ressources/today'
-import { weekOptions } from '../api/ressources/week'
+import { weekOptions, type MealSlot } from '../api/ressources/week'
 import { fridge as texts } from '../textes/fridge'
 import { today as todayTexts } from '../textes/today'
 import { week as weekTexts } from '../textes/week'
 import { Button } from '../ui/Button'
+import type { CatchUpMeal } from '../week/catch-up/useCatchUp'
 import { momentIn } from '../week/meal/phrases'
 import { ineligibleText } from './phrases'
 import type { BubbleGesture } from './useBubbleGesture'
 
 type Bubble<Kind extends FridgeBubble['kind']> = Extract<FridgeBubble, { kind: Kind }>
 
+/** Les états d'une case notée : mangé, mangé autre chose, rien mangé. */
+const NOTED: ReadonlySet<MealSlot['state']> = new Set(['eaten', 'eaten_other', 'nothing_eaten'])
+
 const FATES = ['fridge', 'freezer', 'trash'] as const
+
+/** Le repas passé d'un membre à rattraper, ouvert par le « Oui » de « Tu l'as mangée mercredi soir ? ». */
+export type CatchUpTarget = { personId: string; meal: CatchUpMeal }
+
+type ActionsProps = { bubble: FridgeBubble; today: string; gesture: BubbleGesture; onCatchUp: (target: CatchUpTarget) => void }
 
 /**
  * Les boutons sous la bulle (§ 8) : ceux de la chose à faire, ou la suite d'une écriture (« Annuler », « Réessayer », « Oui » et
  * « Non » à un repas proposé). `today` : le jour de l'API à Paris, d'où se disent les repas.
  */
-export function BubbleActions({ bubble, today, gesture }: { bubble: FridgeBubble; today: string; gesture: BubbleGesture }) {
+export function BubbleActions({ bubble, today, gesture, onCatchUp }: ActionsProps) {
   if (gesture.pending) return null
   if (gesture.uncertain) {
     return (
@@ -62,7 +71,7 @@ export function BubbleActions({ bubble, today, gesture }: { bubble: FridgeBubble
       )
     )
   }
-  return <ChoreActions bubble={bubble} today={today} gesture={gesture} />
+  return <ChoreActions bubble={bubble} today={today} gesture={gesture} onCatchUp={onCatchUp} />
 }
 
 /** La rangée des boutons. Une par chose (`key`) : le second appui d'un double appui tombe sur l'ancienne rangée, pas sur la suivante. */
@@ -70,7 +79,7 @@ function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-2 flex flex-wrap gap-2">{children}</div>
 }
 
-function ChoreActions({ bubble, today, gesture }: { bubble: FridgeBubble; today: string; gesture: BubbleGesture }) {
+function ChoreActions({ bubble, today, gesture, onCatchUp }: ActionsProps) {
   const key = 'portion_ids' in bubble ? `${bubble.kind}:${bubble.portion_ids.join(',')}` : bubble.kind
   const { busy, send } = gesture
   switch (bubble.kind) {
@@ -93,9 +102,8 @@ function ChoreActions({ bubble, today, gesture }: { bubble: FridgeBubble; today:
       )
     }
     case 'ask_eaten': {
-      const { person_id, meal, slot_version } = bubble
-      const eaten = () =>
-        send({ kind: 'eaten', answer: { id: crypto.randomUUID(), person_id, day: meal.day, meal: meal.meal, answer: 'eaten_planned', slot_version } })
+      // « Oui » ouvre le rattrapage de ce repas, avec cette part (§ 8) : on y dit aussi combien, ou ce qu'on a mangé d'autre.
+      const eaten = () => onCatchUp({ personId: bubble.person_id, meal: bubble.meal })
       return (
         <Actions key={key}>
           <Button size="petit" pause={busy} onClick={eaten}>
@@ -155,7 +163,8 @@ function FateActions({ bubble, gesture }: { bubble: Bubble<'ask_fate'>; gesture:
 
 /**
  * « Je la mange ce soir » : la part va sur le repas que montre l'accueil (« ce midi » jusqu'à 15 h), à la version lue de ma case, et
- * remplace ce qui y était prévu. Le bouton attend l'accueil et la semaine.
+ * remplace ce qui y était prévu. Le bouton attend l'accueil et la semaine. Mon repas déjà noté ne se prévoit plus : l'API refuserait,
+ * et la même bulle reviendrait ; Popote le dit à la place du bouton.
  */
 function EatToday({ bubble, today, gesture }: { bubble: Bubble<'eat_today'>; today: string; gesture: BubbleGesture }) {
   const { data: shown } = useQuery(todayOptions)
@@ -167,6 +176,7 @@ function EatToday({ bubble, today, gesture }: { bubble: Bubble<'eat_today'>; tod
     .find((candidate) => candidate.day === day)
     ?.meals.find((candidate) => candidate.meal === meal)
     ?.slots.find((candidate) => candidate.person_id === planned.me)
+  if (slot !== undefined && NOTED.has(slot.state)) return <p className="mt-2 text-note">{texts.bubble.alreadyNoted(meal)}</p>
   const plan = { kind: 'portion' as const, dish_id: bubble.dish_id, portion_id: portionId }
   const eat = () =>
     gesture.send({

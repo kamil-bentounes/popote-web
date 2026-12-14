@@ -1,16 +1,22 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { Choices } from '../../budget/setup/Choices'
 import { fridge } from '../../textes/fridge'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Croix } from '../../ui/icones'
-import { errorsOf, numberOf, type ChangeLine, type DishValues, type LineErrors, type NewLine, type TicketLine } from './ticketLines'
+import { numberOf, type ChangeLine, type DishValues, type LineErrors, type NewLine, type TicketLine } from './ticketLines'
 import type { AddSheetState } from './useAddSheet'
 
 const texts = fridge.add
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const whole = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
+
+/** Le premier champ d'une ligne en saisie (son nom), sinon son texte à toucher ; la case à cocher n'est pas un début de ligne. */
+const lineStart = (id: string) => {
+  const line = `[data-line="${CSS.escape(id)}"]`
+  return `${line} input:not([type="checkbox"]), ${line} button`
+}
 
 const amount = (quantity: number | null, unit: string | null) => [quantity === null ? null : number.format(quantity), unit].filter(Boolean).join('\u00a0')
 
@@ -30,8 +36,8 @@ function leftText(line: ChangeLine) {
 export function Ticket({ add }: { add: AddSheetState }) {
   const headingId = useId()
   const root = useRef<HTMLDivElement>(null)
-  // La ligne touchée pour la modifier : son premier champ prend le focus une fois ouvert.
-  const [touched, setTouched] = useState<string | null>(null)
+  const intro = useRef<HTMLParagraphElement>(null)
+  const addForgotten = useRef<HTMLButtonElement>(null)
   const { lines } = add
   const frozen = add.failure === 'uncertain'
   const editing = add.editing && !frozen
@@ -43,16 +49,39 @@ export function Ticket({ add }: { add: AddSheetState }) {
     if (add.invalidAttempts > 0) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [add.invalidAttempts])
 
+  // Où va le focus une fois les lignes rendues : à l'arrivée, ce que Popote a compris ou vu, ou le nom de la ligne à écrire ; puis la
+  // ligne touchée, la nouvelle, ou celle qui prend la place d'une ligne enlevée (la précédente pour la dernière, l'ajout s'il n'en reste
+  // aucune). Gardé hors de l'état : le poser ne doit rien rendre de plus.
+  const nextFocus = useRef<number | 'intro' | null>(add.editing ? 0 : 'intro')
   useEffect(() => {
-    if (editing && touched !== null) root.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(touched)}"] input:not([type="checkbox"])`)?.focus()
-  }, [editing, touched])
+    const target = nextFocus.current
+    if (target === null) return
+    nextFocus.current = null
+    if (target === 'intro') {
+      intro.current?.focus()
+      return
+    }
+    const line = lines[Math.min(target, lines.length - 1)]
+    const start = line === undefined ? null : root.current?.querySelector<HTMLElement>(lineStart(line.id))
+    const focused = start ?? addForgotten.current
+    focused?.focus()
+  }, [lines, editing])
+
+  const remove = (index: number, id: string) => {
+    nextFocus.current = index
+    add.remove(id)
+  }
 
   return (
     <div ref={root} className="flex flex-col gap-3">
-      {add.origin === 'said' && <p className="titre text-titre-s">{texts.ticket.understood}</p>}
+      {add.origin === 'said' && (
+        <p ref={intro} tabIndex={-1} className="titre text-titre-s">
+          {texts.ticket.understood}
+        </p>
+      )}
       {fromPhoto && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p>
+          <p ref={intro} tabIndex={-1}>
             <StrongPhrase phrase={texts.ticket.seen(add.seenCount)} />
           </p>
           {!frozen && (
@@ -72,11 +101,11 @@ export function Ticket({ add }: { add: AddSheetState }) {
           {onlyPantry ? texts.ticket.inPantry : texts.ticket.toStore}
         </h3>
         <ul className="flex flex-col divide-y-2 divide-dashed divide-encre">
-          {lines.map((line) => (
+          {lines.map((line, index) => (
             <li key={line.id} data-line={line.id} className="flex items-start gap-2 py-2">
               <Check line={line} add={add} frozen={frozen} />
               {editing ? (
-                <LineFields line={line} add={add} />
+                <LineFields line={line} add={add} onRemove={() => remove(index, line.id)} />
               ) : frozen ? (
                 <span className="min-w-0 flex-auto">{line.kind === 'change' ? <ChangeText line={line} /> : <NewText line={line} />}</span>
               ) : (
@@ -84,7 +113,7 @@ export function Ticket({ add }: { add: AddSheetState }) {
                   type="button"
                   className="min-w-0 flex-auto cursor-pointer text-left"
                   onClick={() => {
-                    setTouched(line.id)
+                    nextFocus.current = index
                     add.edit()
                   }}
                 >
@@ -92,7 +121,7 @@ export function Ticket({ add }: { add: AddSheetState }) {
                 </button>
               )}
               {fromPhoto && !editing && !frozen && (
-                <Button variant="blanc" size="petit" className="min-w-(--cible) shrink-0" aria-label={texts.ticket.remove(line.name)} onClick={() => add.remove(line.id)}>
+                <Button variant="blanc" size="petit" className="min-w-(--cible) shrink-0" aria-label={texts.ticket.remove(line.name)} onClick={() => remove(index, line.id)}>
                   <Croix className="size-5" />
                 </Button>
               )}
@@ -100,7 +129,15 @@ export function Ticket({ add }: { add: AddSheetState }) {
           ))}
         </ul>
         {!frozen && (
-          <button type="button" className="lien self-start font-extrabold" onClick={add.addForgotten}>
+          <button
+            ref={addForgotten}
+            type="button"
+            className="lien self-start font-extrabold"
+            onClick={() => {
+              nextFocus.current = lines.length
+              add.addForgotten()
+            }}
+          >
             {texts.ticket.addForgotten}
           </button>
         )}
@@ -173,10 +210,10 @@ function ChangeText({ line }: { line: ChangeLine }) {
 const PLACES = ['fridge', 'freezer', 'pantry'] as const
 
 /** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé, et suivent ce qui s'écrit ensuite. */
-function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
+function LineFields({ line, add, onRemove }: { line: TicketLine; add: AddSheetState; onRemove: () => void }) {
   const choiceName = useId()
   const fromPhoto = add.origin === 'photo'
-  const errors = add.showErrors ? errorsOf(line) : {}
+  const errors = add.showErrors ? add.lineErrors(line) : {}
   const legend = line.name.trim() || texts.field.name
   return (
     <fieldset className="flex min-w-0 flex-auto flex-col gap-2">
@@ -232,16 +269,23 @@ function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
               onChange={(event) => add.change(line.id, { unit: event.target.value })}
             />
           )}
-          <Field label={texts.field.bestBefore} type="date" autoComplete="off" value={line.bestBefore} onChange={(event) => add.change(line.id, { bestBefore: event.target.value })} />
+          <Field
+            label={texts.field.bestBefore}
+            type="date"
+            autoComplete="off"
+            value={line.bestBefore}
+            erreur={errors.bestBefore}
+            onChange={(event) => add.change(line.id, { bestBefore: event.target.value })}
+          />
         </>
       )}
       {/* Une ligne lue sur une photo s'enlève comme un produit que Popote aurait inventé : le bouton le dit, sans autre nom. */}
       {fromPhoto ? (
-        <Button variant="blanc" size="petit" className="self-start" onClick={() => add.remove(line.id)}>
+        <Button variant="blanc" size="petit" className="self-start" onClick={onRemove}>
           {texts.ticket.removeProduct}
         </Button>
       ) : (
-        <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(legend)} onClick={() => add.remove(line.id)}>
+        <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(legend)} onClick={onRemove}>
           {texts.ticket.removeShort}
         </Button>
       )}

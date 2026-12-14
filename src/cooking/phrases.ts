@@ -17,11 +17,13 @@ function formatShortDay(day: string): string {
   return `${number === 1 ? '1er' : number} ${monthFormat.format(date)}`
 }
 
-/** « 11 h 40 », « 9 h » */
+const NBSP = '\u00a0'
+
+/** « 11 h 40 », « 9 h » : des espaces insécables, pour qu'une heure ne se coupe jamais en fin de ligne. */
 export function formatTime(instant: string): string {
   const parts = Object.fromEntries(timeFormat.formatToParts(new Date(instant)).map((part) => [part.type, part.value]))
   const hour = Number(parts.hour)
-  return parts.minute === '00' ? `${hour} h` : `${hour} h ${parts.minute}`
+  return parts.minute === '00' ? `${hour}${NBSP}h` : `${hour}${NBSP}h${NBSP}${parts.minute}`
 }
 
 /** « Session de dimanche » d'après le jour prévu ; sans jour, « Session du 15 nov. », le jour où elle est née (§ 4.2). */
