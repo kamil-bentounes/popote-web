@@ -2,8 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { kitchenOptions } from '../api/ressources/cooking-kitchen'
-import { giveThumb, type Thumb } from '../api/ressources/cooking-storing'
+import { answerDurationProposal, giveThumb, type DurationProposal, type Thumb } from '../api/ressources/cooking-storing'
 import { optionsEcriture } from '../api/reprises'
+import { StrongPhrase } from '../budget/StrongPhrase'
 import { formatDuration } from '../recipes/format'
 import { kitchen } from '../textes/kitchen'
 import { Block } from '../ui/Block'
@@ -20,7 +21,8 @@ export interface EndedRecipe {
 
 /**
  * La carte « La session », à la fin du rangement (spec du monde Cuisiner, § 12.5) : le temps passé en cuisine, lu dans le bilan de la
- * cuisine, et pour chaque recette « On refait ? ». Rien n'est obligatoire : la carte se ferme.
+ * cuisine, les cuissons qu'il propose d'allonger (§ 4.5), et pour chaque recette « On refait ? ». Rien n'est obligatoire : la carte se
+ * ferme.
  */
 export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: readonly EndedRecipe[]; onClose: () => void }) {
   const heading = useId()
@@ -38,6 +40,15 @@ export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: 
         {texts.title}
       </h2>
       {finished != null && <p>{texts.duration(formatDuration(finished.real_min))}</p>}
+      {finished?.proposals.map((proposal) => {
+        // La carte nomme les recettes dressées : une cuisson d'une autre n'a pas de titre à dire, elle ne se pose pas.
+        const title = recipes.find((recipe) => recipe.recipeId === proposal.recipe_id)?.title
+        return (
+          title !== undefined && (
+            <LongerCooking key={`${proposal.recipe_id}/${proposal.step_rank}`} id={id} title={title} proposal={proposal} />
+          )
+        )
+      })}
       <ul className="flex flex-col gap-3">
         {recipes.map((recipe) => (
           <Thumbs key={recipe.recipeId} id={id} recipe={recipe} />
@@ -47,6 +58,52 @@ export function SessionEndCard({ id, recipes, onClose }: { id: string; recipes: 
         {texts.close}
       </Button>
     </Block>
+  )
+}
+
+/**
+ * « Lasagnes : 40 min de cuisson la prochaine fois ? », avec « Oui » et « Non » : rien ne change sans « Oui ». Une fois répondu, la
+ * question laisse place à la réponse que le foyer garde, qui prend le focus.
+ */
+function LongerCooking({ id, title, proposal }: { id: string; title: string; proposal: DurationProposal }) {
+  const decided = useRef<HTMLParagraphElement>(null)
+  const answer = useMutation({
+    ...optionsEcriture(({ cle, accept }: { cle: CleIdempotence; accept: boolean }) =>
+      answerDurationProposal(id, { recipe_id: proposal.recipe_id, step_rank: proposal.step_rank, accept }, cle),
+    ),
+  })
+  const decision = answer.data
+  useEffect(() => {
+    if (decision !== undefined) decided.current?.focus()
+  }, [decision])
+  const give = (accept: boolean) => answer.mutate({ cle: nouvelleCle(), accept })
+
+  if (decision !== undefined) {
+    return (
+      <p ref={decided} tabIndex={-1}>
+        {texts.decided({
+          accepted: decision.accepted,
+          minutes: formatDuration(decision.minutes),
+          already: decision.outcome === 'already_done',
+        })}
+      </p>
+    )
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2">
+        <StrongPhrase phrase={texts.longer(title, formatDuration(proposal.new_minutes))} />
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        <Button size="petit" variant="blanc" busy={answer.isPending} onClick={() => give(true)}>
+          {texts.yes}
+        </Button>
+        <Button size="petit" variant="blanc" busy={answer.isPending} onClick={() => give(false)}>
+          {texts.no}
+        </Button>
+      </div>
+      <output className="block empty:hidden">{answer.isError ? texts.failed : null}</output>
+    </fieldset>
   )
 }
 

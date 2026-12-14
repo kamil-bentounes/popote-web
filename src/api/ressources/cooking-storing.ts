@@ -7,13 +7,16 @@ import type { components } from '../schema'
 
 /*
  * Ranger une session dressée (spec du monde Cuisiner, § 12.2 à § 12.5) : où va chaque barquette, « Tout ranger » en une écriture, et
- * le pouce de la fin.
+ * la carte de la fin : le pouce, la cuisson à allonger.
  */
 type Schemas = components['schemas']
 export type StoragePreview = Schemas['StoragePreview']
 export type StoragePlacement = Schemas['StoragePlacement']
 type PantryCorrection = Schemas['PantryCorrection']
 export type Thumb = Schemas['ThumbRequest']
+export type DurationProposal = Schemas['DurationProposal']
+type DurationAnswer = Schemas['DurationDecisionRequest']
+export type DurationDecision = Schemas['DurationDecision']
 
 /** « Cuit le » : aujourd'hui, ou jusqu'à trois jours en arrière, selon l'API. */
 export const COOKED_ON_DAYS_BACK = 3
@@ -105,5 +108,17 @@ export const giveThumb = (id: string, thumb: Thumb, key: CleIdempotence) =>
     client.POST('/api/v1/cooking-sessions/{id}/thumbs', {
       params: { path: { id }, header: { 'Idempotency-Key': key } },
       body: thumb,
+    }),
+  )
+
+/**
+ * « Oui » ou « Non » à une cuisson que le bilan propose d'allonger (§ 4.5). Rend la réponse que le foyer garde : la première, quand
+ * l'autre a répondu avant (`outcome: already_done`).
+ */
+export const answerDurationProposal = (id: string, answer: DurationAnswer, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/duration-proposals', {
+      params: { path: { id }, header: { 'Idempotency-Key': key } },
+      body: answer,
     }),
   )

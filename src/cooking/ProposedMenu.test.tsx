@@ -73,8 +73,9 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     const summary = screen.getByRole('list', { name: 'Le menu en bref' })
     expect(summaryOf(summary)).toEqual(['10 parts', `1${NBSP}h${NBSP}50`, `≈ 62${NBSP}€`])
     await waitFor(() => expect(bubble()).toHaveTextContent('Voilà un menu. Ça te va ?'))
-    // Rien n'est retenu d'un menu : le contrat ne prend pas de clé d'idempotence.
-    expect(proposalsSent(api)).toEqual([expect.objectContaining({ key: null, body: { mode: 'propose' } })])
+    expect(proposalsSent(api)).toEqual([
+      expect.objectContaining({ key: null, body: { mode: 'propose' } }),
+    ])
     await verifieAxe(container)
   })
 
@@ -137,7 +138,9 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     mount(PROPOSED)
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Je m’arrête à 4 parts : je n’ai pas de quoi en faire plus. Ça te va ?'))
-    expect(screen.getByText('Je ne connais pas vos allergies : ce menu n’en tient pas compte.')).toBeVisible()
+    const unknown = screen.getByText('Je ne connais pas tes allergies :', { selector: 'strong' })
+    expect(unknown.parentElement).toHaveTextContent(/^Je ne connais pas tes allergies : vérifie les ingrédients\.$/)
+    expect(unknown).toBeVisible()
   })
 
   it('« Autre menu » montre le suivant du classement ; au bout, Popote le dit et le menu reste', async () => {
@@ -315,6 +318,17 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
       [recipeId(2), 4],
       [recipeId(3), 2],
     ])
+  })
+
+  it('« Ça me va » sur un menu que le placard couvre en entier : la session est prête, Popote mène à son plan sans passer par les courses', async () => {
+    const api = fakeCooking(server, [emptyMenu()], { recipes: RECIPES })
+    fakeMenuProposals(server, api, { ranking: [FIRST], pantryCovers: true })
+    const { user, routeur } = mount(PROPOSED)
+
+    await user.click(await screen.findByRole('button', { name: 'Ça me va' }))
+
+    await untilElapsed(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/plan`))
+    expect(api.find(ID)?.state).toBe('ready')
   })
 
   it('« Ça me va » pendant qu’un autre menu arrive ne valide pas celui qui s’en va', async () => {
