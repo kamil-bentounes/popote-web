@@ -8,6 +8,7 @@
 | [`confidentialite.md`](confidentialite.md) | Les textes proposés pour la future page de confidentialité (le suivi des erreurs) |
 | [`performance.md`](performance.md) | Les budgets Lighthouse, leurs mesures, comment les relever |
 | [`banc.md`](banc.md) | Le banc des composants et ses contrôles Playwright (`npm run e2e`) |
+| [`bout-en-bout.md`](bout-en-bout.md) | Le harnais de bout en bout : le front contre la vraie API locale et sa base (`npm run e2e:bout-en-bout`) |
 | [`ci.md`](ci.md) | La CI : légère sur un brouillon, complète au passage en prêt ; ses mesures |
 | [`../README.md`](../README.md) | Lancer en local, vérifier |
 | [`contrat.md`](contrat.md) | La copie épinglée du contrat de `popote-api`, le client généré, la CI de dérive |

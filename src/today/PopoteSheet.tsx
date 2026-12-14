@@ -1,7 +1,7 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useState, type FormEvent, type ReactNode, type Ref } from 'react'
-import type { Segment, TurnReply } from '../api/ressources/assistant'
+import { Fragment, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { screenCode } from '../settings/help/screen-code'
 import { annonces } from '../textes/marmite'
@@ -16,7 +16,10 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
+import { ChargesBlock } from './ChargesBlock'
 import { RecapBlock } from './RecapBlock'
+import { Segments } from './Segments'
+import { SettingBlock } from './SettingBlock'
 import type { Conversation } from './usePopote'
 import { usePopoteView, type PopoteView } from './usePopoteView'
 
@@ -91,7 +94,7 @@ export function PopoteHeading({ view, title, line, children }: { view: PopoteVie
 
 /** Les raccourcis de la barre, repliés quand Popote se repose ou qu'un récapitulatif finit le fil. */
 export function BarShortcuts({ view: { resting, thread, exchange, send } }: { view: PopoteView }) {
-  const endsOnBlock = (thread?.messages.at(-1)?.block_ref ?? null) !== null
+  const endsOnBlock = thread != null && shownBlockOf(thread, thread.messages.at(-1)?.block_ref ?? null) !== null
   if (resting || endsOnBlock) return null
   return (
     <Shortcuts>
@@ -108,6 +111,23 @@ function Shortcuts({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap gap-2">{children}</div>
 }
 
+type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => void }>
+
+// Les genres de bloc que le fil montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
+// n'est pas affiché »).
+const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
+  recapitulatif: RecapBlock,
+  reglage: SettingBlock,
+  charges: ChargesBlock,
+}
+
+/** Le bloc que montre un message, s'il est d'un genre que le fil sait montrer. */
+function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): { block: Block; View: BlockView } | null {
+  const block = blockOf(thread, ref)
+  const View = block && BLOCK_VIEWS[block.kind]
+  return block && View ? { block, View } : null
+}
+
 /**
  * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
  * réponse (`onGo` quand il emmène vers un écran) et le message du repos.
@@ -117,15 +137,15 @@ export function PopoteThread({ view, onGo, className, children }: { view: Popote
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
-        const block = blockOf(thread, message.block_ref)
+        const shown = shownBlockOf(thread, message.block_ref)
         return (
           // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
           // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
           <Fragment key={index}>
             <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
-            {block !== null && (
+            {shown !== null && (
               <Bubble from="popote">
-                <RecapBlock threadId={thread.id} block={block} />
+                <shown.View threadId={thread.id} block={shown.block} onGo={onGo} />
               </Bubble>
             )}
           </Fragment>
@@ -247,10 +267,7 @@ export function Bubble({ from, segments, children }: { from: 'person' | 'popote'
         from === 'person' ? 'ml-8 self-end bg-jaune-pale' : 'mr-8 self-start bg-papier',
       )}
     >
-      {segments?.map((segment, index) =>
-        // oxlint-disable-next-line react/no-array-index-key -- les segments d'un message ne bougent pas
-        segment.t === 'gras' ? <strong key={index}>{segment.v}</strong> : <span key={index}>{segment.v}</span>,
-      )}
+      {segments && <Segments segments={segments} />}
       {children}
     </m.div>
   )
