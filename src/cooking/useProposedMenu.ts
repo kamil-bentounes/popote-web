@@ -9,29 +9,41 @@ import {
   nextDemand,
   proposeMenu,
   type ConfirmedMenu,
-  type MenuDemand,
   type MenuProposal,
   type ShownMenu,
+  type UnderstoodFilters,
 } from '../api/ressources/menu-proposal'
 import { delaiDeReprise, reessaie } from '../api/reprises'
+import type { ListeningTrouble } from './speechRecognition'
+import type { Heard } from './useHoldToTalk'
+
+/** Les 300 caractères d'une phrase que l'API lit. */
+export const PHRASE_MAX = 300
 
 /**
- * Ce qui a suivi le dernier appui : le menu validé, la fin du classement (le menu affiché reste), un menu périmé (un autre se
- * demande), ou une panne.
+ * Ce qui a suivi le dernier appui ou la dernière phrase : le menu validé, la fin du classement (le menu affiché reste), un menu périmé
+ * (un autre se demande), ce que Popote a compris d'une phrase, une phrase qui ne dit aucun filtre, trop d'aliments écartés ou une phrase
+ * illisible (le menu affiché reste), une écoute sans phrase, ou une panne.
  */
-export type ProposalOutcome = { kind: 'confirmed' | 'no_more' | 'stale' } | { kind: 'failed'; error: Error }
+export type ProposalOutcome =
+  | { kind: 'confirmed' | 'no_more' | 'stale' | 'not_understood' | 'too_many' | 'unreadable' | 'silence' }
+  | { kind: 'understood'; filters: UnderstoodFilters }
+  | { kind: 'unheard'; trouble: ListeningTrouble }
+  | { kind: 'failed'; error: Error }
 
-/** Ce qui part : la recette à changer, ou rien pour « Autre menu ». */
-type Asked = { card: string | null }
+/** Ce qui part : le menu suivant, une recette à changer, ou une phrase. */
+type Asked = { kind: 'next' } | { kind: 'change'; card: string } | { kind: 'say'; phrase: string }
 
-/** L'appui en cours d'envoi. */
-export type PendingPress = { kind: 'another' | 'confirm' } | { kind: 'change'; card: string }
+/** L'appui en cours d'envoi, ou la phrase en cours de lecture. */
+export type PendingPress = { kind: 'another' | 'confirm' | 'say' } | { kind: 'change'; card: string }
 
 /**
- * Le menu que Popote propose (§ 6.2) : le menu affiché, « Autre menu », « Changer » et « Ça me va ». Un envoi à la fois, rien ne
- * change à l'écran avant la réponse. « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la même validation.
- * Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, à la place de la proposition (un retour
- * arrière ne la redemanderait pas).
+ * Le menu que Popote propose (§ 6.2) : le menu affiché, « Autre menu », « Changer », « Ça me va », et ce qu'on en dit (`say`, ou
+ * `heard` au micro). Un envoi à la fois, rien ne change à l'écran avant la réponse. Une phrase comprise remplace le menu par le meilleur
+ * sous ses filtres, ou complète sous ces filtres les recettes déjà retenues ; ses filtres repartent ensuite avec « Autre menu » et
+ * « Changer ». « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la même validation. Validé, le menu ne
+ * change plus : `celebrated` relit la session et mène aux courses, à la place de la proposition (un retour arrière ne la
+ * redemanderait pas).
  */
 export function useProposedMenu(session: CookingSession) {
   const queryClient = useQueryClient()
@@ -56,22 +68,38 @@ export function useProposedMenu(session: CookingSession) {
         return queryClient.invalidateQueries({ queryKey: options.queryKey })
       case 'session_etat_incompatible':
         return rereadCooking(queryClient, session.id)
+      case 'trop_de_filtres':
+        return setOutcome({ kind: 'too_many' })
+      case 'lecture_indisponible':
+        return setOutcome({ kind: 'unreadable' })
       default:
         setOutcome({ kind: 'failed', error })
     }
   }
 
-  const demand = useMutation<MenuProposal, Error, { shown: ShownMenu } & Asked>({
+  const completing = session.recipes.length > 0
+  const demand = useMutation<MenuProposal, Error, { shown: ShownMenu; asked: Asked }>({
     scope: { id: `session-${session.id}` },
     retry: reessaie,
     retryDelay: delaiDeReprise,
-    mutationFn: ({ shown: { proposal, rank }, card }) => {
-      const asked: MenuDemand =
-        card === null ? nextDemand(session.recipes.length > 0, rank) : { mode: 'change', menu_hash: proposal.menu_hash, card }
-      return proposeMenu(session.id, asked)
+    mutationFn: async ({ shown: { proposal, rank }, asked }) => {
+      const { filters } = proposal
+      if (asked.kind === 'next') return proposeMenu(session.id, nextDemand(completing, rank, filters))
+      if (asked.kind === 'change') {
+        return proposeMenu(session.id, { mode: 'change', menu_hash: proposal.menu_hash, card: asked.card, filters })
+      }
+      // Seul `propose` lit une phrase : ses filtres complètent ensuite les recettes retenues.
+      const read = await proposeMenu(session.id, { mode: 'propose', phrase: asked.phrase, filters })
+      if (read.understood === null || !completing) return read
+      const completed = await proposeMenu(session.id, { mode: 'complete', filters: read.filters })
+      return { ...completed, understood: read.understood }
     },
-    onSuccess: (proposal, { shown: before }) => {
+    onSuccess: (proposal, { shown: before, asked }) => {
       sending.current = false
+      if (asked.kind === 'say') {
+        if (proposal.understood === null) return setOutcome({ kind: 'not_understood' })
+        setOutcome({ kind: 'understood', filters: proposal.understood })
+      }
       queryClient.setQueryData(options.queryKey, { proposal, rank: proposal.rank ?? before.rank })
     },
     onError,
@@ -93,9 +121,16 @@ export function useProposedMenu(session: CookingSession) {
     request()
   }
 
-  const ask = (card: string | null) => {
+  const ask = (asked: Asked) => {
     const current = shown.data
-    if (current !== undefined) send(() => demand.mutate({ shown: current, card }))
+    if (current !== undefined) send(() => demand.mutate({ shown: current, asked }))
+  }
+
+  const heard = (listened: Heard) => {
+    if (listened.kind === 'said') return ask({ kind: 'say', phrase: listened.transcript.slice(0, PHRASE_MAX) })
+    // Une écoute qui finit pendant un envoi ne cache pas sa réponse.
+    if (sending.current) return
+    setOutcome(listened.kind === 'silence' ? { kind: 'silence' } : { kind: 'unheard', trouble: listened.kind })
   }
 
   const celebrated = useCallback(() => {
@@ -104,19 +139,32 @@ export function useProposedMenu(session: CookingSession) {
   }, [queryClient, navigate, session.id])
 
   let pending: PendingPress | null = null
-  if (demand.isPending) pending = demand.variables.card === null ? { kind: 'another' } : { kind: 'change', card: demand.variables.card }
+  if (demand.isPending) pending = pendingOf(demand.variables.asked)
   else if (confirmation.isPending) pending = { kind: 'confirm' }
 
   return {
     shown,
     outcome,
     pending,
-    another: () => ask(null),
-    change: (card: string) => ask(card),
+    another: () => ask({ kind: 'next' }),
+    change: (card: string) => ask({ kind: 'change', card }),
+    say: (phrase: string) => ask({ kind: 'say', phrase }),
+    heard,
     confirm: () => {
       const current = shown.data
       if (current !== undefined) send(() => confirmation.mutate({ menuHash: current.proposal.menu_hash, gesture: crypto.randomUUID() }))
     },
     celebrated,
+  }
+}
+
+const pendingOf = (asked: Asked): PendingPress => {
+  switch (asked.kind) {
+    case 'next':
+      return { kind: 'another' }
+    case 'change':
+      return { kind: 'change', card: asked.card }
+    case 'say':
+      return { kind: 'say' }
   }
 }

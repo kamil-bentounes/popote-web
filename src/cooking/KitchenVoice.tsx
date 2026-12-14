@@ -12,11 +12,10 @@ import { formatDuration, formatQuantity } from '../recipes/format'
 import { hasDeviceVoice, sayWithDeviceVoice } from '../settings/popote/deviceVoice'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
-import { MICROPHONE, TalkBar } from '../today/TalkBar'
+import { TalkBar } from '../today/TalkBar'
 import { useHidesTalkBar } from '../today/talk-bar-visibility'
-import { classes } from '../ui/classes'
-import { Micro } from '../ui/icones'
 import { Switch } from '../ui/Switch'
+import { HoldMicrophone } from './HoldMicrophone'
 import { gestureOf, noCardPhrase } from './kitchenPhrases'
 import { addressesPopote, lineFor, understood, type VoiceRequest } from './kitchenVoice'
 import { canListenHandsFree } from './speechRecognition'
@@ -225,45 +224,5 @@ function OpenMicrophone() {
     <span role="img" aria-label={texts.voice.open} className="grid size-12.5 shrink-0 place-items-center">
       <span className="size-4.5 rounded-pastille border-[length:var(--trait)] border-encre bg-tomate" />
     </span>
-  )
-}
-
-interface HoldMicrophoneProps {
-  listening: boolean
-  press: () => void
-  release: () => void
-}
-
-/**
- * Le gros micro, à garder sous le doigt : il écoute de l'appui au lâcher de ce doigt-là, un second doigt n'y change rien. Au clavier ou au
- * lecteur d'écran, l'appui est un clic sans pointeur : l'écoute se ferme seule après la phrase. Un appui long n'ouvre pas le menu.
- */
-function HoldMicrophone({ listening, press, release }: HoldMicrophoneProps) {
-  const holder = useRef<number | null>(null)
-  const lift = ({ pointerId }: { pointerId: number }) => {
-    if (pointerId !== holder.current) return
-    holder.current = null
-    release()
-  }
-  return (
-    <button
-      type="button"
-      aria-label={texts.voice.hold}
-      onPointerDown={({ button, pointerId }) => {
-        if (button !== 0 || holder.current !== null) return
-        holder.current = pointerId
-        press()
-      }}
-      onPointerUp={lift}
-      onPointerCancel={lift}
-      onPointerLeave={lift}
-      onClick={({ detail }) => {
-        if (detail === 0) press()
-      }}
-      onContextMenu={(event) => event.preventDefault()}
-      className={classes(MICROPHONE, 'touch-none select-none', listening ? 'bg-tomate' : 'bg-ciel')}
-    >
-      <Micro className="size-6.5" />
-    </button>
   )
 }

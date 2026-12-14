@@ -7,13 +7,18 @@ import type { CookingSession } from './cooking'
 
 /*
  * Le menu que Popote propose (spec du monde Cuisiner, § 6.2) : le meilleur du classement, le suivant, une carte changée, ou les recettes
- * retenues complétées ; « Ça me va » le valide.
+ * retenues complétées, sous les filtres qu'une phrase a dits ; « Ça me va » le valide.
  */
 type Schemas = components['schemas']
 export type MenuDemand = Schemas['MenuDemand']
 export type MenuProposal = Schemas['MenuProposal']
 export type MenuItem = Schemas['MenuItem']
 export type MenuReason = MenuItem['reason']
+/** Les filtres en vigueur d'un menu, à renvoyer tels quels avec les demandes suivantes. */
+export type MenuFilters = MenuProposal['filters']
+/** Ce que Popote a compris d'une phrase, pour le récapitulatif. */
+export type UnderstoodFilters = Schemas['UnderstoodFilters']
+export type DishType = Schemas['DishType']
 export type MenuJob = Schemas['PlanJob']
 export type ConfirmedMenu = Schemas['ConfirmedMenu']
 
@@ -35,8 +40,12 @@ export interface ShownMenu {
   rank: number
 }
 
-/** Le menu suivant du classement : celui d'après, ou la complétion d'après quand des recettes étaient déjà retenues. */
-export const nextDemand = (completing: boolean, rank: number): MenuDemand => ({ mode: completing ? 'complete' : 'another', rank })
+/** Le menu suivant du classement, sous les mêmes filtres : celui d'après, ou la complétion d'après quand des recettes étaient retenues. */
+export const nextDemand = (completing: boolean, rank: number, filters: MenuFilters): MenuDemand => ({
+  mode: completing ? 'complete' : 'another',
+  rank,
+  filters,
+})
 
 /**
  * Le menu affiché pour cette version de la session : le meilleur, ou ses recettes retenues complétées jusqu'à la cible. « Autre menu »
