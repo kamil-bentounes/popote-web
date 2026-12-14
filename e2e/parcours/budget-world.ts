@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import type { components, paths } from '../../src/api/schema.d.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios du Budget (spec du monde Budget, § 19) : une seule API simulée, avec son état, et une banque d'essai aux
@@ -187,6 +188,8 @@ export class BudgetWorld {
     const [, seatId] = /^\/budget\/seats\/([^/]+)\/income$/.exec(path) ?? []
     const [, connectionId] = /^\/budget\/bank-connections\/([^/]+)\/accounts$/.exec(path) ?? []
 
+    const quiet = QUIET_POPOTE[`/api/v1${path}`]
+    if (request.method() === 'GET' && quiet !== undefined) return { status: 200, json: quiet }
     if (route === 'GET /me') return { status: 200, json: this.describe(me) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
