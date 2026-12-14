@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
-import type { components, paths } from '../../src/api/schema.d.ts'
+import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 
 /*
  * Le monde des scénarios du Budget (spec du monde Budget, § 19) : une seule API simulée, avec son état, et une banque d'essai aux
@@ -8,35 +8,12 @@ import type { components, paths } from '../../src/api/schema.d.ts'
  * part (`writesTo`), et ce qui ne part pas.
  */
 
-type Schemas = components['schemas']
 type Setup = Schemas['Setup']
 type Charge = Schemas['Charge']
 type Connection = Schemas['ConnexionBancaire']
-type Method = 'get' | 'put' | 'post' | 'patch'
-/** Le corps d'une réponse réussie, tel que le contrat le décrit. */
-type Answer<Path extends keyof paths, Verb extends Method, Status extends 200 | 201 = 200> = paths[Path][Verb] extends {
-  responses: { [code in Status]: { content: { 'application/json': infer Json } } }
-}
-  ? Json
-  : never
-
-interface SeenRequest {
-  method: string
-  path: string
-  body: Record<string, unknown>
-}
-
-interface Reply {
-  status: number
-  json?: unknown
-}
-
-const PROBLEM = 'application/problem+json'
 /** La banque d'essai : son adresse, celle où l'API envoie la personne donner son accord. */
 const TEST_BANK = 'https://banque-essai.exemple'
 const BANK_NAME = 'Banque d’essai'
-const euros = (cents: number): Schemas['Montant'] => ({ amount_cents: cents, currency: 'EUR' })
-const problem = (status: number, code: string, more: object = {}): Reply => ({ status, json: { title: code, status, code, ...more } })
 const pastille = (code: string, label: string, period: Charge['period'] = 'month', credit_code: string | null = null): Schemas['PastilleDuCatalogue'] => ({
   code,
   label,
@@ -86,13 +63,6 @@ const CATALOG: Schemas['Catalogue'] = {
 const JOINT_ACCOUNTS = ['4821', '0937']
 /** Ce que la première lecture trouve : 90 jours du compte joint. */
 const FIRST_READING_OPERATIONS = 37
-
-interface Person {
-  id: string
-  firstName: string
-  email: string
-  seatId: string
-}
 
 interface Authorization {
   id: string
@@ -161,14 +131,7 @@ export class BudgetWorld {
   }
 
   async connect(context: BrowserContext, personId: string) {
-    await context.route('**/api/**', async (route) => {
-      const request = route.request()
-      const path = new URL(request.url()).pathname.replace('/api/v1', '')
-      const body = (request.headers()['content-type']?.startsWith('application/json') ? request.postDataJSON() : {}) as Record<string, unknown>
-      this.requests.push({ method: request.method(), path, body })
-      const { status, json } = this.answer(personId, request, path, body)
-      await route.fulfill({ status, contentType: status >= 400 ? PROBLEM : 'application/json', body: json === undefined ? '' : JSON.stringify(json) })
-    })
+    await serveApi(context, this.requests, (request, path, body) => this.answer(personId, request, path, body))
     // La banque d'essai : la page où Sam dit oui ou non, qui le renvoie à l'adresse de retour avec le jeton de sa demande.
     await context.route(`${TEST_BANK}/**`, async (route) => {
       const asked = new URL(route.request().url())
@@ -187,7 +150,7 @@ export class BudgetWorld {
     const [, seatId] = /^\/budget\/seats\/([^/]+)\/income$/.exec(path) ?? []
     const [, connectionId] = /^\/budget\/bank-connections\/([^/]+)\/accounts$/.exec(path) ?? []
 
-    if (route === 'GET /me') return { status: 200, json: this.describe(me) }
+    if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
     if (route === 'GET /budget/catalog') return { status: 200, json: CATALOG }
@@ -366,21 +329,6 @@ export class BudgetWorld {
       due_month: said.period === 'month' ? null : 1,
       nature: 'fixed',
       version: 1,
-    }
-  }
-
-  private describe(me: Person): Answer<'/api/v1/me', 'get'> {
-    const other = this.people.find((person) => person !== me)!
-    return {
-      id: me.id,
-      email: me.email,
-      display_name: me.firstName,
-      role: me === this.people[0] ? 'owner' : 'member',
-      household: { id: 'f1', name: 'Foyer de Sam et Léa' },
-      other_member_first_name: other.firstName,
-      left_household_at: null,
-      left_reason: null,
-      scheduled_deletion_at: null,
     }
   }
 

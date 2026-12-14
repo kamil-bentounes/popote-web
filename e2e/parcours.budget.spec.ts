@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { capture, expect, test } from './parcours/budget-journey.ts'
+import { bubble, capture, expect, spaced, test } from './parcours/budget-journey.ts'
 import type { SeedCharge } from './parcours/budget-world.ts'
 
 /*
@@ -8,9 +8,6 @@ import type { SeedCharge } from './parcours/budget-world.ts'
  * l'API prouve (elle ne propose aucun compte perso, ni un oubli déjà posé ; le jeton ne sert qu'une fois) est vérifié dans popote-api :
  * ici, l'écran montre ce qu'elle rend, et n'écrit rien d'autre.
  */
-
-/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu les accepte. */
-const spaced = (text: string) => new RegExp(text.replace(/[.?()]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
 
 /**
  * Une pastille cochée, par son nom : « Électricité 60 €, à deux, cochée ». Chromium compte le texte réservé aux lecteurs d'écran
@@ -28,7 +25,6 @@ const choose = (page: Page, name: string) =>
     .filter({ has: page.getByRole('radio', { name, exact: true }) })
     .click()
 
-const bubble = (page: Page) => page.locator('.bulle')
 const counter = (page: Page, name: string) => page.getByRole('region', { name: 'Les compteurs' }).getByText(name).locator('..')
 const card = (page: Page, heading: string) => page.getByRole('region', { name: heading, exact: true })
 

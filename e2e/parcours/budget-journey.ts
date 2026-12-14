@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test as guarded } from '../garde.ts'
+import { MonthWorld, type MonthStart } from './budget-month-world.ts'
 import { BudgetWorld, type Start } from './budget-world.ts'
 import { capturesOf } from './journey.ts'
 
@@ -42,6 +43,31 @@ export const test = guarded.extend<{
   ],
 })
 
+/** Les scénarios du mois (9 à 15) : le budget est posé, la banque branchée ; `month` dit le jour et ce que la banque a lu. */
+export const monthTest = guarded.extend<{
+  month: MonthStart
+  world: MonthWorld
+  sam: void
+}>({
+  month: [{ day: 13 }, { option: true }],
+  serviceWorkers: 'block',
+  world: async ({ month }, provide) => provide(new MonthWorld(month)),
+  sam: [
+    async ({ world, context, page }, provide) => {
+      await world.connect(context, world.sam)
+      await provide()
+      await expectNothingStored(page)
+    },
+    { auto: true },
+  ],
+})
+
 export { expect }
 
 export const capture = capturesOf('budget', {})
+
+/** Les montants s'écrivent avec des espaces insécables (« 2 600 € ») : le texte attendu les accepte. */
+export const spaced = (text: string) => new RegExp(text.replace(/[.?()]/g, '\\$&').replace(/(?<=\d) (?=\d{3}\b)| (?=€)/g, '\\s'))
+
+/** La bulle de Popote, sur chaque écran du Budget. */
+export const bubble = (page: Page) => page.locator('.bulle')
