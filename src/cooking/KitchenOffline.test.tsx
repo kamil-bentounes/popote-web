@@ -68,6 +68,7 @@ function open(screen: Partial<Kitchen> = {}) {
 const heading = (name: string) => screen.findByRole('heading', { level: 2, name })
 const done = () => screen.getByRole('button', { name: 'Fait' })
 const skip = () => screen.getByRole('button', { name: 'Passer' })
+const more = () => screen.getByRole('button', { name: 'Plus d’actions' })
 const said = () => screen.getByRole('status', { name: 'Popote' }).textContent?.replace(/\s+/g, ' ').trim()
 const offline = () => act(() => onlineManager.setOnline(false))
 const online = () => act(() => onlineManager.setOnline(true))
@@ -227,6 +228,31 @@ describe('la cuisine gardée sur l’appareil (§ 19 ; K-C14)', () => {
     await waitFor(() => expect(api.gestures).toHaveLength(1))
     expect(api.gestures[0]).toMatchObject({ kind: 'done', target_id: 'c1', sync_token: SYNC_TOKEN })
     expect(api.gestures[0]?.key).toBe(kept.pending[0]?.gesture.key)
+  })
+
+  it('rechargée après un « Fait », « … » propose encore de l’annuler, sous la clé de ce « Fait » ; annulé, il ne revient plus', async () => {
+    const first = open()
+    await heading('Émince 3 oignons.')
+    await first.user.click(done())
+    await heading('Rince le riz.')
+    await waitFor(async () => expect((await keptKitchenOf(ID))?.lastDone?.gestureKey).toBe(first.api.gestures[0]?.key))
+    first.unmount()
+
+    const reloaded = mount(`/cuisiner/session/${ID}/cuisine`)
+    await heading('Rince le riz.')
+    await reloaded.user.click(more())
+    await reloaded.user.click(await screen.findByRole('button', { name: 'Annuler le dernier Fait' }))
+
+    await waitFor(() => expect(said()).toBe('Ton « Fait » est annulé.'))
+    expect(first.api.cancellations).toEqual([first.api.gestures[0]?.key])
+    await waitFor(async () => expect((await keptKitchenOf(ID))?.lastDone ?? null).toBeNull())
+    reloaded.unmount()
+
+    const again = mount(`/cuisiner/session/${ID}/cuisine`)
+    await heading('Rince le riz.')
+    await again.user.click(more())
+    expect(await screen.findByRole('dialog', { name: 'En cuisine' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Annuler le dernier Fait' })).not.toBeInTheDocument()
   })
 
   it('un geste en attente ne se rejoue pas sous un autre compte : il est oublié', async () => {

@@ -322,6 +322,8 @@ describe('« Mangé » hors ligne', () => {
     await user.click(await within(row()).findByRole('button', { name: 'Annuler le repas' }))
     expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+    // § 12 : le lien parti, le focus va au bouton de la ligne.
+    expect(eat()).toHaveFocus()
     const reads = api.reads
     act(() => onlineManager.setOnline(true))
     // Le retour du réseau relit P1 : quand elle est relue, une écriture restée en file serait déjà repartie.
