@@ -248,6 +248,7 @@ test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote'
   test.use({ at: MARDI_MIDI })
 
   const fateQuestion = (dish: string) => `Et ta part de ${dish} ? Tu as mangé dehors.`
+  // Les noms se lisent en entier : sur PC, la suggestion « Reste quoi au congélateur ? » de la colonne de Popote contient « Au congélateur ».
 
   test('39. « Et ta part de lasagnes ? » : « Au congélateur » offert ; « Au frigo » garde sa date et propose ce soir ; pour le gratin, il est éteint avec sa raison', async ({
     page,
@@ -264,7 +265,7 @@ test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote'
 
     await lea.page.goto('/frigo')
     await expect(bubble(lea.page)).toContainText(fateQuestion('lasagnes'))
-    for (const fate of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(lea.page.getByRole('button', { name: fate })).toBeEnabled()
+    for (const fate of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(lea.page.getByRole('button', { name: fate, exact: true })).toBeEnabled()
     await accessible(lea.page)
     expect(world.sent, 'Popote ne choisit jamais : rien n’est écrit avant la réponse').toEqual([])
 
@@ -285,7 +286,7 @@ test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote'
 
     await page.goto('/frigo')
     await expect(bubble(page)).toContainText(fateQuestion('gratin'))
-    const freezer = page.getByRole('button', { name: 'Au congélateur' })
+    const freezer = page.getByRole('button', { name: 'Au congélateur', exact: true })
     await expect(freezer).toBeDisabled()
     await expect(freezer).toHaveAccessibleDescription('La recette ne se congèle pas.')
     await accessible(page)
@@ -303,7 +304,7 @@ test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote'
 
     await page.goto('/frigo')
     await expect(bubble(page)).toContainText(fateQuestion('curry'))
-    const freezer = page.getByRole('button', { name: 'Au congélateur' })
+    const freezer = page.getByRole('button', { name: 'Au congélateur', exact: true })
     await expect(freezer).toBeDisabled()
     await expect(freezer).toHaveAccessibleDescription('Elle a déjà été décongelée : elle ne se recongèle pas.')
     await accessible(page)
@@ -332,7 +333,7 @@ test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote'
     expect(world.freePortions('lasagnes'), 'la part reste liée à mardi midi').toEqual([])
     expect(world.sent, 'Popote ne choisit jamais : rien n’est écrit sans réponse').toEqual([])
 
-    await page.getByRole('button', { name: 'Au congélateur' }).click()
+    await page.getByRole('button', { name: 'Au congélateur', exact: true }).click()
 
     await expect(bubble(page)).not.toContainText(fateQuestion('lasagnes'))
     expect(world.sent.map(({ path, body }) => ({ path, body }))).toEqual([{ path: `/parts/${lasagnes}/fates`, body: { id: expect.any(String), fate: 'freezer', version: 1 } }])
