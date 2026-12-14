@@ -28,11 +28,18 @@ export const crewOptions = (id: string) =>
     staleTime: 0,
   })
 
-/** Le plan à jour, ou `null` quand il n'a pas été calculé depuis le dernier changement du menu ou de l'équipage. */
+/**
+ * Le plan à jour, ou `null` quand il n'a pas été calculé depuis le dernier changement du menu ou de l'équipage. « Préparer » pose
+ * l'équipage avant de demander le plan : sans équipage posé sur la session, il n'y a aucun plan, et sa lecture serait une 404 de plus
+ * dans la console à chaque ouverture. L'équipage est relu avec le plan (une seule lecture quand les deux partent ensemble) : celui du
+ * cache peut dater d'avant la pose sur l'autre téléphone.
+ */
 export const currentPlanOptions = (id: string) =>
   queryOptions({
     queryKey: [...sessionKey(id), 'plan'],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ client: queryClient, signal }) => {
+      const crew = await queryClient.fetchQuery(crewOptions(id))
+      if (crew.source !== 'session') return null
       try {
         return await lit(client.GET('/api/v1/cooking-sessions/{id}/plans/current', { params: { path: { id } }, signal }))
       } catch (error) {
