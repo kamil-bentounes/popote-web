@@ -258,10 +258,15 @@ test.describe('Popote parle', () => {
   })
 })
 
-test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
+test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo, même la page rechargée ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
   await page.goto('/')
   let popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
+  await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
+  await expect(popote.getByRole('button', { name: 'M’y emmener' })).toBeVisible()
+  // Le fil relu garde le bouton de sa dernière réponse.
+  await page.reload()
+  popote = await openPopote(page, isMobile)
   await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
   await popote.getByRole('button', { name: 'M’y emmener' }).click()
   await expect(page).toHaveURL(/\/frigo$/)

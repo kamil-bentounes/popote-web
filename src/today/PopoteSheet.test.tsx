@@ -27,8 +27,8 @@ const LASAGNES_PORTION = todayState().meal_row.dish!.portion_id
 const THREAD: Thread = {
   id: THREAD_ID,
   messages: [
-    { role: 'person', at: '2026-11-13T18:30:00Z', segments: [{ t: 'txt', v: 'Reste quoi au congélateur ?' }], block_ref: null },
-    { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null },
+    { role: 'person', at: '2026-11-13T18:30:00Z', segments: [{ t: 'txt', v: 'Reste quoi au congélateur ?' }], block_ref: null, action: null },
+    { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null, action: null },
   ],
   pending_block: null,
   last_block: null,
@@ -84,8 +84,9 @@ function turnStream(...events: [string, unknown][]) {
 }
 
 type SentTurn = { thread: string; body: { turn_id: string; text: string; screen: string; target: unknown } }
-/** Garde un tour fini dans le fil, comme l'API : le message de la personne et la réponse. */
-type Keep = (segments: Segment[]) => void
+type Action = TurnReply['action']
+/** Garde un tour fini dans le fil, comme l'API : le message de la personne et la réponse, avec son bouton. */
+type Keep = (segments: Segment[], action?: Action) => void
 type Answer = (turn: SentTurn, index: number, keep: Keep) => Response
 
 /**
@@ -116,11 +117,11 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
     http.post(`${API}/threads/:id/messages`, async ({ request, params }) => {
       const turn = { thread: String(params.id), body: (await request.json()) as SentTurn['body'] }
       turns.push(turn)
-      return answer(turn, turns.length - 1, (segments) => {
+      return answer(turn, turns.length - 1, (segments, action = null) => {
         const at = NOW.toISOString()
         threads.get(turn.thread)?.messages.push(
-          { role: 'person', at, segments: [{ t: 'txt', v: turn.body.text }], block_ref: null },
-          ...(segments.length === 0 ? [] : [{ role: 'assistant' as const, at, segments, block_ref: null }]),
+          { role: 'person', at, segments: [{ t: 'txt', v: turn.body.text }], block_ref: null, action: null },
+          ...(segments.length === 0 ? [] : [{ role: 'assistant' as const, at, segments, block_ref: null, action }]),
         )
       })
     }),
@@ -149,8 +150,8 @@ const withBlock = (block: Block, said = 'J’ai mangé les lasagnes, un yaourt e
   ...THREAD,
   messages: [
     ...THREAD.messages,
-    { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: said }], block_ref: null },
-    { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: block.id, version: block.version } },
+    { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: said }], block_ref: null, action: null },
+    { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: block.id, version: block.version }, action: null },
   ],
   pending_block: block.state === 'pending' ? block : null,
   last_block: block,
@@ -162,7 +163,7 @@ const answeredWith = (thread: Thread, segments: Segment[]): Thread => ({
 })
 /** La conclusion que l'API écrit au fil juste après avoir répondu à la validation (« C'est noté. »). */
 function concludeLater(threads: Map<string, Thread>, conclusion: string) {
-  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null }), 50)
+  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null, action: null }), 50)
 }
 const refusal = (status: number, code: string, block?: Block) =>
   HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
@@ -508,6 +509,7 @@ describe('la feuille de Popote', () => {
       food_id: null,
       question: null,
       already_noted: false,
+      packaged: true,
       ...more,
     })
     const LASAGNES = recapLine('c1', 'Lasagnes aux légumes', { quantity: { value: 1, unit: 'portion' }, kcal: 480, protein_g: 31, source: 'plat_prevu' })
@@ -1392,7 +1394,7 @@ describe('la feuille de Popote', () => {
       ]
       assistant({
         answer: (turn, index, keep) => {
-          keep([{ t: 'txt', v: 'Voilà.' }])
+          keep([{ t: 'txt', v: 'Voilà.' }], actions[index])
           return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: actions[index] })
         },
       })
@@ -1411,10 +1413,40 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
     })
 
+    it('le fil relu garde le bouton de sa dernière réponse, et lui seul', async () => {
+      server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+      const answered = (said: string, answer: string, action: Action, at: string): Thread['messages'] => [
+        { role: 'person', at, segments: [{ t: 'txt', v: said }], block_ref: null, action: null },
+        { role: 'assistant', at, segments: [{ t: 'txt', v: answer }], block_ref: null, action },
+      ]
+      assistant({
+        thread: {
+          ...THREAD,
+          messages: [
+            ...answered('Mes objectifs ?', 'Ils sont dans tes réglages.', go('/reglages/objectifs', 'Mes objectifs'), '2026-11-13T18:20:00Z'),
+            ...answered('Emmène-moi au budget', 'Je t’emmène au budget.', go('/budget', 'Budget'), '2026-11-13T18:30:00Z'),
+          ],
+        },
+      })
+      const { user, routeur } = await openPopote()
+      await waitFor(() => expect(bubbles()).toHaveLength(4))
+      expect(within(log()).getAllByRole('button')).toHaveLength(1)
+      await user.click(within(log()).getByRole('button', { name: texts.popote.go }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
+    })
+
+    it('le bouton d’une réponse plus ancienne que la dernière n’est plus proposé au fil relu', async () => {
+      assistant({ thread: { ...THREAD, messages: [THREAD.messages[0]!, { ...THREAD.messages[1]!, action: go('/budget', 'Budget') }, ...THREAD.messages] } })
+      await openPopote()
+      await waitFor(() => expect(bubbles()).toHaveLength(4))
+      expect(within(log()).queryByRole('button')).toBeNull()
+    })
+
     it('une destination inconnue n’a pas de bouton', async () => {
       assistant({
         answer: (turn, _index, keep) => {
-          keep([{ t: 'txt', v: 'Par là.' }])
+          keep([{ t: 'txt', v: 'Par là.' }], go('/adieu', 'Partir'))
           return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Par là.' }]), action: go('/adieu', 'Partir') })
         },
       })
@@ -1493,8 +1525,9 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
     assistant({
       answer: (turn, _index, keep) => {
-        keep([{ t: 'txt', v: 'Voilà.' }])
-        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Budget', params: {} } })
+        const action = { type: 'go' as const, screen: '/budget', title: 'Budget', params: {} }
+        keep([{ t: 'txt', v: 'Voilà.' }], action)
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action })
       },
     })
     const { user, routeur } = await mountColumn()
@@ -1509,11 +1542,9 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
     assistant({
       answer: (turn, _index, keep) => {
-        keep([{ t: 'txt', v: 'Raconte-moi.' }])
-        return HttpResponse.json({
-          ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Raconte-moi.' }]),
-          action: { type: 'go', screen: '/reglages/aide/bug', title: 'Signaler un bug', params: {} },
-        })
+        const action = { type: 'go' as const, screen: '/reglages/aide/bug', title: 'Signaler un bug', params: {} }
+        keep([{ t: 'txt', v: 'Raconte-moi.' }], action)
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Raconte-moi.' }]), action })
       },
     })
     const user = userEvent.setup()

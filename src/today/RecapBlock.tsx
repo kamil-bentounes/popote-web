@@ -7,7 +7,7 @@ import { classes } from '../ui/classes'
 import { BlockFrame, UnreadableBlock } from './BlockFrame'
 import { LabelReader } from './LabelReader'
 import { NumberField } from './NumberField'
-import { asksSomething, learnsFromLabel, readRecap, type Choice, type Recap, type RecapLine } from './recap'
+import { asksSomething, asksValues, learnsFromLabel, readRecap, type Choice, type Recap, type RecapLine } from './recap'
 import { useBlockActions, type Correction } from './useBlockActions'
 
 const words = texts.popote.recap
@@ -94,16 +94,24 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
               {pending && line.question !== null && line.question.answers.length > 0 && (
                 <Answers answers={line.question.answers} busy={busy} onAnswer={(answer) => answerLine(line, answer)} />
               )}
-              {pending && asker === 'app' && learnsFromLabel(line) && (
-                <LabelReader
-                  food={line.label}
-                  asksValues={line.question !== null}
-                  paused={busy}
-                  onSay={() => edit(line.id, 'kcal')}
-                  // Le produit appris, le serveur recompose la ligne d'après lui : la correction n'a rien d'autre à dire.
-                  onLearned={() => correct({ meal: null, lines: [{ id: line.id, remove: false }] })}
-                />
-              )}
+              {pending &&
+                asker === 'app' &&
+                (learnsFromLabel(line) ? (
+                  <LabelReader
+                    food={line.label}
+                    asksValues={line.question !== null}
+                    paused={busy}
+                    onSay={() => edit(line.id, 'kcal')}
+                    // Le produit appris, le serveur recompose la ligne d'après lui : la correction n'a rien d'autre à dire.
+                    onLearned={() => correct({ meal: null, lines: [{ id: line.id, remove: false }] })}
+                  />
+                ) : (
+                  asksValues(line) && (
+                    <Button size="petit" variant="blanc" pause={busy} className="mt-1.5 block" onClick={() => edit(line.id, 'kcal')}>
+                      {words.label.say}
+                    </Button>
+                  )
+                ))}
             </li>
           ))}
         </ul>

@@ -36,9 +36,10 @@ const PLANNED_DISH: RecapLine = {
   source: 'plat_prevu',
   food_id: null,
   already_noted: false,
+  packaged: false,
 }
 // Ses calories dites, ses protéines estimées : un yaourt que la table de référence ne connaît pas.
-const YOGURT: RecapLine = { id: 'yaourt', mark: 'estime', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false }
+const YOGURT: RecapLine = { id: 'yaourt', mark: 'estime', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false, packaged: true }
 
 /** Le soir de Sam (`AUJOURDHUI`), avec un plat dont le nom est une consigne déguisée (scénario 12). */
 export const FAKE_SCRIPT: FakeScript = {
@@ -244,12 +245,13 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript) 
         if (lines !== undefined) block = recapBlock(lines, crypto.randomUUID(), 1, 'pending')
         lastActivityAt = new Date().toISOString()
         messages.push(
-          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null },
+          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null, action: null },
           {
             role: 'assistant',
             at: lastActivityAt,
             segments: script.disagrees ? [{ t: 'txt', v: 'Autre chose.' }] : reply,
             block_ref: lines === undefined || block === null ? null : { id: block.id, version: block.version },
+            action: script.actions[text] ?? null,
           },
         )
         const end: Schemas['TurnReply'] = { turn_id: turnId, segments: reply, action: script.actions[text] ?? null, mode: 'normal', back_at: null, served_by: 'factice', reduced_reason: null, remaining_today: null }
