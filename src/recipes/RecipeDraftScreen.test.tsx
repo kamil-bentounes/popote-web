@@ -281,6 +281,21 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes/ajouter'))
   })
 
+  it.each([
+    ['not_held', 'Je n’ai pas trouvé de recette qui tienne : essaie une autre envie.'],
+    ['quota_exhausted', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
+    ['assistant_limited', 'Popote a atteint sa limite du jour : elle repart demain.'],
+    ['unavailable', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
+  ] as const)('une invention qui a échoué (%s) le dit, et « Reprendre » revient à l’invention', async (reason, said) => {
+    fakeApi({ ...head, source: 'invented', state: 'failed', reason })
+    const { user, routeur } = mount()
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
+    await user.click(screen.getByRole('link', { name: 'Reprendre' }))
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes/inventer'))
+  })
+
   it('un brouillon déjà gardé mène à sa recette, sans rester dans l’historique', async () => {
     fakeApi({ ...head, state: 'kept', recipe_id: RECIPE_ID })
     const { routeur } = mount()
@@ -1011,7 +1026,11 @@ const MANUAL: ReadyDraft = {
 
 describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
   it('toucher une ligne l’ouvre, remplie de ce qu’elle dit ; « Enregistrer » envoie le brouillon entier sur la version lue, et le focus revient à la ligne', async () => {
-    const api = fakeApi(GRATIN, { ...GRATIN, version: 3, ingredients: [{ ...GRATIN.ingredients[0]!, text: '600 g de courgettes', quantity: 600 }] })
+    const api = fakeApi(GRATIN, {
+      ...GRATIN,
+      version: 3,
+      ingredients: [{ ...GRATIN.ingredients[0]!, text: '600 g de courgettes', quantity: 600 }],
+    })
     const sent = edits()
     const { user, container } = mount()
     await screen.findByRole('heading', { level: 1 })
@@ -1172,7 +1191,11 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
 
     await waitFor(() => expect(sent).toHaveLength(1))
-    expect((sent[0]!.body as typeof AS_SENT).steps).toEqual([COUPE, { ...ENFOURNE, minutes: 35, nature: 'watch', temperature_c: 200 }, REPOSE])
+    expect((sent[0]!.body as typeof AS_SENT).steps).toEqual([
+      COUPE,
+      { ...ENFOURNE, minutes: 35, nature: 'watch', temperature_c: 200 },
+      REPOSE,
+    ])
   })
 
   it('sans four, pas de température ; une durée hors de 1 minute à 48 heures se dit, sans rien envoyer', async () => {
@@ -1194,7 +1217,12 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
 
     await waitFor(() => expect(sent).toHaveLength(1))
-    expect((sent[0]!.body as typeof AS_SENT).steps[1]).toEqual({ ...ENFOURNE, minutes: null, appliance_type: 'plaques', temperature_c: null })
+    expect((sent[0]!.body as typeof AS_SENT).steps[1]).toEqual({
+      ...ENFOURNE,
+      minutes: null,
+      appliance_type: 'plaques',
+      temperature_c: null,
+    })
   })
 
   it('« Ajouter une étape » et « Retirer » une étape', async () => {

@@ -44,6 +44,8 @@ export type DonneesErreurApi = {
   hostFirstName?: string
   neededByRecipes?: readonly string[]
   existingId?: string
+  why?: string
+  food?: string
 }
 
 /**
@@ -69,6 +71,10 @@ export class ErreurApi extends Error {
    * copie du foyer d'une recette du catalogue déjà corrigée (`recette_deja_remplacee`, `recipe_id`).
    */
   readonly existingId?: string
+  /** Pourquoi une invention ne tient pas (`409 invention_non_tenue`) : un aliment à acheter, une allergie, une recette incomplète… */
+  readonly why?: string
+  /** Le nom de l'aliment en cause qu'un `409 invention_non_tenue` joint (celui qu'il faudrait acheter, celui d'une allergie). */
+  readonly food?: string
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
     super(`HTTP ${donnees.status}${donnees.code ? ` ${donnees.code}` : ''}`, options)
@@ -83,6 +89,8 @@ export class ErreurApi extends Error {
     this.hostFirstName = donnees.hostFirstName
     this.neededByRecipes = donnees.neededByRecipes
     this.existingId = donnees.existingId
+    this.why = donnees.why
+    this.food = donnees.food
   }
 }
 
@@ -154,6 +162,8 @@ function lisRecettesEnAttente(valeur: unknown): string[] | undefined {
   return [...new Set(recettes)]
 }
 
+const lisNomDAliment = (valeur: unknown): string | undefined => (estObjet(valeur) ? texteBorne(valeur.name, 200) : undefined)
+
 const estProbleme = (response: Response) =>
   (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() === 'application/problem+json'
 
@@ -177,6 +187,8 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     hostFirstName: texteBorne(probleme?.host_first_name),
     neededByRecipes: lisRecettesEnAttente(probleme?.needed_by),
     existingId: motif(probleme?.id, UUID) ?? motif(probleme?.recipe_id, UUID),
+    why: motif(probleme?.why, CODE),
+    food: lisNomDAliment(probleme?.food),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)
