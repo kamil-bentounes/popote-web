@@ -26,7 +26,8 @@ function kitchenLine(kitchen: NonNullable<SettingsCards['kitchen']>): string {
 
 function popoteLine(popote: NonNullable<SettingsCards['popote']>): string {
   if (popote.state !== 'full') return textes.popote.remaining(popote.remaining_pct)
-  return popote.blocking === 'day' || popote.blocking === 'month' ? textes.popote.full[popote.blocking] : textes.popote.full.other
+  // Coupée, ou sans cause nommée : se taire n'est pas atteindre une limite.
+  return popote.blocking === null || popote.blocking === 'off' ? textes.popote.resting : textes.popote.full[popote.blocking]
 }
 
 function helpLine({ open_reports: open, fixed_unseen: fixed }: SettingsCards['help']): string {

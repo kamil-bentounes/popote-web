@@ -41,7 +41,8 @@ export const settings = {
     household: { two: 'Vous êtes deux', alone: 'Une place libre' },
     popote: {
       remaining: (percent: number) => `Il reste ${count(percent)} %`,
-      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', other: 'Limite atteinte' },
+      full: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte', global: 'Limite atteinte' },
+      resting: 'Au repos',
     },
     help: {
       fine: 'Tout va bien',
