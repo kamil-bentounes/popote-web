@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import { recipeDraft as texts } from '../textes/recipe-drafts'
 import { Button } from '../ui/Button'
@@ -38,8 +38,11 @@ export function KeepBar({ draft, busy, onKeep }: { draft: ReadyDraft; busy: bool
   )
 }
 
-/** « Garder la recette » a gardé (spec § 8.4) : le tampon « Gardée » se pose sous les confettis, et la phrase prend le focus. */
-export function KeptEnd({ recipeId }: { recipeId: string }) {
+/**
+ * « Garder la recette » a gardé (spec § 8.4) : le tampon « Gardée » se pose sous les confettis, et la phrase prend le focus. Ce qui
+ * suit encore la recette (la session au menu) se dit sous la phrase (`children`).
+ */
+export function KeptEnd({ recipeId, children }: { recipeId: string; children?: ReactNode }) {
   const message = useRef<HTMLParagraphElement>(null)
   const [burst, setBurst] = useState({ count: 0, origin: { x: 0, y: 0 } })
   useEffect(() => message.current?.focus(), [])
@@ -56,6 +59,7 @@ export function KeptEnd({ recipeId }: { recipeId: string }) {
       <p ref={message} tabIndex={-1} data-focus-arrivee className="text-titre-s">
         <strong>{texts.kept.said}</strong>
       </p>
+      {children}
       <Link to="/recettes/$id" params={{ id: recipeId }} className="bouton bouton--jaune">
         {texts.kept.see}
       </Link>
