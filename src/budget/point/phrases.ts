@@ -5,7 +5,7 @@ import { budget as budgetTexts, type Phrase } from '../../textes/budget'
 import { point as texts } from '../../textes/budget-point'
 import { formatAmount } from '../amount'
 import { dayOfMonth, formatMonth, formatMonths, nextMonth } from '../calendar'
-import { nameOf } from '../phrases'
+import { leftoverProposalPhrase, nameOf } from '../phrases'
 
 // Le point ne calcule rien : chaque montant, chaque part et chaque mois viennent de l'API (B10) ; ici, on ne fait que les écrire.
 
@@ -64,7 +64,8 @@ export function bubblePhrase(view: PointView): Phrase {
   const month = formatMonth(review.month)
   const decision = review.decision
   if (question?.state === 'proposed' && question.proposer?.is_me === false) {
-    return texts.bubble.leftoverProposal(nameOf(question.proposer), formatAmount(question.amount.amount_cents), formatMonths(question.months))
+    const author = nameOf(question.proposer)
+    return leftoverProposalPhrase(author, question) ?? budgetTexts.bubble.planChange(author)
   }
   if (decision?.proposal_state === 'open' && decision.decided_by?.is_me === false) {
     const payMore = review.choices.pay_more

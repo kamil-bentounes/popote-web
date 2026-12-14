@@ -77,6 +77,8 @@ export function question(overrides: Partial<LeftoverQuestion> = {}): LeftoverQue
     deduct_month: '2027-01',
     effective_month: null,
     choice: null,
+    proposed_choice: null,
+    proposed_always: null,
     by_rule: false,
     proposal_id: null,
     proposer: null,

@@ -205,6 +205,8 @@ export class ReviewWorld {
       ...(this.rule === 'deduct'
         ? { state: 'decided', choice: 'deduct', by_rule: true, effective_month: DEDUCT_MONTH }
         : { choice: null, by_rule: false, effective_month: null }),
+      proposed_choice: null,
+      proposed_always: null,
       proposal_id: null,
       proposer: null,
       last_refusal: null,
@@ -290,6 +292,8 @@ export class ReviewWorld {
     return {
       ...question,
       proposer: this.proposal && { first_name: this.proposal.author.firstName, is_me: this.proposal.author === me },
+      proposed_choice: this.proposal?.choice ?? null,
+      proposed_always: this.proposal?.always ?? null,
       shares: question.shares.map((share) => ({ ...share, person: this.seen(share.person, me)! })),
       last_refusal: question.last_refusal && { ...question.last_refusal, by: this.seen(question.last_refusal.by, me)! },
     }
@@ -351,15 +355,16 @@ export class ReviewWorld {
         calendar: 'open',
         month: MONTH,
         person: { first_name: person.firstName, is_me: person === me },
+        seat_id: person.seatId,
         amount: euros(TRANSFERS[index]!),
         state: 'received',
+        tied_credits: [],
         announced_at: null,
         announced_source: null,
         received: euros(TRANSFERS[index]!),
         received_on: '2026-11-30',
       }))
       .sort((first, second) => Number(second.person.is_me) - Number(first.person.is_me))
-    const proposal = this.proposal
     return {
       today: TODAY,
       month: MONTH,
@@ -404,8 +409,9 @@ export class ReviewWorld {
       leftover: {
         state: question?.state ?? 'none',
         amount: question?.amount ?? null,
-        // Ce que la proposition ouverte répond, ou la réponse acceptée.
-        choice: proposal?.choice ?? question?.choice ?? null,
+        choice: question?.choice ?? null,
+        proposed_choice: question?.proposed_choice ?? null,
+        proposed_always: question?.proposed_always ?? null,
         months: question?.months ?? [],
         proposer: question?.proposer ?? null,
         shares: question?.shares.map(({ person, amount }) => ({ person, amount })) ?? [],

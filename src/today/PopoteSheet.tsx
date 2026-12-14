@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import { Fragment, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { screenCode } from '../settings/help/screen-code'
@@ -17,6 +17,7 @@ import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
 import { ChargesBlock } from './ChargesBlock'
+import { MoneyBlock } from './MoneyBlock'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { SettingBlock } from './SettingBlock'
@@ -51,6 +52,7 @@ export function PopoteSheet({
   children?: ReactNode
 }) {
   const view = usePopoteView(open)
+  const field = useRef<HTMLInputElement>(null)
   return (
     <Sheet
       open={open}
@@ -69,12 +71,12 @@ export function PopoteSheet({
         </PopoteHeading>
       )}
     >
-      <PopoteThread view={view} onGo={onClose} className="py-4">
+      <PopoteThread view={view} onGo={onClose} onModify={() => field.current?.focus()} className="py-4">
         {children}
       </PopoteThread>
       {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
       {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
-      <RequestForm disabled={view.resting} onSend={(text) => view.send(text, { target })} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
+      <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
     </Sheet>
   )
 }
@@ -114,7 +116,8 @@ function Shortcuts({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap gap-2">{children}</div>
 }
 
-type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => void }>
+// `onGo` : le bloc emmène vers un écran ; `onModify` : il rend le champ, pour redire ce qu'il a compris.
+type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => void; onModify?: () => void }>
 
 // Les genres de bloc que le fil montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
 // n'est pas affiché »).
@@ -122,6 +125,8 @@ const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
   recapitulatif: RecapBlock,
   reglage: SettingBlock,
   charges: ChargesBlock,
+  depense: MoneyBlock,
+  avance: MoneyBlock,
 }
 
 /** Le bloc que montre un message, s'il est d'un genre que le fil sait montrer. */
@@ -133,9 +138,21 @@ function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref
 
 /**
  * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
- * réponse (`onGo` quand il emmène vers un écran) et le message du repos.
+ * réponse (`onGo` quand il emmène vers un écran) et le message du repos. `onModify` rend le champ à un bloc à redire.
  */
-export function PopoteThread({ view, onGo, className, children }: { view: PopoteView; onGo?: () => void; className?: string; children?: ReactNode }) {
+export function PopoteThread({
+  view,
+  onGo,
+  onModify,
+  className,
+  children,
+}: {
+  view: PopoteView
+  onGo?: () => void
+  onModify?: () => void
+  className?: string
+  children?: ReactNode
+}) {
   const { thread, threadLoading, exchange, action, retry, resting, backTime } = view
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
@@ -148,7 +165,7 @@ export function PopoteThread({ view, onGo, className, children }: { view: Popote
             <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
             {shown !== null && (
               <Bubble from="popote">
-                <shown.View threadId={thread.id} block={shown.block} onGo={onGo} />
+                <shown.View threadId={thread.id} block={shown.block} onGo={onGo} onModify={onModify} />
               </Bubble>
             )}
           </Fragment>
