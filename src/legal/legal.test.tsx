@@ -33,7 +33,7 @@ afterAll(() => serveur.close())
  * Ceux qui reçoivent des données des personnes, d'après le code et les docs de popote-api (docs/securite.md § 7.7, docs/ia.md,
  * docs/security/*.md, ia/llm-config.yaml) : en ajouter un à l'appli, c'est l'ajouter ici, et la page doit le nommer.
  */
-const SOUS_TRAITANTS = ['Supabase', 'Scaleway', 'Cloudflare', 'Google', 'Groq', 'Enable Banking', 'Apple', 'Mozilla', 'Microsoft']
+const SOUS_TRAITANTS = ['Supabase', 'Scaleway', 'Cloudflare', 'Google', 'Groq', 'Enable Banking', 'Apple', 'Mozilla', 'Microsoft', 'Sentry']
 
 function monte(adresse: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })

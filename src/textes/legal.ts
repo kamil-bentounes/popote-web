@@ -119,11 +119,20 @@ export const legal = {
           recipients: 'Supabase, Scaleway.',
           duration: 'Les images : jusqu’à « Réparé » ou « Fermé ». Le texte : 90 jours après.',
         },
+        {
+          name: 'Les rapports d’erreur',
+          what:
+            'Quand Popote plante : le type de l’erreur, l’endroit du code, l’écran par son modèle (« une recette », jamais son adresse), la référence affichée, la version. Jamais ce que tu as écrit ou dit, tes recettes, tes montants, ton nom ni ton identifiant. Au plus 5 rapports par onglet.',
+          purpose: 'Voir un plantage et le réparer.',
+          basis: 'Notre intérêt légitime : réparer ce qui casse.',
+          recipients: 'Sentry. Ton navigateur lui donne, comme à tout site, son adresse IP et son type : Sentry masque l’adresse.',
+          duration: '30 jours.',
+        },
       ],
       backups:
         'Les sauvegardes de la base sont chiffrées et gardées 30 jours, chez Scaleway à Paris. Ce qui est effacé de l’appli en sort donc sous 30 jours.',
       device:
-        'Sur ton appareil : le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, et la cuisine en cours (24 heures au plus).',
+        'Sur ton appareil : le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, la cuisine en cours (24 heures au plus), et le nombre de rapports d’erreur envoyés depuis l’onglet.',
     },
     bank: {
       title: 'Ta banque',
@@ -168,6 +177,12 @@ export const legal = {
           name: 'Apple, Google, Mozilla, Microsoft',
           role: 'Livrent les notifications, selon ton navigateur.',
           where: 'Voient l’adresse d’abonnement et l’heure, jamais le contenu.',
+        },
+        {
+          name: 'Sentry',
+          role: 'Reçoit les rapports d’erreur, pour réparer l’appli.',
+          where:
+            'Francfort (Union européenne). Société américaine : un accès depuis les États-Unis reste possible, sous le cadre de protection des données UE–États-Unis et des clauses types.',
         },
       ],
     },
