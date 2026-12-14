@@ -457,3 +457,106 @@ describe('relais — l’amont est en panne', () => {
     expect(await r.json()).toMatchObject({ code: 'api_indisponible' })
   })
 })
+
+describe('relais — le suivi des erreurs (Sentry, D4)', () => {
+  // A made-up key and made-up numbers: never the real project's.
+  const DSN = 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/2'
+  const CSP = "default-src 'self'; connect-src 'self'; object-src 'none'"
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it.each([
+    ['absent', undefined],
+    ['vide', ''],
+  ])('sans DSN (%s), la CSP reste telle quelle et la configuration est vide (204) : rien ne part, sans bruit', async (_cas, dsn) => {
+    const erreur = vi.spyOn(console, 'error')
+    const { env, assets } = environnement({ CSP, SENTRY_DSN: dsn })
+
+    const page = await appelle(env, '/')
+    const configuration = await appelle(env, '/suivi-des-erreurs.json')
+
+    expect(page.headers.get('Content-Security-Policy-Report-Only')).toBe(CSP)
+    expect(configuration.status).toBe(204)
+    expect(await configuration.text()).toBe('')
+    expect(configuration.headers.get('Cache-Control')).toBe('no-store')
+    expect(assets).toHaveBeenCalledTimes(1)
+    expect(erreur).not.toHaveBeenCalled()
+  })
+
+  it('avec un DSN, connect-src admet l’hôte d’ingestion exact, et lui seul', async () => {
+    const { env } = environnement({ CSP, SENTRY_DSN: DSN, CSP_MODE: 'enforce' })
+
+    const r = await appelle(env, '/')
+
+    expect(r.headers.get('Content-Security-Policy')).toBe(
+      "default-src 'self'; connect-src 'self' https://o1.ingest.de.sentry.io; object-src 'none'",
+    )
+  })
+
+  it('avec un DSN, la configuration donne le DSN et l’environnement, jamais gardée en cache, avec les en-têtes de sécurité', async () => {
+    const { env, assets } = environnement({ CSP, SENTRY_DSN: DSN, ENVIRONNEMENT: 'prod' })
+
+    const r = await appelle(env, '/suivi-des-erreurs.json')
+
+    expect(r.status).toBe(200)
+    expect(await r.json()).toEqual({ dsn: DSN, environment: 'prod' })
+    expect(r.headers.get('Content-Type')).toBe('application/json')
+    expect(r.headers.get('Cache-Control')).toBe('no-store')
+    expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(r.headers.get('Strict-Transport-Security')).toContain('max-age=63072000')
+    expect(assets).not.toHaveBeenCalled()
+  })
+
+  it('la configuration ne répond qu’au GET : une autre méthode va aux fichiers', async () => {
+    const { env, assets } = environnement({ CSP, SENTRY_DSN: DSN })
+
+    await appelle(env, '/suivi-des-erreurs.json', { method: 'POST' })
+
+    expect(assets).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['hors de l’Union européenne', 'https://0123456789abcdef0123456789abcdef@o1.ingest.us.sentry.io/2'],
+    ['sans région', 'https://0123456789abcdef0123456789abcdef@o1.ingest.sentry.io/2'],
+    ['en clair', 'http://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/2'],
+    ['vers un autre hôte', 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io.exemple.test/2'],
+    ['avec un mot de passe', 'https://0123456789abcdef0123456789abcdef:secret@o1.ingest.de.sentry.io/2'],
+    ['avec un port', 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io:8443/2'],
+    ['avec un chemin de plus', 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/2/x'],
+    ['avec une requête', 'https://0123456789abcdef0123456789abcdef@o1.ingest.de.sentry.io/2?a=b'],
+    ['avec une clé trop courte', 'https://0123456789abcdef@o1.ingest.de.sentry.io/2'],
+    ['avec une espace', ` ${DSN}`],
+    ['qui glisse une directive', `${DSN}; script-src *`],
+  ])('un DSN %s est ignoré : ni CSP élargie, ni configuration', async (_cas, dsn) => {
+    const erreur = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { env } = environnement({ CSP, SENTRY_DSN: dsn })
+
+    const page = await appelle(env, '/')
+    const configuration = await appelle(env, '/suivi-des-erreurs.json')
+
+    expect(page.headers.get('Content-Security-Policy-Report-Only')).toBe(CSP)
+    expect(configuration.status).toBe(204)
+    expect(erreur).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(erreur.mock.calls)).not.toContain('0123456789abcdef')
+  })
+
+  it('sans directive connect-src, la CSP n’est pas élargie et rien ne part (le navigateur refuserait l’envoi)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { env } = environnement({ CSP: "default-src 'self'", SENTRY_DSN: DSN })
+
+    const page = await appelle(env, '/')
+    const configuration = await appelle(env, '/suivi-des-erreurs.json')
+
+    expect(page.headers.get('Content-Security-Policy-Report-Only')).toBe("default-src 'self'")
+    expect(configuration.status).toBe(204)
+  })
+
+  it('un environnement inconnu ne donne aucune configuration (échec fermé)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { env } = environnement({ CSP, SENTRY_DSN: DSN, ENVIRONNEMENT: 'Prod' as Env['ENVIRONNEMENT'] })
+
+    const r = await appelle(env, '/suivi-des-erreurs.json')
+
+    expect(r.status).toBe(204)
+  })
+})

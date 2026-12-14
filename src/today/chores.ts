@@ -1,5 +1,5 @@
 import type { Chore, ResolvableChore, Today } from '../api/ressources/today'
-import { daysBetween, formatWeekday, formatWeekdayName } from '../budget/calendar'
+import { daysBetween, formatWeekday, formatWeekdayName, parisDay } from '../budget/calendar'
 import { portionChorePhrase } from '../fridge/phrases'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
@@ -20,10 +20,22 @@ function whenFor({ day, meal }: TakeOut['for'], today: string): string {
   return words.weekday(days < 7 ? formatWeekdayName(day) : formatWeekday(day), meal)
 }
 
+/** Le jour de la pause, à Paris, vu du jour de P1 : « hier », « mardi », puis « mardi 3 ». */
+function pausedSince(since: string, today: string): string {
+  const day = parisDay(since)
+  const days = daysBetween(day, today)
+  if (days <= 1) return texts.chore.yesterday
+  return days < 7 ? formatWeekdayName(day) : formatWeekday(day)
+}
+
 export function chorePhrase(chore: Chore, today: string): Phrase {
   switch (chore.kind) {
     case 'take_out':
       return texts.chore.takeOut(chore.portion_ids.length, chore.dish_short_name, whenFor(chore.for, today))
+    case 'to_store':
+      return texts.chore.toStore(chore.portions)
+    case 'paused':
+      return texts.chore.paused(pausedSince(chore.since, today))
     default:
       return portionChorePhrase(chore, today)
   }
@@ -34,9 +46,9 @@ export function resolvedPhrase(chore: ResolvableChore, count: number, today: str
   return chore.kind === 'discard' ? texts.chore.discarded : texts.chore.takenOut(count, whenFor(chore.for, today))
 }
 
-/** L'invitation à cuisiner : seulement quand la tuile Cuisiner la propose, c'est-à-dire plus rien de prévu et aucune session en cours. */
+/** L'invitation à cuisiner : seulement quand la tuile Cuisiner est mise en avant, c'est-à-dire plus rien de prévu et aucune session. */
 export function invitationPhrase(kitchen: Today['worlds']['kitchen'], today: string): Phrase | null {
-  if (kitchen.state !== 'suggest') return null
+  if (kitchen.state !== 'new_session' || !kitchen.highlight) return null
   return texts.chore.invitation(kitchen.suggested_day === today ? texts.chore.today : formatWeekdayName(kitchen.suggested_day))
 }
 

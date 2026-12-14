@@ -239,13 +239,24 @@ describe('l’accueil', () => {
       const { container } = await shows(
         todayState({
           ...mealRow({ state: 'nothing_planned', dish: null }),
-          worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day: '2026-11-15' } },
+          worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'new_session', highlight: true, suggested_day: '2026-11-15' } },
         }),
       )
       expect(tileName('Semaine')).toBe('Semaine : Rien de prévu')
       expect(tileName('Cuisiner')).toBe('Cuisiner : On cuisine dimanche ?')
       expect(['Semaine', 'Frigo', 'Budget', 'Cuisiner'].filter((name) => tile(name).hasAttribute('data-highlight'))).toEqual(['Cuisiner'])
       expect(await verifieAxe(container)).toEqual([])
+    })
+
+    it('plus rien de prévu mais une session en cuisine : la tuile dit où elle en est, sans mise en avant (monde Cuisiner, § 14)', async () => {
+      await shows(
+        todayState({
+          ...mealRow({ state: 'nothing_planned', dish: null }),
+          worlds: { ...todayState().worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'cooking', done: 7, total: 31 } },
+        }),
+      )
+      expect(tileName('Cuisiner')).toBe('Cuisiner : En cuisine : 7 / 31')
+      expect(tile('Cuisiner').hasAttribute('data-highlight')).toBe(false)
     })
 
     it('rien ce soir mais des repas ensuite : seule la ligne du repas change', async () => {

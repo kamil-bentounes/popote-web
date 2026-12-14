@@ -173,6 +173,21 @@ export const putPreference = (id: string, kind: PreferenceKind, version: number,
       }),
   )
 
+/**
+ * « Garder cette photo pour le plat » : le corps est la photo elle-même, déjà réduite sur l'appareil, que l'API ré-encode à la place
+ * de l'image de la recette. Rejouer la garde sous un nom neuf, sans autre effet : pas de clé d'idempotence.
+ */
+export const keepRecipePhoto = (id: string, photo: Blob) =>
+  litVide(
+    client.PUT('/api/v1/recipes/{id}/photo', {
+      params: { path: { id } },
+      // openapi-typescript type un corps binaire en chaîne : la photo passe telle quelle, sans être écrite en JSON.
+      body: photo as unknown as string,
+      bodySerializer: (body) => body,
+      headers: { 'Content-Type': photo.type },
+    }),
+  )
+
 /** Supprime une recette du foyer que rien n'a cuisinée, à la version lue. Rejouer rend `404`. */
 export const deleteRecipe = (id: string, version: number) =>
   litVide(client.DELETE('/api/v1/recipes/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } }))
