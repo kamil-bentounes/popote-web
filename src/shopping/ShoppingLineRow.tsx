@@ -8,7 +8,7 @@ import { atHomeOf, purposeOf } from './details'
 import type { LineProgress } from './useShoppingWrites'
 import { writtenQuantities } from './written'
 
-/** Ce qu'un doigt doit glisser vers la droite pour retirer la ligne : plus qu'un geste hésitant, moins que la largeur d'un pouce. */
+/** Ce qu'un doigt doit glisser pour agir sur la ligne : plus qu'un geste hésitant, moins que la largeur d'un pouce. */
 const SWIPE_PX = 96
 /** En deçà, le doigt a seulement tremblé : c'est encore un appui. */
 const SLOP_PX = 8
@@ -21,15 +21,17 @@ interface ShoppingLineRowProps {
   onToggle: () => void
   /** Ouvre le « … » de la ligne : l'équivalent au clavier de glisser. */
   onMore: () => void
+  onNotFound: () => void
   onRemove: () => void
   boxRef: Ref<HTMLButtonElement>
 }
 
 /**
- * Glisser la ligne vers la droite, au doigt (§ 9.3). Un geste plus vertical que horizontal est un défilement : la ligne le laisse à la
- * page (`touch-action: pan-y`). L'appui qui suit un glissé n'est pas un appui : la case touchée au départ ne se coche pas.
+ * Glisser la ligne au doigt : vers la droite (§ 9.3), vers la gauche (§ 9.4) si `onLeft` est donné. Un geste plus vertical que
+ * horizontal est un défilement : la ligne le laisse à la page (`touch-action: pan-y`). L'appui qui suit un glissé n'est pas un appui,
+ * même vers un côté fermé : la case touchée au départ ne se coche pas.
  */
-function useSwipeRight(onSwiped: () => void) {
+function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
   const [offset, setOffset] = useState(0)
@@ -50,11 +52,13 @@ function useSwipeRight(onSwiped: () => void) {
         const dx = event.clientX - start.current.x
         if (Math.abs(event.clientY - start.current.y) > Math.abs(dx)) return stop()
         swiped.current ||= Math.abs(dx) > SLOP_PX
-        setOffset(Math.max(0, dx))
+        setOffset(onLeft === null ? Math.max(0, dx) : dx)
       },
       onPointerUp: (event: PointerEvent) => {
-        if (start.current !== null && event.clientX - start.current.x >= SWIPE_PX) onSwiped()
+        const dx = start.current === null ? 0 : event.clientX - start.current.x
         stop()
+        if (dx >= SWIPE_PX) onRight()
+        else if (dx <= -SWIPE_PX) onLeft?.()
       },
       onPointerCancel: stop,
       onClickCapture: (event: MouseEvent) => {
@@ -72,10 +76,11 @@ function useSwipeRight(onSwiped: () => void) {
  * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Une ligne déjà prise dont le besoin a monté, ou sans quantité,
  * n'a pas de quantité à prendre que l'API sache écrire : sa case ne se coche pas.
  */
-export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onRemove, boxRef }: ShoppingLineRowProps) {
+export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onNotFound, onRemove, boxRef }: ShoppingLineRowProps) {
   const id = useId()
-  const swipe = useSwipeRight(onRemove)
   const checked = line.state === 'checked'
+  // Une ligne prise n'est plus à trouver.
+  const swipe = useSwipe(onRemove, checked ? null : onNotFound)
   const checkable = checked || (line.taken === null && line.to_buy.length > 0)
   const quantity = checked && line.taken !== null ? texts.line.taken(writtenQuantities(line.taken)) : writtenQuantities(line.to_buy)
   const atHome = atHomeOf(line)
@@ -94,7 +99,12 @@ export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, o
           {texts.line.swipeRemove}
         </span>
       )}
-      <div className="flex items-start gap-3 bg-papier py-2" style={swipe.offset > 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
+      {swipe.offset < 0 && (
+        <span aria-hidden="true" className="absolute inset-y-0 right-0 flex items-center rounded-petit bg-jaune px-3 font-extrabold text-texte">
+          {texts.line.swipeNotFound}
+        </span>
+      )}
+      <div className="flex items-start gap-3 bg-papier py-2" style={swipe.offset !== 0 ? { transform: `translateX(${swipe.offset}px)` } : undefined}>
         <span className="relative shrink-0">
           <button
             ref={boxRef}

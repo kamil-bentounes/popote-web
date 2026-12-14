@@ -1,18 +1,22 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
+import type { components as PhotoComponents } from '../../src/api/stock-photo-schema.d.ts'
 
 /*
  * Le monde des scénarios du frigo (spec § 17) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et de Léa.
  * Le monde garde les plats du foyer et leurs parts ; la porte, la bulle, les fiches, les mots d'urgence et ce que chaque part permet s'en
  * déduisent comme côté serveur (§ 4.6, § 9), en plus simple. Ce que seul le serveur décide (les dates exactes, l'ordre des parts les plus
  * pressées, qui gagne quand deux écritures se croisent) est prouvé par popote-api : ici, il est donné tel quel, et l'écran doit montrer ce
- * que le serveur rend, n'écrire que ce que la personne valide, et le dire.
+ * que le serveur rend, n'écrire que ce que la personne valide, et le dire. Ajouter (§ 11) y range aussi des produits ; l'assistant y a des
+ * réponses fixées : ce qu'il comprend de chaque phrase, et ce qu'il voit sur la prochaine photo.
  */
 
 type Schemas = components['schemas']
 type Meal = 'lunch' | 'dinner'
 type Freezes = Schemas['Allowed']['freeze']
 type GestureName = 'take_out' | 'freeze' | 'discard' | 'correct' | 'remove'
+type StockPlace = Schemas['NewProduct']['place']
+type PhotoItem = PhotoComponents['schemas']['PhotoRecapProduct']
 
 export const SAM = '00000000-0000-4000-8000-0000000000a1'
 export const LEA = '00000000-0000-4000-8000-0000000000a2'
@@ -42,6 +46,16 @@ interface Portion {
   due_on: string
   taken_out_on: string | null
   planned_on: Schemas['PlannedOn'] | null
+}
+
+interface Product {
+  product_id: string
+  version: number
+  label: string
+  quantity: number | null
+  unit: string | null
+  place: StockPlace
+  due_on: string | null
 }
 
 /** Ce qu'une requête a écrit : son chemin sans `/api/v1`, son corps. */
@@ -81,6 +95,11 @@ export class FridgeWorld {
   undoExpired = false
   private readonly dishes: Dish[] = []
   private readonly portions: Portion[] = []
+  private readonly products: Product[] = []
+  /** Ce que l'assistant comprend de chaque phrase ; une autre phrase, il ne la comprend pas. */
+  private readonly readings = new Map<string, Schemas['StockRecap']['items']>()
+  /** Ce que l'assistant voit sur la prochaine photo, ou le refus que l'API rend. */
+  private photoReading: PhotoItem[] | { status: number; code: string } = []
   /** Ce que chaque geste ou règlement annulable a changé : les parts d'avant, et la version de celles qui restent, juste après. */
   private readonly undoable = new Map<string, { before: Portion[]; after: Map<string, number> }>()
   /** La réponse rendue à chaque clé d'idempotence : la même clé rejoue la même réponse sans réécrire. */
@@ -126,6 +145,39 @@ export class FridgeWorld {
     })
   }
 
+  /** Un produit rangé dans ce lieu ; rend son identifiant. */
+  shelve(label: string, place: StockPlace, quantity: number | null, unit: string | null) {
+    const product_id = `00000000-0000-4000-8000-${String(0xa00 + this.products.length + 1).padStart(12, '0')}`
+    this.products.push({ product_id, version: 1, label, quantity, unit, place, due_on: null })
+    return product_id
+  }
+
+  /** Les produits de ce lieu, tels que le serveur les a rangés. */
+  productsIn(place: StockPlace) {
+    return this.products.filter((product) => product.place === place).map(({ label, quantity, unit }) => ({ label, quantity, unit }))
+  }
+
+  /** L'assistant comprend `items` dans cette phrase. */
+  understands(text: string, items: Schemas['StockRecap']['items']) {
+    this.readings.set(text, items)
+  }
+
+  /** Ce que l'assistant lit d'un changement de ce produit : l'avant vient du stock, jamais du modèle. `after` nul : il est fini. */
+  stockChange(productId: string, after: Schemas['RecapAmount'] | null): Schemas['RecapStockChange'] {
+    const { label, place, version, quantity, unit } = this.product(productId)
+    return { type: 'stock_change', name: label, place, product_id: productId, product_version: version, before: { quantity, unit }, after }
+  }
+
+  /** L'assistant voit `items` sur la prochaine photo. */
+  sees(items: PhotoItem[]) {
+    this.photoReading = items
+  }
+
+  /** L'API refuse la prochaine photo. */
+  refusesPhoto(status: number, code: string) {
+    this.photoReading = { status, code }
+  }
+
   /** Ce que l'autre membre vient de faire de cette part, par un autre écran : elle est mangée, et partie du frigo. */
   eatenElsewhere(portionId: string) {
     this.portions.splice(this.portions.indexOf(this.portion(portionId)), 1)
@@ -150,6 +202,12 @@ export class FridgeWorld {
     const portion = this.find(portionId)
     if (portion === undefined) throw new Error(`part inconnue ${portionId}`)
     return portion
+  }
+
+  private product(productId: string) {
+    const product = this.products.find((one) => one.product_id === productId)
+    if (product === undefined) throw new Error(`produit inconnu ${productId}`)
+    return product
   }
 
   private dish(dishId: string) {
@@ -282,7 +340,19 @@ export class FridgeWorld {
       server_now: this.serverNow,
       door: this.door(),
       bubble: this.chore() ?? { kind: 'all_fresh' },
-      places: { fridge: { dishes: this.fridgeDishes('fridge'), products: [] }, freezer: { dishes: this.fridgeDishes('freezer'), products: [] }, pantry: { products: [] } },
+      places: this.places(),
+    }
+  }
+
+  private places(): Schemas['Places'] {
+    const shelf = (place: StockPlace) =>
+      this.products
+        .filter((product) => product.place === place)
+        .map(({ product_id, version, label, quantity, unit, due_on }) => ({ product_id, version, label, quantity, unit, due_on, to_check: due_on !== null && due_on < this.today }))
+    return {
+      fridge: { dishes: this.fridgeDishes('fridge'), products: shelf('fridge') },
+      freezer: { dishes: this.fridgeDishes('freezer'), products: shelf('freezer') },
+      pantry: { products: shelf('pantry') },
     }
   }
 
@@ -409,6 +479,39 @@ export class FridgeWorld {
     return { portions: chosen.map(({ portion_id, version }) => ({ portion_id, version })) }
   }
 
+  /** Le lot de « Ranger » : des parts, des produits nouveaux, des produits changés ; un produit tombé à zéro part, et revient en question des courses. */
+  private storeBatch({ items }: Schemas['StockBatch']) {
+    const changes: Schemas['StockChangeDone'][] = []
+    const offers: Schemas['ShoppingOffer'][] = []
+    for (const item of items) {
+      if (item.type === 'dish') {
+        const due = item.best_before ?? this.day(item.place === 'freezer' ? 90 : 3)
+        this.stock(this.cook(item.label, this.today, 'check'), item.parts, item.place, due)
+      } else if (item.type === 'product') {
+        const { id, label, place, quantity = null, unit = null, best_before = null } = item
+        this.products.push({ product_id: id, version: 1, label, quantity, unit, place, due_on: best_before })
+      } else {
+        const product = this.product(item.product_id)
+        const before = { quantity: product.quantity, unit: product.unit }
+        const now = product.quantity ?? 0
+        const quantity = item.quantity ?? 0
+        const left = { set: quantity, add: now + quantity, remove: now - quantity, finish: 0 }[item.change]
+        if (left > 0) Object.assign(product, { quantity: left, version: product.version + 1 })
+        else {
+          this.products.splice(this.products.indexOf(product), 1)
+          offers.push({ product_id: product.product_id, label: product.label, food_id: null })
+        }
+        changes.push({ product_id: product.product_id, label: product.label, place: product.place, before, after: left > 0 ? { quantity: left, unit: product.unit } : null })
+      }
+    }
+    return { status: 201, json: { outcome: 'done', changes, shopping_offers: offers, places: this.places(), door: this.door() } satisfies Schemas['StockBatchDone'] }
+  }
+
+  private readRecap({ text }: { text: string }): Schemas['StockRecap'] {
+    const items = this.readings.get(text) ?? []
+    return { understood: items.length > 0, items, warnings: [] }
+  }
+
   private write(path: string, body: unknown): { status: number; json?: unknown; contentType?: string } | null {
     const dishGesture = /^\/dishes\/([^/]+)\/(take-outs|freezings|discards|corrections|removals)$/.exec(path)
     if (dishGesture !== null) {
@@ -420,6 +523,9 @@ export class FridgeWorld {
     if (path === '/me/chore-resolutions') return this.resolveChore(body as Schemas['ChoreResolution'])
     const choreCancel = /^\/me\/chore-resolutions\/([^/]+)\/cancellations$/.exec(path)
     if (choreCancel !== null) return this.cancelChore(choreCancel[1]!)
+    if (path === '/stock-recaps') return { status: 200, json: this.readRecap(body as { text: string }) }
+    if (path === '/stock-batches') return this.storeBatch(body as Schemas['StockBatch'])
+    if (path === '/shopping-lines') return { status: 201, json: { outcome: 'added', line_key: `label:${(body as { name: string }).name}`, version: 1 } }
     return null
   }
 
@@ -436,6 +542,15 @@ export class FridgeWorld {
     return undefined
   }
 
+  /** La photo part en `multipart/form-data` : le monde garde ce qu'elle visait et combien de photos sont parties, jamais leurs octets. */
+  private look(form: Buffer | null) {
+    const text = form?.toString('latin1') ?? ''
+    this.sent.push({ path: '/stock-photo-recaps', body: { kind: /name="kind"\r\n\r\n(\w+)/.exec(text)?.[1] ?? null, photos: text.split('name="photo"').length - 1 } })
+    const reading = this.photoReading
+    if (!Array.isArray(reading)) return problem(reading.status, reading.code)
+    return { json: { understood: reading.length > 0, items: reading, warnings: [] } satisfies PhotoComponents['schemas']['StockPhotoRecap'] }
+  }
+
   private async serve(route: Route, person: string) {
     const request = route.request()
     const url = new URL(request.url())
@@ -444,6 +559,7 @@ export class FridgeWorld {
       const json = this.read(path, url.searchParams, person)
       return json === undefined ? route.fulfill(problem(404, 'introuvable')) : route.fulfill({ json })
     }
+    if (path === '/stock-photo-recaps') return route.fulfill(this.look(request.postDataBuffer()))
     const key = request.headers()['idempotency-key'] ?? null
     const body = request.postDataJSON() as unknown
     this.sent.push({ path, body })

@@ -349,8 +349,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
 })
 
 describe('La fin (§ 12.3, § 12.5)', () => {
-  const stored = async () => {
-    const opened = open()
+  const stored = async (options: Parameters<typeof open>[1] = {}) => {
+    const opened = open(undefined, options)
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
     await opened.user.click(storeButton())
     await screen.findByText(phrase('10 parts rangées ! Je les place dans votre semaine ?'))
@@ -391,6 +391,95 @@ describe('La fin (§ 12.3, § 12.5)', () => {
     expect(within(card).getAllByText('On refait ?')).toHaveLength(2)
     expect(within(card).getByRole('button', { name: 'Lasagnes : on aime' })).toHaveAttribute('aria-pressed', 'false')
     expect(within(card).getByRole('button', { name: 'Curry : pas pour nous' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(card).queryByRole('group', { name: /la prochaine fois/ })).not.toBeInTheDocument()
+  })
+
+  describe('une cuisson rallongée à trois sessions de suite (§ 4.5, critère 30)', () => {
+    const LONGER = { recipe_id: LASAGNES, step_rank: 4, new_minutes: 40 }
+    const named = (text: string) => (name: string) => plain(name) === text
+    const asking = /la prochaine fois/
+    const question = (card: HTMLElement) =>
+      within(card).findByRole('group', { name: named('Lasagnes : 40 min de cuisson la prochaine fois ?') })
+    const answers = (storing: ReturnType<typeof open>['storing']) => storing.writes.filter((write) => write.path === 'duration-proposals')
+
+    it('la carte le propose, et rien ne s’écrit sans réponse', async () => {
+      const { storing } = await stored({ proposals: [LONGER] })
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      const asked = await question(card)
+
+      expect(within(asked).getByRole('button', { name: 'Oui' })).toBeEnabled()
+      expect(within(asked).getByRole('button', { name: 'Non' })).toBeEnabled()
+      expect(answers(storing)).toEqual([])
+      await verifieAxe(card)
+    })
+
+    it('« Oui » : la réponse part avec sa clé, et la carte dit la durée gardée', async () => {
+      const { storing, user } = await stored({ proposals: [LONGER] })
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      await user.click(within(await question(card)).getByRole('button', { name: 'Oui' }))
+
+      expect(await within(card).findByText('C’est noté : 40 min la prochaine fois.', { normalizer: plain })).toHaveFocus()
+      expect(within(card).queryByRole('group', { name: asking })).not.toBeInTheDocument()
+      expect(answers(storing)).toEqual([
+        {
+          method: 'POST',
+          path: 'duration-proposals',
+          key: expect.stringMatching(KEY),
+          body: { recipe_id: LASAGNES, step_rank: 4, accept: true },
+        },
+      ])
+    })
+
+    it('« Non » : rien ne change, et la question ne se repose pas', async () => {
+      const { storing, user } = await stored({ proposals: [LONGER] })
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      await user.click(within(await question(card)).getByRole('button', { name: 'Non' }))
+
+      expect(await within(card).findByText('D’accord, rien ne change.')).toBeInTheDocument()
+      expect(within(card).queryByRole('group', { name: asking })).not.toBeInTheDocument()
+      expect(answers(storing).map(({ body }) => body)).toEqual([{ recipe_id: LASAGNES, step_rank: 4, accept: false }])
+    })
+
+    it.each([
+      { elsewhere: true, here: 'Non', kept: 'Déjà répondu : 40 min la prochaine fois.' },
+      { elsewhere: false, here: 'Oui', kept: 'Déjà répondu : rien ne change.' },
+    ])('l’autre téléphone a répondu le premier : « $kept », pas le « $here » d’ici', async ({ elsewhere, here, kept }) => {
+      const { storing, user } = await stored({ proposals: [LONGER] })
+      storing.answerElsewhere(LONGER, elsewhere)
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      await user.click(within(await question(card)).getByRole('button', { name: here }))
+
+      expect(await within(card).findByText(kept, { normalizer: plain })).toBeInTheDocument()
+    })
+
+    it('une réponse refusée : la carte le dit, et la question reste posée', async () => {
+      const { user } = await stored({ proposals: [LONGER] })
+      server.use(http.post(`${API}/cooking-sessions/${ID}/duration-proposals`, () => problem(404, 'proposition_introuvable')))
+      const card = await screen.findByRole('region', { name: 'La session' })
+      const asked = await question(card)
+
+      await user.click(within(asked).getByRole('button', { name: 'Oui' }))
+
+      expect(await within(asked).findByText('Ce n’est pas parti. Réessaie.')).toBeInTheDocument()
+      expect(within(asked).getByRole('button', { name: 'Oui' })).toBeEnabled()
+    })
+
+    it('une proposition par cuisson, dans l’ordre du bilan ; celle d’une recette que la carte ne nomme pas ne se pose pas', async () => {
+      const elsewhere = { recipe_id: '00000000-0000-4000-8000-0000000000ff', step_rank: 1, new_minutes: 20 }
+      await stored({ proposals: [{ recipe_id: CURRY, step_rank: 2, new_minutes: 30 }, elsewhere, LONGER] })
+      const card = await screen.findByRole('region', { name: 'La session' })
+
+      await question(card)
+
+      const asked = within(card).getAllByRole('group', { name: asking })
+      expect(asked).toHaveLength(2)
+      expect(asked[0]).toBe(within(card).getByRole('group', { name: named('Curry : 30 min de cuisson la prochaine fois ?') }))
+      expect(asked[1]).toBe(within(card).getByRole('group', { name: named('Lasagnes : 40 min de cuisson la prochaine fois ?') }))
+    })
   })
 
   it('un pouce levé : « On aime », une écriture avec sa clé', async () => {

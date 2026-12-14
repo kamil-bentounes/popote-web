@@ -1,22 +1,13 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
-import { client, creeClient } from '../client'
-import type { CleIdempotence } from '../idempotence'
-import type { components, paths } from '../recipe-draft-schema'
-import type { paths as photoPaths } from '../recipe-photo-schema'
+import { client } from '../client'
+import type { components, paths } from '../schema'
 
 /*
- * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte ou d'une page, ou l'écrire soi-même, dans un brouillon
- * gardé par le serveur. Ces routes ont leurs types dans `recipe-draft-schema.d.ts` et passent par `draftClient` : elles ne sont pas
- * encore dans le contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y ouvre pas « session expirée »). Ce transtypage
- * disparaît au `contrat:sync` qui les apporte.
+ * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte, d'une page ou de photos, ou l'écrire soi-même, dans un
+ * brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les écritures, que
+ * seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
  */
-const draftClient = client as unknown as Client<paths>
-// Une lecture attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s, l'écran un peu plus.
-const readingClient = creeClient({ delaiMs: 95_000 }) as unknown as Client<paths>
-// La lecture en photos (popote-api #1006) a ses types dans `recipe-photo-schema.d.ts` : elle n'est pas encore dans le contrat épinglé.
-const photoReadingClient = readingClient as unknown as Client<photoPaths>
 type Schemas = components['schemas']
 
 export type Draft = paths['/api/v1/recipe-drafts/{id}']['get']['responses'][200]['content']['application/json']
@@ -48,34 +39,6 @@ const READING_POLL_MS = 2000
 export const draftOptions = (id: string) =>
   queryOptions({
     queryKey: ['recettes', 'brouillon', id],
-    queryFn: ({ signal }) => lit(draftClient.GET('/api/v1/recipe-drafts/{id}', { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => lit(client.GET('/api/v1/recipe-drafts/{id}', { params: { path: { id } }, signal })),
     refetchInterval: (query) => (query.state.data?.state === 'reading' ? READING_POLL_MS : false),
   })
-
-/** Le formulaire d'une lecture en photos : l'identifiant du brouillon, puis les pages dans l'ordre. */
-function photoForm({ id, photos }: PhotoReading): FormData {
-  const form = new FormData()
-  form.append('id', id)
-  for (const photo of photos) form.append('photo', photo, 'page.jpg')
-  return form
-}
-
-/**
- * Lit un texte collé, une dictée, une page ou des photos dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le
- * brouillon déjà lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué. Les photos partent
- * en formulaire, dont le navigateur pose la frontière (`multipart/form-data`) : le client généré ne sait typer que le corps JSON
- * d'une route qui prend les deux, `body` n'est là que pour lui.
- */
-export const readRecipe = (reading: Reading) =>
-  lit(
-    reading.kind === 'photo'
-      ? photoReadingClient.POST('/api/v1/recipe-readings', {
-          body: { id: reading.id, photo: [] },
-          bodySerializer: () => photoForm(reading),
-        })
-      : readingClient.POST('/api/v1/recipe-readings', { body: reading }),
-  )
-
-/** « L'écrire moi-même » : un brouillon vide, sans modèle ni quota. Sa clé rejoue la même ouverture. */
-export const openManualDraft = (id: string, key: CleIdempotence) =>
-  lit(draftClient.PUT('/api/v1/recipe-drafts/{id}', { params: { path: { id }, header: { 'Idempotency-Key': key } }, body: {} }))
