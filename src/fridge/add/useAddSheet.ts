@@ -9,7 +9,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
-import { blankLine, errorsOf, itemOf, linesOf, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
+import { blankLine, errorsOf, itemOf, linesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
 
 const texts = fridge.add
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
@@ -101,6 +101,16 @@ export function useAddSheet() {
     })
   }
 
+  const writeOne = (line: NewLine) => {
+    setLines([line])
+    setUnderstood(false)
+    setTruncated(false)
+    setEditing(true)
+    setShowErrors(false)
+    setSaid(null)
+    setStep('ticket')
+  }
+
   const store = () => {
     const toStore = lines.filter((line) => line.checked)
     if (toStore.some((line) => Object.keys(errorsOf(line)).length > 0)) {
@@ -139,15 +149,9 @@ export function useAddSheet() {
       if (text.trim() !== '' && !reading.isPending) reading.mutate(text)
     },
     /** « À la main » : un ticket d'une ligne vide, à écrire. */
-    byHand: () => {
-      setLines([blankLine()])
-      setUnderstood(false)
-      setTruncated(false)
-      setEditing(true)
-      setShowErrors(false)
-      setSaid(null)
-      setStep('ticket')
-    },
+    byHand: () => writeOne(blankLine()),
+    /** « Un plat tout prêt » (§ 11.3) : un ticket d'une ligne de parts, à écrire. */
+    readyDish: () => writeOne(readyDishLine()),
     back: () => setStep('tiles'),
     edit: () => setEditing(true),
     change: (id: string, patch: Partial<NewLine> | Partial<ChangeLine>) =>
