@@ -73,9 +73,10 @@ export const budgetSettings = {
   },
   share: {
     name: 'Partage',
-    /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
+    /** « Selon les revenus : Sam 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
     summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule} : ${parts.join(', ')}`),
     part: (name: string, percent: number) => `${name} ${percent} %`,
+    // Hors spec : sa propre place sans prénom.
     you: 'toi',
     change: 'Changer',
     confirm: 'C’est bon',
@@ -108,6 +109,14 @@ export const budgetSettings = {
   },
   // Hors spec : les listes de charges ouvertes se referment, et le catalogue des thèmes peut ne pas se lire.
   charges: { close: 'Fermer', catalogFailed: 'Je n’arrive pas à lire les thèmes.' },
+  advances: {
+    name: 'Avances',
+    /** « 3 charges payées par Sam, chaque mois » ; « 1 charge payée par Léa, chaque mois ». */
+    paidBy: (count: number, name: string) => (count === 1 ? `1 charge payée par ${name}, chaque mois` : `${count} charges payées par ${name}, chaque mois`),
+    // Hors spec : aucune avance répétée, et la lecture en panne.
+    none: 'Aucune charge payée par avance chaque mois.',
+    failed: 'Je n’arrive pas à relire les avances.',
+  },
   learned: {
     name: 'Ce que j’ai retenu',
     /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
@@ -135,6 +144,8 @@ export const budgetSettings = {
   /** Ce qui touche aux virements, tant qu'une proposition attend (§ 12.1) : une seule à la fois. */
   waitingFor: (name: string) => `En attente de ${name}`,
   waitingForMe: 'En attente de ta réponse',
+  // Hors spec : ce que dit une ligne qui touche aux virements quand le budget est en pause (§ 11.5, « rien n'est à poser à un seul »).
+  paused: 'En pause, jusqu’à ce que vous soyez deux.',
 
   proposal: {
     name: 'La proposition',

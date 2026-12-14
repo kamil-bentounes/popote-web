@@ -66,10 +66,12 @@ export function ChargeLine({
   const me = setup.places.find((place) => place.is_me)
   const other = setup.places.find((place) => !place.is_me)
   const otherName = other?.display_name ?? budget.partnerWithoutName
+  // En pause (§ 11.5), rien ne se pose à un seul : une charge ne passe ni à deux ni à la place partie.
+  const paused = setup.state === 'paused'
   const owners: { owner: Owner; text: string }[] = [
-    { owner: 'shared', text: texts.line.shared },
+    ...(paused ? [] : [{ owner: 'shared', text: texts.line.shared }]),
     ...(me ? [{ owner: me.id, text: texts.line.mine }] : []),
-    ...(other ? [{ owner: other.id, text: texts.line.theirs(otherName) }] : []),
+    ...(other && !paused ? [{ owner: other.id, text: texts.line.theirs(otherName) }] : []),
   ]
   const current = charge ? ownerOf(charge) : null
   const failure = (charge && writes.failureOf({ kind: 'charge', id: charge.id })) || writes.failureOf({ kind: 'charge', id: newId })

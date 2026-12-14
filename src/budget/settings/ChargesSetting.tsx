@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { catalogOptions, type Catalog, type Setup } from '../../api/ressources/budget-setup'
+import { catalogOptions, type Catalog, type CatalogTheme, type Charge, type Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
 import { budgetSetup } from '../../textes/budget-setup'
 import { budgetSettings as texts } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
-import { pillsOf } from '../setup/pills'
-import type { DraftWrites } from '../setup/send'
+import { StrongPhrase } from '../StrongPhrase'
+import { pillsOf, type Pill } from '../setup/pills'
 import { ThemeCard } from '../setup/ThemeCard'
 import { useDraftWrites } from '../setup/useDraftWrites'
 import { ReadFailure } from './ReadFailure'
@@ -20,6 +20,7 @@ import { useEditing } from './useEditing'
  */
 export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const { editing, opener, open, close, dismiss } = useEditing()
+  const writes = useDraftWrites()
   const waitingLine = useRef<HTMLParagraphElement>(null)
   // Une proposition ouverte pendant qu'on change la liste (la nôtre, ou celle de l'autre) la referme : le focus va à ce qu'elle attend.
   const [interrupted, setInterrupted] = useState(false)
@@ -35,20 +36,21 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
   return (
     <>
       <p>{shared.length === 0 ? texts.sharedCharges.none : texts.sharedCharges.perMonth(shared.length, formatAmount(setup.totals.shared.amount_cents))}</p>
+      <ChangedNote setup={setup} shown={writes.changed && (editing || waiting !== null)} />
       {waiting !== null ? (
         <p ref={waitingLine} tabIndex={-1} className="text-note">
           {waiting}
         </p>
       ) : editing ? (
         <ChargesEditor onClose={close}>
-          {(catalog, writes) =>
+          {(catalog) =>
             catalog.themes.map((theme, index) => (
               <ThemeCard
                 key={theme.number}
                 label={theme.label}
                 level="h3"
                 pastilles={theme.pastilles.map((pastille) => ({ pastille, theme: theme.number }))}
-                pills={pillsOf(theme, shared)}
+                pills={sharedPillsOf(theme, setup.charges)}
                 catalog={catalog}
                 setup={setup}
                 writes={writes}
@@ -65,6 +67,7 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
           className="self-start"
           onClick={() => {
             setInterrupted(false)
+            writes.forget()
             open()
           }}
         >
@@ -76,18 +79,28 @@ export function SharedChargesSetting({ setup, waiting }: { setup: Setup; waiting
 }
 
 /**
+ * Les pastilles d'un thème dans « Charges à deux » : une pastille du catalogue dite « à moi » ou « à Léa » y reste cochée, à qui elle
+ * est (§ 5.2), sinon la toucher ouvrirait une ligne vierge, d'où un doublon ; hors du catalogue, seules les charges à deux.
+ */
+const sharedPillsOf = (theme: CatalogTheme, charges: readonly Charge[]): Pill[] =>
+  pillsOf(theme, charges).filter((pill) => !('charge' in pill) || pill.pastille !== null || pill.charge.scope === 'shared')
+
+/**
  * La ligne « Charges perso » (§ 12 et § 12.1) : la liste par personne, la sienne d'abord. L'un ou l'autre les change, sans proposition :
  * aucun virement ne bouge. En passer une « à deux » en pose une à deux, qui, elle, passe par une proposition.
  */
 export function PersonalChargesSetting({ setup }: { setup: Setup }) {
   const { editing, opener, open, close } = useEditing()
-  const places = setup.places.toSorted((first, second) => Number(second.is_me) - Number(first.is_me))
+  const writes = useDraftWrites()
+  // En pause (§ 11.5), la place partie n'a plus de charges, et rien ne se pose à un seul : seule la sienne.
+  const places = setup.places.filter((place) => setup.state !== 'paused' || place.is_me).toSorted((first, second) => Number(second.is_me) - Number(first.is_me))
   return (
     <>
       <p>{texts.personalCharges.text}</p>
+      <ChangedNote setup={setup} shown={writes.changed && editing} />
       {editing ? (
         <ChargesEditor onClose={close}>
-          {(catalog, writes) =>
+          {(catalog) =>
             places.map((place, index) => (
               <ThemeCard
                 key={place.id}
@@ -105,7 +118,16 @@ export function PersonalChargesSetting({ setup }: { setup: Setup }) {
           }
         </ChargesEditor>
       ) : (
-        <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
+        <Button
+          ref={opener}
+          variant="blanc"
+          size="petit"
+          className="self-start"
+          onClick={() => {
+            writes.forget()
+            open()
+          }}
+        >
           {texts.personalCharges.change}
         </Button>
       )}
@@ -113,14 +135,22 @@ export function PersonalChargesSetting({ setup }: { setup: Setup }) {
   )
 }
 
+/**
+ * Ce que Popote dit quand l'autre a changé le budget juste avant notre envoi (`412`, `409 plan_perime`) : la liste montre la sienne,
+ * ou se referme sur la proposition qu'il a ouverte. Toujours posée, pour que la phrase s'annonce.
+ */
+function ChangedNote({ setup, shown }: { setup: Setup; shown: boolean }) {
+  const partner = setup.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
+  return <output className="text-note">{shown && <StrongPhrase phrase={budgetSetup.bubble.changedBy(partner)} />}</output>
+}
+
 /** Une liste de charges ouverte : ses cartes, une fois le catalogue des thèmes lu, puis « Fermer ». */
-function ChargesEditor({ onClose, children }: { onClose: () => void; children: (catalog: Catalog, writes: DraftWrites) => ReactNode }) {
+function ChargesEditor({ onClose, children }: { onClose: () => void; children: (catalog: Catalog) => ReactNode }) {
   const { data: catalog, isError, refetch } = useQuery(catalogOptions)
-  const writes = useDraftWrites()
   return (
     <div className="flex flex-col gap-2.25 pt-1">
       {catalog !== undefined ? (
-        children(catalog, writes)
+        children(catalog)
       ) : isError ? (
         <ReadFailure text={texts.charges.catalogFailed} onRetry={() => void refetch()} />
       ) : (

@@ -13,6 +13,7 @@ import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { BudgetColumn } from '../BudgetColumn'
 import { StrongPhrase } from '../StrongPhrase'
+import { AdvancesSetting } from './AdvancesSetting'
 import { BankSetting } from './BankSetting'
 import { PersonalChargesSetting, SharedChargesSetting } from './ChargesSetting'
 import { IncomeSetting } from './IncomeSetting'
@@ -46,7 +47,7 @@ export function SettingsScreen() {
         <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat="repos" className="size-24 shrink-0" />
           <Bubble announce className="min-w-0 flex-auto text-texte">
-            <StrongPhrase phrase={texts.bubble} />
+            <StrongPhrase phrase={setup?.state === 'paused' ? budget.bubble.paused : texts.bubble} />
           </Bubble>
         </div>
         <div className="flex flex-col gap-2.25 px-4 pt-3 pb-6">
@@ -54,7 +55,7 @@ export function SettingsScreen() {
             <div aria-hidden="true" className="squelette h-48" />
           ) : (
             <>
-              <ProposalNote setup={setup} current={current} partner={partner} />
+              {setup.state !== 'paused' && <ProposalNote setup={setup} current={current} partner={partner} />}
               <Settings setup={setup} current={current} partner={partner} />
             </>
           )}
@@ -65,8 +66,10 @@ export function SettingsScreen() {
 }
 
 function Settings({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
-  // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas.
-  const waiting = current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
+  // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas. En pause (§ 11.5),
+  // rien n'est à poser à un seul : les deux le reposeront au retour d'un membre.
+  const waiting =
+    setup.state === 'paused' ? texts.paused : current.proposal === null ? null : current.proposal.i_am_author ? texts.waitingFor(partner) : texts.waitingForMe
   return (
     <Block className="p-0">
       <ul aria-label={texts.list} className="flex flex-col divide-y-[3px] divide-encre">
@@ -77,7 +80,7 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
           <PersonalAccountsSetting />
         </Setting>
         <Setting name={texts.leftover.name}>
-          <LeftoverSetting partner={partner} />
+          <LeftoverSetting partner={partner} paused={setup.state === 'paused'} />
         </Setting>
         <Setting name={texts.share.name}>
           <ShareSetting setup={setup} waiting={waiting} />
@@ -90,6 +93,9 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
         </Setting>
         <Setting name={texts.personalCharges.name}>
           <PersonalChargesSetting setup={setup} />
+        </Setting>
+        <Setting name={texts.advances.name}>
+          <AdvancesSetting />
         </Setting>
         <Setting name={texts.learned.name}>
           <LearnedSetting />

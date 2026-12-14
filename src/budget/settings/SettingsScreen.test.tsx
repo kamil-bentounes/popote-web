@@ -62,14 +62,16 @@ describe('Les réglages du budget', () => {
       'Revenus',
       'Charges à deux',
       'Charges perso',
+      'Avances',
       'Ce que j’ai retenu',
       'Mémoire',
     ])
-    await waitFor(() => expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %'))
+    await waitFor(() => expect(settingText('Partage')).toContain('Selon les revenus : Sam 65 %, Léa 35 %'))
     expect(settingText('Le reste du mois')).toContain('On vous le demande chaque mois.')
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
     expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
     expect(settingText('Charges perso')).toContain('Les charges de chacun')
+    await waitFor(() => expect(settingText('Avances')).toContain('Aucune charge payée par avance chaque mois.'))
     expect(settingText('Mémoire')).toContain('Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.')
     noNote()
     expect(screen.getByRole('link', { name: 'Retour au budget' })).toHaveAttribute('href', '/budget')
@@ -300,6 +302,52 @@ describe('La dernière réponse', () => {
   })
 })
 
+describe('Les avances (§ 12)', () => {
+  it('disent les charges à deux que chacun paie par une avance répétée, les siennes d’abord, au singulier pour une', async () => {
+    const { container } = await opens({ recurringAdvanceCharges: { [SAM_SEAT]: 3, [LEA_SEAT]: 1 } })
+    await waitFor(() => expect(settingText('Avances')).toContain('3 charges payées par Sam, chaque mois'))
+    expect(settingText('Avances')).toContain('1 charge payée par Léa, chaque mois')
+    expect(settingText('Avances').indexOf('Sam')).toBeLessThan(settingText('Avances').indexOf('Léa'))
+    await verifieAxe(container)
+  })
+
+  it('taisent la place qui n’en paie aucune, et nomment « L’autre » une place partie', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false })] }
+    await opens({ setup: paused, recurringAdvanceCharges: { [LEA_SEAT]: 2 } })
+    await waitFor(() => expect(settingText('Avances')).toContain('2 charges payées par L’autre, chaque mois'))
+    expect(settingText('Avances')).not.toContain('Sam')
+  })
+
+  it('la lecture en panne le dit, et « Réessayer » relit', async () => {
+    fakeSettings(serveur, { recurringAdvanceCharges: { [SAM_SEAT]: 1 } })
+    serveur.use(http.get(`${API}/budget/settings`, () => problem(503, 'indisponible'), { once: true }))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    const advances = await screen.findByRole('listitem', { name: 'Avances' }, { timeout: 4000 })
+    expect(await within(advances).findByText('Je n’arrive pas à relire les avances.')).toBeInTheDocument()
+    await user.click(within(advances).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+  })
+})
+
+describe('Le budget en pause (§ 11.5)', () => {
+  it('après le départ de Léa : ni son refus, ni rien à poser à un seul, et ses charges perso se changent encore', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false, income: null })] }
+    const { container } = await opens({ setup: paused, current: { proposal: null, last_answered: proposal({ state: 'refused', answered_at: '2026-11-13T10:00:00Z', new_transfers: [] }) } })
+    expect(bubbleText()).toBe('Le budget est en pause. Il reprend quand vous serez deux.')
+    noNote()
+    for (const name of ['Le reste du mois', 'Partage', 'Revenus', 'Charges à deux']) {
+      await waitFor(() => expect(settingText(name)).toContain('En pause, jusqu’à ce que vous soyez deux.'))
+      expect(within(setting(name)).queryByRole('button')).not.toBeInTheDocument()
+    }
+    expect(settingText('Partage')).not.toContain('%')
+    expect(within(setting('Charges perso')).getByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    await verifieAxe(container)
+  })
+})
+
 describe('Le partage', () => {
   const change = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(within(setting('Partage')).getByRole('button', { name: 'Changer' }))
@@ -310,7 +358,7 @@ describe('Le partage', () => {
 
   it('dit la règle, chaque part en pour cent du compte joint, la sienne d’abord ; « Autre » sans parts lues, son seul nom', async () => {
     const { unmount } = await opens({ setup: posedSetup({ share_rule: 'half' }) })
-    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     unmount()
     await opens({ setup: posedSetup({ share_rule: 'custom' }) })
     expect(await within(setting('Partage')).findByText('Autre')).toBeInTheDocument()
@@ -348,7 +396,7 @@ describe('Le partage', () => {
     await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
     await user.click(within(setting('Partage')).getByRole('button', { name: 'Annuler' }))
     expect(within(setting('Partage')).getByRole('button', { name: 'Changer' })).toHaveFocus()
-    expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %')
+    expect(settingText('Partage')).toContain('Selon les revenus : Sam 65 %, Léa 35 %')
     expect(shareWrites(api)).toEqual([])
   })
 
@@ -358,7 +406,7 @@ describe('Le partage', () => {
     await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
     await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
     await confirm(user)
-    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     noNote()
   })
 

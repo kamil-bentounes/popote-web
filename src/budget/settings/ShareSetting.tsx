@@ -20,7 +20,7 @@ interface ShareSend {
 /**
  * La ligne Partage (spec du monde Budget, § 12 et § 12.1) : la règle et la part de chacun, puis la carte du § 5.4 pour la changer.
  * Sur un budget posé, la changer est une proposition à l'autre (l'API le décide) ; tant qu'une proposition attend, rien ne se change
- * ici. `waiting` : ce que la ligne dit alors.
+ * ici. `waiting` : ce que la ligne dit alors. En pause (§ 11.5), la ligne ne dit plus les parts : à un seul, il n'y a rien à partager.
  */
 export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const queryClient = useQueryClient()
@@ -42,7 +42,7 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
 
   return (
     <>
-      <ShareSummary setup={setup} />
+      {setup.state !== 'paused' && <ShareSummary setup={setup} />}
       {waiting !== null ? (
         <p className="text-note">{waiting}</p>
       ) : editing ? (
@@ -57,7 +57,7 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
   )
 }
 
-/** « Selon les revenus : toi 65 %, Léa 35 % » : les parts que l'API rend pour la règle du plan ; sans elles, la règle seule. */
+/** « Selon les revenus : Sam 65 %, Léa 35 % » : les parts que l'API rend pour la règle du plan ; sans elles, la règle seule. */
 function ShareSummary({ setup }: { setup: Setup }) {
   const { data } = useQuery(shareOptionsOf(setup.plan_version, null))
   if (setup.share_rule === null) return null
@@ -78,7 +78,7 @@ function percentsOf(option: ShareOption, setup: Setup): string[] | null {
   return shares.map(({ place, cents }, index) => {
     const percent = index === shares.length - 1 ? left : Math.round((cents * 100) / sum)
     left -= percent
-    return texts.share.part(place.is_me ? texts.share.you : (place.display_name ?? budget.partnerWithoutName), percent)
+    return texts.share.part(place.display_name ?? (place.is_me ? texts.share.you : budget.partnerWithoutName), percent)
   })
 }
 

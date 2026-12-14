@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { verifieAxe } from '../../test/axe'
-import { catalog, charge, euros, LEA_SEAT, partnerSeat, seat } from '../../test/budget'
+import { catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from '../../test/budget'
 import { API, mount, plain, problem, SAM, type Sent } from '../../test/budget-setup'
 import { fakeSettings, posedSetup, proposal } from '../../test/budget-settings'
 
@@ -80,17 +80,26 @@ async function changes(user: ReturnType<typeof userEvent.setup>, where: string, 
 }
 
 describe('Les charges à deux dans les réglages', () => {
-  it('« Changer » ouvre la liste par thème, le focus sur le premier ; seules les charges à deux y sont cochées', async () => {
-    const { user, container } = await opens()
+  it('« Changer » ouvre la liste par thème, le focus sur le premier ; une pastille dite perso y est cochée, à qui elle est', async () => {
+    const { user, container } = await opens({ setup: withHealth() })
     await opensShared(user)
     const cards = within(setting('Charges à deux')).getAllByRole('region')
     expect(cards.map((region) => within(region).getByRole('heading', { level: 3 }).textContent)).toEqual(catalog().themes.map((theme) => theme.label))
     await waitFor(() => expect(document.activeElement).toBe(within(card('Logement')).getByRole('heading', { level: 3 })))
     expect(checked('Logement')).toEqual(['Loyer 950 €, à deux, cochée', 'Électricité 60 €, à deux, cochée', 'Copropriété 60 €, à deux, cochée'])
-    // Le forfait mobile est à Sam : dans les charges perso, pas ici, où sa pastille reste vide.
-    expect(checked('Abonnements')).toEqual([])
-    expect(within(card('Abonnements')).getByRole('button', { name: 'Forfait mobile' })).toBeInTheDocument()
+    // Le forfait mobile est à Sam, la mutuelle à Léa : leur pastille vide ouvrirait une ligne vierge, d'où un doublon.
+    expect(checked('Abonnements')).toEqual(['Forfait mobile 20 €, à toi, cochée'])
+    expect(checked('Santé et loisirs')).toEqual(['Mutuelle 45 €, à Léa, cochée'])
+    expect(within(card('Abonnements')).queryByRole('button', { name: 'Forfait mobile' })).not.toBeInTheDocument()
     await verifieAxe(container)
+  })
+
+  it('une charge perso hors du catalogue reste dans les charges perso', async () => {
+    const setup = posedSetup()
+    const own = charge({ id: '00000000-0000-4000-8000-0000000000e6', label: 'Club de foot', code: null, theme: 6, scope: 'seat', owner_seat_id: SAM_SEAT, amount: euros(1_500) })
+    const { user } = await opens({ setup: { ...setup, charges: [...setup.charges, own] } })
+    await opensShared(user)
+    expect(checked('Santé et loisirs')).toEqual([])
   })
 
   it('« Fermer » referme la liste et rend le focus à « Changer »', async () => {
@@ -185,6 +194,45 @@ describe('Les charges à deux dans les réglages', () => {
     expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
     expect(api.setup.charges.find((said) => said.id === ELECTRICITY)?.amount).toEqual(euros(6_000))
   })
+  it('Léa a changé la charge juste avant (412) : Popote le dit, sa proposition se montre et la ligne attend', async () => {
+    const { api, user } = await opens()
+    await opensShared(user)
+    // Léa passe l'électricité à 63 € : c'est sa proposition, et la charge avance d'une version.
+    api.setup = { ...api.setup, charges: api.setup.charges.map((said) => (said.id === ELECTRICITY ? { ...said, amount: euros(6_300), monthly: euros(6_300), version: 2 } : said)) }
+    api.current = { proposal: proposal({ author_seat_id: LEA_SEAT, author_name: 'Léa', i_am_author: false }), last_answered: null }
+    await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
+    await waitFor(() => expect(plain(note().textContent)).toContain('Léa propose un changement.'))
+    await waitFor(() => expect(settingText('Charges à deux')).toContain('Léa vient de changer le budget. Je te montre.'))
+    expect(settingText('Charges à deux')).toContain('En attente de ta réponse')
+    expect(within(setting('Charges à deux')).queryByRole('region')).not.toBeInTheDocument()
+    expect(api.setup.charges.find((said) => said.id === ELECTRICITY)?.amount).toEqual(euros(6_300))
+  })
+
+  it('Léa a changé la charge juste avant (412), sans proposition : Popote le dit et la liste montre la sienne', async () => {
+    const setup = posedSetup()
+    const notYet = { ...setup, places: [setup.places[0]!, partnerSeat({ income: euros(140_000), linked: true, income_confirmed: false, share_accepted: false })] }
+    const { api, user } = await opens({ setup: notYet })
+    await opensShared(user)
+    api.setup = { ...api.setup, charges: api.setup.charges.map((said) => (said.id === ELECTRICITY ? { ...said, amount: euros(6_300), monthly: euros(6_300), version: 2 } : said)) }
+    await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
+    await waitFor(() => expect(settingText('Charges à deux')).toContain('Léa vient de changer le budget. Je te montre.'))
+    expect(checked('Logement')).toContain('Électricité 63 €, à deux, cochée')
+    expect(charges(api)).toHaveLength(1)
+    noNote()
+  })
+
+  it('refermée puis rouverte, la liste ne redit pas que Léa a changé le budget', async () => {
+    const setup = posedSetup()
+    const notYet = { ...setup, places: [setup.places[0]!, partnerSeat({ income: euros(140_000), linked: true, income_confirmed: false, share_accepted: false })] }
+    const { api, user } = await opens({ setup: notYet })
+    await opensShared(user)
+    api.setup = { ...api.setup, charges: api.setup.charges.map((said) => (said.id === ELECTRICITY ? { ...said, amount: euros(6_300), monthly: euros(6_300), version: 2 } : said)) }
+    await changes(user, 'Logement', 'Électricité 60 €, à deux, cochée', 'Électricité', '65')
+    await waitFor(() => expect(settingText('Charges à deux')).toContain('Léa vient de changer le budget. Je te montre.'))
+    await user.click(within(setting('Charges à deux')).getByRole('button', { name: 'Fermer' }))
+    await opensShared(user)
+    expect(settingText('Charges à deux')).not.toContain('Léa vient de changer le budget.')
+  })
 })
 
 describe('Les charges perso dans les réglages', () => {
@@ -239,6 +287,58 @@ describe('Les charges perso dans les réglages', () => {
       ['DELETE', `/budget/charges/${MOBILE}`, null],
     ])
     await waitFor(() => expect(settingText('Charges à deux')).toContain('4 charges, 1 090 € par mois'))
+  })
+
+  it('un envoi refusé, la liste refermée puis rouverte : la charge se montre telle qu’elle est, sans « Réessayer » qui renverrait l’ancien montant', async () => {
+    const { api, user } = await opens()
+    serveur.use(http.patch(`${API}/budget/charges/:id`, () => problem(403, 'interdit'), { once: true }))
+    await opensPersonal(user)
+    await changes(user, 'Les tiennes', 'Forfait mobile 20 €, à toi, cochée', 'Forfait mobile', '25')
+    expect(await within(line('Les tiennes', 'Forfait mobile')).findByRole('button', { name: 'Réessayer' })).toBeInTheDocument()
+    await user.click(within(setting('Charges perso')).getByRole('button', { name: 'Fermer' }))
+    await opensPersonal(user)
+    await user.click(pill('Les tiennes', 'Forfait mobile 20 €, à toi, cochée'))
+    expect(plain((amount('Les tiennes', 'Forfait mobile') as HTMLInputElement).value)).toBe('20 €')
+    expect(within(line('Les tiennes', 'Forfait mobile')).queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument()
+    expect(charges(api)).toEqual([])
+  })
+
+  it('un envoi encore en route quand la liste se referme : son refus, arrivé après, ne revient pas sur la liste rouverte', async () => {
+    const { user } = await opens({ setup: withHealth() })
+    let answer = () => {}
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    serveur.use(
+      http.patch(
+        `${API}/budget/charges/${MOBILE}`,
+        async () => {
+          await answered
+          return problem(403, 'interdit')
+        },
+        { once: true },
+      ),
+    )
+    await opensPersonal(user)
+    await changes(user, 'Les tiennes', 'Forfait mobile 20 €, à toi, cochée', 'Forfait mobile', '25')
+    await user.click(within(setting('Charges perso')).getByRole('button', { name: 'Fermer' }))
+    await opensPersonal(user)
+    answer()
+    // Les écritures passent une à une : la mutuelle notée, le refus du forfait est arrivé avant elle.
+    await changes(user, 'Celles de Léa', 'Mutuelle 45 €, à Léa, cochée', 'Mutuelle', '50')
+    await waitFor(() => expect(pill('Celles de Léa', 'Mutuelle 50 €, à Léa, cochée')).toHaveFocus())
+    await user.click(pill('Les tiennes', 'Forfait mobile 20 €, à toi, cochée'))
+    expect(within(line('Les tiennes', 'Forfait mobile')).queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument()
+  })
+
+  it('budget en pause (§ 11.5) : seule la sienne, qui ne passe ni à deux ni à la place partie', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false, income: null })] }
+    const { user } = await opens({ setup: paused })
+    await opensPersonal(user)
+    expect(within(setting('Charges perso')).getAllByRole('region').map((region) => within(region).getByRole('heading', { level: 3 }).textContent)).toEqual(['Les tiennes'])
+    await user.click(pill('Les tiennes', 'Forfait mobile 20 €, à toi, cochée'))
+    expect(within(line('Les tiennes', 'Forfait mobile')).queryByRole('button', { name: 'À deux' })).not.toBeInTheDocument()
+    expect(within(line('Les tiennes', 'Forfait mobile')).queryByRole('button', { name: 'À L’autre' })).not.toBeInTheDocument()
+    expect(within(line('Les tiennes', 'Forfait mobile')).getByRole('button', { name: 'À moi' })).toBeInTheDocument()
   })
 
   it('sans l’autre dans le foyer, seule la sienne', async () => {

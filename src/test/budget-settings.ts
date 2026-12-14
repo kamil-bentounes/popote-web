@@ -4,6 +4,7 @@ import type { BudgetState } from '../api/ressources/budget'
 import type { BankConnection } from '../api/ressources/budget-bank'
 import type { CurrentLeftover } from '../api/ressources/budget-leftover'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
+import type { BudgetSettings } from '../api/ressources/budget-settings'
 import type { CurrentProposal, Proposal } from '../api/ressources/budget-proposals'
 import type { Charge, ChargeChange, ChargeSaid, Setup, ShareRule } from '../api/ressources/budget-setup'
 import { budgetState, catalog, charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, withMonthly } from './budget'
@@ -114,6 +115,35 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
  * `bank` : la banque du foyer et l'état du budget (`fakeBank`). `leftover` : le reste du mois ; changer sa règle est une proposition à
  * l'autre, qui attend tant qu'une autre sur le reste ou sur sa règle attend (`409 proposition_en_cours`) ; la même, rejouée, rend `200`.
  */
+/**
+ * Le résumé des réglages que rend `GET /budget/settings`, tiré du plan : `recurringAdvanceCharges`, par place, les charges à deux
+ * qu'elle paie chaque mois par une avance répétée (aucune par défaut).
+ */
+export function budgetSettings(setup: Setup, recurringAdvanceCharges: Readonly<Record<string, number>> = {}): BudgetSettings {
+  const counted = (charges: Charge[]) => ({ count: charges.length, monthly: euros(charges.reduce((sum, item) => sum + item.monthly.amount_cents, 0)) })
+  return {
+    bank: null,
+    changes_from: '2026-12-01',
+    leftover_rule: 'ask',
+    memory: 'one_year',
+    personal_accounts: [],
+    plan: { state: setup.state, version: setup.plan_version },
+    remembered_rules: 0,
+    seats: setup.places.map((place) => ({
+      seat_id: place.id,
+      slot: place.slot,
+      person: place.linked ? { first_name: place.display_name, is_me: place.is_me } : null,
+      income: place.income,
+      income_editable: place.is_me,
+      personal_charges: counted(setup.charges.filter((item) => item.scope === 'seat' && item.owner_seat_id === place.id)),
+      recurring_advance_charges: recurringAdvanceCharges[place.id] ?? 0,
+      share_bps: null,
+    })),
+    share_rule: setup.share_rule,
+    shared_charges: counted(setup.charges.filter((item) => item.scope === 'shared')),
+  }
+}
+
 export function fakeSettings(
   serveur: SetupServer,
   {
@@ -123,6 +153,7 @@ export function fakeSettings(
     labelRules = [] as LabelRule[],
     bank = {} as Parameters<typeof fakeBank>[1],
     leftover = currentLeftover(),
+    recurringAdvanceCharges = {} as Readonly<Record<string, number>>,
   } = {},
 ) {
   const api = {
@@ -254,6 +285,7 @@ export function fakeSettings(
       return new HttpResponse(null, { status: 204 })
     }),
     http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(api.leftover)),
+    http.get(`${API}/budget/settings`, () => HttpResponse.json(budgetSettings(api.setup, recurringAdvanceCharges))),
     http.post(`${API}/budget/settings/leftover-rule-proposals`, async ({ request }) => {
       await note(request)
       const { rule } = (await request.json()) as { rule: CurrentLeftover['rule'] }
