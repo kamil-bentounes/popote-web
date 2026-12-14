@@ -7,6 +7,8 @@ export const budgetTransfer = {
   remind: 'Lui rappeler',
   reminded: { strong: 'Rappel parti.', after: ' Sur son téléphone, sans aucun montant.' } satisfies Phrase,
   agree: 'D’accord',
+  /** Sous « D’accord » : l'écran des réglages, où l'autre relit le budget posé et corrige son revenu (§ 12.1). */
+  seeDetail: 'Voir le détail',
   refuse: 'Non',
   /** « Le mois est payé ! 1 063 € sur le compte, à vous deux. » : la somme reçue, que l'API donne. */
   monthPaid: (amount: string): Phrase => ({ strong: 'Le mois est payé !', after: ` ${amount} sur le compte, à vous deux.` }),
