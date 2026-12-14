@@ -9,7 +9,7 @@ const MOI = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household:
 // Plus aucun repas prévu (§ 4.8) : Cuisiner est mise en avant et son icône s'agite.
 const RIEN_DE_PREVU = {
   ...AUJOURDHUI,
-  worlds: { ...AUJOURDHUI.worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'suggest', highlight: true, suggested_day: '2026-11-15' } },
+  worlds: { ...AUJOURDHUI.worlds, week: { state: 'nothing_planned' }, kitchen: { state: 'new_session', highlight: true, suggested_day: '2026-11-15' } },
 }
 
 // Un autre plat du frigo, que « Qu’as-tu mangé ? » propose.

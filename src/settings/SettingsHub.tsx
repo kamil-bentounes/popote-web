@@ -28,7 +28,7 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
       <Ground className="top-67" />
       <div className="relative z-10 mx-auto flex max-w-130 flex-col gap-3 px-4.5 pt-4">
         <Enter rang={0} className="flex items-center gap-2">
-          <Link to="/accueil" aria-label={textes.back} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
+          <Link to="/" aria-label={textes.back} className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]">
             <Retour />
           </Link>
           <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{textes.title}</h1>

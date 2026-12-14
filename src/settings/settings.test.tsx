@@ -110,6 +110,8 @@ describe('/reglages : les réglages et leurs cartes', () => {
     expect(screen.getAllByRole('img', { name: 'Sam' })).toHaveLength(2)
     expect(screen.getByRole('img', { name: 'Léa' })).toBeInTheDocument()
     expect(screen.getByText(textes.bubble.strong).closest('.bulle')).toHaveTextContent(`${textes.bubble.strong} ${textes.bubble.after}`)
+    // Le retour mène à l'accueil sans passer par son ancienne adresse, qui ne fait que rediriger.
+    expect(screen.getByRole('link', { name: textes.back })).toHaveAttribute('href', '/')
 
     // Chaque carte dit son état en une ligne (R1) ; « Popote et moi » n'en a pas tant que l'API ne compte rien.
     await waitFor(() => expect(cartes()[0]).toHaveTextContent('2 400 kcal · 160 g'))

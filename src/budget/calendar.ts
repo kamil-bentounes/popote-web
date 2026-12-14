@@ -102,6 +102,9 @@ export function formatReadAt(instant: string, today: string): ReadAt {
   return { day: shortDayFormat.format(date), time }
 }
 
+/** Le jour de Paris d'un instant : « 2026-11-11 ». */
+export const parisDay = (instant: string): string => parisParts(instant).day
+
 /** Le jour de Paris d'un instant, avec l'année : « 12 mai 2027 », « 1er novembre 2027 ». */
 export function formatInstantDay(instant: string): string {
   const { day } = parisParts(instant)

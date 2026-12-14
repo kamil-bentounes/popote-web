@@ -48,6 +48,7 @@ const emptyDraft = (id: string): ReadyDraft => ({
   values_unknown: { reason: 'no_servings', count: 0 },
   questions: [],
   missing: ['title', 'servings', 'ingredient_or_step'],
+  parts: [],
 })
 
 /**
