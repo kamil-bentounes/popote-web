@@ -210,7 +210,7 @@ test('33. Sam arrête une session dont aucune recette n’est cuite : elle est a
   // Seul le curry commencé a pris au placard : la seconde lecture ne demande que lui.
   expect(stop.previews).toEqual([[], [recipeId(2)]])
   await expect(page.getByRole('list', { name: 'Les sessions ouvertes' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Nouvelle session' }).first().click()
+  await page.getByRole('button', { name: 'Nouvelle session' }).click()
   await expect(page.getByRole('group', { name: 'Combien de parts ?' })).toBeVisible()
   expect(unexpected).toEqual([])
 })

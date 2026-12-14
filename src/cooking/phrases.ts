@@ -51,10 +51,13 @@ export function bubblePhrase(bubble: CookingBubble): Phrase {
   }
 }
 
-/** Le bouton de la bulle : il ouvre la session (à son étape en cours), la liste de courses, ou une nouvelle session. */
-export type BubbleAction = { label: string } & ({ to: 'session'; id: string } | { to: 'courses' } | { to: 'new' })
+/**
+ * Le bouton de la bulle : il ouvre la session (à son étape en cours) ou la liste de courses. Quand rien n'est en cours, aucun :
+ * « Nouvelle session », toujours là juste dessous (§ 5), répond à « On cuisine quoi ? ».
+ */
+export type BubbleAction = { label: string } & ({ to: 'session'; id: string } | { to: 'courses' })
 
-export function bubbleAction(bubble: CookingBubble): BubbleAction {
+export function bubbleAction(bubble: CookingBubble): BubbleAction | null {
   const words = texts.action
   switch (bubble.situation) {
     case 'ringing':
@@ -71,7 +74,7 @@ export function bubbleAction(bubble: CookingBubble): BubbleAction {
     case 'menu':
       return { label: words.finishMenu, to: 'session', id: bubble.session_id }
     case 'nothing':
-      return { label: texts.newSession, to: 'new' }
+      return null
   }
 }
 

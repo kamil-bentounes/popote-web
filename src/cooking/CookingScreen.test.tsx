@@ -47,14 +47,14 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     expect(screen.getByRole('link', { name: action }).getAttribute('href')).toBe(href)
   })
 
-  it('rien en cours : « On cuisine quoi ? », aucune carte, et la bulle ouvre une nouvelle session', async () => {
+  it('rien en cours : « On cuisine quoi ? », aucune carte, et un seul « Nouvelle session », qui l’ouvre', async () => {
     fakeCooking(server, [])
     const { user, routeur } = await opens()
     expect(bubbleText()).toBe('On cuisine quoi ?')
     expect(screen.queryByRole('list', { name: 'Les sessions ouvertes' })).not.toBeInTheDocument()
-    const [fromBubble, fromList] = screen.getAllByRole('button', { name: 'Nouvelle session' })
-    expect(fromList).toBeEnabled()
-    await user.click(fromBubble!)
+    const [newSession, ...again] = screen.getAllByRole('button', { name: 'Nouvelle session' })
+    expect(again).toEqual([])
+    await user.click(newSession!)
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner/nouvelle'))
   })
 
