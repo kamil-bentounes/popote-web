@@ -3,7 +3,8 @@ import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
-import { answerQuestion, draftOptions, editDraft, keepDraft, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
+import { draftOptions, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
+import { answerQuestion, editDraft, keepDraft } from '../api/ressources/recipe-readings'
 import { rereadRecipes } from '../api/ressources/recipes'
 
 /**

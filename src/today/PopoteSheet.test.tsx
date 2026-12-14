@@ -26,6 +26,7 @@ const THREAD: Thread = {
     { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null },
   ],
   pending_block: null,
+  last_block: null,
   last_turn: null,
 }
 const NORMAL: AssistantLimit = {
@@ -39,7 +40,7 @@ const NORMAL: AssistantLimit = {
   month_back_at: null,
   warn_below_pct: 20,
 }
-const reply = (turnId: string, segments: TurnReply['segments']): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null })
+const reply = (turnId: string, segments: TurnReply['segments']): TurnReply => ({ turn_id: turnId, segments, action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null })
 
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -101,7 +102,7 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
     }),
     http.post(`${API}/threads`, ({ request }) => {
       created.push(request.headers.get('Idempotency-Key'))
-      threads.set(NEW_THREAD_ID, { id: NEW_THREAD_ID, messages: [], pending_block: null, last_turn: null })
+      threads.set(NEW_THREAD_ID, { id: NEW_THREAD_ID, messages: [], pending_block: null, last_block: null, last_turn: null })
       latest = { id: NEW_THREAD_ID, last_activity_at: NOW.toISOString(), expires_at: '2026-11-14T23:00:00Z', has_pending_block: false }
       return HttpResponse.json({ id: NEW_THREAD_ID }, { status: 201 })
     }),

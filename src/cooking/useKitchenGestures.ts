@@ -10,6 +10,7 @@ import {
   reportFailure,
   reportOutage,
   rereadKitchen,
+  sendArrival,
   sendDeparture,
   sendGesture,
   startTimer,
@@ -68,6 +69,10 @@ export type Recalculated = { finishAt: string | null } & (
   | { kind: 'redo'; steps: readonly StepLeft[] }
   | { kind: 'dropped'; recipeIds: readonly string[] }
   | { kind: 'left'; cook: OtherCook; alone: boolean }
+  /** « Je m'en vais », dit de ce téléphone. */
+  | { kind: 'gone' }
+  /** « Je suis là ! », dit de ce téléphone. */
+  | { kind: 'back' }
   | { kind: 'outage'; appliance: string }
 )
 
@@ -87,14 +92,17 @@ interface LastDone {
 }
 
 /**
- * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va, un appareil pris et « Reprendre » : ils demandent le réseau, et
- * partent l'un après l'autre, après les gestes en attente.
+ * « Aider », « Annuler », « C'est raté », un cuisinier qui s'en va ou qui revient, un appareil pris et « Reprendre » : ils demandent le
+ * réseau, et partent l'un après l'autre, après les gestes en attente.
  */
 type Gesture =
   | { kind: 'claim'; cookId: string | null; step: OtherTodo; key: CleIdempotence }
   | { kind: 'undo'; done: LastDone; key: CleIdempotence }
   | { kind: 'failed'; cookId: string | null; stepId: string; choice: StepFailed['choice']; gestureKey: string; key: CleIdempotence }
-  | { kind: 'leave'; cook: OtherCook; key: CleIdempotence }
+  /** `cook` nul : qui tient le téléphone s'en va (« Je m'en vais »). */
+  | { kind: 'leave'; cookId: string; cook: OtherCook | null; key: CleIdempotence }
+  /** « Je suis là ! » : qui tient le téléphone revient en cuisine. */
+  | { kind: 'arrive'; cookId: string; key: CleIdempotence }
   | { kind: 'outage'; appliance: string; key: CleIdempotence }
   | { kind: 'timer'; timerId: string; minutes: number; key: CleIdempotence }
   | { kind: 'resume'; key: CleIdempotence }
@@ -107,6 +115,8 @@ function focusedBy(gesture: Gesture): string | null | undefined {
       return gesture.cookId
     case 'undo':
       return gesture.done.cookId
+    case 'arrive':
+      return null
     case 'leave':
     case 'outage':
     case 'timer':
@@ -123,8 +133,8 @@ const isStepOf =
 
 /**
  * « Fait », « Annuler », « Passer », « Aider » et « C'est raté » (§ 11.2), « Sorti » et « + 5 min » d'un minuteur et un minuteur à la
- * demande (§ 11.3), un cuisinier qui s'en va et un appareil pris (§ 11.4), « Pause » et « Reprendre » (§ 11.6), et la cuisine sans
- * réseau (§ 19 ; K-C14).
+ * demande (§ 11.3), un cuisinier qui s'en va ou qui revient et un appareil pris (§ 11.4), « Pause » et « Reprendre » (§ 11.6), et la
+ * cuisine sans réseau (§ 19 ; K-C14).
  *
  * Un « Fait », un « Passer », un « Sorti », un « + 5 min » ou « Pause » va en file avec ses clés, gardée sur l'appareil avec la
  * dernière lecture de l'écran (`kitchen-store.ts`) : la file part dans l'ordre, un geste à la fois, au retour du réseau ou tout de
@@ -198,10 +208,12 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
   }
 
   // Le plan refait dit sa nouvelle fin : la bulle la garde comme annoncée, sans la redire une seconde fois. Écrit sans rien changer
-  // au plan (`null`), la bulle n'a rien à dire : la fin prévue que l'écran relu vient peut-être d'annoncer reste.
+  // au plan (`null`), la bulle n'a rien à dire : la fin prévue que l'écran relu vient peut-être d'annoncer reste. « Le plan a changé »
+  // montre le plan relu : sa fin va avec, sans se dire par-dessus la phrase que le § 11.4 donne à ce refus, quel que soit l'ordre des rendus.
   const say = (notice: KitchenNotice | null) => {
     if (notice === null) return
-    setBubble((current) => ({ notice, finish: 'finishAt' in notice ? notice.finishAt : current.finish }))
+    const finish = 'finishAt' in notice ? notice.finishAt : notice.kind === 'stale' ? finishNow() : undefined
+    setBubble((current) => ({ notice, finish: finish === undefined ? current.finish : finish }))
   }
 
   /** Envoyer, puis relire l'écran de chaque cuisinier de ce téléphone : la suite vient de l'API, jamais de l'écran. */
@@ -229,9 +241,14 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
           : { kind: 'dropped', recipeIds: answer.dropped_recipe_ids, finishAt: finishNow() }
       }
       case 'leave': {
-        const { state } = await thenReread(sendDeparture(id, gesture.cook.cook_id, gesture.key))
+        const { state } = await thenReread(sendDeparture(id, gesture.cookId, gesture.key))
         if (state === 'paused') return { kind: 'nobody_left' }
+        if (gesture.cook === null) return { kind: 'gone', finishAt: finishNow() }
         return { kind: 'left', cook: gesture.cook, alone: reread()?.others.length === 0, finishAt: finishNow() }
+      }
+      case 'arrive': {
+        await thenReread(sendArrival(id, gesture.cookId, gesture.key))
+        return { kind: 'back', finishAt: finishNow() }
       }
       case 'outage': {
         await thenReread(reportOutage(id, gesture.appliance, gesture.key))
@@ -376,7 +393,11 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     claim: (step: OtherTodo) => start({ kind: 'claim', cookId: null, step, key: nouvelleCle() }),
     fail: (cookId: string | null, stepId: string, choice: StepFailed['choice']) =>
       start({ kind: 'failed', cookId, stepId, choice, gestureKey: crypto.randomUUID(), key: nouvelleCle() }),
-    leave: (cook: OtherCook) => start({ kind: 'leave', cook, key: nouvelleCle() }),
+    leave: (cook: OtherCook) => start({ kind: 'leave', cookId: cook.cook_id, cook, key: nouvelleCle() }),
+    /** « Je m'en vais » : `myCookId`, le cuisinier de ce téléphone que l'écran lu nomme. */
+    leaveMyself: (myCookId: string) => start({ kind: 'leave', cookId: myCookId, cook: null, key: nouvelleCle() }),
+    /** « Je suis là ! » : `myAbsentCookId`, le cuisinier parti de ce téléphone que l'écran lu nomme. */
+    arriveMyself: (myAbsentCookId: string) => start({ kind: 'arrive', cookId: myAbsentCookId, key: nouvelleCle() }),
     outage: (appliance: string) => start({ kind: 'outage', appliance, key: nouvelleCle() }),
     /** Un minuteur à la demande : il ne part qu'en ligne (rien ne le garde en file). */
     startTimer: (minutes: number) => start({ kind: 'timer', timerId: crypto.randomUUID(), minutes, key: nouvelleCle() }),

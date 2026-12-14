@@ -18,6 +18,30 @@ export async function installeLHorloge(page: Page): Promise<void> {
 }
 
 /**
+ * L'horloge simulée, qui coule à la vitesse réelle depuis `time`, pour les parcours qui naviguent : Playwright la garde d'un document à l'autre,
+ * si bien qu'après un `page.goto` son `performance.now()` a l'âge de l'horloge quand la ligne de temps réelle, celle où le navigateur joue les
+ * animations, repart de zéro. Motion date ses animations sur la première : chacune attendrait l'âge de l'horloge avant de partir (une feuille
+ * restait des secondes hors de l'écran, et le test dépassait son temps). Le départ qu'on donne à une animation est donc ramené sur la ligne réelle.
+ */
+export async function installClock(page: Page, time: Date): Promise<void> {
+  await page.clock.install({ time })
+  await page.addInitScript(() => {
+    const startTime = Object.getOwnPropertyDescriptor(Animation.prototype, 'startTime')!
+    const ahead = () => performance.now() - Number(document.timeline.currentTime)
+    Object.defineProperty(Animation.prototype, 'startTime', {
+      ...startTime,
+      get(this: Animation) {
+        const real = startTime.get!.call(this)
+        return real === null ? null : Number(real) + ahead()
+      },
+      set(this: Animation, simulated: CSSNumberish | null) {
+        startTime.set!.call(this, simulated === null ? null : Number(simulated) - ahead())
+      },
+    })
+  })
+}
+
+/**
  * Arrête le temps de la page : rien ne bouge plus tant que `avance` n'est pas appelé.
  *
  * Les animations du navigateur (l'API d'animations, où Motion joue les mouvements de la feuille et des cases) ne suivent pas l'horloge simulée, mais la

@@ -2,6 +2,7 @@ import type { CardLabel, MealMoment, MealPlan, Week } from '../api/ressources/we
 import type { Phrase } from '../textes/budget'
 import { week as texts } from '../textes/week'
 import { formatWeekdayIn, offsetFrom } from './days'
+import { replacementOf } from './taken/replacement'
 
 /** Ce qu'on mange, en mots : le nom court du plat, ou ce qu'on a écrit pour « autre chose ». */
 export const planName = (plan: MealPlan): string => (plan.kind === 'portion' ? plan.dish.short_name : plan.label)
@@ -16,15 +17,18 @@ export function labelText(label: CardLabel, today: string): string {
 }
 
 /** La phrase de la bulle (§ 5) : l'API a choisi la situation, l'écran l'écrit. */
-export function bubblePhrase({ bubble, today, people }: Week): Phrase {
+export function bubblePhrase(week: Week): Phrase {
+  const { bubble, today, people } = week
   switch (bubble.kind) {
     case 'part_taken': {
       const [lost] = bubble.lost_meals
+      const offer = replacementOf(week, bubble)
       return texts.bubble.partTaken(
         bubble.taker_first_name ?? texts.bubble.someone,
         bubble.lost_meals.length,
         bubble.dish_short_name,
         lost === undefined ? null : momentIn(today, lost),
+        offer === null ? null : texts.eatMore.replace(offer.dish.short_name, momentIn(today, offer.lost)),
       )
     }
     case 'fresh_portions':

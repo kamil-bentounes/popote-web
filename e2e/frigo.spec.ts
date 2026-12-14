@@ -7,8 +7,9 @@ import { CURRY, simuleLApi } from './aides/frigo.ts'
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 async function tropPetits(page: Page) {
-  return page.locator(CONTROLES).evaluateAll((elements) =>
+  return page.locator(`${CONTROLES}, label:has(> input[type=radio]), label:has(> input[type=checkbox])`).evaluateAll((elements) =>
     elements
+      .filter((element) => !(element instanceof HTMLInputElement && (element.type === 'radio' || element.type === 'checkbox')))
       .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
       .filter(({ nom, boite }) => nom !== 'Aller au contenu' && boite.width > 0 && (boite.height < 44 || boite.width < 44))
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
@@ -180,6 +181,119 @@ test('arrivé par le rappel « À sortir », l’écran le dit à l’API', asyn
   const lecture = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/me/fridge')
   await page.goto('/frigo?depuis=rappel-a-sortir')
   expect(new URL((await lecture).url()).searchParams.get('arrival')).toBe('take_out_reminder')
+})
+
+/** Les octets de la partie `name` d'un corps `multipart/form-data`, et ses en-têtes. */
+function partOf(body: Buffer, contentType: string, name: string) {
+  const boundary = Buffer.from(`--${/boundary=(.+)$/.exec(contentType)![1]}`)
+  for (let start = body.indexOf(boundary); start !== -1; ) {
+    const next = body.indexOf(boundary, start + boundary.length)
+    if (next === -1) break
+    const part = body.subarray(start + boundary.length + 2, next - 2)
+    const split = part.indexOf('\r\n\r\n')
+    const headers = part.subarray(0, split).toString()
+    if (headers.includes(`name="${name}"`)) return { headers, bytes: part.subarray(split + 4) }
+    start = next
+  }
+  throw new Error(`pas de partie ${name}`)
+}
+
+/** La taille d'un JPEG, lue dans son en-tête de trame (SOF0 à SOF2). */
+function jpegSize(bytes: Buffer) {
+  for (let offset = 2; offset < bytes.length; ) {
+    const marker = bytes.readUInt16BE(offset)
+    if (marker >= 0xffc0 && marker <= 0xffc2) return { width: bytes.readUInt16BE(offset + 7), height: bytes.readUInt16BE(offset + 5) }
+    offset += 2 + bytes.readUInt16BE(offset + 2)
+  }
+  throw new Error('pas de trame JPEG')
+}
+
+const GPS = 'GPS 48.8566 N 2.3522 E'
+
+/** Une photo de 4 000 × 3 000 px comme en prend un téléphone : un segment EXIF (APP1) qui porte le lieu, juste après le début du JPEG. */
+async function phonePhoto(page: Page) {
+  const pixels = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(4000, 3000)
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#9ad1b5'
+    context.fillRect(0, 0, 4000, 3000)
+    context.fillStyle = '#1d1d1b'
+    context.fillRect(400, 300, 1200, 900)
+    return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]
+  })
+  const jpeg = Buffer.from(pixels)
+  const exif = Buffer.concat([Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0', 'latin1'), Buffer.from(GPS)])
+  const segment = Buffer.concat([Buffer.from([0xff, 0xe1]), Buffer.from([(exif.length + 2) >> 8, (exif.length + 2) & 0xff]), exif])
+  return Buffer.concat([jpeg.subarray(0, 2), segment, jpeg.subarray(2)])
+}
+
+test('la photo du frigo part réduite à 2 048 px, ré-encodée en JPEG, sans son EXIF ni son lieu ; la liste a ses cibles de 44 px, aucune violation axe', async ({
+  page,
+  context,
+  browserName,
+}, testInfo) => {
+  const sent: { headers: string; bytes: Buffer; kind: string }[] = []
+  await context.route('**/api/v1/stock-photo-recaps', async (route) => {
+    const body = route.request().postDataBuffer()!
+    const contentType = (await route.request().headerValue('content-type'))!
+    sent.push({ ...partOf(body, contentType, 'photo'), kind: partOf(body, contentType, 'kind').bytes.toString() })
+    const item = { type: 'product', place: 'fridge', values: 'none', already_there: false }
+    await route.fulfill({
+      json: {
+        understood: true,
+        warnings: [],
+        items: [
+          { ...item, name: 'Skyr', quantity: 4, unit: 'pots', confidence: 'sure' },
+          { ...item, name: 'sauce tomate', quantity: null, unit: null, confidence: 'guess' },
+          { ...item, name: 'Beurre', quantity: 250, unit: 'g', confidence: 'sure', already_there: true },
+        ],
+      },
+    })
+  })
+  // WebKit rend à Playwright un fichier envoyé vide : la photo se lit aussi dans la page, à son départ, pour l'éprouver sur l'iPhone.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (input instanceof Request && input.url.endsWith('/api/v1/stock-photo-recaps')) {
+        const sent = (await input.clone().formData()).get('photo') as Blob
+        Object.assign(window, { sentPhoto: [...new Uint8Array(await sent.arrayBuffer())] })
+      }
+      return send(input, init)
+    }
+  })
+  const photo = await phonePhoto(page)
+  expect(photo.includes('Exif') && photo.includes(GPS)).toBe(true)
+
+  await page.goto('/frigo/ajouter')
+  const sheet = page.getByRole('dialog', { name: 'Ajouter' })
+  await sheet.getByRole('button', { name: 'Photo du frigo' }).click()
+  await expect(sheet.getByText(/Le fournisseur du modèle/)).toBeVisible()
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  await sheet.locator('input[type="file"]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: photo })
+
+  await expect(sheet.getByText('J’en vois 3.')).toBeVisible()
+  expect(sent).toHaveLength(1)
+  const [{ headers, bytes, kind }] = sent as [(typeof sent)[number]]
+  const sentPhoto = Buffer.from(await page.evaluate(() => (window as unknown as { sentPhoto: number[] }).sentPhoto))
+  expect(kind).toBe('fridge')
+  expect(headers).toContain('filename="photo.jpg"')
+  expect(headers).toContain('Content-Type: image/jpeg')
+  if (browserName === 'webkit') expect(bytes).toHaveLength(0)
+  else expect(bytes.equals(sentPhoto)).toBe(true)
+  expect([...sentPhoto.subarray(0, 2)]).toEqual([0xff, 0xd8])
+  expect(jpegSize(sentPhoto)).toEqual({ width: 2048, height: 1536 })
+  expect(sentPhoto.includes('Exif')).toBe(false)
+  expect(sentPhoto.includes(GPS)).toBe(false)
+
+  await expect(sheet.getByRole('button', { name: 'Ajouter 0 produit' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Tout cocher' }).click()
+  await expect(sheet.getByRole('button', { name: 'Ajouter 3 produits' })).toBeEnabled()
+  await page.evaluate(() => document.fonts.ready)
+  expect(await pasDeDebordement(page)).toBe(true)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('photo-du-frigo.png'), fullPage: true })
 })
 
 test.describe('mouvement réduit', () => {
