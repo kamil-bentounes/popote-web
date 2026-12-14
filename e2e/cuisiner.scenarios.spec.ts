@@ -346,12 +346,14 @@ test('12 et 13. le plan de l’exemple : plus court que l’une après l’autre
   await expect(bubbleSaying(page, 'à deux')).toHaveText(loosely('1 h 10 à deux, au lieu de 2 h 15 l’une après l’autre.'))
   const bricks = page.getByRole('list', { name: 'Les étapes, dans l’ordre' }).getByRole('button')
   await expect(bricks).toHaveCount(7)
-  // Le numéro de chaque brique se lit en entier, ni coupé, ni caché par une autre brique : c'est lui qui les distingue.
-  await page.getByRole('region', { name: 'La frise' }).evaluate((frise) => frise.scrollIntoView({ block: 'center' }))
+  // Le numéro de chaque brique, et de sa copie sur la ligne d'un appareil, se lit en entier, ni coupé, ni caché par une autre
+  // brique : c'est lui qui les distingue. La frise défile quand il le faut : chaque numéro est d'abord amené sous les yeux.
+  const shownBricks = page.getByRole('region', { name: 'La frise' }).locator('ol > li > button, [aria-hidden="true"] > div > button')
   const hiddenRanks = () =>
-    bricks.evaluateAll((all) =>
+    shownBricks.evaluateAll((all) =>
       all
         .filter((brick) => {
+          brick.firstElementChild!.scrollIntoView({ block: 'center', inline: 'center' })
           const rank = brick.firstElementChild!.getBoundingClientRect()
           const middle = rank.top + rank.height / 2
           const inside = rank.right <= brick.getBoundingClientRect().right - brick.clientLeft

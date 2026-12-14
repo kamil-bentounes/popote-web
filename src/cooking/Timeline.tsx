@@ -18,6 +18,8 @@ interface NumberedStep {
 const words = texts.timeline
 // La hauteur d'une ligne de la frise, en rem.
 const LINE = 3
+// La place d'un numéro à deux chiffres, entier, en rem : la largeur d'une brique au plus court.
+const NUMBER_ROOM = 2.25
 // Une étape fusionnée prend sa couleur, hors de celles des recettes.
 const MERGED_COLOR = 'bg-jaune'
 
@@ -47,6 +49,7 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
   const lines = linesOf(timeline, cookNameOf)
   const keys = lines.map(({ key }) => key)
   const span = Math.max(1, ...timeline.steps.map((step) => step.start_min + step.duration_min))
+  const minWidth = `${span * minuteWidth(timeline.steps)}rem`
   const departures = departuresOf(timeline.steps, recipeIds, span)
   const describe = (step: TimelineStep, number: number) => describeStep(step, number, titleOf, cookNameOf)
   const placeOf = (step: TimelineStep, key: string): PlaceDeBrique => ({
@@ -55,10 +58,10 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
   })
   const brickProps = (step: TimelineStep, rank: number, key: string) => ({
     ...variantesBrique(departures[rank]!, placeOf(step, key), rank, reduit),
-    // Une brique passe devant celles qui commencent avant elle : son numéro, à sa gauche, reste visible.
-    style: { width: percent(step.duration_min, span), height: `${LINE}rem`, zIndex: step.start_min },
-    // Assez large pour un numéro à deux chiffres, entier : le seul repère d'une brique trop courte pour son nom.
-    className: 'absolute min-w-9 p-0.5',
+    // Une brique passe devant celles qui commencent avant elle : son numéro, à sa gauche, reste visible. Assez large pour lui, entier :
+    // le seul repère d'une brique trop courte pour son nom.
+    style: { width: percent(step.duration_min, span), minWidth: `${NUMBER_ROOM}rem`, height: `${LINE}rem`, zIndex: step.start_min },
+    className: 'absolute p-0.5',
   })
   const brickClass = (step: TimelineStep) =>
     classes(
@@ -76,9 +79,9 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
           </li>
         ))}
       </ul>
-      <div className="flex-auto overflow-hidden" style={{ height: `${lines.length * LINE}rem` }}>
+      <div className="flex-auto overflow-x-auto overflow-y-hidden" style={{ height: `${lines.length * LINE}rem` }}>
         {/* La largeur d'une brique au plus court, laissée au bout : la dernière, même courte, ne sort pas de la frise. */}
-        <div className="relative isolate me-9 h-full">
+        <div className="relative isolate h-full" style={{ minWidth, marginInlineEnd: `${NUMBER_ROOM}rem` }}>
           <ol aria-label={words.steps}>
             {timeline.steps.map((step, rank) => {
               const { title, rest } = describe(step, rank + 1)
@@ -92,15 +95,16 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
             })}
           </ol>
           <div aria-hidden="true">
-            {timeline.steps.map((step, rank) =>
-              step.cook_ref !== null && step.appliance !== null ? (
-                <m.div key={step.step_id} {...brickProps(step, rank, applianceLine(step.appliance))}>
+            {timeline.steps.map((step, rank) => {
+              const copyLine = copyLineOf(step)
+              return copyLine === null ? null : (
+                <m.div key={step.step_id} {...brickProps(step, rank, copyLine)}>
                   <button type="button" tabIndex={-1} className={brickClass(step)} onClick={() => show(step, rank + 1)}>
                     <BrickText step={step} number={rank + 1} titleOf={titleOf} />
                   </button>
                 </m.div>
-              ) : null,
-            )}
+              )
+            })}
           </div>
         </div>
       </div>
@@ -140,6 +144,27 @@ const BY_ITSELF = 'byItself'
 function mainLineOf(step: TimelineStep): string {
   if (step.cook_ref !== null) return cookLine(step.cook_ref)
   return step.appliance === null ? BY_ITSELF : applianceLine(step.appliance)
+}
+
+/** La ligne de la copie muette d'une étape qui prend un cuisinier et un appareil : celle de l'appareil. */
+const copyLineOf = (step: TimelineStep) => (step.cook_ref !== null && step.appliance !== null ? applianceLine(step.appliance) : null)
+
+/**
+ * La largeur d'une minute, en rem, au moins : deux briques qui se suivent sur une ligne laissent à la première la place de son
+ * numéro, même à une minute d'écart. Plus large que l'écran, la frise défile.
+ */
+function minuteWidth(steps: readonly TimelineStep[]): number {
+  const startsByLine = new Map<string, Set<number>>()
+  for (const step of steps) {
+    for (const line of [mainLineOf(step), copyLineOf(step)]) {
+      if (line !== null) startsByLine.set(line, (startsByLine.get(line) ?? new Set()).add(step.start_min))
+    }
+  }
+  const gaps = [...startsByLine.values()].flatMap((starts) => {
+    const ordered = [...starts].sort((one, other) => one - other)
+    return ordered.slice(1).map((start, index) => start - ordered[index]!)
+  })
+  return gaps.length === 0 ? 0 : NUMBER_ROOM / Math.min(...gaps)
 }
 
 /** Les lignes : les cuisiniers par rang, puis les appareils dans l'ordre où le plan les prend, puis les étapes qui se font seules. */

@@ -455,6 +455,21 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     expect(steps.map(textOf)).toEqual(['1. Curry + Lasagnes', '2. Lasagnes', '3. Curry', '4. Lasagnes', '5. Curry', '6. Sortir : Lasagnes'])
   })
 
+  it('des briques à une minute d’écart sur une ligne : la frise s’élargit pour que chacune garde son numéro entier, quitte à défiler', async () => {
+    const dense = timeline(1, {
+      cooks: [{ ref: 0, person_id: SAM.id, name: null }],
+      steps: [
+        planStep('emincer', { recipe_ids: [CURRY], cook_ref: 0, start_min: 0, duration_min: 1 }),
+        planStep('surveiller', { recipe_ids: [CURRY], cook_ref: 0, appliance: 'plaques', start_min: 1, duration_min: 1 }),
+        planStep('monter', { recipe_ids: [LASAGNES], cook_ref: 0, start_min: 2, duration_min: 15 }),
+      ],
+    })
+    await shown({ timelineOf: () => dense })
+    const bricks = screen.getByRole('list', { name: 'Les étapes, dans l’ordre' }).parentElement!
+    // 17 min de plan, une minute entre deux débuts : 2,25 rem, la place d'un numéro à deux chiffres, pour chaque minute.
+    expect(bricks.style.minWidth).toBe(`${17 * 2.25}rem`)
+  })
+
   it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
     const { user } = await shown()
     await user.click(brick(/^4\. Lasagnes, sans toi/))
