@@ -139,6 +139,7 @@ const cuisine = () => {
       temperature: null,
       recipe_ids: [CURRY],
       passable: true,
+      ingredients: [],
       given_at: new Date(now).toISOString(),
     },
     waiting_for: [],

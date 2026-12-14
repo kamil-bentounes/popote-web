@@ -82,6 +82,8 @@ export const recipeSheet = {
     not_recognized: 'pas reconnu',
   } satisfies Record<Exclude<LineState, 'recognized'>, string>,
   steps: 'Étapes',
+  // Proposé : des recettes du catalogue n'ont que leurs ingrédients.
+  noSteps: 'Cette recette n’écrit pas ses étapes.',
   nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' } satisfies Record<StepNature, string>,
   estimated: 'estimé',
   toCheck: 'à vérifier',

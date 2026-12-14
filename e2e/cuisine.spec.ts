@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { capture, expect, test } from './garde.ts'
+import { rapport } from './aides/contraste.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -76,10 +77,10 @@ const FICHE = {
  * L'écran de cuisine de Sam : une étape fusionnée, Léa au riz, un minuteur au four et un minuteur à la demande. Aucun ne sonne :
  * l'alarme couvrirait l'écran (`KitchenAlarms`).
  */
-const cuisine = () => {
+const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
   const now = Date.now()
   return {
-    session_state: 'cooking',
+    session_state: state,
     current: {
       step_id: `${CURRY}:2`,
       nature: 'hands',
@@ -90,12 +91,13 @@ const cuisine = () => {
       temperature: null,
       recipe_ids: [CURRY, LASAGNES],
       passable: true,
+      ingredients: [],
       given_at: new Date(now).toISOString(),
     },
     waiting_for: [],
     ahead: [],
     progress: { done: 7, total: 31 },
-    finish_at: new Date(now + 80 * 60_000).toISOString(),
+    finish_at: new Date(now + finishIn * 60_000).toISOString(),
     others: [{ cook_id: 'c2', person_id: 'p2', display_name: null, current: { step_id: `${CURRY}:3`, label_code: null, text: 'Rince le riz.' } }],
     others_todo: [],
     timers: [
@@ -117,15 +119,16 @@ const EQUIPAGE = {
   appliances: [{ code: 'four', places: 2, available: true }],
 }
 
-/** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. */
-async function simuleLApi(page: Page) {
+/** L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici. `ecran` rend l'écran de cuisine à chaque lecture. */
+async function simuleLApi(page: Page, ecran: () => ReturnType<typeof cuisine> = cuisine) {
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url())
     if (pathname === '/api/v1/me') return route.fulfill({ json: SAM })
     if (pathname === '/api/v1/household') return route.fulfill({ json: FOYER })
     if (pathname === '/api/v1/cooking/state') return route.fulfill({ json: BULLE })
     if (pathname === `/api/v1/cooking-sessions/${ID}`) return route.fulfill({ json: SESSION })
-    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: cuisine(), headers: { ETag: '"k1"' } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/kitchen`) return route.fulfill({ json: ecran(), headers: { ETag: `"k${Date.now()}"` } })
+    if (pathname === `/api/v1/cooking-sessions/${ID}/gestures`) return route.fulfill({ json: { step_id: `${CURRY}:2`, done_at: new Date().toISOString() } })
     if (pathname === `/api/v1/cooking-sessions/${ID}/crew`) return route.fulfill({ json: EQUIPAGE })
     if (pathname === `/api/v1/recipes/${CURRY}`) return route.fulfill({ json: FICHE })
     if (pathname === `/api/v1/recipes/${LASAGNES}`) return route.fulfill({ json: { ...FICHE, id: LASAGNES, title: 'Lasagnes', servings: 6 } })
@@ -154,6 +157,39 @@ async function verifieLaPage(page: Page) {
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
   )
   expect(tropPetits).toEqual([])
+}
+
+/**
+ * Chaque bulle montrée tient 4,5:1 sur son propre fond. Axe ne la mesure pas : la pointe de la bulle (`::before`) lui fait classer le
+ * contraste « à vérifier », sans violation ; posée sur la nuit, une bulle qui hérite du papier de l'écran passait blanc sur blanc.
+ */
+async function bullesLisibles(page: Page) {
+  const bulles = await page.locator('.bulle:not(.sr-seul)').evaluateAll((elements) =>
+    elements.map((element) => ({ texte: element.textContent ?? '', couleur: getComputedStyle(element).color, fond: getComputedStyle(element).backgroundColor })),
+  )
+  expect(bulles.length, 'une bulle au moins est montrée').toBeGreaterThan(0)
+  for (const { texte, couleur, fond } of bulles) expect(rapport(couleur, fond), `« ${texte} » se lit sur sa bulle`).toBeGreaterThanOrEqual(4.5)
+}
+
+/**
+ * Une feuille de la cuisine s'aère comme celles du reste de Popote : le halo de focus d'un bouton (11 px) ne mange pas le titre, et
+ * l'ombre dure d'un bouton (7 px) ne touche pas le suivant. Posés bout à bout, le premier bouton focalisé recouvrait le bas du titre.
+ */
+async function feuilleAeree(feuille: Locator) {
+  const serres = await feuille.evaluate((dialogue) => {
+    const boites = [...dialogue.querySelectorAll('h2, p, button')].map((element) => ({
+      bouton: element.tagName === 'BUTTON',
+      nom: element.textContent?.trim() ?? '',
+      boite: element.getBoundingClientRect(),
+    }))
+    return boites.slice(1).flatMap(({ bouton, nom, boite }, rang) => {
+      const dessus = boites[rang]!
+      const ecart = Math.round(boite.top - dessus.boite.bottom)
+      const voulu = dessus.bouton ? 10 : 12
+      return bouton && ecart < voulu ? [`« ${nom} » à ${ecart} px de « ${dessus.nom} »`] : []
+    })
+  })
+  expect(serres).toEqual([])
 }
 
 /** Le geste de la carte tient dans sa carte, et la carte dans l'écran : rien ne déborde, rien ne se coupe au milieu d'un mot. */
@@ -198,10 +234,28 @@ test('l’écran de cuisine : la nuit, l’anneau, la carte et son dos, « Penda
   await capture(page, info, 'cuisine-dos.png')
 
   await page.getByRole('button', { name: 'Plus d’actions' }).click()
+  await feuilleAeree(page.getByRole('dialog', { name: 'En cuisine' }))
   await page.getByRole('button', { name: 'On partage cet écran' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Rince le riz.' })).toBeVisible()
   await verifieLaPage(page)
   await capture(page, info, 'cuisine-partagee.png')
+})
+
+test('« Un souci » : « C’est raté », puis sa question, aérés sous le titre ; axe', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
+  await simuleLApi(page)
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await page.getByRole('button', { name: /^Un souci/ }).click()
+  const feuille = page.getByRole('dialog', { name: 'Un souci' })
+  await expect(feuille.getByRole('button', { name: 'C’est raté' })).toBeVisible()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+
+  await feuille.getByRole('button', { name: 'C’est raté' }).click()
+  await expect(feuille.getByRole('button', { name: 'Je la refais' })).toBeFocused()
+  await feuilleAeree(feuille)
+  await verifieLaPage(page)
+  await capture(page, info, 'cuisine-souci.png')
 })
 
 /** « Fait » est dans l'écran et rien ne le couvre en son centre (la barre de Popote, fixe, passe au-dessus du contenu). */
@@ -256,4 +310,26 @@ test('à 320 px, puis le texte à 200 % sur 640 px : la carte reste lisible, rie
   await etapesLisibles(page)
   await carteLisible(page)
   await capture(page, info, 'cuisine-200.png')
+})
+
+test('la bulle de Popote se lit sur la nuit : la fin qui bouge après un « Fait », puis la pause ; axe', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'sur PC, l’écran est déjà partagé : cuisiner-pc.spec.ts')
+  let ecran = cuisine()
+  await simuleLApi(page, () => ecran)
+  await page.goto(`/cuisiner/session/${ID}/cuisine`)
+  await expect(page.getByRole('heading', { level: 2, name: /Émince finement les oignons/ })).toBeVisible()
+
+  ecran = cuisine({ finishIn: 110 })
+  await page.getByRole('button', { name: 'Fait', exact: true }).click()
+  await expect(page.getByRole('status', { name: 'Popote' })).toHaveText(/^Fin vers .+ maintenant\.$/)
+  await verifieLaPage(page)
+  await bullesLisibles(page)
+  await capture(page, info, 'cuisine-bulle.png')
+
+  ecran = cuisine({ state: 'paused' })
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Reprendre' })).toBeVisible()
+  await verifieLaPage(page)
+  await bullesLisibles(page)
+  await capture(page, info, 'cuisine-pause.png')
 })

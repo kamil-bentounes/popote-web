@@ -208,98 +208,100 @@ export function KitchenScreen() {
         }}
         title={texts.actions}
       >
-        <HandsFreeSwitch />
-        {gestures.lastDone !== null && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.undo()
-              setActions(false)
-            }}
-          >
-            {texts.undoLast}
-          </Button>
-        )}
-        {!wide && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              setSharing(!sharing)
-              setActions(false)
-            }}
-          >
-            {sharing ? texts.unshare : texts.share}
-          </Button>
-        )}
-        {myCookId !== null && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.leaveMyself(myCookId)
-              setActions(false)
-            }}
-          >
-            {texts.leave}
-          </Button>
-        )}
-        {kitchen.others.map((cook) => (
-          <Button
-            key={cook.cook_id}
-            variant="blanc"
-            onClick={() => {
-              gestures.leave(cook)
-              setActions(false)
-            }}
-          >
-            {texts.leaves(nameOf(cook))}
-          </Button>
-        ))}
-        {appliances.map(({ code }) => (
-          <Button
-            key={code}
-            variant="blanc"
-            onClick={() => {
-              gestures.outage(code)
-              setActions(false)
-            }}
-          >
-            {texts.taken(code)}
-          </Button>
-        ))}
-        {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
-        {online && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              asked.current = () => setTiming(true)
-              setActions(false)
-            }}
-          >
-            {texts.customTimer.open}
-          </Button>
-        )}
-        {!gestures.paused && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              gestures.pause()
-              setActions(false)
-            }}
-          >
-            {texts.paused.open}
-          </Button>
-        )}
-        {online && (
-          <Button
-            variant="blanc"
-            onClick={() => {
-              asked.current = () => setStopping(true)
-              setActions(false)
-            }}
-          >
-            {texts.end.stop}
-          </Button>
-        )}
+        <div className="mt-5 flex flex-col gap-3">
+          <HandsFreeSwitch />
+          {gestures.lastDone !== null && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.undo()
+                setActions(false)
+              }}
+            >
+              {texts.undoLast}
+            </Button>
+          )}
+          {!wide && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                setSharing(!sharing)
+                setActions(false)
+              }}
+            >
+              {sharing ? texts.unshare : texts.share}
+            </Button>
+          )}
+          {myCookId !== null && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.leaveMyself(myCookId)
+                setActions(false)
+              }}
+            >
+              {texts.leave}
+            </Button>
+          )}
+          {kitchen.others.map((cook) => (
+            <Button
+              key={cook.cook_id}
+              variant="blanc"
+              onClick={() => {
+                gestures.leave(cook)
+                setActions(false)
+              }}
+            >
+              {texts.leaves(nameOf(cook))}
+            </Button>
+          ))}
+          {appliances.map(({ code }) => (
+            <Button
+              key={code}
+              variant="blanc"
+              onClick={() => {
+                gestures.outage(code)
+                setActions(false)
+              }}
+            >
+              {texts.taken(code)}
+            </Button>
+          ))}
+          {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
+          {online && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                asked.current = () => setTiming(true)
+                setActions(false)
+              }}
+            >
+              {texts.customTimer.open}
+            </Button>
+          )}
+          {!gestures.paused && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                gestures.pause()
+                setActions(false)
+              }}
+            >
+              {texts.paused.open}
+            </Button>
+          )}
+          {online && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                asked.current = () => setStopping(true)
+                setActions(false)
+              }}
+            >
+              {texts.end.stop}
+            </Button>
+          )}
+        </div>
       </Sheet>
 
       <EndSheet id={id} ending={{ kind: 'stop' }} open={stopping} onClose={() => setStopping(false)} titleOf={titleOf} />
@@ -321,20 +323,22 @@ export function KitchenScreen() {
       </Sheet>
 
       <Sheet open={helping} onClose={() => setHelping(false)} title={texts.help(helped === null ? '' : nameOf(helped))}>
-        {kitchen.others_todo
-          .filter((step) => step.cook_id === helped?.cook_id)
-          .map((step) => (
-            <Button
-              key={step.step_id}
-              variant="blanc"
-              onClick={() => {
-                gestures.claim(step)
-                setHelping(false)
-              }}
-            >
-              {gestureOf(step)}
-            </Button>
-          ))}
+        <div className="mt-5 flex flex-col gap-3">
+          {kitchen.others_todo
+            .filter((step) => step.cook_id === helped?.cook_id)
+            .map((step) => (
+              <Button
+                key={step.step_id}
+                variant="blanc"
+                onClick={() => {
+                  gestures.claim(step)
+                  setHelping(false)
+                }}
+              >
+                {gestureOf(step)}
+              </Button>
+            ))}
+        </div>
       </Sheet>
 
       <KitchenAlarms
@@ -486,23 +490,27 @@ function TroubleSheet({ open, onClose, onFail }: { open: boolean; onClose: () =>
 
   return (
     <Sheet open={open} onClose={onClose} afterClose={() => setFailed(false)} title={texts.trouble}>
-      {failed ? (
-        <>
-          <p>
-            <StrongPhrase phrase={texts.failedQuestion} />
-          </p>
-          <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
-            {texts.redo}
-          </Button>
-          <Button variant="blanc" onClick={() => onFail('drop')}>
-            {texts.drop}
-          </Button>
-        </>
-      ) : (
-        <Button variant="blanc" onClick={() => setFailed(true)}>
-          {texts.failed}
-        </Button>
+      {failed && (
+        <p>
+          <StrongPhrase phrase={texts.failedQuestion} />
+        </p>
       )}
+      <div className="mt-5 flex flex-col gap-3">
+        {failed ? (
+          <>
+            <Button ref={redoRef} variant="blanc" onClick={() => onFail('redo')}>
+              {texts.redo}
+            </Button>
+            <Button variant="blanc" onClick={() => onFail('drop')}>
+              {texts.drop}
+            </Button>
+          </>
+        ) : (
+          <Button variant="blanc" onClick={() => setFailed(true)}>
+            {texts.failed}
+          </Button>
+        )}
+      </div>
     </Sheet>
   )
 }
