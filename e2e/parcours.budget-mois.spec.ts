@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
 
 /*
- * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14 et 15), sur l'API simulée de `budget-month-world.ts`.
+ * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 23 et 25), sur l'API simulée de
+ * `budget-month-world.ts`.
  * Ce que seule l'API tient est vérifié dans popote-api : le rappel du 29 et son texte sans montant (9, 16), le jour de préparation
  * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15). Le critère 11 attend la validation d'un bloc
  * d'argent dit à Popote, que le contrat n'a pas encore.
@@ -109,7 +110,7 @@ test.describe('les opérations à ranger', () => {
 })
 
 test.describe('la banque qui ne répond pas', () => {
-  test.use({ month: { day: 13, bankDown: true, toSort: [{ bankLabel: 'CB CARREFOUR MARKET 12/11', cents: 6_240, post: 'Courses' }] } })
+  test.use({ month: { day: 13, bank: 'down', toSort: [{ bankLabel: 'CB CARREFOUR MARKET 12/11', cents: 6_240, post: 'Courses' }] } })
 
   test('14. l’écran garde les chiffres de la dernière lecture avec leur date, le dit, et le reste marche', async ({ page, world }) => {
     await page.goto('/budget')
@@ -148,5 +149,140 @@ test.describe('un libellé qui donne une consigne', () => {
     await expect(said(page)).toHaveText(exactly('1 opération à ranger ce soir. Voir'))
     await expect(post(page, 'Courses')).toContainText(spaced('325 / 500 €'))
     expect(world.writesTo('/')).toEqual([])
+  })
+})
+
+test.describe('une dépense en liquide notée par erreur', () => {
+  test.use({ month: { day: 29, advances: [{ kind: 'expense', label: 'Courses', cents: 2_000 }] } })
+
+  test('18. Sam l’annule après confirmation : le poste et son virement de décembre reviennent à leur valeur d’avant', async ({ page, world }) => {
+    await page.goto('/budget')
+    await expect(post(page, 'Courses')).toContainText(spaced('345 / 500 €'))
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre671 €À verser'))
+    await expect(page.getByText(spaced('Tu as avancé 20 €. Décembre : 671 € à verser.'))).toBeVisible()
+
+    await page.goto('/budget/operations')
+    const cancel = page.getByRole('button', { name: 'Annuler : Courses' })
+    await cancel.click()
+    await expect(page.getByText('L’annuler ? Le poste et ton prochain virement reviennent comme avant.')).toBeVisible()
+    await page.getByRole('button', { name: 'Non, la garder' }).click()
+    await expect(cancel).toBeFocused()
+    expect(world.writesTo('/budget/advances')).toEqual([])
+
+    await cancel.click()
+    await page.getByRole('button', { name: 'Oui, l’annuler' }).click()
+    await expect(page.getByText('C’est annulé. Le poste et le virement sont revenus comme avant.')).toBeVisible()
+    expect(world.writesTo('/budget/advances')).toEqual([{ method: 'POST', path: expect.stringMatching(/cancellations$/), body: {} }])
+
+    await page.goto('/budget')
+    await expect(post(page, 'Courses')).toContainText(spaced('325 / 500 €'))
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre691 €À verser'))
+    await expect(page.getByText(/Tu as avancé/)).toHaveCount(0)
+  })
+})
+
+test.describe('sans banque branchée', () => {
+  test.use({ month: { day: 3, bank: 'none' } })
+
+  test('19. « C’est fait » tient lieu de reçu : « Pour finir novembre » part des virements annoncés, sans lecture de banque', async ({ page, world }) => {
+    await page.goto('/budget')
+    await expect(said(page)).toHaveText(exactly('Nouveau mois : verse 691 € sur le compte joint.'))
+    const top = page.getByRole('region', { name: 'Pour finir novembre' })
+    await expect(top).toHaveText(exactly('Pour finir novembreLes chiffres arrivent avec vos premiers virements.'))
+    const mine = transferRow(page, 'Ton virement')
+    await expect(mine).toHaveText(exactly('STon virement691 €À verser'))
+
+    await page.getByRole('button', { name: 'C’est fait' }).click()
+    await expect(mine).toHaveText(exactly('STon virement691 €Annoncé'))
+    // 691 € annoncés, moins les 581 € déjà notés dans les postes et les 80 € gardés pour la copropriété.
+    await expect(top).toHaveText(exactly('Pour finir novembre30 €Soit 1 € par jour. Sur le compte : 110 €, dont 80 € gardés pour « Copropriété ».'))
+    // Aucune banque : ni « Lu », ni « Actualiser ».
+    await expect(top.getByRole('button')).toHaveCount(0)
+    await expect(post(page, 'Courses')).toContainText(spaced('325 / 500 €'))
+    expect(world.writesTo('/')).toEqual([{ method: 'POST', path: expect.stringMatching(/declarations$/), body: { transfer_version: 1 } }])
+  })
+})
+
+test.describe('le sens des opérations', () => {
+  test.use({
+    month: {
+      day: 13,
+      toSort: [
+        { bankLabel: 'VIR SEPA SAM COMPTE JOINT', cents: 69_100, post: null },
+        { bankLabel: 'VIR SEPA LEA COMPTE JOINT', cents: 37_200, post: null, direction: 'credit' },
+      ],
+    },
+  })
+
+  test('23. un débit de 691 € ne propose aucun virement, un crédit seulement les virements ; chaque montant porte son signe', async ({ page, world }) => {
+    await page.goto('/budget/operations')
+    const debit = operation(page, 'VIR SEPA SAM')
+    const credit = operation(page, 'VIR SEPA LEA')
+    await expect(debit).toContainText(spaced('−691,00 €'))
+    await expect(credit).toContainText(spaced('+372,00 €'))
+    const choices = page.getByRole('list', { name: 'Les étiquettes possibles' })
+
+    await debit.getByRole('button', { name: 'À toi de dire', exact: true }).click()
+    await expect(choices.getByRole('button', { name: 'Courses', exact: true })).toBeVisible()
+    await expect(choices.getByRole('button', { name: /virement/ })).toHaveCount(0)
+    await choices.getByRole('button', { name: 'Électricité', exact: true }).click()
+    await expect(debit.getByRole('button', { name: 'Électricité', exact: true })).toBeVisible()
+
+    await credit.getByRole('button', { name: 'À toi de dire', exact: true }).click()
+    await expect(choices.getByRole('button', { name: /^Le virement de / })).toHaveText(['Le virement de Sam', 'Le virement de Léa'])
+    await expect(choices.getByRole('button', { name: 'Courses', exact: true })).toHaveCount(0)
+    await choices.getByRole('button', { name: 'Le virement de Léa', exact: true }).click()
+    await expect(credit.getByRole('button', { name: 'Le virement de Léa', exact: true })).toBeVisible()
+    expect(world.writesTo('/budget/operations').map(({ body }) => body.label)).toEqual([
+      { kind: 'fixed', charge_id: expect.any(String), seat_id: null },
+      { kind: 'transfer', charge_id: null, seat_id: world.seatOf('Léa') },
+    ])
+  })
+})
+
+test.describe('l’électricité payée deux fois', () => {
+  test.use({
+    month: {
+      day: 29,
+      advances: [{ kind: 'advance', label: 'Électricité', cents: 6_000 }],
+      toSort: [{ bankLabel: 'PRLV EDF 11/11', cents: 6_000, post: null, alreadyAdvanced: true }],
+    },
+  })
+  const question = 'Payée deux fois ? L’électricité est passée sur le compte joint, et tu m’avais dit l’avoir payée de ton compte.'
+
+  test('25. l’avance et le prélèvement restent, Popote demande « Payée deux fois ? » ; « Oui, deux fois » range le prélèvement et garde l’avance', async ({
+    page,
+    world,
+  }) => {
+    await page.goto('/budget/operations')
+    const row = operation(page, 'PRLV EDF')
+    await expect(row).toContainText(question)
+    await expect(page.getByRole('button', { name: 'Annuler : Électricité' })).toBeVisible()
+
+    await row.getByRole('button', { name: 'Oui, deux fois' }).click()
+    await expect(row).toContainText('Je garde les deux. Si on te rembourse, dis-le-moi : j’annulerai ton avance.')
+    await expect(row.getByRole('button', { name: 'Électricité', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Annuler : Électricité' })).toBeVisible()
+    expect(world.writesTo('/budget/operations')).toEqual([{ method: 'PATCH', path: expect.any(String), body: { double_payment: 'paid_twice' } }])
+
+    await page.goto('/budget')
+    await expect(page.getByText(spaced('Tu as avancé 60 €. Décembre : 631 € à verser.'))).toBeVisible()
+  })
+
+  test('25. « Je m’étais trompé » annule l’avance : le virement de décembre revient à 691 €', async ({ page, world }) => {
+    await page.goto('/budget')
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre631 €À verser'))
+
+    await page.goto('/budget/operations')
+    const row = operation(page, 'PRLV EDF')
+    await expect(row).toContainText(question)
+    await row.getByRole('button', { name: 'Je m’étais trompé' }).click()
+    await expect(row).toContainText('C’est annulé. Ton avance est retirée, ton prochain virement est recalculé.')
+    await expect(page.getByRole('button', { name: 'Annuler : Électricité' })).toHaveCount(0)
+    expect(world.writesTo('/budget/operations')).toEqual([{ method: 'PATCH', path: expect.any(String), body: { double_payment: 'mistaken' } }])
+
+    await page.goto('/budget')
+    await expect(transferRow(page, 'Ton virement de décembre')).toHaveText(exactly('STon virement de décembre691 €À verser'))
+    await expect(page.getByText(/Tu as avancé/)).toHaveCount(0)
   })
 })

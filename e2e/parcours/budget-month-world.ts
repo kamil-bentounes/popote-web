@@ -3,9 +3,10 @@ import type { BrowserContext, Request } from '@playwright/test'
 import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 
 /*
- * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15) : le budget de Sam et Léa est posé, le compte joint branché par
- * Sam, et novembre est ouvert. L'API simulée calcule ce que l'écran lit (B1, les opérations, les virements) à partir de son état,
- * comme la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
+ * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 23 et 25) : le budget de Sam et Léa est posé, le compte
+ * joint branché par Sam (ou aucune banque), et novembre est ouvert. L'API simulée calcule ce que l'écran lit (B1, les opérations, les
+ * virements, les avances) à partir de son état, comme la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête
+ * reçue (`writesTo`).
  */
 
 type BudgetState = Answer<'/api/v1/me/budget', 'get'>
@@ -14,6 +15,7 @@ type Transfer = Schemas['Virement']
 type HeldTransfer = Transfer & { id: string; version: number }
 type Operation = Schemas['Operation']
 type Label = Schemas['Etiquette']
+type Choice = Schemas['EtiquettePossible']
 
 const BANK_NAME = 'Banque d’essai'
 const MONTH = '2026-11'
@@ -24,6 +26,12 @@ const PREPARE_DAY = 29
 const LAST_READ_AT = '2026-11-12T20:00:00Z'
 /** Ce que le compte joint a pour finir novembre avant les dépenses des postes : chaque opération validée l'entame. */
 const TO_FINISH_BEFORE_SPENDING = 102_000
+/** Ce qui est gardé sur le compte joint pour la copropriété. */
+const KEPT = 8_000
+/** Les parts de Sam et de Léa : leurs virements de chaque mois, avant les avances. */
+const SHARES = [69_100, 37_200] as const
+/** Le jour où Sam a dit sa dépense ou son avance. */
+const ADVANCED_ON = '2026-11-12'
 
 interface Post {
   id: string
@@ -32,61 +40,98 @@ interface Post {
   spent: number
 }
 
+/** Une charge fixe à deux : ce qu'une avance paie, et où se range le prélèvement qui la règle. */
+interface Fixed {
+  id: string
+  label: string
+}
+
+/** Une dépense à la main (sur un poste) ou une avance (sur une charge fixe), que Sam a payée de son compte. */
+export interface SeedAdvance {
+  kind: Schemas['AvanceDuMois']['kind']
+  /** Le poste de la dépense, ou la charge fixe de l'avance. */
+  label: string
+  cents: number
+}
+
+/** Ce que l'API garde d'une avance : annulée, elle ne retire plus rien du virement et ne compte plus dans son poste. */
+interface HeldAdvance extends SeedAdvance {
+  id: string
+  version: number
+  chargeId: string
+  cancelled: boolean
+}
+
 /** Une opération du compte joint encore à ranger, avec l'étiquette que Popote a trouvée (`null` : elle ne devine pas). */
 export interface SeedOperation {
   bankLabel: string
   cents: number
   post: string | null
+  /** Un débit, par défaut ; un crédit se range sur le virement d'une place. */
+  direction?: Operation['direction']
   /** Ce qu'une correction lui fait retenir : le libellé reconnu, comme l'API le tire de celui de la banque. */
   pattern?: string
+  /** Le prélèvement d'une charge que Sam a déjà avancée ce mois-ci : « Payée deux fois ? ». */
+  alreadyAdvanced?: boolean
 }
 
 export interface MonthStart {
   /** Le jour de novembre où l'API se croit. */
   day: number
   toSort?: SeedOperation[]
-  /** La banque ne répond plus depuis la lecture de la veille au soir. */
-  bankDown?: boolean
+  /** La banque du compte joint : lue la veille au soir (par défaut), qui ne répond plus depuis, ou jamais branchée. */
+  bank?: 'read' | 'down' | 'none'
+  advances?: SeedAdvance[]
 }
 
 export class MonthWorld {
   private readonly requests: SeenRequest[] = []
   private readonly people: [Person, Person]
   private today: string
-  private readonly bankDown: boolean
+  private readonly bank: NonNullable<MonthStart['bank']>
   private readonly connectionId = randomUUID()
+  private readonly reservedId = randomUUID()
   private readonly posts: Post[]
+  private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité' }]
+  private readonly advances: HeldAdvance[]
   private readonly operations: Operation[]
   /** Ce qu'une correction de l'opération fait retenir, par identifiant. */
   private readonly patterns = new Map<string, string>()
+  /** L'avance que le prélèvement paie une deuxième fois, par identifiant de l'opération, tant que Sam n'a pas répondu. */
+  private readonly doubles = new Map<string, HeldAdvance>()
   private readonly transfers: HeldTransfer[]
   /** Les virements que la prochaine lecture de la banque trouvera, avec leur jour. */
   private readonly arriving = new Map<string, string>()
 
-  constructor({ day, toSort = [], bankDown = false }: MonthStart) {
+  constructor({ day, toSort = [], bank = 'read', advances = [] }: MonthStart) {
     this.people = [
       { id: randomUUID(), firstName: 'Sam', email: 'sam@exemple.fr', seatId: randomUUID() },
       { id: randomUUID(), firstName: 'Léa', email: 'lea@exemple.fr', seatId: randomUUID() },
     ]
     this.today = `${MONTH}-${String(day).padStart(2, '0')}`
-    this.bankDown = bankDown
+    this.bank = bank
     this.posts = [
       { id: randomUUID(), label: 'Courses', planned: 50_000, spent: 32_500 },
       { id: randomUUID(), label: 'Restaurants', planned: 20_000, spent: 11_800 },
       { id: randomUUID(), label: 'Sorties et culture', planned: 10_000, spent: 8_500 },
       { id: randomUUID(), label: 'Fast-food à emporter', planned: 8_000, spent: 5_300 },
     ]
+    this.advances = advances.map((seed) => ({ ...seed, id: randomUUID(), version: 1, chargeId: this.chargeOf(seed).id, cancelled: false }))
     this.operations = toSort.map((seed) => this.operationOf(seed))
-    // Les virements de novembre sont reçus le 2 ; dès le 29, ceux de décembre sont préparés, à verser.
-    const shares = [69_100, 37_200]
+    // Les virements de novembre sont reçus le 2 (sans banque, rien n'est reçu) ; dès le 29, ceux de décembre sont préparés, à verser.
     this.transfers = this.people.flatMap((person, index) => [
-      this.transferOf(person, MONTH, shares[index]!, '2026-11-02'),
-      ...(day >= PREPARE_DAY ? [this.transferOf(person, NEXT_MONTH, shares[index]!, null)] : []),
+      this.transferOf(person, MONTH, SHARES[index], bank === 'none' ? null : '2026-11-02'),
+      ...(day >= PREPARE_DAY ? [this.transferOf(person, NEXT_MONTH, SHARES[index], null)] : []),
     ])
   }
 
   get sam() {
     return this.people[0].id
+  }
+
+  /** La place de `firstName` : ce qu'une étiquette de virement désigne. */
+  seatOf(firstName: string) {
+    return this.people.find((person) => person.firstName === firstName)?.seatId
   }
 
   /** Les requêtes reçues qui écrivent (`POST`, `PUT`, `PATCH`, `DELETE`) sur ce chemin, ou sous lui. */
@@ -115,19 +160,27 @@ export class MonthWorld {
     const query = new URL(request.url()).searchParams
     const [, transferId, action] = /^\/budget\/transfers\/([^/]+)\/(declarations|reminders)$/.exec(path) ?? []
     const [, operationId] = /^\/budget\/operations\/([^/]+)$/.exec(path) ?? []
+    const [, advanceId] = /^\/budget\/advances\/([^/]+)\/cancellations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
-    if (route === 'GET /budget/advances') return { status: 200, json: { advances: [] } satisfies Answer<'/api/v1/budget/advances', 'get'> }
-    if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: [this.connection(me)] } }
+    if (route === 'GET /budget/advances')
+      return { status: 200, json: { advances: this.advancesOfMonth(me) } satisfies Answer<'/api/v1/budget/advances', 'get'> }
+    if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.bank === 'none' ? [] : [this.connection(me)] } }
     if (route === 'GET /budget/operations') {
       const items = this.operations.filter(
         (operation) => operation.status === query.get('status') && (query.get('month') === null || operation.counted_month === query.get('month')),
       )
       return { status: 200, json: { items, next_cursor: null } satisfies Answer<'/api/v1/budget/operations', 'get'> }
     }
-    if (route === 'GET /budget/label-choices') return { status: 200, json: { choices: this.choices() } satisfies Answer<'/api/v1/budget/label-choices', 'get'> }
+    if (route === 'GET /budget/label-choices') {
+      const operation = this.operations.find(({ id }) => id === query.get('operation_id'))
+      if (operation === undefined) return problem(404, 'operation_introuvable')
+      return { status: 200, json: { choices: this.choices(operation) } satisfies Answer<'/api/v1/budget/label-choices', 'get'> }
+    }
+    if (operationId !== undefined && request.method() === 'PATCH' && 'double_payment' in body) return this.answerDouble(me, operationId, request, body)
     if (operationId !== undefined && request.method() === 'PATCH') return this.relabel(me, operationId, request, body)
+    if (advanceId !== undefined && request.method() === 'POST') return this.cancel(me, advanceId)
     if (route === 'POST /budget/operation-validations') return this.validate(me, body)
     if (route === 'POST /budget/bank-readings') return this.read(body)
     if (transferId !== undefined && action === 'declarations') return this.declare(me, transferId, body)
@@ -165,7 +218,7 @@ export class MonthWorld {
   private read(body: Record<string, unknown>): Reply {
     if (body.connection_id !== this.connectionId) return problem(404, 'introuvable')
     const at = `${this.today}T09:00:00Z`
-    if (!this.bankDown) {
+    if (this.bank !== 'down') {
       for (const [id, on] of this.arriving) {
         const transfer = this.transfers.find((one) => one.id === id)!
         Object.assign(transfer, { state: 'received', received: transfer.amount, received_on: on, version: transfer.version + 1 })
@@ -178,7 +231,7 @@ export class MonthWorld {
         id: body.id as string,
         connection_id: this.connectionId,
         account_id: null,
-        outcome: this.bankDown ? 'unreachable' : 'ok',
+        outcome: this.bank === 'down' ? 'unreachable' : 'ok',
         new_operations: 0,
         pages: 1,
         pending: 0,
@@ -194,10 +247,10 @@ export class MonthWorld {
     const operation = this.operations.find((one) => one.id === id)
     if (operation === undefined) return problem(404, 'introuvable')
     if (request.headers()['if-match'] !== `"v${operation.version}"`) return problem(412, 'version_perimee')
-    const chosen = this.choices().find(({ kind, charge_id }) => {
-      const asked = body.label as Pick<Label, 'kind' | 'charge_id'>
-      return kind === asked.kind && charge_id === asked.charge_id
-    })
+    const asked = body.label as Pick<Label, 'kind' | 'charge_id' | 'seat_id'>
+    const chosen = this.choices(operation).find(
+      ({ kind, charge_id, seat_id }) => kind === asked.kind && charge_id === asked.charge_id && seat_id === asked.seat_id,
+    )
     if (chosen === undefined) return problem(422, 'etiquette_inconnue')
     operation.label = chosen
     operation.estimated = false
@@ -235,19 +288,174 @@ export class MonthWorld {
     return { status: 200, json: { results } satisfies Answer<'/api/v1/budget/operation-validations', 'post'> }
   }
 
-  /** Les étiquettes d'un débit du joint : les postes, « Pas une dépense à deux », « Autre ». */
-  private choices(): Schemas['EtiquettePossible'][] {
+  /**
+   * Les étiquettes d'une opération du joint, selon son sens, comme l'API : un débit va à un poste ou à une charge fixe, un crédit au
+   * virement d'une place ; l'un et l'autre peuvent n'être « Pas une dépense à deux » ou « Autre ».
+   */
+  private choices({ direction }: Pick<Operation, 'direction'>): Choice[] {
     const none = { charge_id: null, charge_label: null, seat_id: null, seat_name: null }
+    const fitting: Choice[] =
+      direction === 'debit'
+        ? [
+            ...this.posts.map(({ id, label }) => ({ kind: 'post' as const, charge_id: id, charge_label: label, seat_id: null, seat_name: null })),
+            ...this.fixed.map((charge) => this.fixedLabel(charge)),
+          ]
+        : this.people.map(({ seatId, firstName }) => ({
+            kind: 'transfer' as const,
+            charge_id: null,
+            charge_label: null,
+            seat_id: seatId,
+            seat_name: firstName,
+          }))
+    return [...fitting, { kind: 'not_shared', ...none }, { kind: 'other', ...none }]
+  }
+
+  private fixedLabel({ id, label }: Fixed): Choice {
+    return { kind: 'fixed', charge_id: id, charge_label: label, seat_id: null, seat_name: null }
+  }
+
+  /** La charge que paie une dépense à la main (un poste) ou une avance (une charge fixe). */
+  private chargeOf({ kind, label }: SeedAdvance): Post | Fixed {
+    const charge = kind === 'expense' ? this.posts.find((one) => one.label === label) : this.fixed.find((one) => one.label === label)
+    if (charge === undefined) throw new Error(`charge inconnue pour une avance : ${label}`)
+    return charge
+  }
+
+  /** « Annuler » une dépense à la main ou une avance : seule la personne qui l'a payée le peut ; rejouée, l'annulation ne refait rien. */
+  private cancel(me: Person, id: string): Reply {
+    const advance = this.advances.find((one) => one.id === id)
+    if (advance === undefined) return problem(404, 'avance_introuvable')
+    if (me !== this.people[0]) return problem(403, 'reserve_au_payeur')
+    if (advance.cancelled)
+      return {
+        status: 200,
+        json: { outcome: 'already_done', advance: this.held(me, advance) } satisfies Answer<'/api/v1/budget/advances/{avance_id}/cancellations', 'post', 200>,
+      }
+    advance.cancelled = true
+    advance.version += 1
+    return {
+      status: 201,
+      json: { outcome: 'done', advance: this.held(me, advance) } satisfies Answer<'/api/v1/budget/advances/{avance_id}/cancellations', 'post', 201>,
+    }
+  }
+
+  /** « Payée deux fois ? » : l'opération se range sur la charge avancée ; « Je m'étais trompé » annule aussi l'avance. */
+  private answerDouble(me: Person, id: string, request: Request, body: Record<string, unknown>): Reply {
+    const operation = this.operations.find((one) => one.id === id)
+    if (operation === undefined) return problem(404, 'introuvable')
+    if (request.headers()['if-match'] !== `"v${operation.version}"`) return problem(412, 'version_perimee')
+    const advance = this.doubles.get(id)
+    if (advance === undefined) return problem(409, 'sans_double_paiement')
+    if (me !== this.people[0]) return problem(403, 'reserve_au_payeur')
+    if (body.double_payment !== 'paid_twice' && body.double_payment !== 'mistaken') return problem(422, 'requete_invalide')
+    this.doubles.delete(id)
+    if (body.double_payment === 'mistaken') {
+      advance.cancelled = true
+      advance.version += 1
+    }
+    Object.assign(operation, { label: this.fixedLabel({ id: advance.chargeId, label: advance.label }), question: null, version: operation.version + 1 })
+    return { status: 200, json: { operation, retained_rule: null } satisfies Answer<'/api/v1/budget/operations/{id}', 'patch'> }
+  }
+
+  /** Les dépenses à la main et les avances du mois, payées par Sam, qui ne sont pas annulées. */
+  private active(): HeldAdvance[] {
+    return this.advances.filter(({ cancelled }) => !cancelled)
+  }
+
+  /** Le virement de Sam dont ses avances se retirent : le premier qu'il n'a ni annoncé ni versé. */
+  private deducted(): HeldTransfer | undefined {
+    return this.transfers.find(({ person, state }) => person.first_name === this.people[0].firstName && state === 'to_pay')
+  }
+
+  /** Un virement tel que l'API le rend à `me` : celui dont les avances se retirent est diminué d'autant. */
+  private seen(me: Person, transfer: HeldTransfer): Transfer {
+    const advanced = transfer === this.deducted() ? this.active().reduce((total, { cents }) => total + cents, 0) : 0
+    return {
+      ...transfer,
+      amount: euros(transfer.amount.amount_cents - advanced),
+      person: { ...transfer.person, is_me: transfer.person.first_name === me.firstName },
+    }
+  }
+
+  private payer(me: Person) {
+    return { first_name: this.people[0].firstName, is_me: me === this.people[0] }
+  }
+
+  private advancesOfMonth(me: Person): Schemas['AvanceDuMois'][] {
+    return this.active().map((advance) => ({
+      id: advance.id,
+      version: advance.version,
+      kind: advance.kind,
+      label: advance.label,
+      amount: euros(advance.cents),
+      payer: this.payer(me),
+      incurred_on: ADVANCED_ON,
+      state: 'confirmed',
+      can_cancel: me === this.people[0],
+    }))
+  }
+
+  private held(me: Person, advance: HeldAdvance): Schemas['Avance'] {
+    return {
+      id: advance.id,
+      version: advance.version,
+      state: advance.cancelled ? 'cancelled' : 'confirmed',
+      cancelled_at: advance.cancelled ? `${this.today}T09:00:00Z` : null,
+      counted_month: MONTH,
+      deduct_month: this.deducted()?.month ?? null,
+      double_payment: false,
+      incurred_on: ADVANCED_ON,
+      lines: [{ kind: advance.kind === 'expense' ? 'post' : 'fixed', charge_id: advance.chargeId, label: advance.label, amount: euros(advance.cents) }],
+      mode: 'deduct',
+      payer: this.payer(me),
+      recurring: false,
+      said_by: null,
+      total: euros(advance.cents),
+    }
+  }
+
+  /** La carte « Tu as avancé… » (§ 6) : ce que Sam a payé de son compte, et le virement qui en est diminué. */
+  private advanceCards(me: Person): BudgetState['advances'] {
+    const advanced = this.active().reduce((total, { cents }) => total + cents, 0)
+    if (advanced === 0) return []
+    const target = this.deducted()
     return [
-      ...this.posts.map(({ id, label }) => ({ kind: 'post' as const, charge_id: id, charge_label: label, seat_id: null, seat_name: null })),
-      { kind: 'not_shared', ...none },
-      { kind: 'other', ...none },
+      {
+        person: this.payer(me),
+        advanced: euros(advanced),
+        next_month: target?.month ?? null,
+        next_transfer: target === undefined ? null : this.seen(me, target).amount,
+      },
     ]
   }
 
-  private operationOf({ bankLabel, cents, post, pattern }: SeedOperation): Operation {
+  private doublePayments(me: Person): BudgetState['double_payments'] {
+    return [...this.doubles].map(([operationId, advance]) => {
+      const operation = this.operations.find(({ id }) => id === operationId)!
+      return {
+        operation_id: operationId,
+        operation_version: operation.version,
+        op_date: operation.date,
+        paid: operation.amount,
+        advance_id: advance.id,
+        advanced: euros(advance.cents),
+        charge_id: advance.chargeId,
+        label: advance.label,
+        incurred_on: ADVANCED_ON,
+        payer: this.payer(me),
+        can_answer: me === this.people[0],
+      }
+    })
+  }
+
+  private operationOf({ bankLabel, cents, post, direction = 'debit', pattern, alreadyAdvanced = false }: SeedOperation): Operation {
     const id = randomUUID()
     if (pattern !== undefined) this.patterns.set(id, pattern)
+    if (alreadyAdvanced) {
+      const advance = this.advances.find(({ kind }) => kind === 'advance')
+      if (advance === undefined) throw new Error(`aucune avance que ${bankLabel} paierait une deuxième fois`)
+      this.doubles.set(id, advance)
+    }
     const charge = post === null ? undefined : this.posts.find(({ label }) => label === post)
     if (post !== null && charge === undefined) throw new Error(`poste inconnu : ${post}`)
     return {
@@ -255,13 +463,13 @@ export class MonthWorld {
       version: 1,
       date: '2026-11-12',
       counted_month: MONTH,
-      direction: 'debit',
+      direction,
       amount: euros(cents),
       bank_label: bankLabel,
       label: charge === undefined ? null : { kind: 'post', charge_id: charge.id, charge_label: charge.label, seat_id: null, seat_name: null },
       status: 'to_sort',
       estimated: false,
-      question: null,
+      question: alreadyAdvanced ? 'double_payment' : null,
       validated_at: null,
       validated_by: null,
       scope: 'household',
@@ -293,8 +501,8 @@ export class MonthWorld {
       id: this.connectionId,
       version: 2,
       account_use: 'joint',
-      state: this.bankDown ? 'unreachable' : 'connected',
-      read_state: this.bankDown ? 'failed' : 'ok',
+      state: this.bank === 'down' ? 'unreachable' : 'connected',
+      read_state: this.bank === 'down' ? 'failed' : 'ok',
       valid_until: '2027-05-12T20:00:00Z',
       can_manage: sam,
       owner: { first_name: 'Sam', is_me: sam },
@@ -311,11 +519,12 @@ export class MonthWorld {
   /** Ce que la bulle dit d'abord (§ 6) : le virement du mois montré, la banque qui ne répond pas, les opérations à ranger. */
   private bubble(mine: Transfer | undefined, partner: Transfer | undefined, toSort: number): BudgetState['bubble'] {
     const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
-    if (mine?.state === 'to_pay') return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: 'prepared' }
+    if (mine?.state === 'to_pay')
+      return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: mine.month === MONTH ? 'month_start' : 'prepared' }
     if (mine?.state === 'announced') return { ...quiet, situation: 'transfer_announced', month: mine.month }
     if (mine?.state === 'received' && partner !== undefined && partner.state !== 'received')
       return { ...quiet, situation: 'transfer_received_other_pending', amount: mine.amount, month: mine.month }
-    if (this.bankDown) return { ...quiet, situation: 'bank_unreachable' }
+    if (this.bank === 'down') return { ...quiet, situation: 'bank_unreachable' }
     if (toSort > 0) return { ...quiet, situation: 'to_sort', count: toSort }
     return { ...quiet, situation: 'all_sorted' }
   }
@@ -325,16 +534,14 @@ export class MonthWorld {
     const other = me === this.people[0] ? this.people[1] : this.people[0]
     const prepared = Number(this.today.slice(-2)) >= PREPARE_DAY
     const focus = prepared ? NEXT_MONTH : MONTH
-    const seen = (transfer: Transfer): Transfer => ({ ...transfer, person: { ...transfer.person, is_me: transfer.person.first_name === me.firstName } })
     const ofMonth = (month: string) =>
       this.transfers
         .filter((transfer) => transfer.month === month)
-        .map(seen)
+        .map((transfer) => this.seen(me, transfer))
         .sort((first, second) => Number(second.person.is_me) - Number(first.person.is_me))
     const shown = ofMonth(focus)
     const toSort = this.operations.filter(({ status }) => status === 'to_sort').length
-    const spent = this.posts.reduce((total, { spent: cents }) => total + cents, 0)
-    const amount = TO_FINISH_BEFORE_SPENDING - spent
+    const toFinish = this.toFinish()
     return {
       today: this.today,
       month: MONTH,
@@ -349,23 +556,7 @@ export class MonthWorld {
         shown.find(({ person }) => !person.is_me),
         toSort,
       ),
-      to_finish: {
-        mode: 'finish',
-        state: 'ok',
-        note: null,
-        starts_on: null,
-        amount: euros(amount),
-        per_day: euros(Math.floor(amount / Math.max(1, 30 - Number(this.today.slice(-2))))),
-        balance: euros(amount + 8_000),
-        balance_kind: 'closingBooked',
-        pending_debit: euros(0),
-        reserved: { total: euros(8_000), items: [{ charge_id: randomUUID(), label: 'Copropriété', due_month: '2027-01', amount: euros(8_000) }] },
-        cushion: euros(0),
-        shortfalls: [],
-        partial: false,
-        read_at: LAST_READ_AT,
-        read_state: this.bankDown ? 'stale' : 'fresh',
-      },
+      to_finish: toFinish,
       transfers: ofMonth(MONTH),
       next_transfers: prepared ? ofMonth(NEXT_MONTH) : [],
       transfers_focus: prepared ? 'next' : 'current',
@@ -375,32 +566,89 @@ export class MonthWorld {
         next_prepare_on: `${prepared ? NEXT_MONTH : MONTH}-${PREPARE_DAY}`,
       },
       month_paid: true,
-      advances: [],
-      double_payments: [],
-      posts: this.posts.map(({ id, label, planned, spent: cents }) => ({
-        charge_id: id,
-        label,
-        spent: euros(cents),
-        planned: euros(planned),
-        over_by: cents > planned ? euros(cents - planned) : null,
-      })),
+      advances: this.advanceCards(me),
+      double_payments: this.doublePayments(me),
+      posts: this.posts.map((post) => {
+        const cents = this.spentOn(post)
+        return {
+          charge_id: post.id,
+          label: post.label,
+          spent: euros(cents),
+          planned: euros(post.planned),
+          over_by: cents > post.planned ? euros(cents - post.planned) : null,
+        }
+      }),
       fixed: { passed: 3, total: 3, items: [] },
       to_sort: { count: toSort, pending_at_bank: 0, household: toSort, personal_mine: 0 },
       set_aside: { total: euros(0), leftover_to_decide: euros(0), to_take: euros(0), to_deduct: euros(0), prepaid_transfers: euros(0) },
       leftover: { state: 'none', months: [], amount: null, shares: [], choice: null, proposer: null, effective_month: null, rule: 'ask' },
       personal: { any_connected: false, mine: { connected: false, to_sort: 0, read_state: 'none' }, partner: { connected: false } },
       review: { month: '2026-10', state: 'done', defaulted: false, reason: 'review', figures_read_at: null },
-      bank: {
-        state: this.bankDown ? 'unreachable' : 'connected',
-        bank_name: BANK_NAME,
-        granted_by: { first_name: 'Sam', is_me: me === this.people[0] },
-        valid_until: '2027-05-12T20:00:00Z',
-        access_days_left: 169,
+      bank: this.bankState(me),
+      tile: { state: 'remaining', remaining_cents: toFinish.amount?.amount_cents ?? null, month: MONTH },
+    }
+  }
+
+  /** Ce qu'un poste a dépensé : les opérations validées du joint, et les dépenses à la main qui ne sont pas annulées. */
+  private spentOn(post: Post): number {
+    return post.spent + this.active().reduce((total, { kind, chargeId, cents }) => total + (kind === 'expense' && chargeId === post.id ? cents : 0), 0)
+  }
+
+  /**
+   * « Pour finir novembre » (§ 6). Avec la banque, le solde lu moins ce qui est gardé ; sans banque, le solde part des virements
+   * annoncés, moins les dépenses notées (ici, celles des postes), et n'existe pas tant que rien n'est annoncé.
+   */
+  private toFinish(): NonNullable<BudgetState['to_finish']> {
+    const spent = this.posts.reduce((total, { spent: cents }) => total + cents, 0)
+    const announced = this.transfers.filter(({ month, state }) => month === MONTH && state !== 'to_pay')
+    const balance =
+      this.bank !== 'none'
+        ? TO_FINISH_BEFORE_SPENDING + KEPT - spent
+        : announced.length === 0
+          ? null
+          : announced.reduce((total, { amount }) => total + amount.amount_cents, 0) - spent
+    const amount = balance === null ? null : balance - KEPT
+    return {
+      mode: 'finish',
+      state: amount === null ? 'no_balance_yet' : amount < 0 ? 'negative' : 'ok',
+      note: null,
+      starts_on: null,
+      amount: amount === null ? null : euros(amount),
+      // Par jour, aujourd'hui compris, à l'euro inférieur, comme `budget_finir_le_mois`.
+      per_day: amount === null || amount < 0 ? null : euros(Math.floor(amount / (31 - Number(this.today.slice(-2))) / 100) * 100),
+      balance: balance === null ? null : euros(balance),
+      balance_kind: this.bank === 'none' ? 'estimated' : 'closingBooked',
+      pending_debit: euros(0),
+      reserved: { total: euros(KEPT), items: [{ charge_id: this.reservedId, label: 'Copropriété', due_month: '2027-01', amount: euros(KEPT) }] },
+      cushion: euros(0),
+      shortfalls: [],
+      partial: false,
+      read_at: this.bank === 'none' ? null : LAST_READ_AT,
+      read_state: this.bank === 'none' ? 'none' : this.bank === 'down' ? 'stale' : 'fresh',
+    }
+  }
+
+  private bankState(me: Person): BudgetState['bank'] {
+    if (this.bank === 'none')
+      return {
+        state: 'none',
+        bank_name: null,
+        granted_by: null,
+        valid_until: null,
+        access_days_left: null,
         can_take_over: false,
-        unreachable_since: this.bankDown ? LAST_READ_AT : null,
+        unreachable_since: null,
         consents: [],
-      },
-      tile: { state: 'remaining', remaining_cents: amount, month: MONTH },
+      }
+    return {
+      state: this.bank === 'down' ? 'unreachable' : 'connected',
+      bank_name: BANK_NAME,
+      granted_by: { first_name: 'Sam', is_me: me === this.people[0] },
+      valid_until: '2027-05-12T20:00:00Z',
+      access_days_left: 169,
+      can_take_over: false,
+      unreachable_since: this.bank === 'down' ? LAST_READ_AT : null,
+      consents: [],
     }
   }
 }
