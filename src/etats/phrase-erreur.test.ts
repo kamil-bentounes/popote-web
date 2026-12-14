@@ -27,6 +27,15 @@ describe('phraseDErreur, pour une erreur de l’API', () => {
     }
   })
 
+  it('une tâche que Popote ne sait pas encore faire se dit, sans proposer de réessayer : réessayer n’y change rien', () => {
+    expect(phraseDErreur(api({ status: 503, type: `${BASE}pas_encore_possible` }))).toEqual({
+      phrase: 'Popote ne sait pas encore faire ça.',
+      aide: null,
+      rejouable: false,
+      reference: undefined,
+    })
+  })
+
   it('un `type` inconnu retombe sur la phrase de sa classe de statut', () => {
     expect(phraseDErreur(api({ status: 500, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)
     expect(phraseDErreur(api({ status: 503, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)
