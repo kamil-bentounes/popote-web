@@ -11,7 +11,7 @@ import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import { Ground } from '../ui/Ground'
-import { Fleche } from '../ui/icones'
+import { Camera, Fleche } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
 import { Sheet } from '../ui/Sheet'
@@ -289,6 +289,7 @@ export function ShoppingScreen() {
             </Button>
             {list.counts.done > 0 && (
               <Link to="/courses/ticket" className="bouton bouton--blanc">
+                <Camera />
                 {receipt.open}
               </Link>
             )}
