@@ -352,6 +352,15 @@ export const kitchen = {
     notNow: 'Pas tout de suite',
     close: 'Fermer',
     failed: 'Ce n’est pas parti. Réessaie.',
+    // Proposé : le bilan ne nomme pas l'appareil (« au four ») ; seules les cuissons se rallongent.
+    longer: (title: string, minutes: string): Phrase => ({ strong: `${title} :`, after: ` ${minutes} de cuisson la prochaine fois ?` }),
+    yes: 'Oui',
+    no: 'Non',
+    /** La réponse gardée, la sienne ou celle que l'autre a donnée avant (Proposé). */
+    decided: ({ accepted, minutes, already }: { accepted: boolean; minutes: string; already: boolean }) => {
+      if (already) return accepted ? `Déjà répondu : ${minutes} la prochaine fois.` : 'Déjà répondu : rien ne change.'
+      return accepted ? `C’est noté : ${minutes} la prochaine fois.` : 'D’accord, rien ne change.'
+    },
   },
   /**
    * Parler à Popote en cuisine (§ 11.5). Proposé : tout, sauf la quantité (« **40 cl**, pour 4 parts. ») ; la spec ne dit ni le nom du
