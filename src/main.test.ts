@@ -37,6 +37,14 @@ describe('main.tsx', () => {
     expect(ecoute).toBeLessThan(rang('createRoot('))
   })
 
+  it('suit la prise de main d’un nouveau service worker dès le démarrage, avant le routeur et le premier rendu', () => {
+    // Plus tard, la prise de main pourrait avoir eu lieu avant l'écoute : la page resterait sur l'ancienne version sans le savoir.
+    const suivi = rang('watchTakeover(serviceWorkerContainer())')
+    expect(suivi).toBeGreaterThan(-1)
+    expect(suivi).toBeLessThan(rang('creeRouteur('))
+    expect(suivi).toBeLessThan(rang('createRoot('))
+  })
+
   it('enveloppe tout le reste du filet de dernier recours : les fournisseurs et le routeur sont DEDANS', () => {
     const filet = rang('<FiletDeDernierRecours>')
     expect(filet).toBeGreaterThan(-1)

@@ -1,6 +1,8 @@
 import { etats } from './etats'
 
 // Les phrases de l'écran « trop de demandes » : la seule source (amendement A3 du plan). Kamil les relit sur le banc.
+const enUnePhrase = (duree: string) => `Trop de demandes. Réessaie dans ${duree}.`
+
 export const limite = {
   titre: 'Trop de demandes',
   /** Sous le titre, tant qu'il faut attendre ; `duree` vient de `dureeLisible` (« 30 secondes », « 2 heures »). */
@@ -8,7 +10,9 @@ export const limite = {
   /** À zéro, sous le titre comme dans la région annoncée. */
   prete: 'Tu peux réessayer.',
   /** La première des deux annonces : une seule fois, avec la durée du départ (le décompte, lui, n'est pas annoncé). */
-  annonceDebut: (duree: string) => `Trop de demandes. Réessaie dans ${duree}.`,
+  annonceDebut: enUnePhrase,
+  /** La même limite dite en une phrase par un écran qui n'a pas l'état dédié (une bulle, une ligne sous un bouton). */
+  enUnePhrase,
   reessayer: etats.reessayer,
   retourAccueil: etats.retourAccueil,
 } as const

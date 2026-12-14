@@ -47,14 +47,17 @@ export const budgetBank = {
   // La liste des banques ne répond pas (`503 banque_indisponible`) : hors spec, comme la phrase.
   unavailable: 'La liste des banques ne répond pas. Réessaie dans un moment.',
 
-  // Hors spec : Renouveler et Reprendre (§ 11.2, § 11.4) refont les étapes 3 et 4 sur la banque du consentement remplacé.
+  // Hors spec : Renouveler et Reprendre (§ 11.2, § 11.4) refont les étapes 3 et 4 sur la banque du consentement remplacé ; au retour,
+  // le choix du compte garde leur titre et leur geste.
   renewal: {
     renew: {
       heading: 'Renouveler l’accès à la banque',
+      connect: 'Renouveler l’accès',
       gone: { strong: 'Il n’y a plus d’accès à renouveler.', after: ' Il a changé entre-temps.' } satisfies Phrase,
     },
     take_over: {
       heading: 'Reprendre le compte joint',
+      connect: 'Reprendre le compte joint',
       gone: { strong: 'Il n’y a plus d’accès à reprendre.', after: ' Il a changé entre-temps.' } satisfies Phrase,
     },
     backToSettings: 'Retour aux réglages',
@@ -118,6 +121,8 @@ export const budgetBank = {
     bubble: { strong: 'C’est branché !', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
     read: (count: number) => `${count} ${isOne(count) ? 'opération lue' : 'opérations lues'}`,
     done: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération.' : 'opérations.'}`, after: ` Je ${isOne(count) ? 'la range' : 'les range'} ce soir, et tu valides.` }),
+    // Hors spec : la lecture n'a rien rendu de neuf ; il n'y a rien à ranger ni à valider.
+    nothingNew: { strong: 'C’est branché !', after: ' Rien de neuf à ranger.' } satisfies Phrase,
     // Hors spec : la première lecture n'a pas abouti (banque injoignable, limite, accès perdu).
     failed: { strong: 'C’est branché.', after: ' Ta banque ne m’a encore rien donné : je relis ce soir.' } satisfies Phrase,
     // Hors spec : la lecture a été lancée ailleurs, ou avant un rechargement ; l'écran n'en connaît pas le nombre.

@@ -117,7 +117,9 @@ describe('brancher le compte joint : le retour de la banque', () => {
     expect(returns).toEqual([{ state: RETURN_TOKEN, code: 'c0de-de-la-banque' }])
     expect(routeur.state.location.pathname).toBe(RETURN)
     noTokenAnywhere(entries, routeur)
-    expect(document.title).toBe('Brancher le compte joint · Popote')
+    // L'adresse du retour ne dit pas ce qui se branche : le titre de la page non plus, celui de l'écran le dit.
+    expect(document.title).toBe('Retour de la banque · Popote')
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
     expect(bubbleText()).toBe('Deux comptes ! Lequel je regarde ?')
     const radios = screen.getAllByRole('radio') as HTMLInputElement[]
     expect(radios.map((radio) => radio.labels?.[0]?.textContent)).toEqual(['Finit par 4821', 'Finit par 0937'])
@@ -156,14 +158,14 @@ describe('brancher le compte joint : le retour de la banque', () => {
 
   // Renouveler (§ 11.4) : la nouvelle connexion se choisit pendant que l'ancienne, de la même personne, est encore en place.
   const REPLACED = '00000000-0000-4000-8000-0000000000e9'
-  const chooseAndConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
+  const chooseAndConfirm = async (user: ReturnType<typeof userEvent.setup>, connect: string) => {
     await user.click(await accountChoice())
-    await user.click(connectButton())
+    await user.click(screen.getByRole('button', { name: connect }))
     await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
     expect(await screen.findByText('212 opérations lues')).toBeTruthy()
   }
 
-  it('après Renouveler, la lecture finie dit « C’est reparti ! » et la nouvelle date de fin', async () => {
+  it('après Renouveler, l’écran dit le renouvellement, et la lecture finie « C’est reparti ! » et la nouvelle date de fin', async () => {
     const user = userEvent.setup()
     answersReading()
     connections = [
@@ -171,11 +173,14 @@ describe('brancher le compte joint : le retour de la banque', () => {
       connection({ id: REPLACED, state: 'expired', valid_until: '2026-11-18T00:00:00Z', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
     ]
     mount()
-    await chooseAndConfirm(user)
+    await accountChoice()
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeTruthy()
+    await chooseAndConfirm(user, 'Renouveler l’accès')
     expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 1er novembre 2027.')
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeTruthy()
   })
 
-  it('après Reprendre le joint de l’autre, la lecture finie dit ce qu’elle a lu', async () => {
+  it('après Reprendre le joint de l’autre, l’écran dit la reprise, et la lecture finie ce qu’elle a lu', async () => {
     const user = userEvent.setup()
     answersReading()
     connections = [
@@ -183,8 +188,28 @@ describe('brancher le compte joint : le retour de la banque', () => {
       connection({ id: REPLACED, owner: { first_name: 'Léa', is_me: false }, can_manage: false, state: 'connected', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
     ]
     mount()
-    await chooseAndConfirm(user)
+    await accountChoice()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reprendre le compte joint' })).toBeTruthy()
+    await chooseAndConfirm(user, 'Reprendre le compte joint')
     expect(bubbleText()).toBe('212 opérations. Je les range ce soir, et tu valides.')
+    expect(screen.getByRole('heading', { level: 1, name: 'Reprendre le compte joint' })).toBeTruthy()
+  })
+
+  it('une première lecture sans rien de neuf ne promet rien à ranger', async () => {
+    const user = userEvent.setup()
+    answersReading()
+    serveur.use(
+      http.post(`${API}/budget/bank-readings`, async ({ request }) => {
+        const body = (await request.json()) as { id: string }
+        return HttpResponse.json(reading({ id: body.id, outcome: 'ok', new_operations: 0 }), { status: 201 })
+      }),
+    )
+    mount()
+    await user.click(await accountChoice())
+    await user.click(connectButton())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('0 opération lue')).toBeTruthy()
+    expect(bubbleText()).toBe('C’est branché ! Rien de neuf à ranger.')
   })
 
   it('montre l’avancement de la première lecture tant qu’elle tourne', async () => {

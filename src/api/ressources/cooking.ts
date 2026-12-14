@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
-import type { CleIdempotence } from '../idempotence'
+import { nouvelleCle, type CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /*
@@ -110,5 +110,17 @@ export const removeRecipe = (id: string, recipeId: string, version: number) =>
   lit(
     client.DELETE('/api/v1/cooking-sessions/{id}/recipes/{recipe_id}', {
       params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version) } },
+    }),
+  )
+
+/**
+ * « On passe aux courses » d'un menu choisi à la main (§ 6.3) : les recettes retenues, telles quelles, à la version lue de la session.
+ * `gesture`, tiré à l'appui, rejoue la même validation ; un menu déjà validé ne s'écrit pas une seconde fois.
+ */
+export const confirmRetainedMenu = (id: string, version: number, gesture: string) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/menu-confirmations', {
+      params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': nouvelleCle(() => gesture) } },
+      body: { key: gesture },
     }),
   )

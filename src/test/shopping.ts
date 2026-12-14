@@ -83,13 +83,21 @@ export interface ShoppingWrite {
 
 const sameQuantities = (left: Quantity[] | null, right: Quantity[]) => JSON.stringify(left) === JSON.stringify(right)
 
+/** Ce qui est pris en tout, unité par unité, quand une ligne prise en partie se complète de son reste. */
+const summed = (taken: Quantity[], rest: Quantity[]) =>
+  [...taken, ...rest].reduce<Quantity[]>((sum, { amount, unit }) => {
+    const same = sum.find((each) => each.unit === unit)
+    return same === undefined ? [...sum, { amount, unit }] : sum.map((each) => (each === same ? { amount: each.amount + amount, unit } : each))
+  }, [])
+
 /**
  * La liste du foyer. Cocher écrit la quantité envoyée et met la ligne en bas de son rayon ; recocher de la même quantité rend
- * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Décocher rend tout au placard, sauf ce que
+ * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Une ligne prise en partie se complète de son
+ * reste, une ligne sans quantité se coche d'une prise vide (0381). Décocher rend tout au placard, sauf ce que
  * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main ;
  * déjà à acheter, il rend `already_on_list`, et son `id` renvoyé ne l'ajoute pas deux fois. Une ligne qu'une recette demande ne se
  * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
- * fois (`409 pas_a_la_main`). « Pas trouvé » propose le remplaçant de `proposals` (sous `allergiesKnown`), que « D'accord » met dans
+ * fois (`409 pas_a_la_main`). « Remplacer » propose le remplaçant de `proposals` (sous `allergiesKnown`), que « D'accord » met dans
  * son rayon ; « Je repasserai » marque la ligne « à reprendre » ; « On fait sans » retire la ligne, sauf un ingrédient de `matters`, qui
  * compte : `remove_recipe`. « Non, j'en ai » passe une ligne de recette dans « Déjà chez toi ». « J'ai fini » règle les lignes qui
  * nomment la session dans `needs`, sauf une session de `cooking` (`409`) ; un ingrédient de `matters`, ou pour `keep_them` une ligne
@@ -161,9 +169,12 @@ export function fakeShopping(
       await note(request, 'PUT', `${key}/taken`, { taken })
       const found = find(key)
       if (found === undefined) return stale()
-      if (found.taken !== null) return sameQuantities(found.taken, taken) ? HttpResponse.json({ outcome: 'already_done', ready_sessions: [], shopping_list: list }) : stale()
+      if (found.state === 'checked') return sameQuantities(found.taken, taken) ? HttpResponse.json({ outcome: 'already_done', ready_sessions: [], shopping_list: list }) : stale()
       if (request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
-      replace(key, (each) => ({ ...each, state: 'checked', taken, to_buy: [], checked_by: SAM.id, version: each.version + 1 }), true)
+      // Une prise vide ne coche qu'une ligne qui ne dit pas combien acheter (0381).
+      if (taken.length === 0 && found.to_buy.length > 0) return stale()
+      const all = found.taken === null ? taken : summed(found.taken, taken)
+      replace(key, (each) => ({ ...each, state: 'checked', taken: all, to_buy: [], checked_by: SAM.id, version: each.version + 1 }), true)
       return HttpResponse.json({ outcome: 'checked', ready_sessions: ready, shopping_list: list })
     }),
     http.delete(`${API}/shopping-lines/:key/taken`, async ({ request, params }) => {
@@ -240,10 +251,9 @@ export function fakeShopping(
       const answer = (outcome: string, extra: object = {}) =>
         HttpResponse.json({ outcome, proposal: null, allergies_known: null, recipes: [], ready_sessions: [], ...extra })
       const found = find(key)
-      if (found === undefined) return choice === 'replace' ? stale() : answer('already_done')
+      if (found === undefined) return answer('already_done')
       if (choice === 'later' && found.state === 'to_resume') return answer('already_done')
       if (found.state === 'checked' || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
-      if (choice === 'replace') return answer('proposed', { proposal: proposals[key] ?? null, allergies_known: allergiesKnown })
       if (choice === 'later') {
         replace(key, (each) => ({ ...each, state: 'to_resume', version: each.version + 1 }), false)
         return answer('resume_later')
@@ -251,6 +261,13 @@ export function fakeShopping(
       if (matters.includes(key)) return answer('remove_recipe', { recipes: found.for.recipes.map(({ recipe_id, title }) => ({ session_id: menu, recipe_id, title })) })
       list = without(key)
       return answer('removed', { ready_sessions: ready })
+    }),
+    http.post(`${API}/shopping-lines/:key/replacement-proposals`, async ({ request, params }) => {
+      const key = String(params.key)
+      await note(request, 'POST', `${key}/replacement-proposals`)
+      const found = find(key)
+      if (found === undefined || found.state === 'checked' || request.headers.get('If-Match') !== `"v${found.version}"`) return stale()
+      return HttpResponse.json({ proposal: proposals[key] ?? null, allergies_known: allergiesKnown })
     }),
     http.post(`${API}/shopping-lines/:key/substitutions`, async ({ request, params }) => {
       const key = String(params.key)
@@ -312,6 +329,15 @@ export function fakeShopping(
     change: (key: string, overrides: Partial<ShoppingLine>) => {
       if (find(key) === undefined) throw new Error(`ligne inconnue : ${key}`)
       replace(key, (each) => ({ ...each, ...overrides, version: each.version + 1 }), true)
+    },
+    /** Cette recette a quitté le menu : la liste ne la nomme plus, et une ligne qu'elle seule demandait s'en va. */
+    withoutRecipe: (recipeId: string) => {
+      for (const found of list.aisles.flatMap((aisle) => aisle.lines)) {
+        const recipes = found.for.recipes.filter((each) => each.recipe_id !== recipeId)
+        if (recipes.length === found.for.recipes.length) continue
+        if (recipes.length === 0 && !found.for.manual) list = without(found.line_key)
+        else replace(found.line_key, (each) => ({ ...each, for: { ...each.for, recipes }, version: each.version + 1 }), false)
+      }
     },
   }
 }

@@ -645,20 +645,30 @@ describe('/reglages/cuisine : « Nos produits »', () => {
     expect(envois).toEqual([])
   })
 
-  it('un nom déjà pris est dit au champ du nom', async () => {
+  it('un nom déjà pris est dit au champ du nom, jusqu’à ce qu’on le corrige', async () => {
     correction(() => probleme(409, 'aliment_existe'))
     const { user, dialogue } = await ouvre('<b>Poulet</b>')
     await remplace(user, champ(dialogue, champs.name), 'Skyr')
     await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
     await waitFor(() => expect(champ(dialogue, champs.name)).toHaveAccessibleDescription(textes.products.nameTaken))
+
+    await user.type(champ(dialogue, champs.name), ' grec')
+    expect(champ(dialogue, champs.name)).not.toHaveAccessibleDescription(textes.products.nameTaken)
+    expect(champ(dialogue, champs.name)).toBeValid()
   })
 
-  it('le complément ramené à 0 g de protéines est refusé à son champ', async () => {
+  it('le complément ramené à 0 g de protéines est refusé à son champ, jusqu’à ce qu’on le corrige', async () => {
     correction(() => probleme(422, 'complement_sans_proteines'))
     const { user, dialogue } = await ouvre('Skyr')
     await remplace(user, champ(dialogue, champs.protein), '0')
     await user.click(within(dialogue).getByRole('button', { name: textes.products.save }))
     await waitFor(() => expect(champ(dialogue, champs.protein)).toHaveAccessibleDescription(textes.products.needsProtein))
+
+    await user.type(champ(dialogue, champs.name), ' grec')
+    expect(champ(dialogue, champs.protein)).toHaveAccessibleDescription(textes.products.needsProtein)
+    await remplace(user, champ(dialogue, champs.protein), '9')
+    expect(champ(dialogue, champs.protein)).not.toHaveAccessibleDescription(textes.products.needsProtein)
+    expect(champ(dialogue, champs.protein)).toBeValid()
   })
 
   it('changé entre-temps (412) : la feuille montre le produit à jour, et l’envoi suivant part sur sa version', async () => {

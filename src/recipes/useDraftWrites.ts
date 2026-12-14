@@ -15,7 +15,15 @@ import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft, splitD
 import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
 import { fix, type FixFailure, type Said } from '../textes/recipe-drafts'
 import { commonFailure } from './commonFailure'
-import { inventionBody, isUncertain, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
+import {
+  answered,
+  inventionBody,
+  isUncertain,
+  remembered,
+  useRetryIdentity,
+  type InventionMemory,
+  type InventionRequest,
+} from './useInvention'
 
 /**
  * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
@@ -176,7 +184,7 @@ export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, 
     onSuccess: async ({ version, to_buy, allergy_notice, changes }, { phrase }) => {
       await reread()
       setOutcome({ kind: 'adjusted', phrase, version, changes })
-      onAdjusted?.(remembered(null, { to_buy, allergy_notice }))
+      onAdjusted?.(answered({ to_buy, allergy_notice }))
     },
     onError: (error) => {
       adjustment.failed(error)

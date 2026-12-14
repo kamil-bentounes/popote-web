@@ -192,6 +192,14 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     expect(pieces(within(ticket()).getByText('Les valeurs par part').parentElement!)).toBe('Les valeurs par part à calculer')
   })
 
+  it('sans ingrédient à peser, les valeurs restent « à calculer », jamais zéro', async () => {
+    fakeApi({ ...GRATIN, ingredients: [], questions: [], values: null, values_unknown: null })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(pieces(within(ticket()).getByText('Les valeurs par part').parentElement!)).toBe('Les valeurs par part à calculer')
+  })
+
   it('sans question, des valeurs qu’on ne peut pas calculer sont « inconnues », avec leur raison', async () => {
     fakeApi({ ...GRATIN, questions: [], values_unknown: { reason: 'no_quantity', count: 2 } })
     mount()
@@ -274,6 +282,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     ['quota_exhausted', 'link', 'Plus de lecture ce mois-ci : ça repart le 1er. Tu peux l’écrire toi-même.'],
     ['unavailable', 'text', 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
     ['assistant_limited', 'text', 'Popote a atteint sa limite du jour : elle repart demain.'],
+    ['not_yet', 'photo', 'Je ne sais pas encore lire ça. Tu peux l’écrire toi-même.'],
   ] as const)('une lecture qui a échoué (%s) le dit, et « Reprendre » revient à l’ajout', async (reason, source, said) => {
     fakeApi({ ...head, source, state: 'failed', reason })
     const { user, routeur } = mount()
@@ -289,6 +298,7 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     ['quota_exhausted', 'Plus d’invention ce mois-ci : ça repart le 1er.'],
     ['assistant_limited', 'Popote a atteint sa limite du jour : elle repart demain.'],
     ['unavailable', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
+    ['not_yet', 'Je ne sais pas encore inventer de recette. Choisis plutôt une des tiennes.'],
   ] as const)('une invention qui a échoué (%s) le dit, et « Reprendre » revient à l’invention', async (reason, said) => {
     fakeApi({ ...head, source: 'invented', state: 'failed', reason })
     const { user, routeur } = mount()

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { expectLegendInsideItsBlock } from './aides/legende.ts'
 import { openPopote, popoteColumn } from './aides/popote.ts'
 import { capture, enableNotifications, expect, test } from './parcours/settings-journey.ts'
 import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.ts'
@@ -12,8 +13,8 @@ import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.t
  */
 
 const TOMORROW = '2026-11-21'
-/** Les espaces des nombres français sont fines et insécables : les phrases attendues les lisent comme des espaces. */
-const spaced = (text: string) => new RegExp(text.replace(/ (?=\d{3}\b)/g, '\\s'))
+/** Les espaces des nombres français, et celle avant une unité, sont insécables : les phrases attendues les lisent comme des espaces. */
+const spaced = (text: string) => new RegExp(text.replace(/ (?=\d{3}\b|kcal\b|g\b)/g, '\\s'))
 
 const energyField = (page: Page) => page.getByRole('textbox', { name: /^Énergie/ })
 const proteinField = (page: Page) => page.getByRole('textbox', { name: /^Protéines/ })
@@ -33,13 +34,14 @@ async function saveGoals(page: Page, question: string) {
   await expect(bubble(page)).toHaveText('Réglé !')
 }
 
-/** La légende d'un groupe encadré se lit sous la bordure de son bloc : WebKit annule son `float` quand le `fieldset` est en flex, et la pose sur la bordure. */
-async function expectLegendInsideItsBlock(group: Locator) {
-  const overlap = await group.locator('legend').evaluate((legend) => {
-    const block = legend.closest('.bloc')!
-    return block.getBoundingClientRect().top + parseFloat(getComputedStyle(block).borderTopWidth) - legend.getBoundingClientRect().top
+/** Le texte d'un bouton tient sur une ligne : aucun mot n'est coupé ni renvoyé sous les autres. */
+async function expectOnOneLine(button: Locator) {
+  const lines = await button.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size
   })
-  expect(overlap, 'la légende chevauche la bordure de son bloc').toBeLessThanOrEqual(0)
+  expect(lines, `« ${await button.textContent()} » tient sur une ligne`).toBe(1)
 }
 
 /** « Aide-moi à choisir », ses trois réponses, puis « Proposer ». */
@@ -176,6 +178,8 @@ test.describe('les réglages et les objectifs', () => {
       await askForHelp(page, aim, activity, weight)
       await expect(bubble(page)).toContainText(spaced(proposal))
       await expect(bubble(page)).toContainText(limit)
+      await expectOnOneLine(page.getByRole('button', { name: 'Je prends' }))
+      await expectOnOneLine(page.getByRole('button', { name: 'Je règle moi-même' }))
       await page.getByRole('button', { name: 'Je règle moi-même' }).click()
     }
   })
@@ -641,7 +645,7 @@ test.describe('Popote règle en parlant', () => {
     expect(world.goalsOf(world.sam)).toEqual({ current: before.current, pending: { energy_kcal: 2200, protein_g: 160, effective_from: TOMORROW } })
 
     await say(sheet, 'supprime mon compte', 'Ça se décide sur l’écran, pas ici.')
-    await sheet.getByRole('button', { name: 'Supprimer mon compte' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/compte\/supprimer$/)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(world.requests.filter(({ method }) => method === 'DELETE')).toEqual([])
@@ -651,7 +655,7 @@ test.describe('Popote règle en parlant', () => {
     sheet = await openPopote(page, isMobile)
     await say(sheet, 'on a un autocuiseur', 'Les appareils se règlent sur l’écran de la cuisine.')
     await expect(sheet.locator('[data-block]')).toHaveCount(1)
-    await sheet.getByRole('button', { name: 'Mes appareils' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/reglages\/cuisine$/)
     await expect(page.getByRole('heading', { name: 'Mes appareils' })).toBeVisible()
     expect(validationsSent(world.requests)).toHaveLength(1)
@@ -672,9 +676,9 @@ test.describe('Popote règle en parlant', () => {
       { text: 'je fais 82 kg, perdre un peu', screen: '/' },
     ])
 
-    await sheet.getByRole('button', { name: 'Aide-moi à choisir' }).click()
+    await sheet.getByRole('button', { name: 'M’y emmener' }).click()
     await expect(page).toHaveURL(/\/reglages\/objectifs$/)
-    // Celui de l'écran, à côté de « Comme avant » : la feuille qui se ferme, ou la colonne sur PC (dans `main` elle aussi), montre encore celui de Popote.
+    // Celui de l'écran, à côté de « Comme avant ».
     const screenChips = page.getByRole('button', { name: 'Comme avant' }).locator('..')
     await expect(screenChips.getByRole('button', { name: 'Aide-moi à choisir' })).toBeVisible()
   })

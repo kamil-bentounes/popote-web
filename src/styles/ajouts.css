@@ -109,6 +109,14 @@
   .liens-reglages a .icone { margin-left: auto; width: 18px; height: 18px; color: var(--color-gris); }
   .liens-reglages a:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; border-radius: 8px; box-shadow: 0 0 0 11px var(--color-jaune); }
 
+  /* Une ligne des réglages du budget qui s'ouvre (capture 49) : le titre et son résumé à gauche, le chevron au bout. Le bouton ne porte que le
+     titre ; son ::after couvre toute la tête, qui s'actionne d'un bout à l'autre et porte l'anneau de focus. */
+  .tete-reglage { position: relative; display: flex; align-items: center; gap: 8px; min-height: var(--cible); }
+  .ligne-reglage { padding: 0; border: 0; background: none; color: var(--color-encre); text-align: left; cursor: pointer; }
+  .ligne-reglage::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+  .ligne-reglage:focus-visible { outline: none; }
+  .ligne-reglage:focus-visible::after { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
+
   /* Les quatre couleurs de membre que le système n'a pas (jaune, le défaut, et menthe sont dans le portage) : « Notre foyer », § 8. */
   .avatar--ciel { background: var(--color-ciel); }
   .avatar--rose { background: var(--color-rose); }
@@ -160,4 +168,7 @@
     /* `!important`, comme pour le bouton : un utilitaire (`transition-all`, couche supérieure) ne rend pas la transition. */
     .interrupteur::before, .carte-reglage { transition: none !important; }
   }
+
+  /* Une bulle qui parle pendant qu'on défile (la cuisine) : collée en haut de l'écran, sous la zone sûre, par-dessus ce qui passe dessous. */
+  .bulle-collee { position: sticky; top: calc(14px + env(safe-area-inset-top)); z-index: 10; }
 }

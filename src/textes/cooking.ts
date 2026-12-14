@@ -153,6 +153,8 @@ export const cooking = {
     /** Proposé : au-dessus de la cible, la spec ne veut pas d'alerte. */
     over: (retained: number): Phrase => ({ strong: `${parts(retained)}.`, after: ' On passe aux courses ?' }),
     toShopping: 'On passe aux courses',
+    /** Sous la cible, « On passe aux courses » reste possible : Popote le dit d'abord (§ 6.3). */
+    goAnyway: (missing: number): Phrase => ({ strong: `Il manque ${parts(missing)}.`, after: ' J’en propose, ou on y va comme ça ?' }),
     /** Proposé : la liste des recettes retenues, et ce qui les change. */
     retained: 'Au menu',
     servings: (count: number) => parts(count),

@@ -33,9 +33,17 @@ interface DraftTicketProps {
   busy: boolean
   /** Envoie le brouillon corrigé ; faux si une écriture est déjà en cours et que la correction ne part pas. */
   onEdit: (next: FullEdit) => boolean
-  /** Une recette inventée : les aliments à acheter (par leur identifiant), et les lignes et étapes qu'un ajustement vient de changer. */
-  marks?: { toBuy: ReadonlySet<string>; changed: ReadonlySet<string> }
+  /** Les aliments à acheter d'une recette inventée (par leur identifiant), et ce qu'une phrase vient de changer. */
+  marks?: { toBuy: ReadonlySet<string>; changed: Changed }
 }
+
+/** Ce qu'une phrase vient de changer : le titre, et les lignes et étapes changées ou ajoutées, par leur identifiant. */
+export interface Changed {
+  title: boolean
+  lines: ReadonlySet<string>
+}
+
+const UNMARKED = { toBuy: NOTHING, changed: { title: false, lines: NOTHING } }
 
 /**
  * Le récapitulatif d'une recette lue, en ticket (spec § 8.2) : chaque ligne telle que la recette l'écrit, avec sa coche ou ce
@@ -47,7 +55,7 @@ interface DraftTicketProps {
  *
  * Une recette inventée porte son bandeau, « à acheter » sur ses lignes et, après un ajustement, ce qui a changé éclairé (§ 8.5).
  */
-export function DraftTicket({ draft, busy, onEdit, marks = { toBuy: NOTHING, changed: NOTHING } }: DraftTicketProps) {
+export function DraftTicket({ draft, busy, onEdit, marks = UNMARKED }: DraftTicketProps) {
   const ticket = useRef<HTMLElement>(null)
   const [open, setOpen] = useState<{ target: Target; version: number } | null>(null)
   const editing = open?.version === draft.version ? open.target : null
@@ -71,7 +79,7 @@ export function DraftTicket({ draft, busy, onEdit, marks = { toBuy: NOTHING, cha
     if (onEdit(next)) focusAfter.current = focus
   }
   const current = asEdit(draft)
-  const shared = { busy, editing, edit, close, current, send, changed: marks.changed }
+  const shared = { busy, editing, edit, close, current, send, changed: marks.changed.lines }
 
   return (
     <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
@@ -81,8 +89,14 @@ export function DraftTicket({ draft, busy, onEdit, marks = { toBuy: NOTHING, cha
           {editing === 'title' ? (
             (draft.title ?? texts.untitled)
           ) : (
-            <button type="button" data-edit="title" className={classes(TOUCHABLE, 'break-words')} onClick={() => edit('title')}>
+            <button
+              type="button"
+              data-edit="title"
+              className={classes(TOUCHABLE, 'break-words', marks.changed.title && CHANGED)}
+              onClick={() => edit('title')}
+            >
               {draft.title ?? texts.untitled}
+              {marks.changed.title && <span className="sr-seul"> {invention.changedTitle}</span>}
             </button>
           )}
         </h1>
@@ -423,9 +437,13 @@ function StepLine({ step, rank, changed }: { step: DraftStep; rank: number; chan
   )
 }
 
-/** Les valeurs d'une part : « à calculer » tant que Popote a des questions, puis calculées, ou inconnues avec leur raison. */
+/**
+ * Les valeurs d'une part : « à calculer » tant que Popote a des questions ou qu'il n'y a rien à peser, puis calculées, ou inconnues
+ * avec leur raison.
+ */
 function DraftValues({ draft }: { draft: ReadyDraft }) {
-  if (draft.values === null && draft.questions.length > 0) {
+  const nothingToWeigh = draft.values_unknown === null
+  if (draft.values === null && (draft.questions.length > 0 || nothingToWeigh)) {
     return (
       <p className="flex flex-wrap items-center gap-2">
         <strong>{texts.values}</strong> <span className="pastille bg-papier">{texts.toCompute}</span>

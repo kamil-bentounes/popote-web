@@ -120,6 +120,14 @@ export const moveLine = (line: ShoppingLine, aisle: Aisle, key: CleIdempotence) 
 export const reportNotFound = (line: ShoppingLine, choice: NotFoundChoice, key: CleIdempotence) =>
   lit(client.POST('/api/v1/shopping-lines/{line_key}/not-found', { params: seenOnce(line, key), body: { choice } }).then(throwingChanges))
 
+/**
+ * « Remplacer » (§ 9.4) sur la ligne vue : la table des voisins d'abord, puis Popote pour un aliment qu'elle ne connaît pas. N'écrit
+ * rien. `429 limite_assistant` quand Popote a atteint sa limite ; `503` (`pas_encore_possible`, `assistant_indisponible`) quand elle ne
+ * peut pas chercher.
+ */
+export const proposeReplacement = (line: ShoppingLine) =>
+  lit(client.POST('/api/v1/shopping-lines/{line_key}/replacement-proposals', { params: seen(line) }).then(throwingChanges))
+
 /** « D'accord » au remplaçant proposé : la ligne lui laisse sa place. Un remplaçant qui n'est plus sûr rend `409 remplacant_refuse`. */
 export const substitute = (line: ShoppingLine, proposal: Proposal, key: CleIdempotence) =>
   lit(

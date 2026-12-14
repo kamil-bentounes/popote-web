@@ -22,6 +22,10 @@ import type { Meal } from './recap'
 const words = texts.popote.recap
 const THREAD = todayThreadOptions.queryKey
 
+// La conclusion de Popote (« C'est noté. ») s'écrit sur le serveur juste après la réponse de la validation : le fil se relit à ces
+// délais, jusqu'à ce qu'elle y soit.
+const CONCLUSION_READS_MS = [0, 400, 1000, 2500]
+
 // `null` : le bloc recomposé dit lui-même pourquoi il ne se valide plus.
 const REFUSED: Record<BlockRefusal, Phrase | null> = {
   bloc_version_perimee: words.refused.changed,
@@ -74,6 +78,28 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
   const sending = useRef(false)
+  const mounted = useRef(false)
+  const frame = useRef<HTMLDivElement>(null)
+  // Le bloc qu'une écriture finie va montrer : une fois montré, le focus perdu revient au cadre.
+  const landing = useRef<Pick<Block, 'version' | 'state'> | null>(null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  // Le bouton touché s'est désactivé ou n'est plus là (le bloc validé, la question répondue) : sans cela, le focus tomberait sur la page.
+  useEffect(() => {
+    const expected = landing.current
+    if (expected === null || expected.version !== shown.version || expected.state !== shown.state) return
+    landing.current = null
+    const active = document.activeElement
+    const element = frame.current
+    const lost = active === null || active === document.body || !active.isConnected || (element?.contains(active) === true && active.matches(':disabled'))
+    if (lost) element?.focus()
+  })
 
   // Une écriture aboutie ne rend la main qu'une fois le bloc à jour montré : un second appui viserait sinon la version d'avant.
   useEffect(() => {
@@ -82,34 +108,45 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
 
   async function show(block: Block) {
     await queryClient.cancelQueries({ queryKey: THREAD })
+    landing.current = block
     queryClient.setQueryData(THREAD, (thread) => thread && withBlock(thread, block))
   }
 
-  function refused(error: Error) {
+  async function refused(error: Error) {
     sending.current = false
+    if (!(error instanceof BlockRefused) || error.block === null) landing.current = shown
     if (!(error instanceof BlockRefused)) {
       setNotice(words.failed)
       return
     }
     setNotice(explain?.(error) ?? REFUSED[error.refusal])
     if (error.block === null) setLost(true)
-    else void show(error.block)
+    else await show(error.block)
   }
 
-  const validation = useMutation<BlockValidated, Error, { block: Block; action: BlockAction }>({
+  async function readConclusion(messagesBefore: number) {
+    for (const wait of CONCLUSION_READS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      if (!mounted.current) return
+      await queryClient.invalidateQueries({ queryKey: THREAD })
+      if ((queryClient.getQueryData(THREAD)?.messages.length ?? 0) > messagesBefore) return
+    }
+  }
+
+  const validation = useMutation<BlockValidated, Error, { block: Block; action: BlockAction; messagesBefore: number }>({
     mutationFn: ({ block, action }) => validateBlock(threadId, block, asker, action),
     retry: reessaie,
     retryDelay: delaiDeReprise,
-    onSuccess: async (validated) => {
+    onSuccess: async (validated, { messagesBefore }) => {
       await show(validated.block)
       // La conclusion de Popote vient dans le fil, et l'accueil a de nouvelles jauges.
-      void queryClient.invalidateQueries({ queryKey: THREAD })
+      void readConclusion(messagesBefore)
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
       for (const queryKey of written) void queryClient.invalidateQueries({ queryKey })
       onValidation?.(true)
     },
-    onError: (error) => {
-      refused(error)
+    onError: async (error) => {
+      await refused(error)
       onValidation?.(false)
     },
   })
@@ -129,7 +166,7 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
 
   return {
     validate: (block: Block, action: BlockAction = 'valider') => {
-      if (start()) validation.mutate({ block, action })
+      if (start()) validation.mutate({ block, action, messagesBefore: queryClient.getQueryData(THREAD)?.messages.length ?? 0 })
     },
     modify: (block: Block, correction: Correction) => {
       if (start()) modification.mutate({ block, correction })
@@ -139,7 +176,11 @@ export function useBlockActions(threadId: string, shown: Block, { asker = 'app',
     sending: validation.isPending ? validation.variables.action : null,
     /** Ce que la dernière validation a écrit, une fois faite. */
     validated: validation.data ?? null,
+    /** Le refus de la dernière validation, tel que le serveur l'a dit. */
+    refusal: validation.error instanceof BlockRefused ? validation.error : null,
     notice,
     lost,
+    /** Le cadre du bloc (`BlockFrame`), où revient le focus perdu par une écriture. */
+    frame,
   }
 }

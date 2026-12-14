@@ -6,6 +6,7 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { formatAmount } from '../amount'
 import { parseIncome } from '../setup/typedAmount'
+import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useEditing } from './useEditing'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -43,21 +44,16 @@ export function IncomeSetting({ setup, waiting }: { setup: Setup; waiting: strin
   const saved = me?.income?.amount_cents ?? null
 
   return (
-    <>
-      {amounts.length > 0 && <p>{texts.incomes.perMonth(amounts)}</p>}
-      {waiting !== null ? (
-        <p className="text-note">{waiting}</p>
-      ) : editing ? (
-        <IncomeForm saved={saved} busy={write.busy} onSave={send} onCancel={close} />
-      ) : (
-        me && (
-          <Button ref={opener} variant="blanc" size="petit" className="self-start" onClick={open}>
-            {texts.incomes.change}
-          </Button>
-        )
-      )}
+    <SettingRow
+      name={texts.incomes.name}
+      summary={amounts.length > 0 ? texts.incomes.perMonth(amounts) : undefined}
+      // Seul le sien se change : sans place à soi, la ligne dit seulement.
+      disclosure={waiting === null && me ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
+      panel={<IncomeForm saved={saved} busy={write.busy} onSave={send} onCancel={close} />}
+    >
+      {waiting !== null && <p className="text-note">{waiting}</p>}
       <SettingsWriteLine write={write} onRetry={({ cents }) => send(cents)} />
-    </>
+    </SettingRow>
   )
 }
 

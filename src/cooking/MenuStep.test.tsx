@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionRecipe } from '../api/ressources/cooking'
 import { verifieAxe } from '../test/axe'
-import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
+import { API, fakeCooking, householdRecipe, mount, problem, recipeId, SAM, session, sessionId, type Write } from '../test/cooking'
 
 // Le menu « Je choisis » (§ 6.3, § 4.3) sur le VRAI arbre de routes : seule l'API est simulée.
 const server = setupServer()
@@ -37,9 +37,11 @@ const bubble = () => within(screen.getByRole('main')).getByRole('status')
 const tile = (rank: number) => screen.getByRole('link', { name: `Recette ${rank}` }).closest('article') as HTMLElement
 const add = (rank: number) => screen.getByRole('button', { name: `Ajouter « Recette ${rank} » au menu` })
 const onMenu = () => screen.getByRole('list', { name: 'Au menu' })
+const toShopping = () => screen.getByRole('button', { name: 'On passe aux courses' })
+const confirmations = (api: ReturnType<typeof fakeCooking>) => api.writes.filter((write) => write.path.startsWith('menu-confirmations/'))
 
 describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
-  it('compte les parts, dit ce qui manque, marque les recettes retenues ; « On passe aux courses » arrive bientôt', async () => {
+  it('compte les parts, dit ce qui manque, marque les recettes retenues', async () => {
     fakeCooking(server, [menuOf(retained(1, 4))], { recipes: RECIPES })
     const { container } = mount(MENU)
 
@@ -49,7 +51,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     expect(within(tile(1)).queryByRole('button')).toBeNull()
     expect(add(2)).toBeEnabled()
     expect(within(onMenu()).getByText('Recette 1')).toBeVisible()
-    expect(screen.getByRole('button', { name: /On passe aux courses/ })).toBeDisabled()
+    expect(toShopping()).toBeEnabled()
     await verifieAxe(container)
   })
 
@@ -195,6 +197,104 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     await user.click(add2)
 
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/cuisine`))
+  })
+
+  it('à la cible, « On passe aux courses » valide une fois le menu retenu, à la version lue, puis mène aux courses', async () => {
+    const api = fakeCooking(server, [menuOf(retained(1, 10))], { recipes: RECIPES })
+    const { user, routeur } = mount(MENU)
+
+    await screen.findByText('10 / 10 parts')
+    await user.dblClick(toShopping())
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/courses'))
+    expect(confirmations(api)).toEqual([
+      { method: 'POST', path: `menu-confirmations/${ID}`, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), ifMatch: '"v3"', body: { key: expect.any(String) } },
+    ])
+    const [{ key, body }] = confirmations(api) as [Write]
+    expect(key).toBe(`"${(body as { key: string }).key}"`)
+    expect(api.find(ID)?.state).toBe('shopping')
+  })
+
+  it('sous la cible, Popote demande d’abord ; une recette de plus, il recompte et redemande ; redit, le menu part tel quel', async () => {
+    const api = fakeCooking(server, [menuOf(retained(1, 4))], { recipes: RECIPES })
+    const { user, routeur } = mount(MENU)
+
+    await screen.findByText('4 / 10 parts')
+    await user.click(toShopping())
+    await waitFor(() => expect(bubble()).toHaveTextContent('Il manque 6 parts. J’en propose, ou on y va comme ça ?'))
+    expect(screen.getByRole('link', { name: 'J’en propose' })).toBeVisible()
+    expect(confirmations(api)).toEqual([])
+
+    await user.click(await screen.findByRole('button', { name: 'Ajouter « Recette 2 » au menu' }))
+    await waitFor(() => expect(bubble()).toHaveTextContent('Choisis ce qui te fait envie. Il manque 4 parts.'))
+    await user.click(toShopping())
+    await waitFor(() => expect(bubble()).toHaveTextContent('Il manque 4 parts. J’en propose, ou on y va comme ça ?'))
+    expect(confirmations(api)).toEqual([])
+    await user.click(toShopping())
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/courses'))
+    expect(confirmations(api)).toHaveLength(1)
+    expect(api.find(ID)).toMatchObject({ state: 'shopping', retained_servings: 6 })
+  })
+
+  it('sans recette retenue, il n’y a rien à valider', async () => {
+    fakeCooking(server, [menuOf()], { recipes: RECIPES })
+    mount(MENU)
+
+    await screen.findByText('0 / 10 parts')
+    expect(toShopping()).toBeDisabled()
+  })
+
+  it('le menu rouvert une fois validé : « On passe aux courses » y retourne sans redemander, sans rien réécrire', async () => {
+    const api = fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 4)], retained_servings: 4, target_servings: 10 })], {
+      recipes: RECIPES,
+    })
+    const { user, routeur } = mount(MENU)
+
+    await screen.findByText('4 / 10 parts')
+    await user.click(toShopping())
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe('/courses'))
+    expect(api.find(ID)?.version).toBe(3)
+  })
+
+  it('rien à acheter : la session validée est prête, l’écran mène à son plan', async () => {
+    const api = fakeCooking(server, [menuOf(retained(1, 10))], { recipes: RECIPES })
+    server.use(
+      http.post(
+        `${API}/cooking-sessions/:id/menu-confirmations`,
+        () => {
+          const { state, version } = api.change(ID, { state: 'ready' })
+          return HttpResponse.json({ id: ID, state, version })
+        },
+        { once: true },
+      ),
+    )
+    const { user, routeur } = mount(MENU)
+
+    await screen.findByText('10 / 10 parts')
+    await user.click(toShopping())
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/plan`))
+  })
+
+  // Changé, la version lue est périmée (`412`) ; vidé, l'API le dit d'abord (`409 menu_vide`) : dans les deux cas le menu se relit.
+  it.each([
+    ['changé', [retained(1, 8)], '8 / 10 parts'],
+    ['vidé', [], '0 / 10 parts'],
+  ])('un menu %s sur l’autre téléphone avant « On passe aux courses » : Popote le dit et montre ce qui est posé', async (_, left, counter) => {
+    const api = fakeCooking(server, [menuOf(retained(1, 10))], { recipes: RECIPES })
+    if (left.length === 0) server.use(http.post(`${API}/cooking-sessions/:id/menu-confirmations`, () => problem(409, 'menu_vide'), { once: true }))
+    const { user, routeur } = mount(MENU)
+
+    await screen.findByText('10 / 10 parts')
+    api.change(ID, { recipes: left, retained_servings: left.reduce((sum, each) => sum + each.servings, 0) })
+    await user.click(toShopping())
+
+    await waitFor(() => expect(bubble()).toHaveTextContent('Le menu a changé entre-temps : voici ce qui est posé.'))
+    expect(await screen.findByText(counter)).toBeVisible()
+    expect(routeur.state.location.pathname).toBe(MENU)
+    expect(api.find(ID)?.state).toBe('menu')
   })
 
   it('un foyer sans aucune recette : la bulle le dit, sans parler de filtre', async () => {

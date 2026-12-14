@@ -7,8 +7,8 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { inSentence } from '../budget/words'
 import type { Phrase } from '../textes/budget'
 import { advances as texts } from '../textes/budget-advances'
-import { today } from '../textes/today'
 import { Button } from '../ui/Button'
+import { BlockFrame, UnreadableBlock } from './BlockFrame'
 import { readMoney, type Money } from './money'
 import { Segments } from './Segments'
 import { useBlockActions } from './useBlockActions'
@@ -28,27 +28,17 @@ type Advance = NonNullable<BlockValidated['advance']>
  */
 export function MoneyBlock({ threadId, block, onModify }: { threadId: string; block: Block; onModify?: () => void }) {
   const money = readMoney(block.content)
-  return (
-    <div data-block className="flex flex-col gap-2.5">
-      {money === null ? (
-        <p>
-          <StrongPhrase phrase={today.popote.recap.unreadable} />
-        </p>
-      ) : (
-        <ReadableMoney threadId={threadId} block={block} money={money} onModify={onModify} />
-      )}
-    </div>
-  )
+  return money === null ? <UnreadableBlock /> : <ReadableMoney threadId={threadId} block={block} money={money} onModify={onModify} />
 }
 
 function ReadableMoney({ threadId, block, money, onModify }: { threadId: string; block: Block; money: Money; onModify?: () => void }) {
   const explain = (refused: BlockRefused) => refusedPhrase(refused, money)
-  const { validate, sending, busy, notice, lost, validated } = useBlockActions(threadId, block, { written: WRITTEN, explain })
+  const { validate, sending, busy, notice, lost, validated, frame } = useBlockActions(threadId, block, { written: WRITTEN, explain })
   const pending = block.state === 'pending' && !lost
   const reimbursable = block.kind === 'avance' && money.paidByMe
   const advance = validated?.advance
   return (
-    <>
+    <BlockFrame ref={frame}>
       <p>
         <Segments segments={money.summary} />
       </p>
@@ -75,7 +65,7 @@ function ReadableMoney({ threadId, block, money, onModify }: { threadId: string;
           ))}
       </div>
       {advance && isRepeatable(block, advance) && <RepeatQuestion advance={advance} />}
-    </>
+    </BlockFrame>
   )
 }
 

@@ -249,7 +249,8 @@ function versionOf(setup: Setup, id: string): number {
 
 /**
  * Sur un budget posé, une charge à deux changée est une proposition à l'autre (spec du monde Budget, § 12.1), ou refusée parce qu'une
- * autre attend (`409 proposition_en_cours`) ; et l'état du budget suit le plan. La proposition et l'état se relisent.
+ * autre attend (`409 proposition_en_cours`) ou que l'autre vient de la changer (`412`, `409 plan_perime`) ; et l'état du budget suit
+ * le plan. La proposition et l'état se relisent.
  */
 async function rereadPosed(queryClient: QueryClient) {
   if (queryClient.getQueryData(setupOptions.queryKey)?.state !== 'posed') return
@@ -283,6 +284,8 @@ export function useDraftWrites() {
   const [chargesChangedAt, setChargesChangedAt] = useState(0)
   // Ce que l'écran attend d'une écriture notée (fermer la ligne d'une charge), gardé avec elle d'un essai à l'autre.
   const listeners = useRef(new Map<DraftWrite, OnWritten>())
+  // Les écritures en route quand l'écran a tout oublié (`forget`) : leur échec, arrivé après, ne revient pas sur l'écran rouvert.
+  const forgotten = useRef(new WeakSet<DraftWrite>())
 
   // Une lecture en cours, annulée, remettrait son état d'avant APRÈS l'écriture dans le cache : l'annulation s'attend d'abord.
   // Une charge posée ne change pas les compteurs du brouillon lu : il garde l'heure de sa lecture, que seule une relecture avance.
@@ -303,7 +306,10 @@ export function useDraftWrites() {
     }
   }
 
-  const fail = (failure: Failure) => setFailures((current) => [...current.filter((other) => !sameTarget(other.write, failure.write)), failure])
+  const fail = (failure: Failure) => {
+    if (forgotten.current.has(failure.write)) return
+    setFailures((current) => [...current.filter((other) => !sameTarget(other.write, failure.write)), failure])
+  }
   const clear = (write: DraftWrite) => setFailures((current) => current.filter((other) => !sameTarget(other.write, write)))
   const failureOf = (target: DraftWrite | WriteTarget) => failures.find((failure) => sameTarget(failure.write, target))
 
@@ -356,13 +362,16 @@ export function useDraftWrites() {
     onError: async (error, write) => {
       if (error instanceof StaleDraft) {
         await store(() => error.draft)
+        await rereadPosed(queryClient)
         if (holds(error.draft, write)) return written(write)
         reload()
       } else if (error instanceof StaleCharge) {
-        // L'autre l'a changée, retirée, ou dite avec un autre montant : l'écran la montre telle qu'elle est, puis relit tout.
+        // L'autre l'a changée, retirée, ou dite avec un autre montant : l'écran la montre telle qu'elle est, puis relit tout, et sur un
+        // budget posé la proposition que son changement a ouverte.
         const { current } = error
         await store(current ? upsert(current) : without(error.id), true)
         await recount()
+        await rereadPosed(queryClient)
         const setup = queryClient.getQueryData(setupOptions.queryKey)
         if (setup && holds(setup, write)) return written(write, current?.id)
         reload()
@@ -418,5 +427,15 @@ export function useDraftWrites() {
     changed,
     reloads,
     chargesChangedAt,
+    /**
+     * Une liste rouverte repart de ce qui est posé : ni l'échec d'avant, dont « Réessayer » renverrait une saisie que l'autre a pu
+     * changer depuis, ni ce que l'autre avait changé alors.
+     */
+    forget: () => {
+      for (const write of onTheirWay) forgotten.current.add(write)
+      listeners.current.clear()
+      setFailures([])
+      setChanged(false)
+    },
   }
 }

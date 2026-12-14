@@ -683,7 +683,7 @@ describe('mains libres', () => {
     const { api } = open(
       {
         screens: { me: kitchen({ current: card('c1') }) },
-        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener }) : undefined),
+        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener: { person_id: listener, mine: false } }) : undefined),
       },
       { handsFree: true },
     )
@@ -704,7 +704,7 @@ describe('mains libres', () => {
     open(
       {
         screens: { me: kitchen({ current: card('c1') }) },
-        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener: LEA_ID }) : undefined),
+        onHandsFree: (method) => (method === 'POST' && taken ? problem(409, 'mains_libres_prises', { listener: { person_id: LEA_ID, mine: false } }) : undefined),
       },
       { handsFree: true },
     )

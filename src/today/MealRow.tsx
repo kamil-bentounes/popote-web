@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type Ref } from 'react'
+import { useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import type { MealRow, Today } from '../api/ressources/today'
 import { today as texts } from '../textes/today'
 import { Block } from '../ui/Block'
@@ -132,7 +132,7 @@ export function MealRowView({
   onDessert: () => void
   /** Ouvre « Qu'as-tu mangé ? ». */
   onOther: () => void
-  actionRef: Ref<HTMLButtonElement>
+  actionRef: RefObject<HTMLButtonElement | null>
   cancelRef: Ref<HTMLButtonElement>
 }) {
   const picture = useRef<HTMLSpanElement>(null)
@@ -174,7 +174,13 @@ export function MealRowView({
           )}
           {/* Une annulation en attente n'a pas d'« Annuler » : elle part au retour du réseau, et la saisie reste à annuler sinon. */}
           {eaten.step?.name === 'pending' && eaten.step.write === 'note' && (
-            <CancelLink label={eaten.dessert ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal} onClick={eaten.withdraw} />
+            <CancelLink
+              label={eaten.dessert ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal}
+              onClick={() => {
+                // § 12 : le lien s'en va avec l'écriture, le focus va au bouton de la ligne.
+                if (eaten.withdraw()) actionRef.current?.focus()
+              }}
+            />
           )}
           {line === undefined && shown !== null && (
             <CancelLink

@@ -6,6 +6,7 @@ import type { StockDishChoice, Today } from '../api/ressources/today'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
+import { focusOnMount } from '../ui/focusOnMount'
 import { otherDishes, stockDishOf } from './other'
 import { Bubble, Dots, PopoteSheet } from './PopoteSheet'
 
@@ -14,7 +15,8 @@ const words = texts.other
 /**
  * La feuille « Qu'as-tu mangé ? » (spec § 5.5) : la feuille de Popote, avec pour raccourcis les autres plats du frigo. Popote
  * récapitule le plat choisi avec ses valeurs ; « Noter » le note à la place du plat prévu, « Corriger » revient aux plats. Ce qu'on
- * écrit dans le champ part à Popote, qui l'estime. Rouverte, la feuille repart du choix.
+ * écrit dans le champ part à Popote, qui l'estime. Rouverte, la feuille repart du choix. Au clavier (§ 12), le focus suit ce qui
+ * remplace le bouton touché : « Noter » après un choix, le premier raccourci après « Corriger » ou un échec.
  */
 export function OtherSheet({
   open,
@@ -22,19 +24,27 @@ export function OtherSheet({
   state,
   held,
   onNote,
+  afterClose,
 }: {
   open: boolean
   onClose: () => void
+  /** La feuille a fini de se fermer (après « Noter », la croix ou Échap). */
+  afterClose?: () => void
   state: Today
   /** Une écriture de la ligne est en cours : « Noter » attend. */
   held: boolean
   onNote: (dish: StockDishChoice) => void
 }) {
   const [chosen, setChosen] = useState<MealChoice | null>(null)
+  // Un plat a été choisi depuis l'ouverture : les raccourcis qui reviennent prennent le focus ; à l'ouverture, il reste au champ.
+  const [chosenOnce, setChosenOnce] = useState(false)
   const [openSeen, setOpenSeen] = useState(open)
   if (openSeen !== open) {
     setOpenSeen(open)
-    if (open) setChosen(null)
+    if (open) {
+      setChosen(null)
+      setChosenOnce(false)
+    }
   }
   const choices = useQuery({
     ...mealChoicesOptions(state.day, state.meal),
@@ -53,6 +63,7 @@ export function OtherSheet({
 
   function choose(choice: MealChoice) {
     setChosen(choice)
+    setChosenOnce(true)
     if (choice.dish.dish_id === chosen?.dish.dish_id) void detail.refetch()
   }
 
@@ -61,12 +72,19 @@ export function OtherSheet({
     <PopoteSheet
       open={open}
       onClose={onClose}
+      afterClose={afterClose}
       heading={{ title: words.title, line: words.line }}
       shortcuts={
         offered.length === 0
           ? null
-          : offered.map((choice) => (
-              <Button key={choice.dish.dish_id} size="petit" variant="blanc" onClick={() => choose(choice)}>
+          : offered.map((choice, index) => (
+              <Button
+                key={choice.dish.dish_id}
+                ref={chosenOnce && index === 0 ? focusOnMount : undefined}
+                size="petit"
+                variant="blanc"
+                onClick={() => choose(choice)}
+              >
                 {words.dish(choice.dish.short_name)}
               </Button>
             ))
@@ -86,7 +104,7 @@ export function OtherSheet({
               <StrongPhrase phrase={words.recap(chosen.dish.short_name, stock.kcal, stock.protein, state.meal)} />
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {/* La feuille se ferme à la note : un second appui avant sa disparition ne note rien. */}
-                <Button size="petit" variant="jaune" pause={held} onClick={() => open && onNote(stock.dish)}>
+                <Button ref={focusOnMount} size="petit" variant="jaune" pause={held} onClick={() => open && onNote(stock.dish)}>
                   {words.note}
                 </Button>
                 <Button size="petit" variant="blanc" onClick={() => setChosen(null)}>

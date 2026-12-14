@@ -1,8 +1,9 @@
 import type { DataCategory } from '../api/ressources/popote-knows'
 
 const number = new Intl.NumberFormat('fr-FR')
-const kcal = (value: number) => `${number.format(value)} kcal`
-const grams = (value: number) => `${number.format(value)} g`
+// Insécable avant l'unité : « g. » ne passe pas seul à la ligne.
+const kcal = (value: number) => `${number.format(value)}\u00a0kcal`
+const grams = (value: number) => `${number.format(value)}\u00a0g`
 
 // Les phrases des réglages (spec « Foyer et réglages », § 3 à § 5), au mot près. Ne sont pas dans la spec, à confirmer : les noms que lit un
 // lecteur d'écran (`topics`, `more`), « Sans prénom » (repris de « Notre foyer » d'« Entrer ») et la phrase d'un sujet encore à venir (`soon`).
@@ -87,7 +88,7 @@ export const settings = {
         unit: 'kg',
         less: 'Un kilo de moins',
         more: 'Un kilo de plus',
-        between: (min: number, max: number) => `Entre ${min} et ${max} kg.`,
+        between: (min: number, max: number) => `Entre ${min} et ${max}\u00a0kg.`,
         propose: 'Proposer',
       },
       proposal: {

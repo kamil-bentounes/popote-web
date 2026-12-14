@@ -299,6 +299,7 @@ describe('Inventer une recette (/recettes/inventer)', () => {
     [() => problem(429, 'limite_assistant'), 'Libre', 'Popote a atteint sa limite du jour : elle repart demain.'],
     [() => problem(429, 'trop_de_requetes'), 'Libre', 'Trop de demandes. Réessaie dans 10 secondes.'],
     [() => problem(503, 'assistant_indisponible'), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
+    [() => problem(503, 'pas_encore_possible'), 'Libre', 'Je ne sais pas encore inventer de recette. Choisis plutôt une des tiennes.'],
     [() => HttpResponse.error(), 'Libre', 'Je n’ai pas réussi à inventer. Réessaie dans un instant.'],
   ])('dit en français pourquoi l’invention n’a pas abouti (%#), sans quitter l’écran ni perdre l’envie', async (answer, scope, said) => {
     fakeApi({ inventions: [answer] })
@@ -321,6 +322,19 @@ describe('Inventer une recette (/recettes/inventer)', () => {
 
     await waitFor(() => expect(routeur.state.location.pathname).toMatch(/^\/recettes\/brouillon\//))
     expect(api.inventions[1]!.id).toBe(api.inventions[0]!.id)
+  })
+
+  it('« pas encore possible » est un refus : redemander la même envie part sous un nouvel identifiant', async () => {
+    const api = fakeApi({ inventions: [() => problem(503, 'pas_encore_possible'), () => HttpResponse.error()] })
+    const { user } = await opens()
+
+    await invent(user, WISH)
+    await waitFor(() => expect(api.inventions).toHaveLength(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Inventer' })).not.toHaveAttribute('aria-disabled'))
+    await user.click(screen.getByRole('button', { name: 'Inventer' }))
+    await waitFor(() => expect(api.inventions).toHaveLength(2))
+
+    expect(api.inventions[1]!.id).not.toBe(api.inventions[0]!.id)
   })
 
   it('après un refus, une autre envie, ou un autre périmètre, part sous un nouvel identifiant', async () => {
@@ -362,7 +376,7 @@ describe('La recette inventée', () => {
     await user.type(screen.getByRole('textbox', { name: 'Ce que tu changes' }), 'Sans crème')
     await user.click(screen.getByRole('button', { name: 'Ajuster' }))
 
-    await waitFor(() => expect(read(bubble())).toBe('Sans crème : c’est fait. Ce qui a changé est éclairé.'))
+    await waitFor(() => expect(read(bubble())).toBe('Sans crème : j’ai changé 1 ingrédient et 1 étape.'))
     expect(api.adjusted).toEqual([
       { draft: id, ifMatch: '"v1"', body: { id: expect.stringMatching(UUID) as string, phrase: 'Sans crème' } },
     ])
@@ -373,6 +387,60 @@ describe('La recette inventée', () => {
     expect(within(lineOf('100 g de gruyère')).getByText('à acheter')).toBeVisible()
     expect(screen.queryByText(/Je ne connais pas tes allergies/)).not.toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Ce que tu changes' })).toHaveValue('')
+  })
+
+  it('un ajustement qui renomme et retire le dit : le titre s’éclaire, les lignes retirées sont comptées', async () => {
+    const { api, user } = await inventsAGratin()
+    const id = api.inventions[0]!.id
+    const before = api.drafts.get(id)!
+    const after: ReadyDraft = {
+      ...before,
+      version: 2,
+      title: 'Gratin sans crème',
+      ingredients: before.ingredients.filter(({ food }) => food?.id !== CREAM.id),
+      steps: before.steps.filter(({ text }) => !text.includes('crème')),
+    }
+    const changes = [
+      { part: 'title', before: before.title, after: after.title },
+      { part: 'ingredient', change: 'removed', id: `${id}-i2`, before: '20 cl de crème', after: null },
+      { part: 'step', change: 'removed', id: `${id}-s2`, before: 'Enfourne avec la crème', after: null },
+    ]
+    serveur.use(
+      http.post(`${API}/recipe-drafts/:id/adjustments`, () => {
+        api.drafts.set(id, after)
+        return HttpResponse.json(
+          { draft_id: id, version: 2, to_buy: [GRUYERE], allergy_notice: null, changes },
+          { headers: { ETag: '"v2"' } },
+        )
+      }),
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Ce que tu changes' }), 'Sans crème')
+    await user.click(screen.getByRole('button', { name: 'Ajuster' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Sans crème : j’ai changé le titre et retiré 1 ingrédient et 1 étape.'))
+    const title = within(ticket()).getByRole('heading', { level: 1 })
+    expect(title).toHaveTextContent('Gratin sans crème')
+    expect(within(title).getByText('changé')).toBeInTheDocument()
+  })
+
+  it('un ajustement qui ne change rien le dit, sans rien éclairer', async () => {
+    const { api, user } = await inventsAGratin()
+    const id = api.inventions[0]!.id
+    serveur.use(
+      http.post(`${API}/recipe-drafts/:id/adjustments`, () =>
+        HttpResponse.json(
+          { draft_id: id, version: 1, to_buy: [CREAM, GRUYERE], allergy_notice: null, changes: [] },
+          { headers: { ETag: '"v1"' } },
+        ),
+      ),
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Ce que tu changes' }), 'Plus gourmand')
+    await user.click(screen.getByRole('button', { name: 'Ajuster' }))
+
+    await waitFor(() => expect(read(bubble())).toBe('Plus gourmand : rien n’a changé, dis-le autrement ?'))
+    expect(within(ticket()).queryByText(/^changée?$/)).not.toBeInTheDocument()
   })
 
   it.each([
@@ -459,7 +527,7 @@ describe('La recette inventée', () => {
     await waitFor(() => expect(read(bubble())).toBe('Je n’ai pas réussi à inventer. Réessaie dans un instant.'))
     await user.click(screen.getByRole('button', { name: 'Ajuster' }))
 
-    await waitFor(() => expect(read(bubble())).toBe('Sans crème : c’est fait. Ce qui a changé est éclairé.'))
+    await waitFor(() => expect(read(bubble())).toBe('Sans crème : j’ai changé 1 ingrédient et 1 étape.'))
     expect(api.adjusted).toHaveLength(1)
   })
 
@@ -495,6 +563,23 @@ describe('La recette inventée', () => {
     expect(new Set([first!.id, second!.id, third!.id]).size).toBe(3)
     expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${third!.id}`)
     expect(read(bubble())).toBe('Gratin 3. Il te manque : crème et gruyère.')
+  })
+
+  it('ajustée, elle garde son envie : « Autre idée » invente encore pour elle', async () => {
+    const { api, user } = await inventsAGratin()
+
+    await user.type(screen.getByRole('textbox', { name: 'Ce que tu changes' }), 'Sans crème')
+    await user.click(screen.getByRole('button', { name: 'Ajuster' }))
+    await waitFor(() => expect(within(lineOf('200 g de skyr')).getByText('changée')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Autre idée' }))
+
+    await waitFor(() => expect(within(ticket()).getByRole('heading', { level: 1 })).toHaveTextContent('Gratin 2'))
+    expect(api.inventions[1]).toEqual({
+      id: expect.stringMatching(UUID) as string,
+      scope: 'fridge',
+      wish: WISH,
+      exclude_titles: ['Gratin 1'],
+    })
   })
 
   it('« Autre idée » qui n’aboutit pas le dit et reste sur la recette', async () => {

@@ -9,7 +9,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { BudgetState, BudgetTransfer } from '../api/ressources/budget'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
-import { bubble, budgetState, euros, SAM_SEAT, transfer } from '../test/budget'
+import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, transfer } from '../test/budget'
+import { proposal } from '../test/budget-settings'
 import { MotionProvider } from '../ui/MotionProvider'
 import { holds } from './useBudgetWrites'
 import { nouvelleCle } from '../api/idempotence'
@@ -278,6 +279,15 @@ describe('le virement du mois', () => {
       await waitFor(() => expect(document.activeElement).toBe(bubbleRegion()))
     })
 
+    it('« Voir le détail » mène aux réglages du budget (ses revenus à corriger, les charges à deux, la règle), puis part avec l’accord', async () => {
+      const toConfirm = herView({ my_share: { state: 'to_confirm', amount: euros(37_200) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm' })
+      const { api, user } = await opens(toConfirm)
+      api.after.set('acceptances', herView({ bubble: bubble({ situation: 'all_sorted' }) }, { state: 'waiting_for_partner' }))
+      expect(screen.getByRole('link', { name: 'Voir le détail' }).getAttribute('href')).toBe('/budget/reglages')
+      await user.click(button('D’accord')!)
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Voir le détail' })).toBeNull())
+    })
+
     it('« Réessayer » après un refus rejoue la même clé avec la même version, même si le budget a changé depuis', async () => {
       const toConfirm = herView({ my_share: { state: 'to_confirm', amount: euros(37_200) }, bubble: bubble({ situation: 'share_to_confirm' }) }, { state: 'to_confirm' })
       const { api, user } = await opens(toConfirm)
@@ -320,11 +330,19 @@ describe('le virement du mois', () => {
         bubble: bubble({ situation: 'plan_change_to_answer' }),
         pending_for_me: { proposal: { id: PROPOSAL, kind: 'plan', author: { first_name: 'Léa', is_me: false }, created_at: '2026-12-01T08:00:00Z' }, advances_to_confirm: [] },
       })
+    // Ce qu'elle change, que la bulle dit avant « D'accord » : mon revenu, et les virements qu'il donnerait.
+    beforeEach(() =>
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, () =>
+          HttpResponse.json({ proposal: proposal({ id: PROPOSAL, i_am_author: false, author_seat_id: LEA_SEAT, author_name: 'Léa' }), last_answered: null }),
+        ),
+      ),
+    )
 
     it('« Non » : la réponse part, la bulle change, et aucun virement ne bouge', async () => {
       const { api, user } = await opens(proposed())
       api.after.set('answers', due())
-      expect(bubbleText()).toBe('Léa propose un changement.')
+      await waitFor(() => expect(bubbleText()).toBe('Léa propose un changement. Ton revenu : 2 800 € au lieu de 2 600 €. À partir de décembre : toi 714 €, Léa 357 €. D’accord ?'))
       const before = rowTexts()
       await user.click(button('Non')!)
       await waitFor(() => expect(bubbleText()).toBe('Nouveau mois : verse 691 € sur le compte joint.'))
@@ -336,7 +354,7 @@ describe('le virement du mois', () => {
     it('« D’accord » : la réponse part', async () => {
       const { api, user } = await opens(proposed())
       api.after.set('answers', due())
-      await user.click(button('D’accord')!)
+      await user.click(await screen.findByRole('button', { name: 'D’accord' }))
       await waitFor(() => expect(api.sent).toHaveLength(1))
       expect(api.sent[0]!.body).toEqual({ answer: 'accept' })
     })
@@ -375,6 +393,18 @@ describe('le virement du mois', () => {
       await waitFor(() => expect(question()).toBeNull())
       expect(api.sent[0]!.body).toEqual({ seat_id: null })
       expect(rowTexts()).toEqual(['STon virement532 €1 virement reçu, à départager', 'LLéa532 €1 virement reçu, à départager'])
+    })
+
+    it('le mien reçu en partie : la question dit le crédit, ce qui me restait à verser, pas mon virement entier', async () => {
+      // L'API ne lie le crédit qu'aux virements dont le reste dû est son montant : ici 1 343 € − 433 € reçus.
+      await opens(
+        due(
+          { amount: euros(134_300), received: euros(43_300), state: 'tied', tied_credits: [credit()] },
+          { amount: euros(91_000), state: 'tied', tied_credits: [credit()] },
+          { today: '2026-12-02', bubble: bubble({ situation: 'all_sorted' }) },
+        ),
+      )
+      expect(screen.getByRole('group', { name: /^Un virement de 910\s€ est arrivé\. C’est le tien \?$/ })).toBeInTheDocument()
     })
 
     it('déjà répondu (sur un autre appareil, avant de recharger) : le budget le dit, la question ne se pose plus', async () => {

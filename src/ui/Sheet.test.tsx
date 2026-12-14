@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from './MotionProvider'
@@ -60,6 +61,26 @@ describe('Sheet', () => {
     expect(dialogue().open).toBe(true)
     modale.mockRestore()
     simple.mockRestore()
+  })
+
+  it('`initialFocus` prend le focus une fois le dialogue affiché, à la place du premier focalisable que choisit `showModal()`', () => {
+    const affiche = HTMLDialogElement.prototype.showModal
+    // Comme le navigateur : le dialogue affiché donne le focus à son premier focalisable.
+    const modale = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+      affiche.call(this)
+      this.querySelector<HTMLElement>('button, input')?.focus()
+    })
+    const champ = createRef<HTMLInputElement>()
+    render(
+      <MotionProvider>
+        <Sheet open onClose={() => undefined} title={TITRE} initialFocus={champ}>
+          <button type="button">Dedans</button>
+          <input ref={champ} aria-label="Champ" />
+        </Sheet>
+      </MotionProvider>,
+    )
+    expect(screen.getByRole('textbox', { name: 'Champ' })).toHaveFocus()
+    modale.mockRestore()
   })
 
   it('fermée, rien n’est dans l’arbre d’accessibilité ni dans le DOM de son contenu', () => {

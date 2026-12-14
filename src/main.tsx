@@ -13,10 +13,13 @@ import { reveil } from './etats/reveil'
 import { suitLaSession } from './etats/session-expiree'
 import { suitLeFoyer } from './etats/sans-foyer'
 import { MiseAJour } from './pwa/MiseAJour'
+import { serviceWorkerContainer, watchTakeover } from './pwa/new-version'
 import { creeRouteur } from './router'
 import { MotionProvider } from './ui/MotionProvider'
 
-// Avant tout : la garde de session lance sa requête dans `router.load()`, et la machine ignore les requêtes déjà en vol.
+// Le tout premier : une prise de main du nouveau service worker faite avant l'écoute laisserait la page sur l'ancienne version.
+const takeover = watchTakeover(serviceWorkerContainer())
+// Avant tout le reste : la garde de session lance sa requête dans `router.load()`, et la machine ignore les requêtes déjà en vol.
 reveil.demarre()
 demarreReseau()
 nettoieAncienFrontDe(window)
@@ -38,7 +41,7 @@ createRoot(racine).render(
         <MotionProvider>
           <RouterProvider router={routeur} />
           {/* Inscrit le service worker et propose la nouvelle version : hors du routeur, il survit à toute erreur de route. */}
-          <MiseAJour />
+          <MiseAJour takeover={takeover} />
         </MotionProvider>
       </QueryClientProvider>
     </FiletDeDernierRecours>

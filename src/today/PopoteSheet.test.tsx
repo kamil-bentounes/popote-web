@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssistantLimit, Block, MealRecap, MealRecapBlock, MealRecapLine, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import { assistantLimitOptions, type AssistantLimit, type Block, type MealRecap, type MealRecapBlock, type MealRecapLine, type Segment, type Thread, type TurnReply } from '../api/ressources/assistant'
 import { advances } from '../textes/budget-advances'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
+import { fakeDraft } from '../test/budget-setup'
 import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
 import { API, mountHome, plain } from '../test/home'
 import { stubWidth } from '../test/viewport'
@@ -60,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 afterAll(() => server.close())
 
@@ -88,7 +90,8 @@ type Answer = (turn: SentTurn, index: number, keep: Keep) => Response
 
 /**
  * L'assistant de l'API, en mémoire : le fil `thread` (dernière activité `lastActivity`), les fils créés, les tours reçus. `answer`
- * répond au n-ième tour ; il appelle `keep` quand le tour est fini, pour que la relecture du fil le montre.
+ * répond au n-ième tour ; il appelle `keep` quand le tour est fini, pour que la relecture du fil le montre. Sa liste de fils dit son
+ * heure (`Date`), celle de `NOW`, quelle que soit l'horloge de l'appareil.
  */
 function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', answer = replies([]) }: { thread?: Thread | null; lastActivity?: string; answer?: Answer } = {}) {
   const threads = new Map<string, Thread>(thread === null ? [] : [[thread.id, structuredClone(thread)]])
@@ -98,7 +101,7 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
   server.use(
     http.get(`${API}/threads`, ({ request }) => {
       expect(new URL(request.url).searchParams.get('limit')).toBe('1')
-      return HttpResponse.json({ items: latest === null ? [] : [latest], next_cursor: null })
+      return HttpResponse.json({ items: latest === null ? [] : [latest], next_cursor: null }, { headers: { Date: NOW.toUTCString() } })
     }),
     http.get(`${API}/threads/:id`, ({ params }) => {
       const known = threads.get(String(params.id))
@@ -152,6 +155,15 @@ const withBlock = (block: Block, said = 'J’ai mangé les lasagnes, un yaourt e
   pending_block: block.state === 'pending' ? block : null,
   last_block: block,
 })
+/** Le même fil, la réponse qui porte le bloc dite par `segments`. */
+const answeredWith = (thread: Thread, segments: Segment[]): Thread => ({
+  ...thread,
+  messages: thread.messages.map((message, index) => (index === thread.messages.length - 1 ? { ...message, segments } : message)),
+})
+/** La conclusion que l'API écrit au fil juste après avoir répondu à la validation (« C'est noté. »). */
+function concludeLater(threads: Map<string, Thread>, conclusion: string) {
+  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null }), 50)
+}
 const refusal = (status: number, code: string, block?: Block) =>
   HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
@@ -206,6 +218,39 @@ describe('la feuille de Popote', () => {
     expect(created).toHaveLength(1)
     expect(created[0]).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(turns.map(({ thread }) => thread)).toEqual([NEW_THREAD_ID])
+  })
+
+  it('juge le fil du jour au jour du serveur : un appareil qui avance d’un jour ne le perd pas', async () => {
+    assistant()
+    vi.setSystemTime(new Date(NOW.getTime() + 26 * 3600 * 1000))
+    await openPopote()
+    await waitFor(() => expect(bubbles()).toEqual(['person : Reste quoi au congélateur ?', 'popote : 12 parts de chili, rien d’autre.']))
+  })
+
+  it('suit ce qui s’écrit : la vue descend au bout du fil, sous le champ, à la demande puis à la réponse', async () => {
+    const scrolls = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const stream = turnStream()
+    const { turns } = assistant({ answer: () => stream.response() })
+    const { user } = await openPopote()
+    await waitFor(() => expect(bubbles()).toHaveLength(2))
+    // Le bout du fil, et non sa dernière bulle : le champ reste collé en bas de la feuille, il la cacherait.
+    const atEnd = () => {
+      const target = scrolls.mock.contexts.at(-1) as Element | undefined
+      return target !== undefined && [...log().querySelectorAll('[data-from]'), field()].every((shown) => shown.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    await waitFor(() => expect(atEnd()).toBe(true))
+    let seen = scrolls.mock.calls.length
+    await user.type(field(), 'Et demain ?{Enter}')
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(bubbles().at(-1)).toBe('person : Et demain ?')
+    expect(atEnd()).toBe(true)
+    seen = scrolls.mock.calls.length
+    await stream.push('texte', { segments: [{ t: 'txt', v: 'Du chili.' }] })
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(bubbles().at(-1)).toBe('popote : Du chili.')
+    expect(atEnd()).toBe(true)
+    expect(scrolls).toHaveBeenLastCalledWith({ block: 'end', behavior: 'instant' })
+    expect(turns).toHaveLength(1)
   })
 
   it('envoie le repas que montre l’accueil et l’écran, attend en trois points, puis écrit la réponse au fil de l’eau', async () => {
@@ -277,6 +322,8 @@ describe('la feuille de Popote', () => {
     expect(within(log()).getByText(texts.popote.failed.strong).tagName).toBe('STRONG')
     expect(potState()).toBe('inquiet')
     await user.click(within(log()).getByRole('button', { name: texts.popote.retry }))
+    // Le bouton touché s'en va : le focus revient au champ, pas à la page.
+    expect(field()).toHaveFocus()
     await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Combien de chili ?', 'popote : Trois parts.']))
     expect(turns).toHaveLength(2)
     expect(turns[1]).toEqual(turns[0])
@@ -344,7 +391,7 @@ describe('la feuille de Popote', () => {
       expect(field()).toBeDisabled()
       for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
       expect(potState()).toBe('sommeil')
-      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent(texts.popote.resting.announce))
+      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à demain.'))
       expect(await verifieAxe(document.body)).toEqual([])
     })
 
@@ -360,17 +407,74 @@ describe('la feuille de Popote', () => {
       expect(sheet).not.toHaveTextContent(/demain/)
     })
 
-    it('le refus `429 limite_assistant` pendant un envoi l’endort, et le message ne reste pas en suspens', async () => {
-      assistant({
-        answer: () => HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': String(10 * 3600) } }),
+    it('le refus `429 limite_assistant` pendant un envoi l’endort ; la demande reste au fil, « Réessayer » la rejoue au retour de Popote', async () => {
+      const answer = replies([{ t: 'txt', v: 'Me revoilà.' }])
+      const { turns } = assistant({
+        answer: (turn, index, keep) =>
+          index === 0
+            ? HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': String(10 * 3600) } })
+            : answer(turn, index, keep),
       })
       const { user } = await openPopote()
       limitIs(resting('2026-11-14T05:00:00Z'))
       await user.type(field(), 'Encore une question{Enter}')
       await screen.findByRole('heading', { name: texts.popote.resting.title })
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('De retour demain à 6 h.'))
-      expect(bubbles()).not.toContain('person : Encore une question')
+      // Endormie, elle ne parle pas de panne : la demande attend, sans « Réessayer » qui buterait sur la limite.
+      expect(bubbles().slice(-2)).toEqual(['person : Encore une question', `popote : ${plain(texts.popote.resting.tomorrow.before + texts.popote.resting.tomorrow.strong)}`])
       expect(field()).toBeDisabled()
+
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      limitIs(NORMAL)
+      await user.click(screen.getByRole('button', { name: texts.talkBar.prompt }))
+      await user.click(await within(log()).findByRole('button', { name: texts.popote.retry }))
+      await waitFor(() => expect(bubbles().slice(-2)).toEqual(['person : Encore une question', 'popote : Me revoilà.']))
+      expect(turns).toHaveLength(2)
+      expect(turns[1]).toEqual(turns[0])
+    })
+
+    it('un retour dans la journée dit son heure, sans promettre demain', async () => {
+      assistant({
+        answer: () => HttpResponse.json(problem(429, 'limite_assistant'), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '3600' } }),
+      })
+      const { user, sheet } = await openPopote()
+      limitIs(resting('2026-11-13T20:00:00Z', 'global'))
+      await user.type(field(), 'Une question de trop{Enter}')
+      await screen.findByRole('heading', { name: texts.popote.resting.title })
+      await waitFor(() => expect(sheet).toHaveTextContent('De retour à 21 h.'))
+      await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à 21 h.'))
+      expect(bubbles().at(-1)).toBe(`popote : ${texts.popote.resting.later.strong}`)
+      expect(sheet).not.toHaveTextContent(/demain/)
+    })
+
+    it('le jour du retour est celui du serveur : un appareil qui avance d’un jour dit encore « demain »', async () => {
+      assistant()
+      server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json(resting('2026-11-14T05:00:00Z'), { headers: { Date: NOW.toUTCString() } })))
+      vi.setSystemTime(new Date(NOW.getTime() + 26 * 3600 * 1000))
+      const user = userEvent.setup()
+      mountHome({ reduced: true })
+      await user.click(await screen.findByRole('button', { name: texts.talkBar.prompt }))
+      const sheet = await screen.findByRole('dialog', { name: texts.popote.resting.title })
+      await waitFor(() => expect(sheet).toHaveTextContent('De retour demain à 6 h.'))
+    })
+
+    it('endormie pendant que le champ a le focus : le focus passe au message du repos, pas à la page', async () => {
+      const segments: Segment[] = [{ t: 'txt', v: 'Je file me reposer.' }]
+      const stream = turnStream()
+      assistant({
+        answer: (_turn, _index, keep) => {
+          keep(segments)
+          return stream.response()
+        },
+      })
+      const { user } = await openPopote()
+      await user.type(field(), 'Dernière question{Enter}')
+      expect(field()).toHaveFocus()
+      limitIs(resting('2026-11-14T05:30:00Z'))
+      await stream.push('limite', { back_at: '2026-11-14T05:30:00Z' })
+      await screen.findByRole('heading', { name: texts.popote.resting.title })
+      await waitFor(() => expect(within(log()).getByText(texts.popote.resting.tomorrow.strong).closest('[tabindex="-1"]')).toHaveFocus())
     })
 
     it('l’événement `limite` du flux l’endort aussi', async () => {
@@ -511,6 +615,23 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(todayReads).toBeGreaterThan(readsBefore))
     })
 
+    it('validé, ses lignes passent en ✓, la conclusion de Popote vient sans rouvrir la feuille, et le focus reste sur le bloc', async () => {
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      blockRoutes(threads, {
+        validate: () => {
+          concludeLater(threads, 'Tout est noté. Il te reste 1 222 kcal aujourd’hui.')
+          return HttpResponse.json({ block: recapBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+        },
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(validateButton()).toBeDisabled())
+      expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.compris])
+      await waitFor(() => expect(recap()).toHaveFocus())
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté. Il te reste 1 222 kcal aujourd’hui.'))
+    })
+
     it.each([
       [409, 'bloc_version_perimee', 'pending', words.refused.changed],
       [409, 'moment_change', 'pending', words.refused.changed],
@@ -565,8 +686,10 @@ describe('la feuille de Popote', () => {
       expect(plain(recap().textContent)).toMatch(/^Voilà ce que j’ai compris\. Il me manque une chose\./)
       expect(within(recap()).getByRole('img', { name: words.marks.a_preciser })).toBeTruthy()
       expect(validateButton()).toBeNull()
+      expect(plain(recap().textContent)).not.toContain('En tout')
       await user.click(within(recap()).getByRole('button', { name: 'Une poignée, 30 g' }))
       await waitFor(() => expect(validateButton()).toBeEnabled())
+      expect(plain(recap().textContent)).toContain('En tout : + 740 kcal, + 43 g prot.')
       expect(sent.modifications).toEqual([{ version: 1, meal: null, lines: [{ id: CHIPS.id, remove: false, quantity: { value: 30, unit: 'g' } }] }])
       expect(recapLines()).toHaveLength(3)
     })
@@ -596,6 +719,8 @@ describe('la feuille de Popote', () => {
       expect(validateButton()).toBeNull()
       await user.click(within(recap()).getByRole('button', { name: 'Dîner' }))
       await waitFor(() => expect(sent.modifications).toEqual([{ version: 1, meal: 'dinner', lines: [] }]))
+      // La question répondue part avec son bouton : le focus reste sur le bloc recomposé.
+      await waitFor(() => expect(recap()).toHaveFocus())
     })
 
     it('« Modifier » rend chaque ligne modifiable : seules les corrections partent, et le bloc recomposé revient', async () => {
@@ -690,6 +815,21 @@ describe('la feuille de Popote', () => {
       expect(sent).toEqual([])
     })
 
+    it('la phrase du réglage n’est dite qu’une fois : la réponse qui la porte ne la répète pas, l’avis qui la précède reste', async () => {
+      assistant({ thread: answeredWith(withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), GOALS_SUMMARY) })
+      await openPopote()
+      await waitFor(() => expect(said()).toBe('Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.'))
+      expect(bubbles().slice(2)).toEqual(['person : Mets-moi 2 200 kcal', `popote : Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.${words.validate}${words.modify}`])
+    })
+
+    it('en mode réduit, l’avis fondu dans la phrase du réglage reste seul dans la bulle', async () => {
+      const merged: Segment[] = [{ t: 'txt', v: 'Je fais court aujourd’hui. Énergie : 2\u202f200 kcal' }, GOALS_SUMMARY[1]!]
+      assistant({ thread: answeredWith(withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), merged) })
+      await openPopote()
+      await waitFor(() => expect(said()).toBe('Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.'))
+      expect(bubbles().at(-2)).toBe('popote : Je fais court aujourd’hui.')
+    })
+
     it('un « oui » écrit part comme un message : le réglage ne se valide qu’au toucher', async () => {
       const { threads, turns } = assistant({ thread: withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), answer: replies([{ t: 'txt', v: 'Touche « Valider » pour l’appliquer.' }]) })
       const sent = validations(threads, validated)
@@ -774,12 +914,14 @@ describe('la feuille de Popote', () => {
       expect(within(shownBlock()).queryByRole('button')).toBeNull()
     })
 
-    it('n’affiche pas un bloc d’un genre qu’elle ne montre pas, ni sa bulle', async () => {
+    it('dit qu’elle ne sait pas montrer un bloc d’un genre inconnu, sans rien laisser valider', async () => {
       assistant({ thread: withBlock(settingBlock({ kind: 'navigation', content: {} })) })
       const { sheet } = await openPopote()
-      await waitFor(() => expect(bubbles()).toHaveLength(4))
-      expect(log().querySelector('[data-block]')).toBeNull()
-      expect(within(sheet).getByRole('button', { name: texts.popote.shortcuts[0] })).toBeInTheDocument()
+      const unreadable = texts.popote.recap.unreadable
+      await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))
+      expect(bubbles().at(-2)).toBe('popote : Voilà.')
+      expect(within(shownBlock()).queryByRole('button')).toBeNull()
+      expect(within(sheet).queryByRole('button', { name: texts.popote.shortcuts[0] })).toBeNull()
     })
   })
 
@@ -844,6 +986,24 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(validateButton()).toBeDisabled())
       expect(sent).toEqual([{ action: 'valider', version: 1 }])
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['budget', 'setup'])
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+    })
+
+    it('une charge déjà dite à un autre montant se corrige dans le budget : le bloc y mène et la feuille se ferme', async () => {
+      const { threads } = assistant({ thread: withBlock(chargesBlock(), SAID) })
+      validations(threads, () =>
+        HttpResponse.json({ ...problem(409, 'charges_refusees'), block: chargesBlock(), reason: 'charge_existe', line: 1 }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+      )
+      const { user, routeur } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      expect(within(shownBlock()).queryByRole('button', { name: words.refused.correct })).toBeNull()
+      await user.click(validateButton()!)
+      await waitFor(() => expect(said()).toContain('La charge « Internet » est déjà dite, à un autre montant : rien n’est noté.'))
+      // L'écran de la mise en place, où elle mène, lit son brouillon.
+      fakeDraft(server)
+      await user.click(within(shownBlock()).getByRole('button', { name: words.refused.correct }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget/poser'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
     })
 
     it('une consigne glissée dans un nom de charge reste un nom, montré tel quel', async () => {
@@ -995,6 +1155,16 @@ describe('la feuille de Popote', () => {
       expect(sent).toEqual([{ action: 'rembourser', version: 1 }])
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['budget'])
       expect(said()).not.toContain(advances.repeat.question.strong)
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+    })
+
+    it('la phrase de l’avance n’est dite qu’une fois : la réponse qui la porte ne la répète pas', async () => {
+      assistant({ thread: answeredWith(withBlock(moneyBlock('avance'), SAID), ADVANCE_SUMMARY) })
+      await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      expect(bubbles().slice(2, 3)).toEqual([`person : ${SAID}`])
+      expect(bubbles().slice(3)).toHaveLength(1)
+      expect(bubbles()[3]).toMatch(/^popote : Tu as avancé l’électricité, 82,40 €\. Le compte joint te doit/)
     })
 
     it('« Valider » une avance retirée de mon virement demande « je le refais chaque mois ? » ; « Oui, chaque mois » la répète', async () => {
@@ -1072,6 +1242,141 @@ describe('la feuille de Popote', () => {
     })
   })
 
+  describe('le bloc « fait » (retenir ce que la personne dit)', () => {
+    const words = texts.popote.fact
+    const FACT_ID = '00000000-0000-4000-8000-0000000000f2'
+    const SAID = 'J’adore les courgettes, retiens-le'
+    const PROPOSAL: Segment[] = [
+      { t: 'txt', v: 'Je peux retenir : ' },
+      { t: 'gras', v: 'Aime : Courgette' },
+      { t: 'txt', v: ' (pour toi).' },
+    ]
+    const factBlock = (more: Partial<Block> = {}) =>
+      ({
+        id: FACT_ID,
+        version: 1,
+        kind: 'fait',
+        day: '2026-11-13',
+        expires_at: '2026-11-13T23:00:00Z',
+        state: 'pending',
+        can_validate: true,
+        recompose_reason: null,
+        content: { categorie: 'aime', portee: 'moi', objet: { food_id: '00000000-0000-4000-8000-0000000000f3' }, garde_sante: false },
+        ...more,
+      }) as Block
+    const button = (name: string) => within(shownBlock()).getByRole('button', { name })
+
+    it('propose le fait que dit la réponse, avec « Valider » et « Non » ; rien n’est retenu sans eux', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => HttpResponse.json({ block: factBlock({ state: 'validated' }), meal_entry: null }))
+      const { user, sheet } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      expect(bubbles().at(-2)).toBe('popote : Je peux retenir : Aime : Courgette (pour toi).')
+      expect(button(words.refuse)).toBeEnabled()
+      for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
+      expect(await verifieAxe(document.body)).toEqual([])
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(sent).toEqual([])
+    })
+
+    it('« Valider » le retient une seule fois ; la conclusion de Popote suit, et le focus reste sur le bloc', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => {
+        concludeLater(threads, 'C’est retenu.')
+        return HttpResponse.json({ block: factBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      await user.dblClick(button(words.validate))
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(button(words.refuse)).toBeDisabled()
+      expect(sent).toEqual([{ action: 'valider', version: 1 }])
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : C’est retenu.'))
+    })
+
+    it('« Non » l’abandonne : rien n’est retenu', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => HttpResponse.json({ block: factBlock({ state: 'abandoned', can_validate: false }), meal_entry: null }))
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.refuse)).toBeEnabled())
+      await user.click(button(words.refuse))
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(sent).toEqual([{ action: 'abandonner', version: 1 }])
+    })
+  })
+
+  describe('« Ce n’est pas ça » (plan IA, I14c)', () => {
+    const words = texts.popote.notThat
+    /** Les retours reçus par l'API, avec leur clé ; `respond` répond à chacun. */
+    function feedbacks(respond: () => Response = () => HttpResponse.json({ cause: 'autre', keep_phrase: false, phrase_kept: false })) {
+      const sent: { key: string | null; body: unknown }[] = []
+      server.use(
+        http.post(`${API}/assistant/retours`, async ({ request }) => {
+          sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+          return respond()
+        }),
+      )
+      return sent
+    }
+    const notThat = () => within(log()).queryByRole('button', { name: words.open })
+    const feedbackSheet = () => screen.findByRole('dialog', { name: words.title })
+
+    it('sous la réponse d’un tour de la session : quatre causes, la phrase non gardée par défaut, et le retour part avec son tour', async () => {
+      const sent = feedbacks()
+      const { turns } = assistant({ answer: replies([{ t: 'txt', v: 'Trois parts.' }]) })
+      const { user } = await openPopote()
+      await waitFor(() => expect(bubbles()).toHaveLength(2))
+      // Le fil relu ne dit pas de quel tour vient une réponse : elle ne se signale pas.
+      expect(notThat()).toBeNull()
+      await user.type(field(), 'Combien de chili ?{Enter}')
+      await user.click(await within(log()).findByRole('button', { name: words.open }))
+      const sheet = await feedbackSheet()
+      const causes = within(sheet).getByRole('group', { name: words.cause })
+      expect(within(causes).getAllByRole('radio').map((radio) => plain(radio.closest('label')?.textContent ?? null))).toEqual(Object.values(words.causes).map(plain))
+      expect(within(causes).getAllByRole('radio').filter((radio) => (radio as HTMLInputElement).checked)).toEqual([])
+      expect(within(within(sheet).getByRole('group', { name: words.keep })).getByRole('radio', { name: words.no })).toBeChecked()
+      expect(await verifieAxe(sheet)).toEqual([])
+
+      // Sans cause, rien ne part.
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(words.chooseCause)
+      expect(sent).toEqual([])
+      await user.click(within(causes).getByRole('radio', { name: words.causes.mauvais_chiffre }))
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: words.title })).toBeNull())
+      expect(sent).toEqual([
+        { key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { thread_id: THREAD_ID, turn_id: turns[0]!.body.turn_id, cause: 'mauvais_chiffre', keep_phrase: false } },
+      ])
+      expect(log()).toHaveTextContent(words.thanks)
+    })
+
+    it('garde la phrase sur un « Oui » ; une réponse que l’API ne retrouve plus le dit, la feuille reste ouverte', async () => {
+      const sent = feedbacks(() => refusal(404, 'reponse_introuvable'))
+      const stream = turnStream()
+      const first = replies([{ t: 'txt', v: 'Trois parts.' }])
+      assistant({ answer: (turn, index, keep) => (index === 0 ? first(turn, index, keep) : stream.response()) })
+      const { user } = await openPopote()
+      await user.type(field(), 'Combien de chili ?{Enter}')
+      await user.click(await within(log()).findByRole('button', { name: words.open }))
+      const sheet = await feedbackSheet()
+      await user.click(within(sheet).getByRole('radio', { name: words.causes.autre }))
+      await user.click(within(sheet).getByRole('radio', { name: words.yes }))
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      expect(await within(sheet).findByRole('alert')).toHaveTextContent(words.lost)
+      expect(sent.map(({ body }) => body)).toEqual([expect.objectContaining({ cause: 'autre', keep_phrase: true })])
+      expect(screen.getByRole('dialog', { name: words.title })).toBe(sheet)
+      act(() => void sheet.dispatchEvent(new Event('cancel', { cancelable: true })))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: words.title })).toBeNull())
+
+      // Un nouveau tour : la réponse d'avant n'est plus la dernière, le geste attend celle qui vient.
+      await user.type(field(), 'Et demain ?{Enter}')
+      await waitFor(() => expect(bubbles().at(-1)).toBe('person : Et demain ?'))
+      expect(notThat()).toBeNull()
+    })
+  })
+
   describe('les actions d’une réponse', () => {
     const go = (screen: string, title: string, params: Record<string, string> = {}) => ({ type: 'go' as const, screen, title, params })
 
@@ -1083,7 +1388,7 @@ describe('la feuille de Popote', () => {
       )
       const actions = [
         { type: 'ask' as const, question: 'Tes objectifs, ou ceux du foyer ?', choices: [go('/reglages/objectifs', 'Mes objectifs'), go('/adieu', 'Partir')] },
-        go('/foyer/retirer/$id', 'M’y emmener', { id: LEA_ID }),
+        go('/foyer/retirer/$id', 'Retirer du foyer', { id: LEA_ID }),
       ]
       assistant({
         answer: (turn, index, keep) => {
@@ -1098,7 +1403,10 @@ describe('la feuille de Popote', () => {
       expect(within(log()).queryByRole('button', { name: 'Partir' })).toBeNull()
       await user.type(field(), 'Retirer Léa ?{Enter}')
       await waitFor(() => expect(within(log()).queryByRole('button', { name: 'Mes objectifs' })).toBeNull())
-      await user.click(await within(log()).findByRole('button', { name: 'M’y emmener' }))
+      // Le bouton d'aller ne reprend pas le nom de l'écran : un raccourci ou une commande vocale qui le dit ne le vise pas.
+      const goButton = await within(log()).findByRole('button', { name: texts.popote.go })
+      expect(within(log()).queryByRole('button', { name: 'Retirer du foyer' })).toBeNull()
+      await user.click(goButton)
       await waitFor(() => expect(routeur.state.location.pathname).toBe(`/foyer/retirer/${LEA_ID}`))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
     })
@@ -1149,6 +1457,27 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     expect(field()).toHaveValue('')
   })
 
+  it('suit le bout de son fil : la dernière réponse, puis le message du repos, restent en vue', async () => {
+    const scrolls = vi.spyOn(Element.prototype, 'scrollIntoView')
+    assistant({ answer: replies([{ t: 'txt', v: 'Bonsoir !' }]) })
+    const { user, queryClient } = await mountColumn()
+    await waitFor(() => expect(bubbles()).toHaveLength(2))
+    // La colonne fait défiler son fil seul : le repère est au bout du `log`, après sa dernière bulle.
+    const atEnd = () => {
+      const target = scrolls.mock.contexts.at(-1) as Element | undefined
+      return target !== undefined && log().contains(target) && [...log().querySelectorAll('[data-from]')].every((shown) => shown.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    await user.type(field(), 'Bonsoir{Enter}')
+    await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Bonsoir !'))
+    await waitFor(() => expect(atEnd()).toBe(true))
+    const seen = scrolls.mock.calls.length
+    server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
+    await act(() => queryClient.invalidateQueries({ queryKey: assistantLimitOptions.queryKey }))
+    await waitFor(() => expect(bubbles().at(-1)).toContain(texts.popote.resting.tomorrow.strong))
+    await waitFor(() => expect(scrolls.mock.calls.length).toBeGreaterThan(seen))
+    expect(atEnd()).toBe(true)
+  })
+
   it('endormie : « Je me repose », l’heure de retour, sans champ ni raccourcis ; elle garde son nom', async () => {
     assistant()
     server.use(http.get(`${API}/assistant/limite`, () => HttpResponse.json({ ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:00:00Z' })))
@@ -1165,12 +1494,12 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     assistant({
       answer: (turn, _index, keep) => {
         keep([{ t: 'txt', v: 'Voilà.' }])
-        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Le budget', params: {} } })
+        return HttpResponse.json({ ...reply(turn.body.turn_id, [{ t: 'txt', v: 'Voilà.' }]), action: { type: 'go', screen: '/budget', title: 'Budget', params: {} } })
       },
     })
     const { user, routeur } = await mountColumn()
     await user.type(field(), 'Le budget ?{Enter}')
-    await user.click(await within(log()).findByRole('button', { name: 'Le budget' }))
+    await user.click(await within(log()).findByRole('button', { name: texts.popote.go }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget'))
     await screen.findByRole('heading', { level: 1, name: 'Budget' })
     expect(screen.getByRole('region', { name: texts.popote.column.name })).toContainElement(log())
@@ -1191,7 +1520,7 @@ describe('la colonne de Popote, sur PC (H8 ; spec § 9)', () => {
     const { routeur } = mountHome({ address: '/budget', reduced: true })
     await screen.findByRole('heading', { level: 1, name: 'Budget' })
     await user.type(field(), 'J’ai un bug{Enter}')
-    await user.click(await within(log()).findByRole('button', { name: 'Signaler un bug' }))
+    await user.click(await within(log()).findByRole('button', { name: texts.popote.go }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/reglages/aide/bug'))
     expect(routeur.state.location.search).toEqual({ ecran: 'budget' })
   })

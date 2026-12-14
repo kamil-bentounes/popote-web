@@ -22,6 +22,7 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
+import { shiftDay } from '../../week/days'
 import { unknownOutcome } from '../add/useAddSheet'
 import { numberOf } from '../add/ticketLines'
 import { UNDO_DELAY_MS } from '../dish/useDishGesture'
@@ -34,6 +35,7 @@ interface ProductForm {
   label: string
   quantity: string
   place: StockPlace
+  /** « Bon jusqu'au » : le dernier bon jour (§ 4.3), la veille du `due_on` de l'API. */
   dueOn: string
 }
 
@@ -51,7 +53,12 @@ type Outcome = { kind: 'saved'; saved: ProductSaved } | { kind: 'finished'; fini
 type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
 
 const written = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
-const formOf = (product: ProductDetail): ProductForm => ({ label: product.label, quantity: written(product.quantity), place: product.place, dueOn: product.due_on ?? '' })
+const formOf = (product: ProductDetail): ProductForm => ({
+  label: product.label,
+  quantity: written(product.quantity),
+  place: product.place,
+  dueOn: product.due_on === null ? '' : shiftDay(product.due_on, -1),
+})
 
 const MAX_QUANTITY = 1000
 /** La longueur que l'API accepte ; le champ ne laisse pas écrire au-delà. */
@@ -74,7 +81,7 @@ function changeOf({ base, form }: Draft): ProductChange {
   const quantity = form.quantity.trim() === '' ? null : numberOf(form.quantity)
   if (quantity !== base.quantity) change.quantity = quantity
   if (form.place !== base.place) change.place = form.place
-  const dueOn = form.dueOn === '' ? null : form.dueOn
+  const dueOn = form.dueOn === '' ? null : shiftDay(form.dueOn, 1)
   if (dueOn !== base.due_on) change.due_on = dueOn
   return change
 }

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { AccountUse, AuthorizationPurpose } from '../../api/ressources/budget-bank'
 import type { Phrase } from '../../textes/budget'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { Bubble } from '../../ui/Bubble'
@@ -10,6 +11,12 @@ import { Screen } from '../../ui/Screen'
 import { Sun } from '../../ui/Sun'
 import { BudgetColumn } from '../BudgetColumn'
 import { StrongPhrase } from '../StrongPhrase'
+
+export type Purpose = AuthorizationPurpose['purpose']
+
+/** Le titre du parcours : brancher le joint ou un compte perso, renouveler un accès, reprendre le joint de l'autre membre. */
+export const headingOf = (use: AccountUse, purpose: Purpose) =>
+  purpose === 'new' ? (use === 'joint' ? texts.heading : texts.personal.heading) : texts.renewal[purpose].heading
 
 const BACK = 'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
 

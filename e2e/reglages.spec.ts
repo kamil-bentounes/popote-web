@@ -169,6 +169,18 @@ async function photographie(page: Page, fichier: string, { fullPage = false } = 
   await page.screenshot({ path: test.info().outputPath(fichier), fullPage, animations: 'disabled' })
 }
 
+/**
+ * Une feuille dont le contenu commence par une boîte (un bouton, un champ) s'aère sous son titre : la boîte ne colle pas au titre, et le
+ * halo de focus d'un bouton (11 px) ne le mange pas.
+ */
+async function titreAere(feuille: Locator) {
+  const ecart = await feuille.evaluate((dialogue) => {
+    const titre = dialogue.querySelector('h2')!
+    return Math.round(titre.nextElementSibling!.getBoundingClientRect().top - titre.getBoundingClientRect().bottom)
+  })
+  expect(ecart, `l’air sous « ${await feuille.getByRole('heading').textContent()} »`).toBeGreaterThanOrEqual(12)
+}
+
 const cartes = (page: Page) => page.getByRole('list', { name: 'Ce qui se règle' }).getByRole('link')
 
 test.use({ serviceWorkers: 'block' })
@@ -303,6 +315,7 @@ test('la cuisine : les pastilles des appareils, « … » règle le four, le com
   const choix = page.getByRole('dialog', { name: 'Le complément' })
   await expect(choix.getByRole('button', { pressed: true })).toHaveAccessibleName('Skyr 10 g de protéines pour 100 g')
   await verifieLaPage(page)
+  await titreAere(choix)
   await choix.getByRole('button', { name: 'Aucun' }).click()
   await expect(choix).toBeHidden()
   await expect(complement).toContainText('Aucun')
@@ -330,6 +343,7 @@ test('nos produits : une ligne corrigée, le complément qui ne se retire pas, u
   const feuille = page.getByRole('dialog', { name: 'Blanc de poulet' })
   await feuille.getByRole('textbox', { name: 'Calories pour 100 g' }).fill('120')
   await verifieLaPage(page)
+  await titreAere(feuille)
   await feuille.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(feuille).toBeHidden()
   expect(corrections).toEqual([{ kcal: 120 }])
@@ -402,6 +416,23 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
 
   await page.getByRole('link', { name: 'Retour à la cuisine' }).click()
   await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
+test('ce que j’ai retenu : la feuille d’une habitude s’aère sous son nom', async ({ page }) => {
+  await simuleLApi(page)
+  const DESSERT = {
+    id: 'h1',
+    version: 1,
+    name: 'Mon dessert',
+    last_used_at: null,
+    items: [{ food_id: 'a2', name: 'Skyr', unit: 'g', step: 5, usual_quantity: 150, available: true }],
+  }
+  await page.route(({ pathname }) => pathname === '/api/v1/me/habits', (route) => route.fulfill({ json: { items: [DESSERT], next_cursor: null } }))
+  await page.goto('/reglages/cuisine/retenu')
+  await page.getByRole('region', { name: 'De toi' }).getByRole('button', { name: /^Mon dessert/ }).click()
+  const feuille = page.getByRole('dialog', { name: 'Mon dessert' })
+  await expect(feuille.getByRole('textbox', { name: 'Le nom' })).toHaveValue('Mon dessert')
+  await titreAere(feuille)
 })
 
 test('une longue liste : « Annuler » reste visible, au-dessus de la barre de Popote', async ({ page }) => {

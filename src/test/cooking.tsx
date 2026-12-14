@@ -7,6 +7,7 @@ import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import type { CookingBubble, CookingSession, CookingState, OpenSession } from '../api/ressources/cooking'
 import type { RecipeItem } from '../api/ressources/recipes'
+import { isBeforeCooking } from '../cooking/places'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -85,7 +86,8 @@ const RECIPES_MAX = 8
 /**
  * Les sessions du foyer ; une autre (`stranger`) est d'un autre foyer : `404`, comme l'API. Ouvrir une session propose d'abord le
  * menu déjà ouvert, sauf `reuse: false` ; son identifiant renvoyé la rend telle quelle. Annuler une session avant la cuisine la passe à
- * « annulée » ; changer son jour ou son menu avance sa version, et une version périmée rend `412`. Les recettes du foyer (`recipes`) se
+ * « annulée » ; changer son jour ou son menu avance sa version, et une version périmée rend `412`. « On passe aux courses » valide le
+ * menu retenu : la session passe aux courses. Les recettes du foyer (`recipes`) se
  * listent en une page et se lisent en fiche. Une session se lit avec son `ETag` et `Cache-Control: no-store`, comme l'API la rend :
  * sans lui, happy-dom servirait de son cache la réponse d'un test précédent.
  */
@@ -181,6 +183,21 @@ export function fakeCooking(
       if (ifMatch !== `"v${found.version}"`) return problem(412, 'precondition_echouee')
       if (!found.recipes.some((each) => each.recipe_id === params.recipe)) return problem(404, 'recette_introuvable')
       return save({ ...found, recipes: found.recipes.filter((each) => each.recipe_id !== params.recipe) })
+    }),
+    // « On passe aux courses » d'un menu choisi à la main, dans l'ordre de l'API : la version, l'état, au moins une recette. Validé,
+    // le menu ne s'écrit plus : la session rendue telle quelle dit son étape.
+    http.post(`${API}/cooking-sessions/:id/menu-confirmations`, async ({ request, params }) => {
+      const body = (await request.json()) as { key: string; menu_hash?: string | null }
+      const ifMatch = request.headers.get('If-Match')
+      writes.push({ method: 'POST', path: `menu-confirmations/${String(params.id)}`, key: keyOf(request), ifMatch, body })
+      const found = known(String(params.id))
+      if (found === undefined) return problem(404, 'session_introuvable')
+      if (ifMatch !== `"v${found.version}"`) return problem(412, 'precondition_echouee')
+      if (!isBeforeCooking(found.state)) return problem(409, 'session_etat_incompatible', { state: found.state })
+      if (found.recipes.length === 0) return problem(409, 'menu_vide')
+      const confirmed = found.state === 'menu' ? { ...found, state: 'shopping' as const, version: found.version + 1 } : found
+      sessions.set(found.id, confirmed)
+      return HttpResponse.json({ id: confirmed.id, state: confirmed.state, version: confirmed.version })
     }),
     http.get(`${API}/recipes`, () => HttpResponse.json({ items: recipes.map((each) => each.item), next_cursor: null })),
     http.get(`${API}/recipes/:id`, ({ params }) => {

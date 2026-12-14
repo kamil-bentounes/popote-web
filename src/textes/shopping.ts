@@ -1,7 +1,7 @@
 import type { Aisle, Quantity } from '../api/ressources/shopping'
 import { lowerFirst, ofName } from '../shopping/written'
 import type { Phrase } from './budget'
-import { allergiesUnknown } from './cooking'
+import { allergiesUnknown, dayLimitReached } from './cooking'
 
 // Les textes de la liste de courses (spec du monde Cuisiner, § 9), au mot près. Les quantités et l'estimation arrivent déjà écrites
 // (`src/shopping/written.ts`). Les phrases marquées « proposé » manquent à la spec : elles sont demandées au propriétaire.
@@ -55,6 +55,8 @@ export const shopping = {
     }),
     /** Proposé, sur le modèle de « Cette ligne vient de changer. » : le remplaçant n'est plus sûr (une allergie dite entre-temps). */
     substituteRefused: { strong: 'Ce remplaçant ne va plus.', after: ' Regarde, et réessaie.' } satisfies Phrase,
+    /** « Remplacer » quand Popote a atteint sa limite du jour (§ 4.7). */
+    dayLimit: dayLimitReached,
   },
 
   /** § 9.2 : « Léa est à la boucherie », le rayon de son dernier cochage. Hors la boucherie, les rayons sont proposés. */
@@ -130,6 +132,7 @@ export const shopping = {
     submit: 'Ajouter',
     noName: 'Dis-moi quoi acheter.',
     badQuantity: 'Une quantité en chiffres, plus grande que zéro, ou rien.',
+    wholePieces: 'Un nombre entier de pièces.',
   },
 
   /** § 9.3, § 9.4 : le « … » d'une ligne. « Changer de rayon », « Ne plus le remettre » et le titre du choix du rayon sont proposés. */

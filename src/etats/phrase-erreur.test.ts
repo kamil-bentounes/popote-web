@@ -27,6 +27,15 @@ describe('phraseDErreur, pour une erreur de l’API', () => {
     }
   })
 
+  it('une tâche que Popote ne sait pas encore faire se dit, sans proposer de réessayer : réessayer n’y change rien', () => {
+    expect(phraseDErreur(api({ status: 503, type: `${BASE}pas_encore_possible` }))).toEqual({
+      phrase: 'Popote ne sait pas encore faire ça.',
+      aide: null,
+      rejouable: false,
+      reference: undefined,
+    })
+  })
+
   it('un `type` inconnu retombe sur la phrase de sa classe de statut', () => {
     expect(phraseDErreur(api({ status: 500, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)
     expect(phraseDErreur(api({ status: 503, type: `${BASE}code_jamais_vu` })).phrase).toBe(erreurs.serveur)
@@ -59,10 +68,14 @@ describe('phraseDErreur, pour une erreur de l’API', () => {
     expect(phraseDErreur(api({ type: `${BASE}erreur_interne` })).reference).toBeUndefined()
   })
 
-  it('une `429` sans écran dédié retombe sur la phrase générique, jamais sur le `detail`', () => {
-    const erreur = new TropDeDemandes({ status: 429, title: 'Trop de requêtes', detail: 'Rate limit exceeded for key abc', retryApresS: 10 })
-    const { phrase } = phraseDErreur(erreur)
-    expect(phrase).toBe(erreurs.inattendu)
+  it('une `429` sans écran dédié dit l’attente que l’API a donnée (la phrase de l’état « trop de demandes »), jamais le `detail`', () => {
+    const erreur = new TropDeDemandes({ status: 429, title: 'Trop de requêtes', detail: 'Rate limit exceeded for key abc', code: 'trop_de_requetes', retryApresS: 10 })
+    expect(phraseDErreur(erreur)).toEqual({ phrase: 'Trop de demandes. Réessaie dans 10 secondes.', aide: null, rejouable: true, reference: undefined })
+  })
+
+  it('chaque limite de l’API a son attente, en mots, et garde sa référence', () => {
+    const erreur = new TropDeDemandes({ status: 429, title: 'x', type: `${BASE}limite_assistant`, instance: 'req_a1b2c3', retryApresS: 3 * 3600 + 60 })
+    expect(phraseDErreur(erreur)).toMatchObject({ phrase: 'Trop de demandes. Réessaie dans 3 heures et 1 minute.', reference: 'req_a1b2c3' })
   })
 })
 

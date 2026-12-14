@@ -108,6 +108,9 @@ export const addRecipe = {
         return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
         return dayLimitReached
+      // Aucun modèle n'est admis pour cette lecture : réessayer n'y change rien.
+      case 'not_yet':
+        return { strong: 'Je ne sais pas encore lire ça.', after: ' Tu peux l’écrire toi-même.' }
       // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
       case 'not_held':
       case 'declined':
@@ -121,6 +124,25 @@ export const addRecipe = {
 
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
 const counted = (count: number, [one, many]: readonly [string, string]) => `${count} ${plurals.select(count) === 'one' ? one : many}`
+
+const LINES = { ingredient: ['ingrédient', 'ingrédients'], step: ['étape', 'étapes'] } as const
+const DONE = { changed: 'changé', added: 'ajouté', removed: 'retiré' } as const
+
+/**
+ * Ce qu'une phrase a changé, compté par sorte de ligne (« j'ai changé le titre et retiré 1 ingrédient ») : les lignes changées ou
+ * ajoutées s'éclairent, mais les retirées ne se voient plus ; `null` quand rien n'a changé.
+ */
+function madeChanges(changes: readonly DraftChange[]): string | null {
+  const clauses = (['changed', 'added', 'removed'] as const).flatMap((change) => {
+    const objects: string[] = change === 'changed' && changes.some(({ part }) => part === 'title') ? ['le titre'] : []
+    for (const part of ['ingredient', 'step'] as const) {
+      const count = changes.filter((line) => line.part === part && line.change === change).length
+      if (count > 0) objects.push(counted(count, LINES[part]))
+    }
+    return objects.length === 0 ? [] : [`${DONE[change]} ${list.format(objects)}`]
+  })
+  return clauses.length === 0 ? null : `j’ai ${list.format(clauses)}`
+}
 
 /** Les mots du champ qui réécrit une recette en une phrase : l'ajuster quand elle est inventée, dire ce qui ne va pas sinon. */
 export interface AdjustWords {
@@ -161,15 +183,19 @@ export const invention = {
     return { strong: `${title}.`, after: ` Il te manque : ${list.format(toBuy)}.` }
   },
   allergiesUnknown: 'Je ne connais pas tes allergies : cette recette n’en tient pas compte.',
-  // Proposé : l'API dit quelles lignes ont changé, pas comment (« je mets du skyr ») ; l'écran les éclaire.
+  // Proposé : l'API dit quelles lignes ont changé, pas comment (« je mets du skyr ») ; l'écran les éclaire, la bulle les compte.
   adjusting: {
     label: 'Ce que tu changes',
     help: 'Par exemple : sans crème.',
     send: 'Ajuster',
     refused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
   } satisfies AdjustWords,
-  adjusted: (phrase: string): Said => ({ strong: `${phrase} :`, after: ' c’est fait. Ce qui a changé est éclairé.' }),
+  adjusted: (phrase: string, changes: readonly DraftChange[]): Said => {
+    const made = madeChanges(changes)
+    return { strong: `${phrase} :`, after: made === null ? ' rien n’a changé, dis-le autrement ?' : ` ${made}.` }
+  },
   changed: 'changée',
+  changedTitle: 'changé',
   another: 'Autre idée',
   /** Pourquoi une invention n'a pas abouti, selon la raison qu'en donne l'API ou son brouillon `failed`. */
   failure: (reason: DraftFailure): Said => {
@@ -180,6 +206,8 @@ export const invention = {
         return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
       case 'assistant_limited':
         return dayLimitReached
+      case 'not_yet':
+        return { strong: 'Je ne sais pas encore inventer de recette.', after: ' Choisis plutôt une des tiennes.' }
       case 'not_held':
       case 'too_large':
         return notHeld
@@ -210,9 +238,6 @@ export const invention = {
 /** Pourquoi une recette lue ou écrite n'a pas été corrigée en une phrase. */
 export type FixFailure = 'declined' | 'empty' | 'quota_exhausted' | 'assistant_limited' | 'unavailable'
 
-const LINES = { ingredient: ['ingrédient', 'ingrédients'], step: ['étape', 'étapes'] } as const
-const DONE = { changed: 'changé', added: 'ajouté', removed: 'retiré' } as const
-
 /**
  * « Dire ce qui ne va pas » dans une recette lue ou écrite (spec § 8.4) : Popote corrige et récapitule ce qu'elle a changé. Proposé,
  * sauf le nom et l'exemple ; un refus reprend les mots de l'API.
@@ -225,18 +250,9 @@ export const fix = {
     refused: { empty: 'Dis-moi ce qui ne va pas.', tooLong: 'Ce qui ne va pas en 300 caractères au plus.' },
   } satisfies AdjustWords,
   fixing: 'Je corrige…',
-  /** Ce qui a changé, compté par sorte de ligne : les lignes changées ou ajoutées s'éclairent, les retirées ne se voient plus. */
   recap: (changes: readonly DraftChange[]): Said => {
-    if (changes.length === 0) return { strong: 'Rien n’a changé :', after: ' dis-le autrement ?' }
-    const clauses = (['changed', 'added', 'removed'] as const).flatMap((change) => {
-      const objects: string[] = change === 'changed' && changes.some(({ part }) => part === 'title') ? ['le titre'] : []
-      for (const part of ['ingredient', 'step'] as const) {
-        const count = changes.filter((line) => line.part === part && line.change === change).length
-        if (count > 0) objects.push(counted(count, LINES[part]))
-      }
-      return objects.length === 0 ? [] : [`${DONE[change]} ${list.format(objects)}`]
-    })
-    return { strong: 'C’est corrigé :', after: ` j’ai ${list.format(clauses)}.` }
+    const made = madeChanges(changes)
+    return made === null ? { strong: 'Rien n’a changé :', after: ' dis-le autrement ?' } : { strong: 'C’est corrigé :', after: ` ${made}.` }
   },
   failure: (reason: FixFailure): Said => {
     switch (reason) {

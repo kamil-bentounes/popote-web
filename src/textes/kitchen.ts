@@ -323,7 +323,8 @@ export const kitchen = {
     cookedOn: 'Cuit le',
     today: 'Aujourd’hui',
     yesterday: 'Hier',
-    dayBefore: 'Avant-hier',
+    /** Le gluon de mots (U+2060) empêche la pastille de se couper au trait d'union ; Nunito n'a pas de trait d'union insécable. */
+    dayBefore: 'Avant-\u2060hier',
     reading: 'Je regarde où ranger…',
     readFailed: 'Où ranger ne se lit pas pour l’instant.',
     toWeigh: 'Pèse d’abord le plat qui attend la balance : je te dis ensuite où ranger.',
@@ -360,10 +361,10 @@ export const kitchen = {
     longer: (title: string, minutes: string): Phrase => ({ strong: `${title} :`, after: ` ${minutes} de cuisson la prochaine fois ?` }),
     yes: 'Oui',
     no: 'Non',
-    /** La réponse gardée, la sienne ou celle que l'autre a donnée avant (Proposé). */
-    decided: ({ accepted, minutes, already }: { accepted: boolean; minutes: string; already: boolean }) => {
-      if (already) return accepted ? `Déjà répondu : ${minutes} la prochaine fois.` : 'Déjà répondu : rien ne change.'
-      return accepted ? `C’est noté : ${minutes} la prochaine fois.` : 'D’accord, rien ne change.'
+    /** La réponse gardée, la sienne ou celle que l'autre a donnée avant, au nom de sa recette comme la question (Proposé). */
+    decided: ({ title, accepted, minutes, already }: { title: string; accepted: boolean; minutes: string; already: boolean }): Phrase => {
+      const kept = accepted ? `${minutes} la prochaine fois` : 'rien ne change'
+      return { strong: `${title} :`, after: already ? ` déjà répondu, ${kept}.` : accepted ? ` ${kept}, c’est noté.` : ` d’accord, ${kept}.` }
     },
   },
   /**
