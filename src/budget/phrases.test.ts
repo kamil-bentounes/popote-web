@@ -4,12 +4,13 @@ import type { Proposal, ProposedChange } from '../api/ressources/budget-proposal
 import { bubble, budgetState, charge, euros, LEA_SEAT, SAM_SEAT } from '../test/budget'
 import { chargeJson, proposal } from '../test/budget-settings'
 import { bubblePhrase, tilePhrase } from './phrases'
+import type { ProposalDetail } from './proposalChanges'
 
 // Les montants portent des espaces insécables (« 299 € ») : les attentes s'écrivent avec des espaces simples.
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
 // La phrase entière, le gras entre crochets.
-const text = (state: BudgetState, me = 'Sam', detail?: Proposal) => {
+const text = (state: BudgetState, me = 'Sam', detail?: ProposalDetail) => {
   const phrase = bubblePhrase(state, me, detail)
   return phrase && plain(`${phrase.before ?? ''}[${phrase.strong}]${phrase.after ?? ''}`)
 }
@@ -71,13 +72,15 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
 
   describe('ce que change la proposition de l’autre, lue en entier (§ 10 et § 12.1)', () => {
     // Léa lit la proposition de Sam : « toi », c'est elle.
-    const proposedBySam = (kind: 'plan' | 'review' = 'plan') =>
+    const proposedBySam = (kind: 'plan' | 'review' | 'leftover_rule' = 'plan') =>
       budgetState({
         bubble: bubble({ situation: 'plan_change_to_answer' }),
         pending_for_me: { proposal: { id: proposal().id, kind, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Sam', is_me: false } }, advances_to_confirm: [] },
       })
-    const fromSam = (changes: ProposedChange[], overrides: Partial<Proposal> = {}) =>
-      proposal({ i_am_author: false, author_seat_id: SAM_SEAT, author_name: 'Sam', changes, effective_month: '2027-01-01', ...overrides })
+    const fromSam = (changes: ProposedChange[], overrides: Partial<Proposal> = {}): ProposalDetail => ({
+      kind: 'budget',
+      proposal: proposal({ i_am_author: false, author_seat_id: SAM_SEAT, author_name: 'Sam', changes, effective_month: '2027-01-01', ...overrides }),
+    })
     const electricity = (cents: number, overrides: Parameters<typeof charge>[0] = {}) => chargeJson(charge({ amount: euros(cents), ...overrides }))
     const said = (changes: ProposedChange[]) => text(proposedBySam(), 'Léa', fromSam(changes))
 
@@ -137,6 +140,12 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
       }
       expect(text(proposedBySam('review'), 'Léa', fromSam([shortfall], { kind: 'review', new_transfers: [] }))).toBe(
         '[Sam propose :] verser les 240 € de plus de février. Toi 97 €, Sam 144 €. D’accord ?',
+      )
+    })
+
+    it('dit la règle du reste proposée, et celle qu’elle remplacerait', () => {
+      expect(text(proposedBySam('leftover_rule'), 'Léa', { kind: 'leftover_rule', rule: 'ask', current: 'deduct' })).toBe(
+        '[Sam propose un changement.] Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ?',
       )
     })
 

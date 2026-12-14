@@ -54,7 +54,7 @@ export function BudgetScreen() {
   const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.proposal : undefined) : null
+  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
   const first = state?.pending_for_me.advances_to_confirm[0]
   const toConfirm = first?.id === answered?.id ? undefined : first

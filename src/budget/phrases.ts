@@ -1,10 +1,9 @@
 import type { BudgetState } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
-import type { Proposal } from '../api/ressources/budget-proposals'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatMonths } from './calendar'
-import { proposalDetailPhrase } from './proposalChanges'
+import { proposalDetailPhrase, type ProposalDetail } from './proposalChanges'
 
 // L'API choisit la situation de la bulle et l'état de la tuile (B1) ; ici, on ne fait que les écrire. Aucun tri, aucun calcul.
 
@@ -14,7 +13,7 @@ export const nameOf = (person: { first_name: string | null } | null | undefined)
 const unsigned = (cents: number) => formatAmount(Math.abs(cents))
 
 /** `proposal` : la proposition que la bulle attend, lue en entier (`usePendingProposal`) ; sans elle, la bulle n'en dit que l'auteur. */
-export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: Proposal): Phrase | null {
+export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: ProposalDetail): Phrase | null {
   const bubble = state.bubble
   if (bubble === null) return null
   const partner = nameOf(state.partner)
@@ -51,7 +50,7 @@ export function bubblePhrase(state: BudgetState, myName: string | null, proposal
   }
 }
 
-function proposalPhrase(state: BudgetState, read: Proposal | undefined): Phrase {
+function proposalPhrase(state: BudgetState, read: ProposalDetail | undefined): Phrase {
   const pending = state.pending_for_me.proposal
   const author = nameOf(pending?.author ?? state.partner)
   if (pending?.kind === 'leftover') return leftoverProposalPhrase(author, state.leftover) ?? texts.bubble.planChange(author)

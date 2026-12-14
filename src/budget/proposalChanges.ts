@@ -1,7 +1,9 @@
+import type { LeftoverRule } from '../api/ressources/budget-leftover'
 import type { Proposal, ProposedChange } from '../api/ressources/budget-proposals'
 import type { Charge, ShareRule } from '../api/ressources/budget-setup'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { point } from '../textes/budget-point'
+import { budgetSettings } from '../textes/budget-settings'
 import { budgetSetup } from '../textes/budget-setup'
 import { formatAmount } from './amount'
 import { formatMonth } from './calendar'
@@ -37,11 +39,20 @@ export function chargeOf(raw: Raw | undefined): ProposedCharge | null {
 export const formatCost = ({ cents, period }: Cost, withPeriod = period !== 'month') =>
   withPeriod ? `${formatAmount(cents)} ${budgetSetup.summary.per[period]}` : formatAmount(cents)
 
+/** La proposition de l'autre, lue en entier : un changement du budget (B11), ou de la règle du reste (avec celle qu'elle remplacerait). */
+export type ProposalDetail = { kind: 'budget'; proposal: Proposal } | { kind: 'leftover_rule'; rule: LeftoverRule; current: LeftoverRule }
+
+export function proposalDetailPhrase(detail: ProposalDetail, author: string): Phrase {
+  if (detail.kind === 'budget') return budgetProposalPhrase(detail.proposal, author)
+  const choices = budgetSettings.leftover.choices
+  return texts.bubble.leftoverRuleChange(author, choices[detail.rule], choices[detail.current])
+}
+
 /**
- * La bulle de la proposition de l'autre, lue en entier : chaque changement, puis les virements qu'elle donnerait, le mien d'abord.
- * « Verser plus » (le point du mois) se dit comme sur l'écran du point. Le lecteur n'est jamais l'auteur : toute autre place est la sienne.
+ * Chaque changement, puis les virements que la proposition donnerait, le mien d'abord. « Verser plus » (le point du mois) se dit comme
+ * sur l'écran du point. Le lecteur n'est jamais l'auteur : toute autre place est la sienne.
  */
-export function proposalDetailPhrase(proposal: Proposal, author: string): Phrase {
+function budgetProposalPhrase(proposal: Proposal, author: string): Phrase {
   const mine = (seatId: string) => seatId !== proposal.author_seat_id
   const shortfall = proposal.changes.find((change) => change.type === 'shortfall')
   if (proposal.kind === 'review' && proposal.changes.length === 1 && shortfall?.amount_cents != null && shortfall.month != null) {

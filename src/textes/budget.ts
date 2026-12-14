@@ -40,6 +40,11 @@ export const budget = {
       strong: `${author} propose un changement.`,
       after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)} : ${transfers}.`} D’accord ?`,
     }),
+    /** Hors spec : « Sam propose un changement. Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ? » */
+    leftoverRuleChange: (author: string, rule: string, current: string): Phrase => ({
+      strong: `${author} propose un changement.`,
+      after: ` Le reste du mois : « ${rule} » au lieu de « ${current} », à partir du prochain point. D’accord ?`,
+    }),
     /** Les phrases de `planChangeDetail`, une par changement ; hors spec, sauf celle d'une charge changée. */
     change: {
       you: 'toi',

@@ -197,7 +197,9 @@ test.describe('« Toujours pareil »', () => {
       await expect(leftoverSetting(lea)).toContainText(spaced('Sam propose « On nous le demande ».'))
       await expect(leftoverSetting(lea)).toContainText('Toujours : le déduire.')
       await lea.getByRole('link', { name: 'Retour au budget' }).click()
-      await expect(said(lea)).toHaveText(exactly('Sam propose un changement.'))
+      await expect(said(lea)).toHaveText(
+        exactly('Sam propose un changement. Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ?'),
+      )
       await lea.getByRole('button', { name: 'D’accord' }).click()
       await expect(said(lea)).toHaveText(exactly('Tout est rangé. 1 020 € pour finir décembre.'))
       expect(world.writesTo('/budget/proposals').map(({ body }) => body)).toEqual([{ answer: 'accept' }])

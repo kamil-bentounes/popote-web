@@ -15,7 +15,7 @@ import { verifieAxe } from '../test/axe'
 import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, setupDraft, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
 import { energy, leaTransfer, martin, pharmacy } from '../test/budget-operations'
-import { jointConnection, proposal } from '../test/budget-settings'
+import { currentLeftover, jointConnection, proposal } from '../test/budget-settings'
 import { todayState } from '../test/today'
 import { DESKTOP, setViewport } from '../test/viewport'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -394,7 +394,7 @@ describe('l’écran Budget', () => {
 
   describe('la proposition de budget de l’autre : la bulle dit ce qu’elle change avant « D’accord » (§ 10 et § 12.1)', () => {
     const PROPOSAL = proposal().id
-    const proposed = (kind: 'plan' | 'review' = 'plan') =>
+    const proposed = (kind: 'plan' | 'review' | 'leftover_rule' = 'plan') =>
       budgetState({
         bubble: bubble({ situation: 'plan_change_to_answer' }),
         pending_for_me: { proposal: { kind, id: PROPOSAL, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Léa', is_me: false } }, advances_to_confirm: [] },
@@ -480,6 +480,36 @@ describe('l’écran Budget', () => {
       release()
       await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
       expect(unread()).toBeNull()
+    })
+
+    describe('la règle du reste (le réglage « Le reste du mois »)', () => {
+      const leftoverRule = (rule_proposal: ReturnType<typeof currentLeftover>['rule_proposal']) =>
+        serveur.use(http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(currentLeftover({ rule: 'deduct', rule_proposal }))))
+
+      it('la bulle la lit avant « D’accord », puis la réponse part pour elle', async () => {
+        const sent: unknown[] = []
+        leftoverRule({ id: PROPOSAL, rule: 'ask', proposer: { first_name: 'Léa', is_me: false } })
+        serveur.use(
+          http.post(`${API}/budget/proposals/:id/answers`, async ({ request, params }) => {
+            sent.push({ id: params.id, body: await request.json() })
+            return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+          }),
+        )
+        await shows(proposed('leftover_rule'))
+        await waitFor(() =>
+          expect(bubbleText()).toBe('Léa propose un changement. Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ?'),
+        )
+        await userEvent.setup().click(screen.getByRole('button', { name: 'D’accord' }))
+        await waitFor(() => expect(sent).toEqual([{ id: PROPOSAL, body: { answer: 'accept' } }]))
+      })
+
+      it('retirée entre les deux lectures : rien à accepter', async () => {
+        leftoverRule(null)
+        await shows(proposed('leftover_rule'))
+        expect(await screen.findByText('Je n’arrive pas à lire la proposition.')).toBeInTheDocument()
+        expect(bubbleText()).toBe('Léa propose un changement.')
+        expect(agree()).toBeNull()
+      })
     })
 
     it('« Verser plus » : la somme, le mois, la part de chacun, puis la réponse part pour cette proposition', async () => {
