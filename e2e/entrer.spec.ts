@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { test, expect } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { CONTROLES } from './banc.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -32,6 +33,7 @@ async function simuleLApi(context: BrowserContext) {
     }
     if (chemin === '/api/v1/me') return route.fulfill({ json: MOI })
     if (chemin === '/api/v1/me/today') return route.fulfill({ json: AUJOURDHUI })
+    if (chemin in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[chemin] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return envoyes

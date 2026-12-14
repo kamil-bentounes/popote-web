@@ -238,7 +238,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' }))
     await tap(user, sheet, texts.catchUp.note)
 
-    expect(await within(sheet).findByText('Elle a déjà été décongelée.')).toBeVisible()
+    expect(await within(sheet).findByText('Elle a déjà été décongelée : elle ne se recongèle pas.')).toBeVisible()
     expect(within(fateGroup(sheet)).getByRole('button', { name: 'Au congélateur' })).toBeDisabled()
     await user.click(within(fateGroup(sheet)).getByRole('button', { name: 'À la poubelle' }))
     await tap(user, sheet, texts.catchUp.note)
