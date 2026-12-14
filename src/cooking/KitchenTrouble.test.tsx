@@ -7,7 +7,7 @@ import type { OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
-import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, TOM } from '../test/kitchen'
+import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, MY_COOK, TOM } from '../test/kitchen'
 import { crew } from '../test/plan'
 
 // « Passer », « Un souci », un cuisinier qui s'en va et un appareil pris (§ 11.2, § 11.4), sur le VRAI arbre de routes : seule l'API
@@ -157,6 +157,17 @@ describe('« Un souci » : c’est raté (§ 11.2)', () => {
     await waitFor(() => expect(said()).toBe('« C’est raté » n’est pas parti. Réessaie.'))
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
   })
+
+  it('un « C’est raté » auquel l’API répond comme à « Il me manque un ingrédient » ne passe pas pour fait', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onProblem: (sent) => HttpResponse.json({ step_id: sent.step_id, outcome: 'noted', state: 'cooking', finished: null }),
+    })
+    await failed(user, 'Je la refais')
+
+    await waitFor(() => expect(said()).toBe('« C’est raté » n’est pas parti. Réessaie.'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+  })
 })
 
 describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () => {
@@ -199,6 +210,63 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     await user.click(await screen.findByRole('button', { name: 'Léa s’en va' }))
 
     await waitFor(() => expect(said()).toBe('Plus personne en cuisine : je mets en pause.'))
+  })
+
+  it('« Je m’en vais » sur mon téléphone : je pars, la bulle le dit avec la fin, et la cuisine se fait sans moi', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1'), others: [lea] }) },
+      onDeparture: (_, change) => change('me', { my_cook_id: null, current: null, finish_at: LATER }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(more())
+    await user.click(await screen.findByRole('button', { name: 'Je m’en vais' }))
+
+    await waitFor(() => expect(said()).toBe('C’est noté : je refais le plan sans toi. Fin vers 12 h 30.'))
+    expect(api.departures).toEqual([MY_COOK])
+    expect(screen.getByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fait' })).not.toBeInTheDocument()
+    await user.click(more())
+    expect(screen.getByRole('button', { name: 'Léa s’en va' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Je m’en vais' })).not.toBeInTheDocument()
+  })
+
+  it('le dernier à partir, c’est moi : l’API met la session en pause, et la bulle le dit', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onDeparture: (cookId, change) => {
+        change('me', { my_cook_id: null, current: null, session_state: 'paused' })
+        return HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'paused' })
+      },
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(more())
+    await user.click(await screen.findByRole('button', { name: 'Je m’en vais' }))
+
+    await waitFor(() => expect(said()).toBe('Plus personne en cuisine : je mets en pause.'))
+  })
+
+  it('hors de l’équipage, « Je m’en vais » n’est pas offert, et l’écran le dit au lieu d’une carte', async () => {
+    const { user } = open({ screens: { me: kitchen({ my_cook_id: null, others: [lea] }) } })
+
+    expect(await screen.findByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
+    await user.click(more())
+    expect(await screen.findByRole('button', { name: 'Léa s’en va' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Je m’en vais' })).not.toBeInTheDocument()
+  })
+
+  it('un départ refusé ne change rien : la bulle le dit, et « Je m’en vais » reste offert', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onDeparture: () => problem(409, 'session_etat_incompatible', { state: 'to_store' }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(more())
+    await user.click(await screen.findByRole('button', { name: 'Je m’en vais' }))
+
+    await waitFor(() => expect(said()).toBe('Ce départ n’est pas noté. Réessaie.'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
+    await user.click(more())
+    expect(screen.getByRole('button', { name: 'Je m’en vais' })).toBeInTheDocument()
   })
 
   it('« Le four est pris » : l’équipage n’est lu que « … » ouvert, le plan se refait sans le four, qui n’est plus proposé', async () => {

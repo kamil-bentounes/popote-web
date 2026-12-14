@@ -7,14 +7,15 @@ import { openManualDraft, readRecipe, TEXT_MAX, TEXT_MIN, URL_MAX, type DraftFai
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
 
-export type ReadingRequest = { kind: 'text'; text: string } | { kind: 'link'; url: string }
+export type ReadingRequest =
+  { kind: 'text' | 'dictation'; text: string } | { kind: 'link'; url: string } | { kind: 'photo'; photos: readonly Blob[] }
 
-/** Pourquoi un texte collé ne part pas : la personne le reprend avant tout envoi. */
-export function textRefusal(text: string): string | null {
+/** Pourquoi un texte collé, ou dicté, ne part pas : la personne le reprend avant tout envoi. */
+export function textRefusal(text: string, said: { tooShort: string; tooLong: string } = texts.text): string | null {
   // En caractères, comme l'API les compte : un emoji n'en vaut qu'un.
   const length = Array.from(text.trim()).length
-  if (length < TEXT_MIN) return texts.text.tooShort
-  if (length > TEXT_MAX) return texts.text.tooLong
+  if (length < TEXT_MIN) return said.tooShort
+  if (length > TEXT_MAX) return said.tooLong
   return null
 }
 
@@ -48,11 +49,24 @@ function failureOf(error: Error, reading: Reading): Said | string {
   return phraseDErreur(error).phrase
 }
 
-const sameRequest = (left: ReadingRequest, right: ReadingRequest) =>
-  left.kind === 'text' ? right.kind === 'text' && right.text === left.text : right.kind === 'link' && right.url === left.url
+function sameRequest(left: ReadingRequest, right: ReadingRequest): boolean {
+  switch (left.kind) {
+    case 'link':
+      return right.kind === 'link' && right.url === left.url
+    case 'photo':
+      return (
+        right.kind === 'photo' &&
+        right.photos.length === left.photos.length &&
+        right.photos.every((photo, page) => photo === left.photos[page])
+      )
+    default:
+      return right.kind === left.kind && right.text === left.text
+  }
+}
 
 /**
- * Lit une recette collée ou une page, puis ouvre son brouillon (`opened`). Redonner la même source rejoue le même identifiant :
+ * Lit une recette collée, dictée, une page ou des photos, puis ouvre son brouillon (`opened`). Redonner la même source (les mêmes
+ * photos, dans le même ordre) rejoue le même identifiant :
  * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
  * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
  */
@@ -73,10 +87,11 @@ export function useRecipeReading(opened: (draftId: string) => void) {
   const read = (request: ReadingRequest) => {
     if (pending.current) return
     pending.current = true
-    const read: ReadingRequest = request.kind === 'text' ? { kind: 'text', text: request.text.trim() } : request
+    const read: ReadingRequest =
+      request.kind === 'text' || request.kind === 'dictation' ? { kind: request.kind, text: request.text.trim() } : request
     const id = last.current !== null && sameRequest(last.current.request, read) ? last.current.id : crypto.randomUUID()
     last.current = { request: read, id }
-    mutation.mutate(read.kind === 'text' ? { id, kind: 'text', text: read.text } : { id, kind: 'link', url: read.url })
+    mutation.mutate({ ...read, id })
   }
 
   const { error, variables } = mutation

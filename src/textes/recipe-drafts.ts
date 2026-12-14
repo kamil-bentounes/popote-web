@@ -32,6 +32,42 @@ export const addRecipe = {
     // Proposé.
     tooLong: 'C’est trop long pour une seule recette : colle-la seule.',
   },
+  // Proposé, sauf « C’est tout », « Micro ouvert » (§ 11.5) et « Je t’écoute… » (le mode vocal d’« Aujourd’hui ») : la spec ne dit
+  // que la coupure.
+  dictation: {
+    title: 'La dicter',
+    help: 'Dis ta recette : ses ingrédients, puis ses étapes.',
+    listening: 'Je t’écoute…',
+    open: 'Micro ouvert',
+    paused: 'En pause. Touche le micro pour reprendre.',
+    timeUp: '3 minutes, c’est le plus long que j’écoute. Touche « C’est tout ».',
+    refused: 'Le micro est refusé. Autorise-le dans les réglages du navigateur, ou colle le texte.',
+    failed: 'Je n’ai pas pu écouter. Réessaie, ou colle le texte.',
+    unsupported: 'Ton navigateur ne sait pas écouter une dictée. Colle plutôt le texte.',
+    cut: 'Couper le micro',
+    resume: 'Reprendre l’écoute',
+    restart: 'Recommencer',
+    paste: 'Coller un texte',
+    done: 'C’est tout',
+    tooShort: 'C’est un peu court pour une recette : dis-la en entier.',
+    tooLong: 'C’est trop long pour une seule recette : dis-la seule.',
+  },
+  // Les deux lignes d'avant l'envoi (`mask` et `where`) sont celles du § 8.1 ; le reste est proposé.
+  photo: {
+    title: 'Prendre en photo',
+    mask: { strong: 'Masque ta carte bancaire et ta carte de fidélité', after: ' avant de photographier.' },
+    where: 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.',
+    help: 'Une à trois photos de la même recette : une page, une capture d’écran.',
+    add: 'Ajouter une photo',
+    page: (count: number) => `Page ${count}`,
+    remove: (count: number) => `Retirer la page ${count}`,
+    preparing: 'Je prépare la photo…',
+    tooMany: 'Trois photos au plus : retires-en une pour en ajouter une autre.',
+    unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
+    tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
+    tooHeavyTogether: 'Ces photos sont trop lourdes ensemble : retires-en une.',
+    read: 'Lire',
+  },
   link: {
     title: 'Un lien',
     label: 'L’adresse de la page',
@@ -43,9 +79,10 @@ export const addRecipe = {
     switch (reason) {
       case 'illegible':
         // Proposé, hors photo.
-        return source === 'photo'
-          ? { strong: 'Je n’arrive pas à lire.', after: ' Reprends la photo, bien à plat.' }
-          : { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même : ses ingrédients et ses étapes.' }
+        if (source === 'photo') return { strong: 'Je n’arrive pas à lire.', after: ' Reprends la photo, bien à plat.' }
+        if (source === 'dictation')
+          return { strong: 'Je n’arrive pas à lire.', after: ' Redis la recette : ses ingrédients et ses étapes.' }
+        return { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même : ses ingrédients et ses étapes.' }
       case 'too_large':
         // Proposé : les mots de l'API.
         return { strong: 'C’est trop long pour un brouillon.', after: ' Coupe la recette en deux.' }

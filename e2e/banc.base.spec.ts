@@ -6,6 +6,9 @@ test('le lien d’évitement focalisé reste au-dessus d’un soleil de 700 px (
   await tabJusqua(page, '#lien-evitement')
   const points = await page.evaluate(() => {
     const lien = document.getElementById('lien-evitement')!
+    // Au milieu du banc, le défilement du focus peut viser le lien à sa place de repos, 7 rem plus haut : focalisé, il finit alors hors de la
+    // fenêtre (vu sur iPhone), où `elementFromPoint` ne trouve rien. On mesure l'empilement, pas le défilement.
+    lien.scrollIntoView({ block: 'center' })
     const { left, top, width, height } = lien.getBoundingClientRect()
     const sur = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('#lien-evitement') === lien
     // Les coins sont arrondis : on vise le milieu de chaque bord, en retrait du contour.
