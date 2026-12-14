@@ -1297,3 +1297,143 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(within(ticket()).getByText('40 étapes au plus.')).toBeInTheDocument()
   })
 })
+
+describe('« Dire ce qui ne va pas » (spec § 8.4)', () => {
+  const PHRASE = 'Tu as oublié la température'
+  /** La recette corrigée : le titre raccourci, l'étape 2 réécrite, une étape ajoutée, le zeste retiré. */
+  const FIXED: ReadyDraft = {
+    ...DONE,
+    version: 4,
+    title: 'Gratin de courgettes',
+    ingredients: DONE.ingredients.filter(({ id }) => id !== 'i6'),
+    steps: [
+      DONE.steps[0]!,
+      { ...DONE.steps[1]!, id: 's2b', text: 'Enfourne à 200 °C' },
+      DONE.steps[2]!,
+      { ...DONE.steps[2]!, id: 's4', text: 'Sers chaud' },
+    ],
+  }
+  const CHANGES = [
+    { part: 'title', before: 'Gratin de courgettes au chèvre', after: 'Gratin de courgettes' },
+    { part: 'ingredient', change: 'removed', id: 'i6', before: 'un zeste de bonheur', after: null },
+    { part: 'step', change: 'changed', id: 's2b', before: 'Enfourne', after: 'Enfourne à 200 °C' },
+    { part: 'step', change: 'added', id: 's4', before: null, after: 'Sers chaud' },
+  ]
+  const fixed = (changes: unknown[] = CHANGES) => () =>
+    HttpResponse.json({ draft_id: ID, version: 4, to_buy: [], allergy_notice: null, changes }, { headers: { ETag: '"v4"' } })
+
+  type Adjusted = { body: unknown; ifMatch: string | null }
+  /** Les corrections reçues par l'API ; chacune rend `reply`. */
+  function adjustments(reply: () => Response | Promise<Response>) {
+    const sent: Adjusted[] = []
+    serveur.use(
+      http.post(`${API}/recipe-drafts/${ID}/adjustments`, async ({ request }) => {
+        sent.push({ body: await request.json(), ifMatch: request.headers.get('If-Match') })
+        return reply()
+      }),
+    )
+    return sent
+  }
+  const field = () => screen.getByRole('textbox', { name: 'Dire ce qui ne va pas' })
+  const lineOf = (text: string) => within(ticket()).getByText(text).closest('li')!
+
+  async function say(user: ReturnType<typeof userEvent.setup>, phrase = PHRASE) {
+    await user.type(field(), phrase)
+    await user.click(screen.getByRole('button', { name: 'Corriger' }))
+  }
+
+  it('une recette lue se corrige en une phrase : Popote récapitule ce qu’elle a changé, et ses lignes s’éclairent', async () => {
+    fakeApi(DONE, FIXED)
+    const sent = adjustments(fixed())
+    const { user, container } = mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: 'Autre idée' })).toBeNull()
+
+    await say(user)
+
+    await waitFor(() =>
+      expect(read(bubble())).toBe('C’est corrigé : j’ai changé le titre et 1 étape, ajouté 1 étape et retiré 1 ingrédient.'),
+    )
+    expect(sent).toEqual([{ ifMatch: '"v3"', body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, phrase: PHRASE } }])
+    expect(within(ticket()).getByRole('heading', { level: 1 })).toHaveTextContent('Gratin de courgettes')
+    expect(within(lineOf('Enfourne à 200 °C')).getByText('changée')).toBeInTheDocument()
+    expect(within(lineOf('Sers chaud')).getByText('changée')).toBeInTheDocument()
+    expect(within(lineOf('Coupe les courgettes')).queryByText('changée')).toBeNull()
+    expect(within(ticket()).queryByText('un zeste de bonheur')).toBeNull()
+    expect(field()).toHaveValue('')
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('dit les changements au pluriel, et qu’aucun n’a eu lieu', async () => {
+    fakeApi(DONE, FIXED)
+    const replies = [
+      fixed([
+        { part: 'ingredient', change: 'changed', id: 'i1', before: '800 g de courgettes', after: '600 g de courgettes' },
+        { part: 'ingredient', change: 'changed', id: 'i2', before: '2 pots de crème', after: '1 pot de crème' },
+        { part: 'step', change: 'removed', id: 's1', before: 'Coupe les courgettes', after: null },
+        { part: 'step', change: 'removed', id: 's3', before: 'Laisse reposer', after: null },
+      ]),
+      fixed([]),
+    ]
+    adjustments(() => replies.shift()!())
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+    await waitFor(() => expect(read(bubble())).toBe('C’est corrigé : j’ai changé 2 ingrédients et retiré 2 étapes.'))
+    await say(user, 'Encore')
+    await waitFor(() => expect(read(bubble())).toBe('Rien n’a changé : dis-le autrement ?'))
+  })
+
+  it.each([
+    [refusal(422, 'remarque_refusee'), 'Je n’ai pas su corriger la recette ainsi : dis-le autrement.'],
+    [refusal(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Corrige-la toi-même, ligne à ligne.'],
+    [refusal(429, 'limite_assistant'), 'Popote a atteint sa limite du jour : elle repart demain.'],
+    [refusal(503, 'assistant_indisponible'), 'Je n’ai pas réussi à corriger. Réessaie dans un instant.'],
+    [refusal(409, 'brouillon_vide'), 'Il n’y a encore rien à corriger : écris d’abord la recette.'],
+  ])('une correction qui n’aboutit pas le dit (%#) et laisse la recette et la phrase telles quelles', async (reply, said) => {
+    const api = fakeApi(DONE)
+    adjustments(reply)
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+
+    await waitFor(() => expect(read(bubble())).toBe(said))
+    expect(within(ticket()).getByText('Enfourne')).toBeVisible()
+    expect(field()).toHaveValue(PHRASE)
+    expect(api.reads()).toBe(1)
+  })
+
+  it('dit « Je corrige… » pendant la correction, et un second envoi ne part pas', async () => {
+    let finish: () => void = () => {}
+    fakeApi(DONE, FIXED)
+    const sent = adjustments(async () => {
+      await new Promise<void>((resolve) => (finish = resolve))
+      return fixed()()
+    })
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await say(user)
+    await waitFor(() => expect(read(bubble())).toBe('Je corrige…'))
+    await user.click(screen.getByRole('button', { name: 'Corriger' }))
+    expect(sent).toHaveLength(1)
+
+    finish()
+    await waitFor(() => expect(read(bubble())).toMatch(/^C’est corrigé :/))
+  })
+
+  it('une recette écrite ou la correction d’une recette gardée se corrigent aussi en parlant ; un brouillon vide, non', async () => {
+    fakeApi({ ...DONE, source: 'correction' })
+    const first = mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(field()).toBeVisible()
+    first.unmount()
+
+    fakeApi({ ...DONE, source: 'manual', ingredients: [], steps: [] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('textbox', { name: 'Dire ce qui ne va pas' })).toBeNull()
+  })
+})

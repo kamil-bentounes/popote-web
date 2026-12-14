@@ -1,11 +1,16 @@
+import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
+import type { paths as adjustmentPaths } from '../recipe-adjustment-schema'
 import type { DraftAnswer, DraftEdit, Invention, Reading } from './recipe-drafts'
 
 // Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
 // l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 })
+// L'ajustement de tout brouillon prêt, et ce qu'il a changé (popote-api #1068), a ses types dans `recipe-adjustment-schema.d.ts` : il
+// n'est pas encore dans le contrat épinglé.
+const adjustmentClient = readingClient as unknown as Client<adjustmentPaths>
 
 /**
  * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
@@ -65,12 +70,13 @@ export const keepDraft = (id: string, version: number, force: boolean, key: CleI
 export const inventRecipe = (invention: Invention) => lit(readingClient.POST('/api/v1/recipe-inventions', { body: invention }))
 
 /**
- * Ajuste en une phrase (« Sans crème ») la recette inventée, à la `version` lue. `adjustmentId`, un par ajustement, rejoue la même
- * réponse sans réinventer.
+ * Réécrit en une phrase la recette du brouillon prêt, à la `version` lue : une recette inventée s'ajuste (« Sans crème », § 8.5), une
+ * recette lue ou écrite se corrige (« Tu as coupé l'étape 3 en deux », § 8.4). `adjustmentId`, un par phrase, rejoue la même réponse
+ * sans redemander le modèle ; elle dit ce qui a changé.
  */
 export const adjustDraft = (id: string, version: number, adjustmentId: string, phrase: string) =>
   lit(
-    readingClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
+    adjustmentClient.POST('/api/v1/recipe-drafts/{id}/adjustments', {
       params: { path: { id }, header: { 'If-Match': ifMatch(version) } },
       body: { id: adjustmentId, phrase },
     }),
