@@ -78,6 +78,9 @@ export const addRecipe = {
           : { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
         return dayLimitReached
+      // Les raisons d'une invention : la lecture d'une recette ne les rend jamais.
+      case 'not_held':
+      case 'declined':
       case 'unavailable':
         return unavailable
     }
