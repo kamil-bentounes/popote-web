@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { nettoieAncienFrontDe } from './ancien-front'
 import { creeQueryClient } from './api/query-client'
 import { watchKeptKitchens } from './cooking/kept-kitchen'
+import { startErrorTracking } from './error-tracking/report'
 import { demarreReseau } from './etats/reseau'
 import { FiletDeDernierRecours } from './etats/FiletDeDernierRecours'
 import { reveil } from './etats/reveil'
@@ -22,6 +23,7 @@ nettoieAncienFrontDe(window)
 
 const queryClient = creeQueryClient()
 const routeur = creeRouteur({ queryClient })
+startErrorTracking(window, () => routeur.state.matches.at(-1)?.fullPath)
 suitLaSession({ queryClient, routeur })
 suitLeFoyer({ queryClient, routeur })
 watchKeptKitchens({ queryClient })
