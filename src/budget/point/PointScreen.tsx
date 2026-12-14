@@ -155,7 +155,7 @@ function Frame({
   children?: ReactNode
 }) {
   return (
-    <Screen className="relative min-h-dvh overflow-hidden">
+    <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="rose" />
       <Ground className="top-54" />
       <header className="relative z-10 flex items-center gap-2 px-4 pt-4">

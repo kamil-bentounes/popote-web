@@ -28,7 +28,7 @@ export function RecipesScreen() {
   const { nothing, failure } = browser
 
   return (
-    <Screen className="relative flex min-h-dvh flex-col overflow-hidden">
+    <Screen className="relative flex min-h-dvh flex-col overflow-clip">
       <div className="relative">
         {/* Le haut varie (la bulle, les lignes de filtres) : le soleil se pose sur le sol, pas en haut de l'écran. */}
         <Sun className="top-[calc(100%-12.5rem)]" />

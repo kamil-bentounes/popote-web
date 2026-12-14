@@ -20,8 +20,21 @@ export async function surveille(page: Page): Promise<string[]> {
   page.on('console', (message) => {
     if (message.type() === 'error') problemes.push(`console : ${message.text()}`)
   })
-  page.on('pageerror', (erreur) => problemes.push(`exception : ${erreur.message}`))
+  page.on('pageerror', (erreur) => {
+    if (!isRequestCancelledByLeaving(page, erreur)) problemes.push(`exception : ${erreur.message}`)
+  })
   return problemes
+}
+
+/**
+ * WebKit consigne en erreur la requête qu'il annule parce que la page s'en va (un préchargement au survol, puis un `goto`), sous le
+ * message d'un refus CORS. Vers notre origine, aucun contrôle CORS ne peut refuser : c'est cette annulation, pas un défaut de la page.
+ * Le message entier est dans `stack` : Playwright coupe `message` au premier « : », celui de « http: ».
+ */
+function isRequestCancelledByLeaving(page: Page, error: Error): boolean {
+  const firstLine = error.stack?.split('\n', 1)[0] ?? ''
+  const url = /^Fetch API cannot load (\S+) due to access control checks\.$/.exec(firstLine)?.[1]
+  return url !== undefined && URL.canParse(url) && new URL(url).origin === new URL(page.url()).origin
 }
 
 /** `test` de nos e2e : en plus de `@playwright/test`, il échoue si la garde a relevé quelque chose. */

@@ -9,7 +9,7 @@ section > h2 { font-size: var(--text-titre-m); margin-bottom: 18px; }
 .cas { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .cas > small { font-size: var(--text-note); color: var(--color-gris); }
 .nuance { height: 64px; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-petit); display: grid; place-items: center; font-size: 0.84rem; }
-.scene { position: relative; height: 330px; overflow: hidden; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bloc); }
+.scene { position: relative; height: 330px; overflow: clip; border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bloc); }
 .pastilles { display: flex; gap: 8px; flex-wrap: wrap; }
 .carte { display: flex; flex-direction: column; padding: 16px; }
 .cas > small.erreur { color: var(--color-erreur); }

@@ -52,7 +52,7 @@ export function DecorEntree({ soleil, marmite, figure, decor, marque, retour, bu
   return (
     <Screen className="relative min-h-dvh min-[900px]:grid min-[900px]:grid-cols-2">
       {retour}
-      <div className="relative overflow-hidden min-[900px]:flex min-[900px]:flex-col min-[900px]:items-center min-[900px]:justify-center min-[900px]:border-r-[length:var(--trait)] min-[900px]:border-encre">
+      <div className="relative overflow-clip min-[900px]:flex min-[900px]:flex-col min-[900px]:items-center min-[900px]:justify-center min-[900px]:border-r-[length:var(--trait)] min-[900px]:border-encre">
         <Sun
           variant={soleil}
           // Sur un PC le soleil devient un grand décor, centré sur sa moitié (1600 px : la maquette PC).
