@@ -5,6 +5,7 @@ import { Avatar } from '../../ui/Avatar'
 import { Badge } from '../../ui/Badge'
 import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
+import { Table, type TableColumn } from '../../ui/Table'
 import { formatOperationDay } from '../calendar'
 import { labelText } from './labels'
 import { SignedAmount } from './OperationRow'
@@ -43,7 +44,17 @@ export function OperationLabel({ operation }: { operation: Operation }) {
   )
 }
 
-const CELL = 'px-2 py-2.25 align-middle first:pl-0 last:pr-0'
+const columns: readonly TableColumn<Operation>[] = [
+  { header: texts.table.day, cell: (operation) => formatOperationDay(operation.date, operation.counted_month), className: 'whitespace-nowrap texte-doux' },
+  { header: texts.table.bankLabel, cell: (operation) => operation.bank_label, className: 'break-all text-pastille font-extrabold tracking-wide' },
+  { header: texts.table.label, cell: (operation) => <OperationLabel operation={operation} /> },
+  {
+    header: texts.table.amount,
+    // Le contrat signe le montant ; le sens le redit, et c'est lui qui s'écrit.
+    cell: (operation) => <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />,
+    end: true,
+  },
+]
 
 /**
  * Les dernières opérations en tableau, sur PC (spec du monde Budget, § 14) : jour, libellé, étiquette, montant, et l'avatar du
@@ -51,49 +62,6 @@ const CELL = 'px-2 py-2.25 align-middle first:pl-0 last:pr-0'
  * banque s'écrit tel quel, du texte, jamais du HTML.
  */
 export function OperationsTable({ operations, holder = null }: { operations: readonly Operation[]; holder?: string | null }) {
-  return (
-    <table aria-label={texts.latestHeading} className="w-full border-collapse text-left text-effet">
-      <thead className="text-pastille font-extrabold tracking-wide texte-doux">
-        <tr>
-          {holder !== null && (
-            <th scope="col" className={CELL}>
-              <span className="sr-seul">{texts.table.holder}</span>
-            </th>
-          )}
-          <th scope="col" className={CELL}>
-            {texts.table.day}
-          </th>
-          <th scope="col" className={CELL}>
-            {texts.table.bankLabel}
-          </th>
-          <th scope="col" className={CELL}>
-            {texts.table.label}
-          </th>
-          <th scope="col" className={classes(CELL, 'text-right')}>
-            {texts.table.amount}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {operations.map((operation) => (
-          <tr key={operation.id} className="border-t-[2.5px] border-filet">
-            {holder !== null && (
-              <td className={CELL}>
-                <HolderAvatar holder={holder} />
-              </td>
-            )}
-            <td className={classes(CELL, 'whitespace-nowrap texte-doux')}>{formatOperationDay(operation.date, operation.counted_month)}</td>
-            <td className={classes(CELL, 'break-all text-pastille font-extrabold tracking-wide')}>{operation.bank_label}</td>
-            <td className={CELL}>
-              <OperationLabel operation={operation} />
-            </td>
-            <td className={classes(CELL, 'text-right whitespace-nowrap')}>
-              {/* Le contrat signe le montant ; le sens le redit, et c'est lui qui s'écrit. */}
-              <SignedAmount cents={Math.abs(operation.amount.amount_cents)} direction={operation.direction} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  const shown = holder === null ? columns : [{ header: texts.table.holder, cell: () => <HolderAvatar holder={holder} />, headerHidden: true }, ...columns]
+  return <Table label={texts.latestHeading} columns={shown} rows={operations} rowKey={(operation) => operation.id} />
 }

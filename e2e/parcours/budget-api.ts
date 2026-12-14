@@ -1,8 +1,9 @@
 import type { BrowserContext, Request } from '@playwright/test'
 import type { components, paths } from '../../src/api/schema.d.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 // Ce que les deux mondes du Budget partagent : la forme des réponses (`src/api/schema.d.ts`), les requêtes gardées, et l'aiguillage
-// de `/api` vers le monde qui répond.
+// de `/api` vers le monde qui répond, Popote au repos compris.
 
 export type Schemas = components['schemas']
 type Method = 'get' | 'put' | 'post' | 'patch'
@@ -46,7 +47,8 @@ export async function serveApi(
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     const body = (request.headers()['content-type']?.startsWith('application/json') ? request.postDataJSON() : {}) as Record<string, unknown>
     requests.push({ method: request.method(), path, body })
-    const { status, json } = answer(request, path, body)
+    const quiet = request.method() === 'GET' ? QUIET_POPOTE[`/api/v1${path}`] : undefined
+    const { status, json } = quiet === undefined ? answer(request, path, body) : { status: 200, json: quiet }
     await route.fulfill({ status, contentType: status >= 400 ? PROBLEM : 'application/json', body: json === undefined ? '' : JSON.stringify(json) })
   })
 }

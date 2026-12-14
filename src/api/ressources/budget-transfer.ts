@@ -37,13 +37,14 @@ export const remindTransfer = (transferId: string, key: CleIdempotence) =>
 export const answerProposal = (proposalId: string, answer: 'accept' | 'refuse', key: CleIdempotence) =>
   lit(client.POST('/api/v1/budget/proposals/{proposition_id}/answers', { params: { path: { proposition_id: proposalId }, header: { 'Idempotency-Key': key } }, body: { answer } }))
 
-// --- Route absente du contrat (B8 du plan de l'API). Typée à la main d'après la spec, à brancher sur le contrat quand il l'aura :
-// le chemin passe par le client (mêmes en-têtes, mêmes événements), seul le type manque.
+// Route absente du contrat, typée à la main d'après la spec : le chemin passe par le client (mêmes en-têtes, mêmes événements), seul
+// le type manque.
 type MissingRoute = (
   path: string,
-  init: { params: { header: { 'Idempotency-Key': CleIdempotence } }; body?: unknown },
+  init: { params: { header: { 'Idempotency-Key': CleIdempotence } }; body: unknown },
 ) => Promise<{ data?: undefined; error?: unknown; response: Response }>
 const postMissing = (client as unknown as { POST: MissingRoute }).POST
+
 /**
  * Route absente du contrat : la réponse à « C'est le tien ? ». Le plan de l'API la pose sur l'opération
  * (`POST /budget/operations/{id}/transfer-attributions`, `{seat_id | null}`), mais B1 ne donne ni l'opération ni les places :

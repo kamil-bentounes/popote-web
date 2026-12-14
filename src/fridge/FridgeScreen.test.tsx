@@ -10,6 +10,7 @@ import type { FridgeBubble, FridgeView } from '../api/ressources/fridge'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { fridge as texts } from '../textes/fridge'
+import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { dish, door, fridgeView, portionIds, product, SAM, TODAY } from '../test/fridge'
 import { todayState } from '../test/today'
@@ -432,7 +433,7 @@ describe('l’écran Frigo : les boutons de la bulle (§ 4.4, § 8)', () => {
 
     const freezer = screen.getByRole('button', { name: 'Au congélateur' })
     expect(freezer).toBeDisabled()
-    expect(screen.getByText('Elle a déjà été décongelée.')).toBeInTheDocument()
+    expect(screen.getByText('Elle a déjà été décongelée : elle ne se recongèle pas.')).toBeInTheDocument()
     await userEvent.click(freezer)
     expect(posts).toEqual([])
   })
@@ -624,7 +625,10 @@ describe('l’écran Frigo sur PC (§ 12)', () => {
     serveur.use(http.get(`${API}/me/fridge`, () => new Promise<Response>(() => {})))
     mount()
     await waitFor(() => expect(bubbleText()).toBe(texts.loading))
-    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Frigo', 'Congélateur', 'Placard'])
+    // Sur PC, la colonne de Popote, à droite de chaque écran, pose aussi son titre.
+    const popote = screen.getByRole('region', { name: today.popote.column.name })
+    const headings = screen.getAllByRole('heading', { level: 2 }).filter((heading) => !popote.contains(heading))
+    expect(headings.map((heading) => heading.textContent)).toEqual(['Frigo', 'Congélateur', 'Placard'])
     expect(screen.getAllByRole('region', { name: /^(Frigo|Congélateur|Placard)$/ }).every((region) => region.querySelector('.squelette') !== null)).toBe(true)
   })
 })

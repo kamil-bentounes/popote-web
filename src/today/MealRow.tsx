@@ -1,17 +1,14 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import type { MealRow, Today } from '../api/ressources/today'
 import { today as texts } from '../textes/today'
 import { Block } from '../ui/Block'
 import { Button, type ButtonVariant } from '../ui/Button'
 import { Stamp } from '../ui/Stamp'
-import { SoonSheet } from './SoonSheet'
-import type { useEaten } from './useEaten'
+import type { Eaten } from './useEaten'
 
 // La ligne du repas du moment (spec, § 4.3) : la photo du plat, la petite ligne et son « Annuler », le nom, et un bouton, toujours
-// le même élément d'un état à l'autre (« Mangé », « … », « + Dessert ») pour que le focus reste dessus. « Autre chose ? » et
-// « Noter » viennent avec leurs écritures (H6).
-
-type Eaten = ReturnType<typeof useEaten>
+// le même élément d'un état à l'autre (« Mangé », « … », « + Dessert ») pour que le focus reste dessus. Un plat prévu a, sur sa petite
+// ligne, le lien « Autre chose ? », qui s'étend à toute la zone du texte ; un repas sans rien de prévu, le bouton « Noter ».
 
 const SQUARE = 'grid size-14.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] titre text-titre-s'
 const STAMP_PLACE = 'px-1.5 py-0 text-pastille whitespace-nowrap'
@@ -53,12 +50,15 @@ function stepLine(step: Eaten['step']): string | undefined {
   }
 }
 
-/** Le lien de la petite ligne : son texte reste « Annuler », son nom dit ce qu'il retire. */
+/**
+ * Le lien de la petite ligne : son texte reste « Annuler », son nom dit ce qu'il retire. Positionné, il passe au-dessus de la zone de
+ * « Autre chose ? ».
+ */
 function CancelLink({ label, held = false, onClick, ref }: { label: string; held?: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <>
       {' '}
-      <button ref={ref} type="button" className="lien min-h-6 px-1 text-encre" aria-label={label} aria-disabled={held || undefined} onClick={onClick}>
+      <button ref={ref} type="button" className="lien relative min-h-6 px-1 text-encre" aria-label={label} aria-disabled={held || undefined} onClick={onClick}>
         {texts.mealRow.cancel}
       </button>
     </>
@@ -67,8 +67,8 @@ function CancelLink({ label, held = false, onClick, ref }: { label: string; held
 
 type Action = { label: string; variant: ButtonVariant; act: () => void } | { label: string; held: true }
 
-function action(state: Today, eaten: Eaten, openSoon: () => void): Action | undefined {
-  const dessert = { label: texts.mealRow.dessert, variant: 'jaune', act: openSoon } as const
+function action(state: Today, eaten: Eaten, onDessert: () => void, onOther: () => void): Action | undefined {
+  const dessert = { label: texts.mealRow.dessert, variant: 'jaune', act: onDessert } as const
   switch (eaten.step?.name) {
     case 'sending':
     case 'checking':
@@ -84,6 +84,7 @@ function action(state: Today, eaten: Eaten, openSoon: () => void): Action | unde
   const { meal_row: row } = state
   if (row.state === 'planned' && row.dish?.portion_id != null) return { label: texts.mealRow.eat, variant: 'principal', act: eaten.eat }
   if (row.state === 'eaten' || row.state === 'other_noted') return dessert
+  if (row.state === 'nothing_planned') return { label: texts.mealRow.note, variant: 'blanc', act: onOther }
 }
 
 /** Aucune route ne sert encore la photo d'un plat : il montre un carré de couleur à son initiale (le cas « plat sans photo »). */
@@ -120,16 +121,20 @@ export function MealRowView({
   state,
   eaten,
   onStampArrive,
+  onDessert,
+  onOther,
   actionRef,
   cancelRef,
 }: {
   state: Today | undefined
   eaten: Eaten
   onStampArrive: (picture: HTMLElement) => void
+  onDessert: () => void
+  /** Ouvre « Qu'as-tu mangé ? ». */
+  onOther: () => void
   actionRef: Ref<HTMLButtonElement>
   cancelRef: Ref<HTMLButtonElement>
 }) {
-  const [soonOpen, setSoonOpen] = useState(false)
   const picture = useRef<HTMLSpanElement>(null)
   if (state === undefined) {
     return (
@@ -142,11 +147,11 @@ export function MealRowView({
       </Block>
     )
   }
-  const button = action(state, eaten, () => setSoonOpen(true))
+  const button = action(state, eaten, onDessert, onOther)
   const line = stepLine(eaten.step)
   const shown = state.meal_row.last_entry
   const stamp =
-    eaten.step?.name === 'noted' ? (
+    eaten.step?.name === 'noted' && !eaten.dessert ? (
       <Stamp className={STAMP_PLACE} onArrive={() => picture.current && onStampArrive(picture.current)}>
         {texts.mealRow.stamp}
       </Stamp>
@@ -156,11 +161,21 @@ export function MealRowView({
   return (
     <Block data-meal-row className="flex min-h-19 items-center gap-3 py-2 pr-3 pl-2">
       <Picture row={state.meal_row} stamp={stamp} pictureRef={picture} />
-      <div className="flex min-w-0 flex-auto flex-col">
+      <div className="relative flex min-w-0 flex-auto flex-col">
         <span className="text-note text-gris">
           {line ?? smallLine(state)}
+          {state.meal_row.state === 'planned' && line === undefined && !eaten.busy && (
+            <>
+              {' '}
+              <button type="button" className="lien min-h-6 px-1 text-encre after:absolute after:inset-0" onClick={onOther}>
+                {texts.mealRow.other}
+              </button>
+            </>
+          )}
           {/* Une annulation en attente n'a pas d'« Annuler » : elle part au retour du réseau, et la saisie reste à annuler sinon. */}
-          {eaten.step?.name === 'pending' && eaten.step.write === 'note' && <CancelLink label={texts.mealRow.cancelMeal} onClick={eaten.withdraw} />}
+          {eaten.step?.name === 'pending' && eaten.step.write === 'note' && (
+            <CancelLink label={eaten.dessert ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal} onClick={eaten.withdraw} />
+          )}
           {line === undefined && shown !== null && (
             <CancelLink
               ref={cancelRef}
@@ -184,7 +199,6 @@ export function MealRowView({
           {button.label}
         </Button>
       )}
-      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
     </Block>
   )
 }

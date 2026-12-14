@@ -296,11 +296,11 @@ export const week = {
     fates: { fridge: 'Au frigo', freezer: 'Au congélateur', trash: 'À la poubelle' },
     note: 'Noter',
     back: 'Retour',
-    /** Pourquoi un devenir est éteint (proposé, sauf la part déjà décongelée, § 5.3). */
+    /** Pourquoi un devenir est éteint : la part décongelée et la recette sont de la spec (§ 4.4, critères 39 et 40), les autres proposés. */
     ineligible: {
-      taken_out: 'Elle a déjà été décongelée.',
+      taken_out: 'Elle a déjà été décongelée : elle ne se recongèle pas.',
       to_discard: 'Elle est à jeter.',
-      not_freezable: 'Ce plat ne se congèle pas.',
+      not_freezable: 'La recette ne se congèle pas.',
       freeze_too_late: 'Trop tard pour la congeler.',
       other: 'Pas possible pour cette part.',
     },

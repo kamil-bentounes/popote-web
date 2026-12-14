@@ -1,6 +1,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import type { components as PhotoComponents } from '../../src/api/stock-photo-schema.d.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios du frigo (spec § 17) : une seule API simulée, avec son état, que partagent les navigateurs de Sam et de Léa.
@@ -556,7 +557,7 @@ export class FridgeWorld {
     const url = new URL(request.url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
     if (request.method() === 'GET') {
-      const json = this.read(path, url.searchParams, person)
+      const json = this.read(path, url.searchParams, person) ?? QUIET_POPOTE[url.pathname]
       return json === undefined ? route.fulfill(problem(404, 'introuvable')) : route.fulfill({ json })
     }
     if (path === '/stock-photo-recaps') return route.fulfill(this.look(request.postDataBuffer()))
