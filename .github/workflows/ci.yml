@@ -88,7 +88,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      # The runner image ships apt lists for packages.microsoft.com; when that host answers 403, the `apt-get update` run by
+      # `--with-deps` fails the whole job although nothing is needed from it. Drop those lists, then retry once on a network failure.
+      - name: Navigateurs Playwright
+        run: |
+          { grep -rlF packages.microsoft.com /etc/apt/sources.list.d/ || true; } | xargs -r sudo rm -f
+          npx playwright install --with-deps chromium webkit || { sleep 15; npx playwright install --with-deps chromium webkit; }
       # Le build du banc passe la même garde que celui de la prod (seul `banc.html` y est admis, par `--banc`).
       - run: npm run build:banc
       - run: node scripts/verifie-build.mjs dist --banc
