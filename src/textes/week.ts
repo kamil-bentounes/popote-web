@@ -399,6 +399,12 @@ export const week = {
       protein_below: { strong: 'Les protéines,', after: ' il manque un petit quelque chose.' },
       great_week: { strong: 'Belle semaine !' },
     } satisfies Record<string, Phrase>,
+    /** Proposé : les phrases qui disent « tu », au nom de l'autre membre quand on lit son bilan (le § 7 n'a que la forme au « tu »). */
+    phrasesFor: (name: string) =>
+      ({
+        no_complete_day: { strong: 'Rien à mesurer encore.', after: ` Note les repas ${of(name)}, et je te montre sa semaine.` },
+        few_complete_days: { strong: 'Peu de jours complets :', after: ` note les midis ${of(name)}, je verrai mieux.` },
+      }) satisfies Record<string, Phrase>,
     /** `goal` : le chiffre, `'variable'` s'il a changé dans la période, `null` sans objectif. */
     energy: (average: number, goal: number | 'variable' | null) =>
       `Énergie : ${number.format(average)} par jour${goal === null ? '' : `, objectif ${goal === 'variable' ? 'variable' : number.format(goal)}`}`,

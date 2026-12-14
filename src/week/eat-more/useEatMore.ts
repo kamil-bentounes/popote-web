@@ -155,8 +155,10 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   // Les écritures en cours, de cette feuille ou d'une précédente, refermée avant la réponse.
   const writes = useMutationState({ filters: { mutationKey: EAT_MORE_KEY, status: 'pending' }, select: (mutation) => mutation.state.isPaused })
 
-  const reread = (dishIds: readonly string[]) => {
-    for (const queryKey of [weekOptions.queryKey, todayOptions.queryKey, fridgeKey, daysKey, ...dishIds.map(dishKey)]) void queryClient.invalidateQueries({ queryKey })
+  const reread = (dishIds: readonly string[], noted: boolean) => {
+    for (const queryKey of [weekOptions.queryKey, todayOptions.queryKey, fridgeKey, daysKey]) void queryClient.invalidateQueries({ queryKey })
+    // Notées, les parts prises ont quitté le frigo, et le plat avec, s'il n'en restait pas d'autre : ses fiches se relisent au prochain regard.
+    for (const dishId of dishIds) void queryClient.invalidateQueries({ queryKey: dishKey(dishId), refetchType: noted ? 'none' : 'active' })
   }
 
   const mutation = useMutation({
@@ -171,7 +173,7 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     },
     // Ce qui suit vaut même la feuille fermée : la semaine, le jour, le frigo et les plats touchés se relisent.
     onSettled: (_result, error, write) => {
-      if (error === null || !unknownOutcome(error)) reread(write.kind === 'entry' ? write.dishIds : [])
+      if (error === null || !unknownOutcome(error)) reread(write.kind === 'entry' ? write.dishIds : [], error === null)
     },
   })
 
