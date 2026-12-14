@@ -126,6 +126,23 @@
   .pastille-couleur[aria-disabled="true"] { opacity: 0.35; border-style: dashed; box-shadow: none; cursor: not-allowed; }
   .pastille-couleur:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: var(--shadow-dur-petit), 0 0 0 11px var(--color-jaune); }
 
+  /* Le tableau (`Table`) : des en-têtes en petites lettres grises, une ligne par entrée sous un filet, un montant au bout. */
+  .tableau { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-effet); }
+  .tableau thead { font-size: var(--text-pastille); font-weight: 800; letter-spacing: 0.025em; color: var(--color-gris); }
+  .tableau :is(th, td) { padding: 9px 8px; vertical-align: middle; }
+  .tableau :is(th, td):first-child { padding-left: 0; }
+  .tableau :is(th, td):last-child { padding-right: 0; }
+  .tableau tbody tr { border-top: var(--trait-fin) solid var(--color-filet); }
+  .tableau__fin { text-align: right; white-space: nowrap; }
+  /* Sa version étroite, pour la colonne d'un sujet : la chose et sa valeur sur une ligne, la suite dessous, en petit. */
+  .tableau--etroit, .tableau--etroit tbody { display: block; }
+  .tableau--etroit tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; border-top: 0; }
+  .tableau--etroit tbody tr + tr { border-top: var(--trait-fin) solid var(--color-filet); }
+  .tableau--etroit tbody :is(th, td) { padding: 0; }
+  .tableau--etroit tbody th { font-weight: 400; text-align: left; }
+  .tableau--etroit tbody td:nth-child(2) { max-width: 128px; text-align: right; font-family: var(--font-titre); font-size: var(--text-note); font-weight: 600; }
+  .tableau--etroit tbody td:nth-child(n + 3) { grid-column: 1 / -1; font-size: var(--text-note); color: var(--color-gris); }
+
   /* Une pastille éteinte (« Mes appareils », § 7) : lilas pâle, le texte gris, le contour en tirets, posée à plat. Le prototype prend un gris
      plus clair (#7A6D9C) ; celui du système tient 4,5:1 sur le lilas pâle. */
   .bouton--eteint { background: var(--color-lilas-pale); color: var(--color-gris); border-style: dashed; box-shadow: none; }

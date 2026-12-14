@@ -2,6 +2,7 @@ import type { BrowserContext, Request, Route } from '@playwright/test'
 import type { components } from '../../src/api/schema.d.ts'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
 import { CURRY as CURRY_SHEET, FRIGO } from '../aides/frigo.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios « Semaine et frigo » (spec § 17) : une seule API simulée, avec son état, que partagent les
@@ -23,6 +24,7 @@ type PortionPlan = Schemas['PortionPlan']
 type Bubble = Schemas['Week']['bubble']
 type PlannedOn = Schemas['PlannedOn']
 type Block = 'lunch' | 'dinner' | 'rest'
+type Fate = Schemas['PortionFateAnswer']['fate']
 
 export const SAM = '00000000-0000-4000-8000-0000000000a1'
 export const LEA = '00000000-0000-4000-8000-0000000000a2'
@@ -66,6 +68,10 @@ interface TakenNotice {
 export const addDays = (day: string, offset: number) => new Date(Date.parse(`${day}T12:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10)
 const key = (day: string, meal: Meal, person: string) => `${day}|${meal}|${person}`
 const NOTED: Slot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
+// Les plats dont la recette dit « ne se congèle pas » (§ 4.2).
+const NOT_FREEZABLE: ReadonlySet<DishName> = new Set(['gratin'])
+// Congelée, une part se mange dans les 90 jours (§ 4.4).
+const FROZEN_DAYS = 90
 // Une part sortie du congélateur se mange jusqu'au surlendemain de sa sortie (§ 4.6) : la règle du monde, pas celle du serveur.
 const TAKEN_OUT_DAYS = 2
 const problem = (status: number, code: string, extra: object = {}) => ({
@@ -109,6 +115,10 @@ export class WeekWorld {
   private readonly notices: TakenNotice[] = []
   /** Les jours que chacun ne note pas (« Je ne note pas ce jour »), par `personne|jour`. */
   private readonly marks = new Set<string>()
+  /** Les parts prévues sur un repas noté « autre chose », qui attendent leur devenir (§ 4.4) : liées à ce repas, jamais libres. */
+  private readonly awaiting = new Map<string, { day: string; meal: Meal; person: string }>()
+  /** Les identifiants des réponses déjà reçues à « Et ta part ? » : le même renvoyé ne refait rien. */
+  private readonly fateAnswers = new Set<string>()
   private fillMeals: Schemas['FillMeals'] | null = null
 
   constructor({ today, serverNow }: WeekWorldOptions) {
@@ -120,12 +130,13 @@ export class WeekWorld {
     return addDays(this.today, offset)
   }
 
-  /** `count` parts de `dish` au frigo ou au congélateur, à manger jusqu'à `due_on`. */
+  /** `count` parts de `dish` au frigo ou au congélateur, à manger jusqu'à `due_on` ; rend leurs identifiants. */
   stock(dish: DishName, count: number, place: Portion['place'], due_on: string) {
-    for (let index = 0; index < count; index++) {
-      const number = String(this.portions.length + 1).padStart(12, '0')
-      this.portions.push({ portion_id: `00000000-0000-4000-8000-${number}`, dish, place, due_on, taken_out_on: null, eaten: false })
-    }
+    return Array.from({ length: count }, () => {
+      const portion_id = `00000000-0000-4000-8000-${String(this.portions.length + 1).padStart(12, '0')}`
+      this.portions.push({ portion_id, dish, place, due_on, taken_out_on: null, eaten: false })
+      return portion_id
+    })
   }
 
   /** Pose une part libre de `dish` à chaque personne de `people` pour ce repas. */
@@ -158,6 +169,27 @@ export class WeekWorld {
     }
   }
 
+  /** Cette part est sortie du congélateur ce jour-là : elle est au frigo, et ne se recongèle plus. */
+  takeOut(portionId: string, day: string) {
+    Object.assign(this.portion(portionId), { place: 'fridge', taken_out_on: day, due_on: addDays(day, TAKEN_OUT_DAYS) })
+  }
+
+  /**
+   * Ce que Popote note quand `person` lui dit « Autre chose : `label` » sur ce repas, qui prévoyait une part : le repas est noté, la part
+   * attend son devenir (§ 4.4). L'assistant ne le choisit jamais à sa place : ce qu'il écrit est prouvé par popote-api.
+   */
+  ateOther(day: string, meal: Meal, person: string, label: string) {
+    const { plan } = this.slot(day, meal, person)
+    if (plan?.kind !== 'portion') throw new Error(`aucune part prévue ${day} ${meal}`)
+    this.awaiting.set(plan.portion_id, { day, meal, person })
+    this.write(day, meal, person, { state: 'eaten_other', plan: { kind: 'other', label } })
+  }
+
+  /** La part telle que la verrait le serveur. */
+  find(portionId: string): Readonly<Portion> {
+    return this.portion(portionId)
+  }
+
   /** Une ligne notée dans le détail du jour d'une personne. */
   note(day: string, person: string, block: Block, line: DayLine) {
     this.lines.set(line.line_id, { day, person, block, line })
@@ -169,7 +201,9 @@ export class WeekWorld {
 
   freePortions(dish: DishName) {
     const taken = new Set([...this.slots.values()].flatMap((slot) => (slot.state === 'planned' && slot.plan?.kind === 'portion' ? [slot.plan.portion_id] : [])))
-    return this.portions.filter((portion) => portion.dish === dish && !portion.eaten && !taken.has(portion.portion_id) && portion.due_on >= this.today)
+    return this.portions.filter(
+      (portion) => portion.dish === dish && !portion.eaten && !taken.has(portion.portion_id) && !this.awaiting.has(portion.portion_id) && portion.due_on >= this.today,
+    )
   }
 
   /** Branche ce monde sur le navigateur de `person` : toute requête de l'API passe par lui. */
@@ -293,6 +327,50 @@ export class WeekWorld {
   private replacementFor(dish: DishName, offered: ReadonlySet<string>) {
     const names = [dish, ...(Object.keys(DISHES) as DishName[]).filter((name) => name !== dish)]
     return names.flatMap((name) => this.freePortions(name)).find((portion) => !offered.has(portion.portion_id))
+  }
+
+  /**
+   * « Et ta part ? » (§ 4.4, § 8) : la première part de `person` qui attend son devenir. « Au congélateur » est éteint, avec sa raison,
+   * pour une part déjà sortie du congélateur ou d'une recette qui ne se congèle pas ; la règle des 2 jours après la cuisson est du serveur.
+   */
+  private askFate(person: string): Schemas['AskFate'] | null {
+    for (const [portionId, { day, meal, person: owner }] of this.awaiting) {
+      if (owner !== person) continue
+      const portion = this.portion(portionId)
+      const refusal = portion.taken_out_on !== null ? 'taken_out' : NOT_FREEZABLE.has(portion.dish) ? 'not_freezable' : null
+      const { dish_id, short_name } = DISHES[portion.dish]
+      return {
+        kind: 'ask_fate',
+        dish_id,
+        dish_short_name: short_name,
+        freeze: refusal === null ? 'yes' : 'no',
+        freeze_refusal: refusal,
+        meal: { day, meal },
+        noted: 'eaten_other',
+        person_id: person,
+        portion_ids: [portionId],
+        portion_version: 1,
+      }
+    }
+    return null
+  }
+
+  /**
+   * La réponse à « Et ta part ? » (§ 4.4), donnée par `person` pour la part de `owner` qui l'attend : « Au frigo » la libère sans toucher sa date, et propose ce soir
+   * s'il est vide (le serveur cherche le prochain repas vide ; ces scénarios n'ont que ce soir) ; « Au congélateur » lui donne 90 jours ;
+   * « À la poubelle » la jette.
+   */
+  private answerFate(portionId: string, owner: string, fate: Fate, person: string): Schemas['PortionFateDone'] {
+    this.awaiting.delete(portionId)
+    const portion = this.portion(portionId)
+    let offer: Schemas['MealOffer'] | null = null
+    if (fate === 'trash') portion.eaten = true
+    else if (fate === 'freezer') Object.assign(portion, { place: 'freezer', due_on: this.day(FROZEN_DAYS) })
+    else {
+      const tonight = this.slot(this.today, 'dinner', owner)
+      if (tonight.state === 'nothing_planned' && portion.due_on >= this.today) offer = { day: this.today, meal: 'dinner', person_id: owner, portion_id: portionId, slot_version: tonight.version }
+    }
+    return { outcome: 'done', offer, week_patch: this.weekPatch(person) }
   }
 
   /** Le repas à venir ou passé qui prévoit cette part, et la version de sa case. */
@@ -545,8 +623,8 @@ export class WeekWorld {
     return { portions: ordered.slice(0, count).map(({ portion_id }) => ({ portion_id, version: 1 })) }
   }
 
-  /** Le frigo du monde, quand le scénario y a posé des parts : un plat par étagère, ses parts pas mangées. */
-  private fridge(): Schemas['FridgeView'] {
+  /** Le frigo du monde, quand le scénario y a posé des parts : un plat par étagère, ses parts pas mangées ; la bulle demande « Et ta part ? ». */
+  private fridge(person: string): Schemas['FridgeView'] {
     const shelf = (place: Portion['place']) => ({
       dishes: (Object.keys(DISHES) as DishName[]).flatMap((name) => {
         const portions = this.portions.filter((portion) => portion.dish === name && portion.place === place && !portion.eaten)
@@ -557,7 +635,7 @@ export class WeekWorld {
       }),
       products: [],
     })
-    return { ...FRIGO, server_now: this.serverNow, bubble: { kind: 'all_fresh' }, places: { fridge: shelf('fridge'), freezer: shelf('freezer'), pantry: { products: [] } } } as Schemas['FridgeView']
+    return { ...FRIGO, server_now: this.serverNow, bubble: this.askFate(person) ?? { kind: 'all_fresh' }, places: { fridge: shelf('fridge'), freezer: shelf('freezer'), pantry: { products: [] } } } as Schemas['FridgeView']
   }
 
   /** Ce que rend une écriture du jour (§ 6) : la ligne du repas et les mondes ne sont pas ceux que ces scénarios regardent. */
@@ -677,6 +755,7 @@ export class WeekWorld {
     const selection = path.match(/^\/dishes\/([0-9a-f-]+)\/selections$/)?.[1]
     const removal = path.match(/^\/meal-lines\/([0-9a-f-]+)\/removals$/)?.[1]
     const markedDay = path.match(/^\/me\/day-marks\/(\d{4}-\d{2}-\d{2})$/)?.[1]
+    const fate = path.match(/^\/parts\/([0-9a-f-]+)\/fates$/)?.[1]
 
     if (path === '/me') return route.fulfill({ json: ME[person] })
     if (path === '/me/week') return route.fulfill({ json: this.week(person) })
@@ -728,10 +807,23 @@ export class WeekWorld {
       return route.fulfill({ json: { outcome, week_patch: this.weekPatch(person) } satisfies Schemas['TakenNoticesDone'] })
     }
     // Sans parts posées par le scénario, le frigo est celui des captures du Frigo (scénario 11).
-    if (path === '/me/fridge') return route.fulfill({ json: this.portions.length === 0 ? FRIGO : this.fridge() })
+    if (path === '/me/fridge') return route.fulfill({ json: this.portions.length === 0 ? FRIGO : this.fridge(person) })
+    if (fate !== undefined && method === 'POST') {
+      const answer = body() as Schemas['PortionFateAnswer']
+      if (this.fateAnswers.has(answer.id)) {
+        return route.fulfill({ json: { outcome: 'already_done', offer: null, week_patch: this.weekPatch(person) } satisfies Schemas['PortionFateDone'] })
+      }
+      const waiting = this.awaiting.get(fate)
+      if (waiting === undefined) return route.fulfill(problem(409, 'parts_changees'))
+      this.fateAnswers.add(answer.id)
+      return route.fulfill({ status: 201, json: this.answerFate(fate, waiting.person, answer.fate, person) })
+    }
     if (path === '/household') return route.fulfill({ json: this.household(person) })
-    if (path === '/me/today') return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
+    if (path === '/me/today') {
+      return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), chore: this.askFate(person), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
+    }
     if (path === '/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill(problem(404, 'introuvable'))
   }
 

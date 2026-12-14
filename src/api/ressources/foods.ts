@@ -8,6 +8,9 @@ import type { components } from '../schema'
 /** Un produit de « Nos produits » : ses valeurs pour 100 g, son unité et la version à renvoyer pour le corriger ou le retirer. */
 export type EditableFood = components['schemas']['EditableFood']
 
+/** Un produit à apprendre au foyer : ses valeurs pour 100 g ou pour une portion, tapées ou lues sur l'étiquette. */
+export type NewFood = components['schemas']['NewFood']
+
 /** Une correction (merge patch) : une clé absente ne change rien ; `unit` et `unit_g` vont ensemble. */
 export type FoodChange = components['schemas']['FoodChange']
 
@@ -53,6 +56,14 @@ function rejectStale<Data>(call: Promise<Result<Data>>): Promise<Result<Data>> {
 }
 
 const ifMatch = (version: number) => `"v${version}"`
+
+/**
+ * Apprend un produit au foyer. L'`id` du produit et la clé, gardés par l'appelant tant que le produit ne change pas, rendent l'envoi
+ * rejouable sans l'apprendre deux fois. Un nom déjà pris avec d'autres valeurs : `409 aliment_existe`.
+ */
+export async function learnFood({ food, cle, signal }: { food: NewFood; cle: CleIdempotence; signal?: AbortSignal }): Promise<void> {
+  await lit(client.POST('/api/v1/foods', { params: { header: { 'Idempotency-Key': cle } }, body: food, signal }))
+}
 
 export interface FoodCorrection {
   id: string

@@ -9,45 +9,22 @@ import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
+import { Table, type TableColumn } from '../../ui/Table'
 import { SUBJECT_SCREEN } from '../SettingsSubject'
 import { describeRetention, type RetentionRow } from './retention'
 
 const textes = settings.data
 
-/**
- * Le tableau en version étroite, la seule que la colonne d'un sujet laisse : la chose et sa durée sur une ligne, la suite dessous. Les trois
- * moteurs gardent la sémantique d'un tableau sous un autre `display` (WebKit depuis 2023) ; les en-têtes de colonne ne se voient pas, et la
- * suite redit le sien à l'œil seulement.
- */
+const retentionColumns: readonly TableColumn<RetentionRow>[] = [
+  { header: textes.columns.thing, cell: (row) => row.name },
+  { header: textes.columns.duration, cell: (row) => row.duration },
+  { header: textes.columns.onDeletion, cell: (row) => row.onDeletion },
+]
+
+/** Le tableau en version étroite, la seule que la colonne d'un sujet laisse : la chose et sa durée sur une ligne, ce qu'il advient à l'effacement dessous. */
 function RetentionTable({ items, labelledBy }: { items: readonly RetentionItem[]; labelledBy: string }) {
   const rows = items.map(describeRetention).filter((row): row is RetentionRow => row !== null)
-  return (
-    <table aria-labelledby={labelledBy} className="block w-full">
-      <thead className="sr-seul">
-        <tr>
-          <th scope="col">{textes.columns.thing}</th>
-          <th scope="col">{textes.columns.duration}</th>
-          <th scope="col">{textes.columns.onDeletion}</th>
-        </tr>
-      </thead>
-      <tbody className="block divide-y-[length:var(--trait-fin)] divide-filet">
-        {rows.map((row) => (
-          <tr key={row.thing} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2">
-            <th scope="row" className="text-left text-effet font-normal">
-              {row.name}
-            </th>
-            <td className="max-w-32 text-right font-titre text-note font-semibold">
-              {row.duration}
-            </td>
-            <td className="col-span-2 text-note text-gris">
-              <span aria-hidden="true">{textes.columns.onDeletion} : </span>
-              {row.onDeletion}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  return <Table narrow labelledBy={labelledBy} columns={retentionColumns} rows={rows} rowKey={(row) => row.thing} />
 }
 
 /** « Ce que Popote garde », lu à part : une lecture en échec le dit dans son bloc, sans tableau vide, et n'emporte pas « Tout effacer ». */

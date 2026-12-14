@@ -70,7 +70,7 @@ describe('l’accueil', () => {
     expect(plain(screen.getByText('7 jours').closest('p')!.textContent)).toBe('Série : 7 jours')
     expect(screen.getByRole('link', { name: 'Réglages' }).getAttribute('href')).toBe('/reglages')
     expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
-    expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+    expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
     expect(screen.getAllByRole('progressbar').map((gauge) => plain(gauge.getAttribute('aria-label')))).toEqual(['Énergie : 1 240 sur 2 000 kcal', 'Protéines : 68 sur 120 g'])
     expect(['Semaine', 'Frigo', 'Budget', 'Cuisiner'].map(tileName)).toEqual([
       'Semaine : Demain : chili, puis curry',
@@ -119,13 +119,12 @@ describe('l’accueil', () => {
 
   describe('la ligne du repas (§ 4.3), dans ses états de lecture', () => {
     it.each<[string, Partial<MealRow>, string]>([
-      ['un plat est prévu', {}, 'LCe soirLasagnes aux légumesMangé'],
+      ['un plat est prévu', {}, 'LCe soir Autre chose ?Lasagnes aux légumesMangé'],
       ['mangé', { state: 'eaten', last_entry: ENTRY }, 'LMangé !Mangé. AnnulerLasagnes aux légumes+ Dessert'],
       ['autre chose, estimé', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: { ...ENTRY, estimated: true } }, '≈Estimé. AnnulerKebab-frites+ Dessert'],
       ['autre chose, aux valeurs connues', { state: 'other_noted', dish: { ...LASAGNES, name: 'Kebab-frites', short_name: 'kebab', portion_id: null }, last_entry: ENTRY }, '≈Noté. AnnulerKebab-frites+ Dessert'],
       ['un dessert ajouté après le repas', { state: 'eaten', last_entry: { ...ENTRY, kind: 'addition' } }, 'LMangé !Ajouté. AnnulerLasagnes aux légumes+ Dessert'],
-      ['rien de prévu', { state: 'nothing_planned', dish: null }, '?Ce soirRien de prévu'],
-      // Rien à noter avant le repas : « Noter » vient avec H6.
+      ['rien de prévu', { state: 'nothing_planned', dish: null }, '?Ce soirRien de prévuNoter'],
       ['autre chose de prévu, aux valeurs estimées (§ 4.4)', { state: 'other_planned', dish: null, label: 'Resto' }, '≈Ce soirResto'],
       ['pas là', { state: 'away', dish: null }, '?Ce soirJe ne mange pas là'],
     ])('%s', async (_case, overrides, text) => {
@@ -208,7 +207,7 @@ describe('l’accueil', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
       expect(plain(journey().textContent)).toBe('Tes objectifs ? Je doserai tes parts pour toi.Régler')
       expect(screen.getByRole('link', { name: 'Régler' }).getAttribute('href')).toBe('/reglages/objectifs')
-      expect(rowText()).toBe('LCe soirLasagnes aux légumesMangé')
+      expect(rowText()).toBe('LCe soir Autre chose ?Lasagnes aux légumesMangé')
       expect(tileName('Frigo')).toBe('Frigo : 18 parts, 2 à sortir')
       expect(await verifieAxe(container)).toEqual([])
     })
@@ -251,7 +250,7 @@ describe('l’accueil', () => {
 
     it('rien ce soir mais des repas ensuite : seule la ligne du repas change', async () => {
       await shows(todayState(mealRow({ state: 'nothing_planned', dish: null })))
-      expect(rowText()).toBe('?Ce soirRien de prévu')
+      expect(rowText()).toBe('?Ce soirRien de prévuNoter')
       expect(tileName('Semaine')).toBe('Semaine : Demain : chili, puis curry')
       expect(tileName('Cuisiner')).toBe('Cuisiner : Nouvelle session')
       expect(tile('Cuisiner').hasAttribute('data-highlight')).toBe(false)
@@ -285,7 +284,7 @@ describe('l’accueil', () => {
         focusManager.setFocused(true)
       })
       await waitFor(() => expect(bubbleText()).toBe('Bonjour Sam ! Ce midi, c’est chili.'))
-      expect(rowText()).toBe('CCe midiChili sin carneMangé')
+      expect(rowText()).toBe('CCe midi Autre chose ?Chili sin carneMangé')
       expect(screen.getByText('Samedi 14 nov.')).toBeTruthy()
       expect([tileName('Semaine'), tileName('Frigo')]).toEqual(['Semaine : Demain : curry', 'Frigo : Vide'])
       focusManager.setFocused(undefined)

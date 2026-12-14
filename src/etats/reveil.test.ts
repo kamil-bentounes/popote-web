@@ -5,7 +5,7 @@ import { creeClient } from '../api/client'
 import { lit } from '../api/appel'
 import { creeQueryClient } from '../api/query-client'
 import { creeEmetteur, type Evenements } from '../api/evenements'
-import { AFFICHAGE_MIN_MS, creeReveil, INACTIVITE_MS, PALIERS_MS, PRET_MS, SEUIL_MS, useReveil, type EtatReveil } from './reveil'
+import { AFFICHAGE_MIN_MS, creeReveil, INACTIVITE_MS, PALIERS_MS, PRET_MS, SEUIL_MS, useReveil, useReveilGere, type EtatReveil } from './reveil'
 
 beforeEach(() => vi.useFakeTimers({ now: new Date('2026-11-14T10:00:00Z') }))
 afterEach(() => {
@@ -21,7 +21,9 @@ function creeEssai({ enLigne = () => true }: { enLigne?: () => boolean } = {}) {
   const reveil = creeReveil({ emetteur, enLigne })
   const arrete = reveil.demarre()
   const vus: EtatReveil[] = [reveil.lis()]
-  reveil.abonne(() => vus.push(reveil.lis()))
+  reveil.abonne(() => {
+    if (reveil.lis() !== vus.at(-1)) vus.push(reveil.lis())
+  })
   const phases = () => vus.map((etat) => (etat.phase === 'reveil' ? `reveil${etat.palier}` : etat.phase))
   return {
     reveil,
@@ -29,6 +31,7 @@ function creeEssai({ enLigne = () => true }: { enLigne?: () => boolean } = {}) {
     vus,
     phases,
     debut: (id: string) => emetteur.emet('requete:debut', { id, methode: 'GET', chemin: '/api/v1/me' }),
+    debutGere: (id: string) => emetteur.emet('requete:debut', { id, methode: 'POST', chemin: '/api/v1/assistant/transcriptions', reveilGere: true }),
     fin: (id: string, reste: Partial<Fin> = { issue: 'reponse', statut: 200 }) =>
       emetteur.emet('requete:fin', { id, methode: 'GET', chemin: '/api/v1/me', issue: 'reponse', ...reste }),
     avance: (ms: number) => vi.advanceTimersByTime(ms),
@@ -392,6 +395,92 @@ describe('l’arrêt', () => {
   })
 })
 
+describe('le réveil géré par l’écran qui attend (le mode vocal, spec § 7)', () => {
+  it('une requête gérée sans réponse à 7 s n’ouvre jamais l’écran : elle dit seulement que l’API se réveille, jusqu’à sa réponse', () => {
+    const essai = creeEssai()
+    essai.debutGere('a')
+    essai.avance(SEUIL_MS - 1)
+    expect(essai.reveil.lisGere()).toBe(false)
+    essai.avance(1)
+    expect(essai.reveil.lisGere()).toBe(true)
+    essai.avance(7_000 - SEUIL_MS)
+    expect(essai.phases()).toEqual(['repos'])
+    essai.fin('a')
+    expect(essai.reveil.lisGere()).toBe(false)
+    expect(essai.phases()).toEqual(['repos'])
+  })
+
+  it('suit la même règle que l’écran : une API qui a répondu il y a une minute ne dort pas', () => {
+    const essai = creeEssai()
+    essai.debut('a')
+    essai.fin('a')
+    essai.avance(60_000)
+    essai.debutGere('b')
+    essai.avance(7_000)
+    expect(essai.reveil.lisGere()).toBe(false)
+  })
+
+  it('hors ligne, une requête gérée lente n’est pas un réveil', () => {
+    const essai = creeEssai({ enLigne: () => false })
+    essai.debutGere('a')
+    essai.avance(7_000)
+    expect(essai.reveil.lisGere()).toBe(false)
+  })
+
+  it('le reste de l’appli garde son écran : une requête non gérée, en même temps, l’ouvre toujours', () => {
+    const essai = creeEssai()
+    essai.debutGere('a')
+    essai.debut('b')
+    essai.avance(SEUIL_MS)
+    expect(essai.reveil.lis()).toEqual({ phase: 'reveil', palier: 0 })
+    expect(essai.reveil.lisGere()).toBe(true)
+  })
+
+  it('la réponse d’une requête gérée prouve l’éveil : l’écran ouvert par une autre passe à « prêt »', () => {
+    const essai = creeEssai()
+    essai.debut('a')
+    essai.debutGere('b')
+    essai.avance(SEUIL_MS)
+    essai.fin('b')
+    expect(essai.reveil.lis()).toEqual({ phase: 'pret' })
+    expect(essai.reveil.lisGere()).toBe(false)
+  })
+
+  it('reste vrai tant qu’une requête gérée attend encore, et l’annulation de la dernière l’éteint', () => {
+    const essai = creeEssai()
+    essai.debutGere('a')
+    essai.debutGere('b')
+    essai.avance(SEUIL_MS)
+    essai.fin('a', { issue: 'annulee' })
+    expect(essai.reveil.lisGere()).toBe(true)
+    essai.fin('b', { issue: 'annulee' })
+    expect(essai.reveil.lisGere()).toBe(false)
+  })
+
+  it('l’arrêt l’éteint et ne laisse aucun minuteur', () => {
+    const essai = creeEssai()
+    essai.debutGere('a')
+    essai.debutGere('b')
+    essai.avance(SEUIL_MS)
+    essai.arrete()
+    expect(essai.reveil.lisGere()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('useReveilGere rend à un composant l’attente et la suit', () => {
+    const emetteur = creeEmetteur()
+    const reveil = creeReveil({ emetteur })
+    reveil.demarre()
+    const { result } = renderHook(() => useReveilGere(reveil))
+    expect(result.current).toBe(false)
+    act(() => {
+      emetteur.emet('requete:debut', { id: 'a', methode: 'POST', chemin: '/api/v1/assistant/transcriptions', reveilGere: true })
+      vi.advanceTimersByTime(SEUIL_MS)
+    })
+    expect(result.current).toBe(true)
+  })
+})
+
 describe('le magasin', () => {
   it('rend la même référence tant que rien ne change (condition de useSyncExternalStore)', () => {
     const essai = creeEssai()
@@ -464,6 +553,21 @@ describe('avec le vrai client de l’API', () => {
     await vi.advanceTimersByTimeAsync(5_000 - SEUIL_MS)
     await appel
     expect(reveil.lis().phase).toBe('pret')
+  })
+
+  it('une requête d’un client au réveil géré, 7 s sans réponse, ne montre pas l’écran mais dit le réveil', async () => {
+    const emetteur = creeEmetteur()
+    const reveil = creeReveil({ emetteur })
+    reveil.demarre()
+    const reponse = () => new Promise<Response>((resolve) => setTimeout(() => resolve(Response.json({})), 7_000))
+    const appel = creeClient({ fetch: reponse, emetteur, reveilGere: true }).GET('/api/v1/me')
+    await vi.advanceTimersByTimeAsync(SEUIL_MS)
+    expect(reveil.lis()).toEqual({ phase: 'repos' })
+    expect(reveil.lisGere()).toBe(true)
+    await vi.advanceTimersByTimeAsync(7_000 - SEUIL_MS)
+    await appel
+    expect(reveil.lis()).toEqual({ phase: 'repos' })
+    expect(reveil.lisGere()).toBe(false)
   })
 
   it('une coupure du réseau pendant l’attente clôt la veille sans « prêt »', async () => {

@@ -1,7 +1,8 @@
 // Le seul point de contact entre la couche API et les états transverses (réveil, limite, réseau, session) :
 // ils s'y abonnent sans toucher à `client.ts`.
 export type Evenements = {
-  'requete:debut': { id: string; methode: string; chemin: string }
+  /** `reveilGere` : l'écran qui attend la réponse dit lui-même le réveil de l'API (le mode vocal) ; l'écran de réveil ne le recouvre pas. */
+  'requete:debut': { id: string; methode: string; chemin: string; reveilGere?: boolean }
   'requete:fin': { id: string; methode: string; chemin: string; issue: 'reponse' | 'coupure' | 'delai' | 'annulee'; statut?: number }
   /** Une réponse en échec ; `reference` est son `X-Request-Id`, tel que reçu : les dernières erreurs en gardent le numéro (§ 10.1). */
   'reponse:echec': { methode: string; chemin: string; statut: number; reference: string | null }

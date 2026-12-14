@@ -149,6 +149,9 @@ export function useBudgetWrites() {
       if (error instanceof ErreurReseau) return check(write)
       if (error instanceof ErreurApi && error.code === 'virement_perime') return stale(write)
       setFailure({ status: 'refused', write })
+      // Un autre conflit dit aussi que l'écran a lu un budget périmé : le relire donne au prochain appui l'état d'aujourd'hui.
+      // « Réessayer » rejoue, lui, la demande refusée.
+      if (error instanceof ErreurApi && error.status === 409) void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     },
   })
 
