@@ -260,7 +260,8 @@ export class BudgetWorld {
     }
     if (route === 'PATCH /budget/plan') {
       if (stale) return stale
-      Object.assign(this.plan, { step: body.step, theme: body.theme, plan_version: this.plan.plan_version + 1 })
+      // Comme l'API : l'étape et le thème ne changent aucun virement, la version du brouillon reste la même.
+      Object.assign(this.plan, { step: body.step, theme: body.theme })
       const { step, theme, plan_version } = this.plan
       return { status: 200, json: { step, theme, plan_version } satisfies Answer<'/api/v1/budget/plan', 'patch'> }
     }
