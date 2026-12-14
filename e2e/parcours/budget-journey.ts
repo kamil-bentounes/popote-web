@@ -1,5 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
 import { expect, test as guarded, surveille } from '../garde.ts'
+import { CoupleWorld, type CoupleStart } from './budget-couple-world.ts'
 import { MonthWorld, type MonthStart } from './budget-month-world.ts'
 import { ReviewWorld, type ReviewStart } from './budget-review-world.ts'
 import { BudgetWorld, type Start } from './budget-world.ts'
@@ -63,6 +64,34 @@ export const monthTest = guarded.extend<{
   ],
 })
 
+/** Le navigateur de Léa : un second contexte sur le même appareil et la même API, gardé comme celui du test. */
+async function openLea(
+  world: { lea: string; connect: (context: BrowserContext, personId: string) => Promise<void> },
+  browser: Browser,
+  info: TestInfo,
+  provide: (page: Page) => Promise<void>,
+) {
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL } = info.project.use
+  const context = await browser.newContext({
+    viewport,
+    userAgent,
+    deviceScaleFactor,
+    isMobile,
+    hasTouch,
+    locale,
+    timezoneId,
+    baseURL,
+    serviceWorkers: 'block',
+  })
+  await world.connect(context, world.lea)
+  const page = await context.newPage()
+  const problems = await surveille(page)
+  await provide(page)
+  await expectNothingStored(page)
+  await context.close()
+  expect(problems, 'violations de CSP, erreurs de console ou exceptions du navigateur de Léa').toEqual([])
+}
+
 /**
  * Les scénarios du point (12, 32, 33, 34) : le 1er décembre, novembre est à boucler ; `review` dit la règle du foyer pour le reste.
  * Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande, sur le même appareil et la même API.
@@ -79,27 +108,26 @@ export const reviewTest = guarded.extend<{ review: ReviewStart; world: ReviewWor
     },
     { auto: true },
   ],
-  lea: async ({ world, browser }, provide, info) => {
-    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, timezoneId, baseURL } = info.project.use
-    const context = await browser.newContext({
-      viewport,
-      userAgent,
-      deviceScaleFactor,
-      isMobile,
-      hasTouch,
-      locale,
-      timezoneId,
-      baseURL,
-      serviceWorkers: 'block',
-    })
-    await world.connect(context, world.lea)
-    const page = await context.newPage()
-    const problems = await surveille(page)
-    await provide(page)
-    await expectNothingStored(page)
-    await context.close()
-    expect(problems, 'violations de CSP, erreurs de console ou exceptions du navigateur de Léa').toEqual([])
-  },
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
+})
+
+/**
+ * Les scénarios à deux (13, 17 et 22) : le budget que Sam a posé, en novembre ; `couple` dit le jour et si Léa y a déjà dit
+ * « D'accord ». Le navigateur du test est celui de Sam ; `lea`, celui de Léa, s'ouvre à la demande.
+ */
+export const coupleTest = guarded.extend<{ couple: CoupleStart; world: CoupleWorld; sam: void; lea: Page }>({
+  couple: [{ day: 20, leaAgreed: true }, { option: true }],
+  serviceWorkers: 'block',
+  world: async ({ couple }, provide) => provide(new CoupleWorld(couple)),
+  sam: [
+    async ({ world, context, page }, provide) => {
+      await world.connect(context, world.sam)
+      await provide()
+      await expectNothingStored(page)
+    },
+    { auto: true },
+  ],
+  lea: async ({ world, browser }, provide, info) => openLea(world, browser, info, provide),
 })
 
 export { expect }
