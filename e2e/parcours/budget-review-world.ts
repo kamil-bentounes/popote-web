@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
-import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, monthlyOf, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -444,6 +444,7 @@ export class ReviewWorld {
       scope: 'shared' as const,
       owner_seat_id: null,
       amount: euros(cents),
+      monthly: monthlyOf({ amount: euros(cents), period }),
       due_month: period === 'month' ? null : 1,
       version: 1,
     })

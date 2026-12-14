@@ -4520,7 +4520,7 @@ export interface paths {
         put?: never;
         /**
          * Inventer une recette pour une envie
-         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache) et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` et l'aliment en cause, `food`). Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
+         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache), qu'aucun n'est de la viande ou du poisson pour un foyer végétarien et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` : `incomplete`, `allergen`, `diet`, `needs_ingredient` ou `implausible`, et l'aliment en cause, `food`). Les goûts du foyer (végétarien, plus protéiné) guident le modèle. Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
          */
         post: operations["invent_recipe"];
         delete?: never;
@@ -5015,8 +5015,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Valider ou abandonner un bloc
-         * @description Écrit ce que le bloc propose, à la version que la personne a vue (un récapitulatif : le repas, comme `POST /me/meal-entries`), ou l'abandonne sans rien écrire. L'assistant n'est pas appelé : la validation passe même quand il se repose ou qu'il est coupé. Sa réponse au fil (« Tout est noté. ») vient après, dans `GET /threads/{id}`. La même validation rejouée rend ce qui a été écrit. Le repas a changé depuis le récapitulatif : `409 moment_change`, avec le bloc et son `recompose_reason` ; le serveur le recompose aussitôt, à relire avant de valider de nouveau. Un bloc `reglage` applique le réglage (« C'est réglé. ») ; s'il a changé depuis le bloc (`409 reglage_change`), ou si la couleur vient d'être prise (`409 couleur_prise`), rien ne s'écrit et le bloc se recompose de même. Un bloc `charges` pose toutes ses lignes dans le Budget, ou aucune : le Budget en refuse une, `409 charges_refusees` dit pourquoi (`reason`) et laquelle (`line`), et le bloc reste à abandonner ou à redire.
+         * Valider, faire rembourser ou abandonner un bloc
+         * @description Écrit ce que le bloc propose, à la version que la personne a vue (un récapitulatif : le repas, comme `POST /me/meal-entries`), ou l'abandonne sans rien écrire. L'assistant n'est pas appelé : la validation passe même quand il se repose ou qu'il est coupé. Sa réponse au fil (« Tout est noté. ») vient après, dans `GET /threads/{id}`. La même validation rejouée rend ce qui a été écrit. Le repas a changé depuis le récapitulatif : `409 moment_change`, avec le bloc et son `recompose_reason` ; le serveur le recompose aussitôt, à relire avant de valider de nouveau. Un bloc `reglage` applique le réglage (« C'est réglé. ») ; s'il a changé depuis le bloc (`409 reglage_change`), ou si la couleur vient d'être prise (`409 couleur_prise`), rien ne s'écrit et le bloc se recompose de même. Un bloc `charges` pose toutes ses lignes dans le Budget, ou aucune : le Budget en refuse une, `409 charges_refusees` dit pourquoi (`reason`) et laquelle (`line`), et le bloc reste à abandonner ou à redire. Un bloc `depense` ou `avance` note la dépense ou l'avance (`advance`) : `valider` la retire du prochain virement de qui a payé, `rembourser` la fait rendre par le joint (`422 action_hors_liste` pour un autre genre). Le Budget la refuse (passée ou avancée entre-temps, mois écoulé) : `409 avance_refusee`, avec `reason` et `line`, et rien n'est noté.
          */
         post: operations["validate_thread_block"];
         delete?: never;
@@ -5340,6 +5340,55 @@ export interface components {
             /**
              * Version
              * @description La version du brouillon ajusté, celle de son `ETag`.
+             */
+            version: number;
+        };
+        /**
+         * AdvanceBlock
+         * @description Des charges à deux payées d'un compte personnel ; les mêmes deux gestes que la dépense.
+         */
+        AdvanceBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["MoneyContent"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "avance";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
              */
             version: number;
         };
@@ -6124,8 +6173,10 @@ export interface components {
         };
         /** BlockValidated */
         BlockValidated: {
+            /** @description La dépense ou l'avance notée, telle que `GET /budget/advances` la montre aujourd'hui ; `null` pour un bloc abandonné ou d'un autre genre. */
+            advance: components["schemas"]["Avance"] | null;
             /** Block */
-            block: components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"];
+            block: components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"];
             /** @description Ce qu'un récapitulatif validé a noté, tel que `POST /me/meal-entries` le rend ; `null` pour un bloc abandonné ou d'un autre genre. Rejoué à l'identique pour la même validation. */
             meal_entry: components["schemas"]["MealEntryNoted"] | null;
         };
@@ -6133,9 +6184,10 @@ export interface components {
         BlockValidation: {
             /**
              * Action
+             * @description `rembourser` (« Me rembourser plutôt ») : pour une dépense ou une avance seulement, notée sans rien retirer du virement ; le joint la rend.
              * @enum {string}
              */
-            action: "valider" | "abandonner";
+            action: "valider" | "rembourser" | "abandonner";
             /**
              * Version
              * @description La version que la personne a vue.
@@ -6402,7 +6454,7 @@ export interface components {
         CatchUp: {
             /**
              * Meals
-             * @description Les repas passés et pas notés des 7 derniers jours, du plus ancien au plus récent ; sans les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ».
+             * @description Les repas passés et pas notés des 7 derniers jours, du plus ancien au plus récent ; sans ceux finis avant l'arrivée de la personne au foyer, les jours marqués « je ne note pas » ni les cartes passées par « je ne sais plus ».
              */
             meals: components["schemas"]["CatchUpCard"][];
         };
@@ -6669,6 +6721,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6713,6 +6767,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -6863,6 +6919,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** @description Sa part d'un mois : le montant divisé par 1, 3 ou 12 selon la période, au centime supérieur, comme dans les totaux. */
+            monthly: components["schemas"]["Montant"];
             /**
              * Nature
              * @enum {string}
@@ -8013,6 +8071,26 @@ export interface components {
              */
             id: string;
         };
+        /** CreditADepartager */
+        CreditADepartager: {
+            /**
+             * Date
+             * Format: date
+             * @description Un jour du calendrier AAAA-MM-JJ, au sens de Europe/Paris.
+             */
+            date: string;
+            /**
+             * My Answer
+             * @description Ce que la personne qui lit a déjà répondu ; nulle tant qu'elle n'a pas répondu.
+             */
+            my_answer: ("mine" | "not_mine") | null;
+            /**
+             * Operation Id
+             * Format: uuid
+             * @description Le crédit : « C'est le tien ? » y répond par `POST /budget/operations/{id}/transfer-attributions`.
+             */
+            operation_id: string;
+        };
         /**
          * Crew
          * @description Qui cuisine et avec quoi : le catalogue entier des appareils, allumés ou non.
@@ -8174,7 +8252,7 @@ export interface components {
          * @description Ce que « Ce que je sais de toi » nomme (spec foyer-réglages § 9.3), en codes que l'écran traduit.
          * @enum {string}
          */
-        DataCategory: "first_name" | "email_address" | "household_name" | "other_member_day" | "weight" | "my_goals" | "my_meals" | "week" | "fridge" | "shopping" | "recipes" | "facts" | "allergies" | "photos" | "voice";
+        DataCategory: "first_name" | "email_address" | "household_name" | "other_member_day" | "weight" | "my_goals" | "my_meals" | "week" | "fridge" | "shopping" | "recipes" | "facts" | "allergies" | "tastes" | "photos" | "voice";
         /** DataContents */
         DataContents: {
             /**
@@ -9489,6 +9567,56 @@ export interface components {
             food_id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * ExpenseBlock
+         * @description Une dépense d'un poste, en liquide ou non : « Valider » la retire du virement, « rembourser » la fait
+         *     rendre par le joint.
+         */
+        ExpenseBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["MoneyContent"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "depense";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
+             */
+            version: number;
         };
         /**
          * ExtraPortion
@@ -12190,7 +12318,7 @@ export interface components {
         MealSlot: {
             /**
              * Needs Noting
-             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté.
+             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté, fini après l'arrivée de la personne au foyer.
              */
             needs_noting: boolean;
             /**
@@ -12827,6 +12955,43 @@ export interface components {
          * @enum {string}
          */
         Monde: "fridge" | "week" | "budget" | "household";
+        /**
+         * MoneyContent
+         * @description La charge d'un bloc `depense` ou `avance`, sans la demande que la validation rejoue.
+         */
+        MoneyContent: {
+            carried: components["schemas"]["Montant"] | null;
+            /** Cash */
+            cash: boolean;
+            /** Deduct Month */
+            deduct_month: string | null;
+            /**
+             * Incurred On
+             * Format: date
+             */
+            incurred_on: string;
+            /** Lines */
+            lines: components["schemas"]["MoneyLine"][];
+            owed: components["schemas"]["Montant"];
+            payer: components["schemas"]["PersonneNommee"];
+            /** Place */
+            place: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "confirmed" | "pending_confirmation";
+            /** Summary */
+            summary: components["schemas"]["popote_api__ia__segments__Segment"][];
+            transfer_after: components["schemas"]["Montant"] | null;
+            transfer_before: components["schemas"]["Montant"] | null;
+        };
+        /** MoneyLine */
+        MoneyLine: {
+            amount: components["schemas"]["Montant"];
+            /** Label */
+            label: string;
+        };
         /**
          * Montant
          * @description Une somme d'argent : des centimes entiers (négatif pour un avoir) et la devise, toujours l'euro.
@@ -15538,13 +15703,14 @@ export interface components {
         /**
          * ProblemeDesCharges
          * @description `charges_refusees` : le Budget refuse une ligne d'un bloc `charges` ; aucune n'est posée.
+         *     `avance_refusee` : le Budget refuse une dépense ou une avance ; rien n'est noté.
          */
         ProblemeDesCharges: {
             /**
              * Block
              * @description Absent pour `bloc_introuvable`.
              */
-            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
+            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"]) | null;
             /**
              * Code
              * @description Code machine stable, par exemple `base_indisponible`.
@@ -15564,14 +15730,14 @@ export interface components {
             instance: string;
             /**
              * Line
-             * @description La ligne refusée, à partir de 1 ; pour `charges_refusees`.
+             * @description La ligne refusée, à partir de 1 ; pour `charges_refusees`, et pour `avance_refusee` quand le refus vient d'une ligne (`deja_passee`, `deja_avancee`).
              */
             line?: number | null;
             /**
              * Reason
-             * @description Présent pour `charges_refusees`.
+             * @description Présent pour `charges_refusees` et `avance_refusee`.
              */
-            reason?: ("charge_existe" | "budget_deja_pose" | "plan_non_modifiable" | "sans_place" | "sans_plan") | null;
+            reason?: ("charge_existe" | "budget_deja_pose" | "plan_non_modifiable" | "sans_place" | "sans_plan") | ("deja_passee" | "deja_avancee" | "budget_non_pose" | "date_invalide" | "place_sans_personne" | "charge_invalide") | null;
             /** Status */
             status: number;
             /** Title */
@@ -15625,7 +15791,7 @@ export interface components {
              * Block
              * @description Absent pour `bloc_introuvable`.
              */
-            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
+            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"]) | null;
             /**
              * Code
              * @description Code machine stable, par exemple `base_indisponible`.
@@ -16492,6 +16658,16 @@ export interface components {
              * @description La proposition ouverte, que l'autre accepte ou refuse.
              */
             proposal_id: string | null;
+            /**
+             * Proposed Always
+             * @description « Toujours pareil » : acceptée, la réponse proposée devient aussi la règle du foyer ; nul hors de `proposed`.
+             */
+            proposed_always: boolean | null;
+            /**
+             * Proposed Choice
+             * @description La réponse que la proposition ouverte demande d'accepter ; nulle hors de `proposed`.
+             */
+            proposed_choice: ("take" | "cushion" | "deduct") | null;
             /** @description L'auteur de la proposition ouverte. */
             proposer: components["schemas"]["PersonneNommee"] | null;
             /**
@@ -17743,6 +17919,16 @@ export interface components {
             effective_month: string | null;
             /** Months */
             months: string[];
+            /**
+             * Proposed Always
+             * @description « Toujours pareil » : acceptée, elle devient aussi la règle du foyer ; nul hors de `proposed`.
+             */
+            proposed_always: boolean | null;
+            /**
+             * Proposed Choice
+             * @description La réponse que la proposition ouverte demande d'accepter ; nulle hors de `proposed`.
+             */
+            proposed_choice: ("take" | "cushion" | "deduct") | null;
             proposer: components["schemas"]["PersonneNommee"] | null;
             /**
              * Rule
@@ -19982,7 +20168,7 @@ export interface components {
              * Last Block
              * @description Le dernier bloc du fil, quel que soit son état : validé, il reste lisible même si la réponse qui le conclut n'est pas venue.
              */
-            last_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
+            last_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"]) | null;
             /** @description `null` tant qu'aucun tour n'a commencé. */
             last_turn: components["schemas"]["LastTurn"] | null;
             /**
@@ -19991,7 +20177,7 @@ export interface components {
              */
             messages: components["schemas"]["ThreadMessage"][];
             /** Pending Block */
-            pending_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
+            pending_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"]) | null;
         };
         /** ThreadMessage */
         ThreadMessage: {
@@ -20786,10 +20972,21 @@ export interface components {
             /** Received On */
             received_on: string | null;
             /**
+             * Seat Id
+             * Format: uuid
+             * @description La place du virement : « le mien » l'envoie à `transfer-attributions`.
+             */
+            seat_id: string;
+            /**
              * State
              * @enum {string}
              */
             state: "to_pay" | "announced" | "received" | "partly_received" | "late" | "tied" | "to_confirm" | "waiting_for_partner";
+            /**
+             * Tied Credits
+             * @description Pour `tied` : les crédits du même montant que rien ne départage, du plus ancien au plus récent ; vide sinon.
+             */
+            tied_credits: components["schemas"]["CreditADepartager"][];
             /** Version */
             version: number | null;
         };
@@ -20905,7 +21102,7 @@ export interface components {
         WeekFresh: {
             /**
              * Count
-             * @description Les parts bonnes créées depuis la dernière réponse au placement.
+             * @description Les parts bonnes, sur aucun repas, créées depuis la dernière réponse au placement.
              */
             count: number;
             /**
@@ -63386,7 +63583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"];
+                    "application/json": components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"];
                 };
             };
             /** @description Pas de session */
@@ -63584,7 +63781,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemeDuBloc"];
                 };
             };
-            /** @description Le bloc a changé (`bloc_version_perimee`), est déjà traité (`bloc_deja_traite`), le repas ou le réglage a changé (`moment_change`, `reglage_change`), la couleur vient d'être prise (`couleur_prise`) ou le Budget refuse une charge (`charges_refusees`, avec `reason` et `line`) : avec le bloc. */
+            /** @description Le bloc a changé (`bloc_version_perimee`), est déjà traité (`bloc_deja_traite`), le repas ou le réglage a changé (`moment_change`, `reglage_change`), la couleur vient d'être prise (`couleur_prise`) ou le Budget refuse une charge, une dépense ou une avance (`charges_refusees`, `avance_refusee`, avec `reason` et `line`) : avec le bloc. */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
@@ -63628,7 +63825,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Il manque une donnée au bloc (`bloc_incomplet`), avec lui ; ou corps invalide. */
+            /** @description Il manque une donnée au bloc (`bloc_incomplet`), avec lui ; `rembourser` hors d'une dépense ou d'une avance (`action_hors_liste`) ; ou corps invalide. */
             422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */

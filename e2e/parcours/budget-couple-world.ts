@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
-import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, monthlyOf, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -177,6 +177,7 @@ export class CoupleWorld {
     if (charge === undefined) return problem(404, 'introuvable')
     if (request.headers()['if-match'] !== `"v${charge.version}"`) return problem(412, 'version_perimee', { current: charge })
     const amount = body.amount as Schemas['Montant']
+    const monthly = monthlyOf({ amount, period: charge.period })
     let proposalId: string | null = null
     if (charge.scope === 'shared') {
       if (this.proposal !== null) return problem(409, 'proposition_en_cours')
@@ -186,10 +187,10 @@ export class CoupleWorld {
     } else {
       Object.assign(
         this.baseline.find((one) => one.id === id)!,
-        { amount, version: charge.version + 1 },
+        { amount, monthly, version: charge.version + 1 },
       )
     }
-    Object.assign(charge, { amount, version: charge.version + 1 })
+    Object.assign(charge, { amount, monthly, version: charge.version + 1 })
     this.planVersion += 1
     return {
       status: 200,
@@ -219,7 +220,7 @@ export class CoupleWorld {
     } else {
       for (const charge of this.plan) {
         const kept = this.baseline.find((one) => one.id === charge.id)!
-        if (kept.amount.amount_cents !== charge.amount.amount_cents) Object.assign(charge, { amount: kept.amount, version: charge.version + 1 })
+        if (kept.amount.amount_cents !== charge.amount.amount_cents) Object.assign(charge, { amount: kept.amount, monthly: kept.monthly, version: charge.version + 1 })
       }
       this.planVersion += 1
     }
@@ -266,6 +267,7 @@ export class CoupleWorld {
       scope: owner === null ? 'shared' : 'seat',
       owner_seat_id: owner,
       amount: euros(cents),
+      monthly: euros(cents),
       period: 'month',
       due_month: null,
       version: 1,
