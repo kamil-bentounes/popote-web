@@ -246,6 +246,7 @@ describe('Ajouter une recette (/recettes/ajouter)', () => {
     [() => problem(429, 'quota_cuisiner_epuise'), 'Plus de lecture ce mois-ci : ça repart le 1er. Tu peux l’écrire toi-même.'],
     [() => problem(429, 'limite_assistant', { 'Retry-After': '60' }), 'Popote a atteint sa limite du jour : elle repart demain.'],
     [() => problem(503, 'assistant_indisponible'), 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
+    [() => problem(429, 'trop_de_requetes', { 'Retry-After': '30' }), 'Trop de demandes. Réessaie dans 30 secondes.'],
     [() => HttpResponse.error(), 'Je n’ai pas réussi à lire. Réessaie dans un instant.'],
     [() => problem(422, 'lecture_illisible'), 'Je n’arrive pas à lire. Colle la recette elle-même : ses ingrédients et ses étapes.'],
     [() => problem(422, 'recette_trop_grande'), 'C’est trop long pour un brouillon. Coupe la recette en deux.'],

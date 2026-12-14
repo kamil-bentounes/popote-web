@@ -1,0 +1,35 @@
+import { LINE_MAX } from '../api/ressources/recipe-drafts'
+import { parseNumber } from './numbers'
+
+interface Amount {
+  quantity: number | null
+  unit: string | null
+}
+
+const LEADING_NUMBER = /^(\d+(?:[.,]\d+)?)(\s*)/
+// Comme on l'écrit à la main : « 1,5 », « 1500 », jamais « 1 500 » ni « 1e-7 ».
+const handwritten = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 20, useGrouping: false })
+
+/**
+ * La ligne telle qu'elle s'écrit avec sa quantité et son unité corrigées : « 800 g de courgettes » passé à 1 kg devient
+ * « 1 kg de courgettes ». Elle n'est réécrite que si elle commence par la quantité lue, suivie de l'unité lue quand
+ * l'unité change, et si elle tient encore dans sa longueur ; sinon elle reste telle quelle.
+ */
+export function rewrittenLine(line: Amount & { text: string }, after: Amount): string {
+  const rewritten = rewrite(line, after)
+  return rewritten.length <= LINE_MAX ? rewritten : line.text
+}
+
+function rewrite(line: Amount & { text: string }, after: Amount): string {
+  const number = LEADING_NUMBER.exec(line.text)
+  if (line.quantity === null || after.quantity === null || number === null) return line.text
+  if (parseNumber(number[1]!) !== line.quantity) return line.text
+  const rest = line.text.slice(number[0].length)
+  const written = `${handwritten.format(after.quantity)}${number[2]}`
+  if (after.unit === line.unit) return written + rest
+  if (line.unit === null || after.unit === null || !startsWithWord(rest, line.unit)) return line.text
+  return written + after.unit + rest.slice(line.unit.length)
+}
+
+const startsWithWord = (text: string, word: string) =>
+  text.toLocaleLowerCase('fr').startsWith(word.toLocaleLowerCase('fr')) && !/^\p{L}/u.test(text.slice(word.length))

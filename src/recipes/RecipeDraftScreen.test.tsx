@@ -374,7 +374,7 @@ function keeps(reply: () => Response = () => HttpResponse.json({ recipe_id: RECI
 }
 const refusal = (status: number, code: string) => () =>
   HttpResponse.json({ code, title: code, status }, { status, headers: { 'Content-Type': 'application/problem+json' } })
-const question = () => screen.getByRole('region', { name: /combien|lequel|quelle|vérifier|parts/ })
+const question = () => screen.getByRole('region', { name: /combien|lequel|quel|vérifier|parts/ })
 // Les durées et les poids s'écrivent avec une espace insécable (spec § 19) : on les nomme avec une espace simple.
 const pill = (name: string) =>
   within(question()).getByRole('button', {
@@ -526,6 +526,21 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await user.click(pill(labels[0]!))
 
     await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer }]))
+  })
+
+  it('un aliment à confirmer sans aucun choix ne demande pas « lequel de ces aliments » : il fait chercher, et celui qu’on touche répond', async () => {
+    fakeApi({ ...GRATIN, questions: [{ id: 'q', kind: 'confirm_food', ingredient_id: 'i3', choices: [] }] }, DONE)
+    const sent = answers()
+    serveur.use(http.get(`${API}/food-references`, () => HttpResponse.json({ items: [{ id: 'f9', name: 'chèvre frais' }] })))
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(read(question().querySelector('p'))).toBe('« du fromage » : c’est quel aliment ? Cherche-le.')
+    await user.type(within(question()).getByRole('searchbox', { name: 'Chercher un aliment' }), 'chèvre')
+    const found = await within(question()).findByRole('list', { name: 'Chercher un aliment' })
+    await user.click(within(found).getByRole('button', { name: 'chèvre frais' }))
+
+    await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer: { kind: 'food', food_id: 'f9' } }]))
   })
 
   it('« Un filet (pas compté) » répond que la ligne ne compte pas', async () => {
@@ -1169,6 +1184,29 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent[0]!.headers.get('Idempotency-Key')).toMatch(/^"[0-9a-f-]{36}"$/)
     expect(api.reads()).toBe(2)
     expect(within(ticket()).queryByRole('form')).toBeNull()
+  })
+
+  it.each([
+    ['sa quantité', '800 g de courgettes', '600', 'g', '600 g de courgettes'],
+    ['sa quantité et son unité', '800 g de courgettes', '1,5', 'kg', '1,5 kg de courgettes'],
+    ['sa quantité, devant une unité au pluriel', '2 pots de crème', '3', 'pot', '3 pots de crème'],
+    ['une quantité qu’elle n’écrivait pas', 'du fromage', '100', 'g', 'du fromage'],
+  ])('une ligne dont on change %s se réécrit de même, si elle l’écrivait', async (_case, before, quantity, unit, after) => {
+    fakeApi(GRATIN, { ...GRATIN, version: 3 })
+    const sent = edits()
+    const { user } = mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    await user.click(lineButton(before))
+    await user.clear(field('Quantité (facultatif)'))
+    await user.type(field('Quantité (facultatif)'), quantity)
+    await user.clear(field('Unité (facultatif)'))
+    await user.type(field('Unité (facultatif)'), unit)
+    await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    const line = (sent[0]!.body as typeof AS_SENT).ingredients.find((each) => each.text === after)
+    expect(line).toMatchObject({ quantity: parseFloat(quantity.replace(',', '.')), unit })
   })
 
   it('une quantité et une unité vidées deviennent nulles ; une quantité qui n’est pas un nombre positif se dit, sans rien envoyer', async () => {

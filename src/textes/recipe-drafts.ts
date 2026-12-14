@@ -113,6 +113,8 @@ export const addRecipe = {
     }
   },
   unavailable,
+  // Comme la lecture d'une étiquette dans « Aujourd'hui ».
+  tooFast: (wait: string): Said => ({ strong: 'Trop de demandes.', after: ` Réessaie dans ${wait}.` }),
   again: 'Reprendre',
 } as const
 
@@ -354,6 +356,8 @@ export const draftQuestions = {
   servings: { strong: 'Pour combien de parts ?', after: ' Ce n’était pas écrit.' },
   // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
   confirmFood: (line: string): Said => ({ strong: `« ${line} » : lequel de ces aliments ?`, after: '' }),
+  // Proposé : sans aucun aliment à proposer, on cherche d'emblée.
+  confirmFoodSearch: (line: string): Said => ({ strong: `« ${line} » : c’est quel aliment ?`, after: ' Cherche-le.' }),
   containerWeight: (container: Container, food: string): Said => ({
     strong: `${CONTAINER[container]}, c’est combien ?`,
     after: ` (${food})`,
