@@ -7,7 +7,6 @@ import { RecipeControls, RecipeGrid } from '../recipes/RecipeBrowser'
 import { useRecipeBrowser, type ShowRecipes } from '../recipes/useRecipeBrowser'
 import { cooking as texts } from '../textes/cooking'
 import { recipes as recipeTexts } from '../textes/recipes'
-import { SoonMark } from '../today/SoonMark'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
@@ -50,6 +49,8 @@ function ChosenMenu({ id }: { id: string }) {
   const browser = useRecipeBrowser(toRecipeSearch(address), show)
   const writes = useMenuWrites(id)
   const retained = new Map(session.recipes.map((recipe) => [recipe.recipe_id, recipe.servings]))
+  // Validé (aux courses ou prêt), le menu se reprend sans proposer ni redemander.
+  const short = session.state === 'menu' && session.retained_servings < session.target_servings
 
   const said =
     writes.outcome === null
@@ -83,14 +84,17 @@ function ChosenMenu({ id }: { id: string }) {
             {said}
           </Bubble>
         </div>
-        {session.state === 'menu' && session.retained_servings < session.target_servings && (
+        {short && (
           <Link from="/cuisiner/session/$id/menu" to="." search={{ propose: true }} className="bouton bouton--blanc">
             {session.recipes.length === 0 ? texts.menu.propose : texts.menu.complete}
           </Link>
         )}
-        <Button disabled className="relative">
+        <Button
+          disabled={session.recipes.length === 0}
+          busy={writes.confirming}
+          onClick={() => writes.toShopping(short ? session.target_servings - session.retained_servings : 0)}
+        >
           {texts.menu.toShopping}
-          <SoonMark />
         </Button>
         {session.recipes.length > 0 && (
           <ul aria-label={texts.menu.retained} className="flex flex-col gap-2">
