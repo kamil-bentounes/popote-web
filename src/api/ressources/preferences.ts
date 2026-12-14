@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { lit } from '../appel'
-import { client } from '../client'
+import { client, clientReveilGere } from '../client'
 import type { CleIdempotence } from '../idempotence'
 import { optionsEcriture } from '../reprises'
 import type { components } from '../schema'
@@ -11,6 +11,12 @@ export type Preferences = components['schemas']['Preferences']
 export const preferencesOptions = queryOptions({
   queryKey: ['moi', 'preferences'],
   queryFn: ({ signal }) => lit(client.GET('/api/v1/me/preferences', { signal })),
+})
+
+/** Les mêmes préférences, lues pour le mode vocal (« Popote parle ») : il dit lui-même le réveil de l'API. */
+export const voicePreferencesOptions = queryOptions({
+  ...preferencesOptions,
+  queryFn: ({ signal }) => lit(clientReveilGere.GET('/api/v1/me/preferences', { signal })),
 })
 
 export interface SpeakRepliesVariables {

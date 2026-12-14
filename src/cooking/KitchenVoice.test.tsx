@@ -8,6 +8,7 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from 
 import { LEA_ID, SAM_ID } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, sheet, timer } from '../test/kitchen'
 import { FakeRecognition } from '../test/recognition'
+import { DESKTOP, setViewport } from '../test/viewport'
 import { ringAlarm } from './alarmSound'
 
 // « Maintenir pour parler » et mains libres (§ 11.5), sur le VRAI arbre de routes : seuls l'API, la reconnaissance, la voix et le son de
@@ -408,6 +409,15 @@ describe('maintenir pour parler', () => {
     expect(screen.getAllByRole('button', { name: /Parle-moi/ })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Parler' })).not.toBeInTheDocument()
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('sur PC, la cuisine prend toute la largeur (spec Cuisiner § 15) : Popote y reste la barre, avec ce micro, sans colonne', async () => {
+    setViewport(DESKTOP)
+    open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    expect(screen.getByRole('button', { name: 'Parle-moi, ou écris' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Popote' })).not.toBeInTheDocument()
   })
 })
 

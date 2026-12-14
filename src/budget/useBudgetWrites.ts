@@ -4,12 +4,13 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
-import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
+import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer, type ReadTransfer } from '../api/ressources/budget-transfer'
 import { useEnLigne } from '../etats/reseau'
 
 /** Une écriture de l'écran Budget. Sa clé naît au toucher et se garde d'un essai à l'autre : « Réessayer » rejoue la même. */
 export type BudgetWrite =
-  | { kind: 'declare' | 'retract' | 'remind'; transferId: string; key: CleIdempotence }
+  | { kind: 'declare' | 'retract'; transferId: string; transferVersion: number; key: CleIdempotence }
+  | { kind: 'remind'; transferId: string; key: CleIdempotence }
   | { kind: 'claim'; transferId: string; mine: boolean; key: CleIdempotence }
   | { kind: 'accept'; key: CleIdempotence }
   | { kind: 'answer'; proposalId: string; answer: 'accept' | 'refuse'; key: CleIdempotence }
@@ -61,15 +62,18 @@ const target = (write: BudgetWrite | BudgetWish): string => ('transferId' in wri
 const sameWish = (first: BudgetWrite | BudgetWish, second: BudgetWrite | BudgetWish) =>
   JSON.stringify({ ...first, key: undefined }) === JSON.stringify({ ...second, key: undefined })
 
+const read = (write: { transferId: string; transferVersion: number }): ReadTransfer => ({ id: write.transferId, version: write.transferVersion })
+
 async function send(write: BudgetWrite): Promise<void> {
   switch (write.kind) {
     case 'declare':
-      return declareTransfer(write.transferId, write.key)
+      return declareTransfer(read(write), write.key).then(() => undefined)
     case 'retract':
-      return retractTransfer(write.transferId, write.key)
+      return retractTransfer(read(write), write.key).then(() => undefined)
     case 'remind':
       try {
-        return await remindTransfer(write.transferId, write.key)
+        await remindTransfer(write.transferId, write.key)
+        return
       } catch (error) {
         // Un rappel est déjà parti aujourd'hui : il n'y en a qu'un par jour, celui-là suffit.
         if (error instanceof ErreurApi && error.code === 'rappel_deja_envoye') return
@@ -134,7 +138,13 @@ export function useBudgetWrites() {
     retry: reessaie,
     mutationFn: send,
     onSuccess: (_data, write) => written(write),
-    onError: (error, write) => (error instanceof ErreurReseau ? check(write) : setFailure({ status: 'refused', write })),
+    onError: (error, write) => {
+      if (error instanceof ErreurReseau) return check(write)
+      setFailure({ status: 'refused', write })
+      // Un conflit (`virement_perime`…) dit que l'écran a lu un budget périmé : le relire donne au prochain appui la version
+      // d'aujourd'hui, donc une clé neuve. « Réessayer » rejoue, lui, la demande refusée.
+      if (error instanceof ErreurApi && error.status === 409) void queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+    },
   })
 
   const onItsWay = (write: BudgetWrite | BudgetWish) =>
