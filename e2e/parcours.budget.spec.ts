@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
+import { expectLegendInsideItsBlock } from './aides/legende.ts'
 import { bubble, capture, expect, spaced, test } from './parcours/budget-journey.ts'
 import { CONDO_SENTENCE, type SeedCharge } from './parcours/budget-world.ts'
 import { closePopote, tellPopote } from './parcours/today-journey.ts'
@@ -370,6 +371,7 @@ test.describe('brancher le compte joint', () => {
     await page.getByRole('radio', { name: 'Finit par 4821' }).check()
     await connect.click()
     await expect(page.getByText('Léa verra toutes les opérations de ce compte.')).toBeVisible()
+    await expectLegendInsideItsBlock(page.getByRole('group', { name: 'Léa verra toutes les opérations de ce compte. C’est bien votre compte joint ?' }))
     await page.getByRole('button', { name: 'Oui, c’est lui' }).click()
     await expect(page.getByText('37 opérations lues', { exact: true })).toBeVisible()
     await expect(bubble(page)).toHaveText('37 opérations. Je les range ce soir, et tu valides.')
@@ -414,7 +416,9 @@ test.describe('brancher un compte perso', () => {
 
     await page.getByRole('checkbox', { name: 'Finit par 5310' }).check()
     await page.getByRole('button', { name: 'Brancher ce compte perso' }).click()
-    await expect(page.getByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso ?' })).toBeVisible()
+    const confirmation = page.getByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso ?' })
+    await expect(confirmation).toBeVisible()
+    await expectLegendInsideItsBlock(confirmation)
     await page.getByRole('button', { name: 'Oui, c’est lui' }).click()
     await expect(page.getByText('37 opérations lues', { exact: true })).toBeVisible()
     expect(

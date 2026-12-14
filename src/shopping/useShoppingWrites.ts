@@ -1,6 +1,6 @@
 import { useMutation, useMutationState, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { ErreurApi } from '../api/erreurs'
+import { ErreurApi, estRefus } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { removeRecipe, rereadCooking, sessionOptions } from '../api/ressources/cooking'
 import {
@@ -10,6 +10,7 @@ import {
   keepAtHome,
   LineChanged,
   moveLine,
+  proposeReplacement,
   removeLine,
   reportAtHomeOut,
   reportNotFound,
@@ -59,14 +60,15 @@ type Gesture =
  * Ce que la bulle dit d'un geste, à la place du compte des articles : la ligne a changé entre-temps (`by`, la personne qui l'a cochée,
  * quand la liste à jour le dit), le placard en a déjà utilisé une partie (`removed`, ce qui en est sorti dans chaque unité gardée), un
  * article est ajouté ou l'était déjà, une session est prête, les courses sont finies (`left`, les articles gardés pour plus tard), le
- * remplaçant n'est plus sûr, la réponse s'est perdue et la liste relue ne montre pas le geste, ou le serveur l'a refusé.
+ * remplaçant n'est plus sûr, la réponse s'est perdue et la liste relue ne montre pas le geste, le serveur l'a refusé, ou Popote a atteint
+ * sa limite du jour.
  */
 export type ShoppingOutcome =
   | { kind: 'changed'; by: string | null }
   | { kind: 'used'; removed: Quantity[]; name: string }
   | { kind: 'added'; name: string }
   | { kind: 'finished'; left: number }
-  | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'unsure' | 'refused' }
+  | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'unsure' | 'refused' | 'day_limit' }
 
 /** La réponse à « Remplacer » : un remplaçant sûr, ou aucun ; `allergiesKnown` faux, il ne tient pas compte d'allergies que Popote ignore. */
 export interface Replacement {
@@ -201,6 +203,27 @@ async function blockingLines(queryClient: QueryClient, list: ShoppingList, block
   })
 }
 
+/**
+ * Les questions de « J'ai fini » encore à poser, sur la liste relue : une ligne partie ou prise ne retient plus la session, et une
+ * recette déjà retirée du menu n'est plus à retirer. La ligne relue porte sa version du moment, celle qu'attend « Non, j'en ai ».
+ */
+function stillBlocking(list: ShoppingList | undefined, questions: BlockingLine[]) {
+  if (list === undefined) return questions
+  const lines = new Map(inAislesOf(list).map((line) => [line.line_key, line]))
+  return questions.flatMap(({ line, recipes }): BlockingLine[] => {
+    const fresh = lines.get(line.line_key)
+    if (fresh === undefined || fresh.state === 'checked') return []
+    const left = recipes.filter((recipe) => fresh.for.recipes.some((each) => each.recipe_id === recipe.recipe_id))
+    return left.length > 0 ? [{ line: fresh, recipes: left }] : []
+  })
+}
+
+/**
+ * Popote ne peut pas chercher de remplaçant : la table des voisins n'en avait déjà pas. C'est une réponse (aucun remplaçant sûr), et
+ * non un amont absent qu'un nouvel essai guérirait.
+ */
+const cannotSearch = (error: Error) => estRefus(error, 503, 'pas_encore_possible') || estRefus(error, 503, 'assistant_indisponible')
+
 interface ShoppingWritesOptions {
   me: string
   /** « Je n'en ai plus » est passé : la ligne va arriver dans un rayon. */
@@ -303,11 +326,13 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
 
   // « Remplacer » n'écrit rien : il n'attend pas le tour des gestes, et « Je repasserai » reste possible pendant qu'il cherche.
   const replacement = useMutation({
-    retry: reessaie,
+    retry: (count, error) => !cannotSearch(error) && reessaie(count, error),
     retryDelay: delaiDeReprise,
-    mutationFn: ({ line, key }: { line: ShoppingLine; key: CleIdempotence }) => reportNotFound(line, 'replace', key),
-    onError: (error, { line }) => {
+    mutationFn: proposeReplacement,
+    onError: (error, line) => {
       if (error instanceof LineChanged) return changed(error, line.line_key)
+      if (cannotSearch(error)) return
+      if (estRefus(error, 429, 'limite_assistant')) return setOutcome({ kind: 'day_limit' })
       setOutcome({ kind: isUncertain(error) ? 'unsure' : 'refused' })
     },
   })
@@ -368,10 +393,10 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
     findReplacement: async (line: ShoppingLine): Promise<Replacement | null> => {
       setOutcome(null)
       try {
-        const answer = await replacement.mutateAsync({ line, key: nouvelleCle() })
-        return { proposal: answer.proposal, allergiesKnown: answer.allergies_known !== false }
-      } catch {
-        return null
+        const answer = await replacement.mutateAsync(line)
+        return { proposal: answer.proposal, allergiesKnown: answer.allergies_known }
+      } catch (error) {
+        return error instanceof Error && cannotSearch(error) ? { proposal: null, allergiesKnown: true } : null
       }
     },
     /** « D'accord » au remplaçant proposé. */
@@ -384,10 +409,18 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
       finish.mutate({ sessions: sessionIds.map((id) => ({ id, key: nouvelleCle() })), mode, left })
     },
     finishing: finish.isPending,
-    /** « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. */
-    removeRecipes: (recipes: RecipeToRemove[]) => {
+    /**
+     * « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. Rendue la liste relue, que le menu ait changé ou
+     * non (la bulle dit un refus) : jamais rejetée.
+     */
+    removeRecipes: (recipes: RecipeToRemove[]): Promise<void> => {
       setOutcome(null)
-      menu.mutate(recipes)
+      return menu.mutateAsync(recipes).then(
+        () => undefined,
+        () => undefined,
+      )
     },
+    /** Ce qui reste à demander de ces questions, sur la liste en cache. */
+    stillBlocking: (questions: BlockingLine[]) => stillBlocking(queryClient.getQueryData(shoppingListOptions.queryKey), questions),
   }
 }

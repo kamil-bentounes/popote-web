@@ -192,6 +192,14 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     expect(pieces(within(ticket()).getByText('Les valeurs par part').parentElement!)).toBe('Les valeurs par part à calculer')
   })
 
+  it('sans ingrédient à peser, les valeurs restent « à calculer », jamais zéro', async () => {
+    fakeApi({ ...GRATIN, ingredients: [], questions: [], values: null, values_unknown: null })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(pieces(within(ticket()).getByText('Les valeurs par part').parentElement!)).toBe('Les valeurs par part à calculer')
+  })
+
   it('sans question, des valeurs qu’on ne peut pas calculer sont « inconnues », avec leur raison', async () => {
     fakeApi({ ...GRATIN, questions: [], values_unknown: { reason: 'no_quantity', count: 2 } })
     mount()

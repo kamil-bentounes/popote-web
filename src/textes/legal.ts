@@ -1,8 +1,8 @@
 // Les pages publiques `/confidentialite` et `/conditions`, lisibles sans compte : leurs adresses sont déclarées chez des tiers (Enable Banking)
 // et ne changent plus. Tout ce qu'elles disent vient du code et des docs de popote-api (origin/main du 14/12/2026) : les durées de
 // `domain/retention.py`, les prestataires de `docs/securite.md` § 7.7, `ia/llm-config.yaml` (dont ses lignes datées : le son chez Groq,
-// les images chez Cloudflare) et `docs/security/*.md`. Une durée ou un prestataire qui change là-bas change ici, à la main (`docs/front.md`). Proposé, à relire par le propriétaire : les bases légales, la
-// gratuité, le droit applicable.
+// les images chez Cloudflare) et `docs/security/*.md`. Une durée ou un prestataire qui change là-bas change ici, à la main (`docs/front.md`).
+// Les coordonnées des hébergeurs viennent de leurs pages officielles (lien de chacune à côté) : à relire si l'un déménage.
 
 const CONTACT = 'bonjour@notre-popote.fr'
 const PUBLISHER = 'Popote, projet personnel'
@@ -119,11 +119,20 @@ export const legal = {
           recipients: 'Supabase, Scaleway.',
           duration: 'Les images : jusqu’à « Réparé » ou « Fermé ». Le texte : 90 jours après.',
         },
+        {
+          name: 'Les rapports d’erreur',
+          what:
+            'Quand Popote plante : le type de l’erreur, l’endroit du code, l’écran par son modèle (« une recette », jamais son adresse), la référence affichée, la version. Jamais ce que tu as écrit ou dit, tes recettes, tes montants, ton nom ni ton identifiant. Au plus 5 rapports par onglet.',
+          purpose: 'Voir un plantage et le réparer.',
+          basis: 'Notre intérêt légitime : réparer ce qui casse.',
+          recipients: 'Sentry. Ton navigateur lui donne, comme à tout site, son adresse IP et son type : Sentry masque l’adresse.',
+          duration: '30 jours.',
+        },
       ],
       backups:
         'Les sauvegardes de la base sont chiffrées et gardées 30 jours, chez Scaleway à Paris. Ce qui est effacé de l’appli en sort donc sous 30 jours.',
       device:
-        'Sur ton appareil : le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, et la cuisine en cours (24 heures au plus).',
+        'Sur ton appareil : le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, la cuisine en cours (24 heures au plus), et le nombre de rapports d’erreur envoyés depuis l’onglet.',
     },
     bank: {
       title: 'Ta banque',
@@ -168,6 +177,12 @@ export const legal = {
           name: 'Apple, Google, Mozilla, Microsoft',
           role: 'Livrent les notifications, selon ton navigateur.',
           where: 'Voient l’adresse d’abonnement et l’heure, jamais le contenu.',
+        },
+        {
+          name: 'Sentry',
+          role: 'Reçoit les rapports d’erreur, pour réparer l’appli.',
+          where:
+            'Francfort (Union européenne). Société américaine : un accès depuis les États-Unis reste possible, sous le cadre de protection des données UE–États-Unis et des clauses types.',
         },
       ],
     },
@@ -235,6 +250,28 @@ export const legal = {
         items: ['Ces conditions suivent le droit français.'],
       },
     ],
+    legalNotice: {
+      title: 'Mentions légales',
+      intro: 'Popote est éditée par un particulier, à titre non professionnel. Elle est hébergée par :',
+      phone: 'Téléphone :',
+      hosts: [
+        {
+          // https://www.cloudflare.com/website-terms/ (§ 15 et pied de page)
+          hosts: 'Le site',
+          name: 'Cloudflare, Inc.',
+          address: '101 Townsend St, San Francisco, CA 94107, États-Unis',
+          phone: { shown: '+1 650 319 8930', dialed: '+16503198930' },
+        },
+        {
+          // Nom et adresse : https://www.scaleway.com/fr/mentions-legales/ ; ce numéro n'y est pas, il vient de ses conditions
+          // publiées (https://www-uploads.scaleway.com/cgv_c14_en_3e058da64e.pdf, même société, RCS Paris 433 115 904).
+          hosts: 'L’appli',
+          name: 'Scaleway SAS',
+          address: '8 rue de la Ville-l’Évêque, 75008 Paris, France',
+          phone: { shown: '+33 1 84 13 00 00', dialed: '+33184130000' },
+        },
+      ],
+    },
     question: 'Une question',
   },
 } as const

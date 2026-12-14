@@ -1,7 +1,9 @@
-import { ErreurApi, ErreurReseau, REFERENCE } from '../api/erreurs'
+import { ErreurApi, ErreurReseau, REFERENCE, TropDeDemandes } from '../api/erreurs'
 import { erreurs, titreDeStatut } from '../textes/erreurs'
 import { etats, parDefaut, problemes, problemesDeStatut } from '../textes/etats'
+import { limite } from '../textes/limite'
 import { estEchecDeChargementDeModule } from './chargement-module'
+import { dureeLisible } from './duree-lisible'
 
 export interface PhraseDErreur {
   /** Ce qu'on dit à la personne, en français, tiré du catalogue. */
@@ -18,15 +20,18 @@ const TYPE_DE_NOTRE_DOMAINE = /^https:\/\/notre-popote\.fr\/problemes\/([a-z0-9_
 
 /**
  * La phrase d'une erreur, jamais tirée de l'erreur elle-même : ni `message`, ni pile, ni `detail`, ni `title` du serveur (souvent en
- * anglais, parfois techniques ; amendement A2 du plan). Pour une erreur de l'API : la phrase du catalogue du `type` (ou du `code`
- * quand il n'y a pas de `type`), sinon celle de son statut s'il dit un refus définitif, sinon celle de la classe de statut. Un `type`
- * d'un autre domaine ne choisit rien, et une `instance` qui n'a pas la forme d'un identifiant (un objet forgé) n'est pas reprise.
+ * anglais, parfois techniques ; amendement A2 du plan). Pour une `429` : l'attente lue dans `Retry-After`. Pour une autre erreur de
+ * l'API : la phrase du catalogue du `type` (ou du `code` quand il n'y a pas de `type`), sinon celle de son statut s'il dit un refus
+ * définitif, sinon celle de la classe de statut. Un `type` d'un autre domaine ne choisit rien, et une `instance` qui n'a pas la forme
+ * d'un identifiant (un objet forgé) n'est pas reprise.
  */
 export function phraseDErreur(erreur: unknown): PhraseDErreur {
   if (erreur instanceof ErreurApi) {
     const code = (erreur.type === undefined ? undefined : TYPE_DE_NOTRE_DOMAINE.exec(erreur.type)?.[1]) ?? erreur.code
     const probleme = (code === undefined ? undefined : problemes.get(code)) ?? problemesDeStatut.get(erreur.status)
     const reference = erreur.instance !== undefined && REFERENCE.test(erreur.instance) ? erreur.instance : undefined
+    // Toute limite de l'API (`trop_de_requetes`, `limite_assistant`…) a la même réponse : l'attente qu'elle a donnée, en mots.
+    if (erreur instanceof TropDeDemandes) return { phrase: limite.enUnePhrase(dureeLisible(erreur.retryApresS)), aide: null, rejouable: true, reference }
     if (probleme) return { ...probleme, reference }
     return { phrase: titreDeStatut(erreur.status), ...parDefaut, reference }
   }
