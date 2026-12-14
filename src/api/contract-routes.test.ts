@@ -34,7 +34,6 @@ const EXCEPTIONS: ReadonlyArray<{ file: string; outside: readonly string[]; reas
     outside: [CAST, '/api/v1/budget/transfers/{}/claims'],
     reason: 'le contrat pose « C’est le tien ? » sur l’opération (`transfer-attributions`), que le budget lu ne donne pas',
   },
-  { file: 'api/ressources/stock.ts', outside: [CAST], reason: 'la photo du rangement, entrée au contrat, que #537 rebranche sur le client typé' },
 ]
 
 const CODE = /\.[cm]?[jt]sx?$/i
