@@ -54,6 +54,8 @@ export function leftoverQuestion(overrides: Partial<NonNullable<CurrentLeftover[
     proposer: { first_name: 'Sam', is_me: true },
     proposal_id: '00000000-0000-4000-8000-0000000000d3',
     choice: null,
+    proposed_choice: 'cushion',
+    proposed_always: false,
     by_rule: false,
     effective_month: null,
     last_refusal: null,

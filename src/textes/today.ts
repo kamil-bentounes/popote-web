@@ -188,6 +188,8 @@ export const today = {
     separator: ' : ',
     week: {
       name: 'Semaine',
+      /** Proposé : la spec ne dit que « Demain » et le jour ; le jour même, son nom (« Lundi » un lundi) se lirait lundi prochain. */
+      sameDay: (meal: Meal) => capitalized(moment[meal]),
       tomorrow: 'Demain',
       weekday: capitalized,
       upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),

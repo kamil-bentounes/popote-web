@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
+import { euros } from './aides/budget-poser.ts'
 import { CAPTURED, captureNextToReference, NOT_CAPTURED, REFERENCES } from './aides/captures-cuisiner.ts'
 import {
   API,
@@ -40,6 +41,7 @@ import {
 } from './aides/ecrans-cuisiner.ts'
 import { COOK, kitchen, plan, STEPS } from './aides/plan-et-cuisine.ts'
 import { expect, test } from './garde.ts'
+import { BUDGET } from './parcours/today-world.ts'
 
 // Le critère 25 du monde Cuisiner : chaque écran de `.design/cuisiner/captures` est capturé dans l'appli, au même moment du parcours,
 // à côté de sa référence ; l'écart est mesuré et rapporté, la session de design le juge. Les écrans du téléphone se prennent au
@@ -67,7 +69,8 @@ test('le menu proposé, validé, puis les courses à deux', async ({ page, brows
     menuItem(3, 2, { code: 'never_tried', minutes: 10 }),
   ])
   const list = shopping(api)
-  await connect(page, SAM, [...api.handlers, ...menus(api, [proposed]), ...list], unexpected)
+  const money = bank()
+  await connect(page, SAM, [...money.handlers, ...api.handlers, ...menus(api, [proposed]), ...list, ...receipt()], unexpected)
   await page.goto('/cuisiner/nouvelle')
   await captureNextToReference(page, '01-menu')
   await page.getByRole('button', { name: '10', exact: true }).click()
@@ -134,8 +137,113 @@ test('le menu proposé, validé, puis les courses à deux', async ({ page, brows
   await left.getByRole('button', { name: 'Je repasserai' }).click()
   await expect(bubbleSaying(page, 'On peut cuisiner !')).toBeVisible()
   await captureNextToReference(page, '38-courses-fin')
+
+  // La banque voit l'achat de la veille une fois les courses faites : la liste relue le propose, « Oui » dit le coût par part.
+  money.spend()
+  await page.reload()
+  const purchases = page.getByRole('list', { name: 'Les achats de la banque' })
+  await expect(purchases).toContainText('hier : c’était ces courses ?')
+  await captureNextToReference(page, '39-ticket')
+  await purchases.getByRole('button', { name: 'Oui' }).click()
+  await expect(purchases).toContainText('de courses par part. Courses :')
+  await captureNextToReference(page, '40-ticket-prix')
+
+  // Le ticket se lit tant que la lecture n'est pas revenue.
+  let read = () => {}
+  const readingDone = new Promise<void>((resolve) => (read = resolve))
+  await page.route('**/receipt-readings', async (route) => {
+    await readingDone
+    await route.fallback()
+  })
+  await page.getByRole('link', { name: 'Scanner le ticket pour apprendre les prix' }).click()
+  await takeReceiptPhoto(page)
+  await expect(bubbleSaying(page, 'Je lis le ticket…')).toBeVisible()
+  await captureNextToReference(page, '41-ticket-scan')
+  read()
+  await expect(bubbleSaying(page, '4 lignes reconnues. Une à vérifier.')).toBeVisible()
+  await captureNextToReference(page, '42-ticket-lu')
+  await page.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByRole('button', { name: 'Enregistré' })).toBeVisible()
+  await captureNextToReference(page, '43-ticket-fin')
   expect(unexpected).toEqual([])
 })
+
+/**
+ * La banque de la maquette : 61,80 € au supermarché la veille du Budget (le 13), proposés à la session une fois les courses faites
+ * (`spend`), puis à personne une fois rattachés ; « Oui » rend 6,18 € par part, et le Budget dit le poste Courses du mois.
+ */
+function bank() {
+  let spent = false
+  let linked = false
+  const purchase = {
+    operation_id: '00000000-0000-4000-9000-000000000001',
+    day: '2026-11-12',
+    merchant_code: 'supermarche_du_centre',
+    amount_cents: 6_180,
+  }
+  const groceries = {
+    charge_id: '00000000-0000-4000-8000-0000000000c1',
+    label: 'Courses',
+    spent: euros(32_400),
+    planned: euros(70_000),
+    over_by: null,
+  }
+  return {
+    handlers: [
+      // Rien à proposer : la question passe au foyer, qui ne propose rien.
+      http.get(`${API}/cooking-sessions/:id/cost-candidates`, () =>
+        spent && !linked ? fresh({ items: [purchase], speakable: false }) : undefined,
+      ),
+      http.post(`${API}/cooking-sessions/:id/cost-links`, ({ params }) => {
+        linked = true
+        return fresh({ session_id: String(params.id), cost: { cents_per_part: 618, approximate: false, speakable: false } })
+      }),
+      http.get(`${API}/me/budget`, () => fresh({ ...BUDGET, posts: [groceries] })),
+    ],
+    spend: () => {
+      spent = true
+    },
+  }
+}
+
+/** Le ticket de la maquette, lu puis enregistré une fois. */
+function receipt() {
+  const line = (label: string, price_cents: number | null, food_id: string | null = null, needs_check = false) =>
+    ({ label, quantity: null, unit: null, price_cents, food_id, line_key: null, needs_check, confidence: 0.9 })
+  const draft = {
+    id: '00000000-0000-4000-a000-0000000000a1',
+    version: 1,
+    expires_at: '2026-11-22T10:00:00Z',
+    receipt_id: null,
+    store: 'Supermarché du Centre',
+    total_cents: 6_180,
+    needs_check: false,
+    lines: [
+      line('CHOU-FLEUR 1KG', 249, 'f1'),
+      line('CUISSE POULET 800G', 690, 'f2'),
+      line('EMMENTAL 200G', 135, 'f3'),
+      line('LASAGNES 500G', 189, 'f4'),
+      line('EPIN.SURG 600G', 295, null, true),
+      line('BEURRE DEMI-SEL', null),
+      line('PARMESAN 80G', null),
+    ],
+  }
+  const receiptId = '00000000-0000-4000-a000-0000000000a2'
+  return [
+    http.post(`${API}/receipt-readings`, () => HttpResponse.json(draft, { status: 201, headers: { ETag: '"v1"' } })),
+    http.post(`${API}/receipts`, () => HttpResponse.json({ receipt_id: receiptId }, { status: 201 })),
+  ]
+}
+
+/** Une photo que le navigateur sait décoder : l'écran la réduit avant de l'envoyer. */
+async function takeReceiptPhoto(page: Page) {
+  const pixels = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(600, 1200)
+    canvas.getContext('2d')!.fillRect(0, 0, 600, 1200)
+    return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())]
+  })
+  await page.locator('input[type="file"]').setInputFiles({ name: 'IMG_0002.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(pixels) })
+}
 
 test('choisir soi-même : le compteur, « Avec mon frigo », la fiche, puis 10 parts sur 10', async ({ page }) => {
   phoneOnly()

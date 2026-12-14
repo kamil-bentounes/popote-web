@@ -188,7 +188,7 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript) 
               pantry: { outcome: 'none', lines: [] },
               patch: { ...mealPatch(), outcome: 'done' },
             }
-      const json: Schemas['BlockValidated'] = { block, meal_entry }
+      const json: Schemas['BlockValidated'] = { block, meal_entry, advance: null }
       return route.fulfill({ json })
     }
     if (request.method() === 'POST' && cancelled !== null) {

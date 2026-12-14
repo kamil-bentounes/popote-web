@@ -268,6 +268,13 @@ export function household(start: CookingSession[]) {
       const found = sessions.get(String(params.id))
       return found === undefined ? problem(404, 'introuvable') : fresh(found, { headers: { ETag: `"v${found.version}"` } })
     }),
+    // Le Budget n'est pas branché dans ce foyer : la banque ne propose aucun achat, et aucune session ne connaît son coût.
+    http.get(`${API}/cooking-sessions/:id/cost`, () =>
+      fresh({ cents_per_part: null, approximate: false, speakable: false } satisfies Schemas['SessionCost']),
+    ),
+    http.get(`${API}/cooking-sessions/:id/cost-candidates`, () =>
+      fresh({ items: [], speakable: false } satisfies Schemas['CostCandidates']),
+    ),
     http.post(`${API}/cooking-sessions`, async ({ request }) => {
       const body = (await request.json()) as { id: string; target_servings: number }
       const created = sessions.get(body.id) ?? session(0, { id: body.id, target_servings: body.target_servings })

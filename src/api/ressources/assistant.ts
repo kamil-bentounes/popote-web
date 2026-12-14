@@ -20,8 +20,12 @@ export type TurnRequest = Schemas['TurnRequest']
 export type TurnReply = Schemas['TurnReply']
 export type GoAction = Schemas['GoAction']
 export type AssistantLimit = Schemas['AssistantLimit']
-/** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu, charges dites ou réglage. */
+/** Un bloc de Popote, l'un de ceux que l'API rend : récapitulatif d'un repas, fait retenu, charges dites, réglage, dépense ou avance. */
 export type Block = NonNullable<Thread['last_block']>
+/** « Valider », « Me rembourser plutôt » (une dépense ou une avance seulement), ou l'abandon du bloc. */
+export type BlockAction = Schemas['BlockValidation']['action']
+/** Ce que la validation a écrit : le bloc, et le repas ou l'avance notés. */
+export type BlockValidated = Schemas['BlockValidated']
 export type MealRecapBlock = Schemas['RecapBlock']
 export type MealRecap = Schemas['MealRecap']
 export type MealRecapLine = Schemas['RecapLine']
@@ -208,35 +212,56 @@ function goOf(value: unknown): GoAction | null {
   return { type: 'go', screen, title, params: Object.fromEntries(entries) as GoAction['params'] }
 }
 
-const BLOCK_REFUSALS = ['bloc_introuvable', 'bloc_version_perimee', 'bloc_deja_traite', 'moment_change', 'bloc_expire', 'bloc_incomplet', 'reglage_change', 'couleur_prise', 'charges_refusees'] as const
+const BLOCK_REFUSALS = [
+  'bloc_introuvable',
+  'bloc_version_perimee',
+  'bloc_deja_traite',
+  'moment_change',
+  'bloc_expire',
+  'bloc_incomplet',
+  'reglage_change',
+  'couleur_prise',
+  'charges_refusees',
+  'avance_refusee',
+] as const
 export type BlockRefusal = (typeof BLOCK_REFUSALS)[number]
 
 const isBlockRefusal = (code: unknown): code is BlockRefusal => BLOCK_REFUSALS.includes(code as BlockRefusal)
 
-export type ChargeRefusal = NonNullable<Schemas['ProblemeDesCharges']['reason']>
-const CHARGE_REFUSALS: readonly ChargeRefusal[] = ['charge_existe', 'budget_deja_pose', 'plan_non_modifiable', 'sans_place', 'sans_plan']
-
-/** La ligne d'un bloc `charges` que le Budget refuse (`charges_refusees`), à partir de 1, et pourquoi. */
-export interface RefusedLine {
-  line: number
-  reason: ChargeRefusal
-}
+/** Pourquoi le Budget refuse une charge (`charges_refusees`), une dépense ou une avance (`avance_refusee`). */
+export type BudgetRefusal = NonNullable<Schemas['ProblemeDesCharges']['reason']>
+const BUDGET_REFUSALS: readonly BudgetRefusal[] = [
+  'charge_existe',
+  'budget_deja_pose',
+  'plan_non_modifiable',
+  'sans_place',
+  'sans_plan',
+  'deja_passee',
+  'deja_avancee',
+  'budget_non_pose',
+  'date_invalide',
+  'place_sans_personne',
+  'charge_invalide',
+]
 
 /**
  * Une validation ou une correction refusée : rien n'est écrit. Le refus porte le bloc tel qu'il est, à montrer sans relire le fil ;
- * `bloc_introuvable` n'en porte pas (le bloc n'est plus à la personne, ou plus du tout). `charges_refusees` dit la ligne refusée.
+ * `bloc_introuvable` n'en porte pas (le bloc n'est plus à la personne, ou plus du tout). Un refus du Budget dit pourquoi (`reason`)
+ * et, quand il vient d'une ligne du bloc, laquelle (`line`, à partir de 1).
  */
 export class BlockRefused extends ErreurApi {
   override readonly name: string = 'BlockRefused'
   readonly refusal: BlockRefusal
   readonly block: Block | null
-  readonly refusedLine: RefusedLine | null
+  readonly reason: BudgetRefusal | null
+  readonly line: number | null
 
-  constructor(error: ErreurApi, refusal: BlockRefusal, block: Block | null, refusedLine: RefusedLine | null = null) {
+  constructor(error: ErreurApi, refusal: BlockRefusal, block: Block | null, reason: BudgetRefusal | null = null, line: number | null = null) {
     super(error)
     this.refusal = refusal
     this.block = block
-    this.refusedLine = refusedLine
+    this.reason = reason
+    this.line = line
   }
 }
 
@@ -249,7 +274,7 @@ function blockRefusalOf<Data>(result: Result<Data>): Result<Data> {
   if (!response.ok && isBlockRefusal(code)) {
     const failure = depuisReponse(response, error)
     // Seul un vrai problème (`application/problem+json`) porte un code : un corps quelconque n'est pas un refus.
-    if (failure.code === code) throw new BlockRefused(failure, code, blockOf(field(error, 'block')), refusedLineOf(error))
+    if (failure.code === code) throw new BlockRefused(failure, code, blockOf(field(error, 'block')), reasonOf(error), lineOf(error))
   }
   return result
 }
@@ -259,23 +284,27 @@ function blockOf(value: unknown): Block | null {
   return typeof field(value, 'id') === 'string' && typeof field(value, 'version') === 'number' ? (value as Block) : null
 }
 
-function refusedLineOf(error: unknown): RefusedLine | null {
-  const line = field(error, 'line')
+// Une raison inconnue n'en est pas une : sa ligne ne se lit pas sans elle.
+function reasonOf(error: unknown): BudgetRefusal | null {
   const reason = field(error, 'reason')
-  if (!Number.isSafeInteger(line) || (line as number) < 1) return null
-  return CHARGE_REFUSALS.includes(reason as ChargeRefusal) ? { line: line as number, reason: reason as ChargeRefusal } : null
+  return BUDGET_REFUSALS.includes(reason as BudgetRefusal) ? (reason as BudgetRefusal) : null
+}
+
+function lineOf(error: unknown): number | null {
+  const line = field(error, 'line')
+  return reasonOf(error) !== null && Number.isSafeInteger(line) && (line as number) >= 1 ? (line as number) : null
 }
 
 const blockPath = (threadId: string, block: Block) => ({ path: { id: threadId, block_id: block.id } })
 
 /**
- * Valide le bloc à la version que la personne a vue, et rend le bloc validé. Sans clé d'idempotence : la même validation rejouée
- * rend ce qui a été écrit, une version dépassée est refusée. Lève `BlockRefused`.
+ * Valide le bloc à la version que la personne a vue (`rembourser` : une dépense ou une avance que le joint rendra), et rend ce que la
+ * validation a écrit. Sans clé d'idempotence : la même validation rejouée rend ce qui a été écrit, une version dépassée est refusée.
+ * Lève `BlockRefused`.
  */
-export async function validateBlock(threadId: string, block: Block, asker: Asker = 'app'): Promise<Block> {
-  const body = { action: 'valider' as const, version: block.version }
-  const validated = await lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
-  return validated.block
+export function validateBlock(threadId: string, block: Block, asker: Asker = 'app', action: BlockAction = 'valider'): Promise<BlockValidated> {
+  const body = { action, version: block.version }
+  return lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/validations', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
 }
 
 /** Corrige les lignes vues (ou donne le repas demandé) : le serveur recompose le récapitulatif et rend sa version suivante. */

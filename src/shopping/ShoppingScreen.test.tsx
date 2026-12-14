@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
+import { budgetState } from '../test/budget'
 import { API, fakeCooking, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
+import { fakeCost, purchase } from '../test/cost'
 import { bubbleText, mountHome, plain } from '../test/home'
 import { fakeShopping, LEA, line, more, opens, quantity, shoppingList, swipe } from '../test/shopping'
 
@@ -629,5 +631,20 @@ describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
     expect(flew).toBe(false)
     expect(bubbleText()).not.toMatch(/Tout est là/)
     expect(document.querySelector('[data-etat]')).toHaveAttribute('data-etat', 'repos')
+  })
+})
+
+describe('« C’était ces courses ? » sur la liste', () => {
+  it('un achat que la banque propose pour une session aux courses : la question, au-dessus des rayons', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }))
+    fakeCooking(server, [session(1, { state: 'shopping' })])
+    fakeCost(server, { candidates: { [sessionId(1)]: [purchase(1, 6_180, '2026-11-12')] } })
+    server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
+    const { container } = await opens()
+
+    const questions = await screen.findByRole('list', { name: 'Les achats de la banque' })
+    expect(plain(within(questions).getByRole('listitem').querySelector('p')!.textContent)).toBe('61,80 € hier : c’était ces courses ?')
+    expect(questions.compareDocumentPosition(screen.getByRole('region', { name: 'Épicerie salée' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(await verifieAxe(container)).toEqual([])
   })
 })

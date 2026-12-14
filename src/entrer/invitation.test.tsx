@@ -23,7 +23,10 @@ beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
 // Un rechargement de la page vide la mémoire du module : chaque essai part d'une page neuve.
 beforeEach(() => {
   oublieLeJeton()
-  serveur.use(http.get(`${API}/me/today`, () => HttpResponse.json(todayState())))
+  serveur.use(
+    http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
+    http.get(`${API}/me/goals`, () => HttpResponse.json(SANS_OBJECTIF)),
+  )
 })
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
@@ -36,6 +39,10 @@ const COPIE = { ...DU_MAIL, needs_mail_code: true }
 const CODE = { code_request_id: '6d1c9f0e-2b7a-4c55-8e0f-1a2b3c4d5e6f', expires_in_s: 600 }
 const AUTRE_CODE = { code_request_id: '0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b', expires_in_s: 600 }
 const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
+const BORNES = { energy_kcal: { min: 1200, max: 4000, step: 50 }, protein_g: { min: 40, max: 250, step: 5 } }
+const SANS_OBJECTIF = { bounds: BORNES, current: null, pending: null, latest: null, per_meal: null, first_time: true, effective_from_next: '2026-11-20', version: 'v0' }
+const OBJECTIF = { energy_kcal: 2200, protein_g: 150, effective_from: '2026-11-20' }
+const AVEC_OBJECTIF = { ...SANS_OBJECTIF, current: OBJECTIF, latest: OBJECTIF, per_meal: { energy_kcal: 770, protein_g: 53 }, first_time: false, version: 'v1' }
 
 const refuse = (statut: number, code: string, entetes: Record<string, string> = {}, extensions: object = {}) =>
   HttpResponse.json({ title: 'x', code, ...extensions }, { status: statut, headers: { ...PROBLEME, ...entetes } })
@@ -625,6 +632,21 @@ describe('la bienvenue', () => {
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.entrerDansLaCuisine }))
     await waitFor(() => expect(history.location.pathname).toBe('/'))
+  })
+
+  it('ne demande pas d’objectifs à qui en a déjà (§ 4.8 : « les objectifs s’ils manquent »)', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(LEA)), http.get(`${API}/me/goals`, () => HttpResponse.json(AVEC_OBJECTIF)))
+    monte('/bienvenue')
+    expect(await screen.findByRole('heading', { name: textes.bienvenue('Léa'), level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: textes.entrerDansLaCuisine })).toBeInTheDocument()
+    expect(screen.queryByText(textes.objectifsDebut)).not.toBeInTheDocument()
+  })
+
+  it('objectifs illisibles : la bienvenue quand même, sans écran d’erreur', async () => {
+    serveur.use(http.get(`${API}/me`, () => HttpResponse.json(LEA)), http.get(`${API}/me/goals`, () => refuse(500, 'erreur_interne')))
+    monte('/bienvenue')
+    expect(await screen.findByRole('heading', { name: textes.bienvenue('Léa'), level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: textes.entrerDansLaCuisine })).toBeInTheDocument()
   })
 
   it('sans prénom : la bienvenue seule', async () => {

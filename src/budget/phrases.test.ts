@@ -79,13 +79,17 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
           { person: { first_name: 'Sam', is_me: false }, amount: euros(3_900) },
           { person: { first_name: 'Léa', is_me: true }, amount: euros(2_100) },
         ],
-        choice: 'take',
+        choice: null,
+        proposed_choice: 'take',
+        proposed_always: false,
         proposer: { first_name: 'Sam', is_me: false },
         effective_month: null,
         rule: 'ask',
       },
     })
     expect(text(state, 'Léa')).toBe('[Sam propose :] reprendre les 60 € de novembre. Toi 21 €, Sam 39 €. D’accord ?')
+    state.leftover.proposed_always = true
+    expect(text(state, 'Léa')).toBe('[Sam propose :] reprendre les 60 € de novembre, et toujours pareil. Toi 21 €, Sam 39 €. D’accord ?')
   })
 
   it('dit le manque quand tout est rangé mais que le mois coûte plus', () => {

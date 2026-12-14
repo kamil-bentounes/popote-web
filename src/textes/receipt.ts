@@ -1,0 +1,58 @@
+import type { Phrase } from './budget'
+import { dayLimitReached } from './cooking'
+
+// « Scanner le ticket pour apprendre les prix » (spec du monde Cuisiner, § 13), au mot près. Les prix arrivent écrits ; ce catalogue
+// ne formate rien. Proposé : la spec ne donne que le bouton, « à vérifier », « Enregistrer » ; le reste (la consigne de la photo,
+// le décompte de la lecture, sa correction, ses refus et la fin) vient du prototype ou manque, et est demandé au propriétaire.
+
+const lines = (count: number) => (count === 1 ? '1 ligne reconnue.' : `${count} lignes reconnues.`)
+
+export const receipt = {
+  open: 'Scanner le ticket pour apprendre les prix',
+  heading: 'Le ticket',
+  back: 'Retour à la liste',
+  take: { strong: 'Prends le ticket en photo,', after: ' bien à plat, tout entier.' } satisfies Phrase,
+  takeButton: 'Prendre le ticket en photo',
+  reading: 'Je lis le ticket…',
+  /** « **4 lignes reconnues.** Une à vérifier. » */
+  recap: (recognized: number, toCheck: number): Phrase => ({
+    strong: recognized === 0 ? 'Aucune ligne reconnue.' : lines(recognized),
+    after: toCheck === 0 ? undefined : toCheck === 1 ? ' Une à vérifier.' : ` ${toCheck} à vérifier.`,
+  }),
+  label: 'Les lignes du ticket',
+  recognized: 'reconnue',
+  toCheck: 'à vérifier',
+  /** L'article de la liste que Popote rapproche de la ligne. */
+  onTheList: (name: string) => `sur la liste : ${name}`,
+  noPrice: 'sans prix',
+  total: 'Total',
+  totalOff: 'Le total ne tombe pas juste : à vérifier.',
+  correct: (label: string) => `Corriger « ${label} »`,
+  sheet: {
+    title: 'Corriger la ligne',
+    label: 'Ce qui est écrit',
+    price: 'Prix',
+    priceHelp: 'En euros, « -0,50 » pour une remise ; vide s’il n’y en a pas.',
+    noLabel: 'Écris ce que dit la ligne.',
+    badPrice: 'Un prix comme « 2,95 », entre -999,99 et 999,99.',
+    submit: 'Valider',
+    remove: 'Retirer la ligne',
+  },
+  save: 'Enregistrer',
+  saved: 'Enregistré',
+  savedSaid: { strong: 'C’est noté.', after: ' Ces prix serviront aux prochaines listes.' } satisfies Phrase,
+  photo: {
+    unreadable: 'Je n’arrive pas à ouvrir cette image. Choisis une photo du ticket.',
+    tooHeavy: 'Cette photo est trop lourde, même réduite. Reprends-la, ou choisis-en une autre.',
+  },
+  failure: {
+    illegible: { strong: 'Je n’arrive pas à lire ce ticket.', after: ' Reprends la photo, bien à plat.' } satisfies Phrase,
+    quotaExhausted: { strong: 'Plus de ticket ce mois-ci :', after: ' ça repart le 1er.' } satisfies Phrase,
+    assistantLimited: dayLimitReached,
+    unavailable: { strong: 'Je n’ai pas réussi à lire.', after: ' Réessaie dans un instant.' } satisfies Phrase,
+  },
+  retry: 'Réessayer',
+  changed: 'Le ticket a changé ailleurs : je l’ai relu.',
+  gone: 'Ce ticket lu n’existe plus : reprends la photo.',
+  failed: 'Ce n’est pas parti. Réessaie.',
+}

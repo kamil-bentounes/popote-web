@@ -772,7 +772,7 @@ export class SettingsWorld {
       else me.pending = goal
       Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
     }
-    return { status: 200, json: { block: thread.last_block, meal_entry: null } }
+    return { status: 200, json: { block: thread.last_block, meal_entry: null, advance: null } }
   }
 
   private get now() {

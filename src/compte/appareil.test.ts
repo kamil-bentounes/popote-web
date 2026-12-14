@@ -49,9 +49,9 @@ describe('la ligne sous le nom', () => {
   })
 
   it.each([
-    [new Date(2026, 11, 11, 9, 5), 'aujourd’hui à 9 h 05'],
-    [new Date(2026, 11, 10, 19, 40), 'hier à 19 h 40'],
-    [new Date(2026, 11, 10, 0, 0), 'hier à 0 h 00'],
+    [new Date(2026, 11, 11, 9, 5), 'aujourd’hui à 9\u00a0h\u00a005'],
+    [new Date(2026, 11, 10, 19, 40), 'hier à 19\u00a0h\u00a040'],
+    [new Date(2026, 11, 10, 0, 0), 'hier à 0\u00a0h\u00a000'],
     [new Date(2026, 11, 9, 23, 59), 'il y a 2 jours'],
     [new Date(2026, 10, 29, 12, 0), 'il y a 12 jours'],
   ])('un autre dit sa dernière activité, en jours du calendrier : %s → « %s »', (vu, ligne) => {
@@ -59,11 +59,11 @@ describe('la ligne sous le nom', () => {
   })
 
   it('une activité « dans le futur » (horloges décalées) se lit aujourd’hui', () => {
-    expect(detailDeLAppareil(appareil({ last_seen_at: new Date(2026, 11, 12, 8, 30).toISOString() }), MAINTENANT)).toBe('aujourd’hui à 8 h 30')
+    expect(detailDeLAppareil(appareil({ last_seen_at: new Date(2026, 11, 12, 8, 30).toISOString() }), MAINTENANT)).toBe('aujourd’hui à 8\u00a0h\u00a030')
   })
 
   it('un autre ouvert par l’empreinte le dit après son activité', () => {
-    expect(detailDeLAppareil(appareil({ opened_with: 'cle', last_seen_at: new Date(2026, 11, 10, 19, 40).toISOString() }), MAINTENANT)).toBe('hier à 19 h 40, empreinte activée')
+    expect(detailDeLAppareil(appareil({ opened_with: 'cle', last_seen_at: new Date(2026, 11, 10, 19, 40).toISOString() }), MAINTENANT)).toBe('hier à 19\u00a0h\u00a040, empreinte activée')
   })
 })
 

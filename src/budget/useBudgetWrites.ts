@@ -4,7 +4,7 @@ import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { reessaie } from '../api/reprises'
 import { budgetOptions, type BudgetState } from '../api/ressources/budget'
-import { acceptPlan, answerProposal, claimTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
+import { acceptPlan, answerProposal, attributeTransfer, declareTransfer, remindTransfer, retractTransfer } from '../api/ressources/budget-transfer'
 import { useEnLigne } from '../etats/reseau'
 
 /**
@@ -14,7 +14,8 @@ import { useEnLigne } from '../etats/reseau'
 export type BudgetWrite =
   | { kind: 'declare' | 'retract'; transferId: string; transferVersion: number; key: CleIdempotence }
   | { kind: 'remind'; transferId: string; key: CleIdempotence }
-  | { kind: 'claim'; transferId: string; mine: boolean; key: CleIdempotence }
+  /** « C'est le tien ? » : le crédit `operationId`, que le virement `transferId` attend ; `seatId` nul pour « pas le mien ». */
+  | { kind: 'claim'; transferId: string; operationId: string; seatId: string | null; key: CleIdempotence }
   | { kind: 'accept'; key: CleIdempotence }
   | { kind: 'answer'; proposalId: string; answer: 'accept' | 'refuse'; key: CleIdempotence }
 
@@ -50,7 +51,10 @@ export function holds(state: BudgetState, write: BudgetWrite): boolean {
     }
     case 'claim': {
       const transfer = transferOf(state, write.transferId)
-      return transfer !== undefined && transfer.state !== 'tied'
+      if (transfer === undefined) return false
+      if (transfer.state !== 'tied') return true
+      const answer = transfer.tied_credits.find((credit) => credit.operation_id === write.operationId)?.my_answer
+      return answer === (write.seatId === null ? 'not_mine' : 'mine')
     }
     case 'accept':
       return state.my_share?.state === 'accepted'
@@ -85,7 +89,8 @@ async function send(write: BudgetWrite): Promise<void> {
         throw error
       }
     case 'claim':
-      return claimTransfer(write.transferId, write.mine, write.key)
+      await attributeTransfer(write.operationId, write.seatId, write.key)
+      return
     case 'accept':
       return acceptPlan(write.key)
     case 'answer':
@@ -114,14 +119,12 @@ export function useBudgetWrites() {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [failure, setFailure] = useState<Failure | null>(null)
-  // Ce que B1 ne dit pas : le rappel parti aujourd'hui, la réponse à « C'est le tien ? ».
+  // Ce que B1 ne dit pas : le rappel parti aujourd'hui.
   const [reminded, setReminded] = useState<ReadonlySet<string>>(new Set())
-  const [claimed, setClaimed] = useState<ReadonlySet<string>>(new Set())
   const [focus, setFocus] = useState<FocusTarget | null>(null)
 
   const written = async (write: BudgetWrite) => {
     if (write.kind === 'remind') setReminded((ids) => new Set(ids).add(write.transferId))
-    if (write.kind === 'claim') setClaimed((ids) => new Set(ids).add(write.transferId))
     await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
     setFailure((current) => (current !== null && target(current.write) === target(write) ? null : current))
     setFocus(focusAfter(write))
@@ -190,7 +193,6 @@ export function useBudgetWrites() {
     retry: (failed: Failure) => start(failed.write),
     verify: (failed: Failure) => void check(failed.write),
     reminded: (transferId: string) => reminded.has(transferId),
-    claimed: (transferId: string) => claimed.has(transferId),
     focus,
     focused: () => setFocus(null),
   }

@@ -320,10 +320,12 @@ describe('le point du mois', () => {
 
   it('la question a changé entre-temps (Léa a proposé) : rien n’est noté, l’écran relu montre sa proposition', async () => {
     const { api, user } = await opens(leftoverToDecide())
-    api.leftover = currentLeftover({ leftover: question({ version: 2, state: 'proposed', proposer: LEA_PERSON, proposal_id: PROPOSAL_ID }) })
+    api.leftover = currentLeftover({
+      leftover: question({ version: 2, state: 'proposed', proposer: LEA_PERSON, proposal_id: PROPOSAL_ID, proposed_choice: 'take', proposed_always: false }),
+    })
     await user.click(choice('Le reprendre'))
     await user.click(bottom())
-    await waitFor(() => expect(bubbleText()).toBe('Léa propose une réponse pour les 60 € de novembre. D’accord ?'))
+    await waitFor(() => expect(bubbleText()).toBe('Léa propose : reprendre les 60 € de novembre. Toi 39 €, Léa 21 €. D’accord ?'))
     expect(writeLine()).toBe('Pas noté.')
     expect(api.sent).toHaveLength(1)
   })
@@ -482,12 +484,13 @@ describe('le point du mois', () => {
   })
 
   describe('la proposition de Léa', () => {
-    const proposed = () => leftoverToDecide({ version: 2, state: 'proposed', proposer: LEA_PERSON, proposal_id: PROPOSAL_ID })
+    const proposed = (overrides: Partial<LeftoverQuestion> = {}) =>
+      leftoverToDecide({ version: 2, state: 'proposed', proposer: LEA_PERSON, proposal_id: PROPOSAL_ID, proposed_choice: 'cushion', proposed_always: false, ...overrides })
 
     it('« D’accord » : la réponse part avec sa clé, le point relu est rangé, le focus va à la bulle', async () => {
       const { api, user, container } = await opens(proposed())
-      // Le contrat ne dit pas encore la réponse proposée (QuestionDuReste.choice est nul tant qu'elle attend).
-      expect(bubbleText()).toBe('Léa propose une réponse pour les 60 € de novembre. D’accord ?')
+      // Au coussin, la somme ne se partage pas : la bulle ne dit pas les parts.
+      expect(bubbleText()).toBe('Léa propose : garder en coussin les 60 € de novembre. D’accord ?')
       expect(choices()).toBeNull()
       expect(textOf('60 € à décider')).toBeTruthy()
       await verifieAxe(container)
@@ -495,6 +498,11 @@ describe('le point du mois', () => {
       await waitFor(() => expect(bubbleText()).toBe('Novembre est rangé ! Le virement de janvier sera prêt le 29.'))
       expect(document.activeElement).toBe(bubbleRegion())
       expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${PROPOSAL_ID}/answers`, ifMatch: null, key: KEY, body: { answer: 'accept' } }])
+    })
+
+    it('« Toujours pareil » : la bulle dit que la réponse deviendrait la règle', async () => {
+      await opens(proposed({ proposed_choice: 'deduct', proposed_always: true }))
+      expect(bubbleText()).toBe('Léa propose : déduire les 60 € de novembre, et toujours pareil. Toi 39 €, Léa 21 €. D’accord ?')
     })
 
     it('« Non » rend la question aux deux', async () => {
