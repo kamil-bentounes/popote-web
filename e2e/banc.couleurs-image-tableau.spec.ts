@@ -33,7 +33,8 @@ test('les couleurs se parcourent au clavier, la prise comprise ; Entrée et Espa
 test('le champ d’image ouvre le choix au clavier, montre l’image décodée, et la retire en rendant le focus au choix', async ({ page }) => {
   await ouvreLeBanc(page)
   const champ = page.locator(SANS_IMAGE)
-  const image = await page.screenshot({ clip: { x: 0, y: 0, width: 120, height: 80 }, scale: 'css' })
+  // `caret: 'initial'` : cacher le curseur poserait un style en ligne, que la CSP refuse sous WebKit.
+  const image = await page.screenshot({ clip: { x: 0, y: 0, width: 120, height: 80 }, scale: 'css', caret: 'initial' })
   await tabJusqua(page, `${SANS_IMAGE} button`)
   const choix = page.waitForEvent('filechooser')
   await page.keyboard.press('Enter')
