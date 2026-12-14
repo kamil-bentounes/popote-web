@@ -21,12 +21,11 @@ import { isUncertain } from './uncertain'
 type ShownEntry = NonNullable<MealRow['last_entry']>
 
 /**
- * Une écriture de la ligne : la note du plat prévu, d'un dessert ajouté au repas ou d'un autre plat du stock (`kept` : le plat prévu
- * qu'il laisse au frigo), ou l'annulation de la saisie que la ligne montrait, au jour et au repas d'alors.
+ * Une écriture de la ligne : la note du plat prévu, d'un dessert ajouté au repas ou d'un autre plat du stock, ou l'annulation de la
+ * saisie que la ligne montrait, au jour et au repas d'alors.
  */
 type Attempt =
-  | { write: 'note'; what: 'meal' | 'dessert'; entry: NewMealEntry; cle: CleIdempotence }
-  | { write: 'note'; what: 'other'; kept: string | null; entry: NewMealEntry; cle: CleIdempotence }
+  | { write: 'note'; what: 'meal' | 'dessert' | 'other'; entry: NewMealEntry; cle: CleIdempotence }
   | { write: 'cancellation'; entry: ShownEntry; day: string; meal: Today['meal']; cle: CleIdempotence }
 
 /**
@@ -135,8 +134,8 @@ export function useEaten(state: Today | undefined) {
     since: current?.since ?? null,
     /** L'écriture montrée note un dessert : ni tampon ni fête, et sa propre bulle. */
     dessert: shownNote?.what === 'dessert',
-    /** L'écriture montrée note un autre plat que le prévu : sa bulle dit la part prévue laissée au frigo. */
-    other: shownNote?.what === 'other' ? { kept: shownNote.kept } : null,
+    /** L'écriture montrée note un autre plat que le prévu : sa propre bulle. */
+    other: shownNote?.what === 'other',
     /** Une écriture est partie, ou attend le réseau : une autre attendra. */
     busy: step !== null && ['sending', 'pending', 'checking'].includes(step.name),
     eat() {
@@ -152,21 +151,14 @@ export function useEaten(state: Today | undefined) {
       return true
     },
     /**
-     * « Noter » dans « Qu'as-tu mangé ? » : un plat du stock à la place du plat prévu, dont la part reste au frigo, libre. Faux si
-     * une écriture est déjà en cours.
+     * « Noter » dans « Qu'as-tu mangé ? » : un plat du stock à la place du plat prévu. Sans `part_fate`, la part prévue attend sa
+     * réponse, que la chose à faire demande ensuite : Popote ne choisit jamais à la place de la personne. Faux si une écriture est
+     * déjà en cours.
      */
     noteOther(dish: StockDishChoice): boolean {
       if (busy.current || state === undefined) return false
-      const { dish: planned } = state.meal_row
-      const kept = state.meal_row.state === 'planned' && planned?.portion_id != null ? planned.short_name : null
-      const entry: NewMealEntry = {
-        id: crypto.randomUUID(),
-        day: state.day,
-        meal: state.meal,
-        items: [{ type: 'stock_dish', dish }],
-        part_fate: kept === null ? null : 'fridge',
-      }
-      send({ write: 'note', what: 'other', kept, entry, cle: nouvelleCle() })
+      const entry: NewMealEntry = { id: crypto.randomUUID(), day: state.day, meal: state.meal, items: [{ type: 'stock_dish', dish }] }
+      send({ write: 'note', what: 'other', entry, cle: nouvelleCle() })
       return true
     },
     /**

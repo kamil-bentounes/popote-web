@@ -1,4 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
+import { StrongPhrase } from '../budget/StrongPhrase'
 import { recipes as texts } from '../textes/recipes'
 import { Bubble } from '../ui/Bubble'
 import { classes } from '../ui/classes'
@@ -44,16 +45,10 @@ export function RecipesScreen() {
             <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
           </header>
           {/* Toujours montée, vide tant que Popote n'a rien à dire : une région annoncée doit exister avant son texte. */}
-          <div className={classes('flex min-h-30 items-center gap-2', nothing || failure !== null ? undefined : 'sr-seul')}>
+          <div className={classes('flex min-h-30 items-center gap-2', nothing !== null || failure !== null ? undefined : 'sr-seul')}>
             <Pot etat={failure === null ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
             <Bubble announce className="min-w-0 flex-auto text-texte">
-              {failure ??
-                (nothing && (
-                  <>
-                    <strong>{texts.nothing.strong}</strong>
-                    {texts.nothing.after}
-                  </>
-                ))}
+              {failure ?? (nothing !== null && <StrongPhrase phrase={texts.nothing[nothing]} />)}
             </Bubble>
           </div>
           <RecipeControls browser={browser} />
@@ -63,6 +58,19 @@ export function RecipesScreen() {
         <Ground className="top-0" />
         <div className="relative mx-auto flex max-w-300 flex-col gap-3 px-4 pt-6 pb-8">
           <RecipeGrid browser={browser} className={GRID} />
+          {/* Une liste vide mène là où Popote le propose : ajouter la première recette (s'il n'y en a aucune), ou en inventer une. */}
+          {nothing !== null && (
+            <div className="flex flex-col gap-3 min-[600px]:flex-row min-[600px]:self-center">
+              {nothing === 'none' && (
+                <Link to="/recettes/ajouter" className="bouton min-[600px]:px-12">
+                  {texts.add}
+                </Link>
+              )}
+              <Link to="/recettes/inventer" className="bouton bouton--blanc min-[600px]:px-12">
+                {texts.invent}
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </Screen>

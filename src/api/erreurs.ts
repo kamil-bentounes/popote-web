@@ -71,9 +71,15 @@ export class ErreurApi extends Error {
    * copie du foyer d'une recette du catalogue déjà corrigée (`recette_deja_remplacee`, `recipe_id`).
    */
   readonly existingId?: string
-  /** Pourquoi une invention ne tient pas (`409 invention_non_tenue`) : un aliment à acheter, une allergie, une recette incomplète… */
+  /**
+   * Pourquoi une invention ne tient pas (`409 invention_non_tenue`) : un aliment à acheter, une allergie, de la viande pour un foyer
+   * végétarien, une recette incomplète…
+   */
   readonly why?: string
-  /** Le nom de l'aliment en cause qu'un `409 invention_non_tenue` joint (celui qu'il faudrait acheter, celui d'une allergie). */
+  /**
+   * Le nom de l'aliment en cause qu'un `409 invention_non_tenue` joint (celui qu'il faudrait acheter, celui d'une allergie, la viande
+   * ou le poisson).
+   */
   readonly food?: string
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {

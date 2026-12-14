@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OTHER_KEY, SERVER_KEY } from '../test/push'
-import { activate, keyBytes, PermissionDenied, sameKey, unsubscribeThisDevice } from './subscription'
+import { activate, currentSubscription, keyBytes, PermissionDenied, sameKey, unsubscribeThisDevice } from './subscription'
 
 interface FakeSubscription {
   options: { applicationServerKey: ArrayBuffer | null }
@@ -152,6 +152,12 @@ describe('unsubscribeThisDevice', () => {
   it('ne lève pas dans un navigateur sans service worker', async () => {
     vi.stubGlobal('navigator', {})
 
+    await expect(unsubscribeThisDevice()).resolves.toBeUndefined()
+  })
+  it('ne lève pas dans un onglet de Safari d’iPhone, dont le service worker n’a pas de pushManager', async () => {
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({}) } })
+
+    await expect(currentSubscription()).resolves.toBeNull()
     await expect(unsubscribeThisDevice()).resolves.toBeUndefined()
   })
 })
