@@ -77,6 +77,13 @@ export default defineConfig({
         POPOTE_VAPID_PUBLIC_KEY: VAPID_PUBLIQUE,
         POPOTE_VAPID_SUBJECT: 'mailto:bout-en-bout@exemple.fr',
         POPOTE_PUSH_HOTES_DE_TEST: HOTES_DE_PUSH,
+        // Aucune clé de modèle, même posée sur la machine : le harnais n'appelle jamais un service payant (vide vaut absente pour l'API).
+        POPOTE_GEMINI_API_KEY: '',
+        POPOTE_GEMINI_API_KEY_PAYANT: '',
+        POPOTE_GROQ_API_KEY: '',
+        POPOTE_CLOUDFLARE_ACCOUNT_ID: '',
+        POPOTE_CLOUDFLARE_AI_TOKEN: '',
+        POPOTE_ANTHROPIC_API_KEY: '',
       },
     },
     {
