@@ -44,10 +44,17 @@ afterAll(() => {
 
 /**
  * Le budget côté API : B1 rend `state`, chaque écriture est notée, et `after` dit ce que B1 rendra ensuite. `status` force la réponse
- * (`'down'` : aucune réponse).
+ * (`'down'` : aucune réponse), `codes` le code de son erreur.
  */
 function fakeApi(initial: BudgetState) {
-  const api = { state: initial, planVersion: 7, sent: [] as Sent[], after: new Map<string, BudgetState>(), status: new Map<string, number | 'down'>() }
+  const api = {
+    state: initial,
+    planVersion: 7,
+    sent: [] as Sent[],
+    after: new Map<string, BudgetState>(),
+    status: new Map<string, number | 'down'>(),
+    codes: new Map<string, string>(),
+  }
   const write = (route: string) =>
     http.post(`${API}/budget/${route}`, async ({ request }) => {
       const path = new URL(request.url).pathname.replace('/api/v1', '')
@@ -57,7 +64,7 @@ function fakeApi(initial: BudgetState) {
       const status = api.status.get(kind)
       if (status === 'down') return HttpResponse.error()
       if (status !== undefined) {
-        const code = status === 429 ? 'rappel_deja_envoye' : 'refuse'
+        const code = api.codes.get(kind) ?? (status === 429 ? 'rappel_deja_envoye' : 'refuse')
         return HttpResponse.json({ type: 'about:blank', title: 'Non', status, code, instance: 'r1' }, { status, headers: { 'Content-Type': 'application/problem+json' } })
       }
       const next = api.after.get(kind)
@@ -135,14 +142,14 @@ const receivedOtherPending = (hers: Partial<BudgetTransfer> = {}) =>
   })
 
 describe('le virement du mois', () => {
-  it('« C’est fait » : un seul envoi avec sa clé, « Merci ! », la ligne passe à « Annoncé » et prend le focus', async () => {
-    const { api, user, container } = await opens(due())
+  it('« C’est fait » : un seul envoi avec sa clé et la version lue du virement, « Merci ! », la ligne passe à « Annoncé » et prend le focus', async () => {
+    const { api, user, container } = await opens(due({ version: 4 }))
     api.after.set('declarations', announced())
     expect(bubbleText()).toBe('Nouveau mois : verse 691 € sur le compte joint.')
     expect(await verifieAxe(container)).toEqual([])
     await user.click(button('C’est fait')!)
     await waitFor(() => expect(bubbleText()).toBe('Merci ! Je regarde ce soir s’il est arrivé.'))
-    expect(api.sent).toEqual([{ path: `/budget/transfers/${MINE}/declarations`, key: expect.stringMatching(KEY), body: null }])
+    expect(api.sent).toEqual([{ path: `/budget/transfers/${MINE}/declarations`, key: expect.stringMatching(KEY), body: { transfer_version: 4 } }])
     expect(rowTexts()[0]).toBe('STon virement691 €Annoncé')
     await waitFor(() => expect(document.activeElement).toBe(rows()[0]))
     expect(button('C’est fait')).toBeNull()
@@ -168,7 +175,7 @@ describe('le virement du mois', () => {
     expect(rowTexts()[0]).toBe('STon virement691 €Annoncé, vu sur ton compte perso')
     await user.click(button('Pas encore fait')!)
     await waitFor(() => expect(rowTexts()[0]).toBe('STon virement691 €À verser'))
-    expect(api.sent).toEqual([{ path: `/budget/transfers/${MINE}/retractions`, key: expect.stringMatching(KEY), body: null }])
+    expect(api.sent).toEqual([{ path: `/budget/transfers/${MINE}/retractions`, key: expect.stringMatching(KEY), body: { transfer_version: 1 } }])
     expect(bubbleText()).toBe('Nouveau mois : verse 691 € sur le compte joint.')
     await waitFor(() => expect(document.activeElement).toBe(rows()[0]))
   })
@@ -490,6 +497,25 @@ describe('le virement du mois', () => {
       await waitFor(() => expect(bubbleText()).toBe('Merci ! Je regarde ce soir s’il est arrivé.'))
       expect(api.sent).toHaveLength(2)
       expect(api.sent[1]!.key).toBe(api.sent[0]!.key)
+    })
+
+    it('le virement a changé depuis sa lecture (`409 virement_perime`) : le budget est relu, et « C’est fait » repart avec la version à jour et une clé neuve', async () => {
+      const { api, user } = await opens(due())
+      api.status.set('declarations', 409)
+      api.codes.set('declarations', 'virement_perime')
+      api.after.set('declarations', announced())
+      api.state = due({ version: 2, amount: euros(70_000) }, {}, { bubble: bubble({ situation: 'transfer_due', amount: euros(70_000), month: '2026-12', since: 'month_start' }) })
+      await user.click(button('C’est fait')!)
+      await waitFor(() => expect(bubbleText()).toBe('Nouveau mois : verse 700 € sur le compte joint.'))
+      expect(writeLine()).toBe('Ton virement a changé entre-temps : le voici à jour.')
+      expect(button('Réessayer')).toBeNull()
+
+      api.status.delete('declarations')
+      await user.click(button('C’est fait')!)
+      await waitFor(() => expect(bubbleText()).toBe('Merci ! Je regarde ce soir s’il est arrivé.'))
+      expect(api.sent.map(({ body }) => body)).toEqual([{ transfer_version: 1 }, { transfer_version: 2 }])
+      expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
+      expect(writeLine()).toBe('')
     })
   })
 })

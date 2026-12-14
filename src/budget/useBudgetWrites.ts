@@ -9,7 +9,8 @@ import { useEnLigne } from '../etats/reseau'
 
 /** Une écriture de l'écran Budget. Sa clé naît au toucher et se garde d'un essai à l'autre : « Réessayer » rejoue la même. */
 export type BudgetWrite =
-  | { kind: 'declare' | 'retract' | 'remind'; transferId: string; key: CleIdempotence }
+  | { kind: 'declare' | 'retract'; transferId: string; transferVersion: number; key: CleIdempotence }
+  | { kind: 'remind'; transferId: string; key: CleIdempotence }
   | { kind: 'claim'; transferId: string; mine: boolean; key: CleIdempotence }
   | { kind: 'accept'; key: CleIdempotence }
   | { kind: 'answer'; proposalId: string; answer: 'accept' | 'refuse'; key: CleIdempotence }
@@ -20,9 +21,9 @@ export type BudgetWish = BudgetWrite extends infer W ? (W extends BudgetWrite ? 
 /**
  * Une écriture pas encore notée (spec du monde Budget, § 18 ; spec « Aujourd'hui », § 5), les cas jamais confondus : `checking` relit
  * le budget après des reprises sans réponse, `uncertain` ne l'y a pas trouvée, `unverified` n'a pas pu relire, `refused` a reçu une
- * erreur de l'API.
+ * erreur de l'API, `stale` visait un virement qui a changé depuis sa lecture (le budget relu montre le virement à jour).
  */
-export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused'; write: BudgetWrite }
+export type Failure = { status: 'checking' | 'uncertain' | 'unverified' | 'refused' | 'stale'; write: BudgetWrite }
 
 /** Où va le focus une fois l'écriture notée : la ligne du virement de la personne, ou la bulle et son nouveau texte. */
 export type FocusTarget = { kind: 'transfer'; id: string } | { kind: 'bubble' }
@@ -64,12 +65,15 @@ const sameWish = (first: BudgetWrite | BudgetWish, second: BudgetWrite | BudgetW
 async function send(write: BudgetWrite): Promise<void> {
   switch (write.kind) {
     case 'declare':
-      return declareTransfer(write.transferId, write.key)
+      await declareTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'retract':
-      return retractTransfer(write.transferId, write.key)
+      await retractTransfer(write.transferId, write.transferVersion, write.key)
+      return
     case 'remind':
       try {
-        return await remindTransfer(write.transferId, write.key)
+        await remindTransfer(write.transferId, write.key)
+        return
       } catch (error) {
         // Un rappel est déjà parti aujourd'hui : il n'y en a qu'un par jour, celui-là suffit.
         if (error instanceof ErreurApi && error.code === 'rappel_deja_envoye') return
@@ -129,12 +133,23 @@ export function useBudgetWrites() {
     }
   }
 
+  // Rejouer la même version serait refusé encore : le budget relu remet au bouton la version à jour, que la personne relit avant de
+  // retoucher (le montant a pu changer).
+  const stale = async (write: BudgetWrite) => {
+    setFailure({ status: 'stale', write })
+    await queryClient.invalidateQueries({ queryKey: budgetOptions.queryKey })
+  }
+
   const mutation = useMutation<void, Error, BudgetWrite>({
     scope: { id: SCOPE },
     retry: reessaie,
     mutationFn: send,
     onSuccess: (_data, write) => written(write),
-    onError: (error, write) => (error instanceof ErreurReseau ? check(write) : setFailure({ status: 'refused', write })),
+    onError: (error, write) => {
+      if (error instanceof ErreurReseau) return check(write)
+      if (error instanceof ErreurApi && error.code === 'virement_perime') return stale(write)
+      setFailure({ status: 'refused', write })
+    },
   })
 
   const onItsWay = (write: BudgetWrite | BudgetWish) =>

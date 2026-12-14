@@ -19,32 +19,35 @@ export async function acceptPlan(key: CleIdempotence): Promise<void> {
   await lit(client.POST('/api/v1/budget/acceptances', { params: { header: { 'Idempotency-Key': key } }, body: { plan_version } }))
 }
 
+const transferPath = (transferId: string, key: CleIdempotence) => ({ path: { virement_id: transferId }, header: { 'Idempotency-Key': key } })
+
+/** « C'est fait », à la version du virement que la personne a lue : l'API refuse celle qui n'est plus la sienne (`409 virement_perime`). */
+export const declareTransfer = (transferId: string, transferVersion: number, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/budget/transfers/{virement_id}/declarations', { params: transferPath(transferId, key), body: { transfer_version: transferVersion } }))
+
+/** « Pas encore fait », qui défait aussi une coche automatique ; mêmes refus que « C'est fait ». */
+export const retractTransfer = (transferId: string, transferVersion: number, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/budget/transfers/{virement_id}/retractions', { params: transferPath(transferId, key), body: { transfer_version: transferVersion } }))
+
+/** « Lui rappeler », un par jour, sans montant (`429 rappel_deja_envoye`). */
+export const remindTransfer = (transferId: string, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/budget/transfers/{virement_id}/reminders', { params: transferPath(transferId, key) }))
+
 /** « D'accord » ou « Non » à une proposition de l'autre. */
 export const answerProposal = (proposalId: string, answer: 'accept' | 'refuse', key: CleIdempotence) =>
   lit(client.POST('/api/v1/budget/proposals/{proposition_id}/answers', { params: { path: { proposition_id: proposalId }, header: { 'Idempotency-Key': key } }, body: { answer } }))
 
-// --- Routes absentes du contrat (B8 du plan de l'API). Typées à la main d'après la spec, à brancher sur le contrat quand il les aura :
+// --- Route absente du contrat (B8 du plan de l'API). Typée à la main d'après la spec, à brancher sur le contrat quand il l'aura :
 // le chemin passe par le client (mêmes en-têtes, mêmes événements), seul le type manque.
 type MissingRoute = (
   path: string,
   init: { params: { header: { 'Idempotency-Key': CleIdempotence } }; body?: unknown },
 ) => Promise<{ data?: undefined; error?: unknown; response: Response }>
 const postMissing = (client as unknown as { POST: MissingRoute }).POST
-const transferAction = (transferId: string, action: string, key: CleIdempotence, body?: unknown) =>
-  litVide(postMissing(`/api/v1/budget/transfers/${encodeURIComponent(transferId)}/${action}`, { params: { header: { 'Idempotency-Key': key } }, body }))
-
-/** Route absente du contrat : « C'est fait » (`POST /budget/transfers/{id}/declarations`). */
-export const declareTransfer = (transferId: string, key: CleIdempotence) => transferAction(transferId, 'declarations', key)
-
-/** Route absente du contrat : « Pas encore fait », qui défait aussi une coche automatique (`POST /budget/transfers/{id}/retractions`). */
-export const retractTransfer = (transferId: string, key: CleIdempotence) => transferAction(transferId, 'retractions', key)
-
-/** Route absente du contrat : « Lui rappeler », un par jour, sans montant (`POST /budget/transfers/{id}/reminders` ; `429 rappel_deja_envoye`). */
-export const remindTransfer = (transferId: string, key: CleIdempotence) => transferAction(transferId, 'reminders', key)
-
 /**
  * Route absente du contrat : la réponse à « C'est le tien ? ». Le plan de l'API la pose sur l'opération
  * (`POST /budget/operations/{id}/transfer-attributions`, `{seat_id | null}`), mais B1 ne donne ni l'opération ni les places :
  * elle est simulée sur le virement de la personne, qui dit si le crédit est le sien.
  */
-export const claimTransfer = (transferId: string, mine: boolean, key: CleIdempotence) => transferAction(transferId, 'claims', key, { mine })
+export const claimTransfer = (transferId: string, mine: boolean, key: CleIdempotence) =>
+  litVide(postMissing(`/api/v1/budget/transfers/${encodeURIComponent(transferId)}/claims`, { params: { header: { 'Idempotency-Key': key } }, body: { mine } }))
