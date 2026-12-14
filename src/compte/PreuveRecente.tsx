@@ -147,16 +147,20 @@ function FeuilleDuCode({ demande: demandeInitiale, surJuste }: { demande: Demand
   const [occupe, setOccupe] = useState(false)
   const enCours = useRef(false)
 
-  useEffect(() => {
-    if (!pause) return
-    const fin = setTimeout(() => setPause(undefined), pause.retryApresS * 1000)
-    return () => clearTimeout(fin)
-  }, [pause])
-
   function recommence(suivant: EtatDuCode) {
     setEtat(suivant)
     setEssai((precedent) => precedent + 1)
   }
+
+  useEffect(() => {
+    if (!pause) return
+    // Le code gardé pendant la pause est plein et ne repartirait pas tout seul : les cases se vident et reprennent le focus.
+    const fin = setTimeout(() => {
+      setPause(undefined)
+      recommence('saisie')
+    }, pause.retryApresS * 1000)
+    return () => clearTimeout(fin)
+  }, [pause])
 
   async function garde(action: () => Promise<void>) {
     if (enCours.current) return

@@ -182,6 +182,29 @@ describe('« Prouve que c’est toi » : le code par mail', () => {
     expect(cases()).toHaveAttribute('readonly')
   })
 
+  it('la pause finie, les cases se vident et reprennent le focus : un code tapé de nouveau repart', async () => {
+    const vu = apiDeLaPreuve()
+    let essais = 0
+    serveur.use(
+      http.post(`${API}/me/reauthentication`, () => {
+        essais += 1
+        return refuse(429, 'trop_de_demandes', { 'Retry-After': '1' })
+      }),
+    )
+    const user = userEvent.setup()
+    monte()
+    await user.click(bouton())
+    await feuille()
+    await user.type(cases(), '482913')
+    await screen.findByText(entrer.pause('1 seconde'))
+    await waitFor(() => expect(cases()).not.toHaveAttribute('readonly'), { timeout: 3000 })
+    expect(cases()).toHaveValue('')
+    expect(cases()).toHaveFocus()
+    await user.type(cases(), '135790')
+    await waitFor(() => expect(essais).toBe(2))
+    expect(vu.codes).toBe(1)
+  })
+
   it('trop de codes demandés (429) : la pause est dite près du bouton, aucune feuille ne s’ouvre', async () => {
     apiDeLaPreuve()
     serveur.use(http.post(`${API}/me/reauthentication-codes`, () => refuse(429, 'trop_de_demandes', { 'Retry-After': '900' })))

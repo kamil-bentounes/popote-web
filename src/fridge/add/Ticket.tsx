@@ -4,6 +4,7 @@ import { Choices } from '../../budget/setup/Choices'
 import { fridge } from '../../textes/fridge'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
+import { Croix } from '../../ui/icones'
 import { errorsOf, numberOf, type ChangeLine, type DishValues, type LineErrors, type NewLine, type TicketLine } from './ticketLines'
 import type { AddSheetState } from './useAddSheet'
 
@@ -21,9 +22,10 @@ function leftText(line: ChangeLine) {
 }
 
 /**
- * Le ticket (§ 11.1) : une ligne par chose, cochée pour être rangée. « Modifier », ou toucher une ligne, rouvre ses champs ; une ligne
- * s'enlève, une autre s'ajoute à la main. « Ranger » écrit les lignes cochées, tout d'un coup. Un lot à l'issue inconnue fige le ticket :
- * seul « Réessayer » le rejoue tel quel, un lot corrigé le rangerait deux fois.
+ * Le ticket (§ 11.1 et § 11.2) : une ligne par chose, cochée pour être rangée. « Modifier », ou toucher une ligne, rouvre ses champs ;
+ * une ligne s'enlève, une autre s'ajoute à la main. « Ranger » (« Ajouter N produits » pour une photo, qui suit le compte des lignes
+ * cochées) écrit les lignes cochées, tout d'un coup. Un lot à l'issue inconnue fige le ticket : seul « Réessayer » le rejoue tel quel,
+ * un lot corrigé le rangerait deux fois.
  */
 export function Ticket({ add }: { add: AddSheetState }) {
   const headingId = useId()
@@ -34,6 +36,8 @@ export function Ticket({ add }: { add: AddSheetState }) {
   const frozen = add.failure === 'uncertain'
   const editing = add.editing && !frozen
   const onlyPantry = lines.length > 0 && lines.every((line) => line.kind === 'change' && line.place === 'pantry')
+  const fromPhoto = add.origin === 'photo'
+  const checkedCount = lines.filter((line) => line.checked).length
 
   useEffect(() => {
     if (add.invalidAttempts > 0) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
@@ -45,7 +49,19 @@ export function Ticket({ add }: { add: AddSheetState }) {
 
   return (
     <div ref={root} className="flex flex-col gap-3">
-      {add.understood && <p className="titre text-titre-s">{texts.ticket.understood}</p>}
+      {add.origin === 'said' && <p className="titre text-titre-s">{texts.ticket.understood}</p>}
+      {fromPhoto && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p>
+            <StrongPhrase phrase={texts.ticket.seen(add.seenCount)} />
+          </p>
+          {!frozen && (
+            <Button variant="blanc" size="petit" onClick={add.checkAll}>
+              {texts.ticket.checkAll}
+            </Button>
+          )}
+        </div>
+      )}
       {add.truncated && (
         <p>
           <StrongPhrase phrase={texts.ticket.truncated} />
@@ -75,6 +91,11 @@ export function Ticket({ add }: { add: AddSheetState }) {
                   {line.kind === 'change' ? <ChangeText line={line} /> : <NewText line={line} />}
                 </button>
               )}
+              {fromPhoto && !editing && !frozen && (
+                <Button variant="blanc" size="petit" className="min-w-(--cible) shrink-0" aria-label={texts.ticket.remove(line.name)} onClick={() => add.remove(line.id)}>
+                  <Croix className="size-5" />
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -85,8 +106,8 @@ export function Ticket({ add }: { add: AddSheetState }) {
         )}
       </section>
       <div hidden={frozen} className="flex gap-2">
-        <Button className="flex-1" busy={add.storing} disabled={!lines.some((line) => line.checked)} onClick={add.store}>
-          {texts.ticket.store}
+        <Button className="flex-1" busy={add.storing} disabled={checkedCount === 0} onClick={add.store}>
+          {fromPhoto ? texts.ticket.addProducts(checkedCount) : texts.ticket.store}
         </Button>
         {!editing && (
           <Button variant="blanc" className="flex-1" onClick={add.edit}>
@@ -98,17 +119,19 @@ export function Ticket({ add }: { add: AddSheetState }) {
   )
 }
 
-/** Un produit que Popote n'a pas trouvé ne se range pas : sa case reste décochée. */
+/** Un produit que Popote n'a pas trouvé ne se range pas : sa case reste décochée. L'étiquette porte la cible de 44 px autour de la case. */
 function Check({ line, add, frozen }: { line: TicketLine; add: AddSheetState; frozen: boolean }) {
   return (
-    <input
-      type="checkbox"
-      aria-label={texts.ticket.checked(line.name)}
-      className="mt-1 size-6 shrink-0 accent-menthe"
-      checked={line.checked}
-      disabled={frozen || (line.kind === 'change' && line.productId === null)}
-      onChange={(event) => add.change(line.id, { checked: event.target.checked })}
-    />
+    <label className="-mt-1.5 -mb-2.5 -ml-2.5 flex size-(--cible) shrink-0 cursor-pointer items-center justify-center">
+      <input
+        type="checkbox"
+        aria-label={texts.ticket.checked(line.name)}
+        className="size-6 accent-menthe"
+        checked={line.checked}
+        disabled={frozen || (line.kind === 'change' && line.productId === null)}
+        onChange={(event) => add.change(line.id, { checked: event.target.checked })}
+      />
+    </label>
   )
 }
 
@@ -121,7 +144,9 @@ function NewText({ line }: { line: NewLine }) {
     // Les espaces entre les morceaux ne se voient pas (flex) : ils séparent les mots du nom que la ligne donne à son bouton.
     <span className="flex flex-col">
       <span className="flex flex-wrap items-center gap-x-2">
-        <b>{line.name}</b> <span className="pastille bg-menthe-pale">{fridge.place[line.place]}</span>
+        <b>{line.seen === 'guess' ? texts.ticket.guess(line.name) : line.name}</b> <span className="pastille bg-menthe-pale">{fridge.place[line.place]}</span>{' '}
+        {line.seen === 'sure' && <span className="pastille">{texts.ticket.sure}</span>}{' '}
+        {line.alreadyThere && <span className="pastille bg-jaune-pale">{texts.ticket.alreadyThere}</span>}
       </span>{' '}
       <small className="text-note">{line.asDish ? texts.ticket.parts(quantity ?? 0) : quantity === null ? texts.ticket.howMany : amount(quantity, line.unit.trim() || null)}</small>{' '}
       {values !== null && kcal !== null && protein !== null && (
@@ -150,6 +175,7 @@ const PLACES = ['fridge', 'freezer', 'pantry'] as const
 /** Les champs d'une ligne. Ses erreurs ne se montrent qu'après un « Ranger » refusé, et suivent ce qui s'écrit ensuite. */
 function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
   const choiceName = useId()
+  const fromPhoto = add.origin === 'photo'
   const errors = add.showErrors ? errorsOf(line) : {}
   const legend = line.name.trim() || texts.field.name
   return (
@@ -209,9 +235,16 @@ function LineFields({ line, add }: { line: TicketLine; add: AddSheetState }) {
           <Field label={texts.field.bestBefore} type="date" autoComplete="off" value={line.bestBefore} onChange={(event) => add.change(line.id, { bestBefore: event.target.value })} />
         </>
       )}
-      <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(legend)} onClick={() => add.remove(line.id)}>
-        {texts.ticket.removeShort}
-      </Button>
+      {/* Une ligne lue sur une photo s'enlève comme un produit que Popote aurait inventé : le bouton le dit, sans autre nom. */}
+      {fromPhoto ? (
+        <Button variant="blanc" size="petit" className="self-start" onClick={() => add.remove(line.id)}>
+          {texts.ticket.removeProduct}
+        </Button>
+      ) : (
+        <Button variant="blanc" size="petit" className="self-start" aria-label={texts.ticket.remove(legend)} onClick={() => add.remove(line.id)}>
+          {texts.ticket.removeShort}
+        </Button>
+      )}
     </fieldset>
   )
 }
