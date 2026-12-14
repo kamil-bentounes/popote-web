@@ -44,6 +44,8 @@ export const problemes: ReadonlyMap<string, Probleme> = new Map([
   ['precondition_echouee', reessaie('Quelqu’un vient de modifier la même chose.', 'Réessaie pour voir la dernière version.')],
   ['donnees_invalides', definitif('Popote n’a pas compris ce qui a été envoyé.')],
   ['requete_mal_formee', definitif('Popote n’a pas compris ce qui a été envoyé.')],
+  // Le serveur n'a pas de banque branchée : le Budget marche sans, la lecture des comptes viendra.
+  ['banque_non_configuree', definitif('Le branchement de la banque arrive bientôt.')],
   // Aucun modèle n'est admis pour cette tâche : réessayer n'y change rien.
   ['pas_encore_possible', definitif('Popote ne sait pas encore faire ça.')],
 ])

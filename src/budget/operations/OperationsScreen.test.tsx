@@ -507,6 +507,24 @@ describe('l’écran « À ranger »', () => {
     expect(document.activeElement).toBe(labelOf('CB SUPERMARCHE DU PORT'))
   })
 
+  it('les étiquettes ne se lisent pas : le dit, et « Réessayer » les relit', async () => {
+    const { api, user } = await opens()
+    let down = true
+    serveur.use(
+      http.get(`${API}/budget/label-choices`, ({ request }) => {
+        api.choiceReads.push(new URL(request.url).searchParams.get('operation_id'))
+        return down ? problem(500, 'erreur_interne') : HttpResponse.json({ choices: everyLabel })
+      }),
+    )
+    await user.click(labelOf('CB SUPERMARCHE DU PORT'))
+    await within(row('CB SUPERMARCHE DU PORT')).findByText('Je n’arrive pas à lire les étiquettes.')
+    const readsBefore = api.choiceReads.length
+    down = false
+    await user.click(within(row('CB SUPERMARCHE DU PORT')).getByRole('button', { name: 'Réessayer' }))
+    expect(await choiceNames('CB SUPERMARCHE DU PORT')).toContain('Courses')
+    expect(api.choiceReads.length).toBe(readsBefore + 1)
+  })
+
   it('affiche tel quel un libellé qui contient du HTML ou une consigne, et rien d’autre ne change', async () => {
     const odd = operation({
       id: '00000000-0000-4000-8000-000000000b09',

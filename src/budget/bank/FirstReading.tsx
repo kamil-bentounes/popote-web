@@ -8,7 +8,7 @@ import { budgetBank as texts } from '../../textes/budget-bank'
 import { Block } from '../../ui/Block'
 import { Gauge } from '../../ui/Gauge'
 import { formatInstantDay } from '../calendar'
-import { BankLayout, StepTitle } from './BankLayout'
+import { BankLayout, headingOf, StepTitle, type Purpose } from './BankLayout'
 import type { ReadingTarget } from './readingTarget'
 
 const POLL_MS = 1500
@@ -22,7 +22,7 @@ type Phase = { kind: 'reading' } | { kind: 'read'; count: number } | { kind: 'co
  * un rechargement : `409 lecture_en_cours`), l'écran suit la connexion jusqu'à ce qu'elle soit branchée. Après un renouvellement
  * (`renewedUntil`, la fin du nouvel accès), la lecture finie dit « C'est reparti ! » (§ 11.4).
  */
-export function FirstReading({ target, focus, renewedUntil }: { target: ReadingTarget; focus: boolean; renewedUntil: string | null }) {
+export function FirstReading({ target, purpose, focus, renewedUntil }: { target: ReadingTarget; purpose: Purpose; focus: boolean; renewedUntil: string | null }) {
   const queryClient = useQueryClient()
   const [attempt] = useState(() => ({ id: crypto.randomUUID() }))
   const start = useMutation({
@@ -58,7 +58,7 @@ export function FirstReading({ target, focus, renewedUntil }: { target: ReadingT
   }, [finished, queryClient])
 
   return (
-    <BankLayout bubble={bubbleOf(phase, renewedUntil)} heading={target.use === 'joint' ? texts.heading : texts.personal.heading} worried={phase.kind === 'failed'}>
+    <BankLayout bubble={bubbleOf(phase, renewedUntil)} heading={headingOf(target.use, purpose)} worried={phase.kind === 'failed'}>
       <StepTitle focus={focus}>{texts.reading.stepTitle}</StepTitle>
       <Block className="flex flex-col gap-2 px-3.5 py-3">
         {phase.kind === 'reading' ? (
@@ -96,7 +96,8 @@ function bubbleOf(phase: Phase, renewedUntil: string | null): Phrase {
     case 'read':
     case 'connected':
       if (renewedUntil !== null) return texts.reading.renewed(formatInstantDay(renewedUntil))
-      return phase.kind === 'read' ? texts.reading.done(phase.count) : texts.reading.connected
+      if (phase.kind === 'connected') return texts.reading.connected
+      return phase.count === 0 ? texts.reading.nothingNew : texts.reading.done(phase.count)
   }
 }
 
