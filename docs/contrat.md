@@ -24,6 +24,12 @@ Les quatre fichiers (copie, `AMONT`, client, routes protégées) vont dans le m�
 
 ## Ce que la CI vérifie
 
+- **Dans les tests** (`src/api/contract-routes.test.ts`) : chaque chemin `/api/v1/…` écrit dans le code livré est une route de la copie,
+  avec sa méthode quand l'appel du client la dit ; un appel du client prend un chemin écrit en toutes lettres, et le client ne se
+  transtype pas. Ce que le code fait encore hors du contrat (une route que l'API n'a pas, des types écrits à la main) est une
+  exception écrite dans ce test, avec sa raison ; une exception qui ne sert plus le fait échouer aussi : on la retire au `contrat:sync`
+  qui apporte la route.
+
 - **Dans le job `front`** (chaque envoi, bloquant) : `npm run contrat:verifie` (le client et la liste des routes protégées sont ceux de la
   copie) et `node scripts/sync-contrat.mjs --verifie` (la copie est identique, au caractère près et aux fins de ligne près, au contrat du SHA de `AMONT`, et
   ce SHA est un ancêtre de `main` de `popote-api` : l'API fusionne par écrasement, le SHA d'une branche retirée resterait servi
