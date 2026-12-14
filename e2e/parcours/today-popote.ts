@@ -6,7 +6,7 @@ import type { components } from '../../src/api/schema.d.ts'
  */
 
 type Schemas = components['schemas']
-type Segment = Schemas['Segment']
+type Segment = Schemas['ThreadMessage']['segments'][number]
 
 export type RecapLine = Schemas['RecapLine']
 

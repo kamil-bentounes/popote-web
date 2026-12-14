@@ -104,6 +104,7 @@ export const notifications = {
     budget: 'Budget',
     household: 'Popote et le foyer',
     kitchen: 'Cuisine',
+    assistant: 'Popote et moi',
     test: 'Essai',
   },
 } as const
