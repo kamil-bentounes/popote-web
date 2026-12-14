@@ -7,18 +7,20 @@ import { capturesOf, settle } from './parcours/journey.ts'
 import { DISHES, LEA, SAM, WeekWorld, type WeekWorldOptions } from './parcours/week-world.ts'
 
 /*
- * Les scénarios au clic de « Semaine et frigo » (spec § 17, critères 1 à 11, puis 31, 34, 37, 38, 42, 53 à 57, 59 et 66 à 69), contre le monde simulé de
+ * Les scénarios au clic de « Semaine et frigo » (spec § 17, critères 1 à 11, puis 31, 34, 37 à 40, 42, 53 à 57, 59 et 65 à 69), contre le monde simulé de
  * `parcours/week-world.ts` : un état que partagent les navigateurs de Sam et de Léa. Ce que seul le serveur décide est prouvé par
  * popote-api : le placement ne touche ni un repas prévu ni « pas là » et se rejoue à l'identique (2), une part jamais mangée ou « je ne
  * sais plus » redevient libre à la fin du lendemain (7, 57), un jour est jugé contre l'objectif de ce jour-là (10, 54), la série, les
- * relances, la phrase du bilan, les midis cochés de Léa et ce que Popote reçoit d'elle (37, 42, 53, 55, 56). Ici, l'écran montre ce que le
- * serveur rend, n'écrit que ce que la personne valide, et le dit.
+ * relances, la phrase du bilan, les midis cochés de Léa et ce que Popote reçoit d'elle (37, 42, 53, 55, 56), ce que l'assistant écrit d'un
+ * « Autre chose », la part jetée comptée au bilan, aucune question pour une part encore congelée et une part qui attend sa réponse jamais
+ * libérée par la règle 2 (39, 40, 65). Ici, l'écran montre ce que le serveur rend, n'écrit que ce que la personne valide, et le dit.
  * L'horloge du serveur est celle du monde ; celle de l'appareil la suit, pour que les captures se comparent à leurs références.
  */
 
 const DIMANCHE_SOIR: WeekWorldOptions = { today: '2026-11-15', serverNow: '2026-11-15T16:30:00Z' }
 const MERCREDI_MIDI: WeekWorldOptions = { today: '2026-11-18', serverNow: '2026-11-18T11:00:00Z' }
 const LUNDI_MATIN: WeekWorldOptions = { today: '2026-11-16', serverNow: '2026-11-16T07:00:00Z' }
+const MARDI_MIDI: WeekWorldOptions = { today: '2026-11-17', serverNow: '2026-11-17T10:30:00Z' }
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 /** Le navigateur de Léa : sa page, et ce que la garde y relève. */
@@ -239,6 +241,107 @@ test.describe('dimanche 15, 17 h 30', () => {
     await expect(lasagnes).toBeVisible()
     // Le refus du serveur (422) s'inscrit dans la console du navigateur : c'est lui que le scénario attend, et seulement lui.
     expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
+  })
+})
+
+test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote', () => {
+  test.use({ at: MARDI_MIDI })
+
+  const fateQuestion = (dish: string) => `Et ta part de ${dish} ? Tu as mangé dehors.`
+
+  test('39. « Et ta part de lasagnes ? » : « Au congélateur » offert ; « Au frigo » garde sa date et propose ce soir ; pour le gratin, il est éteint avec sa raison', async ({
+    page,
+    world,
+    lea,
+  }) => {
+    const [lasagnes] = world.stock('lasagnes', 1, 'fridge', world.day(2))
+    world.stock('gratin', 1, 'fridge', world.day(2))
+    world.plan(world.today, 'lunch', 'lasagnes', [LEA])
+    world.plan(world.today, 'lunch', 'gratin', [SAM])
+    world.noteThePast()
+    world.ateOther(world.today, 'lunch', LEA, 'kebab-frites')
+    world.ateOther(world.today, 'lunch', SAM, 'kebab-frites')
+
+    await lea.page.goto('/frigo')
+    await expect(bubble(lea.page)).toContainText(fateQuestion('lasagnes'))
+    for (const fate of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(lea.page.getByRole('button', { name: fate })).toBeEnabled()
+    await accessible(lea.page)
+    expect(world.sent, 'Popote ne choisit jamais : rien n’est écrit avant la réponse').toEqual([])
+
+    await lea.page.getByRole('button', { name: 'Au frigo' }).click()
+
+    await expect(bubble(lea.page)).toContainText('Je te la mets ce soir ?')
+    await expect(lea.page.getByRole('button', { name: 'Non' })).toBeEnabled()
+    expect(world.find(lasagnes!).due_on, 'la date limite ne change pas').toBe(world.day(2))
+    await accessible(lea.page)
+    await lea.page.getByRole('button', { name: 'Oui' }).click()
+
+    await expect(bubble(lea.page)).toContainText('Lasagnes ce soir.')
+    expect(world.slot(world.today, 'dinner', LEA).plan).toMatchObject({ kind: 'portion', portion_id: lasagnes })
+    expect(world.sent.map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: `/parts/${lasagnes}/fates`, body: { id: expect.any(String), fate: 'fridge', version: 1 } },
+      { path: '/meal-changes', body: expect.objectContaining({ day: world.today, meal: 'dinner', persons: [expect.objectContaining({ person_id: LEA, plan: expect.objectContaining({ portion_id: lasagnes }) })] }) },
+    ])
+
+    await page.goto('/frigo')
+    await expect(bubble(page)).toContainText(fateQuestion('gratin'))
+    const freezer = page.getByRole('button', { name: 'Au congélateur' })
+    await expect(freezer).toBeDisabled()
+    await expect(freezer).toHaveAccessibleDescription('La recette ne se congèle pas.')
+    await accessible(page)
+  })
+
+  test('40. le curry sorti lundi : « Au congélateur » éteint, « Elle a déjà été décongelée : elle ne se recongèle pas. » ; « À la poubelle » la jette', async ({
+    page,
+    world,
+  }) => {
+    const [curry] = world.stock('curry', 1, 'freezer', '2027-02-13')
+    world.takeOut(curry!, world.day(-1))
+    world.plan(world.today, 'lunch', 'curry', [SAM])
+    world.noteThePast()
+    world.ateOther(world.today, 'lunch', SAM, 'kebab-frites')
+
+    await page.goto('/frigo')
+    await expect(bubble(page)).toContainText(fateQuestion('curry'))
+    const freezer = page.getByRole('button', { name: 'Au congélateur' })
+    await expect(freezer).toBeDisabled()
+    await expect(freezer).toHaveAccessibleDescription('Elle a déjà été décongelée : elle ne se recongèle pas.')
+    await accessible(page)
+
+    await page.getByRole('button', { name: 'À la poubelle' }).click()
+
+    await expect(bubble(page)).not.toContainText(fateQuestion('curry'))
+    expect(world.sent.map(({ path, body }) => ({ path, body }))).toEqual([{ path: `/parts/${curry}/fates`, body: { id: expect.any(String), fate: 'trash', version: 1 } }])
+  })
+
+  test('65. sans réponse, la part reste liée à mardi midi et la question reste sur l’accueil et dans la bulle du frigo ; « Au congélateur » la congèle', async ({
+    page,
+    world,
+  }) => {
+    const [lasagnes] = world.stock('lasagnes', 1, 'fridge', world.day(2))
+    world.plan(world.today, 'lunch', 'lasagnes', [SAM])
+    world.noteThePast()
+    world.ateOther(world.today, 'lunch', SAM, 'kebab-frites')
+
+    await page.goto('/')
+    await expect(bubble(page)).toContainText(fateQuestion('lasagnes'))
+    await page.goto('/frigo')
+    await expect(bubble(page)).toContainText(fateQuestion('lasagnes'))
+    await page.reload()
+    await expect(bubble(page)).toContainText(fateQuestion('lasagnes'))
+    expect(world.freePortions('lasagnes'), 'la part reste liée à mardi midi').toEqual([])
+    expect(world.sent, 'Popote ne choisit jamais : rien n’est écrit sans réponse').toEqual([])
+
+    await page.getByRole('button', { name: 'Au congélateur' }).click()
+
+    await expect(bubble(page)).not.toContainText(fateQuestion('lasagnes'))
+    expect(world.sent.map(({ path, body }) => ({ path, body }))).toEqual([{ path: `/parts/${lasagnes}/fates`, body: { id: expect.any(String), fate: 'freezer', version: 1 } }])
+    // Au téléphone, le congélateur est un onglet ; sur PC, une colonne déjà ouverte.
+    const freezerTab = page.getByRole('tab', { name: 'Congélateur' })
+    if (await freezerTab.isVisible()) await freezerTab.click()
+    await expect(page.getByRole('tabpanel', { name: 'Congélateur' }).or(page.getByRole('region', { name: 'Congélateur' }))).toContainText('lasagnes')
+    await page.goto('/')
+    await expect(bubble(page)).not.toContainText('Et ta part')
   })
 })
 
@@ -734,8 +837,6 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     await expect(lea.page.getByRole('button', { name: 'Je verrai' })).toHaveCount(0)
   })
 })
-
-const MARDI_MIDI: WeekWorldOptions = { today: '2026-11-17', serverNow: '2026-11-17T10:30:00Z' }
 
 test.describe('mardi 17, midi, manger en plus', () => {
   test.use({ at: MARDI_MIDI })
