@@ -23,7 +23,7 @@ export function SettingsHub({ inHousehold }: { inHousehold: boolean }) {
   const { data: me } = useMoi()
   const name = me.display_name ?? me.email ?? ''
   return (
-    <Screen className="relative min-h-dvh overflow-hidden pb-8">
+    <Screen className="relative min-h-dvh overflow-clip pb-8">
       <Sun />
       <Ground className="top-67" />
       <div className="relative z-10 mx-auto flex max-w-130 flex-col gap-3 px-4.5 pt-4">

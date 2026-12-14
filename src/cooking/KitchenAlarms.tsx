@@ -118,7 +118,7 @@ export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlu
         if (keys !== '') event.currentTarget.showModal()
       }}
       className={classes(
-        'fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-none overflow-hidden text-encre',
+        'fixed inset-0 m-0 h-dvh max-h-none w-dvw max-w-none overflow-clip text-encre',
         allForgotten ? 'bg-tomate-pale' : 'bg-jaune',
       )}
     >
