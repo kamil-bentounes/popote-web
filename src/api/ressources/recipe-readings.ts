@@ -1,17 +1,35 @@
 import { lit } from '../appel'
 import { client, creeClient } from '../client'
 import type { CleIdempotence } from '../idempotence'
-import type { DraftAnswer, DraftEdit, Invention, Reading, SplitMode } from './recipe-drafts'
+import type { DraftAnswer, DraftEdit, Invention, PhotoReading, Reading, SplitMode } from './recipe-drafts'
 
 // Une lecture, une invention ou un ajustement attend le modèle en une seule requête : l'API la borne à 75 s, le relais l'attend 90 s,
 // l'écran un peu plus.
 const readingClient = creeClient({ delaiMs: 95_000 })
 
+/** Le formulaire d'une lecture en photos : l'identifiant du brouillon, puis les pages dans l'ordre. */
+function photoForm({ id, photos }: PhotoReading): FormData {
+  const form = new FormData()
+  form.append('id', id)
+  for (const photo of photos) form.append('photo', photo, 'page.jpg')
+  return form
+}
+
 /**
- * Lit un texte collé, une dictée ou une page dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le brouillon déjà
- * lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué.
+ * Lit un texte collé, une dictée, une page ou des photos dans le brouillon `id`, tiré par l'écran : rejouer le même `id` rend le
+ * brouillon déjà lu sans relire (ni reprendre un usage du mois), et relit un brouillon dont la lecture a échoué. Les photos partent
+ * en formulaire, dont le navigateur pose la frontière (`multipart/form-data`) : le client généré ne sait typer que le corps JSON
+ * d'une route qui prend les deux, `body` n'est là que pour lui.
  */
-export const readRecipe = (reading: Reading) => lit(readingClient.POST('/api/v1/recipe-readings', { body: reading }))
+export const readRecipe = (reading: Reading) =>
+  lit(
+    reading.kind === 'photo'
+      ? readingClient.POST('/api/v1/recipe-readings', {
+          body: { id: reading.id, photo: [] },
+          bodySerializer: () => photoForm(reading),
+        })
+      : readingClient.POST('/api/v1/recipe-readings', { body: reading }),
+  )
 
 /** « L'écrire moi-même » : un brouillon vide, sans modèle ni quota. Sa clé rejoue la même ouverture. */
 export const openManualDraft = (id: string, key: CleIdempotence) =>
