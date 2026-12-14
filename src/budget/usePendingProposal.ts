@@ -17,7 +17,8 @@ export function usePendingProposal(state: BudgetState | undefined, stateRereadin
   const queryClient = useQueryClient()
   const pending = state?.bubble?.situation === 'plan_change_to_answer' ? state.pending_for_me.proposal : null
   const budgetProposal = useQuery({ ...expectedProposalOptions(pending?.id ?? ''), enabled: pending?.kind === 'plan' || pending?.kind === 'review' })
-  const leftover = useQuery({ ...leftoverOptions, enabled: pending?.kind === 'leftover_rule' })
+  // Le reste se lit aussi ailleurs (réglages, point) : lu frais avant la proposition, il la dirait retirée. Il se relit donc ici.
+  const leftover = useQuery({ ...leftoverOptions, enabled: pending?.kind === 'leftover_rule', staleTime: 0 })
   if (pending === null || pending.kind === 'leftover') return { status: 'none' }
   const query = pending.kind === 'leftover_rule' ? leftover : budgetProposal
   const detail = pending.kind === 'leftover_rule' ? ruleDetail(leftover.data, pending.id) : budgetDetail(budgetProposal.data, pending.id)

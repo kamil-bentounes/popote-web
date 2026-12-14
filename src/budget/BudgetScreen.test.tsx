@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
+import { leftoverOptions } from '../api/ressources/budget-leftover'
 import type { Operation } from '../api/ressources/budget-operations'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
@@ -501,6 +502,20 @@ describe('l’écran Budget', () => {
         )
         await userEvent.setup().click(screen.getByRole('button', { name: 'D’accord' }))
         await waitFor(() => expect(sent).toEqual([{ id: PROPOSAL, body: { answer: 'accept' } }]))
+      })
+
+      it('un reste lu juste avant ailleurs (les réglages), sans la proposition : la bulle le relit plutôt que la dire illisible', async () => {
+        answers(budgetState())
+        const { queryClient } = mount()
+        await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+        // Frais pour l'appli (30 s) : lu avant que Léa ne propose.
+        queryClient.setQueryDefaults(leftoverOptions.queryKey, { staleTime: 30_000 })
+        queryClient.setQueryData(leftoverOptions.queryKey, currentLeftover({ rule: 'deduct' }))
+        leftoverRule({ id: PROPOSAL, rule: 'ask', proposer: { first_name: 'Léa', is_me: false } })
+        answers(proposed('leftover_rule'))
+        await act(() => queryClient.invalidateQueries({ queryKey: ['budget'], exact: true }))
+        await waitFor(() => expect(bubbleText()).toMatch(/^Léa propose un changement\. Le reste du mois : « On nous le demande »/))
+        expect(agree()).toBeInTheDocument()
       })
 
       it('retirée entre les deux lectures : rien à accepter', async () => {
