@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from 'react'
 
 // Le seuil du PC de toutes les specs (« à partir de 900 px »), le même que les classes `min-[900px]:`.
-const WIDE = '(min-width: 900px)'
+export const WIDE_SCREEN = '(min-width: 900px)'
 
 // Hors du composant : une fonction recréée à chaque rendu ferait se réabonner React à chaque fois.
 function subscribe(onChange: () => void): () => void {
-  const query = window.matchMedia(WIDE)
+  const query = window.matchMedia(WIDE_SCREEN)
   query.addEventListener('change', onChange)
   return () => query.removeEventListener('change', onChange)
 }
-const read = (): boolean => window.matchMedia(WIDE).matches
+const read = (): boolean => window.matchMedia(WIDE_SCREEN).matches
 const readOnServer = (): boolean => false
 
 /**

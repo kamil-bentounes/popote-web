@@ -15,6 +15,7 @@ import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { today } from '../../textes/today'
 import { verifieAxe } from '../../test/axe'
+import { stubWidth } from '../../test/viewport'
 import { MotionProvider } from '../../ui/MotionProvider'
 import { IMAGE_MAX_BYTES } from './image'
 import { screenName } from './screens'
@@ -68,6 +69,11 @@ function api({ me = SAM, answer, held, mine = [] }: { me?: object; answer?: (att
   const views: number[] = []
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(me)),
+    // Popote, que « Une question » ouvre : aucun fil du jour, disponible.
+    http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    http.get(`${API}/assistant/limite`, () =>
+      HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null }),
+    ),
     http.get(`${API}/me/sessions`, () => HttpResponse.json({ items: [{ ...APPAREIL, id: 's0', current: false, os: 'windows' }, APPAREIL], next_cursor: null })),
     http.get('http://localhost:3000/version.json', () => HttpResponse.json({ version: VERSION })),
     http.get(`${API}/me/bug-reports`, () => HttpResponse.json({ items: lines, next_cursor: null })),
@@ -131,20 +137,48 @@ const send = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.get
 const imageInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')
 
 describe('« Aide et bugs » (§ 10)', () => {
-  it('deux tuiles : « Une question » dit que Popote y répondra bientôt, « Signaler un bug » ouvre le parcours depuis l’aide', async () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('deux tuiles : « Une question » ouvre la feuille de Popote, « Signaler un bug » ouvre le parcours depuis l’aide', async () => {
     api()
     const user = userEvent.setup()
     const { container, routeur } = monte('/reglages/aide')
     expect(await screen.findByRole('heading', { name: settings.cards.help, level: 1 })).toBeVisible()
     await verifieAxe(container)
     await user.click(screen.getByRole('button', { name: help.question }))
-    const sheet = await screen.findByRole('dialog', { name: today.soon.title })
-    expect(within(sheet).getByText(help.questionSoon)).toBeVisible()
-    await user.click(within(sheet).getByRole('button', { name: today.soon.close }))
+    const sheet = await screen.findByRole('dialog', { name: today.popote.title })
+    expect(within(sheet).getByRole('textbox', { name: today.popote.request })).toHaveFocus()
+    await user.click(within(sheet).getByRole('button', { name: today.popote.close }))
     await user.click(screen.getByRole('link', { name: help.report }))
     expect(await textField()).toBeVisible()
     expect(routeur.state.location.pathname).toBe('/reglages/aide/bug')
     expect(routeur.state.location.search).toEqual({ ecran: 'reglages/aide' })
+  })
+
+  it('sur PC, « Une question » met le focus dans le champ de la colonne de Popote', async () => {
+    stubWidth(1440)
+    api()
+    // Sur PC, la liste des réglages reste à côté de l'aide.
+    serveur.use(
+      http.get(`${API}/me/settings`, () =>
+        HttpResponse.json({
+          cards: { goals: null, notifications: { state: 'off', devices_activated: 0 }, kitchen: null, household: null, popote: null, help: { open_reports: 0, fixed_unseen: 0 } },
+          dots: { to_set: [], green: [] },
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    monte('/reglages/aide')
+    await user.click(await screen.findByRole('button', { name: help.question }))
+    const column = screen.getByRole('region', { name: today.popote.column.name })
+    expect(within(column).getByRole('textbox', { name: today.popote.request })).toHaveFocus()
+  })
+
+  it('sans foyer, sans Popote : pas de tuile « Une question »', async () => {
+    api({ me: { ...SAM, household: null, role: null } })
+    monte('/reglages/aide')
+    expect(await screen.findByRole('link', { name: help.report })).toBeVisible()
+    expect(screen.queryByRole('button', { name: help.question })).toBeNull()
   })
 })
 

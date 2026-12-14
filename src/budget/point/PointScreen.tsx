@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
-import { isNoReview, useReview, type LeftoverChoice, type MonthReview, type ReviewPost, type ShortfallChoice } from '../../api/ressources/budget-point'
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useBudget, type BudgetState } from '../../api/ressources/budget'
+import { leftoverOptions, type CurrentLeftover, type LeftoverChoice, type LeftoverQuestion } from '../../api/ressources/budget-leftover'
+import { isNoReview, useReview, type MonthReview, type ShortfallChoice } from '../../api/ressources/budget-point'
 import { budget as budgetTexts } from '../../textes/budget'
 import { point as texts } from '../../textes/budget-point'
 import { Block } from '../../ui/Block'
@@ -17,45 +20,140 @@ import { Sun } from '../../ui/Sun'
 import { formatAmount, formatNumber } from '../amount'
 import { formatMonth, formatReadAt, parisDayOfMonth } from '../calendar'
 import { WriteLine } from '../operations/WriteLine'
+import { nameOf } from '../phrases'
 import { StrongPhrase } from '../StrongPhrase'
 import { useAnswer } from '../useAnswer'
-import { bubblePhrase, isOpen, leftoverPhrase, myProposal, receivedProposal, shortfallPhrase } from './phrases'
-import { useDecision } from './useDecision'
+import { canRefresh, refreshLine, useRefresh } from '../useRefresh'
+import {
+  bubblePhrase,
+  isWaiting,
+  leftoverChoices,
+  leftoverPhrase,
+  needsShortfallChoice,
+  receivedProposal,
+  shortfallChoices,
+  shortfallPhrase,
+  type PointView,
+} from './phrases'
+import { useReviewWrite } from './useReviewWrite'
 
 /**
- * « Le point du mois » (spec du monde Budget, § 10) : le mois clos, ses postes et leurs écarts, le coussin, puis le reste (trois
- * réponses) ou le manque (deux choix), et le bouton du bas qui valide le point. Une réponse au reste, ou « Verser plus », est une
- * proposition que l'autre accepte. L'écran ne calcule rien : chaque montant, chaque part et chaque mois viennent de l'API.
+ * « Le point du mois » (spec du monde Budget, § 10), en deux temps comme l'API : le mois clos, ses postes, le coussin et, s'il a
+ * manqué, « Verser plus » ou « Prendre sur le coussin », puis le bouton du bas qui valide le point. La validation ouvre la question
+ * du reste (trois réponses) ; une réponse, comme « Verser plus », est une proposition que l'autre accepte. L'écran ne calcule rien :
+ * chaque montant, chaque part et chaque mois viennent de l'API.
  */
 export function PointScreen() {
-  const { data: review, error } = useReview()
+  const { data: budget } = useBudget()
+  const { data: current } = useQuery({ ...leftoverOptions, throwOnError: (_error, query) => query.state.data === undefined })
+  if (budget === undefined || current === undefined) return <Frame heading={texts.headingLoading} bubble={texts.loading} />
+  const month = monthToShow(budget.review, current.leftover)
+  if (month === null) return <Navigate to="/budget" replace />
+  return <MonthPoint openedOn={month} budget={budget} current={current} />
+}
+
+/** Le point que montre le budget ; quand seule sa question du reste attend, celui de son dernier mois. Nul sans point dû. */
+function monthToShow(review: BudgetState['review'], question: LeftoverQuestion | null): string | null {
+  if (review.state !== 'due' && review.state !== 'done') return null
+  if (review.reason === 'leftover' && question !== null) return question.months.at(-1) ?? review.month
+  return review.month
+}
+
+function MonthPoint({ openedOn, budget, current }: { openedOn: string; budget: BudgetState; current: CurrentLeftover }) {
+  // Épinglé à l'ouverture : valider déplace le point du budget (vers la question du reste, ou vers le mois rangé), pas l'écran.
+  const [month] = useState(openedOn)
+  const { data: review, error } = useReview(month)
   const bubbleRef = useRef<HTMLParagraphElement>(null)
   const bubbleId = useId()
-  const bottomRef = useRef<HTMLButtonElement>(null)
   const [leftoverChoice, setLeftoverChoice] = useState<LeftoverChoice | null>(null)
   const [always, setAlways] = useState(false)
-  const [shortfallChoice, setShortfallChoice] = useState<ShortfallChoice | null>(null)
+  const [shortfallPick, setShortfallPick] = useState<ShortfallChoice | null>(null)
+  // Le jet part du bouton du bas, mesuré au toucher : le point validé l'a retiré quand la fête commence.
+  const launchFrom = useRef({ x: 0, y: 0 })
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
 
   const focusBubble = () => bubbleRef.current?.focus()
-  const decision = useDecision((after) => {
+  const write = useReviewWrite((monthSettled) => {
     setLeftoverChoice(null)
-    setShortfallChoice(null)
-    if (after.state === 'done' && !isOpen(after)) {
-      const button = bottomRef.current
-      setConfetti(({ count }) => ({
-        count: count + 1,
-        origin: { x: button ? button.offsetLeft + button.offsetWidth / 2 : 0, y: button?.offsetTop ?? 0 },
-      }))
-    }
+    setShortfallPick(null)
+    if (monthSettled) setConfetti(({ count }) => ({ count: count + 1, origin: launchFrom.current }))
     focusBubble()
   })
   const answer = useAnswer(focusBubble)
 
   if (error && isNoReview(error) && review === undefined) return <Navigate to="/budget" replace />
-  const month = review ? formatMonth(review.month) : null
-  const failure = answer.failure ?? decision.failure
+  const heading = texts.heading(formatMonth(month))
+  if (review === undefined) return <Frame heading={heading} bubble={texts.loading} bubbleRef={bubbleRef} bubbleId={bubbleId} />
 
+  const view: PointView = {
+    review,
+    question: current.leftover,
+    rule: current.rule,
+    partner: nameOf(budget.partner),
+    nextPrepareOn: budget.calendar.next_prepare_on,
+  }
+  // Sans nouveau choix, celui déjà décidé (par l'un ou l'autre) tient, tant que l'API le propose encore.
+  const standing = review.decision && shortfallChoices(review).includes(review.decision.choice) ? review.decision.choice : null
+  const shortfallChoice = shortfallPick ?? standing
+  const failure = answer.failure ?? write.failure
+
+  return (
+    <Frame heading={heading} bubble={<StrongPhrase phrase={bubblePhrase(view)} />} bubbleRef={bubbleRef} bubbleId={bubbleId}>
+      <Enter rang={0}>
+        <Posts review={review} />
+      </Enter>
+      <Figures review={review} budget={budget} />
+      <Enter rang={1}>
+        <Decide
+          view={view}
+          bubbleId={bubbleId}
+          leftoverChoice={leftoverChoice}
+          onLeftover={setLeftoverChoice}
+          always={always}
+          onAlways={setAlways}
+          shortfallChoice={shortfallChoice}
+          onShortfall={setShortfallPick}
+          answer={answer}
+        />
+      </Enter>
+      <WriteLine
+        name="point"
+        pending={write.pending || answer.pending}
+        failure={failure?.status}
+        onRetry={() => (answer.failure ? answer.retry() : write.retry())}
+        onVerify={() => (answer.failure ? answer.verify() : write.verify())}
+      />
+      <Bottom
+        view={view}
+        busy={write.busy}
+        leftoverChoice={leftoverChoice}
+        shortfallChoice={shortfallChoice}
+        onValidate={(button) => {
+          launchFrom.current = { x: button.offsetLeft + button.offsetWidth / 2, y: button.offsetTop }
+          write.validate(review, needsShortfallChoice(review) ? shortfallChoice : null)
+        }}
+        onPropose={(question, choice) => write.propose(question, { choice, always })}
+      />
+      {/* Le jet part du bouton : son origine se mesure dans cette colonne, le parent positionné du calque. */}
+      <Confetti declencheur={confetti.count} origine={confetti.origin} />
+    </Frame>
+  )
+}
+
+/** L'en-tête, la bulle et la colonne : posés avant la réponse, la bulle dit qu'elle lit. */
+function Frame({
+  heading,
+  bubble,
+  bubbleRef,
+  bubbleId,
+  children,
+}: {
+  heading: string
+  bubble: ReactNode
+  bubbleRef?: Ref<HTMLParagraphElement>
+  bubbleId?: string
+  children?: ReactNode
+}) {
   return (
     <Screen className="relative min-h-dvh overflow-hidden">
       <Sun variant="rose" />
@@ -68,62 +166,15 @@ export function PointScreen() {
         >
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{month === null ? texts.headingLoading : texts.heading(month)}</h1>
+        <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{heading}</h1>
       </header>
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat="repos" className="size-24 shrink-0" />
         <Bubble ref={bubbleRef} id={bubbleId} tabIndex={-1} announce className="min-w-0 flex-auto text-texte">
-          {review === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(review)} />}
+          {bubble}
         </Bubble>
       </div>
-      <div className="relative z-10 flex flex-col gap-2.75 px-4 pt-3 pb-6">
-        {review === undefined ? (
-          <div aria-hidden="true" className="squelette h-64" />
-        ) : (
-          <>
-            <Enter rang={0}>
-              <Posts review={review} />
-            </Enter>
-            {review.figures_read_at !== null && (
-              <p className="text-pastille texte-doux">{texts.readOn(parisDayOfMonth(review.figures_read_at), formatReadAt(review.figures_read_at, review.today).time)}</p>
-            )}
-            <Enter rang={1}>
-              <Decide
-                review={review}
-                bubbleId={bubbleId}
-                leftoverChoice={leftoverChoice}
-                onLeftover={setLeftoverChoice}
-                always={always}
-                onAlways={setAlways}
-                shortfallChoice={shortfallChoice}
-                onShortfall={setShortfallChoice}
-                answer={answer}
-              />
-            </Enter>
-            <WriteLine
-              name="point"
-              pending={decision.pending || answer.pending}
-              failure={failure?.status}
-              onRetry={() => (answer.failure ? answer.retry() : decision.retry())}
-              onVerify={() => (answer.failure ? answer.verify() : decision.verify())}
-            />
-            <Bottom
-              review={review}
-              buttonRef={bottomRef}
-              busy={decision.busy}
-              leftoverChoice={leftoverChoice}
-              shortfallChoice={shortfallChoice}
-              onDecide={() => {
-                if (review.leftover?.state === 'to_decide' && leftoverChoice) decision.decide(review, { leftover: { choice: leftoverChoice, always } })
-                else if (review.shortfall?.state === 'to_decide' && shortfallChoice) decision.decide(review, { shortfall: shortfallChoice })
-                else decision.decide(review, {})
-              }}
-            />
-          </>
-        )}
-        {/* Le jet part du bouton : son origine se mesure dans cette colonne, le parent positionné du calque. */}
-        <Confetti declencheur={confetti.count} origine={confetti.origin} />
-      </div>
+      <div className="relative z-10 flex flex-col gap-2.75 px-4 pt-3 pb-6">{children ?? <div aria-hidden="true" className="squelette h-64" />}</div>
     </Screen>
   )
 }
@@ -141,32 +192,70 @@ function Gap({ cents }: { cents: number }) {
   )
 }
 
-function PostRow({ label, figures, gap }: { label: string; figures: string; gap: number }) {
+function PostRow({ label, figures, gap }: { label: string; figures: string; gap?: number }) {
   return (
     <li className="flex items-center gap-2 border-t-[2.5px] border-filet py-2 first:border-t-0">
-      <span className="mr-auto min-w-0">{label}</span> <span className="titre whitespace-nowrap">{figures}</span> <Gap cents={gap} />
+      <span className="mr-auto min-w-0">{label}</span> <span className="titre whitespace-nowrap">{figures}</span>
+      {gap !== undefined && (
+        <>
+          {' '}
+          <Gap cents={gap} />
+        </>
+      )}
     </li>
   )
 }
 
+const spentOfPlanned = (spent: number, planned: number) => budgetTexts.posts.spentOfPlanned(formatNumber(spent), formatAmount(planned))
+
+/** Les charges fixes n'ont pas d'écart au contrat : « pile » quand le compté est le prévu, sinon les deux, sans rien calculer. */
+function FixedRow({ fixed }: { fixed: MonthReview['fixed'] }) {
+  const { planned, counted } = fixed
+  if (counted.amount_cents === planned.amount_cents) return <PostRow label={texts.fixed} figures={formatAmount(counted.amount_cents)} gap={0} />
+  return <PostRow label={texts.fixed} figures={spentOfPlanned(counted.amount_cents, planned.amount_cents)} />
+}
+
 function Posts({ review }: { review: MonthReview }) {
-  const month = formatMonth(review.month)
-  const figures = (post: ReviewPost) => budgetTexts.posts.spentOfPlanned(formatNumber(post.spent.amount_cents), formatAmount(post.planned.amount_cents))
   return (
     <Block className="px-3.5 py-1 text-effet">
-      <ul aria-label={texts.postsHeading(month)}>
+      <ul aria-label={texts.postsHeading(formatMonth(review.month))}>
         {review.posts.map((post) => (
-          <PostRow key={post.charge_id} label={post.label} figures={figures(post)} gap={post.gap.amount_cents} />
+          <PostRow key={post.charge_id} label={post.label} figures={spentOfPlanned(post.spent.amount_cents, post.planned.amount_cents)} gap={post.gap.amount_cents} />
         ))}
-        <PostRow label={texts.fixed} figures={formatAmount(review.fixed.amount.amount_cents)} gap={review.fixed.gap.amount_cents} />
+        <FixedRow fixed={review.fixed} />
       </ul>
       <p className="border-t-[2.5px] border-filet py-2 text-note">{texts.cushion(formatAmount(review.cushion.amount_cents))}</p>
     </Block>
   )
 }
 
+/**
+ * « Chiffres lus le 30 à 21 h » : seulement quand le point n'est pas validé et que le compte n'a pas été lu depuis la fin du mois.
+ * « Actualiser » relit la banque, puis le point ; la ligne qui dit ce que la demande a donné reste posée pour s'annoncer.
+ */
+function Figures({ review, budget }: { review: MonthReview; budget: BudgetState }) {
+  const { refresh, busy, paused, outcome } = useRefresh()
+  const readable = canRefresh(budget.bank)
+  const readAt = review.figures_outdated ? review.figures_read_at : null
+  return (
+    <>
+      {readAt !== null && (
+        <p className="flex flex-wrap items-center gap-x-2 text-pastille texte-doux">
+          {texts.readOn(parisDayOfMonth(readAt), formatReadAt(readAt, budget.today).time)}{' '}
+          {readable && (
+            <Button variant="blanc" size="petit" busy={busy} pause={paused} onClick={refresh}>
+              {texts.refresh}
+            </Button>
+          )}
+        </p>
+      )}
+      {readable && <output className="text-note">{busy ? budgetTexts.top.refresh.reading : outcome && refreshLine(outcome)}</output>}
+    </>
+  )
+}
+
 interface DecideProps {
-  review: MonthReview
+  view: PointView
   bubbleId: string
   leftoverChoice: LeftoverChoice | null
   onLeftover: (choice: LeftoverChoice) => void
@@ -177,81 +266,70 @@ interface DecideProps {
   answer: ReturnType<typeof useAnswer>
 }
 
-/** Ce qui se décide : le renvoi vers les opérations à ranger, la proposition de l'autre, ou la question du reste ou du manque. */
-function Decide({ review, bubbleId, leftoverChoice, onLeftover, always, onAlways, shortfallChoice, onShortfall, answer }: DecideProps) {
-  const { leftover, shortfall } = review
-  const received = receivedProposal(review)
-  const toDecide = leftover && (leftover.state === 'to_decide' || leftover.state === 'proposed') && (
-    <p className="pastille self-start bg-jaune-pale px-3 py-1 text-note font-extrabold">{texts.toDecide(formatAmount(leftover.amount.amount_cents))}</p>
+/** Ce qui se décide : le renvoi vers les opérations à ranger, la proposition de l'autre, le manque, puis la question du reste. */
+function Decide({ view, bubbleId, leftoverChoice, onLeftover, always, onAlways, shortfallChoice, onShortfall, answer }: DecideProps) {
+  const { review, question } = view
+  const received = receivedProposal(view)
+  // Sans réponse, la somme reste mise de côté : la pastille la rappelle, sans autre relance.
+  const waiting = isWaiting(question) && (
+    <p className="pastille self-start bg-jaune-pale px-3 py-1 text-note font-extrabold">{texts.toDecide(formatAmount(question.amount.amount_cents))}</p>
   )
-  if (review.to_sort > 0) {
-    return (
-      <div className="flex flex-col gap-2.75">
-        {toDecide}
-        <Block className="px-3.5 py-3 text-effet">
-          <p>
-            <StrongPhrase phrase={texts.toSortFirst(review.to_sort)} />{' '}
-            <Link to="/budget/operations" className="lien font-extrabold">
-              {texts.see}
-            </Link>
-          </p>
-        </Block>
+  let asked: ReactNode = null
+  if (review.state === 'due' && review.to_sort_count > 0) {
+    asked = (
+      <Block className="px-3.5 py-3 text-effet">
+        <p>
+          <StrongPhrase phrase={texts.toSortFirst(review.to_sort_count)} />{' '}
+          <Link to="/budget/operations" className="lien font-extrabold">
+            {texts.see}
+          </Link>
+        </p>
+      </Block>
+    )
+  } else if (received !== null) {
+    asked = (
+      <div className="grid grid-cols-2 gap-2">
+        <Button busy={answer.busy} onClick={() => answer.answer(received, 'accept')}>
+          {texts.answer.accept}
+        </Button>
+        <Button variant="blanc" busy={answer.busy} onClick={() => answer.answer(received, 'refuse')}>
+          {texts.answer.refuse}
+        </Button>
       </div>
     )
-  }
-  if (received) {
-    return (
-      <div className="flex flex-col gap-2.75">
-        {toDecide}
-        <div className="grid grid-cols-2 gap-2">
-          <Button busy={answer.busy} onClick={() => answer.answer(received.id, 'accept')}>
-            {texts.answer.accept}
-          </Button>
-          <Button variant="blanc" busy={answer.busy} onClick={() => answer.answer(received.id, 'refuse')}>
-            {texts.answer.refuse}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-  if (myProposal(review)) return toDecide || null
-  if (leftover?.state === 'to_decide') {
-    return (
-      <div className="flex flex-col gap-2.75">
-        {toDecide}
-        <Question
-          heading={texts.leftover.question(formatAmount(leftover.amount.amount_cents))}
-          choices={[
-            ['take', texts.leftover.take],
-            ['cushion', texts.leftover.cushion],
-            ['deduct', texts.leftover.deduct],
-          ]}
-          chosen={leftoverChoice}
-          onChoose={onLeftover}
-          said={leftoverChoice && <StrongPhrase phrase={leftoverPhrase(review, leftoverChoice)} />}
-        >
-          <label className="flex min-h-11 items-center gap-2.5 self-start text-effet">
-            <input type="checkbox" className="size-5 accent-encre" checked={always} onChange={(event) => onAlways(event.target.checked)} />
-            {texts.leftover.always}
-          </label>
-        </Question>
-      </div>
-    )
-  }
-  if (shortfall?.state === 'to_decide') {
-    const choices: [ShortfallChoice, string][] = [['pay_more', texts.shortfall.payMore]]
-    if (shortfall.cushion_covers) choices.push(['cover_from_cushion', texts.shortfall.cover])
-    return (
+  } else if (review.state === 'due' && needsShortfallChoice(review)) {
+    asked = (
       <Question
         labelledBy={bubbleId}
-        choices={choices}
+        choices={shortfallChoices(review).map((choice) => [choice, choice === 'pay_more' ? texts.shortfall.payMore : texts.shortfall.cover] as const)}
         chosen={shortfallChoice}
         onChoose={onShortfall}
         said={shortfallChoice && <StrongPhrase phrase={shortfallPhrase(review, shortfallChoice)} />}
       />
     )
+  } else if (review.state === 'done' && question?.state === 'to_decide') {
+    asked = (
+      <Question
+        heading={texts.leftover.question(formatAmount(question.amount.amount_cents))}
+        choices={leftoverChoices(question).map((choice) => [choice, texts.leftover[choice]] as const)}
+        chosen={leftoverChoice}
+        onChoose={onLeftover}
+        said={leftoverChoice && <StrongPhrase phrase={leftoverPhrase(question, leftoverChoice)} />}
+      >
+        <label className="flex min-h-11 items-center gap-2.5 self-start text-effet">
+          <input type="checkbox" className="size-5 accent-encre" checked={always} onChange={(event) => onAlways(event.target.checked)} />
+          {texts.leftover.always}
+        </label>
+      </Question>
+    )
   }
-  return null
+  if (!waiting && asked === null) return null
+  return (
+    <div className="flex flex-col gap-2.75">
+      {waiting}
+      {asked}
+    </div>
+  )
 }
 
 function Question<Choice extends string>({
@@ -305,37 +383,40 @@ function Question<Choice extends string>({
   )
 }
 
-function Bottom({
-  review,
-  buttonRef,
-  busy,
-  leftoverChoice,
-  shortfallChoice,
-  onDecide,
-}: {
-  review: MonthReview
-  buttonRef: React.Ref<HTMLButtonElement>
+interface BottomProps {
+  view: PointView
   busy: boolean
   leftoverChoice: LeftoverChoice | null
   shortfallChoice: ShortfallChoice | null
-  onDecide: () => void
-}) {
-  if (review.to_sort > 0 || receivedProposal(review) || myProposal(review)) return null
-  const { leftover, shortfall } = review
-  let label: string
-  let ready = true
-  if (leftover?.state === 'to_decide') {
-    ready = leftoverChoice !== null
-    label = ready ? texts.bottom.propose : texts.bottom.choose(formatAmount(leftover.amount.amount_cents))
-  } else if (shortfall?.state === 'to_decide') {
-    ready = shortfallChoice !== null
-    label =
-      shortfallChoice === null ? texts.bottom.choose(formatAmount(shortfall.amount.amount_cents)) : shortfallChoice === 'pay_more' ? texts.bottom.propose : texts.bottom.noted
-  } else if (review.state === 'due') label = texts.bottom.noted
-  else return null
+  onValidate: (button: HTMLButtonElement) => void
+  onPropose: (question: LeftoverQuestion, choice: LeftoverChoice) => void
+}
+
+/** Le bouton du bas : il valide le point dû, puis propose la réponse au reste. Rien tant qu'il faut ranger ou répondre à l'autre. */
+function Bottom({ view, busy, leftoverChoice, shortfallChoice, onValidate, onPropose }: BottomProps) {
+  const { review, question } = view
+  if (receivedProposal(view) !== null) return null
+  if (review.state === 'due') {
+    if (review.to_sort_count > 0) return null
+    const choosing = needsShortfallChoice(review) && shortfallChoice === null
+    // « Verser plus » est une proposition, sauf quand c'est déjà la décision en place : la redemander ne change rien.
+    const standing = review.decision?.choice === 'pay_more' && (review.decision.proposal_state === 'open' || review.decision.proposal_state === 'accepted')
+    const proposes = needsShortfallChoice(review) && shortfallChoice === 'pay_more' && !standing
+    return (
+      <Button variant={choosing ? 'blanc' : 'principal'} pause={choosing} busy={busy} onClick={(event) => onValidate(event.currentTarget)}>
+        {choosing ? texts.bottom.choose(formatAmount(review.shortfall.amount_cents)) : proposes ? texts.bottom.propose : texts.bottom.noted}
+      </Button>
+    )
+  }
+  if (question?.state !== 'to_decide') return null
   return (
-    <Button ref={buttonRef} variant={ready ? 'principal' : 'blanc'} pause={!ready} busy={busy} onClick={onDecide}>
-      {label}
+    <Button
+      variant={leftoverChoice === null ? 'blanc' : 'principal'}
+      pause={leftoverChoice === null}
+      busy={busy}
+      onClick={() => leftoverChoice && onPropose(question, leftoverChoice)}
+    >
+      {leftoverChoice === null ? texts.bottom.choose(formatAmount(question.amount.amount_cents)) : texts.bottom.propose}
     </Button>
   )
 }

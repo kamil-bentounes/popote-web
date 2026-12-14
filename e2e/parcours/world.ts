@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 
 /*
  * Le monde des scénarios du parcours (spec « Entrer », § 12) : une seule API simulée, avec son état, que partagent les navigateurs de Sam
@@ -224,6 +225,7 @@ export class World {
     if (route.startsWith('DELETE /household/members/')) return this.remove(device, me, path.slice('/household/members/'.length))
     const copied = /^POST \/me\/invitations\/([^/]+)\/links$/.exec(route)
     if (copied !== null) return this.copyLink(me, copied[1]!)
+    if (url.pathname in QUIET_POPOTE) return { status: 200, json: QUIET_POPOTE[url.pathname] }
     return problem(404, 'introuvable')
   }
 

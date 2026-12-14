@@ -28,7 +28,7 @@ type Opened = 'text' | 'photo' | 'link' | 'dictation' | null
 /**
  * « Ajouter une recette » (spec du monde Cuisiner, § 8.1) : coller un texte, prendre des photos, donner une page ou dicter, ce que
  * l'API lit dans un brouillon ; ou « L'écrire moi-même », sans modèle ni quota. Ce qui est collé, photographié ou dicté reste dans sa
- * feuille après un échec : le redonner rejoue la même lecture. L'invention n'est pas encore construite.
+ * feuille après un échec : le redonner rejoue la même lecture. « Invente-moi une recette » mène à l'invention.
  */
 export function AddRecipeScreen() {
   const navigate = route.useNavigate()
@@ -99,9 +99,9 @@ export function AddRecipeScreen() {
             {texts.tiles.dictation}
           </Tile>
         </div>
-        <Button variant="blanc" disabled className="relative">
-          {texts.invent} <SoonMark />
-        </Button>
+        <Link to="/recettes/inventer" className="bouton bouton--blanc">
+          {texts.invent}
+        </Link>
         <LinkButton className="self-center" aria-disabled={manual.busy || undefined} onClick={manual.open}>
           {texts.manual}
         </LinkButton>

@@ -4,9 +4,9 @@ import { client } from '../client'
 import type { components, paths } from '../schema'
 
 /*
- * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte, d'une page ou de photos, ou l'écrire soi-même, dans un
- * brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les écritures, que
- * seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
+ * Ajouter une recette (spec du monde Cuisiner, § 8) : la lire d'un texte, d'une page ou de photos, l'inventer ou l'écrire soi-même,
+ * dans un brouillon gardé par le serveur. Le chargeur du récapitulatif lit ce module, qui entre donc au paquet de démarrage : les
+ * écritures, que seul l'écran d'ajout tire, sont dans `recipe-readings.ts`.
  */
 type Schemas = components['schemas']
 
@@ -23,6 +23,16 @@ export interface PhotoReading {
   photos: readonly Blob[]
 }
 export type Reading = Schemas['TextReading'] | Schemas['LinkReading'] | PhotoReading
+export type Scope = Schemas['Scope']
+export type Invention = Schemas['RecipeInvention']
+export type IngredientFood = Schemas['IngredientFood']
+export type DraftQuestion = ReadyDraft['questions'][number]
+export type DraftAnswer = Schemas['DraftAnswer']['answer']
+export type CheckCode = Schemas['CheckCode']
+export type Container = Schemas['Container']
+export type DraftEdit = Schemas['DraftEdit']
+export type IngredientEdit = Schemas['IngredientEdit']
+export type StepEdit = Schemas['StepEdit']
 
 /** Ce que l'API lit en une fois : 3 photos (4 Mio chacune au plus), et 8 Mio pour tout le formulaire, dont 64 Kio laissés à ses en-têtes. */
 export const PHOTOS_MAX = 3
@@ -32,6 +42,15 @@ export const PHOTOS_MAX_BYTES = 8 * 1024 * 1024 - 64 * 1024
 export const TEXT_MIN = 40
 export const TEXT_MAX = 24_000
 export const URL_MAX = 2048
+/** Les bornes d'un brouillon corrigé, comme l'API les pose. */
+export const TITLE_MAX = 120
+export const LINE_MAX = 200
+export const UNIT_MAX = 30
+export const STEP_MAX = 600
+export const INGREDIENTS_MAX = 60
+export const STEPS_MAX = 40
+export const WISH_MAX = 300
+export const EXCLUDED_TITLES_MAX = 10
 
 // La lecture tourne sur le serveur (« Je lis… ») : l'écran la relit jusqu'à son issue.
 const READING_POLL_MS = 2000

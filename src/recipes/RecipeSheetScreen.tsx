@@ -4,23 +4,22 @@ import { isTooMany, SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceK
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
 import { SoonMark } from '../today/SoonMark'
-import { ABOVE_TALK_BAR } from '../today/TalkBar'
+import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../today/popote-clearance'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
 import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
-import { Appliances, Summary, Values } from './RecipeFacts'
+import { Appliances, InventedBand, Summary, Values } from './RecipeFacts'
 import { Ingredients, Steps } from './RecipeLines'
 import { RecipePicture } from './RecipePicture'
 import { RemovalSheet } from './RemovalSheet'
-import { usePreference, useRemoval, type PreferenceOutcome } from './useRecipeWrites'
+import { useCorrection, usePreference, useRemoval, type CorrectionOutcome, type PreferenceOutcome } from './useRecipeWrites'
 
 const route = getRouteApi('/_connecte/recettes/$id')
 
 const ROUND =
   'grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit'
-const STRIPES = 'bg-[repeating-linear-gradient(-45deg,var(--color-rose)_0_14px,var(--color-rose-pale)_14px_28px)]'
 
 function said(outcome: PreferenceOutcome | null) {
   if (outcome === null) return ''
@@ -29,10 +28,29 @@ function said(outcome: PreferenceOutcome | null) {
   return outcome.preference.kind === null ? texts.said.undone : texts.said[outcome.preference.kind]
 }
 
+function refused(outcome: Exclude<CorrectionOutcome, { kind: 'replaced' }>) {
+  if (outcome.kind === 'failed') return phraseDErreur(outcome.error).phrase
+  return outcome.kind === 'stale' ? texts.fixRefused.stale : texts.fixRefused.tooLarge
+}
+
+/** Ce que la fiche dit : le goût ou « Corriger », le dernier appui ayant effacé ce que disait l'autre. */
+function Said({ preference, correction }: { preference: PreferenceOutcome | null; correction: CorrectionOutcome | null }) {
+  if (correction === null) return said(preference)
+  if (correction.kind !== 'replaced') return refused(correction)
+  return (
+    <>
+      {texts.fixRefused.replaced}{' '}
+      <Link to="/recettes/$id" params={{ id: correction.recipeId }} className="lien">
+        {texts.fixRefused.seeCopy}
+      </Link>
+    </>
+  )
+}
+
 /**
  * La fiche d'une recette (spec § 4.4) : sa photo, ses temps, ses valeurs, ses ingrédients et ses étapes, à l'échelle des parts
- * choisies — c'est l'API qui met à l'échelle, l'adresse garde les parts. On y dit son goût (« On aime », « Plus jamais ») et on y
- * supprime une recette du foyer.
+ * choisies — c'est l'API qui met à l'échelle, l'adresse garde les parts. On y dit son goût (« On aime », « Plus jamais »), on la
+ * corrige et on y supprime une recette du foyer.
  */
 export function RecipeSheetScreen() {
   const { id } = route.useParams()
@@ -83,8 +101,14 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
   const preference = usePreference(sheet.id)
   const [removing, setRemoving] = useState(false)
   const removal = useRemoval(sheet.id, () => navigate({ to: '/recettes', replace: true }))
+  // Le brouillon s'ajoute à l'historique : son « Retour » revient ici.
+  const correction = useCorrection(sheet.id, (draftId) => navigate({ to: '/recettes/brouillon/$id', params: { id: draftId } }))
   const pressed = sheet.preference.kind
-  const toggle = (kind: Exclude<PreferenceKind, null>) => preference.say(pressed === kind ? null : kind, sheet.preference.version)
+  const say = (kind: PreferenceKind) => {
+    correction.reset()
+    preference.say(kind, sheet.preference.version)
+  }
+  const toggle = (kind: Exclude<PreferenceKind, null>) => say(pressed === kind ? null : kind)
 
   return (
     <>
@@ -95,9 +119,7 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
           className="aspect-2/1 border-b-[length:var(--trait)] border-encre text-titre-xl min-[900px]:aspect-3/1"
         />
         {sheet.provenance === 'invented' && (
-          <p className={classes('border-b-[length:var(--trait)] border-encre px-5 py-2 text-center', STRIPES)}>
-            <span className="pastille bg-papier">{texts.provenance.invented}</span>
-          </p>
+          <InventedBand className="border-b-[length:var(--trait)] border-encre">{texts.provenance.invented}</InventedBand>
         )}
         <div className="flex flex-col gap-4 p-5">
           <div className="flex flex-col gap-1">
@@ -135,8 +157,16 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
           >
             <Never className="size-5" /> {texts.never}
           </Button>
-          <Button size="petit" variant="blanc" disabled className="relative pr-20">
-            {texts.fix} <SoonMark />
+          <Button
+            size="petit"
+            variant="blanc"
+            pause={correction.busy}
+            onClick={() => {
+              preference.reset()
+              correction.open(sheet.version)
+            }}
+          >
+            {texts.fix}
           </Button>
           {sheet.provenance !== 'catalogue' && (
             <button
@@ -152,7 +182,9 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
           )}
         </div>
         {/* Toujours montée, vide tant que rien n'est dit : une région annoncée doit exister avant son texte. */}
-        <output className="mt-3 block text-texte empty:mt-0">{said(preference.outcome)}</output>
+        <output className="mt-3 block text-texte empty:mt-0">
+          <Said preference={preference.outcome} correction={correction.outcome} />
+        </output>
       </section>
 
       {sheet.servings !== null && sheet.recipe_servings !== null && (
@@ -165,7 +197,7 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
         outcome={removal.outcome}
         busy={removal.busy}
         remove={() => removal.remove(sheet.version)}
-        never={() => preference.say('never', sheet.preference.version)}
+        never={() => say('never')}
       />
     </>
   )
@@ -184,7 +216,7 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
     })
 
   return (
-    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_TALK_BAR}`}>
+    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE}`}>
       <div className="bloc mx-auto flex max-w-300 flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">

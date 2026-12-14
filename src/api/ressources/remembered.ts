@@ -72,6 +72,13 @@ export function useForget() {
   })
 }
 
+/**
+ * « Tout oublier de moi » : les faits et les habitudes de la personne, jamais ce qui est au foyer, tout ou rien. `id` est choisi par
+ * l'écran : une reprise rejoue le même, avec la même clé.
+ */
+export const forgetAboutMe = ({ id, cle }: { id: string; cle: CleIdempotence }) =>
+  lit(client.POST('/api/v1/me/forgettings/about-me', { params: { header: { 'Idempotency-Key': cle } }, body: { id } }))
+
 /** Remet ce qu'un oubli a retiré, dans ses 10 secondes. Sans clé : l'annulation rejouée est sans effet (l'API le garantit). */
 export function useUndoForget() {
   const queryClient = useQueryClient()

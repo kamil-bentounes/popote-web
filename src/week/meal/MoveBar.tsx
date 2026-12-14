@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { week as texts } from '../../textes/week'
+import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../../today/popote-clearance'
 import { Button } from '../../ui/Button'
 import type { MealChangeState } from './useMealChange'
 import { WriteLine } from './WriteLine'
@@ -19,7 +20,7 @@ export function MoveBar({ change, onCancel }: { change: MealChangeState; onCance
   }, [onCancel])
 
   return (
-    <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-140 flex-wrap items-center gap-2.5 p-2.5">
+    <div className={`bloc fixed inset-x-3.5 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE} z-20 mx-auto flex max-w-140 flex-wrap items-center gap-2.5 p-2.5`}>
       <Button variant="blanc" size="petit" pause={change.busy} onClick={onCancel}>
         {texts.meal.moveCancel}
       </Button>

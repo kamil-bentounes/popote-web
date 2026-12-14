@@ -1,0 +1,184 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { ErreurApi } from '../api/erreurs'
+import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
+import { delaiDeReprise, reessaie } from '../api/reprises'
+import { draftOptions, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
+import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft } from '../api/ressources/recipe-readings'
+import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
+import { inventionBody, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
+
+/**
+ * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
+ * et il est relu, ou une panne. Une correction se refuse aussi : sa recette a changé depuis l'ouverture (`recipe_changed`), une
+ * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie). Une recette
+ * inventée a été ajustée (`adjusted` : sa phrase, la version qui en est née et les textes d'avant, pour éclairer ce qui a changé), ou
+ * son ajustement, comme « Autre idée », n'a pas abouti (`not_invented`).
+ */
+export type DraftWriteOutcome =
+  | { kind: 'moved' | 'recipe_changed' | 'cooking' }
+  | { kind: 'replaced'; recipeId: string }
+  | { kind: 'failed' | 'not_invented'; error: Error }
+  | { kind: 'adjusted'; phrase: string; version: number; before: ReadonlySet<string> }
+
+interface DraftWriteEvents {
+  onAnswered: () => void
+  /** L'API a ajusté la recette inventée : ce qu'il faut acheter et la note d'allergies ont pu changer. */
+  onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
+  /** « Autre idée » a inventé une autre recette, dans un autre brouillon. */
+  onInvented?: (draftId: string, memory: InventionMemory) => void
+}
+
+/** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
+const MOVED = new Set(['question_changee', 'questions_restantes', 'brouillon_incomplet', 'etape_a_verifier', 'brouillon_non_lu'])
+const isMoved = (error: Error) =>
+  error instanceof ErreurApi && (error.status === 412 || (error.status === 409 && MOVED.has(error.code ?? '')))
+
+/**
+ * Répondre aux questions de Popote, corriger le brouillon et garder la recette (spec § 8.3, § 8.4) ; ajuster en une phrase une
+ * recette inventée, ou en demander une autre (§ 8.5). Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant
+ * l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui : l'API ne répond, ne corrige ni ne garde deux
+ * fois. Un ajustement ou une invention, qui attendent le modèle, ne se reprennent pas seuls : le redemander après une coupure garde
+ * leur identifiant, que l'API rejoue.
+ */
+export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented }: DraftWriteEvents) {
+  const queryClient = useQueryClient()
+  const [outcome, setOutcome] = useState<DraftWriteOutcome | null>(null)
+  const [keptRecipe, setKeptRecipe] = useState<string | null>(null)
+  // Posé au premier appui, avant tout rendu : un second appui aussitôt après ne part pas.
+  const sending = useRef(false)
+  const { queryKey } = draftOptions(id)
+  const reread = () => queryClient.invalidateQueries({ queryKey })
+
+  const failed = async (error: Error) => {
+    // Gardé par l'autre cuisinier entre-temps : relu, le brouillon mène à sa recette.
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'brouillon_garde') return reread()
+    if (error instanceof ErreurApi && error.status === 409) {
+      if (error.code === 'recette_modifiee') return setOutcome({ kind: 'recipe_changed' })
+      if (error.code === 'recette_en_cuisine') return setOutcome({ kind: 'cooking' })
+      if (error.code === 'recette_deja_remplacee' && error.existingId !== undefined)
+        return setOutcome({ kind: 'replaced', recipeId: error.existingId })
+    }
+    if (!isMoved(error)) return setOutcome({ kind: 'failed', error })
+    setOutcome({ kind: 'moved' })
+    await reread()
+  }
+
+  const answer = useMutation<unknown, Error, { questionId: string; answer: DraftAnswer; key: CleIdempotence }>({
+    scope: { id: `brouillon-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ questionId, answer, key }) => answerQuestion(id, questionId, answer, key),
+    onSettled: () => {
+      sending.current = false
+    },
+    // L'envoi reste en cours jusqu'au brouillon relu : la question suivante remplace la réponse, sans un instant de l'ancienne.
+    onSuccess: async () => {
+      await reread()
+      onAnswered()
+    },
+    onError: failed,
+  })
+
+  const keep = useMutation<{ recipe_id: string }, Error, { version: number; force: boolean; key: CleIdempotence }>({
+    scope: { id: `brouillon-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ version, force, key }) => keepDraft(id, version, force, key),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: ({ recipe_id }) => {
+      // Relu maintenant, le brouillon gardé mènerait aussitôt à sa recette : le tampon n'aurait pas le temps de se poser.
+      void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+      void rereadRecipes(queryClient)
+      // Une correction gardée change la recette, ou en fait la copie : une fiche déjà lue montrerait l'ancienne.
+      void rereadSheets(queryClient)
+      setKeptRecipe(recipe_id)
+    },
+    onError: failed,
+  })
+
+  const edit = useMutation<unknown, Error, { version: number; edit: DraftEdit; key: CleIdempotence }>({
+    scope: { id: `brouillon-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ version, edit, key }) => editDraft(id, version, edit, key),
+    onSettled: () => {
+      sending.current = false
+    },
+    // Comme une réponse : l'envoi reste en cours jusqu'au brouillon relu, qui montre la correction et ses valeurs recalculées.
+    onSuccess: reread,
+    onError: failed,
+  })
+
+  const adjustment = useRetryIdentity()
+  const adjust = useMutation({
+    scope: { id: `brouillon-${id}` },
+    mutationFn: ({ version, phrase, adjustmentId }: { version: number; phrase: string; adjustmentId: string }) =>
+      adjustDraft(id, version, adjustmentId, phrase),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: async ({ version, to_buy, allergy_notice }, { phrase }) => {
+      // Les lignes ajustées sont réécrites, sous d'autres identifiants : ce qui a changé se reconnaît à son texte.
+      const read = queryClient.getQueryData(queryKey)
+      const before = new Set(read?.state === 'ready' ? [...read.ingredients, ...read.steps].map(({ text }) => text) : [])
+      await reread()
+      setOutcome({ kind: 'adjusted', phrase, version, before })
+      onAdjusted?.(remembered(null, { to_buy, allergy_notice }))
+    },
+    onError: (error) => {
+      adjustment.failed(error)
+      if (isMoved(error) || (error instanceof ErreurApi && error.code === 'brouillon_garde')) return failed(error)
+      setOutcome({ kind: 'not_invented', error })
+    },
+  })
+
+  const invention = useRetryIdentity()
+  const another = useMutation({
+    mutationFn: ({ draftId, request }: { draftId: string; request: InventionRequest }) => inventRecipe(inventionBody(draftId, request)),
+    onSettled: () => {
+      sending.current = false
+    },
+    onSuccess: (result, { request }) => onInvented?.(result.draft_id, remembered(request, result)),
+    onError: (error) => {
+      invention.failed(error)
+      setOutcome({ kind: 'not_invented', error })
+    },
+  })
+
+  const start = () => {
+    if (sending.current) return false
+    sending.current = true
+    setOutcome(null)
+    return true
+  }
+
+  return {
+    answer: (questionId: string, value: DraftAnswer) => {
+      if (start()) answer.mutate({ questionId, answer: value, key: nouvelleCle() })
+    },
+    keep: (version: number, force: boolean) => {
+      if (start()) keep.mutate({ version, force, key: nouvelleCle() })
+    },
+    /** Rend faux quand une écriture est déjà en cours : la correction ne part pas. */
+    edit: (version: number, next: DraftEdit) => {
+      if (!start()) return false
+      edit.mutate({ version, edit: next, key: nouvelleCle() })
+      return true
+    },
+    adjust: (version: number, phrase: string) => {
+      if (start()) adjust.mutate({ version, phrase, adjustmentId: adjustment.take({ version, phrase }) })
+    },
+    /** « Autre idée » : la même demande, sans les titres déjà proposés. */
+    another: (request: InventionRequest) => {
+      if (start()) another.mutate({ draftId: invention.take(request), request })
+    },
+    busy: answer.isPending || keep.isPending || edit.isPending || adjust.isPending || another.isPending,
+    /** Popote invente : un ajustement ou une autre idée attend le modèle. */
+    inventing: adjust.isPending || another.isPending,
+    outcome,
+    keptRecipe,
+  }
+}

@@ -1,8 +1,10 @@
-import type { DraftFailure, DraftSource } from '../api/ressources/recipe-drafts'
+import type { CheckCode, Container, DraftFailure, DraftSource, Scope } from '../api/ressources/recipe-drafts'
+import { dayLimitReached } from './cooking'
 
 // Les textes d'« Ajouter une recette » et de son récapitulatif (spec du monde Cuisiner, § 8), au mot près ; les marqués « Proposé »
 // n'ont pas de texte dans la spec.
 const plurals = new Intl.PluralRules('fr')
+const things = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'chose' : 'choses'}`
 
 /** Une phrase de Popote : le début en gras, la suite en clair. */
 export interface Said {
@@ -88,10 +90,12 @@ export const addRecipe = {
       case 'link_refused':
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
-        return source === 'invented'
-          ? { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
-          : { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+        return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
+        return dayLimitReached
+      // Les raisons d'une invention (`not_held`, `declined`) ont leurs mots dans `invention.failure`.
+      case 'not_held':
+      case 'declined':
       case 'unavailable':
         return unavailable
     }
@@ -100,11 +104,88 @@ export const addRecipe = {
   again: 'Reprendre',
 } as const
 
+const list = new Intl.ListFormat('fr', { type: 'conjunction' })
+const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne :', after: ' essaie une autre envie.' }
+const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after: ' Réessaie dans un instant.' }
+
+/**
+ * Inventer une recette (spec § 8.5). Les phrases d'un refus le disent au mot près quand la spec l'écrit (le frigo seul, le quota du
+ * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment est cité tel que la table le nomme, sans article :
+ * son genre n'est pas connu.
+ */
+export const invention = {
+  heading: 'Inventer une recette',
+  back: 'Retour à l’ajout',
+  hello: { strong: 'Une envie ?', after: ' Dis-moi, je t’invente une recette.' },
+  // Proposé : la spec ne dit pas la question des pastilles, que la bulle pose déjà.
+  scopes: 'Avec quoi ?',
+  scope: { fridge: 'Avec mon frigo', plus3: '+ 3 courses', free: 'Libre' } satisfies Record<Scope, string>,
+  // Proposé.
+  wish: 'Ton envie',
+  wishHelp: 'Par exemple : un truc réconfortant avec mes épinards et le jambon.',
+  wishRefused: { empty: 'Dis-moi ton envie.', tooLong: 'Ton envie en 300 caractères au plus.' },
+  invent: 'Inventer',
+  inventing: 'J’invente…',
+  untested: 'Inventée, jamais testée',
+  toBuy: 'à acheter',
+  /** La bulle d'une recette inventée : ce qu'il manque, quand l'invention vient d'avoir lieu ; sinon, une invitation (Proposé). */
+  made: (title: string, toBuy: readonly string[] | null): Said => {
+    if (toBuy === null) return { strong: `${title}.`, after: ' Dis-moi ce que tu changes, ou garde-la.' }
+    // Proposé : rien à acheter.
+    if (toBuy.length === 0) return { strong: `${title}.`, after: ' Tu as tout ce qu’il faut.' }
+    return { strong: `${title}.`, after: ` Il te manque : ${list.format(toBuy)}.` }
+  },
+  allergiesUnknown: 'Je ne connais pas tes allergies : cette recette n’en tient pas compte.',
+  // Proposé : l'API ne dit pas ce qu'elle a changé (« je mets du skyr ») ; l'écran éclaire les lignes changées.
+  adjust: 'Ce que tu changes',
+  adjustHelp: 'Par exemple : sans crème.',
+  adjustSend: 'Ajuster',
+  adjustRefused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
+  adjusted: (phrase: string): Said => ({ strong: `${phrase} :`, after: ' c’est fait. Ce qui a changé est éclairé.' }),
+  changed: 'changée',
+  another: 'Autre idée',
+  /** Pourquoi une invention n'a pas abouti, selon la raison qu'en donne l'API ou son brouillon `failed`. */
+  failure: (reason: DraftFailure): Said => {
+    switch (reason) {
+      case 'quota_exhausted':
+        return { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
+      case 'declined':
+        return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
+      case 'assistant_limited':
+        return dayLimitReached
+      case 'not_held':
+      case 'too_large':
+        return notHeld
+      case 'illegible':
+      case 'link_refused':
+      case 'unavailable':
+        return notInvented
+    }
+  },
+  /**
+   * Ce qui ne tient pas, et l'aliment en cause : « avec ton frigo seul » est de la spec ; le reste est proposé. Sans le périmètre
+   * (une recette rouverte par son adresse), l'ingrédient manquant se dit sans lui.
+   */
+  notHeld: (why: string | undefined, food: string | undefined, scope: Scope | null): Said => {
+    if (food !== undefined && why === 'needs_ingredient') {
+      if (scope === 'fridge') return { strong: 'Je n’y arrive pas avec ton frigo seul :', after: ` il faut « ${food} ».` }
+      if (scope === 'plus3') return { strong: 'Je n’y arrive pas avec trois courses :', after: ` il faudrait aussi « ${food} ».` }
+      return { strong: 'Je n’y arrive pas avec ce que tu as :', after: ` il faut « ${food} ».` }
+    }
+    if (food !== undefined && why === 'allergen')
+      return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
+    return notHeld
+  },
+} as const
+
 export const recipeDraft = {
   back: 'Retour à l’ajout',
   reading: 'Je lis…',
   read: { strong: 'J’ai lu ta recette.', after: ' Regarde si j’ai bon.' },
   written: { strong: 'À toi d’écrire.', after: ' Le titre, les parts, les ingrédients, les étapes.' },
+  // Proposé : la correction d'une recette gardée (spec § 8.4) ; « Retour » revient à sa fiche.
+  correction: { strong: 'Corrige ce qui ne va pas.', after: ' Je recalcule le reste.' },
+  backFromCorrection: 'Retour',
   ticket: 'Le récapitulatif',
   untitled: 'Sans titre',
   servings: (count: number) => `Pour ${count} ${plurals.select(count) === 'one' ? 'part' : 'parts'}`,
@@ -116,4 +197,135 @@ export const recipeDraft = {
   howLong: 'combien de temps ?',
   values: 'Les valeurs par part',
   toCompute: 'à calculer',
+  missing: (count: number) => `Il me manque ${things(count)}`,
+  keep: 'Garder la recette',
+  keepAnyway: 'Garder quand même',
+  allThere: (kcal: string | null): Said => ({
+    strong: 'Tout y est.',
+    after: kcal === null ? ' Tu la gardes ?' : ` ${kcal} par part. Tu la gardes ?`,
+  }),
+  // Proposé : l'écran montrait une version ou une question que l'API n'a plus.
+  moved: { strong: 'Ça a bougé entre-temps.', after: ' Voici où on en est.' },
+  // Proposé : les refus de garder une correction.
+  correctionRefused: {
+    recipeChanged: 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.',
+    cooking: 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.',
+    replaced: 'Tu l’as déjà corrigée : corrige plutôt ta version.',
+    seeCopy: 'Voir ta version',
+  },
+  // Proposé.
+  toVerify: { strong: 'Une étape est à vérifier', after: ' avant de garder.' },
+  kept: {
+    stamp: 'Gardée',
+    said: 'C’est rangé dans tes recettes.',
+    // Proposé.
+    see: 'Voir la recette',
+    session: {
+      ask: 'Je l’ajoute à la session ?',
+      yes: (servings: number) => `Oui, ${servings} ${plurals.select(servings) === 'one' ? 'part' : 'parts'}`,
+      no: 'Pas cette fois',
+      // Proposés.
+      added: 'C’est au menu.',
+      see: 'Voir le menu',
+    },
+  },
+} as const
+
+const CONTAINER: Record<Container, string> = {
+  pot: 'Un pot',
+  box: 'Une boîte',
+  can: 'Une conserve',
+  bag: 'Un sachet',
+  pack: 'Un paquet',
+  bottle: 'Une bouteille',
+  jar: 'Un bocal',
+}
+
+// Proposé : ce qui sort des bornes du § 8.6, dit en clair.
+const CHECK: Record<CheckCode, string> = {
+  oven_temperature: 'Un four sous 50 °C ou au-dessus de 300 °C ?',
+  step_too_long: 'Plus de 12 heures pour une étape ?',
+  undercooked: 'Une cuisson bien courte pour ce qu’elle cuit.',
+  energy_per_serving: 'Une part bien riche, ou bien maigre.',
+  mass_per_serving: 'Une part bien lourde, ou bien légère.',
+  salt_per_serving: 'Plus de 5 g de sel par part.',
+}
+
+/**
+ * Les questions de Popote, une à la fois (§ 8.3), au mot près pour celles que la spec écrit ; les autres sont « Proposé ». La
+ * ligne, l'étape ou l'aliment est cité tel que la recette l'écrit.
+ */
+export const draftQuestions = {
+  servings: { strong: 'Pour combien de parts ?', after: ' Ce n’était pas écrit.' },
+  // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
+  confirmFood: (line: string): Said => ({ strong: `« ${line} » : lequel de ces aliments ?`, after: '' }),
+  containerWeight: (container: Container, food: string): Said => ({
+    strong: `${CONTAINER[container]}, c’est combien ?`,
+    after: ` (${food})`,
+  }),
+  // Proposé.
+  pieceWeight: (food: string): Said => ({ strong: `« ${food} » : une pièce, c’est combien ?`, after: '' }),
+  // Proposé.
+  measureWeight: (line: string): Said => ({ strong: `« ${line} » : ça pèse combien ?`, after: '' }),
+  quantity: (line: string): Said => ({ strong: `« ${line} » : quelle quantité ?`, after: '' }),
+  duration: (step: string): Said => ({ strong: `« ${step} » : combien de temps ?`, after: '' }),
+  // Proposé.
+  verifyStep: (step: string, checks: readonly CheckCode[]): Said => ({
+    strong: `« ${step} » : à vérifier.`,
+    after: checks.map((check) => ` ${CHECK[check]}`).join(''),
+  }),
+  choices: 'Les réponses',
+  other: 'Autre',
+  notCounted: 'Un filet (pas compté)',
+  keepStep: 'Je la garde telle quelle',
+  answer: 'Répondre',
+  servingsLabel: 'Combien de parts ?',
+  gramsLabel: 'Combien de grammes ?',
+  minutesLabel: 'Combien de minutes ?',
+  quantityLabel: 'Quelle quantité ?',
+  unitLabel: 'Quelle unité ? (facultatif)',
+  searchLabel: 'Chercher un aliment',
+  // Proposé.
+  noFood: 'Aucun aliment à ce nom.',
+  // Proposé : les bornes de l'API, dites en clair.
+  bounds: {
+    servings: 'Entre 1 et 20 parts.',
+    grams: 'Plus de 0 g, et 5 000 g au plus.',
+    minutes: 'Entre 1 minute et 48 heures.',
+    quantity: 'Plus de 0, et 100 000 au plus.',
+  },
+} as const
+
+/**
+ * Corriger le récapitulatif (§ 8.4) : toucher une ligne l'ouvre. « Retirer », « Ajouter un ingrédient » et « Ajouter une étape »
+ * sont de la spec ; le reste est proposé. La ligne citée l'est telle que la recette l'écrit.
+ */
+export const draftEdits = {
+  line: (text: string) => `Corriger « ${text} »`,
+  step: (rank: number) => `Corriger l’étape ${rank}`,
+  title: 'Le titre',
+  lineLabel: 'La ligne',
+  quantity: 'Quantité (facultatif)',
+  unit: 'Unité (facultatif)',
+  food: 'Aliment reconnu :',
+  noFood: 'aucun',
+  changeFood: 'Changer l’aliment',
+  notCounted: 'Pas compté (le sel, un filet d’huile)',
+  stepLabel: 'L’étape',
+  minutes: 'Durée en minutes (facultatif)',
+  nature: 'Sa nature',
+  unknownNature: 'je ne sais pas',
+  appliance: 'L’appareil',
+  noAppliance: 'Aucun',
+  temperature: 'Température en °C (facultatif)',
+  save: 'Enregistrer',
+  remove: 'Retirer',
+  cancel: 'Annuler',
+  addIngredient: 'Ajouter un ingrédient',
+  addStep: 'Ajouter une étape',
+  move: (rank: number) => `Déplacer l’étape ${rank}`,
+  moveHelp: 'Glisse-la, ou flèches haut et bas.',
+  write: { line: 'Écris la ligne.', step: 'Écris l’étape.', title: 'Écris le titre.' },
+  temperatureBounds: 'Entre 0 et 1 000 °C.',
+  full: { ingredients: '60 ingrédients au plus.', steps: '40 étapes au plus.' },
 } as const

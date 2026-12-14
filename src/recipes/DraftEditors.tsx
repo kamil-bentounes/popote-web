@@ -1,0 +1,345 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import type { FoodReference } from '../api/ressources/food-references'
+import {
+  LINE_MAX,
+  STEP_MAX,
+  TITLE_MAX,
+  UNIT_MAX,
+  type DraftIngredient,
+  type DraftStep,
+  type IngredientEdit,
+  type StepEdit,
+} from '../api/ressources/recipe-drafts'
+import { Choices } from '../budget/setup/Choices'
+import { draftEdits as texts, draftQuestions } from '../textes/recipe-drafts'
+import { recipeSheet } from '../textes/recipes'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { FoodSearch } from './FoodSearch'
+import { fits, MINUTES, parseNumber, QUANTITY, SERVINGS, type NumberBounds } from './numbers'
+
+const TEMPERATURE: NumberBounds = { low: 0, lowExcluded: false, high: 1000, whole: true }
+
+/** Un champ facultatif : vide, il vaut `null` ; sinon un nombre dans ses bornes, ou `undefined` s'il n'en est pas un. */
+function optionalNumber(text: string, bounds: NumberBounds) {
+  if (text.trim() === '') return null
+  const value = parseNumber(text)
+  return fits(value, bounds) ? value : undefined
+}
+
+const shown = (value: number | null) => (value === null ? '' : String(value))
+const trimmedOrNull = (text: string) => {
+  const trimmed = text.trim()
+  return trimmed === '' ? null : trimmed
+}
+
+interface EditFormProps {
+  label: string
+  busy: boolean
+  onSave: () => void
+  onCancel: () => void
+  onRemove?: () => void
+  children: ReactNode
+}
+
+/**
+ * Une ligne ouverte (spec § 8.4) : ses champs, « Enregistrer », « Retirer » s'il y a de quoi, « Annuler ». Échap referme sans rien
+ * envoyer ; à l'ouverture, le focus va au premier champ.
+ */
+function EditForm({ label, busy, onSave, onCancel, onRemove, children }: EditFormProps) {
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => form.current?.querySelector<HTMLElement>('input, textarea')?.focus(), [])
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    onSave()
+  }
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    onCancel()
+  }
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Échap n'est qu'un raccourci : « Annuler » fait de même
+    <form ref={form} aria-label={label} noValidate onSubmit={submit} onKeyDown={escape} className="flex w-full flex-col gap-3 py-2">
+      {children}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="petit" busy={busy}>
+          {texts.save}
+        </Button>
+        {onRemove !== undefined && (
+          <Button variant="blanc" size="petit" pause={busy} onClick={onRemove}>
+            {texts.remove}
+          </Button>
+        )}
+        <Button variant="blanc" size="petit" onClick={onCancel}>
+          {texts.cancel}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+interface Editing<Value> {
+  busy: boolean
+  onSave: (value: Value) => void
+  onCancel: () => void
+}
+
+export function TitleForm({ title, busy, onSave, onCancel }: Editing<string> & { title: string | null }) {
+  const [text, setText] = useState(title ?? '')
+  const [wrong, setWrong] = useState(false)
+  const save = () => {
+    const value = trimmedOrNull(text)
+    if (value === null) return setWrong(true)
+    onSave(value)
+  }
+  return (
+    <EditForm label={texts.title} busy={busy} onSave={save} onCancel={onCancel}>
+      <Field
+        label={texts.title}
+        autoComplete="off"
+        maxLength={TITLE_MAX}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        erreur={wrong ? texts.write.title : undefined}
+      />
+    </EditForm>
+  )
+}
+
+export function ServingsForm({ servings, busy, onSave, onCancel }: Editing<number> & { servings: number | null }) {
+  const [text, setText] = useState(shown(servings))
+  const [wrong, setWrong] = useState(false)
+  const save = () => {
+    const value = parseNumber(text)
+    if (!fits(value, SERVINGS)) return setWrong(true)
+    onSave(value)
+  }
+  return (
+    <EditForm label={draftQuestions.servingsLabel} busy={busy} onSave={save} onCancel={onCancel}>
+      <Field
+        label={draftQuestions.servingsLabel}
+        autoComplete="off"
+        inputMode="numeric"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        erreur={wrong ? draftQuestions.bounds.servings : undefined}
+        className="w-48"
+      />
+    </EditForm>
+  )
+}
+
+/** Une ligne d'ingrédient, ou une neuve (`line` nulle) sous un identifiant tiré à l'ouverture. */
+export function IngredientForm({
+  line,
+  busy,
+  onSave,
+  onCancel,
+  onRemove,
+}: Editing<IngredientEdit> & { line: DraftIngredient | null; onRemove?: () => void }) {
+  const [id] = useState(() => line?.id ?? crypto.randomUUID())
+  const [text, setText] = useState(line?.text ?? '')
+  const [quantity, setQuantity] = useState(shown(line?.quantity ?? null))
+  const [unit, setUnit] = useState(line?.unit ?? '')
+  const [food, setFood] = useState<FoodReference | null>(line?.food ?? null)
+  const [counted, setCounted] = useState(line?.counted ?? true)
+  const [searching, setSearching] = useState(false)
+  const [wrong, setWrong] = useState<'text' | 'quantity' | null>(null)
+  const textField = useRef<HTMLInputElement>(null)
+  const quantityField = useRef<HTMLInputElement>(null)
+
+  const save = () => {
+    const lineText = trimmedOrNull(text)
+    const amount = optionalNumber(quantity, QUANTITY)
+    if (lineText === null) {
+      setWrong('text')
+      return textField.current?.focus()
+    }
+    if (amount === undefined) {
+      setWrong('quantity')
+      return quantityField.current?.focus()
+    }
+    setWrong(null)
+    // Sans unité, une quantité compte des pièces (« 3 œufs ») : l'API attend alors `null`.
+    onSave({ id, text: lineText, quantity: amount, unit: trimmedOrNull(unit), counted, food_id: food?.id ?? null })
+  }
+  const pick = (chosen: FoodReference) => {
+    setFood(chosen)
+    setSearching(false)
+  }
+
+  return (
+    <EditForm
+      label={line === null ? texts.addIngredient : texts.line(line.text)}
+      busy={busy}
+      onSave={save}
+      onCancel={onCancel}
+      onRemove={onRemove}
+    >
+      <Field
+        ref={textField}
+        label={texts.lineLabel}
+        autoComplete="off"
+        maxLength={LINE_MAX}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        erreur={wrong === 'text' ? texts.write.line : undefined}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Field
+          ref={quantityField}
+          label={texts.quantity}
+          autoComplete="off"
+          inputMode="decimal"
+          value={quantity}
+          onChange={(event) => setQuantity(event.target.value)}
+          erreur={wrong === 'quantity' ? draftQuestions.bounds.quantity : undefined}
+          className="w-44"
+        />
+        <Field
+          label={texts.unit}
+          autoComplete="off"
+          maxLength={UNIT_MAX}
+          value={unit}
+          onChange={(event) => setUnit(event.target.value)}
+          className="w-44"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="break-words">
+          {texts.food} <strong>{food?.name ?? texts.noFood}</strong>
+        </p>
+        <Button variant={searching ? 'jaune' : 'blanc'} size="petit" aria-expanded={searching} onClick={() => setSearching(!searching)}>
+          {texts.changeFood}
+        </Button>
+      </div>
+      {searching && <FoodSearch busy={busy} onPick={pick} />}
+      <label className="flex items-center gap-2">
+        <input type="checkbox" className="size-5 accent-encre" checked={!counted} onChange={(event) => setCounted(!event.target.checked)} />
+        {texts.notCounted}
+      </label>
+    </EditForm>
+  )
+}
+
+type Nature = NonNullable<StepEdit['nature']> | 'unknown'
+type Appliance = NonNullable<StepEdit['appliance_type']> | 'none'
+
+/** Une étape, ou une neuve (`step` nulle) : le geste, sa durée, sa nature, l'appareil et, au four, sa température. */
+export function StepForm({
+  step,
+  rank,
+  busy,
+  onSave,
+  onCancel,
+  onRemove,
+}: Editing<StepEdit> & { step: DraftStep | null; rank: number; onRemove?: () => void }) {
+  const fieldId = useId()
+  const [id] = useState(() => step?.id ?? crypto.randomUUID())
+  const [text, setText] = useState(step?.text ?? '')
+  const [minutes, setMinutes] = useState(shown(step?.minutes ?? null))
+  const [nature, setNature] = useState<Nature>(step?.nature ?? 'unknown')
+  const [appliance, setAppliance] = useState<Appliance>(step?.appliance_type ?? 'none')
+  const [temperature, setTemperature] = useState(shown(step?.temperature_c ?? null))
+  const [wrong, setWrong] = useState<'text' | 'minutes' | 'temperature' | null>(null)
+  const textField = useRef<HTMLTextAreaElement>(null)
+  const minutesField = useRef<HTMLInputElement>(null)
+  const temperatureField = useRef<HTMLInputElement>(null)
+
+  const save = () => {
+    const gesture = trimmedOrNull(text)
+    const duration = optionalNumber(minutes, MINUTES)
+    // La température ne dit rien hors du four : elle part nulle.
+    const degrees = appliance === 'four' ? optionalNumber(temperature, TEMPERATURE) : null
+    if (gesture === null) {
+      setWrong('text')
+      return textField.current?.focus()
+    }
+    if (duration === undefined) {
+      setWrong('minutes')
+      return minutesField.current?.focus()
+    }
+    if (degrees === undefined) {
+      setWrong('temperature')
+      return temperatureField.current?.focus()
+    }
+    setWrong(null)
+    onSave({
+      id,
+      text: gesture,
+      minutes: duration,
+      nature: nature === 'unknown' ? null : nature,
+      appliance_type: appliance === 'none' ? null : appliance,
+      temperature_c: degrees,
+    })
+  }
+
+  return (
+    <EditForm label={step === null ? texts.addStep : texts.step(rank)} busy={busy} onSave={save} onCancel={onCancel} onRemove={onRemove}>
+      <div className="champ" data-erreur={wrong === 'text' ? '' : undefined}>
+        <label htmlFor={fieldId}>{texts.stepLabel}</label>
+        <textarea
+          ref={textField}
+          id={fieldId}
+          rows={3}
+          maxLength={STEP_MAX}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          aria-invalid={wrong === 'text' ? true : undefined}
+          aria-describedby={wrong === 'text' ? `${fieldId}-erreur` : undefined}
+        />
+        {wrong === 'text' && (
+          <small id={`${fieldId}-erreur`} role="alert">
+            {texts.write.step}
+          </small>
+        )}
+      </div>
+      <Field
+        ref={minutesField}
+        label={texts.minutes}
+        autoComplete="off"
+        inputMode="numeric"
+        value={minutes}
+        onChange={(event) => setMinutes(event.target.value)}
+        erreur={wrong === 'minutes' ? draftQuestions.bounds.minutes : undefined}
+        className="w-60"
+      />
+      <Choices<Nature>
+        legend={texts.nature}
+        name={`${fieldId}-nature`}
+        value={nature}
+        onChange={setNature}
+        options={[
+          { value: 'hands', text: recipeSheet.nature.hands },
+          { value: 'watch', text: recipeSheet.nature.watch },
+          { value: 'alone', text: recipeSheet.nature.alone },
+          { value: 'unknown', text: texts.unknownNature },
+        ]}
+      />
+      <Choices<Appliance>
+        legend={texts.appliance}
+        name={`${fieldId}-appareil`}
+        value={appliance}
+        onChange={setAppliance}
+        options={[
+          { value: 'none', text: texts.noAppliance },
+          { value: 'four', text: recipeSheet.appliance.four },
+          { value: 'plaques', text: recipeSheet.appliance.plaques },
+        ]}
+      />
+      {appliance === 'four' && (
+        <Field
+          ref={temperatureField}
+          label={texts.temperature}
+          autoComplete="off"
+          inputMode="numeric"
+          value={temperature}
+          onChange={(event) => setTemperature(event.target.value)}
+          erreur={wrong === 'temperature' ? texts.temperatureBounds : undefined}
+          className="w-60"
+        />
+      )}
+    </EditForm>
+  )
+}

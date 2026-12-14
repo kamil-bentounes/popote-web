@@ -46,5 +46,8 @@ export async function tabJusqua(page: Page, selecteur: string): Promise<void> {
   throw new Error(`Tab n'atteint jamais ${selecteur}`)
 }
 
-/** Les contrôles que la règle 10 du système veut touchables (44 px) ; les désactivés ne reçoivent ni clic ni focus. */
-export const CONTROLES = 'button:not(:disabled), a[href], input:not(:disabled), select, textarea, [role=button], summary'
+/**
+ * Les contrôles que la règle 10 du système veut touchables (44 px) ; les désactivés ne reçoivent ni clic ni focus, un champ `hidden` non
+ * plus (le champ fichier d'`ImageField`, qu'un bouton ouvre).
+ */
+export const CONTROLES = 'button:not(:disabled), a[href], input:not(:disabled, [hidden]), select, textarea, [role=button], summary'
