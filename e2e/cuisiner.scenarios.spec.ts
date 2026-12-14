@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   connect,
   household,
@@ -96,6 +96,34 @@ test('2. 10 parts puis « Propose-moi » : un menu de 10 parts, une raison par r
 
   await page.reload()
   await expect(proposed(page)).toHaveText([loosely(titleOf(1)), loosely(titleOf(2)), loosely(titleOf(3))])
+  expect(unexpected).toEqual([])
+})
+
+/** Les lignes qu'occupe le texte de l'élément, mesurées dans la page. */
+const linesOf = (element: Locator) =>
+  element.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.bottom))).size
+  })
+
+test('le menu proposé à 390 px : un long titre tient en deux lignes, les parts en une, la raison en deux au plus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  const unexpected: string[] = []
+  const api = household([])
+  const long = {
+    ...menuItem(1, 4, { code: 'with_stock', food_id: 'a91', food_name: 'Huile ou graisse de coco (coprah), raffinée' }),
+    title: 'Poke bowl maison simple au saumon, avocat et riz',
+  }
+  await connect(page, SAM, [...api.handlers, ...menus(api, [proposal(0, [long, menuItem(2, 3, { code: 'quick', minutes: 25 })])])], unexpected)
+  await page.goto('/cuisiner/nouvelle')
+  await page.getByRole('button', { name: 'Propose-moi' }).click()
+
+  const card = proposed(page).first()
+  await expect(card).toContainText('Avec ce qui reste : Huile ou graisse de coco (coprah), raffinée')
+  expect(await linesOf(card.getByRole('link', { name: long.title })), 'le titre').toBeLessThanOrEqual(2)
+  expect(await linesOf(card.getByText('4 parts', { exact: true })), 'les parts').toBe(1)
+  expect(await linesOf(card.getByText(/^Avec ce qui reste/)), 'la raison').toBeLessThanOrEqual(2)
   expect(unexpected).toEqual([])
 })
 
