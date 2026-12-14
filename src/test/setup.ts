@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
+import type { Window as HappyDomWindow } from 'happy-dom'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach } from 'vitest'
 import { PHONE, setViewport } from './viewport'
@@ -14,6 +15,10 @@ afterEach(() => {
   cleanup()
   if (hasWindow) setViewport(PHONE)
 })
+
+// L'appli se lit d'abord sur un téléphone : la fenêtre de happy-dom (1024 px) aurait la mise en page du PC (`useWideScreen`).
+// Un test du PC pose sa largeur (`test/viewport.ts`). Un test en environnement `node` n'a pas de fenêtre.
+if (typeof window !== 'undefined') (window as unknown as HappyDomWindow).happyDOM.setViewport({ width: 390, height: 844 })
 
 // Motion saute à l'état final : happy-dom n'a pas de vraie animation (`Animation.cancel` y rejette), et un test ne doit
 // jamais dépendre d'une durée. Le mouvement lui-même (retard, ordre) se prouve dans Chromium sur le banc.

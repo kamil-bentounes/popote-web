@@ -93,6 +93,18 @@ describe('la racine pendant le réveil', () => {
     expect(document.getElementById('contenu')).toHaveFocus()
   })
 
+  it('une requête au réveil géré (le mode vocal), 7 s sans réponse : pas d’écran, la coque reste interactive et le focus ne bouge pas', async () => {
+    await monte()
+    const bouton = screen.getByRole('button', { name: 'Dans la page' })
+    bouton.focus()
+    act(() => evenements.emet('requete:debut', { ...requete('a'), reveilGere: true }))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)))
+    expect(screen.queryByRole('heading', { level: 1, name: textes.titre })).not.toBeInTheDocument()
+    expect(coque()).not.toHaveAttribute('inert')
+    expect(bouton).toHaveFocus()
+    act(() => evenements.emet('requete:fin', { ...requete('a'), issue: 'reponse', statut: 200 }))
+  })
+
   it('sans navigation pendant l’écran, le focus retourne à l’élément d’avant', async () => {
     await monte()
     const bouton = screen.getByRole('button', { name: 'Dans la page' })

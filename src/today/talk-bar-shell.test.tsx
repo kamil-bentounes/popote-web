@@ -4,11 +4,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { creeRouteur } from '../router'
 import { budgetState } from '../test/budget'
 import { shoppingList } from '../test/shopping'
 import { todayState } from '../test/today'
+import { stubWidth } from '../test/viewport'
 import { etats } from '../textes/etats'
 import { today as texts } from '../textes/today'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -16,7 +17,10 @@ import { MotionProvider } from '../ui/MotionProvider'
 // La barre dans la vraie coque connectée et le vrai arbre de routes : seul le réseau est simulé.
 const server = setupServer()
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  vi.unstubAllGlobals()
+})
 afterAll(() => server.close())
 
 const API = 'http://localhost:3000/api/v1'
@@ -89,3 +93,33 @@ describe('la barre « Parle-moi » dans la coque connectée (plan, H1)', () => {
     await screen.findByRole('button', { name: texts.talkBar.prompt })
   })
 })
+
+describe('la colonne de Popote dans la coque connectée, sur PC (plan, H8)', () => {
+  const column = () => screen.queryByRole('region', { name: texts.popote.column.name })
+
+  it.each([
+    ['/', texts.heading],
+    ['/budget', 'Budget'],
+  ])('est sur « %s » à la place de la barre, après le contenu dans l’ordre du clavier', async (path, heading) => {
+    server.use(
+      http.get(`${API}/threads`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${API}/assistant/limite`, () => HttpResponse.json({ available: true, mode: 'normal', cause: null, back_at: null, remaining_day_pct: null, remaining_month_pct: null, day_back_at: null, month_back_at: null, warn_below_pct: null })),
+    )
+    stubWidth(1440)
+    mount(path)
+    await screen.findByRole('heading', { level: 1, name: heading })
+    expect(talkBar()).toBeNull()
+    const popote = column()!
+    expect(screen.getByRole('main')).toContainElement(popote)
+    const focusables = [...screen.getByRole('main').querySelectorAll('a[href], button, input')]
+    expect(focusables.findIndex((element) => popote.contains(element))).toBe(focusables.length - [...popote.querySelectorAll('a[href], button, input')].length)
+  })
+
+  it('n’est pas sur « /bienvenue »', async () => {
+    stubWidth(1440)
+    mount('/bienvenue')
+    await screen.findByRole('heading', { level: 1 })
+    expect(column()).toBeNull()
+  })
+})
+

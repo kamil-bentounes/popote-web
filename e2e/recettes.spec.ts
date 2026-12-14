@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { capture, expect, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -52,6 +53,7 @@ async function simuleLApi(context: BrowserContext) {
       const items = toutes.slice(debut, debut + 10)
       return route.fulfill({ json: { items, next_cursor: debut + 10 < toutes.length ? String(debut + 10) : null } })
     }
+    if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
   return lectures

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { readFileSync } from 'node:fs'
 import type { BrowserContext, Page } from '@playwright/test'
 import type { components } from '../src/api/schema.d.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 import { test, expect } from './garde.ts'
 
 // « Le point du mois » (spec du monde Budget, § 10) dans un vrai navigateur, derrière la CSP du relais. La fausse API ne sert que
@@ -153,6 +154,7 @@ async function simuleLApi(context: BrowserContext, issue: 'reste' | 'manque') {
     }
     if (method === 'GET') {
       const lectures: Record<string, unknown> = {
+        ...QUIET_POPOTE,
         '/api/v1/me': MOI,
         '/api/v1/me/budget': budget(revue()),
         '/api/v1/budget/reviews/2026-11': api.point,
