@@ -38,11 +38,15 @@ export async function activate(publicKey: string): Promise<PushSubscriptionJSON>
   return subscription.toJSON()
 }
 
-/** L'abonnement de ce navigateur. `getRegistration` et non `ready`, qui attendrait sans fin un service worker absent (en `npm run dev`). */
+/**
+ * L'abonnement de ce navigateur. `getRegistration` et non `ready`, qui attendrait sans fin un service worker absent (en `npm run dev`).
+ * Dans un onglet, Safari d'iPhone enregistre le service worker sans lui donner de `pushManager` : rien à lire.
+ */
 export async function currentSubscription(): Promise<PushSubscription | null> {
   if (!('serviceWorker' in navigator)) return null
   const registration = await navigator.serviceWorker.getRegistration()
-  return (await registration?.pushManager.getSubscription()) ?? null
+  if (!registration?.pushManager) return null
+  return registration.pushManager.getSubscription()
 }
 
 export const browserSubscriptionOptions = queryOptions({ queryKey: ['push', 'browser-subscription'], queryFn: currentSubscription })

@@ -13,6 +13,8 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as ConnecteRouteImport } from './routes/_connecte'
 import { Route as AccueilRouteImport } from './routes/accueil'
 import { Route as AdieuRouteImport } from './routes/adieu'
+import { Route as ConditionsRouteImport } from './routes/conditions'
+import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as EntrerRouteImport } from './routes/entrer'
 import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as ConnecteIndexRouteImport } from './routes/_connecte.index'
@@ -36,6 +38,7 @@ import { Route as ConnecteBudgetReglagesRouteImport } from './routes/_connecte.b
 import { Route as ConnecteComptePartirRouteImport } from './routes/_connecte.compte_.partir'
 import { Route as ConnecteCompteQuitterRouteImport } from './routes/_connecte.compte_.quitter'
 import { Route as ConnecteCompteSupprimerRouteImport } from './routes/_connecte.compte_.supprimer'
+import { Route as ConnecteCoursesTicketRouteImport } from './routes/_connecte.courses_.ticket'
 import { Route as ConnecteCuisinerIndexRouteImport } from './routes/_connecte.cuisiner.index'
 import { Route as ConnecteCuisinerNouvelleRouteImport } from './routes/_connecte.cuisiner.nouvelle'
 import { Route as ConnecteFrigoAjouterRouteImport } from './routes/_connecte.frigo.ajouter'
@@ -92,6 +95,16 @@ const AccueilRoute = AccueilRouteImport.update({
 const AdieuRoute = AdieuRouteImport.update({
   id: '/adieu',
   path: '/adieu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConditionsRoute = ConditionsRouteImport.update({
+  id: '/conditions',
+  path: '/conditions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfidentialiteRoute = ConfidentialiteRouteImport.update({
+  id: '/confidentialite',
+  path: '/confidentialite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntrerRoute = EntrerRouteImport.update({
@@ -208,6 +221,11 @@ const ConnecteCompteQuitterRoute = ConnecteCompteQuitterRouteImport.update({
 const ConnecteCompteSupprimerRoute = ConnecteCompteSupprimerRouteImport.update({
   id: '/compte_/supprimer',
   path: '/compte/supprimer',
+  getParentRoute: () => ConnecteRoute,
+} as any)
+const ConnecteCoursesTicketRoute = ConnecteCoursesTicketRouteImport.update({
+  id: '/courses_/ticket',
+  path: '/courses/ticket',
   getParentRoute: () => ConnecteRoute,
 } as any)
 const ConnecteCuisinerIndexRoute = ConnecteCuisinerIndexRouteImport.update({
@@ -424,6 +442,8 @@ export interface FileRoutesByFullPath {
   '/': typeof ConnecteIndexRoute
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
@@ -445,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/courses/ticket': typeof ConnecteCoursesTicketRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -489,6 +510,8 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/invitation': typeof InvitationRoute
   '/bienvenue': typeof ConnecteBienvenueRoute
   '/compte': typeof ConnecteCompteRoute
@@ -508,6 +531,7 @@ export interface FileRoutesByTo {
   '/compte/partir': typeof ConnecteComptePartirRoute
   '/compte/quitter': typeof ConnecteCompteQuitterRoute
   '/compte/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/courses/ticket': typeof ConnecteCoursesTicketRoute
   '/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -554,6 +578,8 @@ export interface FileRoutesById {
   '/_connecte': typeof ConnecteRouteWithChildren
   '/accueil': typeof AccueilRoute
   '/adieu': typeof AdieuRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/entrer': typeof EntrerRouteWithChildren
   '/invitation': typeof InvitationRoute
   '/_connecte/bienvenue': typeof ConnecteBienvenueRoute
@@ -576,6 +602,7 @@ export interface FileRoutesById {
   '/_connecte/compte_/partir': typeof ConnecteComptePartirRoute
   '/_connecte/compte_/quitter': typeof ConnecteCompteQuitterRoute
   '/_connecte/compte_/supprimer': typeof ConnecteCompteSupprimerRoute
+  '/_connecte/courses_/ticket': typeof ConnecteCoursesTicketRoute
   '/_connecte/cuisiner/nouvelle': typeof ConnecteCuisinerNouvelleRoute
   '/_connecte/frigo/ajouter': typeof ConnecteFrigoAjouterRoute
   '/_connecte/recettes/$id': typeof ConnecteRecettesIdRoute
@@ -623,6 +650,8 @@ export interface FileRouteTypes {
     | '/'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/entrer'
     | '/invitation'
     | '/bienvenue'
@@ -644,6 +673,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/courses/ticket'
     | '/cuisiner/nouvelle'
     | '/frigo/ajouter'
     | '/recettes/$id'
@@ -688,6 +718,8 @@ export interface FileRouteTypes {
     | '/$'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/invitation'
     | '/bienvenue'
     | '/compte'
@@ -707,6 +739,7 @@ export interface FileRouteTypes {
     | '/compte/partir'
     | '/compte/quitter'
     | '/compte/supprimer'
+    | '/courses/ticket'
     | '/cuisiner/nouvelle'
     | '/frigo/ajouter'
     | '/recettes/$id'
@@ -752,6 +785,8 @@ export interface FileRouteTypes {
     | '/_connecte'
     | '/accueil'
     | '/adieu'
+    | '/conditions'
+    | '/confidentialite'
     | '/entrer'
     | '/invitation'
     | '/_connecte/bienvenue'
@@ -774,6 +809,7 @@ export interface FileRouteTypes {
     | '/_connecte/compte_/partir'
     | '/_connecte/compte_/quitter'
     | '/_connecte/compte_/supprimer'
+    | '/_connecte/courses_/ticket'
     | '/_connecte/cuisiner/nouvelle'
     | '/_connecte/frigo/ajouter'
     | '/_connecte/recettes/$id'
@@ -820,6 +856,8 @@ export interface RootRouteChildren {
   ConnecteRoute: typeof ConnecteRouteWithChildren
   AccueilRoute: typeof AccueilRoute
   AdieuRoute: typeof AdieuRoute
+  ConditionsRoute: typeof ConditionsRoute
+  ConfidentialiteRoute: typeof ConfidentialiteRoute
   EntrerRoute: typeof EntrerRouteWithChildren
   InvitationRoute: typeof InvitationRoute
   BudgetBanqueRetourRoute: typeof BudgetBanqueRetourRoute
@@ -853,6 +891,20 @@ declare module '@tanstack/react-router' {
       path: '/adieu'
       fullPath: '/adieu'
       preLoaderRoute: typeof AdieuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conditions': {
+      id: '/conditions'
+      path: '/conditions'
+      fullPath: '/conditions'
+      preLoaderRoute: typeof ConditionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confidentialite': {
+      id: '/confidentialite'
+      path: '/confidentialite'
+      fullPath: '/confidentialite'
+      preLoaderRoute: typeof ConfidentialiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entrer': {
@@ -1014,6 +1066,13 @@ declare module '@tanstack/react-router' {
       path: '/compte/supprimer'
       fullPath: '/compte/supprimer'
       preLoaderRoute: typeof ConnecteCompteSupprimerRouteImport
+      parentRoute: typeof ConnecteRoute
+    }
+    '/_connecte/courses_/ticket': {
+      id: '/_connecte/courses_/ticket'
+      path: '/courses/ticket'
+      fullPath: '/courses/ticket'
+      preLoaderRoute: typeof ConnecteCoursesTicketRouteImport
       parentRoute: typeof ConnecteRoute
     }
     '/_connecte/cuisiner/': {
@@ -1395,6 +1454,7 @@ interface ConnecteRouteChildren {
   ConnecteComptePartirRoute: typeof ConnecteComptePartirRoute
   ConnecteCompteQuitterRoute: typeof ConnecteCompteQuitterRoute
   ConnecteCompteSupprimerRoute: typeof ConnecteCompteSupprimerRoute
+  ConnecteCoursesTicketRoute: typeof ConnecteCoursesTicketRoute
   ConnecteCuisinerNouvelleRoute: typeof ConnecteCuisinerNouvelleRoute
   ConnecteRecettesIdRoute: typeof ConnecteRecettesIdRoute
   ConnecteRecettesAjouterRoute: typeof ConnecteRecettesAjouterRoute
@@ -1429,6 +1489,7 @@ const ConnecteRouteChildren: ConnecteRouteChildren = {
   ConnecteComptePartirRoute: ConnecteComptePartirRoute,
   ConnecteCompteQuitterRoute: ConnecteCompteQuitterRoute,
   ConnecteCompteSupprimerRoute: ConnecteCompteSupprimerRoute,
+  ConnecteCoursesTicketRoute: ConnecteCoursesTicketRoute,
   ConnecteCuisinerNouvelleRoute: ConnecteCuisinerNouvelleRoute,
   ConnecteRecettesIdRoute: ConnecteRecettesIdRoute,
   ConnecteRecettesAjouterRoute: ConnecteRecettesAjouterRoute,
@@ -1469,6 +1530,8 @@ const rootRouteChildren: RootRouteChildren = {
   ConnecteRoute: ConnecteRouteWithChildren,
   AccueilRoute: AccueilRoute,
   AdieuRoute: AdieuRoute,
+  ConditionsRoute: ConditionsRoute,
+  ConfidentialiteRoute: ConfidentialiteRoute,
   EntrerRoute: EntrerRouteWithChildren,
   InvitationRoute: InvitationRoute,
   BudgetBanqueRetourRoute: BudgetBanqueRetourRoute,

@@ -332,13 +332,21 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     expect(bulle()).toHaveTextContent(usage.bubble)
   })
 
-  it('au repos pour une autre cause, la marmite dit qu’elle ne répond plus, sans heure inventée', async () => {
+  it('au repos pour une autre cause, la marmite dit qu’elle ne répond pas, sans heure inventée', async () => {
     voixDeLAppareil()
     api({ compteur: limite({ available: false, mode: 'rest', cause: 'outage', back_at: null }) })
     monte()
     await compteur()
     expect(bulle()).toHaveTextContent(`${usage.resting.other} ${usage.resting.after}`)
     expect(bulle().textContent).not.toMatch(/\d/)
+  })
+
+  it('au repos sans cause connue, Popote qui n’a peut-être jamais répondu ne dit pas qu’elle ne répond « plus »', async () => {
+    voixDeLAppareil()
+    api({ compteur: limite({ available: false, mode: 'rest', cause: null, back_at: null }) })
+    monte()
+    await compteur()
+    expect(bulle()).toHaveTextContent('Je ne peux pas répondre pour l’instant. Les réglages restent à l’écran.')
   })
 
   it('un reste que l’API ne compte pas n’est pas montré ; s’il n’y en a aucun, l’écran le dit', async () => {

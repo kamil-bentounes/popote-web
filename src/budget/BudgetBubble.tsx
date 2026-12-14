@@ -152,6 +152,9 @@ const LINE_TEXTS = {
   stale: texts.write.stale,
 } satisfies Record<Failure['status'], string>
 
+// Périmé, l'accord au budget posé (`accept`) vise le budget ; toute autre écriture, un virement.
+const lineText = ({ status, write }: Failure) => (status === 'stale' && write.kind === 'accept' ? texts.write.planStale : LINE_TEXTS[status])
+
 /** La petite ligne d'une écriture (§ 18) : toujours posée, pour que chaque changement s'annonce. */
 function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure | null }) {
   // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
@@ -159,7 +162,7 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   const status = line?.status
   return (
     <div data-write-line className="flex flex-wrap items-center gap-x-2">
-      <output className="text-note">{writes.pending ? texts.write.pending : status && LINE_TEXTS[status]}</output>
+      <output className="text-note">{writes.pending ? texts.write.pending : line && lineText(line)}</output>
       {line && (status === 'uncertain' || status === 'refused') && (
         <Button variant="jaune" size="petit" onClick={() => writes.retry(line)}>
           {texts.write.retry}

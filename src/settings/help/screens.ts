@@ -20,6 +20,7 @@ const SCREENS = {
   'compte/quitter': 'titreQuitter',
   'compte/supprimer': 'titreSupprimer',
   courses: 'titreCourses',
+  'courses/ticket': 'titreTicket',
   cuisiner: 'titreCuisiner',
   'cuisiner/nouvelle': 'titreNouvelleSession',
   'cuisiner/session/id': 'titreSession',

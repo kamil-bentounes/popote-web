@@ -2,7 +2,12 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useSaisieEnCours } from '../pwa/saisie-en-cours'
 import { ErreurRoute } from './ErreurRoute'
+
+const ECHEC_DE_CHARGEMENT = 'Importing a module script failed.'
+const DERNIER_RECHARGEMENT = 'popote:rechargement-apres-deploiement'
+const MAINTENANT = Date.parse('2026-12-14T11:27:00+01:00')
 
 function monteAvecErreur(erreur: Error) {
   const racine = createRootRoute()
@@ -23,12 +28,28 @@ function monteAvecErreur(erreur: Error) {
   return { invalide }
 }
 
-afterEach(() => vi.restoreAllMocks())
+function rechargementSurveille() {
+  const recharge = vi.fn<() => void>()
+  vi.stubGlobal('location', { ...window.location, reload: recharge })
+  vi.spyOn(Date, 'now').mockReturnValue(MAINTENANT)
+  return recharge
+}
+
+function Formulaire({ modifie }: { modifie: boolean }) {
+  useSaisieEnCours(modifie)
+  return null
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
 
 describe('ErreurRoute, bouton « Réessayer »', () => {
   it('recharge la page quand un morceau de code n’a pas pu être chargé (la panne ne se répare pas autrement)', async () => {
-    const recharge = vi.fn<() => void>()
-    vi.stubGlobal('location', { ...window.location, reload: recharge })
+    const recharge = rechargementSurveille()
+    sessionStorage.setItem(DERNIER_RECHARGEMENT, String(MAINTENANT))
     const user = userEvent.setup()
     const { invalide } = monteAvecErreur(
       new TypeError('Failed to fetch dynamically imported module: https://exemple.test/assets/entrer-abc.js'),
@@ -36,7 +57,6 @@ describe('ErreurRoute, bouton « Réessayer »', () => {
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(recharge).toHaveBeenCalledOnce()
     expect(invalide).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
   })
 
   it('rejoue le chargement de la route (invalidate) pour toute autre erreur', async () => {
@@ -47,7 +67,6 @@ describe('ErreurRoute, bouton « Réessayer »', () => {
     await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
     expect(invalide).toHaveBeenCalled()
     expect(recharge).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
   })
 
   it('journalise une seule ligne, sans rien de l’erreur reçue : la référence seulement (ici, aucune)', async () => {
@@ -56,5 +75,60 @@ describe('ErreurRoute, bouton « Réessayer »', () => {
     await screen.findByRole('button', { name: 'Réessayer' })
     const lignes = trace.mock.calls.filter(([premier]) => premier === 'erreur de route :')
     expect(lignes).toEqual([['erreur de route :', 'sans référence']])
+  })
+})
+
+describe('ErreurRoute, page ouverte pendant un déploiement', () => {
+  it('se recharge seule une fois quand un morceau de code a disparu, et le note pour la session', async () => {
+    const recharge = rechargementSurveille()
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).toHaveBeenCalledOnce()
+    expect(sessionStorage.getItem(DERNIER_RECHARGEMENT)).toBe(String(MAINTENANT))
+  })
+
+  it('ne se recharge jamais en boucle : si le morceau manque encore juste après, l’écran reste et attend « Réessayer »', async () => {
+    const recharge = rechargementSurveille()
+    sessionStorage.setItem(DERNIER_RECHARGEMENT, String(MAINTENANT - 4 * 60_000))
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).not.toHaveBeenCalled()
+  })
+
+  it('se recharge de nouveau pour un déploiement plus tardif, dans le même onglet', async () => {
+    const recharge = rechargementSurveille()
+    sessionStorage.setItem(DERNIER_RECHARGEMENT, String(MAINTENANT - 6 * 60_000))
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).toHaveBeenCalledOnce()
+  })
+
+  it('attend la fin d’une saisie en cours avant de recharger', async () => {
+    const recharge = rechargementSurveille()
+    const formulaire = render(<Formulaire modifie />)
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).not.toHaveBeenCalled()
+
+    formulaire.rerender(<Formulaire modifie={false} />)
+    await vi.waitFor(() => expect(recharge).toHaveBeenCalledOnce())
+  })
+
+  it('ne recharge jamais seule pour une autre erreur', async () => {
+    const recharge = rechargementSurveille()
+    monteAvecErreur(new Error('x is undefined'))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).not.toHaveBeenCalled()
+  })
+
+  it('ne recharge pas seule quand la session du navigateur est inaccessible (rien n’empêcherait une boucle)', async () => {
+    const recharge = rechargementSurveille()
+    const refuse = () => {
+      throw new DOMException('refusé', 'SecurityError')
+    }
+    vi.stubGlobal('sessionStorage', { getItem: refuse, setItem: refuse })
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).not.toHaveBeenCalled()
   })
 })

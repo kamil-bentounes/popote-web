@@ -62,6 +62,9 @@ describe('la ligne d’état de chaque carte (§ 4)', () => {
     [{ state: 'full', remaining_pct: 0, blocking: 'day' }, 'Limite du jour atteinte'],
     [{ state: 'full', remaining_pct: 0, blocking: 'month' }, 'Limite du mois atteinte'],
     [{ state: 'full', remaining_pct: 0, blocking: 'global' }, 'Limite atteinte'],
+    // Coupée, ou sans cause nommée (aucun modèle admis, une panne) : aucune limite n'est atteinte.
+    [{ state: 'full', remaining_pct: 0, blocking: 'off' }, 'Au repos'],
+    [{ state: 'full', remaining_pct: 100, blocking: null }, 'Au repos'],
   ] as const)('« Popote et moi » %j : « %s »', (popote, line) => {
     expect(cardLines({ ...ALL_SET, popote }).popote).toBe(line)
   })
