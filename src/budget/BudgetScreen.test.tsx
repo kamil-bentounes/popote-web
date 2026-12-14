@@ -7,7 +7,6 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
-import type { AdvanceCard, AdvanceToConfirm } from '../api/ressources/budget-advances'
 import type { Operation } from '../api/ressources/budget-operations'
 import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
@@ -582,31 +581,29 @@ describe('Actualiser (§ 11.3)', () => {
 
 describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
   const RESTAURANT = '00000000-0000-4000-8000-0000000000a1'
-  // L'écran lit ces deux listes à la forme du plan de l'API (`advanceCardsOf`, `advancesToConfirmOf`), que le contrat a changée
-  // depuis : les fixtures gardent la forme que l'écran lit.
-  const asCards = (cards: AdvanceCard[]) => cards as unknown as BudgetState['advances']
-  const asToConfirm = (list: AdvanceToConfirm[]) => list as unknown as BudgetState['pending_for_me']['advances_to_confirm']
-  const toConfirm = (label: string): AdvanceToConfirm => ({
+  const toConfirm = (label: string): BudgetState['pending_for_me']['advances_to_confirm'][number] => ({
     id: RESTAURANT,
     version: 1,
     said_by: { first_name: 'Sam', is_me: false },
-    label,
-    amount: euros(4_500),
+    incurred_on: '2026-11-08',
+    mode: 'deduct',
+    lines: [{ label, kind: 'post', charge_id: '00000000-0000-4000-8000-0000000000c1', amount: euros(4_500) }],
+    total: euros(4_500),
   })
 
   /** Léa est connectée ; Sam a dit qu'elle avait payé le restaurant. La fausse API note chaque réponse et compte les lectures du budget. */
-  async function opensAsLea(label = 'le restaurant') {
+  async function opensAsLea(label = 'Restaurants') {
     const api = { asked: true, reads: 0, sent: [] as { path: string; key: string | null }[] }
     serveur.use(
       http.get(`${API}/me`, () => HttpResponse.json(LEA)),
       http.get(`${API}/me/budget`, () => {
         api.reads += 1
-        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: asToConfirm(api.asked ? [toConfirm(label)] : []) } }))
+        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: api.asked ? [toConfirm(label)] : [] } }))
       }),
       http.post(`${API}/budget/advances/:id/:answer`, ({ request }) => {
         api.sent.push({ path: new URL(request.url).pathname.replace('/api/v1', ''), key: request.headers.get('Idempotency-Key') })
         api.asked = false
-        return HttpResponse.json({ id: RESTAURANT, version: 2 })
+        return HttpResponse.json({ outcome: 'done', advance: { id: RESTAURANT, version: 2 } })
       }),
     )
     const rendu = mount()
@@ -614,25 +611,17 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     return { api, user: userEvent.setup(), ...rendu }
   }
 
-  it('une carte par personne qui a avancé : le virement d’après et le report sont ceux de l’API', async () => {
+  it('une carte par personne qui a avancé : le virement d’après est celui de l’API ; sans virement d’où se retirer, la carte le tait', async () => {
     await shows(
       budgetState({
-        advances: asCards([
-          { person: { first_name: 'Sam', is_me: true }, advanced: euros(10_240), next_month: '2026-12', next_transfer: euros(58_860), carried: null },
-          {
-            person: { first_name: 'Léa', is_me: false },
-            advanced: euros(80_000),
-            next_month: '2026-12',
-            next_transfer: euros(0),
-            carried: { amount: euros(10_900), month: '2027-01' },
-          },
-        ]),
+        advances: [
+          { person: { first_name: 'Sam', is_me: true }, advanced: euros(10_240), next_month: '2026-12', next_transfer: euros(58_860) },
+          { person: { first_name: 'Léa', is_me: false }, advanced: euros(4_500), next_month: null, next_transfer: null },
+        ],
       }),
     )
     expect(plain(screen.getByText('Tu as avancé 102,40 €.').parentElement!.textContent)).toBe('Tu as avancé 102,40 €. Décembre : 588,60 € à verser.')
-    expect(plain(screen.getByText('Léa a avancé 800 €.').parentElement!.textContent)).toBe(
-      'Léa a avancé 800 €. Décembre : 0 € à verser. Le reste, 109 €, passe sur janvier.',
-    )
+    expect(plain(screen.getByText('Léa a avancé 45 €.').parentElement!.textContent)).toBe('Léa a avancé 45 €.')
   })
 
   it('sans avance, aucune carte', async () => {
@@ -642,7 +631,7 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
 
   it('l’avance dite pour Léa passe avant la bulle du jour ; « Oui, c’est ça » la confirme, la bulle le dit et prend le focus', async () => {
     const { api, user, container } = await opensAsLea()
-    expect(bubbleText()).toBe('Sam dit que tu as payé le restaurant, 45 €. C’est ça ? Oui, c’est ça Non')
+    expect(bubbleText()).toBe('Sam dit que tu as payé : Restaurants, 45 €. C’est ça ? Oui, c’est ça Non')
     await verifieAxe(container)
     const readsBefore = api.reads
     await user.click(within(bubbleRegion()).getByRole('button', { name: 'Oui, c’est ça' }))
@@ -685,9 +674,22 @@ describe('les avances sur l’écran Budget (§ 6 et § 9)', () => {
     expect(within(bubbleRegion()).queryByRole('button', { name: 'Réessayer' })).toBeNull()
   })
 
-  it('affiche tel quel ce que Sam a dit, même avec du HTML', async () => {
+  it('une avance de plusieurs charges les nomme toutes, au total de l’API', async () => {
+    serveur.use(
+      http.get(`${API}/me`, () => HttpResponse.json(LEA)),
+      http.get(`${API}/me/budget`, () => {
+        const [line] = toConfirm('Électricité').lines
+        const lines = [line!, { ...line!, label: 'Internet', kind: 'fixed' as const, amount: euros(3_000) }]
+        return HttpResponse.json(budgetState({ pending_for_me: { proposal: null, advances_to_confirm: [{ ...toConfirm('Électricité'), lines, total: euros(7_500) }] } }))
+      }),
+    )
+    mount()
+    await waitFor(() => expect(bubbleText()).toBe('Sam dit que tu as payé : Électricité, Internet, 75 €. C’est ça ? Oui, c’est ça Non'))
+  })
+
+  it('affiche tel quel le nom d’une charge, même avec du HTML', async () => {
     await opensAsLea('<img src=x onerror=alert(1)> le resto')
-    expect(bubbleText()).toBe('Sam dit que tu as payé <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
+    expect(bubbleText()).toBe('Sam dit que tu as payé : <img src=x onerror=alert(1)> le resto, 45 €. C’est ça ? Oui, c’est ça Non')
     expect(bubbleRegion().querySelector('img')).toBeNull()
   })
 })
