@@ -6,25 +6,34 @@ import { removeRecipe, rereadCooking, sessionOptions } from '../api/ressources/c
 import {
   addLine,
   checkLine,
+  finishShopping,
+  keepAtHome,
   LineChanged,
   moveLine,
   removeLine,
   reportAtHomeOut,
+  reportNotFound,
   setRecurring,
   shoppingListOptions,
+  substitute,
   uncheckLine,
   type AddedLine,
   type Aisle,
+  type AtHomeLine,
   type AtHomeOut,
   type CheckedLine,
+  type CompletionMode,
   type MovedLine,
   type NewItem,
+  type NotFoundLine,
+  type Proposal,
   type Quantity,
   type RecipeToRemove,
   type RecurringLine,
   type RemovedLine,
   type ShoppingLine,
   type ShoppingList,
+  type SubstitutedLine,
   type UncheckedLine,
 } from '../api/ressources/shopping'
 import { delaiDeReprise, reessaie } from '../api/reprises'
@@ -42,32 +51,56 @@ type Gesture =
   | { kind: 'recurring'; line: ShoppingLine; recurring: boolean; key: CleIdempotence }
   | { kind: 'move'; line: ShoppingLine; aisle: Aisle; key: CleIdempotence }
   | { kind: 'add'; item: NewItem; key: CleIdempotence }
+  | { kind: 'not_found'; line: ShoppingLine; choice: 'later' | 'without'; key: CleIdempotence }
+  | { kind: 'substitute'; line: ShoppingLine; proposal: Proposal; key: CleIdempotence }
+  | { kind: 'at_home'; line: ShoppingLine; key: CleIdempotence }
 
 /**
  * Ce que la bulle dit d'un geste, à la place du compte des articles : la ligne a changé entre-temps (`by`, la personne qui l'a cochée,
  * quand la liste à jour le dit), le placard en a déjà utilisé une partie (`removed`, ce qui en est sorti dans chaque unité gardée), un
- * article est ajouté ou l'était déjà, une session est prête, la réponse s'est perdue et la liste relue ne montre pas le geste, ou le
- * serveur l'a refusé.
+ * article est ajouté ou l'était déjà, une session est prête, les courses sont finies (`left`, les articles gardés pour plus tard), le
+ * remplaçant n'est plus sûr, la réponse s'est perdue et la liste relue ne montre pas le geste, ou le serveur l'a refusé.
  */
 export type ShoppingOutcome =
   | { kind: 'changed'; by: string | null }
   | { kind: 'used'; removed: Quantity[]; name: string }
   | { kind: 'added'; name: string }
-  | { kind: 'ready' | 'already_on_list' | 'unsure' | 'refused' }
+  | { kind: 'finished'; left: number }
+  | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'unsure' | 'refused' }
+
+/** La réponse à « Remplacer » : un remplaçant sûr, ou aucun ; `allergiesKnown` faux, il ne tient pas compte d'allergies que Popote ignore. */
+export interface Replacement {
+  proposal: Proposal | null
+  allergiesKnown: boolean
+}
+
+/** Une ligne qui retient sa session après « J'ai fini » : la question de « Pas trouvé », pour les recettes de cette session. */
+export interface BlockingLine {
+  line: ShoppingLine
+  recipes: RecipeToRemove[]
+}
+
+/** « J'ai fini » : les sessions en courses, dans l'ordre, chacune sous sa clé, et le nombre d'articles qui restaient. */
+interface Finish {
+  sessions: { id: string; key: CleIdempotence }[]
+  mode: CompletionMode
+  left: number
+}
 
 /** Où en est le geste d'une ligne : parti (`sending`), ou retenu par la page jusqu'au retour du réseau (`waiting`). */
 export type LineProgress = 'sending' | 'waiting'
 
 const GESTURE = ['courses', 'geste']
 
-const linesOf = (list: ShoppingList) => [...list.aisles.flatMap((aisle) => aisle.lines), ...list.at_home]
+const inAislesOf = (list: ShoppingList) => list.aisles.flatMap((aisle) => aisle.lines)
+const linesOf = (list: ShoppingList) => [...inAislesOf(list), ...list.at_home]
 
 /** Ce qu'un geste occupe : sa ligne, un geste à la fois ; un article ajouté, le sien. */
 const slotOf = (gesture: Gesture) => (gesture.kind === 'add' ? gesture.item.id : gesture.line.line_key)
 
 /** La liste relue montre-t-elle le geste fait ? Un article ajouté sous un autre nom (« sopalin ») ne s'y reconnaît pas : « Pas sûr ». */
 function shows(list: ShoppingList, gesture: Gesture): boolean {
-  const inAisles = list.aisles.flatMap((aisle) => aisle.lines)
+  const inAisles = inAislesOf(list)
   if (gesture.kind === 'add') {
     const name = gesture.item.name.toLocaleLowerCase('fr')
     return inAisles.some((each) => each.state === 'to_buy' && each.name.toLocaleLowerCase('fr') === name)
@@ -82,7 +115,12 @@ function shows(list: ShoppingList, gesture: Gesture): boolean {
     case 'out':
       return !list.at_home.some((each) => each.line_key === key)
     case 'remove':
+    case 'substitute':
       return now === undefined
+    case 'not_found':
+      return gesture.choice === 'later' ? now?.state === 'to_resume' : now === undefined
+    case 'at_home':
+      return list.at_home.some((each) => each.line_key === key)
     case 'recurring':
       return now?.recurring === gesture.recurring
     case 'move':
@@ -94,7 +132,7 @@ function shows(list: ShoppingList, gesture: Gesture): boolean {
 const removedWhereKept = (removed: Quantity[], kept: Quantity[]) =>
   kept.map(({ unit }) => removed.find((each) => each.unit === unit) ?? { amount: 0, unit })
 
-type Written = CheckedLine | UncheckedLine | AtHomeOut | RemovedLine | RecurringLine | MovedLine | AddedLine
+type Written = CheckedLine | UncheckedLine | AtHomeOut | RemovedLine | RecurringLine | MovedLine | AddedLine | NotFoundLine | SubstitutedLine | AtHomeLine
 
 function write(gesture: Gesture): Promise<Written> {
   switch (gesture.kind) {
@@ -112,6 +150,12 @@ function write(gesture: Gesture): Promise<Written> {
       return moveLine(gesture.line, gesture.aisle, gesture.key)
     case 'add':
       return addLine(gesture.item, gesture.key)
+    case 'not_found':
+      return reportNotFound(gesture.line, gesture.choice, gesture.key)
+    case 'substitute':
+      return substitute(gesture.line, gesture.proposal, gesture.key)
+    case 'at_home':
+      return keepAtHome(gesture.line, gesture.key)
   }
 }
 
@@ -128,6 +172,35 @@ async function removeRecipes(queryClient: QueryClient, recipes: RecipeToRemove[]
   }
 }
 
+/** Chaque session l'une après l'autre : une reprise rejoue les mêmes clés, et l'API n'écrit qu'une fois celles déjà passées. */
+async function finishAll({ sessions, mode }: Finish) {
+  const blocking: { sessionId: string; lineKeys: string[] }[] = []
+  for (const { id, key } of sessions) blocking.push({ sessionId: id, lineKeys: (await finishShopping(id, mode, key)).blocking })
+  return blocking
+}
+
+/**
+ * Les lignes qui retiennent une session, dans la liste relue (`keep_them` les a changées), avec les recettes de cette session qui les
+ * demandent : celles d'une autre session ne sont pas à retirer.
+ */
+async function blockingLines(queryClient: QueryClient, list: ShoppingList, blocking: Awaited<ReturnType<typeof finishAll>>) {
+  const held = await Promise.all(
+    blocking
+      .filter(({ lineKeys }) => lineKeys.length > 0)
+      .map(async ({ sessionId, lineKeys }) => ({ lineKeys, session: await queryClient.fetchQuery({ ...sessionOptions(sessionId), staleTime: 0 }) })),
+  )
+  return inAislesOf(list).flatMap((line): BlockingLine[] => {
+    const recipes = held
+      .filter(({ lineKeys }) => lineKeys.includes(line.line_key))
+      .flatMap(({ session }) =>
+        session.recipes
+          .filter((recipe) => line.for.recipes.some((each) => each.recipe_id === recipe.recipe_id))
+          .map((recipe) => ({ session_id: session.id, recipe_id: recipe.recipe_id, title: recipe.title })),
+      )
+    return recipes.length > 0 ? [{ line, recipes }] : []
+  })
+}
+
 interface ShoppingWritesOptions {
   me: string
   /** « Je n'en ai plus » est passé : la ligne va arriver dans un rayon. */
@@ -136,6 +209,10 @@ interface ShoppingWritesOptions {
   onRecipesNeedIt: (line: ShoppingLine, recipes: RecipeToRemove[]) => void
   /** Le cochage de cette ligne a rendu une session prête : tout ce qu'elle demande est là. */
   onReady: (lineKey: string) => void
+  /** « Pas trouvé » est passé, la liste relue : la ligne `lineKey` est devenue `now` (son remplaçant), ou elle est partie. */
+  onNotFoundDone: (lineKey: string, now: string) => void
+  /** « J'ai fini » laisse des sessions retenues par ces lignes : une question pour chacune. */
+  onBlocked: (lines: BlockingLine[]) => void
 }
 
 /**
@@ -145,7 +222,7 @@ interface ShoppingWritesOptions {
  * jamais dans le navigateur, et part au retour avec sa clé et sa version. Les rappels sont ceux de la mutation, non de `mutate` : une
  * réponse arrivée après le départ de l'écran met la liste à jour.
  */
-export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: ShoppingWritesOptions) {
+export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, onNotFoundDone, onBlocked }: ShoppingWritesOptions) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<ShoppingOutcome | null>(null)
   // L'état de la mutation arrive au rendu suivant : deux appuis dans la même image partiraient tous deux sans cette garde.
@@ -156,6 +233,16 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: 
     void queryClient.cancelQueries({ queryKey: shoppingListOptions.queryKey })
     queryClient.setQueryData(shoppingListOptions.queryKey, list)
   }
+  const reread = () => queryClient.invalidateQueries({ queryKey: shoppingListOptions.queryKey })
+
+  // Une ligne que l'autre a changée rend la liste à jour : rien n'est écrit, la bulle dit pourquoi.
+  const changed = (error: LineChanged, lineKey: string) => {
+    show(error.list)
+    if (error.code === 'remplacant_refuse') return setOutcome({ kind: 'substitute_refused' })
+    const now = linesOf(error.list).find((each) => each.line_key === lineKey)
+    const other = now?.checked_by != null && now.checked_by !== me ? now.checked_by : null
+    setOutcome({ kind: 'changed', by: other === null ? null : (error.list.checked_by[other]?.name ?? null) })
+  }
 
   const mutation = useMutation({
     mutationKey: GESTURE,
@@ -163,33 +250,31 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: 
     retry: reessaie,
     retryDelay: delaiDeReprise,
     mutationFn: write,
-    onSuccess: (result, gesture) => {
+    onSuccess: async (result, gesture) => {
       if ('shopping_list' in result) show(result.shopping_list)
       if ('kept' in result && result.kept.length > 0 && gesture.kind === 'uncheck') {
         setOutcome({ kind: 'used', removed: removedWhereKept(result.removed, result.kept), name: gesture.line.name })
       }
-      if (gesture.kind === 'check' && 'ready_sessions' in result && result.ready_sessions.length > 0) {
+      if (gesture.kind !== 'add' && 'ready_sessions' in result && result.ready_sessions.length > 0) {
         setOutcome({ kind: 'ready' })
         // L'entrée du monde et la session disent « Prête » à la prochaine lecture.
         for (const id of result.ready_sessions) void rereadCooking(queryClient, id)
         onReady(gesture.line.line_key)
       }
-      if (gesture.kind === 'remove' && 'recipes' in result && result.outcome === 'remove_recipe') onRecipesNeedIt(gesture.line, result.recipes)
+      if ('recipes' in result && result.outcome === 'remove_recipe' && gesture.kind !== 'add') onRecipesNeedIt(gesture.line, result.recipes)
       if (gesture.kind === 'add' && 'line_key' in result) {
         setOutcome(result.outcome === 'added' ? { kind: 'added', name: gesture.item.name } : { kind: 'already_on_list' })
       }
       if (gesture.kind === 'out') onTakenOut(gesture.line.line_key)
-      if (gesture.kind !== 'out' && gesture.kind !== 'add') return
       // L'API ne rend pas la liste : le geste reste « en cours » jusqu'à la liste relue, qui montre la ligne à sa nouvelle place.
-      return queryClient.invalidateQueries({ queryKey: shoppingListOptions.queryKey })
+      if (gesture.kind === 'out' || gesture.kind === 'add') return reread()
+      // `remove_recipe` n'a rien écrit : la question des recettes suit.
+      if ((gesture.kind !== 'not_found' && gesture.kind !== 'substitute') || result.outcome === 'remove_recipe') return
+      await reread()
+      onNotFoundDone(gesture.line.line_key, 'line_key' in result ? result.line_key : gesture.line.line_key)
     },
     onError: (error, gesture) => {
-      if (error instanceof LineChanged) {
-        show(error.list)
-        const now = linesOf(error.list).find((each) => each.line_key === slotOf(gesture))
-        const other = now?.checked_by != null && now.checked_by !== me ? now.checked_by : null
-        return setOutcome({ kind: 'changed', by: other === null ? null : (error.list.checked_by[other]?.name ?? null) })
-      }
+      if (error instanceof LineChanged) return changed(error, slotOf(gesture))
       if (!isUncertain(error)) return setOutcome({ kind: 'refused' })
       // Le serveur a pu écrire : seule la liste relue le dit.
       return queryClient.fetchQuery({ ...shoppingListOptions, staleTime: 0 }).then(
@@ -214,6 +299,31 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: 
       for (const id of new Set(recipes.map((recipe) => recipe.session_id))) void rereadCooking(queryClient, id)
       return queryClient.invalidateQueries({ queryKey: shoppingListOptions.queryKey })
     },
+  })
+
+  // « Remplacer » n'écrit rien : il n'attend pas le tour des gestes, et « Je repasserai » reste possible pendant qu'il cherche.
+  const replacement = useMutation({
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ line, key }: { line: ShoppingLine; key: CleIdempotence }) => reportNotFound(line, 'replace', key),
+    onError: (error, { line }) => {
+      if (error instanceof LineChanged) return changed(error, line.line_key)
+      setOutcome({ kind: isUncertain(error) ? 'unsure' : 'refused' })
+    },
+  })
+
+  const finish = useMutation({
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: finishAll,
+    onSuccess: async (blocking, { sessions, left }) => {
+      for (const { id } of sessions) void rereadCooking(queryClient, id)
+      await reread()
+      if (blocking.every(({ lineKeys }) => lineKeys.length === 0)) return setOutcome({ kind: 'finished', left })
+      const list = queryClient.getQueryData(shoppingListOptions.queryKey)
+      if (list !== undefined) onBlocked(await blockingLines(queryClient, list, blocking))
+    },
+    onError: (error) => setOutcome({ kind: isUncertain(error) ? 'unsure' : 'refused' }),
   })
 
   const progress = new Map(
@@ -252,6 +362,28 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady }: 
     setRecurring: (line: ShoppingLine, recurring: boolean) => start({ kind: 'recurring', line, recurring, key: nouvelleCle() }),
     move: (line: ShoppingLine, aisle: Aisle) => start({ kind: 'move', line, aisle, key: nouvelleCle() }),
     add: (name: string, quantity: Quantity | null) => start({ kind: 'add', item: { id: crypto.randomUUID(), name, quantity }, key: nouvelleCle() }),
+    /** « Je repasserai » ou « On fait sans » à « Pas d'épinards ? ». */
+    notFound: (line: ShoppingLine, choice: 'later' | 'without') => start({ kind: 'not_found', line, choice, key: nouvelleCle() }),
+    /** « Remplacer » : la réponse, ou rien si la question a échoué (la bulle dit pourquoi). */
+    findReplacement: async (line: ShoppingLine): Promise<Replacement | null> => {
+      setOutcome(null)
+      try {
+        const answer = await replacement.mutateAsync({ line, key: nouvelleCle() })
+        return { proposal: answer.proposal, allergiesKnown: answer.allergies_known !== false }
+      } catch {
+        return null
+      }
+    },
+    /** « D'accord » au remplaçant proposé. */
+    substitute: (line: ShoppingLine, proposal: Proposal) => start({ kind: 'substitute', line, proposal, key: nouvelleCle() }),
+    /** « Non, j'en ai » : la ligne passe dans « Déjà chez toi ». */
+    keepAtHome: (line: ShoppingLine) => start({ kind: 'at_home', line, key: nouvelleCle() }),
+    /** « J'ai fini » pour ces sessions, `left` articles encore à prendre. */
+    finish: (sessionIds: string[], mode: CompletionMode, left: number) => {
+      setOutcome(null)
+      finish.mutate({ sessions: sessionIds.map((id) => ({ id, key: nouvelleCle() })), mode, left })
+    },
+    finishing: finish.isPending,
     /** « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. */
     removeRecipes: (recipes: RecipeToRemove[]) => {
       setOutcome(null)

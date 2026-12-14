@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -259,6 +259,21 @@ describe('/foyer : « Renvoyer »', () => {
 })
 
 describe('/foyer : « Copier le lien »', () => {
+  it('deux appuis dans le même instant, avant que le bouton se dise occupé : un seul renvoi, un seul lien', async () => {
+    const releve = apiDuFoyer({ invitations: [invitation({ status: 'expired' })] })
+    monte()
+    await titre()
+    act(() => {
+      fireEvent.click(renvoyer())
+      fireEvent.click(renvoyer())
+      fireEvent.click(copier())
+      fireEvent.click(copier())
+    })
+    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleLienCopie))
+    expect(releve.renvois).toHaveLength(1)
+    expect(releve.liens).toHaveLength(1)
+  })
+
   it('demande le lien avec une clé d’idempotence, le donne au presse-papiers dans le geste même (Safari), la marmite l’annonce, le focus reste', async () => {
     const releve = apiDuFoyer({ invitations: [invitation()] })
     let repondre = () => {}

@@ -3,13 +3,13 @@ import { useRef } from 'react'
 import { ErreurApi, ErreurReseau } from '../api/erreurs'
 import {
   EXCLUDED_TITLES_MAX,
-  inventRecipe,
   WISH_MAX,
   type DraftFailure,
   type IngredientFood,
   type Invention,
   type Scope,
 } from '../api/ressources/recipe-drafts'
+import { inventRecipe } from '../api/ressources/recipe-readings'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { invention as texts, type Said } from '../textes/recipe-drafts'
 

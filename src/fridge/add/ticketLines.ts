@@ -1,12 +1,12 @@
-import type { BatchItem, RecapItem, StockAmount, StockPlace, StockPlaces } from '../../api/ressources/stock'
+import type { BatchItem, PhotoRecapProduct, RecapItem, StockAmount, StockPlace, StockPlaces } from '../../api/ressources/stock'
 import { fridge } from '../../textes/fridge'
 
 const errors = fridge.add.error
 
-/** Les valeurs par part que Popote a données : seules elles font d'une ligne des parts (un plat tout prêt). */
-interface DishValues {
-  kcalPerPart: number
-  proteinPerPart: number
+/** Les valeurs par part, données par Popote ou lues sur l'étiquette : seules elles font d'une ligne des parts (un plat tout prêt). */
+export interface DishValues {
+  kcalPerPart: string
+  proteinPerPart: string
   estimated: boolean
 }
 
@@ -26,6 +26,10 @@ export interface NewLine {
   asDish: boolean
   /** Le nom est dans « Nos produits ». */
   known: boolean
+  /** Lue sur une photo : vue (`sure`) ou devinée (`guess`) ; nul pour une ligne dite ou écrite. */
+  seen: PhotoRecapProduct['confidence'] | null
+  /** Lue sur une photo, ce produit est déjà au même lieu. */
+  alreadyThere: boolean
 }
 
 /** Un produit déjà rangé dont la quantité change : l'avant vient du frigo, jamais de Popote. */
@@ -45,7 +49,7 @@ export interface ChangeLine {
 }
 
 export type TicketLine = NewLine | ChangeLine
-export type LineField = 'name' | 'quantity' | 'unit' | 'left'
+export type LineField = 'name' | 'quantity' | 'unit' | 'left' | 'kcal' | 'protein'
 export type LineErrors = Partial<Record<LineField, string>>
 
 const written = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
@@ -63,7 +67,12 @@ export const blankLine = (): NewLine => ({
   dish: null,
   asDish: false,
   known: false,
+  seen: null,
+  alreadyThere: false,
 })
+
+/** « Un plat tout prêt » : des parts à nommer, aux valeurs lues sur l'étiquette tant que la personne ne les dit pas estimées. */
+export const readyDishLine = (): NewLine => ({ ...blankLine(), asDish: true, dish: { kcalPerPart: '', proteinPerPart: '', estimated: false } })
 
 /** Le récapitulatif de Popote en lignes. Un produit qu'elle n'a pas trouvé, ou dont elle ne sait pas combien il reste, n'est pas coché. */
 export function linesOf(items: readonly RecapItem[]): TicketLine[] {
@@ -75,7 +84,7 @@ export function linesOf(items: readonly RecapItem[]): TicketLine[] {
           name: item.label,
           place: item.place,
           quantity: String(item.parts),
-          dish: { kcalPerPart: item.kcal_per_part, proteinPerPart: item.protein_per_part, estimated: item.values === 'estimated' },
+          dish: { kcalPerPart: written(item.kcal_per_part), proteinPerPart: written(item.protein_per_part), estimated: item.values === 'estimated' },
           asDish: true,
           known: item.values === 'known',
         }
@@ -100,6 +109,20 @@ export function linesOf(items: readonly RecapItem[]): TicketLine[] {
   })
 }
 
+/** Ce que Popote voit sur une photo : des produits, aucun coché d'avance, même vu, même sûr (une consigne lue n'est qu'une ligne). */
+export const photoLinesOf = (items: readonly PhotoRecapProduct[]): NewLine[] =>
+  items.map((item) => ({
+    ...blankLine(),
+    checked: false,
+    name: item.name,
+    place: item.place,
+    quantity: written(item.quantity),
+    unit: item.unit ?? '',
+    known: item.values === 'known',
+    seen: item.confidence,
+    alreadyThere: item.already_there,
+  }))
+
 /** Un nombre écrit à la française (« 1,5 ») ; `null` si ce n'en est pas un. */
 export function numberOf(text: string): number | null {
   const trimmed = text.trim().replace(',', '.')
@@ -121,6 +144,11 @@ export function errorsOf(line: TicketLine): LineErrors {
   const quantity = numberOf(line.quantity)
   if (line.asDish) {
     if (quantity === null || !Number.isInteger(quantity) || !within(quantity, 1, 50)) found.quantity = errors.parts
+    if (line.dish !== null) {
+      const kcal = numberOf(line.dish.kcalPerPart)
+      if (kcal === null || !Number.isInteger(kcal) || !within(kcal, 0, 5000)) found.kcal = errors.kcal
+      if (!within(numberOf(line.dish.proteinPerPart), 0, 500)) found.protein = errors.protein
+    }
   } else if (line.quantity.trim() === '') {
     if (line.unit.trim() !== '') found.quantity = errors.unitWithoutQuantity
   } else if (!within(quantity, 0.1, 1000)) found.quantity = errors.quantity
@@ -138,7 +166,15 @@ export function itemOf(line: TicketLine): BatchItem {
   if (line.asDish && line.dish !== null && line.place !== 'pantry') {
     const { kcalPerPart, proteinPerPart, estimated } = line.dish
     const parts = numberOf(line.quantity)!
-    return { ...common, type: 'dish', place: line.place, parts, kcal_per_part: kcalPerPart, protein_per_part: proteinPerPart, values_estimated: estimated }
+    return {
+      ...common,
+      type: 'dish',
+      place: line.place,
+      parts,
+      kcal_per_part: numberOf(kcalPerPart)!,
+      protein_per_part: numberOf(proteinPerPart)!,
+      values_estimated: estimated,
+    }
   }
   const unit = line.unit.trim()
   return { ...common, type: 'product', place: line.place, quantity: numberOf(line.quantity), unit: unit === '' ? null : unit }

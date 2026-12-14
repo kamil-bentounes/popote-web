@@ -22,28 +22,29 @@ export const PHRASE_MAX = 300
 
 /**
  * Ce qui a suivi le dernier appui ou la dernière phrase : le menu validé, la fin du classement (le menu affiché reste), un menu périmé
- * (un autre se demande), ce que Popote a compris d'une phrase, une phrase qui ne dit aucun filtre, trop d'aliments écartés ou une phrase
- * illisible (le menu affiché reste), une écoute sans phrase, ou une panne.
+ * (un autre se demande), la dernière carte qui ne s'en va pas, ce que Popote a compris d'une phrase, une phrase qui ne dit aucun filtre,
+ * trop d'aliments écartés ou une phrase illisible (le menu affiché reste), une écoute sans phrase, ou une panne.
  */
 export type ProposalOutcome =
-  | { kind: 'confirmed' | 'no_more' | 'stale' | 'not_understood' | 'too_many' | 'unreadable' | 'silence' }
+  | { kind: 'confirmed' | 'no_more' | 'stale' | 'last_card' | 'not_understood' | 'too_many' | 'unreadable' | 'silence' }
   | { kind: 'understood'; filters: UnderstoodFilters }
   | { kind: 'unheard'; trouble: ListeningTrouble }
   | { kind: 'failed'; error: Error }
 
-/** Ce qui part : le menu suivant, une recette à changer, ou une phrase. */
-type Asked = { kind: 'next' } | { kind: 'change'; card: string } | { kind: 'say'; phrase: string }
+/** Ce qui part : le menu suivant, une recette à changer ou ses nouvelles parts, ou une phrase. */
+type Asked =
+  { kind: 'next' } | { kind: 'change'; card: string } | { kind: 'resize'; card: string; servings: number } | { kind: 'say'; phrase: string }
 
 /** L'appui en cours d'envoi, ou la phrase en cours de lecture. */
-export type PendingPress = { kind: 'another' | 'confirm' | 'say' } | { kind: 'change'; card: string }
+export type PendingPress = { kind: 'another' | 'confirm' | 'say' } | { kind: 'change' | 'resize'; card: string }
 
 /**
- * Le menu que Popote propose (§ 6.2) : le menu affiché, « Autre menu », « Changer », « Ça me va », et ce qu'on en dit (`say`, ou
- * `heard` au micro). Un envoi à la fois, rien ne change à l'écran avant la réponse. Une phrase comprise remplace le menu par le meilleur
- * sous ses filtres, ou complète sous ces filtres les recettes déjà retenues ; ses filtres repartent ensuite avec « Autre menu » et
- * « Changer ». « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la même validation. Validé, le menu ne
- * change plus : `celebrated` relit la session et mène aux courses, à la place de la proposition (un retour arrière ne la
- * redemanderait pas).
+ * Le menu que Popote propose (§ 6.2) : le menu affiché, « Autre menu », « Changer », « − » et « + » (`resize`), « Ça me va », et ce
+ * qu'on en dit (`say`, ou `heard` au micro). Un envoi à la fois, rien ne change à l'écran avant la réponse. Une phrase comprise remplace
+ * le menu par le meilleur sous ses filtres, ou complète sous ces filtres les recettes déjà retenues ; ses filtres repartent ensuite avec
+ * « Autre menu », « Changer » et les parts changées. « Ça me va » tire l'identifiant du geste à l'appui : ses reprises rejouent la
+ * même validation. Validé, le menu ne change plus : `celebrated` relit la session et mène aux courses, ou à son plan si rien n'est à
+ * acheter, à la place de la proposition (un retour arrière ne la redemanderait pas).
  */
 export function useProposedMenu(session: CookingSession) {
   const queryClient = useQueryClient()
@@ -68,6 +69,8 @@ export function useProposedMenu(session: CookingSession) {
         return queryClient.invalidateQueries({ queryKey: options.queryKey })
       case 'session_etat_incompatible':
         return rereadCooking(queryClient, session.id)
+      case 'derniere_carte':
+        return setOutcome({ kind: 'last_card' })
       case 'trop_de_filtres':
         return setOutcome({ kind: 'too_many' })
       case 'lecture_indisponible':
@@ -87,6 +90,10 @@ export function useProposedMenu(session: CookingSession) {
       if (asked.kind === 'next') return proposeMenu(session.id, nextDemand(completing, rank, filters))
       if (asked.kind === 'change') {
         return proposeMenu(session.id, { mode: 'change', menu_hash: proposal.menu_hash, card: asked.card, filters })
+      }
+      if (asked.kind === 'resize') {
+        const { card, servings } = asked
+        return proposeMenu(session.id, { mode: 'resize', menu_hash: proposal.menu_hash, card, servings, filters })
       }
       // Seul `propose` lit une phrase : ses filtres complètent ensuite les recettes retenues.
       const read = await proposeMenu(session.id, { mode: 'propose', phrase: asked.phrase, filters })
@@ -133,10 +140,14 @@ export function useProposedMenu(session: CookingSession) {
     setOutcome(listened.kind === 'silence' ? { kind: 'silence' } : { kind: 'unheard', trouble: listened.kind })
   }
 
+  const confirmedState = confirmation.data?.state
   const celebrated = useCallback(() => {
-    void rereadCooking(queryClient, session.id)
-    void navigate({ to: '/courses', replace: true })
-  }, [queryClient, navigate, session.id])
+    const reread = rereadCooking(queryClient, session.id)
+    if (confirmedState === 'shopping') return void navigate({ to: '/courses', replace: true })
+    // Rien à acheter : la session est déjà prête (§ 4.2) ; rejouée, la validation rend l'état du moment, et l'écran du plan mène à
+    // l'étape de la session. Il attend la session relue, sinon il la croirait encore au menu.
+    void reread.then(() => navigate({ to: '/cuisiner/session/$id/plan', params: { id: session.id }, replace: true }))
+  }, [queryClient, navigate, session.id, confirmedState])
 
   let pending: PendingPress | null = null
   if (demand.isPending) pending = pendingOf(demand.variables.asked)
@@ -148,6 +159,7 @@ export function useProposedMenu(session: CookingSession) {
     pending,
     another: () => ask({ kind: 'next' }),
     change: (card: string) => ask({ kind: 'change', card }),
+    resize: (card: string, servings: number) => ask({ kind: 'resize', card, servings }),
     say: (phrase: string) => ask({ kind: 'say', phrase }),
     heard,
     confirm: () => {
@@ -163,7 +175,8 @@ const pendingOf = (asked: Asked): PendingPress => {
     case 'next':
       return { kind: 'another' }
     case 'change':
-      return { kind: 'change', card: asked.card }
+    case 'resize':
+      return { kind: asked.kind, card: asked.card }
     case 'say':
       return { kind: 'say' }
   }
