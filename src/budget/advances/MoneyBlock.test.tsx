@@ -109,7 +109,7 @@ function fakeApi(result: BlockResult, answer?: (sent: Sent) => Response | undefi
     }),
     http.patch(`${API}/budget/advances/:id`, async ({ request, params }) => {
       await note(request)
-      return HttpResponse.json({ id: params.id, version: 2, recurring: true })
+      return HttpResponse.json({ id: params.id, version: 2, recurring: true, state: 'confirmed' })
     }),
   )
   return sent

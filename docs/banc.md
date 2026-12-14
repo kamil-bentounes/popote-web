@@ -24,7 +24,7 @@ bibliothèques système (`npx playwright install-deps`) : sans elles, `--project
   Le test échoue si l'appariement est faux, si une capture est vide, **si une section de `reference.html` n'est pas portée ou si une légende est encore « reportée »** (la couverture est
   stricte depuis F25), jamais sur un écart de pixels : la session de design juge.
   `node --experimental-strip-types e2e/comparaison/ecrit-index.ts captures/comparaison` (Node 22.18 ou plus) en tire `index.html` (une ligne par cas,
-  la légende de la référence appariée, les deux images, les dimensions, « ÉCART » et un fond rouge au-delà de 2 px dans un sens) ; la CI le dépose en artefact `comparaison`.
+  la légende de la référence appariée, les deux images, les dimensions, « ÉCART » et un fond rouge au-delà de 2 px dans un sens) ; la CI le dépose en artefacts `comparaison-1` à `comparaison-3`, un par part du banc, chacun avec l'index de ses cas.
 - `banc.entree.spec.ts` : l'entrée d'écran (`Enter`) en Chromium : départ invisible, rapetissé et plus bas, arrivée dans l'ordre des rangs (70 ms
   d'écart), et, sous `prefers-reduced-motion`, ni déplacement ni agrandissement. `Enter` pose `data-entree="en-cours"` puis `"arrive"` : `attendLeRepos`
   l'attend avant toute mesure (précaution : un texte mi-fondu fausserait le contraste d'axe ; aucun test ne le prouve, les 550 ms sont déjà écoulées quand axe passe).
