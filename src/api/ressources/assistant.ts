@@ -10,8 +10,9 @@ import { readServerSentEvents } from '../sse'
 
 /* Popote, l'assistant (plan socle 0.5 IA, P5 et P9) : ses fils, un tour en flux, sa limite. */
 type Schemas = components['schemas']
-export type Segment = Schemas['Segment']
 export type ThreadMessage = Schemas['ThreadMessage']
+// Le contrat porte deux schémas nommés « Segment », de même forme : celui du fil est le seul que l'écran lit.
+export type Segment = ThreadMessage['segments'][number]
 export type Thread = Schemas['Thread']
 export type ScreenId = Schemas['ScreenId']
 export type TurnTarget = Schemas['TurnTarget']
