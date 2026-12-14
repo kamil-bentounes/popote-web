@@ -64,7 +64,10 @@ export class ErreurApi extends Error {
   readonly hostFirstName?: string
   /** Les recettes des étapes qui attendent l'étape qu'un `409 etape_non_passable` refuse de passer (« la sauce en a besoin »). */
   readonly neededByRecipes?: readonly string[]
-  /** L'identifiant de ce qui existe déjà, que l'API joint à un `409` : le menu déjà ouvert du foyer (`session_au_menu_existe`). */
+  /**
+   * L'identifiant de ce qui existe déjà, que l'API joint à un `409` : le menu déjà ouvert du foyer (`session_au_menu_existe`, `id`), la
+   * copie du foyer d'une recette du catalogue déjà corrigée (`recette_deja_remplacee`, `recipe_id`).
+   */
   readonly existingId?: string
 
   constructor(donnees: DonneesErreurApi, options?: { cause: unknown }) {
@@ -173,7 +176,7 @@ export function depuisReponse(response: Response, corps: unknown, maintenant?: (
     retryApresS: lisRetryApres(response.headers.get('Retry-After'), maintenant),
     hostFirstName: texteBorne(probleme?.host_first_name),
     neededByRecipes: lisRecettesEnAttente(probleme?.needed_by),
-    existingId: motif(probleme?.id, UUID),
+    existingId: motif(probleme?.id, UUID) ?? motif(probleme?.recipe_id, UUID),
   }
   if (status === 429) return new TropDeDemandes({ ...donnees, retryApresS: retryApresDeLimite(response, maintenant) })
   return new ErreurApi(donnees)

@@ -16,6 +16,7 @@ import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { blockOf } from './assistant-view'
 import { destinationOf } from './popote-screen'
+import { ChargesBlock } from './ChargesBlock'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
 import { SettingBlock } from './SettingBlock'
@@ -117,6 +118,7 @@ type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => vo
 const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
   recapitulatif: RecapBlock,
   reglage: SettingBlock,
+  charges: ChargesBlock,
 }
 
 /** Le bloc que montre un message, s'il est d'un genre que le fil sait montrer. */

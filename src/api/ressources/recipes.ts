@@ -87,8 +87,9 @@ export const SERVINGS_MAX = 20
 /** Plus de 3 fois la recette : les quantités et les durées d'une simple règle de trois ne tiennent plus (spec § 4.4). */
 export const isTooMany = (servings: number, recipeServings: number) => servings > 3 * recipeServings
 
+const SHEETS = ['recettes', 'fiche'] as const
 /** Toutes les lectures d'une fiche, quelles que soient les parts : une écriture les met à jour ou les oublie ensemble. */
-const sheetKey = (id: string) => ['recettes', 'fiche', id] as const
+const sheetKey = (id: string) => [...SHEETS, id] as const
 
 function readSheet(id: string, servings: number | undefined, signal: AbortSignal) {
   return lit(
@@ -133,6 +134,8 @@ export function placePreference(queryClient: QueryClient, id: string, preference
 }
 
 export const rereadSheet = (queryClient: QueryClient, id: string) => queryClient.invalidateQueries({ queryKey: sheetKey(id) })
+/** Une correction gardée change une recette du foyer, ou en fait la copie d'une recette du catalogue : toutes les fiches se relisent. */
+export const rereadSheets = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: SHEETS })
 export const forgetSheet = (queryClient: QueryClient, id: string) => queryClient.removeQueries({ queryKey: sheetKey(id) })
 export const rereadRecipes = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: ['recettes', 'liste'] })
 
