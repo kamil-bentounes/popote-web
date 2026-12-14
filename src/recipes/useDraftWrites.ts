@@ -3,27 +3,45 @@ import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { delaiDeReprise, reessaie } from '../api/reprises'
-import { draftOptions, type DraftAnswer, type DraftEdit } from '../api/ressources/recipe-drafts'
-import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft } from '../api/ressources/recipe-readings'
+import {
+  draftOptions,
+  type DraftAnswer,
+  type DraftChange,
+  type DraftEdit,
+  type DraftPart,
+  type SplitMode,
+} from '../api/ressources/recipe-drafts'
+import { adjustDraft, answerQuestion, editDraft, inventRecipe, keepDraft, splitDraft } from '../api/ressources/recipe-readings'
 import { rereadRecipes, rereadSheets } from '../api/ressources/recipes'
-import { inventionBody, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
+import { phraseDErreur } from '../etats/phrase-erreur'
+import { fix, type FixFailure, type Said } from '../textes/recipe-drafts'
+import { inventionBody, isUncertain, remembered, useRetryIdentity, type InventionMemory, type InventionRequest } from './useInvention'
 
 /**
  * Ce que l'écran dit après une écriture : le brouillon avait bougé (une autre réponse, l'autre cuisinier, une lecture plus récente)
  * et il est relu, ou une panne. Une correction se refuse aussi : sa recette a changé depuis l'ouverture (`recipe_changed`), une
- * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie). Une recette
- * inventée a été ajustée (`adjusted` : sa phrase, la version qui en est née et les textes d'avant, pour éclairer ce qui a changé), ou
- * son ajustement, comme « Autre idée », n'a pas abouti (`not_invented`).
+ * session la cuisine (`cooking`), ou le foyer a déjà corrigé cette recette du catalogue (`replaced`, vers sa copie). Une phrase a
+ * réécrit la recette (`adjusted` : la phrase, la version qui en est née et ce qui a changé, que l'écran éclaire), ou n'a pas abouti
+ * (`not_adjusted`) ; « Autre idée » n'a pas inventé (`not_invented`). Les recettes d'un même texte ont été séparées (`separated`) :
+ * la première reste dans ce brouillon, chacune des autres a le sien.
  */
 export type DraftWriteOutcome =
   | { kind: 'moved' | 'recipe_changed' | 'cooking' }
   | { kind: 'replaced'; recipeId: string }
-  | { kind: 'failed' | 'not_invented'; error: Error }
-  | { kind: 'adjusted'; phrase: string; version: number; before: ReadonlySet<string> }
+  | { kind: 'failed' | 'not_adjusted' | 'not_invented'; error: Error }
+  | { kind: 'adjusted'; phrase: string; version: number; changes: readonly DraftChange[] }
+  | { kind: 'separated'; others: readonly SeparatedDraft[] }
+
+/** Une recette séparée du texte, dans son propre brouillon. */
+export interface SeparatedDraft {
+  id: string
+  title: string
+}
 
 interface DraftWriteEvents {
-  onAnswered: () => void
-  /** L'API a ajusté la recette inventée : ce qu'il faut acheter et la note d'allergies ont pu changer. */
+  /** Une réponse ou un choix a fait avancer le brouillon, relu : l'écran mène à la suite. */
+  onMovedOn: () => void
+  /** Une phrase a réécrit la recette ; inventée, ce qu'il faut acheter et la note d'allergies ont pu changer. */
   onAdjusted?: (result: Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'>) => void
   /** « Autre idée » a inventé une autre recette, dans un autre brouillon. */
   onInvented?: (draftId: string, memory: InventionMemory) => void
@@ -32,18 +50,26 @@ interface DraftWriteEvents {
 }
 
 /** Les refus qui disent que l'écran montrait un brouillon que l'API n'a plus : on le relit, il montre où on en est. */
-const MOVED = new Set(['question_changee', 'questions_restantes', 'brouillon_incomplet', 'etape_a_verifier', 'brouillon_non_lu'])
+const MOVED = new Set([
+  'question_changee',
+  'questions_restantes',
+  'brouillon_incomplet',
+  'etape_a_verifier',
+  'brouillon_non_lu',
+  // Les recettes du texte ont déjà eu leur choix, par l'autre cuisinier.
+  'une_seule_recette',
+])
 const isMoved = (error: Error) =>
   error instanceof ErreurApi && (error.status === 412 || (error.status === 409 && MOVED.has(error.code ?? '')))
 
 /**
- * Répondre aux questions de Popote, corriger le brouillon et garder la recette (spec § 8.3, § 8.4) ; ajuster en une phrase une
- * recette inventée, ou en demander une autre (§ 8.5). Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant
+ * Répondre aux questions de Popote, garder ensemble ou séparer les recettes d'un même texte, corriger le brouillon et garder la
+ * recette (spec § 8.3, § 8.4) ; ajuster en une phrase une recette inventée, ou en demander une autre (§ 8.5). Rien ne change à l'écran avant la réponse de l'API ; un second appui pendant
  * l'envoi ne part pas. Une reprise après une réponse perdue garde la clé de l'appui : l'API ne répond, ne corrige ni ne garde deux
  * fois. Un ajustement ou une invention, qui attendent le modèle, ne se reprennent pas seuls : le redemander après une coupure garde
  * leur identifiant, que l'API rejoue.
  */
-export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented, onKept }: DraftWriteEvents) {
+export function useDraftWrites(id: string, { onMovedOn, onAdjusted, onInvented, onKept }: DraftWriteEvents) {
   const queryClient = useQueryClient()
   const [outcome, setOutcome] = useState<DraftWriteOutcome | null>(null)
   const [keptRecipe, setKeptRecipe] = useState<string | null>(null)
@@ -77,7 +103,31 @@ export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented,
     // L'envoi reste en cours jusqu'au brouillon relu : la question suivante remplace la réponse, sans un instant de l'ancienne.
     onSuccess: async () => {
       await reread()
-      onAnswered()
+      onMovedOn()
+    },
+    onError: failed,
+  })
+
+  const split = useMutation({
+    scope: { id: `brouillon-${id}` },
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    mutationFn: ({ version, mode, key }: { version: number; mode: SplitMode; parts: readonly DraftPart[]; key: CleIdempotence }) =>
+      splitDraft(id, version, mode, key),
+    onSettled: () => {
+      sending.current = false
+    },
+    // L'API rend ce brouillon, puis un brouillon par autre recette, dans l'ordre du texte : celui de ses recettes.
+    onSuccess: async ({ drafts }, { mode, parts }) => {
+      await reread()
+      if (mode === 'apart') {
+        const others = parts.slice(1).flatMap(({ title }, index) => {
+          const draft = drafts[index + 1]
+          return draft === undefined ? [] : [{ id: draft.id, title }]
+        })
+        setOutcome({ kind: 'separated', others })
+      }
+      onMovedOn()
     },
     onError: failed,
   })
@@ -123,18 +173,15 @@ export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented,
     onSettled: () => {
       sending.current = false
     },
-    onSuccess: async ({ version, to_buy, allergy_notice }, { phrase }) => {
-      // Les lignes ajustées sont réécrites, sous d'autres identifiants : ce qui a changé se reconnaît à son texte.
-      const read = queryClient.getQueryData(queryKey)
-      const before = new Set(read?.state === 'ready' ? [...read.ingredients, ...read.steps].map(({ text }) => text) : [])
+    onSuccess: async ({ version, to_buy, allergy_notice, changes }, { phrase }) => {
       await reread()
-      setOutcome({ kind: 'adjusted', phrase, version, before })
+      setOutcome({ kind: 'adjusted', phrase, version, changes })
       onAdjusted?.(remembered(null, { to_buy, allergy_notice }))
     },
     onError: (error) => {
       adjustment.failed(error)
       if (isMoved(error) || (error instanceof ErreurApi && error.code === 'brouillon_garde')) return failed(error)
-      setOutcome({ kind: 'not_invented', error })
+      setOutcome({ kind: 'not_adjusted', error })
     },
   })
 
@@ -162,6 +209,10 @@ export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented,
     answer: (questionId: string, value: DraftAnswer) => {
       if (start()) answer.mutate({ questionId, answer: value, key: nouvelleCle() })
     },
+    /** `parts` : les recettes du texte, telles que l'écran les montre à `version`. */
+    split: (version: number, mode: SplitMode, parts: readonly DraftPart[]) => {
+      if (start()) split.mutate({ version, mode, parts, key: nouvelleCle() })
+    },
     keep: (version: number, force: boolean) => {
       if (start()) keep.mutate({ version, force, key: nouvelleCle() })
     },
@@ -178,10 +229,26 @@ export function useDraftWrites(id: string, { onAnswered, onAdjusted, onInvented,
     another: (request: InventionRequest) => {
       if (start()) another.mutate({ draftId: invention.take(request), request })
     },
-    busy: answer.isPending || keep.isPending || edit.isPending || adjust.isPending || another.isPending,
-    /** Popote invente : un ajustement ou une autre idée attend le modèle. */
+    busy: answer.isPending || split.isPending || keep.isPending || edit.isPending || adjust.isPending || another.isPending,
+    /** Une phrase ou une autre idée attend le modèle. */
     inventing: adjust.isPending || another.isPending,
     outcome,
     keptRecipe,
   }
+}
+
+const FIX_FAILURE_OF_CODE: Readonly<Record<string, FixFailure>> = {
+  remarque_refusee: 'declined',
+  brouillon_vide: 'empty',
+  quota_cuisiner_epuise: 'quota_exhausted',
+  limite_assistant: 'assistant_limited',
+  assistant_indisponible: 'unavailable',
+}
+
+/** Pourquoi une phrase n'a pas corrigé une recette lue ou écrite ; une recette inventée a les siens (`inventionFailure`). */
+export function fixFailure(error: Error): Said | string {
+  const reason = error instanceof ErreurApi && error.code !== undefined ? FIX_FAILURE_OF_CODE[error.code] : undefined
+  if (reason !== undefined) return fix.failure(reason)
+  if (isUncertain(error)) return fix.failure('unavailable')
+  return phraseDErreur(error).phrase
 }
