@@ -17,6 +17,7 @@
     "build:banc": "tsc -b && vite build --mode banc",
     "e2e": "playwright test",
     "e2e:ia": "playwright test -c playwright.ia.config.ts",
+    "e2e:bout-en-bout": "bash scripts/bout-en-bout.sh",
     "lighthouse": "npm run build && lhci autorun"
   },
   "dependencies": {

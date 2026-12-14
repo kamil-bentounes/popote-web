@@ -1,28 +1,21 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { lit } from '../appel'
 import { client } from '../client'
 import { depuisReponse, type ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
-import type { components } from '../schema'
-import type { components as photoComponents, paths as photoPaths } from '../stock-photo-schema'
+import type { components, paths } from '../schema'
 
 /*
  * Ranger (S10) : ce que Popote comprend d'une phrase ou voit sur une photo, sans rien écrire, puis le lot écrit tout d'un coup. Un produit (§ 11.4) : sa
  * feuille, son changement et son « Fini », qui s'annule.
- *
- * La photo (popote-api #918) a ses types dans `stock-photo-schema.d.ts` et passe par `photoClient` : elle n'est pas encore dans le
- * contrat épinglé, ni donc dans `routes-protegees.ts` (une `401` n'y mène pas à « Session expirée ») ; ce transtypage disparaît au
- * `contrat:sync` qui l'apporte.
  */
-const photoClient = client as unknown as Client<photoPaths>
 
 type Schemas = components['schemas']
 export type StockRecap = Schemas['StockRecap']
 export type RecapItem = StockRecap['items'][number]
-export type StockPhotoRecap = photoComponents['schemas']['StockPhotoRecap']
-export type PhotoRecapProduct = photoComponents['schemas']['PhotoRecapProduct']
-export type PhotoKind = photoPaths['/api/v1/stock-photo-recaps']['post']['requestBody']['content']['multipart/form-data']['kind']
+export type StockPhotoRecap = Schemas['StockPhotoRecap']
+export type PhotoRecapProduct = Schemas['PhotoRecapProduct']
+export type PhotoKind = paths['/api/v1/stock-photo-recaps']['post']['requestBody']['content']['multipart/form-data']['kind']
 export type RecapStockChange = Schemas['RecapStockChange']
 export type StockAmount = Schemas['StockAmount']
 export type StockBatch = Schemas['StockBatch']
@@ -47,7 +40,7 @@ export const readStockRecap = (text: string) =>
  */
 export const readStockPhoto = (kind: PhotoKind, photo: Blob) =>
   lit(
-    photoClient.POST('/api/v1/stock-photo-recaps', {
+    client.POST('/api/v1/stock-photo-recaps', {
       body: { kind, photo: [photo as unknown as string] },
       bodySerializer: (body) => {
         const form = new FormData()
