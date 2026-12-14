@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
-import { describe, euros, monthlyOf, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, monthlyOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -161,6 +161,7 @@ export class ReviewWorld {
     if (route === 'GET /budget/leftovers/current') return { status: 200, json: this.current(me) }
     if (route === `POST /budget/reviews/${REVIEWED}/validations`) return this.validate(me, ifMatch)
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
+    if (route === 'GET /budget/settings') return { status: 200, json: settingsOf(this.setup(me)) }
     if (route === 'GET /budget/catalog') return { status: 200, json: CATALOG }
     if (route === 'GET /budget/share-options') return { status: 200, json: this.shareOptions() }
     if (route === 'GET /budget/proposals/current') return { status: 200, json: { proposal: null, last_answered: null } }

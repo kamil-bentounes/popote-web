@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { formatAmount } from './amount'
 import { StrongPhrase } from './StrongPhrase'
 import type { BudgetWrites, Failure } from './useBudgetWrites'
+import type { PendingProposal } from './usePendingProposal'
 
 // Le virement du mois et l'accès à la banque dans la bulle (spec du monde Budget, § 7, § 11.4 et § 12.1) : le bouton que la
 // situation de l'API appelle, et ce que la bulle dit après. Aucun montant n'est calculé ici : ils viennent tous de B1.
@@ -41,18 +42,23 @@ function reminderTarget(state: BudgetState) {
 }
 
 /** La bulle de l'écran Budget : la phrase de l'API (ou ce qu'une écriture vient de faire), ses boutons, la ligne d'une écriture. */
-/** `question` (une avance à confirmer, puis la réponse) prend la place de la phrase, de son lien et de ses boutons. */
+/**
+ * `question` (une avance à confirmer, puis la réponse) prend la place de la phrase, de son lien et de ses boutons. `proposal` : la
+ * proposition à laquelle la bulle fait répondre, à lire avant de pouvoir y répondre.
+ */
 export function BudgetBubble({
   state,
   phrase,
   loading,
   writes,
+  proposal,
   question,
 }: {
   state: BudgetState | undefined
   phrase: Phrase | null
   loading: string
   writes: BudgetWrites
+  proposal: PendingProposal
   question?: ReactNode
 }) {
   const reminder = state && reminderTarget(state)
@@ -71,13 +77,13 @@ export function BudgetBubble({
           </>
         )}
       </output>
-      {state && question === undefined && <BubbleActions state={state} writes={writes} />}
+      {state && question === undefined && <BubbleActions state={state} writes={writes} proposal={proposal} />}
       <WriteLine writes={writes} failure={writes.failure?.write.kind === 'claim' ? null : writes.failure} />
     </div>
   )
 }
 
-function BubbleActions({ state, writes }: { state: BudgetState; writes: BudgetWrites }) {
+function BubbleActions({ state, writes, proposal }: { state: BudgetState; writes: BudgetWrites; proposal: PendingProposal }) {
   switch (state.bubble?.situation) {
     case 'transfer_due': {
       const mine = transferFor(state, true, ['to_pay', 'late'])
@@ -103,12 +109,13 @@ function BubbleActions({ state, writes }: { state: BudgetState; writes: BudgetWr
         </>
       )
     case 'plan_change_to_answer': {
-      const proposal = state.pending_for_me.proposal
-      if (proposal === null) return null
+      const pending = state.pending_for_me.proposal
+      if (pending === null || proposal.status === 'reading') return null
+      if (proposal.status === 'failed') return <UnreadProposal retry={proposal.retry} />
       return (
         <span className="flex gap-2">
-          <Action writes={writes} wish={{ kind: 'answer', proposalId: proposal.id, answer: 'accept' }} variant="jaune" label={texts.agree} />
-          <Action writes={writes} wish={{ kind: 'answer', proposalId: proposal.id, answer: 'refuse' }} variant="blanc" label={texts.refuse} />
+          <Action writes={writes} wish={{ kind: 'answer', proposalId: pending.id, answer: 'accept' }} variant="jaune" label={texts.agree} />
+          <Action writes={writes} wish={{ kind: 'answer', proposalId: pending.id, answer: 'refuse' }} variant="blanc" label={texts.refuse} />
         </span>
       )
     }
@@ -118,6 +125,17 @@ function BubbleActions({ state, writes }: { state: BudgetState; writes: BudgetWr
     default:
       return null
   }
+}
+
+function UnreadProposal({ retry }: { retry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2">
+      <output className="text-note">{budget.bubble.proposalUnread}</output>
+      <Button variant="jaune" size="petit" onClick={retry}>
+        {texts.write.retry}
+      </Button>
+    </div>
+  )
 }
 
 /** L'accès qui s'arrête (§ 11.2, § 11.4) : celui qui l'a donné le renouvelle ; l'autre membre peut le reprendre, quand l'API le permet. */
@@ -196,11 +214,14 @@ export function TieQuestion({ state, writes }: { state: BudgetState; writes: Bud
   if (mine === undefined || credit === undefined) return null
   const failure = writes.failure?.write.kind === 'claim' ? writes.failure : null
   const answer = (seatId: string | null) => ({ kind: 'claim' as const, transferId: mine.id, operationId: credit.operation_id, seatId })
+  // Le crédit n'est lié qu'aux virements dont il solde le reste dû (`budget_virement_du_montant`) : reçu en partie, mon virement
+  // entier n'est pas ce qui est arrivé.
+  const credited = mine.amount.amount_cents - mine.received.amount_cents
   return (
     // Un `fieldset` : la question nomme ses deux réponses. La légende flotte pour rester dans le bloc, pas sur sa bordure.
     <fieldset className="bloc px-3 py-2.5">
       <legend className="float-left w-full">
-        <StrongPhrase phrase={texts.tie(formatAmount(mine.amount.amount_cents))} />
+        <StrongPhrase phrase={texts.tie(formatAmount(credited))} />
       </legend>
       <span className="clear-both flex gap-2">
         <Action writes={writes} wish={answer(mine.seat_id)} variant="jaune" label={texts.tieMine} />

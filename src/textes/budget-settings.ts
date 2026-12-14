@@ -1,6 +1,6 @@
 // Les phrases des réglages du budget (spec du monde Budget, § 12 et § 12.1), au mot près. Les montants et les mois arrivent déjà
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
-import { budget, type Phrase } from './budget'
+import { budget, of, type Phrase } from './budget'
 
 export const budgetSettings = {
   heading: 'Réglages du budget',
@@ -62,7 +62,6 @@ export const budgetSettings = {
     // Les trois réponses du § 10, puis la question de chaque mois. Hors spec : le titre du choix.
     choices: { take: 'Le reprendre', cushion: 'Le garder en coussin', deduct: 'Le déduire', ask: 'On nous le demande' },
     legend: 'Chaque mois, le reste',
-    change: 'Changer',
     confirm: 'Proposer',
     cancel: 'Annuler',
     /** « C'est proposé à Léa. À partir du prochain point : « Le garder en coussin ». » (§ 10, à partir du point suivant). */
@@ -73,11 +72,11 @@ export const budgetSettings = {
   },
   share: {
     name: 'Partage',
-    /** « Selon les revenus : toi 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
+    /** « Selon les revenus : Sam 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
     summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule} : ${parts.join(', ')}`),
     part: (name: string, percent: number) => `${name} ${percent} %`,
+    // Hors spec : sa propre place sans prénom.
     you: 'toi',
-    change: 'Changer',
     confirm: 'C’est bon',
     cancel: 'Annuler',
   },
@@ -85,7 +84,6 @@ export const budgetSettings = {
     name: 'Revenus',
     /** « 2 600 € et 1 400 € nets par mois », le sien d'abord. */
     perMonth: (amounts: readonly string[]) => (amounts.length === 1 ? `${amounts[0]} net par mois` : `${amounts.join(' et ')} nets par mois`),
-    change: 'Changer le mien',
     field: 'Ton revenu net par mois',
     invalid: 'Un montant de 0 à 99 999 €.',
     confirm: 'C’est bon',
@@ -95,12 +93,10 @@ export const budgetSettings = {
     name: 'Charges à deux',
     perMonth: (count: number, amount: string) => `${count} ${count === 1 ? 'charge' : 'charges'}, ${amount} par mois`,
     none: 'Aucune charge à deux.',
-    change: 'Changer',
   },
   personalCharges: {
     name: 'Charges perso',
     text: 'Les charges de chacun',
-    change: 'Changer',
     // Hors spec : les titres de la liste par personne (§ 12), et une personne sans charge.
     mine: 'Les tiennes',
     theirs: (name: string) => `Celles de ${name}`,
@@ -108,13 +104,19 @@ export const budgetSettings = {
   },
   // Hors spec : les listes de charges ouvertes se referment, et le catalogue des thèmes peut ne pas se lire.
   charges: { close: 'Fermer', catalogFailed: 'Je n’arrive pas à lire les thèmes.' },
+  advances: {
+    name: 'Avances',
+    /** « 3 charges payées par Sam, chaque mois » ; « 1 charge payée par Léa, chaque mois ». */
+    paidBy: (count: number, name: string) => (count === 1 ? `1 charge payée par ${name}, chaque mois` : `${count} charges payées par ${name}, chaque mois`),
+    // Hors spec : aucune avance répétée, et la lecture en panne.
+    none: 'Aucune charge payée par avance chaque mois.',
+    failed: 'Je n’arrive pas à relire les avances.',
+  },
   learned: {
     name: 'Ce que j’ai retenu',
     /** « 1 libellé appris » ; « Plus de 100 libellés appris » tant que toutes les pages ne sont pas lues. */
     count: (count: number, more: boolean) =>
       more ? `Plus de ${count} libellés appris` : count === 0 ? 'Aucun libellé appris.' : `${count} ${count === 1 ? 'libellé appris' : 'libellés appris'}`,
-    show: 'Voir',
-    hide: 'Masquer',
     list: 'Les libellés appris',
     /** « « edf » : Électricité » : le libellé, puis ce qu'il range. */
     rule: (pattern: string, target: string) => `« ${pattern} » : ${target}`,
@@ -135,13 +137,15 @@ export const budgetSettings = {
   /** Ce qui touche aux virements, tant qu'une proposition attend (§ 12.1) : une seule à la fois. */
   waitingFor: (name: string) => `En attente de ${name}`,
   waitingForMe: 'En attente de ta réponse',
+  // Hors spec : ce que dit une ligne qui touche aux virements quand le budget est en pause (§ 11.5, « rien n'est à poser à un seul »).
+  paused: 'En pause, jusqu’à ce que vous soyez deux.',
 
   proposal: {
     name: 'La proposition',
     /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. » */
     proposed: (name: string, month: string, transfers: string | null): Phrase => ({
       strong: `C’est proposé à ${name}.`,
-      after: transfers === null ? undefined : ` Si c’est d’accord, à partir de ${month} : ${transfers}.`,
+      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)} : ${transfers}.`,
     }),
     /** Dans une phrase : « à partir de décembre : toi 714 €, Léa 357 € ». */
     you: 'toi',
@@ -152,5 +156,9 @@ export const budgetSettings = {
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
     shareRule: (rule: string) => `le partage « ${rule} »`,
+    charge: (label: string, amount: string | null) => `la charge « ${label} »${amount === null ? '' : ` à ${amount}`}`,
+    newCharge: (label: string) => `la nouvelle charge « ${label} »`,
+    removedCharge: (label: string) => `retirer « ${label} »`,
+    payMore: (amount: string, month: string) => `les ${amount} de plus ${of(month)}`,
   },
 } as const

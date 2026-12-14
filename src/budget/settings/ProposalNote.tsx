@@ -3,13 +3,14 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { postWithdrawal, proposalOptions, type CurrentProposal, type Proposal } from '../../api/ressources/budget-proposals'
-import type { Setup, ShareRule } from '../../api/ressources/budget-setup'
+import type { Setup } from '../../api/ressources/budget-setup'
 import { budgetSettings as texts } from '../../textes/budget-settings'
 import { budgetSetup } from '../../textes/budget-setup'
 import { Block } from '../../ui/Block'
 import { Button } from '../../ui/Button'
 import { formatAmount } from '../amount'
 import { formatMonth } from '../calendar'
+import { chargeOf, formatCost, isShareRule } from '../proposalChanges'
 import { StrongPhrase } from '../StrongPhrase'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useSettingsWrite } from './useSettingsWrite'
@@ -90,20 +91,36 @@ function transfersOf(proposal: Proposal, setup: Setup, partner: string): string 
   return written.length === 0 ? null : written.join(', ')
 }
 
-const isShareRule = (value: unknown): value is ShareRule => value === 'income' || value === 'half' || value === 'custom'
-
 /**
- * Ce que disait la proposition refusée, quand c'est un seul changement : son revenu (« ton revenu à 2 800 € ») ou la règle de
- * partage (« le partage « Moitié-moitié » »).
+ * Ce que disait la proposition refusée, quand c'est un seul changement (§ 12.1) : son revenu (« ton revenu à 2 800 € »), la règle de
+ * partage (« le partage « Moitié-moitié » »), une charge (« la charge « Électricité » à 65 € ») ou « Verser plus » (« les 240 € de
+ * plus de février »).
  */
 function refusedChange(proposal: Proposal, setup: Setup): string | null {
   const [change, ...others] = proposal.changes
   if (change === undefined || others.length > 0) return null
-  if (change.type === 'share_rule') {
-    const rule = change.after?.rule
-    return isShareRule(rule) ? texts.proposal.shareRule(budgetSetup.share.rules[rule]) : null
+  switch (change.type) {
+    case 'share_rule': {
+      const rule = change.after?.rule
+      return isShareRule(rule) ? texts.proposal.shareRule(budgetSetup.share.rules[rule]) : null
+    }
+    case 'income': {
+      const mine = setup.places.find((place) => place.id === change.seat_id)?.is_me
+      return mine && typeof change.after_cents === 'number' ? texts.proposal.myIncome(formatAmount(change.after_cents)) : null
+    }
+    case 'charge_changed': {
+      const charge = chargeOf(change.after)
+      return charge && texts.proposal.charge(charge.label, charge.cost && formatCost(charge.cost))
+    }
+    case 'charge_added': {
+      const charge = chargeOf(change.charge)
+      return charge && texts.proposal.newCharge(charge.label)
+    }
+    case 'charge_removed': {
+      const charge = chargeOf(change.charge)
+      return charge && texts.proposal.removedCharge(charge.label)
+    }
+    case 'shortfall':
+      return change.amount_cents == null || change.month == null ? null : texts.proposal.payMore(formatAmount(change.amount_cents), formatMonth(change.month))
   }
-  if (change.type !== 'income' || typeof change.after_cents !== 'number') return null
-  const mine = setup.places.find((place) => place.id === change.seat_id)?.is_me
-  return mine ? texts.proposal.myIncome(formatAmount(change.after_cents)) : null
 }

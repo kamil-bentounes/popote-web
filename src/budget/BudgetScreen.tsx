@@ -24,6 +24,7 @@ import { StrongPhrase } from './StrongPhrase'
 import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
 import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
+import { usePendingProposal } from './usePendingProposal'
 
 /**
  * L'écran Budget, en lecture (spec du monde Budget, § 4 et § 6) : la marmite et sa bulle, le bloc du haut, les virements, les
@@ -32,7 +33,7 @@ import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
  */
 export function BudgetScreen() {
   const { data: me } = useMoi()
-  const { data: state } = useBudget()
+  const { data: state, isFetching: stateRereading } = useBudget()
   // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
   // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
   const router = useRouter()
@@ -49,10 +50,11 @@ export function BudgetScreen() {
     void router.navigate({ to: '/budget', replace: true, resetScroll: false, state: (previous) => ({ ...previous, sorted: undefined }) })
   }, [router])
   const writes = useBudgetWrites()
+  const proposal = usePendingProposal(state, stateRereading)
   const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const read = state ? bubblePhrase(state, myName) : null
+  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
   const first = state?.pending_for_me.advances_to_confirm[0]
   const toConfirm = first?.id === answered?.id ? undefined : first
@@ -84,7 +86,7 @@ export function BudgetScreen() {
         </header>
         <div className="flex min-h-30 items-center gap-2 px-4 pt-2">
           <Pot etat={bankTrouble ? 'inquiet' : 'repos'} className="size-24 shrink-0" />
-          <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} question={question} />
+          <BudgetBubble state={state} phrase={phrase} loading={texts.loading} writes={writes} proposal={proposal} question={question} />
         </div>
         {state?.bubble?.situation === 'month_review' && (
           <div className="px-4 pt-2">

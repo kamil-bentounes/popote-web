@@ -143,6 +143,30 @@ const OPERATIONS = {
   validated: { items: [operation('00000000-0000-4000-8000-000000000b02', '2026-11-12', 'CB MARCHE DES HALLES', -2_150, 'validated')], next_cursor: null },
 }
 
+// Les réglages d'un foyer posé sans charge ni banque : les deux places, rien de retenu.
+const reglage = (seat_id: string, slot: number, first_name: string, is_me: boolean) => ({
+  seat_id,
+  slot,
+  person: { first_name, is_me },
+  income: euros(is_me ? 260_000 : 140_000),
+  income_editable: is_me,
+  personal_charges: { count: 0, monthly: euros(0) },
+  recurring_advance_charges: 0,
+  share_bps: null,
+})
+const REGLAGES = {
+  bank: null,
+  changes_from: '2026-12-01',
+  leftover_rule: 'ask',
+  memory: 'one_year',
+  personal_accounts: [],
+  plan: { state: 'posed', version: 3 },
+  remembered_rules: 0,
+  seats: [reglage(SAM, 1, 'Sam', true), reglage(LEA, 2, 'Léa', false)],
+  share_rule: 'income',
+  shared_charges: { count: 0, monthly: euros(0) },
+}
+
 const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
 
 async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
@@ -158,6 +182,7 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') 
       '/api/v1/budget/label-rules': { items: [] },
       '/api/v1/budget/banks': BANQUES,
       '/api/v1/budget/share-options': PARTAGES,
+      '/api/v1/budget/settings': REGLAGES,
       '/api/v1/budget/leftovers/current': { leftover: null, rule: 'ask', rule_proposal: null, untaken_to_cushion: null },
     }
     const url = new URL(route.request().url())

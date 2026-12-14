@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
-import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -258,6 +258,7 @@ export class MonthWorld {
     if (route === 'GET /budget/bank-connections') return { status: 200, json: { items: this.connections(me) } }
     if (connectionId !== undefined && request.method() === 'DELETE') return this.disconnect(me, connectionId, request)
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
+    if (route === 'GET /budget/settings') return { status: 200, json: settingsOf(this.setup(me)) }
     if (route === 'GET /budget/catalog') return { status: 200, json: CATALOG }
     // Les réglages : ni proposition, ni reste à décider, ni règle apprise dans ce mois.
     if (route === 'GET /budget/share-options') return { status: 200, json: this.shareOptions() }
