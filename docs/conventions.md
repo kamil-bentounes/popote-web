@@ -19,7 +19,9 @@ Reprises du § 8 de la [spec du socle](superpowers/specs/2026-11-12-socle-design
   des clés précises (plus d'invalidation globale) ; aucun `fetch` hors de la couche API.
 - Le relais Cloudflare (fichiers + `/api/*`) vit dans ce dépôt, avec l'adresse de l'API de chaque
   environnement en configuration.
-- Suivi des erreurs du navigateur (D4) et budgets de performance (Lighthouse) dans l'intégration continue.
+- Suivi des erreurs du navigateur (D4) et budgets de performance (Lighthouse) dans l'intégration continue. Le suivi des erreurs
+  (Sentry, `src/error-tracking/`) est la seule sortie du navigateur hors de `/api` : son SDK n'est chargé qu'à la première erreur, envoie
+  vers le seul hôte d'ingestion que la CSP admet, et ne garde qu'une liste blanche ; voir `docs/exploitation-front.md`.
 
 #### Règles durables de la fondation du front
 Tirées des règles d'exécution du [plan de la fondation](superpowers/plans/2026-11-13-fondation-du-front.md) ; elles valent
@@ -36,7 +38,8 @@ tient alors à la relecture.
   et `src/architecture.test.ts` refuse `localStorage`, `sessionStorage`, `indexedDB` et les cookies partout dans `src/`, sauf `ancien-front.ts`, qui
   efface les jetons de l'ancien front, et `cooking/kitchen-store.ts`, la cuisine sans réseau (monde Cuisiner, § 19 ; K-C14) : une liste blanche
   de l'écran de cuisine, sous le foyer et la personne qui la gardent, oubliée à la déconnexion, à un `401`, à un autre compte, quand la
-  session quitte la cuisine et après 24 heures (`cooking/kept-kitchen.ts`). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
+  session quitte la cuisine et après 24 heures (`cooking/kept-kitchen.ts`) ; et `error-tracking/report.ts`, qui compte le temps de l'onglet
+  (`sessionStorage`) les erreurs déjà envoyées à Sentry : un nombre, rien de l'erreur ni de la personne. Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.

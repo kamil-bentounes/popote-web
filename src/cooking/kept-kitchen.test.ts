@@ -1,9 +1,12 @@
 import 'fake-indexeddb/auto'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { waitFor } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ErreurApi } from '../api/erreurs'
 import { creeEmetteur } from '../api/evenements'
+import { nouvelleCle } from '../api/idempotence'
+import { rereadCooking } from '../api/ressources/cooking'
 import type { Kitchen } from '../api/ressources/cooking-kitchen'
 import { moiOptions } from '../api/ressources/moi'
 import { routesProtegees } from '../api/routes-protegees'
@@ -155,6 +158,21 @@ describe('watchKeptKitchens : la purge (§ 19)', () => {
     expect(queryClient.getQueryData(keptKitchenOptions('s1').queryKey)).toBeUndefined()
     stop()
   })
+})
+
+it('relire la session ne relit pas la file gardée : la page la tient à jour, l’appareil peut avoir une écriture de retard', async () => {
+  const sent = { gesture: { key: 'g1', kind: 'out' as const, target_id: 't1' }, idempotencyKey: nouvelleCle() }
+  await keepKitchen({ ...keptKitchen('s1'), pending: [sent] })
+  const queryClient = new QueryClient()
+  const page = new QueryObserver(queryClient, keptKitchenOptions('s1'))
+  const stop = page.subscribe(() => undefined)
+  await waitFor(() => expect(page.getCurrentResult().data?.pending).toEqual([sent]))
+  queryClient.setQueryData(keptKitchenOptions('s1').queryKey, keptKitchen('s1'))
+
+  await rereadCooking(queryClient, 's1')
+
+  expect(queryClient.getQueryData(keptKitchenOptions('s1').queryKey)?.pending).toEqual([])
+  stop()
 })
 
 it('forgetKitchens passe après une écriture demandée avant elle', async () => {

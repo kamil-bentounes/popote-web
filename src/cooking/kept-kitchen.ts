@@ -22,10 +22,12 @@ export const IN_KITCHEN: ReadonlySet<string> = new Set(['cooking', 'paused'])
  * La cuisine gardée de cette session, lue une fois puis tenue à jour en mémoire par l'écran (`useKitchenGestures`) : elle porte la file
  * des gestes en attente. Lue sur l'appareil, elle n'attend pas le réseau. Un navigateur qui refuse IndexedDB (navigation privée) n'en
  * a pas : l'écran marche, sans rien garder pour un rechargement.
+ * Sa clé est hors de celle de la session : relire la session (`rereadCooking`) la relirait sur l'appareil, qui peut avoir une écriture
+ * de retard, et rendrait à la file un geste déjà parti.
  */
 export const keptKitchenOptions = (id: string) =>
   queryOptions({
-    queryKey: ['cuisiner', 'session', id, 'gardee'] as const,
+    queryKey: ['cuisiner', 'gardee', id] as const,
     queryFn: () => keptKitchenOf(id).catch(() => null),
     networkMode: 'always',
     staleTime: Infinity,
