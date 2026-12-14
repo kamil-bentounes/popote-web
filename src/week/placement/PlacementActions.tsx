@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 import type { Week } from '../../api/ressources/week'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
+import { replacementOf } from '../taken/replacement'
+import type { PartTaken } from '../taken/usePartTaken'
 import { proposalNotes } from './phrases'
 import { hasChoices, type Placement, type PlacementFailure } from './usePlacement'
 
@@ -30,13 +32,33 @@ export function PlacementNotes({ placement }: { placement: Placement }) {
   )
 }
 
-/** Les choix du placement à chaque étape (§ 5.1), et le « Oui » des repas pas notés (§ 5.3), côte à côte, au-dessus de la barre « Parle-moi ». */
-export function PlacementChoices({ week, placement, onCatchUp }: { week: Week; placement: Placement; onCatchUp: () => void }) {
+/**
+ * Les choix de la bulle, côte à côte, au-dessus de la barre « Parle-moi » : la part que l'autre a mangée (§ 5, priorité 1), le placement
+ * à chaque étape (§ 5.1) et le « Oui » des repas pas notés (§ 5.3).
+ */
+export function PlacementChoices({ week, placement, partTaken, onCatchUp }: { week: Week; placement: Placement; partTaken: PartTaken; onCatchUp: () => void }) {
   const { step, busy } = placement
   const { bubble } = week
   if (!hasChoices(step, week)) return null
+  const replacement = bubble.kind === 'part_taken' ? replacementOf(week, bubble) : null
   return (
     <div className="fixed inset-x-3.5 bottom-[calc(--spacing(23)+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-140 gap-2.5 *:flex-1">
+      {step.kind === 'idle' &&
+        bubble.kind === 'part_taken' &&
+        (replacement === null ? (
+          <Button busy={partTaken.busy} onClick={() => partTaken.read(bubble, bubble.lost_meals[0]?.day ?? null)}>
+            {texts.bubble.look}
+          </Button>
+        ) : (
+          <>
+            <Button busy={partTaken.busy} onClick={() => partTaken.accept(week, replacement)}>
+              {texts.eatMore.yes}
+            </Button>
+            <Button variant="blanc" busy={partTaken.busy} onClick={() => partTaken.read(bubble, null)}>
+              {texts.eatMore.later}
+            </Button>
+          </>
+        ))}
       {step.kind === 'idle' && bubble.kind === 'fresh_portions' && (
         <>
           <Button busy={busy} onClick={() => placement.place(null)}>

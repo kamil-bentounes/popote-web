@@ -1,7 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Aisle, ShoppingLine } from '../api/ressources/shopping'
 import { shopping as texts } from '../textes/shopping'
-import { SoonMark } from '../today/SoonMark'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
 
@@ -15,17 +14,20 @@ interface LineSheetProps {
   onClose: () => void
   /** La feuille est redescendue, le focus rendu au « … » : s'il n'existe plus, le parent le pose ailleurs. */
   afterClose: () => void
+  /** « Pas trouvé », une fois la feuille fermée : sa question est une autre feuille, et deux dialogues ne s'empilent pas. */
+  onNotFound: () => void
   onRemove: () => void
   onMove: (aisle: Aisle) => void
   onRecurring: (recurring: boolean) => void
 }
 
 /**
- * Le « … » d'une ligne (§ 9.3, § 9.4) : la retirer, la ranger dans un autre rayon, et pour un article ajouté à la main, le remettre à
- * chaque fois. « Pas trouvé » attend sa route dans l'API. Chaque geste referme la feuille : la ligne dit ensuite qu'il est en cours.
+ * Le « … » d'une ligne (§ 9.3, § 9.4) : « Pas trouvé » tant qu'elle n'est pas prise, la retirer, la ranger dans un autre rayon, et pour
+ * un article ajouté à la main, le remettre à chaque fois. Chaque geste referme la feuille : la ligne dit ensuite qu'il est en cours.
  */
-export function LineSheet({ line, aisle, open, onClose, afterClose, onRemove, onMove, onRecurring }: LineSheetProps) {
+export function LineSheet({ line, aisle, open, onClose, afterClose, onNotFound, onRemove, onMove, onRecurring }: LineSheetProps) {
   const [choosingAisle, setChoosingAisle] = useState(false)
+  const notFound = useRef(false)
   const then = (gesture: () => void) => () => {
     onClose()
     gesture()
@@ -38,6 +40,9 @@ export function LineSheet({ line, aisle, open, onClose, afterClose, onRemove, on
       afterClose={() => {
         setChoosingAisle(false)
         afterClose()
+        if (!notFound.current) return
+        notFound.current = false
+        onNotFound()
       }}
       title={choosingAisle ? texts.lineSheet.whichAisle : line.name}
     >
@@ -54,6 +59,17 @@ export function LineSheet({ line, aisle, open, onClose, afterClose, onRemove, on
         </ul>
       ) : (
         <div className="flex flex-col gap-3">
+          {line.state !== 'checked' && (
+            <Button
+              variant="blanc"
+              onClick={() => {
+                notFound.current = true
+                onClose()
+              }}
+            >
+              {texts.lineSheet.notFound}
+            </Button>
+          )}
           <Button variant="danger" onClick={then(onRemove)}>
             {texts.lineSheet.remove}
           </Button>
@@ -65,10 +81,6 @@ export function LineSheet({ line, aisle, open, onClose, afterClose, onRemove, on
               {line.recurring ? texts.lineSheet.recurringOff : texts.lineSheet.recurringOn}
             </Button>
           )}
-          <Button variant="blanc" disabled className="relative">
-            {texts.lineSheet.notFound}
-            <SoonMark />
-          </Button>
           <Button variant="blanc" onClick={onClose}>
             {texts.lineSheet.close}
           </Button>

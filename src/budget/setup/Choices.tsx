@@ -1,8 +1,9 @@
 import { classes } from '../../ui/classes'
 
 /**
- * Un choix parmi quelques-uns (la périodicité, le mois, la règle du partage) : des boutons radio, dessinés comme des pastilles. La
- * légende se cache (`hiddenLegend`) quand la carte dit déjà la question : un lecteur d'écran l'entend quand même.
+ * Un choix parmi quelques-uns (la périodicité, le mois, la règle du partage, le thème) : des boutons radio, dessinés comme des
+ * pastilles, en une ligne, en colonnes (`columns`, les mois) ou sur plusieurs lignes (`wrap`, des noms longs). La légende se cache
+ * (`hiddenLegend`) quand la carte dit déjà la question : un lecteur d'écran l'entend quand même.
  */
 export function Choices<Value extends string | number>({
   legend,
@@ -12,6 +13,7 @@ export function Choices<Value extends string | number>({
   onChange,
   error,
   columns = false,
+  wrap = false,
   hiddenLegend = false,
 }: {
   legend: string
@@ -21,12 +23,13 @@ export function Choices<Value extends string | number>({
   onChange: (value: Value) => void
   error?: string
   columns?: boolean
+  wrap?: boolean
   hiddenLegend?: boolean
 }) {
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className={hiddenLegend ? 'sr-seul' : 'mb-1 text-libelle font-extrabold'}>{legend}</legend>
-      <div className={columns ? 'grid grid-cols-6 gap-1' : 'flex gap-1'}>
+      <div className={columns ? 'grid grid-cols-6 gap-1' : classes('flex gap-1', wrap && 'flex-wrap')}>
         {options.map((option) => (
           <label
             key={option.value}

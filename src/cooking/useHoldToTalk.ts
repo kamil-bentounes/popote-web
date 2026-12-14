@@ -1,28 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { finalTranscripts, frenchRecognition, recognitionOfDevice, troubleOf, type ListeningTrouble, type Recognition } from './speechRecognition'
 
 /** Ce que l'écoute d'un appui a donné : la phrase entendue, rien, le micro refusé, ou une écoute qui n'a pas marché. */
-export type Heard = { kind: 'said'; transcript: string } | { kind: 'silence' | 'refused' | 'failed' }
-
-/** Le peu de la reconnaissance de la parole (Web Speech) dont l'écoute a besoin : TypeScript ne la décrit pas encore. */
-interface Recognition {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  onresult: ((event: SpeechRecognitionEvent) => void) | null
-  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null
-  onend: (() => void) | null
-  start: () => void
-  stop: () => void
-  abort: () => void
-}
-type RecognitionConstructor = new () => Recognition
-
-function recognitionOfDevice(): RecognitionConstructor | undefined {
-  const speech = globalThis as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor }
-  return speech.SpeechRecognition ?? speech.webkitSpeechRecognition
-}
-
-const REFUSED: ReadonlySet<string> = new Set(['not-allowed', 'service-not-allowed'])
+export type Heard = { kind: 'said'; transcript: string } | { kind: 'silence' | ListeningTrouble }
 
 /**
  * « Maintenir pour parler » (spec du monde Cuisiner, § 11.5) : le micro n'écoute que de `press` à `release`, en français, et l'écoute se
@@ -60,20 +40,14 @@ export function useHoldToTalk(onHeard: (heard: Heard) => void) {
 
   const press = () => {
     if (Recognition === undefined || current.current !== null) return
-    const recognition = new Recognition()
-    recognition.lang = 'fr-FR'
-    recognition.continuous = false
-    recognition.interimResults = false
+    const recognition = frenchRecognition(Recognition, false)
     const transcripts: string[] = []
     let failure: Heard | null = null
     recognition.onresult = (event) => {
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index]
-        if (result?.isFinal === true && result[0] !== undefined) transcripts.push(result[0].transcript)
-      }
+      transcripts.push(...finalTranscripts(event))
     }
     recognition.onerror = (event) => {
-      failure = { kind: REFUSED.has(event.error) ? 'refused' : event.error === 'no-speech' ? 'silence' : 'failed' }
+      failure = { kind: event.error === 'no-speech' ? 'silence' : troubleOf(event.error) }
     }
     recognition.onend = () => {
       current.current = null
