@@ -20,6 +20,7 @@ import { ChargesBlock } from './ChargesBlock'
 import { FactBlock } from './FactBlock'
 import { readMoney } from './money'
 import { MoneyBlock } from './MoneyBlock'
+import { NotThat } from './NotThat'
 import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
@@ -172,8 +173,9 @@ function withoutBlockPhrase(segments: Segment[], phrase: Segment[]): Segment[] {
 
 /**
  * Le fil (un `log`) : le fil du jour avec ses récapitulatifs, `children`, le tour en cours ou en panne, le bouton de la dernière
- * réponse (`onGo` quand il emmène vers un écran) et le message du repos. `focusField` rend le champ : à un bloc à redire, et après
- * « Réessayer », qui s'en va sous le focus. `end` : le repère de son bout, quand le fil défile seul (la colonne).
+ * réponse (`onGo` quand il emmène vers un écran), « Ce n'est pas ça » sous une réponse de la session et le message du repos.
+ * `focusField` rend le champ : à un bloc à redire, et après « Réessayer », qui s'en va sous le focus. `end` : le repère de son bout,
+ * quand le fil défile seul (la colonne).
  */
 export function PopoteThread({
   view,
@@ -190,7 +192,7 @@ export function PopoteThread({
   className?: string
   children?: ReactNode
 }) {
-  const { thread, threadLoading, exchange, action, retry, resting, back } = view
+  const { thread, threadLoading, exchange, action, answered, retry, resting, back } = view
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
@@ -231,6 +233,7 @@ export function PopoteThread({
         </Bubble>
       )}
       {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
+      {exchange === null && answered !== null && answered.threadId === thread?.id && <NotThat key={answered.turnId} turn={answered} />}
       {resting && <RestingBubble key="resting" back={back} />}
       {end !== undefined && <div ref={end} />}
     </div>

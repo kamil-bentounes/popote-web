@@ -374,6 +374,8 @@ describe('le mode vocal', () => {
     await waitFor(() => expect(dialog).toHaveTextContent(plain(texts.popote.failed.strong)))
     expect(potState()).toBe('inquiet')
     await user.click(within(dialog).getByRole('button', { name: texts.popote.retry }))
+    // Le bouton touché s'en va : le focus revient au micro, comme à l'ouverture, pas à la page derrière.
+    expect(micButton()).toHaveFocus()
     await waitFor(() => expect(turns).toEqual([expect.objectContaining({ text: 'Un yaourt' })]))
     expect(transcriptions).toHaveLength(2)
     expect(transcriptions[1]).toEqual(transcriptions[0])
@@ -392,9 +394,36 @@ describe('le mode vocal', () => {
     await sentence()
     await waitFor(() => expect(dialog).toHaveTextContent(plain(texts.popote.failed.strong)))
     await user.click(within(dialog).getByRole('button', { name: texts.popote.retry }))
+    expect(micButton()).toHaveFocus()
     await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Noté pour le yaourt.'))
     expect(turns).toHaveLength(2)
     expect(turns[1]!.turn_id).toBe(turns[0]!.turn_id)
+  })
+
+  it('« Ce n’est pas ça » sous la réponse : le micro se coupe, et le retour part avec le tour', async () => {
+    const words = texts.popote.notThat
+    const sent: unknown[] = []
+    server.use(
+      http.post(`${API}/assistant/retours`, async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json({ cause: 'pas_ce_que_j_ai_dit', keep_phrase: true, phrase_kept: true })
+      }),
+    )
+    const { turns } = assistant()
+    const { user, dialog } = await openVoice()
+    await waitFor(() => expect(microphone.feed).not.toBeNull())
+    await sentence()
+    await waitFor(() => expect(status()).toBe(plain(texts.voice.listening)))
+    await user.click(within(dialog).getByRole('button', { name: words.open }))
+    expect(microphone.feed).toBeNull()
+    const sheet = await screen.findByRole('dialog', { name: words.title })
+    await user.click(within(sheet).getByRole('radio', { name: words.causes.pas_ce_que_j_ai_dit }))
+    await user.click(within(sheet).getByRole('radio', { name: words.yes }))
+    await user.click(within(sheet).getByRole('button', { name: words.send }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: words.title })).toBeNull())
+    expect(sent).toEqual([{ thread_id: THREAD_ID, turn_id: turns[0]!.turn_id, cause: 'pas_ce_que_j_ai_dit', keep_phrase: true }])
+    expect(status()).toBe(plain(texts.voice.paused))
+    expect(dialog).toHaveTextContent(words.thanks)
   })
 
   it('fermer coupe le micro et la dictée en cours, et rend le focus au micro de la barre', async () => {

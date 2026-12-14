@@ -35,6 +35,10 @@ export type MealRecapLine = Schemas['RecapLine']
 export type Choice = Schemas['Choice']
 export type LineCorrection = Schemas['LineCorrection']
 export type LabelReading = Schemas['LabelReading']
+/** Ce qui ne va pas dans une réponse, au geste « Ce n'est pas ça » (plan IA, I14c). */
+export type FeedbackCause = Schemas['FeedbackRequest']['cause']
+/** Le tour d'une réponse de Popote : ce que vise un retour sur elle. */
+export type AnsweredTurn = { threadId: string; turnId: string }
 
 /** Qui attend la réponse : l'appli, sous l'écran de réveil, ou le mode vocal, qui dit lui-même le réveil de l'API (spec § 7). */
 export type Asker = 'app' | 'voice'
@@ -334,6 +338,20 @@ export function modifyBlock(
 ): Promise<Block> {
   const body = { version: block.version, lines, meal }
   return lit(clientOf(asker).POST('/api/v1/threads/{id}/blocks/{block_id}/modifications', { params: blockPath(threadId, block), body }).then(blockRefusalOf))
+}
+
+/**
+ * Dit à Popote qu'une réponse n'est pas la bonne, et si la phrase peut servir à ses essais. Un nouvel envoi sur le même tour remplace la
+ * cause et l'accord. Une réponse que l'API ne retrouve plus est refusée (`404 reponse_introuvable`).
+ */
+export function sendFeedback(
+  { threadId, turnId }: AnsweredTurn,
+  { cause, keepPhrase }: { cause: FeedbackCause; keepPhrase: boolean },
+  key: CleIdempotence,
+  asker: Asker = 'app',
+): Promise<Schemas['Feedback']> {
+  const body = { thread_id: threadId, turn_id: turnId, cause, keep_phrase: keepPhrase }
+  return lit(clientOf(asker).POST('/api/v1/assistant/retours', { params: { header: { 'Idempotency-Key': key } }, body }))
 }
 
 /**

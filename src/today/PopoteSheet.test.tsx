@@ -1307,6 +1307,76 @@ describe('la feuille de Popote', () => {
     })
   })
 
+  describe('« Ce n’est pas ça » (plan IA, I14c)', () => {
+    const words = texts.popote.notThat
+    /** Les retours reçus par l'API, avec leur clé ; `respond` répond à chacun. */
+    function feedbacks(respond: () => Response = () => HttpResponse.json({ cause: 'autre', keep_phrase: false, phrase_kept: false })) {
+      const sent: { key: string | null; body: unknown }[] = []
+      server.use(
+        http.post(`${API}/assistant/retours`, async ({ request }) => {
+          sent.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+          return respond()
+        }),
+      )
+      return sent
+    }
+    const notThat = () => within(log()).queryByRole('button', { name: words.open })
+    const feedbackSheet = () => screen.findByRole('dialog', { name: words.title })
+
+    it('sous la réponse d’un tour de la session : quatre causes, la phrase non gardée par défaut, et le retour part avec son tour', async () => {
+      const sent = feedbacks()
+      const { turns } = assistant({ answer: replies([{ t: 'txt', v: 'Trois parts.' }]) })
+      const { user } = await openPopote()
+      await waitFor(() => expect(bubbles()).toHaveLength(2))
+      // Le fil relu ne dit pas de quel tour vient une réponse : elle ne se signale pas.
+      expect(notThat()).toBeNull()
+      await user.type(field(), 'Combien de chili ?{Enter}')
+      await user.click(await within(log()).findByRole('button', { name: words.open }))
+      const sheet = await feedbackSheet()
+      const causes = within(sheet).getByRole('group', { name: words.cause })
+      expect(within(causes).getAllByRole('radio').map((radio) => plain(radio.closest('label')?.textContent ?? null))).toEqual(Object.values(words.causes).map(plain))
+      expect(within(causes).getAllByRole('radio').filter((radio) => (radio as HTMLInputElement).checked)).toEqual([])
+      expect(within(within(sheet).getByRole('group', { name: words.keep })).getByRole('radio', { name: words.no })).toBeChecked()
+      expect(await verifieAxe(sheet)).toEqual([])
+
+      // Sans cause, rien ne part.
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(words.chooseCause)
+      expect(sent).toEqual([])
+      await user.click(within(causes).getByRole('radio', { name: words.causes.mauvais_chiffre }))
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: words.title })).toBeNull())
+      expect(sent).toEqual([
+        { key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { thread_id: THREAD_ID, turn_id: turns[0]!.body.turn_id, cause: 'mauvais_chiffre', keep_phrase: false } },
+      ])
+      expect(log()).toHaveTextContent(words.thanks)
+    })
+
+    it('garde la phrase sur un « Oui » ; une réponse que l’API ne retrouve plus le dit, la feuille reste ouverte', async () => {
+      const sent = feedbacks(() => refusal(404, 'reponse_introuvable'))
+      const stream = turnStream()
+      const first = replies([{ t: 'txt', v: 'Trois parts.' }])
+      assistant({ answer: (turn, index, keep) => (index === 0 ? first(turn, index, keep) : stream.response()) })
+      const { user } = await openPopote()
+      await user.type(field(), 'Combien de chili ?{Enter}')
+      await user.click(await within(log()).findByRole('button', { name: words.open }))
+      const sheet = await feedbackSheet()
+      await user.click(within(sheet).getByRole('radio', { name: words.causes.autre }))
+      await user.click(within(sheet).getByRole('radio', { name: words.yes }))
+      await user.click(within(sheet).getByRole('button', { name: words.send }))
+      expect(await within(sheet).findByRole('alert')).toHaveTextContent(words.lost)
+      expect(sent.map(({ body }) => body)).toEqual([expect.objectContaining({ cause: 'autre', keep_phrase: true })])
+      expect(screen.getByRole('dialog', { name: words.title })).toBe(sheet)
+      act(() => void sheet.dispatchEvent(new Event('cancel', { cancelable: true })))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: words.title })).toBeNull())
+
+      // Un nouveau tour : la réponse d'avant n'est plus la dernière, le geste attend celle qui vient.
+      await user.type(field(), 'Et demain ?{Enter}')
+      await waitFor(() => expect(bubbles().at(-1)).toBe('person : Et demain ?'))
+      expect(notThat()).toBeNull()
+    })
+  })
+
   describe('les actions d’une réponse', () => {
     const go = (screen: string, title: string, params: Record<string, string> = {}) => ({ type: 'go' as const, screen, title, params })
 

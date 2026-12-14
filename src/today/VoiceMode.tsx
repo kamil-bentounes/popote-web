@@ -26,6 +26,7 @@ import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Croix, Micro } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { backOf, blockOf } from './assistant-view'
+import { NotThat } from './NotThat'
 import { Bubble } from './PopoteSheet'
 import { awaitsValidation } from './recap'
 import { RecapBlock, type RecapHandle } from './RecapBlock'
@@ -249,6 +250,15 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
   function retry() {
     if (stage.kind === 'transcriptionFailed') void dictate(stage.audio, stage.key, stage.answer)
     else conversation.retry({ asker: 'voice' })
+    // « Réessayer » disparaît sous le focus : il revient au micro, comme à l'ouverture, plutôt qu'à la page derrière.
+    microphoneButton.current?.focus()
+  }
+
+  /** Coupe le micro et la voix ; l'écoute en cours, ou celle qui allait reprendre après la réponse, passe en pause. */
+  function pause() {
+    stopListening()
+    hush()
+    if (stage.kind === 'listening' || (stage.kind === 'turn' && conversation.exchange === null)) setStage({ kind: 'paused' })
   }
 
   const opened = useEffectEvent(() => {
@@ -288,10 +298,7 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
 
   // Hors de l'écran (arrière-plan, écran verrouillé), le micro et la voix se coupent : au retour, l'écran est en pause.
   const hidden = useEffectEvent(() => {
-    if (document.visibilityState !== 'hidden') return
-    stopListening()
-    hush()
-    if (stage.kind === 'listening' || (stage.kind === 'turn' && conversation.exchange === null)) setStage({ kind: 'paused' })
+    if (document.visibilityState === 'hidden') pause()
   })
   useEffect(() => {
     document.addEventListener('visibilitychange', hidden)
@@ -314,7 +321,10 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
     <dialog
       ref={dialog}
       aria-labelledby={nameId}
-      onClose={onClose}
+      // React fait remonter le `close` de la feuille « Ce n'est pas ça » : seul le sien ferme le mode vocal.
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
       // Sur PC, le mode vocal occupe la colonne de Popote (spec § 9) ; l'écran reste visible sous un voile.
       className="m-0 size-full max-h-none max-w-none border-0 bg-ciel p-0 text-encre backdrop:bg-ciel min-[900px]:ml-auto min-[900px]:w-90 min-[900px]:border-l-[length:var(--trait)] min-[900px]:border-encre min-[900px]:backdrop:bg-voile"
     >
@@ -363,6 +373,10 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
             <Bubble from="popote">
               <RecapBlock ref={recap} threadId={thread.id} block={block} asker="voice" onValidation={(noted) => void validated(noted)} />
             </Bubble>
+          )}
+          {/* Ce qu'on dit au micro pendant ce retour n'est pas pour lui : la feuille coupe l'écoute. */}
+          {conversation.exchange === null && conversation.answered !== null && answer !== null && conversation.answered.threadId === thread?.id && (
+            <NotThat key={conversation.answered.turnId} turn={conversation.answered} asker="voice" onOpen={pause} />
           )}
           {answered !== null && <Bubble from="person" segments={[{ t: 'txt', v: answered }]} />}
           {day !== null && <Bubble from="popote" segments={day} />}

@@ -277,6 +277,22 @@ export const today = {
     retry: 'Réessayer',
     /** § 6 : le bouton qui emmène vers l'écran que la réponse nomme ; il ne reprend pas son nom, celui d'un raccourci. */
     go: 'M’y emmener',
+    /** Sous la réponse d'un tour : quatre causes, et la phrase gardée seulement si la personne le dit (plan IA, I14c). */
+    notThat: {
+      open: 'Ce n’est pas ça',
+      title: 'Ce n’est pas ça',
+      cause: 'Qu’est-ce qui ne va pas\u202f?',
+      causes: { mauvais_chiffre: 'Mauvais chiffre', mauvais_ecran: 'Mauvais écran', pas_ce_que_j_ai_dit: 'Pas ce que j’ai dit', autre: 'Autre' },
+      chooseCause: 'Choisis ce qui ne va pas.',
+      keep: 'Je garde cette phrase pour apprendre\u202f?',
+      no: 'Non',
+      yes: 'Oui',
+      /** Ce que la page de confidentialité dit de la phrase gardée (`legal.ts`) : les deux doivent rester d'accord. */
+      keepHelp: 'Ta phrase et ma réponse, sans les prénoms du foyer\u202f: 30 jours dans l’appli, puis dans mes essais privés, jusqu’à ce que tu retires ton accord.',
+      send: 'Envoyer',
+      lost: 'Je ne retrouve plus cette réponse.',
+      thanks: 'Merci de me l’avoir dit.',
+    },
     resting: {
       title: 'Je me repose',
       /** `time` : « 6 h », « 6 h 30 », l'heure de retour rendue par l'API ; `tomorrow` : demain, sinon aujourd'hui (jours de Paris). */

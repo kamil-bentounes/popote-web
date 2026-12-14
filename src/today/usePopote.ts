@@ -9,6 +9,7 @@ import {
   TurnInterrupted,
   todayThreadOptions,
   voiceTodayThreadOptions,
+  type AnsweredTurn,
   type AssistantLimit,
   type Asker,
   type LimitReading,
@@ -46,6 +47,8 @@ export function usePopote({ pathname }: { pathname: string }) {
   const [exchange, setExchange] = useState<Exchange | null>(null)
   // Le bouton ou la question de la dernière réponse : le prochain envoi l'efface.
   const [action, setAction] = useState<TurnReply['action']>(null)
+  // Le tour de la dernière réponse, que « Ce n'est pas ça » vise : le fil relu ne le donne pas.
+  const [answered, setAnswered] = useState<AnsweredTurn | null>(null)
   const playing = useRef(false)
   // Gardée jusqu'à la réponse : une création rejouée après une coupure rend le même fil.
   const threadKey = useRef<CleIdempotence | null>(null)
@@ -70,6 +73,7 @@ export function usePopote({ pathname }: { pathname: string }) {
     if (playing.current) return
     playing.current = true
     setAction(null)
+    setAnswered(null)
     setExchange({ request, reply: null, status: 'waiting' })
     try {
       const id = await threadId(asker)
@@ -87,6 +91,7 @@ export function usePopote({ pathname }: { pathname: string }) {
       queryClient.setQueryData(THREAD, (known) => known && { ...known, messages: [...known.messages, ...turnMessages(request, reply.segments)] })
       setExchange(null)
       setAction(reply.action)
+      setAnswered({ threadId: id, turnId: request.turn_id })
       // Le fil relu donne aux messages leur heure et leur bloc ; jusque-là, ceux du tour tiennent leur place.
       void queryClient.invalidateQueries({ queryKey: THREAD })
     } catch (error) {
@@ -129,7 +134,7 @@ export function usePopote({ pathname }: { pathname: string }) {
     if (exchange?.status === 'failed') void play(exchange.request, asker)
   }
 
-  return { exchange, action, send, retry }
+  return { exchange, action, answered, send, retry }
 }
 
 export type Conversation = ReturnType<typeof usePopote>
