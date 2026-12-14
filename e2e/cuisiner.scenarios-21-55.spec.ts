@@ -317,15 +317,18 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
     { guestNames: { [COOK.lea]: 'Mamie' } },
   )
   let expired = false
-  const sessionExpired = http.post(`${API}/cooking-sessions/${sessionId(1)}/gestures`, () =>
-    expired ? problem(401, 'non_authentifie') : undefined,
-  )
+  // Une session expirée l'est pour toutes ses routes : la cuisine que l'écran relit pendant qu'il mène à la porte (le cache vidé
+  // relance ses lectures) répond elle aussi `401`, sans quoi sa relecture regarderait l'appareil après la purge.
+  const sessionExpired = [
+    http.post(`${API}/cooking-sessions/${sessionId(1)}/gestures`, () => (expired ? problem(401, 'non_authentifie') : undefined)),
+    http.get(`${API}/cooking-sessions/${sessionId(1)}/kitchen`, () => (expired ? problem(401, 'non_authentifie') : undefined)),
+  ]
   // La `401` ramène à la porte. Un navigateur qui propose les clés dans le champ (Chromium) y demande aussitôt un défi ; WebKit sous
   // Playwright ne le propose pas, la porte le dit et rien ne part.
   const door = http.post(`${API}/passkey-challenges`, () =>
     fresh({ options: { challenge: 'AQID', rpId: 'popote.invalid', userVerification: 'required', allowCredentials: [] } }),
   )
-  await connect(page, SAM, [sessionExpired, door, ...api.handlers, ...cooking.handlers], unexpected)
+  await connect(page, SAM, [...sessionExpired, door, ...api.handlers, ...cooking.handlers], unexpected)
   await page.goto(kitchenOf(sessionId(1)))
   await done(page)
   await expect(cardSaying(page, STEPS.spices.text)).toBeVisible()
@@ -341,7 +344,10 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
   await done(page)
   await expect.poll(() => keptKitchens(page)).toEqual([])
   await expect(page.getByRole('status').filter({ hasText: 'Ta session a expiré. Reconnecte-toi pour continuer.' })).toBeVisible()
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 401/)])
+  // Le geste refusé, et la relecture de la cuisine si elle part avant que la porte ne remplace l'écran.
+  const refused = problemes.splice(0)
+  expect(refused).not.toHaveLength(0)
+  for (const failure of refused) expect(failure).toMatch(/status of 401/)
   expect(unexpected).toEqual([])
 })
 
