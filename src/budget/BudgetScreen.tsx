@@ -33,7 +33,7 @@ import { usePendingProposal } from './usePendingProposal'
  */
 export function BudgetScreen() {
   const { data: me } = useMoi()
-  const { data: state } = useBudget()
+  const { data: state, isFetching: stateRereading } = useBudget()
   // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
   // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
   const router = useRouter()
@@ -50,7 +50,7 @@ export function BudgetScreen() {
     void router.navigate({ to: '/budget', replace: true, resetScroll: false, state: (previous) => ({ ...previous, sorted: undefined }) })
   }, [router])
   const writes = useBudgetWrites()
-  const proposal = usePendingProposal(state)
+  const proposal = usePendingProposal(state, stateRereading)
   const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name

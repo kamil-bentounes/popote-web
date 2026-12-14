@@ -451,6 +451,37 @@ describe('l’écran Budget', () => {
       expect(agree()).toBeInTheDocument()
     })
 
+    it('répondu, la proposition close se relit avant le budget : la bulle ne la dit pas illisible le temps qu’il arrive', async () => {
+      let closedRead = false
+      let release: () => void = () => undefined
+      const budgetReread = new Promise<void>((resolve) => (release = resolve))
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: fromLea(), last_answered: null })),
+        http.post(`${API}/budget/proposals/:id/answers`, () => {
+          serveur.use(
+            http.get(`${API}/budget/proposals/current`, () => {
+              closedRead = true
+              return HttpResponse.json({ proposal: null, last_answered: null })
+            }),
+            http.get(`${API}/me/budget`, async () => {
+              await budgetReread
+              return HttpResponse.json(budgetState())
+            }),
+          )
+          return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+        }),
+      )
+      await shows(proposed())
+      await waitFor(() => expect(bubbleText()).toBe(PLAN))
+      await userEvent.setup().click(screen.getByRole('button', { name: 'D’accord' }))
+      await waitFor(() => expect(closedRead).toBe(true))
+      // Le rendu qui suivrait la relecture de la proposition : on lui en laisse le temps avant de dire qu'il n'a rien montré.
+      await expect(screen.findByText('Je n’arrive pas à lire la proposition.', undefined, { timeout: 300 })).rejects.toThrow(/Unable to find/)
+      release()
+      await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+      expect(unread()).toBeNull()
+    })
+
     it('« Verser plus » : la somme, le mois, la part de chacun, puis la réponse part pour cette proposition', async () => {
       const shortfall = {
         type: 'shortfall' as const,
