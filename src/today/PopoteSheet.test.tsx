@@ -8,6 +8,7 @@ import { advances } from '../textes/budget-advances'
 import { today as texts } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
+import { fakeDraft } from '../test/budget-setup'
 import { foyerDe, LEA, LEA_ID, SAM as SAM_MEMBER, SAM_MOI } from '../test/foyer'
 import { API, mountHome, plain } from '../test/home'
 import { stubWidth } from '../test/viewport'
@@ -152,6 +153,15 @@ const withBlock = (block: Block, said = 'J’ai mangé les lasagnes, un yaourt e
   pending_block: block.state === 'pending' ? block : null,
   last_block: block,
 })
+/** Le même fil, la réponse qui porte le bloc dite par `segments`. */
+const answeredWith = (thread: Thread, segments: Segment[]): Thread => ({
+  ...thread,
+  messages: thread.messages.map((message, index) => (index === thread.messages.length - 1 ? { ...message, segments } : message)),
+})
+/** La conclusion que l'API écrit au fil juste après avoir répondu à la validation (« C'est noté. »). */
+function concludeLater(threads: Map<string, Thread>, conclusion: string) {
+  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null }), 50)
+}
 const refusal = (status: number, code: string, block?: Block) =>
   HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
@@ -511,6 +521,23 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(todayReads).toBeGreaterThan(readsBefore))
     })
 
+    it('validé, ses lignes passent en ✓, la conclusion de Popote vient sans rouvrir la feuille, et le focus reste sur le bloc', async () => {
+      const { threads } = assistant({ thread: withBlock(recapBlock()) })
+      blockRoutes(threads, {
+        validate: () => {
+          concludeLater(threads, 'Tout est noté. Il te reste 1 222 kcal aujourd’hui.')
+          return HttpResponse.json({ block: recapBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+        },
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(validateButton()).toBeDisabled())
+      expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.compris])
+      await waitFor(() => expect(recap()).toHaveFocus())
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté. Il te reste 1 222 kcal aujourd’hui.'))
+    })
+
     it.each([
       [409, 'bloc_version_perimee', 'pending', words.refused.changed],
       [409, 'moment_change', 'pending', words.refused.changed],
@@ -565,8 +592,10 @@ describe('la feuille de Popote', () => {
       expect(plain(recap().textContent)).toMatch(/^Voilà ce que j’ai compris\. Il me manque une chose\./)
       expect(within(recap()).getByRole('img', { name: words.marks.a_preciser })).toBeTruthy()
       expect(validateButton()).toBeNull()
+      expect(plain(recap().textContent)).not.toContain('En tout')
       await user.click(within(recap()).getByRole('button', { name: 'Une poignée, 30 g' }))
       await waitFor(() => expect(validateButton()).toBeEnabled())
+      expect(plain(recap().textContent)).toContain('En tout : + 740 kcal, + 43 g prot.')
       expect(sent.modifications).toEqual([{ version: 1, meal: null, lines: [{ id: CHIPS.id, remove: false, quantity: { value: 30, unit: 'g' } }] }])
       expect(recapLines()).toHaveLength(3)
     })
@@ -596,6 +625,8 @@ describe('la feuille de Popote', () => {
       expect(validateButton()).toBeNull()
       await user.click(within(recap()).getByRole('button', { name: 'Dîner' }))
       await waitFor(() => expect(sent.modifications).toEqual([{ version: 1, meal: 'dinner', lines: [] }]))
+      // La question répondue part avec son bouton : le focus reste sur le bloc recomposé.
+      await waitFor(() => expect(recap()).toHaveFocus())
     })
 
     it('« Modifier » rend chaque ligne modifiable : seules les corrections partent, et le bloc recomposé revient', async () => {
@@ -690,6 +721,21 @@ describe('la feuille de Popote', () => {
       expect(sent).toEqual([])
     })
 
+    it('la phrase du réglage n’est dite qu’une fois : la réponse qui la porte ne la répète pas, l’avis qui la précède reste', async () => {
+      assistant({ thread: answeredWith(withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), GOALS_SUMMARY) })
+      await openPopote()
+      await waitFor(() => expect(said()).toBe('Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.'))
+      expect(bubbles().slice(2)).toEqual(['person : Mets-moi 2 200 kcal', `popote : Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.${words.validate}${words.modify}`])
+    })
+
+    it('en mode réduit, l’avis fondu dans la phrase du réglage reste seul dans la bulle', async () => {
+      const merged: Segment[] = [{ t: 'txt', v: 'Je fais court aujourd’hui. Énergie : 2\u202f200 kcal' }, GOALS_SUMMARY[1]!]
+      assistant({ thread: answeredWith(withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), merged) })
+      await openPopote()
+      await waitFor(() => expect(said()).toBe('Énergie : 2 200 kcal au lieu de 2 400, à partir de demain.'))
+      expect(bubbles().at(-2)).toBe('popote : Je fais court aujourd’hui.')
+    })
+
     it('un « oui » écrit part comme un message : le réglage ne se valide qu’au toucher', async () => {
       const { threads, turns } = assistant({ thread: withBlock(settingBlock(), 'Mets-moi 2 200 kcal'), answer: replies([{ t: 'txt', v: 'Touche « Valider » pour l’appliquer.' }]) })
       const sent = validations(threads, validated)
@@ -774,12 +820,14 @@ describe('la feuille de Popote', () => {
       expect(within(shownBlock()).queryByRole('button')).toBeNull()
     })
 
-    it('n’affiche pas un bloc d’un genre qu’elle ne montre pas, ni sa bulle', async () => {
+    it('dit qu’elle ne sait pas montrer un bloc d’un genre inconnu, sans rien laisser valider', async () => {
       assistant({ thread: withBlock(settingBlock({ kind: 'navigation', content: {} })) })
       const { sheet } = await openPopote()
-      await waitFor(() => expect(bubbles()).toHaveLength(4))
-      expect(log().querySelector('[data-block]')).toBeNull()
-      expect(within(sheet).getByRole('button', { name: texts.popote.shortcuts[0] })).toBeInTheDocument()
+      const unreadable = texts.popote.recap.unreadable
+      await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))
+      expect(bubbles().at(-2)).toBe('popote : Voilà.')
+      expect(within(shownBlock()).queryByRole('button')).toBeNull()
+      expect(within(sheet).queryByRole('button', { name: texts.popote.shortcuts[0] })).toBeNull()
     })
   })
 
@@ -844,6 +892,24 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(validateButton()).toBeDisabled())
       expect(sent).toEqual([{ action: 'valider', version: 1 }])
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['budget', 'setup'])
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+    })
+
+    it('une charge déjà dite à un autre montant se corrige dans le budget : le bloc y mène et la feuille se ferme', async () => {
+      const { threads } = assistant({ thread: withBlock(chargesBlock(), SAID) })
+      validations(threads, () =>
+        HttpResponse.json({ ...problem(409, 'charges_refusees'), block: chargesBlock(), reason: 'charge_existe', line: 1 }, { status: 409, headers: { 'Content-Type': 'application/problem+json' } }),
+      )
+      const { user, routeur } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      expect(within(shownBlock()).queryByRole('button', { name: words.refused.correct })).toBeNull()
+      await user.click(validateButton()!)
+      await waitFor(() => expect(said()).toContain('La charge « Internet » est déjà dite, à un autre montant : rien n’est noté.'))
+      // L'écran de la mise en place, où elle mène, lit son brouillon.
+      fakeDraft(server)
+      await user.click(within(shownBlock()).getByRole('button', { name: words.refused.correct }))
+      await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget/poser'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: texts.popote.title })).toBeNull())
     })
 
     it('une consigne glissée dans un nom de charge reste un nom, montré tel quel', async () => {
@@ -995,6 +1061,16 @@ describe('la feuille de Popote', () => {
       expect(sent).toEqual([{ action: 'rembourser', version: 1 }])
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['budget'])
       expect(said()).not.toContain(advances.repeat.question.strong)
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+    })
+
+    it('la phrase de l’avance n’est dite qu’une fois : la réponse qui la porte ne la répète pas', async () => {
+      assistant({ thread: answeredWith(withBlock(moneyBlock('avance'), SAID), ADVANCE_SUMMARY) })
+      await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      expect(bubbles().slice(2, 3)).toEqual([`person : ${SAID}`])
+      expect(bubbles().slice(3)).toHaveLength(1)
+      expect(bubbles()[3]).toMatch(/^popote : Tu as avancé l’électricité, 82,40 €\. Le compte joint te doit/)
     })
 
     it('« Valider » une avance retirée de mon virement demande « je le refais chaque mois ? » ; « Oui, chaque mois » la répète', async () => {
@@ -1069,6 +1145,71 @@ describe('la feuille de Popote', () => {
       const unreadable = texts.popote.recap.unreadable
       await waitFor(() => expect(said()).toBe(plain(`${unreadable.strong}${unreadable.after}`)))
       expect(within(shownBlock()).queryByRole('button')).toBeNull()
+    })
+  })
+
+  describe('le bloc « fait » (retenir ce que la personne dit)', () => {
+    const words = texts.popote.fact
+    const FACT_ID = '00000000-0000-4000-8000-0000000000f2'
+    const SAID = 'J’adore les courgettes, retiens-le'
+    const PROPOSAL: Segment[] = [
+      { t: 'txt', v: 'Je peux retenir : ' },
+      { t: 'gras', v: 'Aime : Courgette' },
+      { t: 'txt', v: ' (pour toi).' },
+    ]
+    const factBlock = (more: Partial<Block> = {}) =>
+      ({
+        id: FACT_ID,
+        version: 1,
+        kind: 'fait',
+        day: '2026-11-13',
+        expires_at: '2026-11-13T23:00:00Z',
+        state: 'pending',
+        can_validate: true,
+        recompose_reason: null,
+        content: { categorie: 'aime', portee: 'moi', objet: { food_id: '00000000-0000-4000-8000-0000000000f3' }, garde_sante: false },
+        ...more,
+      }) as Block
+    const button = (name: string) => within(shownBlock()).getByRole('button', { name })
+
+    it('propose le fait que dit la réponse, avec « Valider » et « Non » ; rien n’est retenu sans eux', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => HttpResponse.json({ block: factBlock({ state: 'validated' }), meal_entry: null }))
+      const { user, sheet } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      expect(bubbles().at(-2)).toBe('popote : Je peux retenir : Aime : Courgette (pour toi).')
+      expect(button(words.refuse)).toBeEnabled()
+      for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
+      expect(await verifieAxe(document.body)).toEqual([])
+      await user.click(screen.getByRole('button', { name: texts.popote.close }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(sent).toEqual([])
+    })
+
+    it('« Valider » le retient une seule fois ; la conclusion de Popote suit, et le focus reste sur le bloc', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => {
+        concludeLater(threads, 'C’est retenu.')
+        return HttpResponse.json({ block: factBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.validate)).toBeEnabled())
+      await user.dblClick(button(words.validate))
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(button(words.refuse)).toBeDisabled()
+      expect(sent).toEqual([{ action: 'valider', version: 1 }])
+      await waitFor(() => expect(shownBlock()).toHaveFocus())
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : C’est retenu.'))
+    })
+
+    it('« Non » l’abandonne : rien n’est retenu', async () => {
+      const { threads } = assistant({ thread: answeredWith(withBlock(factBlock(), SAID), PROPOSAL) })
+      const sent = validations(threads, () => HttpResponse.json({ block: factBlock({ state: 'abandoned', can_validate: false }), meal_entry: null }))
+      const { user } = await openPopote()
+      await waitFor(() => expect(button(words.refuse)).toBeEnabled())
+      await user.click(button(words.refuse))
+      await waitFor(() => expect(button(words.validate)).toBeDisabled())
+      expect(sent).toEqual([{ action: 'abandonner', version: 1 }])
     })
   })
 

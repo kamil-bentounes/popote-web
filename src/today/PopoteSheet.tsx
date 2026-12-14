@@ -15,11 +15,15 @@ import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { blockOf } from './assistant-view'
-import { destinationOf } from './popote-screen'
+import { UnreadableBlock } from './BlockFrame'
 import { ChargesBlock } from './ChargesBlock'
+import { FactBlock } from './FactBlock'
+import { readMoney } from './money'
 import { MoneyBlock } from './MoneyBlock'
+import { destinationOf } from './popote-screen'
 import { RecapBlock } from './RecapBlock'
 import { Segments } from './Segments'
+import { readSetting } from './setting'
 import { SettingBlock } from './SettingBlock'
 import type { Conversation, Target } from './usePopote'
 import { usePopoteView, type PopoteView } from './usePopoteView'
@@ -119,21 +123,47 @@ function Shortcuts({ children }: { children: ReactNode }) {
 // `onGo` : le bloc emmène vers un écran ; `onModify` : il rend le champ, pour redire ce qu'il a compris.
 type BlockView = ComponentType<{ threadId: string; block: Block; onGo?: () => void; onModify?: () => void }>
 
-// Les genres de bloc que le fil montre ; un autre n'a ni bloc ni bulle (spec Foyer § 9.4 : « un bloc d'un type hors de la liste
-// n'est pas affiché »).
-const BLOCK_VIEWS: Partial<Record<Block['kind'], BlockView>> = {
-  recapitulatif: RecapBlock,
-  reglage: SettingBlock,
-  charges: ChargesBlock,
-  depense: MoneyBlock,
-  avance: MoneyBlock,
+interface BlockKind {
+  View: BlockView
+  /** La phrase que le bloc montre lui-même, et que le serveur écrit aussi dans le message qui le porte. */
+  phrase?: (content: unknown) => Segment[] | undefined
 }
 
-/** Le bloc que montre un message, s'il est d'un genre que le fil sait montrer. */
-function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): { block: Block; View: BlockView } | null {
+const moneyPhrase = (content: unknown) => readMoney(content)?.summary
+
+const BLOCK_KINDS: Record<Block['kind'], BlockKind> = {
+  recapitulatif: { View: RecapBlock },
+  fait: { View: FactBlock },
+  reglage: { View: SettingBlock, phrase: (content) => readSetting(content)?.summary },
+  charges: { View: ChargesBlock },
+  depense: { View: MoneyBlock, phrase: moneyPhrase },
+  avance: { View: MoneyBlock, phrase: moneyPhrase },
+}
+
+// Un genre que l'API a ajouté depuis cette version de l'écran : le fil dit qu'il ne sait pas le montrer, rien ne se valide.
+const UNKNOWN_KIND: BlockKind = { View: UnreadableBlock }
+
+/** Le bloc que montre un message, et comment le montrer. */
+function shownBlockOf(thread: Thread, ref: Thread['messages'][number]['block_ref']): { block: Block; kind: BlockKind } | null {
   const block = blockOf(thread, ref)
-  const View = block && BLOCK_VIEWS[block.kind]
-  return block && View ? { block, View } : null
+  if (block === null) return null
+  return { block, kind: Object.hasOwn(BLOCK_KINDS, block.kind) ? BLOCK_KINDS[block.kind] : UNKNOWN_KIND }
+}
+
+/**
+ * Le message sans la phrase du bloc qu'il porte, quand il finit par elle : le bloc la dit déjà. Ce qui la précède (l'avis du mode
+ * réduit) reste. Les textes se comparent sans le gras : le serveur fond l'avis et la phrase en segments différents.
+ */
+function withoutBlockPhrase(segments: Segment[], phrase: Segment[]): Segment[] {
+  const text = segments.map((segment) => segment.v).join('')
+  const ending = phrase.map((segment) => segment.v).join('')
+  if (ending === '' || !text.endsWith(ending)) return segments
+  let left = text.length - ending.length
+  return segments.flatMap((segment) => {
+    const kept = segment.v.slice(0, Math.max(left, 0))
+    left -= segment.v.length
+    return kept.trim() === '' ? [] : [{ ...segment, v: kept }]
+  })
 }
 
 /**
@@ -158,14 +188,16 @@ export function PopoteThread({
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
         const shown = shownBlockOf(thread, message.block_ref)
+        const phrase = shown?.kind.phrase?.(shown.block.content)
+        const segments = phrase === undefined ? message.segments : withoutBlockPhrase(message.segments, phrase)
         return (
           // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
           // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
           <Fragment key={index}>
-            <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={message.segments} />
+            {segments.length > 0 && <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={segments} />}
             {shown !== null && (
               <Bubble from="popote">
-                <shown.View threadId={thread.id} block={shown.block} onGo={onGo} onModify={onModify} />
+                <shown.kind.View threadId={thread.id} block={shown.block} onGo={onGo} onModify={onModify} />
               </Bubble>
             )}
           </Fragment>

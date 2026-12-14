@@ -348,6 +348,11 @@ export const today = {
         failed: didNotWork,
       },
     },
+    /** Un fait que Popote propose de retenir : la bulle le dit (« Je peux retenir : **Aime : Courgette** (pour toi). »). Proposés. */
+    fact: {
+      validate: 'Valider',
+      refuse: 'Non',
+    },
     /** Un réglage que Popote propose (spec Foyer § 9.4) : ce qu'il change vient du serveur. */
     setting: {
       validate: 'Valider',
@@ -362,7 +367,10 @@ export const today = {
         `${label}, ${amount} ${per}${dueMonth === null ? '' : `, la prochaine en ${dueMonth}`}, ${whose}`,
       /** Le Budget refuse une ligne : aucune n'est posée. Proposées, comme le refus d'une pastille sur l'écran. */
       refused: {
-        exists: (label: string): Phrase => ({ strong: `${label} est déjà dite,`, after: ' à un autre montant. Corrige-la sur l’écran.' }),
+        // « La charge » porte l'accord : le nom dit (« Loyer », « Électricité ») n'a pas de genre connu.
+        exists: (label: string): Phrase => ({ strong: `La charge « ${label} » est déjà dite,`, after: ' à un autre montant : rien n’est noté.' }),
+        /** Mène à la mise en place du budget, où la charge déjà dite se corrige. */
+        correct: 'La corriger dans le budget',
         posed: { strong: 'Le budget est déjà posé.', after: ' Ses charges se changent dans le Budget.' } satisfies Phrase,
         other: (label: string): Phrase => ({ strong: `${label} ne passe pas.`, after: ' Rien n’est noté.' }),
       },

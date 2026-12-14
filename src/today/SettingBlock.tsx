@@ -3,6 +3,7 @@ import type { Block } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
+import { BlockFrame, UnreadableBlock } from './BlockFrame'
 import { Segments } from './Segments'
 import { effectOf, readSetting, type Setting } from './setting'
 import { useBlockActions } from './useBlockActions'
@@ -16,22 +17,12 @@ const words = texts.popote.setting
  */
 export function SettingBlock({ threadId, block, onGo }: { threadId: string; block: Block; onGo?: () => void }) {
   const setting = readSetting(block.content)
-  return (
-    <div data-block className="flex flex-col gap-2.5">
-      {setting === null ? (
-        <p>
-          <StrongPhrase phrase={texts.popote.recap.unreadable} />
-        </p>
-      ) : (
-        <ReadableSetting threadId={threadId} block={block} setting={setting} onGo={onGo} />
-      )}
-    </div>
-  )
+  return setting === null ? <UnreadableBlock /> : <ReadableSetting threadId={threadId} block={block} setting={setting} onGo={onGo} />
 }
 
 function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string; block: Block; setting: Setting; onGo?: () => void }) {
   const { screen, written } = effectOf(setting.kind)
-  const { validate, busy, notice, lost } = useBlockActions(threadId, block, { written })
+  const { validate, busy, notice, lost, frame } = useBlockActions(threadId, block, { written })
   const navigate = useNavigate()
   const pending = block.state === 'pending' && !lost
 
@@ -41,7 +32,7 @@ function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string;
   }
 
   return (
-    <>
+    <BlockFrame ref={frame}>
       <p>
         <Segments segments={setting.summary} />
       </p>
@@ -60,6 +51,6 @@ function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string;
           </Button>
         )}
       </div>
-    </>
+    </BlockFrame>
   )
 }

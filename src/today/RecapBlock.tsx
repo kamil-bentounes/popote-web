@@ -4,6 +4,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
+import { BlockFrame, UnreadableBlock } from './BlockFrame'
 import { LabelReader } from './LabelReader'
 import { NumberField } from './NumberField'
 import { asksSomething, learnsFromLabel, readRecap, type Choice, type Recap, type RecapLine } from './recap'
@@ -28,26 +29,16 @@ interface RecapProps {
 /**
  * Un récapitulatif de Popote (spec § 5.6, § 5.7, § 6), dans le fil : ses lignes et leurs marques, son total, « Tout valider » et
  * « Modifier ». Il montre le bloc tel que le serveur le tient : une charge illisible n'est pas montrée du tout, pour ne jamais faire
- * valider des lignes que la personne n'a pas vues.
+ * valider des lignes que la personne n'a pas vues. Validé, toutes ses lignes passent en ✓ (spec § 7).
  */
 export function RecapBlock({ block, ...props }: RecapProps) {
-  // L'API ne compose encore que des récapitulatifs : un autre genre viendra avec l'écran qui le montre.
+  // Le mode vocal ne montre que des récapitulatifs, sans regarder le genre du bloc : un autre n'y est pas lisible.
   const recap = block.kind === 'recapitulatif' ? readRecap(block.content) : null
-  return (
-    <div data-block className="flex flex-col gap-2.5">
-      {recap === null ? (
-        <p>
-          <StrongPhrase phrase={words.unreadable} />
-        </p>
-      ) : (
-        <ReadableRecap block={block} recap={recap} {...props} />
-      )}
-    </div>
-  )
+  return recap === null ? <UnreadableBlock /> : <ReadableRecap block={block} recap={recap} {...props} />
 }
 
 function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, ref }: RecapProps & { recap: Recap }) {
-  const { validate, modify, busy, notice, lost } = useBlockActions(threadId, block, { asker, onValidation })
+  const { validate, modify, busy, notice, lost, frame } = useBlockActions(threadId, block, { asker, onValidation })
   // La correction ouverte vaut pour la version vue : le bloc recomposé (ou refusé) la referme.
   const [editing, setEditing] = useState<{ version: number; focus: Focus } | null>(null)
   const pending = block.state === 'pending' && !lost
@@ -55,6 +46,9 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
   const isEditing = openEdit !== null
   const asking = asksSomething(recap)
   const validatable = pending && block.can_validate && !asking && !busy
+  const validated = block.state === 'validated'
+  // Une ligne sans ses valeurs n'est pas comptée : le total attend qu'elle les ait.
+  const counted = recap.lines.every((line) => line.kcal !== null && line.protein_g !== null)
   const heading = useRef<HTMLParagraphElement>(null)
   const wasEditing = useRef(false)
   const actions = asker === 'voice' ? { validate: texts.voice.validate, modify: texts.voice.correct } : { validate: words.validate, modify: words.modify }
@@ -86,7 +80,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
   }
 
   return (
-    <>
+    <BlockFrame ref={frame}>
       <p ref={heading} tabIndex={-1} className="focus-visible:outline-none">
         <StrongPhrase phrase={recap.meal !== null && recap.missing === 0 ? words.heading(recap.meal) : words.missing(recap.missing)} />
       </p>
@@ -96,7 +90,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
         <ul className="flex flex-col gap-1.5">
           {recap.lines.map((line) => (
             <li key={line.id}>
-              <Mark mark={line.mark} /> <LineText line={line} />
+              <Mark mark={validated ? 'compris' : line.mark} /> <LineText line={line} />
               {pending && line.question !== null && line.question.answers.length > 0 && (
                 <Answers answers={line.question.answers} busy={busy} onAnswer={(answer) => answerLine(line, answer)} />
               )}
@@ -120,7 +114,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
           {pending && <Answers answers={recap.question.answers.filter((answer) => answer.meal !== null)} busy={busy} onAnswer={answerMeal} />}
         </p>
       )}
-      <p>{words.total(recap.total.kcal, recap.total.protein_g)}</p>
+      {counted && <p>{words.total(recap.total.kcal, recap.total.protein_g)}</p>}
       {notice !== null && (
         <p>
           <StrongPhrase phrase={notice} />
@@ -140,7 +134,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
           )}
         </div>
       )}
-    </>
+    </BlockFrame>
   )
 }
 
