@@ -98,6 +98,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/faits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ce que l'assistant retient
+         * @description Les faits que la personne a validés : les siens (`moi`) et ceux du foyer, jamais les faits `moi` de l'autre membre. Chacun dit sa catégorie et son objet, fermés, et un libellé écrit par le serveur.
+         */
+        get: operations["get_assistant_facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/faits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Oublier un fait
+         * @description Un fait de l'autre membre ou inconnu : `404 fait_introuvable`.
+         */
+        delete: operations["delete_assistant_fact"];
+        options?: never;
+        head?: never;
+        /**
+         * Corriger ou confirmer un fait
+         * @description `application/merge-patch+json` et `If-Match: "v<version>"` : la portée, l'aliment d'un goût ou la valeur des autres catégories se changent, jamais la catégorie ; un corps vide confirme le fait. Toute correction repousse la revue d'un an. Un objet hors de la catégorie ou un aliment inconnu : `422`. La portée visée tient déjà 60 faits : `409 faits_au_plafond` ; le même fait y est : `409 fait_deja_retenu`. Un fait de l'autre membre ou inconnu : `404 fait_introuvable`. Sans `If-Match` : `428` ; version périmée : `412` avec le fait à jour.
+         */
+        patch: operations["patch_assistant_fact"];
+        trace?: never;
+    };
     "/api/v1/assistant/limite": {
         parameters: {
             query?: never;
@@ -157,6 +201,46 @@ export interface paths {
         put: operations["put_assistant_task_model"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/retours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * « Ce n'est pas ça »
+         * @description Sous une réponse de Popote : une cause parmi quatre, et l'accord de garder la phrase pour apprendre. Le retour se garde sans texte, 90 jours. Avec l'accord, la phrase et la réponse sont gardées, les prénoms du foyer masqués, les adresses et les identifiants retirés : 30 jours au plus en base, puis dans le jeu privé d'évaluation, hors de la base ; le renvoyer sans accord les efface. Le même tour renvoyé change la cause et l'accord. Un tour de l'autre membre, en cours ou inconnu : `404 reponse_introuvable`.
+         */
+        post: operations["post_assistant_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/retours/phrases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retirer l'accord de garder ses phrases
+         * @description D'un geste, pour toutes ses phrases gardées : l'accord passe à non sur chaque retour, les phrases encore en base sont effacées, et celles déjà sorties vers le jeu privé d'évaluation en sont retirées au prochain ménage, le lendemain au plus tard. Les retours restent, sans texte.
+         */
+        delete: operations["delete_assistant_kept_phrases"];
         options?: never;
         head?: never;
         patch?: never;
@@ -236,6 +320,26 @@ export interface paths {
          * @description Confirme le revenu et la part de la personne qui répond. `plan_version` est celle du récapitulatif affiché : périmée, `409 plan_perime` avec le brouillon. `201` la première fois, `200` si la personne avait déjà accepté (rien ne change). Le budget doit être posé (`409 plan_non_pose`) et complet (`422 budget_incomplet`).
          */
         post: operations["create_budget_acceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budget/advances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les avances et dépenses à la main du mois
+         * @description Celles qui comptent dans le mois courant, confirmées ou à confirmer (jamais une annulée), la plus récente d'abord, 50 au plus. `can_cancel` dit si la personne peut l'annuler : elle l'a payée ou l'a dite, et le point du mois n'est pas validé. Rien d'un autre foyer. `403 aucun_foyer` sans foyer.
+         */
+        get: operations["list_budget_advances"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -705,6 +809,26 @@ export interface paths {
          * @description `{label, remember_rule}` : accepter ou corriger une proposition, répondre à « À toi de dire », recorriger une opération validée tant que le point de son mois ne l'est pas (`409 mois_valide`) ; pour un perso, dans le mois courant seulement (`409 mois_clos`), et par son titulaire seul (`403 compte_d_un_autre`). L'étiquette doit être dans la liste de l'opération (`422 etiquette_hors_liste`) ; un crédit à départager ne se range pas chez une place (`409 virement_a_departager` : chacun répond). `remember_rule` retient le libellé (pour un perso, une règle à toi) : la règle est rendue (`409 trop_de_regles` au-delà de 500, rien n'est alors rangé). `{double_payment}` (`question: double_payment`) : l'opération se range sur la charge avancée ; `mistaken` annule aussi l'avance (`409 mois_valide` si son point est validé). La personne qui a payé ou celle qui a dit l'avance répond (`403 reserve_au_payeur`) ; `409 sans_double_paiement` si la question est tombée. `If-Match: "v<version>"` ; version périmée : `412` avec l'opération à jour.
          */
         patch: operations["update_budget_operation"];
+        trace?: never;
+    };
+    "/api/v1/budget/operations/{id}/household-advances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Valider le bloc d'avance de « C'était pour le foyer ? »
+         * @description Note l'avance que ce débit de ton perso a payée pour le foyer et range l'opération « pour le foyer », d'un même geste : l'avance est confirmée et se retire de ton prochain virement. Le corps reprend le brouillon de `household-answers`, modifiable ; sa charge, nulle dans le brouillon, se choisit avant. Par toi seul (`403 compte_d_un_autre`), pour un débit (`422 etiquette_hors_liste`), au plus son montant (`422 montant_au_dela`). Une seule avance par opération : `409 deja_pour_le_foyer`. Une charge fixe déjà passée sur le joint ou déjà avancée ce mois-ci : `409 deja_passee` (avec `paid_on`) ou `409 deja_avancee`.
+         */
+        post: operations["create_budget_operation_household_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/budget/operations/{id}/household-answers": {
@@ -1579,6 +1703,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cooking-sessions/{id}/hands-free": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Écouter en mains libres
+         * @description Cet appareil, la session de connexion de la requête, écoute la session pour 60 s ; à reprendre toutes les 20 s tant qu'il écoute (`outcome: renewed`). Un bail passé, une déconnexion ou un départ du foyer libèrent l'écoute. `409 mains_libres_prises` avec `listener` (`person_id`) quand un autre appareil écoute ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         */
+        post: operations["take_hands_free"];
+        /**
+         * Arrêter d'écouter en mains libres
+         * @description Rend l'écoute que tient cet appareil, dans tout état de la session. Un appareil qui n'écoute pas, ou plus, rend `outcome: already_done`. `404 session_introuvable` hors du foyer.
+         */
+        delete: operations["release_hands_free"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cooking-sessions/{id}/kitchen": {
         parameters: {
             query?: never;
@@ -1630,7 +1778,7 @@ export interface paths {
         put?: never;
         /**
          * Proposer un menu
-         * @description Avant la cuisine : le meilleur menu pour les parts de la session (`propose`), ou le suivant du classement (`another`, avec le `rank` du menu affiché). « Changer » (`change`, avec le `menu_hash` du menu affiché et la recette `card`) : la recette cède sa place, aux mêmes parts, à celle qui la suit dans le classement des recettes hors du reste du menu. « J'en propose » (`complete`) : les recettes retenues gardent leurs parts, et Popote complète jusqu'à la cible. Les mêmes entrées redonnent le même menu. Chaque recette porte une raison d'une liste fermée. Le menu n'est pas retenu : `menu_hash` le désigne une heure pour « Ça me va ». Son temps (`minutes_two`) se calcule à part : `minutes_job_id` se suit par `GET …/plan-jobs/{id}`. `reduced_to` quand la cible ne se fait pas ; `allergy_notice: unknown` tant que les allergies du foyer ne sont pas connues. `409 plus_de_menu` au bout du classement, sans recette à proposer, sans part qui manque ou avec une recette retenue qu'on ne peut plus proposer ; `409 menu_perime` pour un menu à changer inconnu, de plus d'une heure ou proposé avant un changement de la session ; `422 carte_hors_du_menu` ; `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée. Les filtres (`filters`) écartent des types de plat, des aliments et les recettes plus longues que `max_minutes`, et veulent qu'au moins un plat se serve de `want_appliance` ; ils ne touchent pas une recette déjà retenue ni le reste d'un menu à changer. Avec `propose`, `phrase` y ajoute ce qu'elle dit (`understood`) ; si elle n'en dit rien, `understood` est nul et le menu affiché ne change pas ; `422 trop_de_filtres` si elle porte les aliments écartés au-delà de ce qu'une demande accepte. `429 limite_assistant` (avec `back_at` et `Retry-After`) quand la limite de Popote est atteinte ; `503 lecture_indisponible` quand Popote ne peut pas lire la phrase. Sans réponse gardée : `Idempotency-Key` n'est pas lue, la même demande redonne le même menu.
+         * @description Avant la cuisine : le meilleur menu pour les parts de la session (`propose`), ou le suivant du classement (`another`, avec le `rank` du menu affiché). « Changer » (`change`, avec le `menu_hash` du menu affiché et la recette `card`) : la recette cède sa place, aux mêmes parts, à celle qui la suit dans le classement des recettes hors du reste du menu. « moins » et « plus » (`resize`, avec le `menu_hash` du menu affiché, la recette `card` et ses nouvelles parts `servings`, de 0 à 20) : la recette prend ces parts, ou s'en va à 0, et le reste ne bouge pas. « J'en propose » (`complete`) : les recettes retenues gardent leurs parts, et Popote complète jusqu'à la cible. Les mêmes entrées redonnent le même menu. Chaque recette porte une raison d'une liste fermée. Le menu n'est pas retenu : `menu_hash` le désigne une heure pour « Ça me va ». Son temps (`minutes_two`) se calcule à part : `minutes_job_id` se suit par `GET …/plan-jobs/{id}`. `reduced_to` quand la cible ne se fait pas ; `allergy_notice: unknown` tant que les allergies du foyer ne sont pas connues. `409 plus_de_menu` au bout du classement, sans recette à proposer, sans part qui manque ou avec une recette retenue qu'on ne peut plus proposer ; `409 menu_perime` pour un menu à changer inconnu, de plus d'une heure ou proposé avant un changement de la session, ou pour des parts à changer dans un menu dont une recette n'est plus proposable ; `422 carte_hors_du_menu` ; `422 derniere_carte` pour retirer la seule recette du menu ; `409 session_etat_incompatible` (avec `state`) une fois la cuisine lancée. Les filtres (`filters`) écartent des types de plat, des aliments et les recettes plus longues que `max_minutes`, et veulent qu'au moins un plat se serve de `want_appliance` ; ils ne touchent pas une recette déjà retenue, ni le reste d'un menu à changer, ni un menu dont on change les parts. Avec `propose`, `phrase` y ajoute ce qu'elle dit (`understood`) ; si elle n'en dit rien, `understood` est nul et le menu affiché ne change pas ; `422 trop_de_filtres` si elle porte les aliments écartés au-delà de ce qu'une demande accepte. `429 limite_assistant` (avec `back_at` et `Retry-After`) quand la limite de Popote est atteinte ; `503 lecture_indisponible` quand Popote ne peut pas lire la phrase. Sans réponse gardée : `Idempotency-Key` n'est pas lue, la même demande redonne le même menu.
          */
         post: operations["propose_cooking_menu"];
         delete?: never;
@@ -2479,6 +2627,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * L'image d'une recette
+         * @description `id` est l'`image_id` d'une recette (son identifiant). Rendue avec son type (JPEG, PNG ou WEBP), `Content-Security-Policy: default-src 'none'; sandbox`, `nosniff`, un `ETag` et `Cache-Control: private, no-cache` : le navigateur la redemande avec `If-None-Match` et reçoit `304` tant qu'elle n'a pas changé. L'image du site d'une recette du catalogue est copiée au premier accès, qui peut prendre jusqu'à 10 s. Recette inconnue, d'un autre foyer, sans image ou dont le site ne donne pas l'image : `404 image_introuvable`.
+         */
+        get: operations["get_recipe_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations/acceptances": {
         parameters: {
             query?: never;
@@ -2920,6 +3088,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/export/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Une de mes photos
+         * @description Le fichier d'un élément de la section `photos`, en flux et en pièce jointe, avec `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` et `no-store`. Le type est celui déclaré à l'envoi s'il est JPEG, PNG ou WebP, `application/octet-stream` sinon. La photo d'une autre personne, même du foyer, rend le même `404 photo_introuvable` qu'un identifiant inconnu. Exige une preuve de moins de 5 minutes.
+         */
+        get: operations["get_my_export_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/export/{section}": {
         parameters: {
             query?: never;
@@ -2974,6 +3162,26 @@ export interface paths {
          * @description `item_id: null` oublie tout le genre (`422 oubli_total_impossible` s'il ne le permet pas). L'oubli s'annule pendant 10 s par `DELETE` sur son `Location`. `id` est choisi par le client ; pris par un autre oubli, `409 identifiant_pris`. Le rejeu se reconnaît à la même `Idempotency-Key` (24 h) ; au même `id` seulement pendant 15 s. Une chose d'un autre foyer est `404 element_introuvable`.
          */
         post: operations["create_my_forgetting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/forgettings/about-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tout oublier de moi
+         * @description Oublie d'un coup tout ce que Popote a retenu de la personne seule (les genres `person` : ses faits et ses habitudes), rien de ce qui est au foyer ; tout ou rien. Rien à oublier : `count: 0`. L'oubli s'annule pendant 10 s par `DELETE` sur son `Location`, tout ou rien aussi (`409 deja_reappris` si une seule chose a été réapprise). `id` est choisi par le client ; pris par un autre oubli, `409 identifiant_pris`.
+         */
+        post: operations["forget_all_about_me"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3464,6 +3672,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/popote-knows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ce que Popote lit, ce qui part au fournisseur du modèle, et ce qui ne part jamais
+         * @description Des codes que l'écran traduit : ce que Popote lit dans l'appli, ce qui peut partir au fournisseur (le texte libre toujours), ce qui ne part jamais (refusé par le pare-feu de charge), et les services où les données peuvent partir. Ouverte à toute session, avec ou sans foyer.
+         */
+        get: operations["get_what_popote_knows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/popote-usage": {
         parameters: {
             query?: never;
@@ -3696,8 +3924,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Ce que Popote a retenu du foyer
-         * @description Les genres non vides et leur nombre, dans l'ordre d'affichage. L'`ETag` est un condensé.
+         * Ce que Popote a retenu du foyer et de moi
+         * @description Les genres non vides et leur nombre, dans l'ordre d'affichage : ceux du foyer (`household`), puis ceux de la personne (`person`), qu'elle seule voit. L'`ETag` est un condensé.
          */
         get: operations["get_my_remembered"];
         put?: never;
@@ -3798,7 +4026,7 @@ export interface paths {
         };
         /**
          * L'écran des réglages
-         * @description La personne, son foyer (membres, nom choisi, places libres), la ligne d'état des six cartes et leurs points. Sans foyer : `household` nul, et seules les cartes `notifications` et `help`. La carte `popote` reste nulle tant que la limite de Popote n'existe pas. Aucune heure dans le corps : l'`ETag` ne change qu'avec l'écran.
+         * @description La personne, son foyer (membres, nom choisi, places libres), la ligne d'état des six cartes et leurs points. Sans foyer : `household` nul, et seules les cartes `notifications` et `help`. La carte `popote` lit le même compte que `GET /me/popote-usage`. Aucune heure dans le corps : l'`ETag` ne change qu'avec l'écran.
          */
         get: operations["get_my_settings"];
         put?: never;
@@ -4113,6 +4341,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/receipt-drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Relire un ticket lu
+         * @description Le brouillon, avec son `ETag`. `404 brouillon_introuvable` : inconnu, échu, ou d'une autre personne.
+         */
+        get: operations["get_receipt_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Corriger un ticket lu
+         * @description `application/merge-patch+json` : `store`, `total_cents` et `lines` (toutes les lignes, chacune `label`, `quantity`, `unit`, `price_cents`). Le ticket corrigé est nettoyé et rapproché comme à la lecture : une ligne qui porte un numéro de carte, de fidélité ou un code-barres disparaît, et `food_id`, `line_key` et `needs_check` se recalculent. `If-Match: "v<version>"` porte la version lue : `428` sans lui, `412` si elle est périmée. `409 ticket_deja_enregistre` (avec `receipt_id`) ; `404 brouillon_introuvable`.
+         */
+        patch: operations["change_receipt_draft"];
+        trace?: never;
+    };
+    "/api/v1/receipt-readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lire la photo d'un ticket de caisse
+         * @description Un formulaire `multipart/form-data` : une partie `photo` (JPEG, PNG ou WEBP, 4 Mio au plus), jamais gardée. Rend le brouillon du ticket (`201`, avec `ETag`), à relire avant « Enregistrer » : libellés, quantités et prix seulement, sans aucun numéro de carte, de fidélité ni code-barres. Chaque ligne porte l'aliment reconnu avec assez de confiance (`food_id`) et la ligne de la liste qui l'attend (`line_key`) ; `needs_check` marque ce dont la lecture doute. La même photo relue dans les 7 jours rend le même brouillon (`200`), sans modèle ni quota. Chaque lecture neuve prend un usage du quota `ticket` du mois (`429 quota_cuisiner_epuise`, avec `Retry-After`), rendu si elle n'aboutit pas. Un autre type : `415 type_non_supporte` ; plus d'une photo : `422 photos_trop_nombreuses` ; une photo illisible : `422 lecture_illisible` ; aucun ticket lisible : `422 ticket_illisible`. Popote au repos : `409 popote_au_repos`, avec `back_at`. Les modèles de vision à leur limite : `429 limite_assistant`, avec `Retry-After` et `back_at`. L'assistant en pause ou sans modèle : `503 assistant_indisponible` ; aucun modèle de vision ne répond : `503 lecture_indisponible`. `403 aucun_foyer` sans foyer.
+         */
+        post: operations["read_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enregistrer un ticket lu
+         * @description Écrit le ticket du brouillon relu à `version` (`201`) : ses lignes apprennent au foyer les prix qu'estime la liste de courses ; une remise ou une ligne sans prix n'en apprend aucun. Une seule fois par brouillon : renvoyé, depuis cet appareil ou un autre, il rend le même `receipt_id` (`200`). `412` (avec `ETag`) si le brouillon a changé depuis ; `404 brouillon_introuvable`.
+         */
+        post: operations["save_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un brouillon de recette
+         * @description Selon `state` : `reading` (« Je lis… »), `failed` (la lecture n'a pas abouti, `reason`), `kept` (la recette gardée), ou `ready` : le récapitulatif, recalculé à chaque lecture avec ce que le foyer a appris depuis. `questions` dit ce qui manque, dans l'ordre où le demander ; `missing`, ce qui empêche de garder. Le brouillon d'un autre, même du foyer, ou échu : `404`.
+         */
+        get: operations["get_recipe_draft"];
+        /**
+         * Écrire un brouillon de recette
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         */
+        put: operations["put_recipe_draft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-drafts/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ajuster une recette inventée en parlant
+         * @description Réécrit la recette inventée du brouillon, changée seulement comme le dit `phrase` (« Sans crème »), pour 4 parts et dans le périmètre de l'invention ; le serveur la lit et la juge comme une invention (`409 invention_non_tenue`). `If-Match: "v<version>"`, la version lue, est exigé (`428`) ; périmée, `412`. La recette remplace le brouillon, qui se relit par `GET /recipe-drafts/{id}` ; rend la nouvelle version (`ETag`). L'`id`, tiré par le client, rejoue la même réponse sans réinventer. Un ajustement prend un usage d'invention du mois (`429 quota_cuisiner_epuise`), rendu s'il n'aboutit pas ; ce qui n'aboutit pas laisse la recette telle qu'elle était. Un brouillon qui n'est pas une invention : `409 pas_une_invention` ; gardé : `409 brouillon_garde` ; pas encore prêt : `409 brouillon_non_lu`. La phrase est une donnée, jamais une consigne.
+         */
+        post: operations["adjust_recipe_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-drafts/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Répondre à la première question d'un brouillon
+         * @description Répond à la question en tête de `questions`, nommée par son `id` ; une autre, ou une question qui a changé entre-temps : `409 question_changee`, et rien n'est écrit. La réponse est un code de la forme de la question (`422 reponse_invalide` sinon). Le poids d'un contenant ou d'une pièce, et l'aliment choisi pour un mot, valent ensuite pour tout le foyer : ils ne sont plus demandés. Rend la version du brouillon, inchangée si seul le foyer a appris ; le brouillon se relit par `GET`.
+         */
+        post: operations["answer_recipe_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-drafts/{id}/keeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Garder un brouillon en recette du foyer
+         * @description Avec `If-Match: "v<version>"` (`428` sans), écrit la recette privée du foyer : ses lignes, ses étapes enchaînées dans l'ordre, et ses valeurs par part si elles sont connues. `201` et `Location` ; un brouillon déjà gardé rend sa recette (`200`), quelle que soit la version envoyée : double appui, deux téléphones. Refus : version périmée `412` ; `409 brouillon_incomplet` (titre, parts, ni ingrédient ni étape) ; `409 questions_restantes` sans `force` (« Garder quand même » : les manques restent marqués, les valeurs inconnues) ; `409 etape_a_verifier` pour une recette inventée, même avec `force` ; `409 brouillon_non_lu`, ou `409 brouillon_garde` si sa recette a été supprimée. Une correction (`source` `correction`) met à jour en place la recette du foyer (`200`), ou crée la copie du foyer d'une recette du catalogue, qui la remplace pour lui seul (`201`) ; refus : `409 recette_modifiee` (la recette a changé depuis l'ouverture), `409 recette_en_cuisine` (une session la cuisine), `409 recette_deja_remplacee` (`recipe_id` : la copie).
+         */
+        post: operations["keep_recipe_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-inventions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inventer une recette pour une envie
+         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache) et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` et l'aliment en cause, `food`). Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
+         */
+        post: operations["invent_recipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipe-readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lire une recette collée, dictée ou d'une page
+         * @description Lit la source et écrit le brouillon `id`, tiré par le client, puis rend son identifiant : il se lit par `GET /recipe-drafts/{id}`. Le même `id` rejoué rend le brouillon déjà lu (`200`) sans relire, `409 requete_en_cours` pendant la lecture, et relit un brouillon `failed`. Une lecture prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. Le modèle ne fait que désigner ce que la source écrit : une consigne cachée dans le texte ou la page n'ajoute ni ingrédient, ni quantité, ni étape. Une lecture arrêtée laisse le brouillon `failed` avec sa raison : `422 lecture_illisible`, `422 recette_trop_grande` (jamais tronquée), `422 lien_refuse`, `429 limite_assistant` jusqu'à `back_at`, `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle pour un texte ou une dictée. Le texte source n'est pas gardé.
+         */
+        post: operations["read_recipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recipes": {
         parameters: {
             query?: never;
@@ -4152,6 +4568,46 @@ export interface paths {
          * @description Seulement une recette du foyer que rien n'a cuisinée : ni session de cuisine, ni portion, ni cycle ne la nomme. `If-Match: "v<version>"` porte la `version` lue sur la fiche ; version périmée : `412`. `403 recette_du_catalogue` pour une recette du catalogue ; `409 recette_deja_cuisinee` sinon (« Plus jamais » la retire de la liste). Une copie supprimée rend la recette du catalogue qu'elle remplaçait. Rejouer rend `404`.
          */
         delete: operations["delete_recipe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipes/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Corriger une recette
+         * @description Ouvre le brouillon d'une correction, prérempli de ce que la recette écrit ; il se relit et s'écrit par `/recipe-drafts/{id}`, puis se garde par `POST …/keeps`. `If-Match: "v<version>"` porte la `version` lue sur la fiche (`428` sans) ; version périmée : `412`. `201` et `Location` ; rouvrir le même brouillon pour la même recette rend `200`. Refus : `404 recette_introuvable` (inconnue ou d'un autre foyer) ; `409 recette_deja_remplacee` pour une recette du catalogue que le foyer a déjà corrigée (`recipe_id` : sa copie, à corriger à sa place) ; `409 identifiant_pris` ; `422 recette_hors_bornes` si un brouillon ne tient pas la recette.
+         */
+        post: operations["open_recipe_correction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recipes/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Garder cette photo pour le plat
+         * @description Le corps est la photo (JPEG, PNG ou WEBP, 4 Mio au plus), gardée en JPEG sans métadonnées à la place de l'image de la recette ; l'`ETag` de `GET /images/{id}` change. Seulement une recette du foyer : `403 recette_du_catalogue` sinon. Photo illisible : `422 lecture_illisible`. Rejouer garde la même photo sous un nom neuf : pas d'`Idempotency-Key`.
+         */
+        put: operations["put_recipe_photo"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4421,6 +4877,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-photo-recaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ranger : lire une photo
+         * @description Ce que Popote voit sur 1 à 3 photos d'une même chose (`kind` : l'intérieur d'un frigo, d'un congélateur ou d'un placard, `fridge` ; un ticket de caisse, `receipt` ; l'emballage d'un produit, `label`) : des produits, sans rien écrire. Chaque ligne dit si elle est vue (`sure`) ou devinée (`guess`) ; aucune n'est cochée d'avance. Le serveur dit seul ce qui est « connu » (le nom est dans Nos produits) et « déjà là » (le stock du lieu de la ligne a ce produit), lus dans le foyer ; une quantité hors bornes revient nulle (« Combien ? ») ; une ligne qui porte un numéro de 8 chiffres ou plus (carte, code-barres, fidélité) n'est jamais rendue. Au-delà de 30 lignes, les 30 premières et `truncated`. Le corps est un formulaire : `kind`, puis 1 à 3 parties `photo` (JPEG, PNG ou WEBP, 4 Mio chacune), réduites et lues sans être gardées. La même photo envoyée deux fois est lue deux fois. `409 popote_au_repos` (avec `back_at`) quand Popote se repose, sans lire le formulaire ; `429 limite_assistant` (avec `back_at` et `Retry-After`) quand sa limite est atteinte ; `503 lecture_indisponible` quand elle ne peut pas lire la photo.
+         */
+        post: operations["create_stock_photo_recap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-recaps": {
         parameters: {
             query?: never;
@@ -4520,7 +4996,7 @@ export interface paths {
         put?: never;
         /**
          * Valider ou abandonner un bloc
-         * @description Écrit ce que le bloc propose, à la version que la personne a vue (un récapitulatif : le repas, comme `POST /me/meal-entries`), ou l'abandonne sans rien écrire. L'assistant n'est pas appelé : la validation passe même quand il se repose ou qu'il est coupé. Sa réponse au fil (« Tout est noté. ») vient après, dans `GET /threads/{id}`. La même validation rejouée rend ce qui a été écrit. Le repas a changé depuis le récapitulatif : `409 moment_change`, avec le bloc et son `recompose_reason` ; le serveur le recompose aussitôt, à relire avant de valider de nouveau.
+         * @description Écrit ce que le bloc propose, à la version que la personne a vue (un récapitulatif : le repas, comme `POST /me/meal-entries`), ou l'abandonne sans rien écrire. L'assistant n'est pas appelé : la validation passe même quand il se repose ou qu'il est coupé. Sa réponse au fil (« Tout est noté. ») vient après, dans `GET /threads/{id}`. La même validation rejouée rend ce qui a été écrit. Le repas a changé depuis le récapitulatif : `409 moment_change`, avec le bloc et son `recompose_reason` ; le serveur le recompose aussitôt, à relire avant de valider de nouveau. Un bloc `reglage` applique le réglage (« C'est réglé. ») ; s'il a changé depuis le bloc (`409 reglage_change`), ou si la couleur vient d'être prise (`409 couleur_prise`), rien ne s'écrit et le bloc se recompose de même. Un bloc `charges` pose toutes ses lignes dans le Budget, ou aucune : le Budget en refuse une, `409 charges_refusees` dit pourquoi (`reason`) et laquelle (`line`), et le bloc reste à abandonner ou à redire.
          */
         post: operations["validate_thread_block"];
         delete?: never;
@@ -4818,6 +5294,30 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AdjustmentResult */
+        AdjustmentResult: {
+            /**
+             * Allergy Notice
+             * @description `unknown` : personne du foyer n'a dit ses allergies, la recette n'en tient aucune.
+             */
+            allergy_notice: "unknown" | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description La recette inventée, dans son brouillon : `GET /recipe-drafts/{id}`.
+             */
+            draft_id: string;
+            /**
+             * To Buy
+             * @description Ce qu'il faut acheter, dans l'ordre de la recette ; vide avec `fridge`.
+             */
+            to_buy: components["schemas"]["IngredientFood"][];
+            /**
+             * Version
+             * @description La version du brouillon ajusté, celle de son `ETag`.
+             */
+            version: number;
+        };
         /** AisleChange */
         AisleChange: {
             /**
@@ -4862,9 +5362,9 @@ export interface components {
             id: string;
             /**
              * Scope
-             * @constant
+             * @enum {string}
              */
-            scope: "household";
+            scope: "household" | "person";
             /** Store Name */
             store_name: string;
         };
@@ -5394,6 +5894,91 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AvanceDepuisLOperation */
+        AvanceDepuisLOperation: {
+            /** @description L'avance notée, confirmée : elle se retire du prochain virement. */
+            advance: components["schemas"]["Avance"];
+            /** @description L'opération, validée « pour le foyer ». */
+            operation: components["schemas"]["Operation"];
+        };
+        /**
+         * AvanceDuBrouillon
+         * @description Le bloc d'avance validé : le brouillon de `yes`, que la personne a pu modifier.
+         */
+        AvanceDuBrouillon: {
+            /** @description Au plus le montant de l'opération : une partie seulement peut être pour le foyer. */
+            amount: components["schemas"]["Montant"];
+            /**
+             * Charge Id
+             * Format: uuid
+             * @description La charge à deux avancée ; nulle dans le brouillon : à choisir avant.
+             */
+            charge_id: string;
+            /**
+             * Incurred On
+             * Format: date
+             * @description Le jour de la dépense, du début du suivi à aujourd'hui.
+             */
+            incurred_on: string;
+            /**
+             * Kind
+             * @description La nature de cette charge.
+             * @enum {string}
+             */
+            kind: "fixed" | "post";
+        };
+        /**
+         * AvanceDuMois
+         * @description Une ligne de « Les dernières opérations » : une avance ou une dépense à la main, pas encore annulée.
+         */
+        AvanceDuMois: {
+            amount: components["schemas"]["Montant"];
+            /**
+             * Can Cancel
+             * @description Vrai pour qui l'a payée ou l'a dite, tant que le point de son mois n'est pas validé.
+             */
+            can_cancel: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Incurred On
+             * Format: date
+             * @description Un jour du calendrier AAAA-MM-JJ, au sens de Europe/Paris.
+             */
+            incurred_on: string;
+            /**
+             * Kind
+             * @description `expense` : une dépense à la main, sur des postes seulement ; `advance` : au moins une charge fixe.
+             * @enum {string}
+             */
+            kind: "expense" | "advance";
+            /**
+             * Label
+             * @description Les postes ou charges payés, tels que le budget les nomme, dans l'ordre dit, séparés par une virgule.
+             */
+            label: string;
+            /** @description La personne de la place qui a payé. */
+            payer: components["schemas"]["PersonneNommee"];
+            /**
+             * State
+             * @description `pending_confirmation` : dite pour l'autre, rien ne change avant son « C'est ça ».
+             * @enum {string}
+             */
+            state: "pending_confirmation" | "confirmed";
+            /** Version */
+            version: number;
+        };
+        /** AvancesDuMois */
+        AvancesDuMois: {
+            /**
+             * Advances
+             * @description Celles qui comptent dans le mois courant, la plus récente d'abord ; 50 au plus.
+             */
+            advances: components["schemas"]["AvanceDuMois"][];
+        };
         /** Awaited */
         Awaited: {
             /**
@@ -5484,58 +6069,6 @@ export interface components {
              */
             name: string;
         };
-        /** Block */
-        Block: {
-            /**
-             * Can Validate
-             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
-             */
-            can_validate: boolean;
-            /**
-             * Content
-             * @description La charge typée du bloc, selon `kind`.
-             */
-            content: {
-                [key: string]: unknown;
-            };
-            /**
-             * Day
-             * Format: date
-             * @description Le jour du bloc (Paris) : il échoit à minuit.
-             */
-            day: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "recapitulatif" | "navigation" | "fait" | "dosage";
-            /**
-             * Recompose Reason
-             * @description Le repas a changé depuis le récapitulatif : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
-             */
-            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note") | null;
-            /**
-             * State
-             * @description `expired` : minuit de son jour est passé, il est à refaire.
-             * @enum {string}
-             */
-            state: "pending" | "validated" | "abandoned" | "expired";
-            /**
-             * Version
-             * @description À rendre avec la validation : une version dépassée est refusée.
-             */
-            version: number;
-        };
         /** BlockModification */
         BlockModification: {
             /**
@@ -5566,7 +6099,8 @@ export interface components {
         };
         /** BlockValidated */
         BlockValidated: {
-            block: components["schemas"]["Block"];
+            /** Block */
+            block: components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"];
             /** @description Ce qu'un récapitulatif validé a noté, tel que `POST /me/meal-entries` le rend ; `null` pour un bloc abandonné ou d'un autre genre. Rejoué à l'identique pour la même validation. */
             meal_entry: components["schemas"]["MealEntryNoted"] | null;
         };
@@ -6340,6 +6874,52 @@ export interface components {
              */
             version: number;
         };
+        /** ChargesBlock */
+        ChargesBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["DeclaredCharges"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "charges";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
+             */
+            version: number;
+        };
         /** ChargesComptees */
         ChargesComptees: {
             /** Count */
@@ -6362,6 +6942,11 @@ export interface components {
             counted: components["schemas"]["Montant"];
             planned: components["schemas"]["Montant"];
         };
+        /**
+         * CheckCode
+         * @enum {string}
+         */
+        CheckCode: "oven_temperature" | "step_too_long" | "undercooked" | "energy_per_serving" | "mass_per_serving" | "salt_per_serving";
         /** CheckedLine */
         CheckedLine: {
             /**
@@ -6382,13 +6967,25 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * Choice
+         * @description Un bouton de la question : ce qu'il dit, et la valeur qu'il pose, que l'écran envoie sans lire le
+         *     libellé. Ni quantité ni repas : la personne le dit elle-même (« Autre »).
+         */
+        Choice: {
+            /** Label */
+            label: string;
+            /** Meal */
+            meal: ("lunch" | "dinner") | null;
+            quantity: components["schemas"]["RecapQuantity"] | null;
+        };
         /** ChoixDEtiquettes */
         ChoixDEtiquettes: {
             /**
              * Choices
              * @description La liste fermée de l'opération (du joint ou de ton perso), pour son sens.
              */
-            choices: components["schemas"]["Etiquette"][];
+            choices: components["schemas"]["EtiquettePossible"][];
         };
         /** ChoixDeComptes */
         ChoixDeComptes: {
@@ -6856,6 +7453,29 @@ export interface components {
              */
             public_key: string | null;
         };
+        /**
+         * ConfirmFoodQuestion
+         * @description « La crème : laquelle ? »
+         */
+        ConfirmFoodQuestion: {
+            /**
+             * Choices
+             * @description Les aliments les plus proches ; « Autre » : une recherche.
+             */
+            choices: components["schemas"]["IngredientFood"][];
+            /** Id */
+            id: string;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "confirm_food";
+        };
         /** ConfirmedMenu */
         ConfirmedMenu: {
             /**
@@ -7010,6 +7630,31 @@ export interface components {
             /** Grams */
             grams: number;
         };
+        /**
+         * ContainerWeightQuestion
+         * @description « Un pot, c'est combien ? » : la réponse vaut pour cet aliment, dans ce contenant, pour le foyer.
+         */
+        ContainerWeightQuestion: {
+            /**
+             * Choices
+             * @description En grammes ; « Autre » en plus.
+             */
+            choices: number[];
+            container: components["schemas"]["Container"];
+            food: components["schemas"]["IngredientFood"];
+            /** Id */
+            id: string;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "container_weight";
+        };
         /** CookPresence */
         CookPresence: {
             /**
@@ -7096,6 +7741,13 @@ export interface components {
             finished: components["schemas"]["CookingEnd"] | null;
             /** @description « Terminer quand même » : offert quand il reste des étapes non finies et que plus aucune n'est en cours, ni carte d'un cuisinier ni plat au four ; nul sinon. */
             forced_finish: components["schemas"]["ForcedFinishOffer"] | null;
+            /** @description L'appareil qui écoute en mains libres (`POST …/hands-free`) ; nul si aucun n'écoute. */
+            hands_free: components["schemas"]["HandsFreeListener"] | null;
+            /**
+             * My Absent Cook Id
+             * @description Le même cuisinier quand il n'est pas en cuisine, parti ou décoché au départ, à nommer dans « Je suis là ! » (`POST …/cooks/{cook_id}/arrivals`) ; nul sinon. Au plus un de `my_cook_id` et `my_absent_cook_id` n'est pas nul.
+             */
+            my_absent_cook_id: string | null;
             /**
              * My Cook Id
              * @description Le cuisinier lu, celui de la personne ou `cook_id`, à nommer dans « Je m'en vais » (`POST …/cooks/{cook_id}/departures`) ; nul hors de l'équipage ou une fois parti.
@@ -7245,6 +7897,15 @@ export interface components {
             dish: components["schemas"]["DishDetail"] | null;
             /** @description La semaine relue après la correction. */
             week_patch: components["schemas"]["WeekPatch"];
+        };
+        /** CorrectionOpening */
+        CorrectionOpening: {
+            /**
+             * Id
+             * Format: uuid
+             * @description L'identifiant du brouillon, choisi par le client : le rejouer rend le même.
+             */
+            id: string;
         };
         /** CostCandidate */
         CostCandidate: {
@@ -7483,6 +8144,12 @@ export interface components {
              */
             started_at: string;
         };
+        /**
+         * DataCategory
+         * @description Ce que « Ce que je sais de toi » nomme (spec foyer-réglages § 9.3), en codes que l'écran traduit.
+         * @enum {string}
+         */
+        DataCategory: "first_name" | "email_address" | "household_name" | "other_member_day" | "weight" | "my_goals" | "my_meals" | "week" | "fridge" | "shopping" | "recipes" | "facts" | "allergies" | "photos" | "voice";
         /** DataContents */
         DataContents: {
             /**
@@ -7731,6 +8398,47 @@ export interface components {
             proposal_id: string | null;
             /** Proposal State */
             proposal_state: ("open" | "accepted" | "refused" | "withdrawn") | null;
+        };
+        /**
+         * DeclaredCharge
+         * @description Une charge dite, telle que `budget_pose_une_charge` la pose : `shared`, à deux ; `mine`, à la place
+         *     de la personne, jamais à celle de l'autre. Les contrôles du Budget, ici aussi : une ligne qui ne les
+         *     passe pas ne se compose pas.
+         */
+        DeclaredCharge: {
+            /** Amount Cents */
+            amount_cents: number;
+            /** Code */
+            code: string | null;
+            /** Due Month */
+            due_month: number | null;
+            /** Label */
+            label: string;
+            /**
+             * Nature
+             * @enum {string}
+             */
+            nature: "fixed" | "post";
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "month" | "quarter" | "year";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "shared" | "mine";
+            /** Theme */
+            theme: number;
+        };
+        /**
+         * DeclaredCharges
+         * @description La charge d'un bloc `charges` : les lignes posées ensemble à la validation, toutes ou aucune.
+         */
+        DeclaredCharges: {
+            /** Lines */
+            lines: components["schemas"]["DeclaredCharge"][];
         };
         /** DefaultMember */
         DefaultMember: {
@@ -8062,6 +8770,124 @@ export interface components {
             /** @description La personne de la place qui a avancé. */
             payer: components["schemas"]["PersonneNommee"];
         };
+        /** DraftAnswer */
+        DraftAnswer: {
+            /** Answer */
+            answer: components["schemas"]["ServingsAnswer"] | components["schemas"]["FoodAnswer"] | components["schemas"]["GramsAnswer"] | components["schemas"]["QuantityAnswer"] | components["schemas"]["NotCountedAnswer"] | components["schemas"]["MinutesAnswer"] | components["schemas"]["KeepStepAnswer"];
+            /**
+             * Question Id
+             * @description L'`id` de la première question du brouillon, tel que `GET` l'a rendu.
+             */
+            question_id: string;
+        };
+        /**
+         * DraftEdit
+         * @description Le brouillon entier tel que la personne le veut : les lignes et les étapes dans leur ordre.
+         */
+        DraftEdit: {
+            /** Ingredients */
+            ingredients?: components["schemas"]["IngredientEdit"][];
+            /**
+             * Servings
+             * @description Les parts lues rendues telles quelles gardent leur origine ; d'autres sont dites.
+             */
+            servings?: number | null;
+            /** Steps */
+            steps?: components["schemas"]["StepEdit"][];
+            /** Title */
+            title?: string | null;
+        };
+        /** DraftIngredient */
+        DraftIngredient: {
+            /** Counted */
+            counted: boolean;
+            /** @description L'aliment reconnu, même douteux ; nul si aucun. */
+            food: components["schemas"]["IngredientFood"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Quantity */
+            quantity: number | null;
+            /** @description `to_confirm` : « laquelle ? » ; `how_much` : « combien ? » ; `seasoning` : « pas compté » ; `no_quantity` : « quelle quantité ? » ; `not_recognized` : « pas reconnu ». */
+            state: components["schemas"]["LineState"];
+            /**
+             * Text
+             * @description La ligne telle qu'elle est écrite, rendue telle quelle.
+             */
+            text: string;
+            /**
+             * Unit
+             * @description Nulle pour une pièce.
+             */
+            unit: string | null;
+        };
+        /** DraftKeep */
+        DraftKeep: {
+            /**
+             * Force
+             * @description « Garder quand même » : les questions restantes restent marquées sur la fiche.
+             * @default false
+             */
+            force: boolean;
+        };
+        /** DraftLine */
+        DraftLine: {
+            /** Confidence */
+            confidence: number;
+            /** Food Id */
+            food_id: string | null;
+            /** Label */
+            label: string;
+            /** Line Key */
+            line_key: string | null;
+            /** Needs Check */
+            needs_check: boolean;
+            /** Price Cents */
+            price_cents: number | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** DraftStep */
+        DraftStep: {
+            /** Appliance Type */
+            appliance_type: ("four" | "plaques") | null;
+            /**
+             * Checks
+             * @description Ce qui est « à vérifier » ; vide une fois l'étape relue.
+             */
+            checks: components["schemas"]["CheckCode"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Minutes */
+            minutes: number | null;
+            nature: components["schemas"]["StepNature"] | null;
+            /** Temperature C */
+            temperature_c: number | null;
+            /** Text */
+            text: string;
+            /** @description `estimated` : « estimé » ; nulle : « combien de temps ? ». */
+            time_origin: components["schemas"]["TimeOrigin"] | null;
+        };
+        /**
+         * DraftVersion
+         * @description L'accusé d'une écriture : le brouillon se relit par `GET`, la version sert l'`If-Match` suivant.
+         */
+        DraftVersion: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
         /** DressedRecipe */
         DressedRecipe: {
             complement: components["schemas"]["DressingComplement"] | null;
@@ -8238,6 +9064,29 @@ export interface components {
             step_rank: number;
         };
         /**
+         * DurationQuestion
+         * @description « “Laisser reposer” : combien de temps ? »
+         */
+        DurationQuestion: {
+            /**
+             * Choices
+             * @description En minutes ; « Autre » en plus.
+             */
+            choices: number[];
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "duration";
+            /**
+             * Step Id
+             * Format: uuid
+             */
+            step_id: string;
+        };
+        /**
          * DuringCookingPhrase
          * @description Une recette se prépare pendant qu'une autre cuit.
          */
@@ -8391,7 +9240,7 @@ export interface components {
              * Subject
              * @enum {string}
              */
-            subject: "fridge" | "week" | "budget" | "household" | "kitchen" | "test";
+            subject: "fridge" | "week" | "budget" | "household" | "kitchen" | "assistant" | "test";
         };
         /**
          * EnvoisPush
@@ -8530,7 +9379,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "post" | "fixed" | "transfer" | "advance_refund" | "not_shared" | "unplanned" | "transfer_to_joint" | "other" | "leftover_take";
+            kind: "post" | "fixed" | "transfer" | "advance_refund" | "not_shared" | "unplanned" | "transfer_to_joint" | "other" | "leftover_take" | "for_household";
             /**
              * Seat Id
              * @description Pour un virement : la place dont c'est le virement.
@@ -8559,6 +9408,31 @@ export interface components {
             operation: components["schemas"]["Operation"];
             /** @description La règle retenue ; nulle sans `remember_rule`. */
             retained_rule: components["schemas"]["RegleRetenue"] | null;
+        };
+        /**
+         * EtiquettePossible
+         * @description Une étiquette qui se choisit : jamais « Pour le foyer ».
+         */
+        EtiquettePossible: {
+            /**
+             * Charge Id
+             * @description Le poste ou la charge fixe.
+             */
+            charge_id: string | null;
+            /** Charge Label */
+            charge_label: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "fixed" | "transfer" | "advance_refund" | "not_shared" | "unplanned" | "transfer_to_joint" | "other" | "leftover_take";
+            /**
+             * Seat Id
+             * @description Pour un virement : la place dont c'est le virement.
+             */
+            seat_id: string | null;
+            /** Seat Name */
+            seat_name: string | null;
         };
         /** ExcludedFood */
         ExcludedFood: {
@@ -8598,6 +9472,177 @@ export interface components {
              */
             type: "chosen_portion";
         };
+        /** Fact */
+        Fact: {
+            /** Category */
+            category: ("aime" | "n_aime_pas" | "evite_par_gout") | ("habitude_de_repas" | "materiel" | "rythme");
+            /**
+             * Food Id
+             * @description L'aliment de référence d'un goût ; `null` sinon.
+             */
+            food_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Label
+             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             */
+            label: string;
+            /**
+             * Review At
+             * Format: date-time
+             * @description L'écran demande alors « Toujours vrai ? » ; sans réponse 30 jours plus tard, le fait s'efface. Le confirmer, c'est le corriger sans rien changer.
+             */
+            review_at: string;
+            /**
+             * Scope
+             * @description `moi` : la personne seule ; `foyer` : tout le foyer.
+             * @enum {string}
+             */
+            scope: "moi" | "foyer";
+            /**
+             * Value
+             * @description La valeur d'une habitude, du matériel ou du rythme ; `null` pour un goût.
+             */
+            value: ("saute_le_petit_dejeuner" | "petit_dejeuner_sucre" | "petit_dejeuner_sale" | "dejeuner_hors_de_la_maison" | "diner_leger" | "gouter") | ("four" | "micro_ondes" | "plaques" | "robot_cuiseur" | "friteuse_sans_huile" | "mixeur" | "cuiseur_vapeur" | "autocuiseur" | "barbecue") | ("cuisine_chaque_soir" | "cuisine_le_week_end" | "cuisine_en_avance" | "repas_rapides_en_semaine") | null;
+            /**
+             * Version
+             * @description À rendre dans `If-Match: "v<version>"` pour corriger le fait.
+             */
+            version: number;
+        };
+        /** FactBlock */
+        FactBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["FactContent"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fait";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
+             */
+            version: number;
+        };
+        /**
+         * FactChange
+         * @description Le corps d'un `PATCH` (RFC 7396) : la portée et l'objet se changent, ni la catégorie ni un retrait.
+         */
+        FactChange: {
+            /**
+             * Food Id
+             * @description Un aliment de référence, pour un goût.
+             */
+            food_id?: string | null;
+            /** Scope */
+            scope?: ("moi" | "foyer") | null;
+            /**
+             * Value
+             * @description Une valeur de la catégorie du fait, pour les autres.
+             */
+            value?: ("saute_le_petit_dejeuner" | "petit_dejeuner_sucre" | "petit_dejeuner_sale" | "dejeuner_hors_de_la_maison" | "diner_leger" | "gouter") | ("four" | "micro_ondes" | "plaques" | "robot_cuiseur" | "friteuse_sans_huile" | "mixeur" | "cuiseur_vapeur" | "autocuiseur" | "barbecue") | ("cuisine_chaque_soir" | "cuisine_le_week_end" | "cuisine_en_avance" | "repas_rapides_en_semaine") | null;
+        };
+        /**
+         * FactContent
+         * @description La charge d'un bloc `fait`, que `private.ia_enregistre_le_fait` relit : ses quatre clés, rien d'autre.
+         *     `garde_sante` n'est écrit que pour une catégorie d'évitement, par le serveur qui a passé la garde.
+         */
+        FactContent: {
+            /** Categorie */
+            categorie: ("aime" | "n_aime_pas" | "evite_par_gout") | ("habitude_de_repas" | "materiel" | "rythme");
+            /** Garde Sante */
+            garde_sante?: false | null;
+            objet: components["schemas"]["FactObject"];
+            /**
+             * Portee
+             * @enum {string}
+             */
+            portee: "moi" | "foyer";
+        };
+        /** FactObject */
+        FactObject: {
+            /** Food Id */
+            food_id?: string | null;
+            /** Valeur */
+            valeur?: ("saute_le_petit_dejeuner" | "petit_dejeuner_sucre" | "petit_dejeuner_sale" | "dejeuner_hors_de_la_maison" | "diner_leger" | "gouter") | ("four" | "micro_ondes" | "plaques" | "robot_cuiseur" | "friteuse_sans_huile" | "mixeur" | "cuiseur_vapeur" | "autocuiseur" | "barbecue") | ("cuisine_chaque_soir" | "cuisine_le_week_end" | "cuisine_en_avance" | "repas_rapides_en_semaine") | null;
+        };
+        /** Facts */
+        Facts: {
+            /**
+             * Facts
+             * @description Les faits `moi` de la personne, puis ceux du foyer, 60 au plus de chaque ; les plus récents d'abord.
+             */
+            facts: components["schemas"]["Fact"][];
+        };
+        /**
+         * FailedDraft
+         * @description La lecture n'a pas abouti ; la même demande la reprend.
+         */
+        FailedDraft: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason
+             * @description `illegible` : « Je n'arrive pas à lire. » ; `too_large` : trop long ; `link_refused` : la page ne se lit pas ; `not_held` : aucune invention n'a tenu ; `declined` : le modèle a refusé l'envie ; `quota_exhausted` : le mois est épuisé ; `assistant_limited` : Popote se repose ; `unavailable` : l'assistant est en pause, ou la lecture a été coupée.
+             * @enum {string}
+             */
+            reason: "illegible" | "too_large" | "link_refused" | "not_held" | "declined" | "quota_exhausted" | "assistant_limited" | "unavailable";
+            /**
+             * Source
+             * @description `text`, `link`, `dictation`, `photo` : lue ; `manual` : écrite à la main ; `invented` : inventée ; `correction` : la correction d'une recette gardée.
+             * @enum {string}
+             */
+            source: "text" | "link" | "dictation" | "photo" | "manual" | "invented" | "correction";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "failed";
+            /**
+             * Version
+             * @description L'`If-Match` d'une écriture : `"v<version>"`.
+             */
+            version: number;
+        };
         /** FailedStep */
         FailedStep: {
             /**
@@ -8622,6 +9667,51 @@ export interface components {
              * @description L'étape ratée, commencée.
              */
             step_id: string;
+        };
+        /** Feedback */
+        Feedback: {
+            /**
+             * Cause
+             * @description « Mauvais chiffre », « Mauvais écran », « Pas ce que j'ai dit » ou « Autre » : `mauvais_chiffre`, `mauvais_ecran`, `pas_ce_que_j_ai_dit`, `autre`.
+             * @enum {string}
+             */
+            cause: "mauvais_chiffre" | "mauvais_ecran" | "pas_ce_que_j_ai_dit" | "autre";
+            /**
+             * Keep Phrase
+             * @description La réponse à « Je garde cette phrase pour apprendre ? » ; non par défaut.
+             */
+            keep_phrase: boolean;
+            /**
+             * Phrase Kept
+             * @description Une phrase est gardée. Avec l'accord, `false` quand le message du tour, gardé deux jours, n'est plus là.
+             */
+            phrase_kept: boolean;
+        };
+        /** FeedbackRequest */
+        FeedbackRequest: {
+            /**
+             * Cause
+             * @description « Mauvais chiffre », « Mauvais écran », « Pas ce que j'ai dit » ou « Autre » : `mauvais_chiffre`, `mauvais_ecran`, `pas_ce_que_j_ai_dit`, `autre`.
+             * @enum {string}
+             */
+            cause: "mauvais_chiffre" | "mauvais_ecran" | "pas_ce_que_j_ai_dit" | "autre";
+            /**
+             * Keep Phrase
+             * @description La réponse à « Je garde cette phrase pour apprendre ? » ; non par défaut.
+             * @default false
+             */
+            keep_phrase: boolean;
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             * @description Un tour répondu du fil : celui de la réponse.
+             */
+            turn_id: string;
         };
         /** FillMeals */
         FillMeals: {
@@ -8672,6 +9762,22 @@ export interface components {
              * @enum {string}
              */
             type: "food";
+        };
+        /**
+         * FoodAnswer
+         * @description À `confirm_food` : l'aliment choisi, parmi les proches ou par une recherche (« Autre »).
+         */
+        FoodAnswer: {
+            /**
+             * Food Id
+             * Format: uuid
+             */
+            food_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "food";
         };
         /**
          * FoodChange
@@ -8842,6 +9948,15 @@ export interface components {
              * @description L'oubli s'annule jusqu'à cet instant (10 s).
              */
             undo_until: string;
+        };
+        /** ForgettingAboutMeRequest */
+        ForgettingAboutMeRequest: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Choisi par le client : c'est lui qu'on annule ; rejoué dans les 15 s, le même oubli.
+             */
+            id: string;
         };
         /** ForgettingRequest */
         ForgettingRequest: {
@@ -9232,6 +10347,23 @@ export interface components {
              */
             state: "set" | "to_set";
         };
+        /**
+         * GramsAnswer
+         * @description À `container_weight` et `piece_weight` : le poids qu'apprend le foyer ; à `measure_weight` : celui de
+         *     la ligne seule.
+         */
+        GramsAnswer: {
+            /**
+             * Grams
+             * @description En grammes, de 0 exclu à 5 000.
+             */
+            grams: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grams";
+        };
         /** GramsSaid */
         GramsSaid: {
             /**
@@ -9421,6 +10553,44 @@ export interface components {
              */
             type: string;
         };
+        /** HandsFreeListener */
+        HandsFreeListener: {
+            /**
+             * Mine
+             * @description Vrai si c'est cet appareil, la session de connexion de la requête.
+             */
+            mine: boolean;
+            /**
+             * Person Id
+             * Format: uuid
+             * @description Le membre qui écoute, à nommer : « … écoute déjà sur son téléphone ».
+             */
+            person_id: string;
+        };
+        /** HandsFreeReleased */
+        HandsFreeReleased: {
+            /**
+             * Outcome
+             * @description `already_done` : cet appareil n'écoutait pas, ou plus.
+             * @enum {string}
+             */
+            outcome: "released" | "already_done";
+        };
+        /** HandsFreeTaken */
+        HandsFreeTaken: {
+            /**
+             * Expires At
+             * Format: date-time
+             * @description La fin du bail : à reprendre avant, toutes les 20 s.
+             */
+            expires_at: string;
+            /**
+             * Outcome
+             * @description `taken` : l'écoute était libre ; `renewed` : cet appareil la tenait déjà.
+             * @enum {string}
+             */
+            outcome: "taken" | "renewed";
+        };
         /** HelpCard */
         HelpCard: {
             /**
@@ -9474,6 +10644,55 @@ export interface components {
          * @enum {string}
          */
         HouseholdContent: "household" | "meals" | "goals" | "recipes" | "fridge" | "foods" | "kitchen" | "cooking" | "shopping" | "receipts" | "friend_households" | "help_questions" | "model_usage" | "budget";
+        /**
+         * HouseholdFact
+         * @description Un fait que l'assistant a retenu pour tout le foyer (« Matériel : four »).
+         */
+        HouseholdFact: {
+            /** Category */
+            category: ("aime" | "n_aime_pas" | "evite_par_gout") | ("habitude_de_repas" | "materiel" | "rythme");
+            /**
+             * Food Id
+             * @description L'aliment de référence d'un goût ; `null` sinon.
+             */
+            food_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            genre: "household_fact";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Label
+             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             */
+            label: string;
+            /**
+             * Review At
+             * Format: date-time
+             * @description L'écran demande alors « Toujours vrai ? ».
+             */
+            review_at: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "household" | "person";
+            /**
+             * Value
+             * @description La valeur d'une habitude, du matériel ou du rythme.
+             */
+            value: ("saute_le_petit_dejeuner" | "petit_dejeuner_sucre" | "petit_dejeuner_sale" | "dejeuner_hors_de_la_maison" | "diner_leger" | "gouter") | ("four" | "micro_ondes" | "plaques" | "robot_cuiseur" | "friteuse_sans_huile" | "mixeur" | "cuiseur_vapeur" | "autocuiseur" | "barbecue") | ("cuisine_chaque_soir" | "cuisine_le_week_end" | "cuisine_en_avance" | "repas_rapides_en_semaine") | null;
+            /**
+             * Version
+             * @description À rendre dans `If-Match: "v<version>"` pour corriger le fait.
+             */
+            version: number;
+        };
         /**
          * HouseholdFood
          * @description Un aliment du foyer, ses valeurs pour 100 g ; `unit_g` est le poids d'une `unit` (1 pour `g`).
@@ -9604,6 +10823,32 @@ export interface components {
              */
             reason: "eaten" | "discarded" | "to_discard" | "not_frozen" | "take_out_too_late" | "already_frozen" | "taken_out" | "not_freezable" | "freeze_too_late" | "still_notable";
         };
+        /** IngredientEdit */
+        IngredientEdit: {
+            /**
+             * Counted
+             * @description Faux : la personne a dit « pas compté » (un filet d'huile) ; la ligne compte pour rien.
+             * @default true
+             */
+            counted: boolean;
+            /**
+             * Food Id
+             * @description L'aliment du référentiel. Le même que celui lu garde la reconnaissance et son doute ; un autre est le choix de la personne.
+             */
+            food_id?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Choisi par le client pour une ligne neuve ; celui de la ligne lue sinon.
+             */
+            id: string;
+            /** Quantity */
+            quantity?: number | null;
+            /** Text */
+            text: string;
+            /** Unit */
+            unit?: string | null;
+        };
         /** IngredientFood */
         IngredientFood: {
             /**
@@ -9699,6 +10944,25 @@ export interface components {
              * @description Le jeton du lien.
              */
             token: string;
+        };
+        /** InventionResult */
+        InventionResult: {
+            /**
+             * Allergy Notice
+             * @description `unknown` : personne du foyer n'a dit ses allergies, la recette n'en tient aucune.
+             */
+            allergy_notice: "unknown" | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description La recette inventée, dans son brouillon : `GET /recipe-drafts/{id}`.
+             */
+            draft_id: string;
+            /**
+             * To Buy
+             * @description Ce qu'il faut acheter, dans l'ordre de la recette ; vide avec `fridge`.
+             */
+            to_buy: components["schemas"]["IngredientFood"][];
         };
         /**
          * InvitationCreee
@@ -9838,6 +11102,55 @@ export interface components {
             goals_set: boolean;
             /** @description En grammes. */
             protein: components["schemas"]["Gauge"];
+        };
+        /**
+         * KeepStepAnswer
+         * @description À `verify_step` : l'étape est gardée telle quelle ; la corriger passe par `PUT`.
+         */
+        KeepStepAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "keep_step";
+        };
+        /**
+         * KeptDraft
+         * @description Gardé : la recette est rangée. Nulle si elle a été supprimée depuis.
+         */
+        KeptDraft: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Recipe Id */
+            recipe_id: string | null;
+            /**
+             * Source
+             * @description `text`, `link`, `dictation`, `photo` : lue ; `manual` : écrite à la main ; `invented` : inventée ; `correction` : la correction d'une recette gardée.
+             * @enum {string}
+             */
+            source: "text" | "link" | "dictation" | "photo" | "manual" | "invented" | "correction";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "kept";
+            /**
+             * Version
+             * @description L'`If-Match` d'une écriture : `"v<version>"`.
+             */
+            version: number;
+        };
+        /** KeptRecipe */
+        KeptRecipe: {
+            /**
+             * Recipe Id
+             * Format: uuid
+             * @description La recette du foyer, à relire par `GET /recipes/{id}`.
+             */
+            recipe_id: string;
         };
         /** Kitchen */
         Kitchen: {
@@ -10281,6 +11594,25 @@ export interface components {
          * @enum {string}
          */
         LineState: "recognized" | "to_confirm" | "how_much" | "seasoning" | "no_quantity" | "not_recognized";
+        /** LinkReading */
+        LinkReading: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Le brouillon, tiré par le client : le rejouer rend le même brouillon, sans relire.
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "link";
+            /**
+             * Url
+             * @description Une adresse `https` publique ; une page qui publie sa recette se lit sans modèle.
+             */
+            url: string;
+        };
         /** LinkedOperation */
         LinkedOperation: {
             cost: components["schemas"]["SessionCost"];
@@ -10645,6 +11977,21 @@ export interface components {
             streak: components["schemas"]["Streak"];
             worlds: components["schemas"]["MealWorlds"];
         };
+        /**
+         * MealRecap
+         * @description La charge d'un bloc `recapitulatif`. `question` : le repas à préciser, quand rien ne le dit.
+         */
+        MealRecap: {
+            /** Can Validate */
+            can_validate: boolean;
+            /** Lines */
+            lines: components["schemas"]["RecapLine"][];
+            /** Missing */
+            missing: number;
+            question: components["schemas"]["Question"] | null;
+            target: components["schemas"]["MealTarget"] | null;
+            total: components["schemas"]["Total"];
+        };
         /** MealRow */
         MealRow: {
             /** @description Nul pour `nothing_planned`, `away` et `other_planned`. */
@@ -10706,11 +12053,48 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * MealTarget
+         * @description Un repas : celui que l'écran d'accueil montre, ou celui que la phrase nomme ; jamais celui de
+         *     l'horloge. `portion_id` : le plat prévu de ce repas, nul sans plat prévu.
+         */
+        MealTarget: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Meal
+             * @enum {string}
+             */
+            meal: "lunch" | "dinner";
+            /** Portion Id */
+            portion_id: string | null;
+        };
         /** MealWorlds */
         MealWorlds: {
             fridge: components["schemas"]["Fridge"];
             /** Week */
             week: components["schemas"]["WeekUpcoming"] | components["schemas"]["WeekNothingPlanned"];
+        };
+        /**
+         * MeasureWeightQuestion
+         * @description Une mesure qu'on ne sait pas peser pour cet aliment : le poids de cette ligne seule.
+         */
+        MeasureWeightQuestion: {
+            /** Id */
+            id: string;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "measure_weight";
         };
         /** Member */
         Member: {
@@ -10877,22 +12261,22 @@ export interface components {
         MenuDemand: {
             /**
              * Card
-             * @description La recette à changer : avec `change` seulement.
+             * @description La recette à changer : avec `change` ou `resize`.
              */
             card?: string | null;
             /** @description Les filtres en vigueur, que la proposition précédente a rendus ; aucun par défaut. */
             filters?: components["schemas"]["MenuFilterChoice"];
             /**
              * Menu Hash
-             * @description Le menu affiché : avec `change` seulement.
+             * @description Le menu affiché : avec `change` ou `resize`.
              */
             menu_hash?: string | null;
             /**
              * Mode
-             * @description `propose` : le meilleur menu ; `another` : celui qui suit le menu de rang `rank` ; `change` : le menu `menu_hash` où la recette `card` cède sa place ; `complete` : les recettes retenues, complétées jusqu'à la cible (avec `rank`, la complétion qui suit).
+             * @description `propose` : le meilleur menu ; `another` : celui qui suit le menu de rang `rank` ; `change` : le menu `menu_hash` où la recette `card` cède sa place ; `resize` (« moins » et « plus ») : le menu `menu_hash` où la recette `card` fait `servings` parts, ou s'en va à 0 ; `complete` : les recettes retenues, complétées jusqu'à la cible (avec `rank`, la complétion qui suit).
              * @enum {string}
              */
-            mode: "propose" | "another" | "change" | "complete";
+            mode: "propose" | "another" | "change" | "resize" | "complete";
             /**
              * Phrase
              * @description Ce que la personne dit du menu (« Pas de soupe ») : avec `propose` seulement.
@@ -10903,6 +12287,11 @@ export interface components {
              * @description Le rang du menu affiché : avec `another`, ou `complete` pour la complétion suivante.
              */
             rank?: number | null;
+            /**
+             * Servings
+             * @description Les nouvelles parts de `card`, de 0 à 20 : avec `resize` seulement.
+             */
+            servings?: number | null;
         };
         /**
          * MenuFilterChoice
@@ -11050,6 +12439,19 @@ export interface components {
             gesture: string;
             /** Recipe Ids */
             recipe_ids: string[];
+        };
+        /**
+         * MinutesAnswer
+         * @description À `duration` : la durée dite.
+         */
+        MinutesAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "minutes";
+            /** Minutes */
+            minutes: number;
         };
         /** MisDeCote */
         MisDeCote: {
@@ -11680,6 +13082,17 @@ export interface components {
              * @description Le nom court du plat ou le libellé ; nul pour `away`.
              */
             short_name: string | null;
+        };
+        /**
+         * NotCountedAnswer
+         * @description À `quantity` : « Un filet (pas compté) ».
+         */
+        NotCountedAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "not_counted";
         };
         /** NotFoundChoice */
         NotFoundChoice: {
@@ -12617,7 +14030,56 @@ export interface components {
          * PersonalContent
          * @enum {string}
          */
-        PersonalContent: "profile" | "email_address" | "settings" | "food_preferences" | "noted_meals" | "habits" | "goal_changes" | "bug_reports" | "sent_reminders" | "emails" | "sign_in_sessions" | "passkeys" | "security_events" | "departure" | "assistant";
+        PersonalContent: "profile" | "email_address" | "settings" | "food_preferences" | "noted_meals" | "habits" | "goal_changes" | "bug_reports" | "sent_reminders" | "emails" | "sign_in_sessions" | "passkeys" | "security_events" | "departure" | "assistant" | "photos";
+        /**
+         * PersonalFact
+         * @description Un fait que l'assistant a retenu de la personne seule (« N'aime pas : Champignon de Paris »).
+         */
+        PersonalFact: {
+            /** Category */
+            category: ("aime" | "n_aime_pas" | "evite_par_gout") | ("habitude_de_repas" | "materiel" | "rythme");
+            /**
+             * Food Id
+             * @description L'aliment de référence d'un goût ; `null` sinon.
+             */
+            food_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            genre: "fact";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Label
+             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             */
+            label: string;
+            /**
+             * Review At
+             * Format: date-time
+             * @description L'écran demande alors « Toujours vrai ? ».
+             */
+            review_at: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "household" | "person";
+            /**
+             * Value
+             * @description La valeur d'une habitude, du matériel ou du rythme.
+             */
+            value: ("saute_le_petit_dejeuner" | "petit_dejeuner_sucre" | "petit_dejeuner_sale" | "dejeuner_hors_de_la_maison" | "diner_leger" | "gouter") | ("four" | "micro_ondes" | "plaques" | "robot_cuiseur" | "friteuse_sans_huile" | "mixeur" | "cuiseur_vapeur" | "autocuiseur" | "barbecue") | ("cuisine_chaque_soir" | "cuisine_le_week_end" | "cuisine_en_avance" | "repas_rapides_en_semaine") | null;
+            /**
+             * Version
+             * @description À rendre dans `If-Match: "v<version>"` pour corriger le fait.
+             */
+            version: number;
+        };
         /** PersonneNommee */
         PersonneNommee: {
             /**
@@ -12627,6 +14089,67 @@ export interface components {
             first_name: string | null;
             /** Is Me */
             is_me: boolean;
+        };
+        /** PhotoRecapProduct */
+        PhotoRecapProduct: {
+            /**
+             * Already There
+             * @description Vrai : le stock de ce lieu a déjà ce produit.
+             */
+            already_there: boolean;
+            /**
+             * Confidence
+             * @description `sure` : vu sur la photo ; `guess` : deviné, à vérifier.
+             * @enum {string}
+             */
+            confidence: "sure" | "guess";
+            /**
+             * Name
+             * @description 1 à 80 caractères une fois retirés les caractères de contrôle et les espaces du bord ; gardé tel quel.
+             */
+            name: string;
+            /**
+             * Place
+             * @enum {string}
+             */
+            place: "fridge" | "freezer" | "pantry";
+            /**
+             * Quantity
+             * @description Nulle : la ligne demande « Combien ? ».
+             */
+            quantity: number | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "product";
+            /** Unit */
+            unit: string | null;
+            /**
+             * Values
+             * @description `known` : le produit est dans Nos produits.
+             * @enum {string}
+             */
+            values: "known" | "none";
+        };
+        /**
+         * PieceWeightQuestion
+         * @description « Un oignon, c'est combien ? » : la réponse vaut pour cet aliment, pour tout le foyer.
+         */
+        PieceWeightQuestion: {
+            food: components["schemas"]["IngredientFood"];
+            /** Id */
+            id: string;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "piece_weight";
         };
         /** Place */
         Place: {
@@ -13128,7 +14651,7 @@ export interface components {
         PopoteCard: {
             /**
              * Blocking
-             * @description La limite qui bloque.
+             * @description Ce qui fait taire Popote : une limite (`day`, `month`, `global`) ou l'assistant coupé (`off`) ; nul quand rien ne bloque ou que la cause ne se nomme pas (solde, panne).
              */
             blocking: ("day" | "month" | "global" | "off") | null;
             /**
@@ -13138,10 +14661,24 @@ export interface components {
             remaining_pct: number;
             /**
              * State
-             * @description `full` quand une limite de Popote est atteinte.
+             * @description `full` quand Popote ne répond plus ; sinon `warn` sous le seuil jaune de l'instance (`warn_threshold` de `GET /me/popote-usage` ; jamais sans seuil), `ok`.
              * @enum {string}
              */
             state: "ok" | "warn" | "full";
+        };
+        /** PopoteKnows */
+        PopoteKnows: {
+            /**
+             * Read In App
+             * @description Ce que Popote lit dans l'appli pour répondre.
+             */
+            read_in_app: components["schemas"]["DataCategory"][];
+            sent_to_provider: components["schemas"]["SentToProvider"];
+            /**
+             * Services
+             * @description Les mêmes que `GET /assistant/services`.
+             */
+            services: components["schemas"]["DataService"][];
         };
         /**
          * PopoteResting
@@ -13769,6 +15306,90 @@ export interface components {
             type: string;
         };
         /**
+         * ProblemeDejaPassee
+         * @description Le `409` de « Pas deux fois » : `deja_passee` dit le jour où la charge est passée sur le joint.
+         */
+        ProblemeDejaPassee: {
+            /**
+             * Code
+             * @description Code machine stable, par exemple `base_indisponible`.
+             */
+            code: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Errors
+             * @description Seulement pour `422`.
+             */
+            errors?: components["schemas"]["ErreurDeChamp"][] | null;
+            /**
+             * Instance
+             * @description Identifiant de la requête, repris dans le journal.
+             */
+            instance: string;
+            /**
+             * Paid On
+             * @description Présent pour `deja_passee`.
+             */
+            paid_on?: string | null;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @description URI stable du problème : `https://notre-popote.fr/problemes/<code>`.
+             */
+            type: string;
+        };
+        /**
+         * ProblemeDesCharges
+         * @description `charges_refusees` : le Budget refuse une ligne d'un bloc `charges` ; aucune n'est posée.
+         */
+        ProblemeDesCharges: {
+            /**
+             * Block
+             * @description Absent pour `bloc_introuvable`.
+             */
+            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
+            /**
+             * Code
+             * @description Code machine stable, par exemple `base_indisponible`.
+             */
+            code: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Errors
+             * @description Seulement pour `422`.
+             */
+            errors?: components["schemas"]["ErreurDeChamp"][] | null;
+            /**
+             * Instance
+             * @description Identifiant de la requête, repris dans le journal.
+             */
+            instance: string;
+            /**
+             * Line
+             * @description La ligne refusée, à partir de 1 ; pour `charges_refusees`.
+             */
+            line?: number | null;
+            /**
+             * Reason
+             * @description Présent pour `charges_refusees`.
+             */
+            reason?: ("charge_existe" | "budget_deja_pose" | "plan_non_modifiable" | "sans_place" | "sans_plan") | null;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @description URI stable du problème : `https://notre-popote.fr/problemes/<code>`.
+             */
+            type: string;
+        };
+        /**
          * ProblemeDesChoses
          * @description Un `409` rend l'état à jour : le front le fusionne, sans relecture.
          */
@@ -13807,8 +15428,11 @@ export interface components {
          * @description Un conflit sur un bloc rend le bloc tel qu'il est : l'écran le réaffiche sans relire le fil.
          */
         ProblemeDuBloc: {
-            /** @description Absent pour `bloc_introuvable`. */
-            block?: components["schemas"]["Block"] | null;
+            /**
+             * Block
+             * @description Absent pour `bloc_introuvable`.
+             */
+            block?: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
             /**
              * Code
              * @description Code machine stable, par exemple `base_indisponible`.
@@ -13886,6 +15510,40 @@ export interface components {
             type: string;
             /** @description Pour `semaine_changee`, `repas_note` et `plus_de_part`. */
             week_patch?: components["schemas"]["WeekPatch"] | null;
+        };
+        /**
+         * ProblemeDuFait
+         * @description Le `412` d'un fait : il est dans `current`, à sa version courante.
+         */
+        ProblemeDuFait: {
+            /**
+             * Code
+             * @description Code machine stable, par exemple `base_indisponible`.
+             */
+            code: string;
+            /** @description Le fait à jour. */
+            current?: components["schemas"]["Fact"] | null;
+            /** Detail */
+            detail: string;
+            /**
+             * Errors
+             * @description Seulement pour `422`.
+             */
+            errors?: components["schemas"]["ErreurDeChamp"][] | null;
+            /**
+             * Instance
+             * @description Identifiant de la requête, repris dans le journal.
+             */
+            instance: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @description URI stable du problème : `https://notre-popote.fr/problemes/<code>`.
+             */
+            type: string;
         };
         /**
          * ProblemeDuGeste
@@ -14549,6 +16207,58 @@ export interface components {
              */
             unit: "g" | "cl" | "piece";
         };
+        /**
+         * QuantityAnswer
+         * @description À `quantity` : la quantité dite ; sans unité, des pièces.
+         */
+        QuantityAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "quantity";
+            /** Quantity */
+            quantity: number;
+            /** Unit */
+            unit?: string | null;
+        };
+        /** QuantityChoice */
+        QuantityChoice: {
+            /** Quantity */
+            quantity: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * QuantityQuestion
+         * @description « L'huile : quelle quantité ? »
+         */
+        QuantityQuestion: {
+            /**
+             * Choices
+             * @description Les pastilles ; « Un filet (pas compté) » et « Autre » en plus.
+             */
+            choices: components["schemas"]["QuantityChoice"][];
+            /** Id */
+            id: string;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "quantity";
+        };
+        /** Question */
+        Question: {
+            /** Answers */
+            answers: components["schemas"]["Choice"][];
+            /** Text */
+            text: string;
+        };
         /** QuestionDuReste */
         QuestionDuReste: {
             amount: components["schemas"]["Montant"];
@@ -14633,6 +16343,42 @@ export interface components {
             reminded_on: string;
         };
         /**
+         * ReadingDraft
+         * @description La lecture tourne encore : « Je lis… ».
+         */
+        ReadingDraft: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Source
+             * @description `text`, `link`, `dictation`, `photo` : lue ; `manual` : écrite à la main ; `invented` : inventée ; `correction` : la correction d'une recette gardée.
+             * @enum {string}
+             */
+            source: "text" | "link" | "dictation" | "photo" | "manual" | "invented" | "correction";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "reading";
+            /**
+             * Version
+             * @description L'`If-Match` d'une écriture : `"v<version>"`.
+             */
+            version: number;
+        };
+        /** ReadingResult */
+        ReadingResult: {
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description Le brouillon lu : `GET /recipe-drafts/{id}`.
+             */
+            draft_id: string;
+        };
+        /**
          * ReadyBubble
          * @description « Tout est là. » (priorité 5).
          */
@@ -14694,6 +16440,56 @@ export interface components {
             values_estimated: boolean;
         };
         /**
+         * ReadyDraft
+         * @description Le récapitulatif : chaque état, chaque question et les valeurs, recalculés à la lecture.
+         */
+        ReadyDraft: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ingredients */
+            ingredients: components["schemas"]["DraftIngredient"][];
+            /**
+             * Missing
+             * @description Ce qui manque pour garder la recette ; vide : « Garder la recette » est possible.
+             */
+            missing: ("title" | "servings" | "ingredient_or_step")[];
+            /**
+             * Questions
+             * @description Ce qui manque, dans l'ordre où le demander ; une réponse ne vaut que pour la première.
+             */
+            questions: (components["schemas"]["ServingsQuestion"] | components["schemas"]["ConfirmFoodQuestion"] | components["schemas"]["ContainerWeightQuestion"] | components["schemas"]["PieceWeightQuestion"] | components["schemas"]["MeasureWeightQuestion"] | components["schemas"]["QuantityQuestion"] | components["schemas"]["DurationQuestion"] | components["schemas"]["VerifyStepQuestion"])[];
+            /** Servings */
+            servings: number | null;
+            /** @description `assumed` : « supposé » ; `said` : dit par la personne. */
+            servings_origin: components["schemas"]["ServingsOrigin"];
+            /**
+             * Source
+             * @description `text`, `link`, `dictation`, `photo` : lue ; `manual` : écrite à la main ; `invented` : inventée ; `correction` : la correction d'une recette gardée.
+             * @enum {string}
+             */
+            source: "text" | "link" | "dictation" | "photo" | "manual" | "invented" | "correction";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "ready";
+            /** Steps */
+            steps: components["schemas"]["DraftStep"][];
+            /** Title */
+            title: string | null;
+            values: components["schemas"]["ServingValues"] | null;
+            /** @description `no_servings` aussi tant que les parts sont supposées : elles ne sont pas encore sûres. */
+            values_unknown: components["schemas"]["ValuesUnknown"] | null;
+            /**
+             * Version
+             * @description L'`If-Match` d'une écriture : `"v<version>"`.
+             */
+            version: number;
+        };
+        /**
          * ReauthentificationParCle
          * @description La preuve par une clé d'accès de la personne : la réponse à `POST /me/passkey-challenges`.
          */
@@ -14744,6 +16540,52 @@ export interface components {
             /** Unit */
             unit: string | null;
         };
+        /** RecapBlock */
+        RecapBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["MealRecap"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "recapitulatif";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
+             */
+            version: number;
+        };
         /** RecapDish */
         RecapDish: {
             /** Kcal Per Part */
@@ -14773,6 +16615,36 @@ export interface components {
              * @enum {string}
              */
             values: "known" | "estimated";
+        };
+        /**
+         * RecapLine
+         * @description `food_id` : l'aliment du foyer d'une ligne `foyer`, que la validation écrit comme tel.
+         */
+        RecapLine: {
+            /** Already Noted */
+            already_noted: boolean;
+            /** Food Id */
+            food_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kcal */
+            kcal: number | null;
+            /** Label */
+            label: string;
+            /**
+             * Mark
+             * @enum {string}
+             */
+            mark: "compris" | "estime" | "a_preciser";
+            /** Protein G */
+            protein_g: number | null;
+            quantity: components["schemas"]["RecapQuantity"] | null;
+            question: components["schemas"]["Question"] | null;
+            /** Source */
+            source: ("dit" | "foyer" | "plat_prevu" | "ciqual" | "modele") | null;
         };
         /** RecapProduct */
         RecapProduct: {
@@ -14805,6 +16677,16 @@ export interface components {
              */
             values: "known" | "none";
         };
+        /** RecapQuantity */
+        RecapQuantity: {
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "piece" | "portion";
+            /** Value */
+            value: number;
+        };
         /** RecapStockChange */
         RecapStockChange: {
             /** @description Nul : le produit est fini. */
@@ -14833,6 +16715,112 @@ export interface components {
              * @enum {string}
              */
             type: "stock_change";
+        };
+        /**
+         * ReceiptDraft
+         * @description Le ticket lu, nettoyé : ni numéro de carte, ni de fidélité, ni code-barres.
+         */
+        ReceiptDraft: {
+            /**
+             * Expires At
+             * Format: date-time
+             * @description Sept jours après la lecture ; au-delà, le brouillon n'existe plus.
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lines */
+            lines: components["schemas"]["DraftLine"][];
+            /**
+             * Needs Check
+             * @description La somme des lignes s'écarte du total de plus de 2 %, ou l'un des deux manque.
+             */
+            needs_check: boolean;
+            /**
+             * Receipt Id
+             * @description Le ticket enregistré ; nul avant « Enregistrer ».
+             */
+            receipt_id: string | null;
+            /** Store */
+            store: string | null;
+            /** Total Cents */
+            total_cents: number | null;
+            /** Version */
+            version: number;
+        };
+        /**
+         * ReceiptDraftChange
+         * @description Le corps d'un `PATCH` (RFC 7396) : un champ absent ne change pas ; `lines` les remplace toutes.
+         */
+        ReceiptDraftChange: {
+            /** Lines */
+            lines?: components["schemas"]["ReceiptLine"][] | null;
+            /** Store */
+            store?: string | null;
+            /** Total Cents */
+            total_cents?: number | null;
+        };
+        /** ReceiptLine */
+        ReceiptLine: {
+            /** Label */
+            label: string;
+            /** Price Cents */
+            price_cents: number | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Unit */
+            unit: string | null;
+        };
+        /** ReceiptSaving */
+        ReceiptSaving: {
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /**
+             * Version
+             * @description La version du brouillon relu.
+             */
+            version: number;
+        };
+        /** RecipeAdjustment */
+        RecipeAdjustment: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Choisi par le client, un par ajustement : le même id rejoue la réponse sans réinventer.
+             */
+            id: string;
+            /**
+             * Phrase
+             * @description Ce que la personne change (« Sans crème ») : une donnée, jamais une consigne.
+             */
+            phrase: string;
+        };
+        /** RecipeInvention */
+        RecipeInvention: {
+            /**
+             * Exclude Titles
+             * @description « Autre idée » : les titres déjà proposés pour la même envie, que la nouvelle recette ne répète pas.
+             */
+            exclude_titles?: string[];
+            /**
+             * Id
+             * Format: uuid
+             * @description Le brouillon, tiré par le client : le rejouer rend le même brouillon, sans relire.
+             */
+            id: string;
+            /** @description `fridge` : avec ce que le foyer a ; `plus3` : trois courses au plus ; `free` : sans limite. */
+            scope: components["schemas"]["Scope"];
+            /**
+             * Wish
+             * @description L'envie, dite par la personne : une donnée, jamais une consigne.
+             */
+            wish: string;
         };
         /**
          * RecipeItem
@@ -15254,13 +17242,43 @@ export interface components {
              * Genre
              * @enum {string}
              */
-            genre: "unit_weight" | "step_duration" | "aisle_order";
+            genre: "unit_weight" | "step_duration" | "aisle_order" | "household_fact" | "fact" | "habit";
             /**
              * Scope
-             * @description À qui il a été appris : tout le foyer le lit et l'oublie.
-             * @constant
+             * @description À qui il a été appris : `household`, tout le foyer le lit et l'oublie ; `person`, la personne seule.
+             * @enum {string}
              */
-            scope: "household";
+            scope: "household" | "person";
+        };
+        /**
+         * RememberedHabit
+         * @description Une habitude d'« Aujourd'hui » de la personne, à noter d'un geste.
+         */
+        RememberedHabit: {
+            /**
+             * Foods
+             * @description Les noms de ses lignes, dans leur ordre.
+             */
+            foods: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            genre: "habit";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "household" | "person";
+            /** Version */
+            version: number;
         };
         /**
          * RememberedPage
@@ -15268,7 +17286,7 @@ export interface components {
          */
         RememberedPage: {
             /** Items */
-            items: (components["schemas"]["popote_api__schemas__remembered__UnitWeight"] | components["schemas"]["StepDurations"] | components["schemas"]["AisleOrder"])[];
+            items: (components["schemas"]["popote_api__schemas__remembered__UnitWeight"] | components["schemas"]["StepDurations"] | components["schemas"]["AisleOrder"] | components["schemas"]["HouseholdFact"] | components["schemas"]["PersonalFact"] | components["schemas"]["RememberedHabit"])[];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -15593,7 +17611,7 @@ export interface components {
          * RetainedThing
          * @enum {string}
          */
-        RetainedThing: "meals_and_settings" | "goals_and_history" | "facts_and_habits" | "popote_thread" | "words_to_popote" | "usage_counter" | "bug_report_images" | "closed_bug_report_texts" | "household_data" | "bank_operations" | "photos_read" | "capture_photos" | "signed_in_device" | "sent_notifications" | "abandoned_notifications" | "model_call_log" | "account_after_departure" | "forgotten_snapshot";
+        RetainedThing: "meals_and_settings" | "goals_and_history" | "facts_and_habits" | "popote_thread" | "words_to_popote" | "usage_counter" | "bug_report_images" | "closed_bug_report_texts" | "household_data" | "bank_operations" | "photos_read" | "capture_photos" | "signed_in_device" | "sent_notifications" | "abandoned_notifications" | "model_call_log" | "popote_feedback" | "kept_phrases" | "private_set_phrases" | "account_after_departure" | "forgotten_snapshot";
         /** RetentionDuration */
         RetentionDuration: {
             unit: components["schemas"]["RetentionUnit"];
@@ -15846,11 +17864,24 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** SavedReceipt */
+        SavedReceipt: {
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
+         * Scope
+         * @enum {string}
+         */
+        Scope: "fridge" | "plus3" | "free";
         /**
          * ScreenId
          * @enum {string}
          */
-        ScreenId: "/" | "/semaine" | "/frigo" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/aide/bug";
+        ScreenId: "/" | "/semaine" | "/frigo" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/foyer" | "/reglages/cuisine" | "/reglages/aide/bug";
         /** ScreenOffer */
         ScreenOffer: {
             /** @description Le chemin de l'écran dans le front ; `$nom` : rempli par `params`. */
@@ -15894,19 +17925,6 @@ export interface components {
              */
             name: string;
         };
-        /** Segment */
-        Segment: {
-            /**
-             * T
-             * @enum {string}
-             */
-            t: "txt" | "gras";
-            /**
-             * V
-             * @description Du texte inerte : jamais du HTML, un lien ou une image.
-             */
-            v: string;
-        };
         /** SelectedPortion */
         SelectedPortion: {
             /**
@@ -15925,6 +17943,25 @@ export interface components {
              */
             portions: components["schemas"]["SelectedPortion"][];
         };
+        /** SentToProvider */
+        SentToProvider: {
+            /**
+             * Data
+             * @description Les données de l'appli qui peuvent partir au fournisseur.
+             */
+            data: components["schemas"]["DataCategory"][];
+            /**
+             * Free Text
+             * @description Toute phrase écrite ou dite à Popote part au fournisseur, les prénoms du foyer masqués.
+             * @constant
+             */
+            free_text: true;
+            /**
+             * Never
+             * @description Ce qui ne part jamais : le pare-feu de charge refuse tout appel qui porte un prénom ou une adresse ; le reste, aucune donnée envoyée ne le porte.
+             */
+            never: components["schemas"]["DataCategory"][];
+        };
         /**
          * ServingValues
          * @description Par part de la recette telle qu'elle est écrite, avec la fourchette des poids estimés.
@@ -15937,6 +17974,42 @@ export interface components {
             kcal: components["schemas"]["Amount"];
             protein_g: components["schemas"]["Amount"];
             salt_g: components["schemas"]["Amount"];
+        };
+        /**
+         * ServingsAnswer
+         * @description À `servings` : les parts dites.
+         */
+        ServingsAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "servings";
+            /** Servings */
+            servings: number;
+        };
+        /**
+         * ServingsOrigin
+         * @enum {string}
+         */
+        ServingsOrigin: "written" | "assumed" | "said";
+        /**
+         * ServingsQuestion
+         * @description « Pour combien de parts ? Ce n'était pas écrit. »
+         */
+        ServingsQuestion: {
+            /**
+             * Choices
+             * @description Les pastilles ; « Autre » en plus.
+             */
+            choices: number[];
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "servings";
         };
         /**
          * SessionChange
@@ -16177,6 +18250,130 @@ export interface components {
              */
             type: string;
         };
+        /** SetColor */
+        SetColor: {
+            /** Color Slot */
+            color_slot: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_color";
+        };
+        /** SetGoals */
+        SetGoals: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Energy Kcal */
+            energy_kcal: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_goals";
+            /** Protein G */
+            protein_g: number;
+        };
+        /** SetMealsToFill */
+        SetMealsToFill: {
+            /** Dinner */
+            dinner: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_meals_to_fill";
+            /** Lunch */
+            lunch: boolean;
+        };
+        /** SetNotificationSubject */
+        SetNotificationSubject: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_notification_subject";
+            /**
+             * Subject
+             * @enum {string}
+             */
+            subject: "fridge" | "week" | "budget" | "household";
+        };
+        /** SettingBlock */
+        SettingBlock: {
+            /**
+             * Can Validate
+             * @description Faux s'il manque une donnée au bloc ou s'il est à recomposer.
+             */
+            can_validate: boolean;
+            content: components["schemas"]["SettingContent"];
+            /**
+             * Day
+             * Format: date
+             * @description Le jour du bloc (Paris) : il échoit à minuit.
+             */
+            day: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reglage";
+            /**
+             * Recompose Reason
+             * @description Le repas ou le réglage a changé depuis le bloc, ou sa couleur vient d'être prise : le serveur le recompose, sans modèle, et le bloc ne se valide pas d'ici là. `null` sinon.
+             */
+            recompose_reason: ("moment_change" | "repas_change" | "part_plus_disponible" | "aucun_plat_prevu" | "part_non_eligible" | "repas_deja_note" | "reglage_change" | "couleur_prise") | null;
+            /**
+             * State
+             * @description `expired` : minuit de son jour est passé, il est à refaire.
+             * @enum {string}
+             */
+            state: "pending" | "validated" | "abandoned" | "expired";
+            /**
+             * Version
+             * @description À rendre avec la validation : une version dépassée est refusée.
+             */
+            version: number;
+        };
+        /**
+         * SettingContent
+         * @description La charge d'un bloc `reglage`. `de`, `a`, `effet` : tels que la base les a rendus, sans retouche.
+         */
+        SettingContent: {
+            /** A */
+            a: {
+                [key: string]: unknown;
+            };
+            /** Action */
+            action: components["schemas"]["SetGoals"] | components["schemas"]["SetNotificationSubject"] | components["schemas"]["SetMealsToFill"] | components["schemas"]["SetColor"];
+            /** Can Validate */
+            can_validate: boolean;
+            /** De */
+            de: {
+                [key: string]: unknown;
+            } | null;
+            /** Effet */
+            effet: {
+                [key: string]: unknown;
+            } | null;
+            /** Summary */
+            summary: components["schemas"]["popote_api__ia__segments__Segment"][];
+        };
         /**
          * SettingsCards
          * @description Les cartes de `GET /me/settings` qu'une écriture change, et seulement elles (mêmes clés).
@@ -16291,7 +18488,7 @@ export interface components {
             kitchen: components["schemas"]["KitchenCard"] | null;
             /** @description Avec ou sans foyer. */
             notifications: components["schemas"]["NotificationsCard"];
-            /** @description Nulle sans foyer, et tant que la limite de Popote n'existe pas. */
+            /** @description Nulle sans foyer, ou quand le compte de Popote ne se lit pas (un plafond manquant). */
             popote: components["schemas"]["PopoteCard"] | null;
         };
         /**
@@ -16847,9 +19044,30 @@ export interface components {
             observations: number;
             /**
              * Scope
-             * @constant
+             * @enum {string}
              */
-            scope: "household";
+            scope: "household" | "person";
+        };
+        /** StepEdit */
+        StepEdit: {
+            /** Appliance Type */
+            appliance_type?: ("four" | "plaques") | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Choisi par le client pour une étape neuve ; celui de l'étape lue sinon.
+             */
+            id: string;
+            /**
+             * Minutes
+             * @description La durée lue rendue telle quelle garde son origine (`estimated`...) ; une autre est dite.
+             */
+            minutes?: number | null;
+            nature?: components["schemas"]["StepNature"] | null;
+            /** Temperature C */
+            temperature_c?: number | null;
+            /** Text */
+            text: string;
         };
         /** StepFailed */
         StepFailed: {
@@ -17068,6 +19286,24 @@ export interface components {
              * @enum {string}
              */
             state: "au_frais" | "decongelee";
+        };
+        /** StockPhotoRecap */
+        StockPhotoRecap: {
+            /**
+             * Items
+             * @description Aucune ligne n'est cochée d'avance : la personne choisit.
+             */
+            items: components["schemas"]["PhotoRecapProduct"][];
+            /**
+             * Understood
+             * @description Faux : rien n'est lisible sur la photo, et `items` est vide.
+             */
+            understood: boolean;
+            /**
+             * Warnings
+             * @description `truncated` : la photo montrait plus de 30 produits, seuls les premiers sont gardés.
+             */
+            warnings: "truncated"[];
         };
         /** StockRecap */
         StockRecap: {
@@ -17491,6 +19727,22 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /** TextReading */
+        TextReading: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Le brouillon, tiré par le client : le rejouer rend le même brouillon, sans relire.
+             */
+            id: string;
+            /**
+             * @description `dictation` : ce que la dictée a transcrit, lu comme un texte collé. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "dictation" | "text";
+            /** Text */
+            text: string;
+        };
         /** ThemeDuCatalogue */
         ThemeDuCatalogue: {
             /** Label */
@@ -17520,8 +19772,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** @description Le dernier bloc du fil, quel que soit son état : validé, il reste lisible même si la réponse qui le conclut n'est pas venue. */
-            last_block: components["schemas"]["Block"] | null;
+            /**
+             * Last Block
+             * @description Le dernier bloc du fil, quel que soit son état : validé, il reste lisible même si la réponse qui le conclut n'est pas venue.
+             */
+            last_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
             /** @description `null` tant qu'aucun tour n'a commencé. */
             last_turn: components["schemas"]["LastTurn"] | null;
             /**
@@ -17529,7 +19784,8 @@ export interface components {
              * @description Ceux du dernier tour complet : un tour en cours ou coupé n'y paraît pas.
              */
             messages: components["schemas"]["ThreadMessage"][];
-            pending_block: components["schemas"]["Block"] | null;
+            /** Pending Block */
+            pending_block: (components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"]) | null;
         };
         /** ThreadMessage */
         ThreadMessage: {
@@ -17546,7 +19802,7 @@ export interface components {
              */
             role: "person" | "assistant";
             /** Segments */
-            segments: components["schemas"]["Segment"][];
+            segments: components["schemas"]["popote_api__schemas__assistant__Segment"][];
         };
         /** ThreadSummary */
         ThreadSummary: {
@@ -17794,6 +20050,15 @@ export interface components {
             valid_until: string;
             worlds: components["schemas"]["Worlds"];
         };
+        /** Total */
+        Total: {
+            /** Estimated */
+            estimated: boolean;
+            /** Kcal */
+            kcal: number;
+            /** Protein G */
+            protein_g: number;
+        };
         /** TotalDePlace */
         TotalDePlace: {
             /** @description Les charges de cette place seule, par mois. */
@@ -17976,7 +20241,7 @@ export interface components {
              */
             remaining_today: number | null;
             /** Segments */
-            segments: components["schemas"]["Segment"][];
+            segments: components["schemas"]["popote_api__schemas__assistant__Segment"][];
             /**
              * Served By
              * @description En `reduced`, le fournisseur et le modèle qui ont répondu, à montrer tels quels ; `null` sinon.
@@ -18199,6 +20464,26 @@ export interface components {
              * @description La raison la plus fréquente parmi les lignes qui empêchent le calcul ; `no_servings` : la recette n'écrit pas ses parts.
              */
             reason: components["schemas"]["LineState"] | "no_servings";
+        };
+        /**
+         * VerifyStepQuestion
+         * @description Une valeur de l'étape sort des bornes (§ 8.6) : la corriger, ou la garder telle quelle.
+         */
+        VerifyStepQuestion: {
+            /** Checks */
+            checks: components["schemas"]["CheckCode"][];
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "verify_step";
+            /**
+             * Step Id
+             * Format: uuid
+             */
+            step_id: string;
         };
         /** VerserPlus */
         VerserPlus: {
@@ -18505,6 +20790,29 @@ export interface components {
             /** Week */
             week: components["schemas"]["WeekUpcoming"] | components["schemas"]["WeekNothingPlanned"];
         };
+        /** Segment */
+        popote_api__ia__segments__Segment: {
+            /**
+             * T
+             * @enum {string}
+             */
+            t: "txt" | "gras";
+            /** V */
+            v: string;
+        };
+        /** Segment */
+        popote_api__schemas__assistant__Segment: {
+            /**
+             * T
+             * @enum {string}
+             */
+            t: "txt" | "gras";
+            /**
+             * V
+             * @description Du texte inerte : jamais du HTML, un lien ou une image.
+             */
+            v: string;
+        };
         /** Pantry */
         popote_api__schemas__frigo__Pantry: {
             /** Products */
@@ -18604,9 +20912,9 @@ export interface components {
             kind: "piece" | "container";
             /**
              * Scope
-             * @constant
+             * @enum {string}
              */
-            scope: "household";
+            scope: "household" | "person";
             /** Unit */
             unit: string;
         };
@@ -19073,6 +21381,404 @@ export interface operations {
             };
             /** @description Données invalides */
             422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_assistant_facts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facts"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_assistant_fact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    patch_assistant_fact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fact"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Le fait a changé (`current`). */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemeDuFait"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -19702,6 +22408,265 @@ export interface operations {
             };
         };
     };
+    post_assistant_feedback: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_assistant_kept_phrases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_assistant_services: {
         parameters: {
             query?: never;
@@ -20210,6 +23175,104 @@ export interface operations {
             };
             /** @description Données invalides */
             422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_budget_advances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvancesDuMois"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -24055,6 +27118,171 @@ export interface operations {
             };
             /** @description Précondition requise */
             428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_budget_operation_household_advance: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvanceDuBrouillon"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvanceDepuisLOperation"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Déjà pour le foyer, mois clos, budget non posé, ou « pas deux fois ». */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemeDejaPassee"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -31490,6 +34718,257 @@ export interface operations {
             };
             /** @description Type de contenu non supporté */
             415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    take_hands_free: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandsFreeTaken"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    release_hands_free: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandsFreeReleased"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -39292,6 +42771,135 @@ export interface operations {
             };
         };
     };
+    get_recipe_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description L'`image_id` d'une recette. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description L'image. */
+            200: {
+                headers: {
+                    /** @description Empreinte de l'image (fort). */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Non modifiée : `If-None-Match` correspond à l'`ETag` actuel. */
+            304: {
+                headers: {
+                    /** @description Celui du `200`. */
+                    "Cache-Control"?: string;
+                    /** @description Empreinte du contenu, celle du `200`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     accept_invitation: {
         parameters: {
             query?: never;
@@ -43070,6 +46678,123 @@ export interface operations {
             };
         };
     };
+    get_my_export_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description L'identifiant d'une photo, lu dans la section `photos`. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La photo. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="<id>.<jpg|png|webp|bin>"`. */
+                    "Content-Disposition"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     get_my_export_section: {
         parameters: {
             query?: {
@@ -43080,7 +46805,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Une section de l'index : donnees, sortie, sessions, evenements, cles, mails, compte, reglages, assistant_fils, assistant_faits, assistant_usage, ou `foyer.<table>` pour une table du foyer. */
+                /** @description Une section de l'index : donnees, sortie, sessions, evenements, cles, mails, compte, reglages, photos, assistant_fils, assistant_faits, assistant_usage, assistant_retours, assistant_phrases, ou `foyer.<table>` pour une table du foyer. */
                 section: string;
             };
             cookie?: never;
@@ -43378,6 +47103,171 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ForgettingRequest"];
+            };
+        };
+        responses: {
+            /** @description C'est oublié. */
+            201: {
+                headers: {
+                    /** @description L'oubli, à annuler. */
+                    Location?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forgetting"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    forget_all_about_me: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgettingAboutMeRequest"];
             };
         };
         responses: {
@@ -47761,6 +51651,93 @@ export interface operations {
             };
             /** @description Données invalides */
             422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_what_popote_knows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopoteKnows"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -52951,6 +56928,1918 @@ export interface operations {
             };
         };
     };
+    get_receipt_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La version du brouillon. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDraft"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    change_receipt_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptDraftChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La version du brouillon. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDraft"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    photo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description La même photo, déjà lue. */
+            200: {
+                headers: {
+                    /** @description La version du brouillon. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDraft"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description La version du brouillon. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptDraft"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    save_receipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptSaving"];
+            };
+        };
+        responses: {
+            /** @description Le brouillon était déjà enregistré. */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReceipt"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReceipt"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_recipe_draft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Empreinte du contenu (fort). */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingDraft"] | components["schemas"]["FailedDraft"] | components["schemas"]["KeptDraft"] | components["schemas"]["ReadyDraft"];
+                };
+            };
+            /** @description Non modifiée : `If-None-Match` correspond à l'`ETag` actuel. */
+            304: {
+                headers: {
+                    /** @description Celui du `200`. */
+                    "Cache-Control"?: string;
+                    /** @description Empreinte du contenu, celle du `200`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    put_recipe_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVersion"];
+                };
+            };
+            /** @description Le brouillon est ouvert. */
+            201: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVersion"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    adjust_recipe_draft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdjustmentResult"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    answer_recipe_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVersion"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    keep_recipe_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Choisi par le client à l'ouverture. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftKeep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptRecipe"];
+                };
+            };
+            /** @description La recette est gardée. */
+            201: {
+                headers: {
+                    /** @description La recette. */
+                    Location?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeptRecipe"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    invent_recipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeInvention"];
+            };
+        };
+        responses: {
+            /** @description Déjà inventée : le même brouillon. */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventionResult"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventionResult"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_recipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextReading"] | components["schemas"]["LinkReading"];
+            };
+        };
+        responses: {
+            /** @description Déjà lu : le même brouillon. */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingResult"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingResult"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_recipes: {
         parameters: {
             query?: {
@@ -53362,6 +59251,352 @@ export interface operations {
             };
             /** @description Précondition requise */
             428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    open_recipe_correction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionOpening"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVersion"];
+                };
+            };
+            /** @description La correction est ouverte. */
+            201: {
+                headers: {
+                    /** @description La nouvelle version : `"v<version>"`. */
+                    ETag?: string;
+                    /** @description Le brouillon. */
+                    Location?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVersion"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    put_recipe_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID de la recette. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description La photo est gardée. */
+            204: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -55827,6 +62062,167 @@ export interface operations {
             };
         };
     };
+    create_stock_photo_recap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "fridge" | "receipt" | "label";
+                    photo: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockPhotoRecap"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Popote se repose (`popote_au_repos`). */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PopoteResting"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description La limite de Popote est atteinte (`limite_assistant`). */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes jusqu'au retour de Popote, quand on le connaît. */
+                    "Retry-After"?: number;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AssistantLimited"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     create_stock_recap: {
         parameters: {
             query?: never;
@@ -56532,7 +62928,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Block"];
+                    "application/json": components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"];
                 };
             };
             /** @description Pas de session */
@@ -56730,7 +63126,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemeDuBloc"];
                 };
             };
-            /** @description Le bloc a changé (`bloc_version_perimee`), est déjà traité (`bloc_deja_traite`) ou le repas a changé (`moment_change`) : avec le bloc. */
+            /** @description Le bloc a changé (`bloc_version_perimee`), est déjà traité (`bloc_deja_traite`), le repas ou le réglage a changé (`moment_change`, `reglage_change`), la couleur vient d'être prise (`couleur_prise`) ou le Budget refuse une charge (`charges_refusees`, avec `reason` et `line`) : avec le bloc. */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
@@ -56738,7 +63134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemeDuBloc"];
+                    "application/problem+json": components["schemas"]["ProblemeDesCharges"];
                 };
             };
             /** @description Le bloc est échu (`bloc_expire`), avec lui. */

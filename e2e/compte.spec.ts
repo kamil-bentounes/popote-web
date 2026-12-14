@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, surveille, test } from './garde.ts'
+import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -29,7 +30,7 @@ const CLES = [
 
 /**
  * L'API de ces essais n'existe pas (le relais rend sa `502`) : elle répond ici, à chaque page avec SA session, sur un état partagé.
- * Une session fermée ne s'ouvre plus : sa page reçoit la `401` de l'API. Partie du foyer, la personne n'en lit plus rien (`403 aucun_foyer`).
+ * Une session fermée ne s'ouvre plus : sa page reçoit la `401 session_fermee` de l'API. Partie du foyer, la personne n'en lit plus rien (`403 aucun_foyer`).
  */
 function simuleLApi() {
   const ouvertes = new Set(SESSIONS.map((session) => session.id))
@@ -41,7 +42,11 @@ function simuleLApi() {
     page.route('**/api/**', async (route) => {
       const requete = route.request()
       const { pathname, searchParams } = new URL(requete.url())
-      if (!ouvertes.has(session)) return route.fulfill({ status: 401, contentType: PROBLEME, json: { title: 'x', code: 'non_authentifie' } })
+      // La porte demande un défi pour proposer les clés au remplissage : une route publique, qui ne lit aucune session.
+      if (pathname === '/api/v1/passkey-challenges') {
+        return route.fulfill({ json: { options: { challenge: 'ZGVmaQ', rpId: 'localhost', timeout: 60_000, userVerification: 'required', allowCredentials: [] } } })
+      }
+      if (!ouvertes.has(session)) return route.fulfill({ status: 401, contentType: PROBLEME, json: { title: 'x', code: 'session_fermee' } })
       if (pathname === '/api/v1/me' && requete.method() === 'GET') return route.fulfill({ json: moi })
       if (pathname === '/api/v1/me' && requete.method() === 'PATCH') {
         moi.display_name = (requete.postDataJSON() as { display_name: string }).display_name
@@ -91,6 +96,7 @@ function simuleLApi() {
         ouvertes.delete(id === 'current' ? session : id)
         return route.fulfill({ status: 204 })
       }
+      if (pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[pathname] })
       return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
     })
 }
@@ -123,6 +129,7 @@ test('le téléphone déconnecte l’ordinateur : l’ordinateur, rechargé, ret
   await expect(page.getByRole('heading', { name: 'Mes appareils', level: 2 })).toBeFocused()
 
   await ordinateur.reload()
+  await expect(ordinateur.getByText('Cet appareil a été déconnecté. Reconnecte-toi pour continuer.')).toBeVisible()
   await expect(ordinateur).toHaveURL(/\/entrer\?retour=%2Fcompte$/)
   // Le navigateur journalise lui-même la `401` de la session fermée : c'est le seul message admis.
   expect(problemesDeLOrdinateur).toEqual([expect.stringMatching(/status of 401/)])

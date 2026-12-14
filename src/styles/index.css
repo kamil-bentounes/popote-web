@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Les mots du banc ne font pas de classes : sa fonction `ring` y ajoutait une règle que rien n'emploie. */
+@source not "../../e2e";
 @import "./jetons.css";
 @import "./polices.css";
 @import "./base.css";

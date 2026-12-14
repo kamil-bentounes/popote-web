@@ -72,6 +72,7 @@ function api({ choses = TOUT, parPage = 100, genresEnPlus = [] as object[], resu
     http.get(`${API}/me/placement-settings`, () => HttpResponse.json({ fill_meals: null })),
     http.get(`${API}/foods`, () => HttpResponse.json({ items: [], next_cursor: null })),
     // « De toi » se lit sur la même page ; ses tests sont dans `about-you.test.tsx`.
+    http.get(`${API}/assistant/faits`, () => HttpResponse.json({ facts: [] })),
     http.get(`${API}/me/habits`, () => HttpResponse.json({ items: [], next_cursor: null })),
     http.get(`${API}/me/remembered`, () => {
       lectures.resume += 1

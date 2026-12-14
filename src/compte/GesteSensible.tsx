@@ -109,7 +109,7 @@ export function GesteSensible({
           />
         </Enter>
         <Enter rang={4} className="flex flex-col gap-2">
-          <HoldButton label={maintiens} doneLabel={fait} preuveFaite={preuve.faite && !enCours} onHold={() => void lance()} />
+          <HoldButton label={maintiens} doneLabel={fait} preuveFaite={preuve.faite} occupe={enCours} onHold={() => void lance()} />
           <p className="text-center text-note text-gris">{textes.gardeLeDoigt}</p>
           {alerte && (
             <p role="alert" className="text-center text-erreur">

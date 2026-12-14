@@ -17,7 +17,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { readPlatform, usePermission } from '../push/platform'
 import { browserSubscriptionOptions } from '../push/subscription'
 import { formatDuration } from '../recipes/format'
-import { TALK_BAR_CLEARANCE } from '../today/TalkBar'
+import { TALK_BAR_CLEARANCE } from '../today/popote-clearance'
 import type { Phrase } from '../textes/budget'
 import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
@@ -32,7 +32,7 @@ import { cookName, gestureOf, noCardPhrase, titleIn, waitingPhrase } from './kit
 import { KitchenAlarms } from './KitchenAlarms'
 import { KitchenPaused } from './KitchenPaused'
 import { KitchenTimers } from './KitchenTimers'
-import { KitchenTalkBar } from './KitchenVoice'
+import { HandsFreeSwitch, KitchenTalkBar } from './KitchenVoice'
 import { formatTime } from './phrases'
 import { useKitchenGestures, type KitchenFocus, type KitchenNotice } from './useKitchenGestures'
 import { useWakeLock } from './useWakeLock'
@@ -49,17 +49,18 @@ const MORE =
   'lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 text-encre shadow-nuit-petit'
 
 /**
- * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que font
- * les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes les 3 s
- * et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre une pour
- * chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi qu'un autre cuisinier s'en va
- * ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille ouverte ; et lance un minuteur à la
- * demande (§ 11.3). « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la session » et
- * « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que l'API a donné
- * d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du réseau. Ce que
- * l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro pour dire un geste
- * ou poser une question (§ 11.5). Sur PC (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les
- * minuteurs à droite.
+ * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que
+ * font les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes
+ * les 3 s et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre
+ * une pour chacun (sans « Fait » pour un autre compte : l'API ne le prend que de son téléphone). « … » dit aussi « Je m'en vais »,
+ * qu'un autre cuisinier s'en va ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille
+ * ouverte ; et lance un minuteur à la demande (§ 11.3). Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
+ * cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la
+ * session » et « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que
+ * l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19) : sans la session ni le foyer, qui se liront au retour du
+ * réseau. Ce que l'appareil ne permet pas se dit en bas, une ligne chacun (§ 19). Tout en bas, « Parle-moi » : maintenir le micro, ou
+ * mains libres (allumé dans « … », un seul appareil de la session à la fois), pour dire un geste ou poser une question (§ 11.5). Sur PC
+ * (§ 15), l'écran posé dans la cuisine est partagé d'office : une colonne par cuisinier, les minuteurs à droite.
  */
 export function KitchenScreen() {
   const { id } = route.useParams()
@@ -90,6 +91,7 @@ export function KitchenScreen() {
   const titleOf = titleIn(recipes)
   const nameOf = (cook: OtherCook) => cookName(cook, foyer)
   const nothing = waitingPhrase(kitchen, titleOf, nameOf)
+  const myCookId = kitchen.my_cook_id
 
   // L'écran sait avant la session qu'elle a changé d'étape (finie sur l'autre téléphone) : la relire emmène à la bonne page.
   useEffect(() => {
@@ -101,6 +103,7 @@ export function KitchenScreen() {
   const shownAsLines = shared ? [] : kitchen.others.filter((cook) => !isMyGuest(cook))
   // L'offre retirée entre-temps (une étape a repris ailleurs) ferme sa feuille : elle ne se rouvrira pas seule.
   if (finishing && kitchen.forced_finish === null) setFinishing(false)
+  const myAbsentCookId = kitchen.my_absent_cook_id
   // « Aider Léa » liste ses étapes déjà faisables (§ 11.2) : sans aucune, pas de bouton.
   const helpable = kitchen.others.filter((cook) => kitchen.others_todo.some((step) => step.cook_id === cook.cook_id))
 
@@ -120,6 +123,12 @@ export function KitchenScreen() {
           <Points className="size-6" />
         </button>
       </div>
+
+      {myAbsentCookId !== null && (
+        <Button variant="jaune" busy={gestures.busy} onClick={() => gestures.arriveMyself(myAbsentCookId)}>
+          {texts.arrive}
+        </Button>
+      )}
 
       <div className={WIDE_ROW}>
         <div className={COOK_COLUMNS}>
@@ -188,7 +197,7 @@ export function KitchenScreen() {
 
       <DeviceFallbacks screenOn={screenOn} />
 
-      <KitchenTalkBar read={read} gestures={gestures} recipes={recipes} nothing={nothing} titleOf={titleOf} />
+      <KitchenTalkBar sessionId={id} read={read} gestures={gestures} recipes={recipes} nothing={nothing} titleOf={titleOf} />
 
       <Sheet
         open={actions}
@@ -199,6 +208,7 @@ export function KitchenScreen() {
         }}
         title={texts.actions}
       >
+        <HandsFreeSwitch />
         {gestures.lastDone !== null && (
           <Button
             variant="blanc"
@@ -219,6 +229,17 @@ export function KitchenScreen() {
             }}
           >
             {sharing ? texts.unshare : texts.share}
+          </Button>
+        )}
+        {myCookId !== null && (
+          <Button
+            variant="blanc"
+            onClick={() => {
+              gestures.leaveMyself(myCookId)
+              setActions(false)
+            }}
+          >
+            {texts.leave}
           </Button>
         )}
         {kitchen.others.map((cook) => (
@@ -579,6 +600,10 @@ function noticePhrase(notice: KitchenNotice, nameOf: (cook: OtherCook) => string
       return texts.notices.dropped(notice.recipeIds.map(titleOf))
     case 'left':
       return texts.notices.left(nameOf(notice.cook), notice.alone)
+    case 'gone':
+      return texts.notices.gone
+    case 'back':
+      return texts.notices.back
     case 'nobody_left':
       return texts.notices.nobodyLeft
     case 'outage':

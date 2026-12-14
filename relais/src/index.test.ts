@@ -429,6 +429,24 @@ describe('relais — l’amont est en panne', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it.each([
+    ['/api/healthz', 30_000],
+    ['/api/v1/recipe-drafts/b1c2d3e4-0000-4000-8000-000000000001', 30_000],
+    ['/api/v1/recipe-readings', 90_000],
+    ['/api/v1/receipt-readings', 90_000],
+    ['/api/v1/recipe-inventions', 90_000],
+    ['/api/v1/recipe-drafts/b1c2d3e4-0000-4000-8000-000000000001/adjustments', 90_000],
+    ['/api/v1/recipe-drafts/a/b/adjustments', 30_000],
+  ])('attend l’amont le temps de sa route : %s, %i ms', async (chemin, attente) => {
+    amont.mockResolvedValue(new Response('{}'))
+    const delai = vi.spyOn(AbortSignal, 'timeout')
+    const { env } = environnement()
+
+    await appelle(env, chemin, { method: 'POST', body: '{}' })
+
+    expect(delai).toHaveBeenCalledWith(attente)
+  })
+
   it.each(['', undefined as unknown as string])('refuse de relayer sans secret configuré (%s)', async (secret) => {
     const { env } = environnement({ RELAY_SECRET: secret })
 

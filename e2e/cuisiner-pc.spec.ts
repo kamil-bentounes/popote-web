@@ -1,10 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
+import { popoteColumn, QUIET_POPOTE } from './aides/popote.ts'
 import { capture, expect, test } from './garde.ts'
 
 // Sur PC (spec du monde Cuisiner, § 15) : à partir de 900 px, le menu à gauche et les recettes en grille au centre (le menu
 // proposé, sans grille, garde sa colonne) ; le menu à gauche et la frise en grand au centre ; la cuisine sur toute la largeur, une colonne par cuisinier, les minuteurs à droite ;
-// le rangement garde sa colonne unique, centrée.
+// le rangement garde sa colonne unique, centrée. Popote ouverte à droite, sauf en cuisine et sur le menu proposé (« Le dire » passe par
+// sa barre), où elle reste la barre.
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const PROBLEME = 'application/problem+json'
@@ -200,7 +202,7 @@ async function simuleLApi(page: Page, state: string) {
       return route.fulfill({ json: apercu(searchParams.get('cooked_on') ?? new Date().toISOString().slice(0, 10)) })
     }
     if (pathname === '/api/v1/push-config') return route.fulfill({ json: { enabled: false, public_key: null } })
-    if (pathname === '/api/v1/me/preferences') return route.fulfill({ json: { person: { speak_replies: false }, device: { hands_free: false } } })
+    if (pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[pathname] })
     return route.fulfill({ status: 404, contentType: PROBLEME, json: { title: 'x', code: 'introuvable' } })
   })
 }
@@ -254,13 +256,15 @@ test('le menu : la session et Popote à gauche, les recettes au centre en cinq c
   await capture(page, info, 'cuisiner-menu-pc.png')
 })
 
-test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté', async ({ page }, info) => {
+test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté ; Popote y reste la barre de « Le dire »', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(page, 'menu')
   await page.goto(`/cuisiner/session/${ID}/menu?propose=true`)
   const propose = page.getByRole('list', { name: 'Le menu proposé' })
   await expect(propose.getByRole('listitem')).toHaveCount(RECETTES.length)
   await verifieLaPage(page)
+  await expect(page.getByRole('button', { name: 'Parle-moi, ou écris' })).toBeVisible()
+  await expect(popoteColumn(page)).toHaveCount(0)
 
   const colonne = await boite(propose)
   expect(colonne.largeur, 'une colonne').toBeLessThanOrEqual(720)
@@ -342,6 +346,6 @@ test('le rangement garde sa colonne unique, centrée', async ({ page }, info) =>
 
   const colonne = await boite(etapes.locator('xpath=ancestor::header/..'))
   expect(colonne.largeur, 'une colonne').toBeLessThanOrEqual(720)
-  expect(Math.abs(colonne.gauche - (1440 - colonne.droite)), 'centrée').toBeLessThan(2)
+  expect(Math.abs(colonne.gauche - ((await boite(popoteColumn(page))).gauche - colonne.droite)), 'centrée à gauche de Popote').toBeLessThan(2)
   await capture(page, info, 'cuisiner-ranger-pc.png')
 })

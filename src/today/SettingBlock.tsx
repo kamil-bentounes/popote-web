@@ -11,10 +11,10 @@ const words = texts.popote.setting
 
 /**
  * Un réglage que Popote propose (spec Foyer § 9.4) : ce qui change, tel que le serveur l'a écrit, avec « Valider » et « Modifier ».
- * Il ne s'applique qu'au toucher de « Valider » ; « Modifier » mène à l'écran du réglage et ferme la feuille, sans rien écrire. Une
- * charge illisible n'est pas montrée, pour ne jamais faire valider un réglage que la personne n'a pas lu.
+ * Il ne s'applique qu'au toucher de « Valider » ; « Modifier » mène à l'écran du réglage, sans rien écrire (`onGo` : la feuille se
+ * ferme). Une charge illisible n'est pas montrée, pour ne jamais faire valider un réglage que la personne n'a pas lu.
  */
-export function SettingBlock({ threadId, block, onGo }: { threadId: string; block: Block; onGo: () => void }) {
+export function SettingBlock({ threadId, block, onGo }: { threadId: string; block: Block; onGo?: () => void }) {
   const setting = readSetting(block.content)
   return (
     <div data-block className="flex flex-col gap-2.5">
@@ -29,14 +29,14 @@ export function SettingBlock({ threadId, block, onGo }: { threadId: string; bloc
   )
 }
 
-function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string; block: Block; setting: Setting; onGo: () => void }) {
+function ReadableSetting({ threadId, block, setting, onGo }: { threadId: string; block: Block; setting: Setting; onGo?: () => void }) {
   const { screen, written } = effectOf(setting.kind)
   const { validate, busy, notice, lost } = useBlockActions(threadId, block, { written })
   const navigate = useNavigate()
   const pending = block.state === 'pending' && !lost
 
   function modify() {
-    onGo()
+    onGo?.()
     void navigate({ to: screen })
   }
 

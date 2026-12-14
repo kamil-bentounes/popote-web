@@ -1,5 +1,7 @@
+import type { DishType } from '../api/ressources/menu-proposal'
 import type { OpenState, Stage } from '../cooking/places'
 import type { Phrase } from './budget'
+import { applianceName, capitalized, listed } from './plan'
 
 // Les textes de l'entrée du monde Cuisiner et du haut d'une session (spec du monde Cuisiner, § 3 et § 5), au mot près. Les jours et
 // les heures arrivent déjà écrits (`src/cooking/phrases.ts`). Les phrases marquées « proposé » manquent à la spec.
@@ -9,6 +11,34 @@ const counted = (count: number, one: string, many: string) => `${count} ${isOne(
 const parts = (count: number) => counted(count, 'part', 'parts')
 const trays = (count: number) => counted(count, 'barquette', 'barquettes')
 const items = (count: number) => counted(count, 'article', 'articles')
+
+/** Le foyer n'a pas dit ses allergies (§ 4.7) : au menu proposé comme au remplaçant d'un article. */
+export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies :', after: ' vérifie les ingrédients.' }
+
+/** Le plafond du jour de Popote (§ 4.7, `limite_assistant`), à ne pas confondre avec le quota du mois d'une lecture ou d'une invention. */
+export const dayLimitReached = { strong: 'Popote a atteint sa limite du jour :', after: ' elle repart demain.' } as const satisfies Phrase
+
+// Proposé : la spec ne nomme que la soupe et le plat au four.
+const DISH_TYPES: Readonly<Record<DishType, string>> = {
+  soup: 'soupe',
+  salad: 'salade',
+  gratin: 'gratin',
+  pie: 'tarte',
+  curry: 'curry',
+  stew: 'plat mijoté',
+  pasta: 'pâtes',
+  rice: 'riz',
+  oven_dish: 'plat au four',
+  other: 'plat d’un autre genre',
+}
+
+/** Ce que Popote a compris d'une phrase sur le menu ; le temps arrive écrit. */
+export interface UnderstoodPhrase {
+  dishTypes: readonly DishType[]
+  foods: readonly string[]
+  appliance: string | null
+  duration: string | null
+}
 
 export const cooking = {
   heading: 'Cuisiner',
@@ -146,8 +176,7 @@ export const cooking = {
     here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va ?' : ' Ça te va ?' }),
     /** Proposé : la spec ne dit que la limite de 30 parts ; l'API rend les parts du menu quand la cible ne se fait pas. */
     reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)} :`, after: ' je n’ai pas de quoi en faire plus. Ça te va ?' }),
-    /** Proposé. */
-    allergiesUnknown: 'Je ne connais pas vos allergies : ce menu n’en tient pas compte.',
+    allergiesUnknown,
     /** Proposé : la liste des cartes et le résumé, nommés pour un lecteur d'écran. */
     list: 'Le menu proposé',
     summary: 'Le menu en bref',
@@ -174,9 +203,38 @@ export const cooking = {
     choose: 'Je choisis',
     stamp: 'Menu validé',
     validated: { strong: 'Menu validé !', after: ' Je prépare la liste de courses.' },
-    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, ou sans rien à proposer. */
+    /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, de la dernière carte qu'on retire, ou sans rien à proposer. */
     noMore: 'Je n’ai pas d’autre menu à te proposer.',
     stale: 'Le menu a changé entre-temps : en voici un à jour.',
+    lastCard: 'Je garde au moins une recette au menu.',
     nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
+    /**
+     * « Le dire » : le récapitulatif de ce que Popote a compris (« **Sans soupe : compris.** »), et la phrase qui ne dit aucun filtre.
+     * Proposé : la forme des filtres autres qu'un type de plat écarté.
+     */
+    understood: ({ dishTypes, foods, appliance, duration }: UnderstoodPhrase): Phrase => {
+      const said = [
+        ...dishTypes.map((dishType) => `sans ${DISH_TYPES[dishType]}`),
+        ...foods.map((food) => `sans ${food}`),
+        ...(appliance === null ? [] : [`avec ${applianceName(appliance).the}`]),
+        ...(duration === null ? [] : [`en ${duration} au plus`]),
+      ]
+      return { strong: `${capitalized(listed(said))} : compris.` }
+    },
+    notUnderstood: 'Je n’ai pas compris ce que tu veux changer. Dis-le autrement ?',
+    /** Proposé : la phrase en cours de lecture, et ce que dit Popote quand elle écarte trop d'aliments ou ne peut pas la lire. */
+    reading: 'Je lis ta phrase…',
+    tooMany: 'Ça fait trop d’aliments à écarter d’un coup. Dis-en moins ?',
+    unreadable: 'Je n’arrive pas à lire ta phrase pour l’instant. Réessaie dans un moment.',
+    /** Proposé : la feuille qu'ouvre la barre « Parle-moi, ou écris », et l'écoute qui n'a rien donné, où écrire reste possible. */
+    say: {
+      title: 'Que veux-tu changer ?',
+      phrase: 'Ta phrase',
+      example: 'Pas de soupe, plutôt un plat au four',
+      empty: 'Écris ce que tu veux changer.',
+      send: 'Envoyer',
+    },
+    refused: { strong: 'Le micro est refusé.', after: ' Autorise-le dans les réglages du navigateur, ou écris-le.' } satisfies Phrase,
+    failed: { strong: 'Je n’ai pas pu écouter.', after: ' Réessaie, ou écris-le.' } satisfies Phrase,
   },
 } as const

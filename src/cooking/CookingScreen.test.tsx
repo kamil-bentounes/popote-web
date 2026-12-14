@@ -279,12 +279,12 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     })
   })
 
-  it('« Mes recettes » : toutes les recettes, et l’ajout à venir', async () => {
+  it('« Mes recettes » : toutes les recettes, et l’ajout', async () => {
     fakeCooking(server, [])
     await opens()
     const recipes = screen.getByRole('region', { name: 'Mes recettes' })
     expect(within(recipes).getByRole('link', { name: 'Toutes les recettes' }).getAttribute('href')).toBe('/recettes')
-    expect(within(recipes).getByRole('button', { name: /Ajouter une recette/ })).toBeDisabled()
+    expect(within(recipes).getByRole('link', { name: 'Ajouter une recette' }).getAttribute('href')).toBe('/recettes/ajouter')
   })
 
   it('passe axe, avec des sessions et le « … » ouvert', async () => {

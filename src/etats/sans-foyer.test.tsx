@@ -61,7 +61,7 @@ describe('les routes ouvertes sans foyer', () => {
     ['/reglages/notifications', true],
     ['/reglages/donnees', true],
     ['/reglages/aide', true],
-    ['/reglages/aide/signaler', true],
+    ['/reglages/aide/bug', true],
     ['/reglages/a-propos', true],
     ['/reglages/objectifs', false],
     ['/reglages/cuisine', false],

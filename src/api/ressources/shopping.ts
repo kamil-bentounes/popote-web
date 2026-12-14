@@ -20,6 +20,14 @@ export type RecipeToRemove = components['schemas']['RecipeToRemove']
 export type RecurringLine = components['schemas']['RecurringLine']
 export type MovedLine = components['schemas']['MovedLine']
 
+export type NotFoundChoice = components['schemas']['NotFoundChoice']['choice']
+export type NotFoundLine = components['schemas']['NotFoundLine']
+export type Proposal = components['schemas']['Proposal']
+export type SubstitutedLine = components['schemas']['SubstitutedLine']
+export type AtHomeLine = components['schemas']['AtHomeLine']
+export type CompletionMode = components['schemas']['ShoppingCompletion']['mode']
+export type FinishedShopping = components['schemas']['FinishedShopping']
+
 // Quinze secondes, et non la minute du monde Cuisiner : à deux dans le magasin, chacun voit vite ce que l'autre a coché.
 const REFRESH_MS = 15_000
 
@@ -104,3 +112,31 @@ export const setRecurring = (line: ShoppingLine, recurring: boolean, key: CleIde
 /** Ranger la ligne dans un autre rayon que celui que l'API a deviné ; elle le garde. */
 export const moveLine = (line: ShoppingLine, aisle: Aisle, key: CleIdempotence) =>
   lit(client.PUT('/api/v1/shopping-lines/{line_key}/aisle', { params: seenOnce(line, key), body: { aisle } }).then(throwingChanges))
+
+/**
+ * « Pas trouvé » (§ 9.4) sur la ligne vue. `replace` n'écrit rien : il propose un remplaçant sûr, ou aucun. `without` sur un ingrédient
+ * qui compte n'écrit rien non plus : `remove_recipe` nomme les recettes à retirer. L'API ne rend pas la liste : l'écran la relit.
+ */
+export const reportNotFound = (line: ShoppingLine, choice: NotFoundChoice, key: CleIdempotence) =>
+  lit(client.POST('/api/v1/shopping-lines/{line_key}/not-found', { params: seenOnce(line, key), body: { choice } }).then(throwingChanges))
+
+/** « D'accord » au remplaçant proposé : la ligne lui laisse sa place. Un remplaçant qui n'est plus sûr rend `409 remplacant_refuse`. */
+export const substitute = (line: ShoppingLine, proposal: Proposal, key: CleIdempotence) =>
+  lit(
+    client
+      .POST('/api/v1/shopping-lines/{line_key}/substitutions', { params: seenOnce(line, key), body: { food_id: proposal.food_id } })
+      .then(throwingChanges),
+  )
+
+/** « Non, j'en ai » au lieu de retirer les recettes : la ligne passe dans « Déjà chez toi », sans rien ajouter au placard. */
+export const keepAtHome = (line: ShoppingLine, key: CleIdempotence) =>
+  lit(client.PUT('/api/v1/shopping-lines/{line_key}/at-home', { params: seenOnce(line, key) }).then(throwingChanges))
+
+/** « J'ai fini » (§ 9.5) pour une session : `blocking` nomme les lignes qui la retiennent encore, chacune une question à poser. */
+export const finishShopping = (sessionId: string, mode: CompletionMode, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/cooking-sessions/{id}/shopping-completions', {
+      params: { path: { id: sessionId }, header: { 'Idempotency-Key': key } },
+      body: { mode },
+    }),
+  )

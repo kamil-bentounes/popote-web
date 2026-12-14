@@ -1,8 +1,10 @@
 /*
- * La charge d'un bloc `recapitulatif` (`popote-api`, `ia/blocs.py`, `MealRecap`). L'OpenAPI la donne pour un objet quelconque : elle
- * est relue champ par champ, et une charge mal formée n'est pas montrée du tout. En montrer une partie, ce serait valider des lignes
- * que la personne n'a pas vues : la validation écrit ce que le serveur a composé, tout le bloc.
+ * La charge d'un bloc `recapitulatif` (`popote-api`, `ia/blocs.py`, `MealRecap`). L'OpenAPI la type, mais un modèle de langage la
+ * compose : elle est relue champ par champ, et une charge mal formée n'est pas montrée du tout. En montrer une partie, ce serait
+ * valider des lignes que la personne n'a pas vues : la validation écrit ce que le serveur a composé, tout le bloc.
  */
+
+import type { Block } from '../api/ressources/assistant'
 
 export type Meal = 'lunch' | 'dinner'
 export type Mark = 'compris' | 'estime' | 'a_preciser'
@@ -13,9 +15,16 @@ export interface Quantity {
   unit: Unit
 }
 
+/** Une réponse proposée : l'écran envoie ce qu'elle pose sans lire son libellé ; ni repas ni quantité, c'est « Autre ». */
+export interface Choice {
+  label: string
+  meal: Meal | null
+  quantity: Quantity | null
+}
+
 export interface Question {
   text: string
-  answers: string[]
+  answers: Choice[]
 }
 
 export interface RecapLine {
@@ -38,11 +47,21 @@ export interface Recap {
   question: Question | null
 }
 
-/** Les réponses à « C'était à quel repas ? », telles que l'API les écrit. */
-export const MEAL_ANSWERS: ReadonlyMap<string, Meal> = new Map([
-  ['Déjeuner', 'lunch'],
-  ['Dîner', 'dinner'],
-])
+/** Popote attend une réponse (le repas, ou une ligne à préciser) : le récapitulatif ne se valide pas encore (spec § 7). */
+export const asksSomething = (recap: Recap) => recap.question !== null || recap.lines.some((line) => line.question !== null)
+
+/**
+ * Une ligne que l'étiquette du produit rend exacte (spec § 5.4, § 5.6) : estimée, ou dont Popote demande les valeurs, sans réponse à
+ * proposer. Une quantité à préciser en propose toujours : l'étiquette n'y répond pas.
+ */
+export const learnsFromLabel = (line: RecapLine) => line.mark === 'estime' || (line.question !== null && line.question.answers.length === 0)
+
+/** Un récapitulatif qu'un « oui » peut valider (spec § 7) : en attente, validable, lisible, et qui ne demande plus rien. */
+export function awaitsValidation(block: Block): boolean {
+  if (block.kind !== 'recapitulatif' || block.state !== 'pending' || !block.can_validate) return false
+  const recap = readRecap(block.content)
+  return recap !== null && !asksSomething(recap)
+}
 
 class Malformed extends Error {}
 
@@ -95,8 +114,18 @@ function quantityOf(value: unknown): Quantity {
 function questionOf(value: unknown): Question {
   const text = field(value, 'text')
   const answers = field(value, 'answers')
-  if (typeof text !== 'string' || !Array.isArray(answers) || !answers.every((answer) => typeof answer === 'string')) throw new Malformed()
-  return { text, answers: answers as string[] }
+  if (typeof text !== 'string' || !Array.isArray(answers)) throw new Malformed()
+  return { text, answers: answers.map(choiceOf) }
+}
+
+function choiceOf(value: unknown): Choice {
+  const label = field(value, 'label')
+  if (typeof label !== 'string' || label === '') throw new Malformed()
+  return {
+    label,
+    meal: nullable(field(value, 'meal'), (meal) => oneOf(meal, MEALS)),
+    quantity: nullable(field(value, 'quantity'), quantityOf),
+  }
 }
 
 const field = (value: unknown, name: string): unknown => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined)

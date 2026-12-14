@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
+import { BlockRefused, modifyBlock, todayThreadOptions, validateBlock, type Asker, type Block, type BlockRefusal, type LineCorrection, type Thread } from '../api/ressources/assistant'
 import { todayOptions } from '../api/ressources/today'
 import { delaiDeReprise, reessaie } from '../api/reprises'
 import type { Phrase } from '../textes/budget'
@@ -25,6 +25,10 @@ const REFUSED: Record<BlockRefusal, Phrase | null> = {
 }
 
 export interface BlockOptions {
+  /** Qui valide : la feuille, ou le mode voix. */
+  asker?: Asker
+  /** L'issue d'une validation : `true` une fois le bloc validé montré. */
+  onValidation?: (validated: boolean) => void
   /** Ce que la validation change, hors du fil et de l'accueil : à relire une fois écrite. */
   written?: readonly QueryKey[]
   /** Ce que le bloc dit d'un refus, quand il en sait plus que son code ; `undefined` : la phrase du code. */
@@ -52,7 +56,7 @@ function withBlock(thread: Thread, block: Block): Thread {
  * viserait une version déjà dépassée. Un refus montre le bloc tel que le serveur le tient, et dit pourquoi ; un bloc introuvable
  * n'agit plus.
  */
-export function useBlockActions(threadId: string, shown: Block, { written = [], explain }: BlockOptions = {}) {
+export function useBlockActions(threadId: string, shown: Block, { asker = 'app', onValidation, written = [], explain }: BlockOptions = {}) {
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<Phrase | null>(null)
   const [lost, setLost] = useState(false)
@@ -80,7 +84,7 @@ export function useBlockActions(threadId: string, shown: Block, { written = [], 
   }
 
   const validation = useMutation<Block, Error, Block>({
-    mutationFn: (block) => validateBlock(threadId, block),
+    mutationFn: (block) => validateBlock(threadId, block, asker),
     retry: reessaie,
     retryDelay: delaiDeReprise,
     onSuccess: async (validated) => {
@@ -89,12 +93,16 @@ export function useBlockActions(threadId: string, shown: Block, { written = [], 
       void queryClient.invalidateQueries({ queryKey: THREAD })
       void queryClient.invalidateQueries({ queryKey: todayOptions.queryKey })
       for (const queryKey of written) void queryClient.invalidateQueries({ queryKey })
+      onValidation?.(true)
     },
-    onError: refused,
+    onError: (error) => {
+      refused(error)
+      onValidation?.(false)
+    },
   })
 
   const modification = useMutation<Block, Error, { block: Block; correction: Correction }>({
-    mutationFn: ({ block, correction }) => modifyBlock(threadId, block, correction),
+    mutationFn: ({ block, correction }) => modifyBlock(threadId, block, correction, asker),
     onSuccess: show,
     onError: refused,
   })
