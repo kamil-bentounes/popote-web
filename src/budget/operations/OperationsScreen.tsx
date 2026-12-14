@@ -51,9 +51,9 @@ export function OperationsScreen() {
   const bubbleRef = useRef<HTMLParagraphElement>(null)
   const myAccountId = useId()
   const ask = (operation: Operation) => operation.label === null && setSaid({ kind: 'question', operation })
-  // La ligne de l'opération rangée s'en va : le focus passe à la bulle, qui dit la charge ajoutée.
-  const added = (name: string) => {
-    setSaid({ kind: 'added', name })
+  // La ligne de l'opération rangée s'en va : le focus passe à la bulle, qui dit la charge ajoutée ou l'avance notée.
+  const say = (next: Said) => {
+    setSaid(next)
     bubbleRef.current?.focus()
   }
 
@@ -119,13 +119,13 @@ export function OperationsScreen() {
           <div aria-hidden="true" className="squelette h-64" />
         ) : (
           <>
-            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} onAdded={added} />
+            <ToSort name={texts.listHeading} operations={household} celebrated={celebrated !== null} writes={writes} onOpen={ask} onSay={say} />
             {personal.length > 0 && (
               <section aria-labelledby={myAccountId} className="mt-3 flex flex-col gap-2">
                 <h2 id={myAccountId} className="text-libelle">
                   {texts.myAccount}
                 </h2>
-                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} onAdded={added} />
+                <ToSort name={texts.myAccountList} operations={personal} celebrated={celebrated !== null} writes={writes} onOpen={ask} onSay={say} />
               </section>
             )}
           </>
@@ -165,20 +165,20 @@ function ToSort({
   celebrated,
   writes,
   onOpen,
-  onAdded,
+  onSay,
 }: {
   name: string
   operations: readonly Operation[]
   celebrated: boolean
   writes: ReturnType<typeof useLabelWrites>
   onOpen: (operation: Operation) => void
-  onAdded: (name: string) => void
+  onSay: (said: Said) => void
 }) {
   return (
     <Block className={operations.length === 0 ? 'hidden' : 'px-3.5 py-px'}>
       <ul aria-label={name}>
         {operations.map((operation) => (
-          <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} onAdded={onAdded} />
+          <OperationRow key={operation.id} operation={operation} list="to_sort" writes={writes} celebrated={celebrated} onOpen={onOpen} onSay={onSay} />
         ))}
       </ul>
     </Block>
