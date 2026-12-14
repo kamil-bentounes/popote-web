@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { estRefus } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
 import { recentErrors } from '../../api/recent-errors'
@@ -12,6 +12,7 @@ import { compte } from '../../textes/compte'
 import { help } from '../../textes/help'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
+import { ImageField } from '../../ui/ImageField'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { Stamp } from '../../ui/Stamp'
@@ -41,44 +42,6 @@ function useDeviceName() {
   return current === undefined ? help.recap.thisDevice : compte.surSysteme(compte.navigateurs[current.browser], compte.systemes[current.os])
 }
 
-// Le double de la hauteur montrée (`max-h-48`) : net sur un écran dense, sans garder en mémoire une capture entière.
-const PREVIEW_HEIGHT = 384
-
-/**
- * L'image choisie, dessinée et non posée par une adresse : rien de ce que la personne choisit ne devient un attribut de la page. L'image
- * décodée est rendue au navigateur dès qu'elle est dessinée, ou abandonnée si une autre l'a remplacée entre-temps.
- */
-function ImagePreview({ file }: { file: File }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const replaced = new AbortController()
-    createImageBitmap(file).then(
-      (bitmap) => {
-        const target = canvas.current
-        if (!replaced.signal.aborted && target !== null) {
-          const scale = Math.min(1, PREVIEW_HEIGHT / bitmap.height)
-          target.width = Math.round(bitmap.width * scale)
-          target.height = Math.round(bitmap.height * scale)
-          target.getContext('2d')?.drawImage(bitmap, 0, 0, target.width, target.height)
-        }
-        bitmap.close()
-      },
-      // Un contenu que le navigateur ne sait pas décoder : l'aperçu reste vide, l'envoi dira ce que l'API en pense.
-      () => undefined,
-    )
-    return () => replaced.abort()
-  }, [file])
-  return (
-    <canvas
-      ref={canvas}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- un `<img>` voudrait une adresse tirée du fichier choisi : l'aperçu est dessiné
-      role="img"
-      aria-label={help.recap.imageAlt}
-      className="h-auto max-h-48 w-auto max-w-full rounded-[10px] border-[length:var(--trait)] border-encre"
-    />
-  )
-}
-
 /** Ce qu'un envoi en échec dit : les deux refus du parcours ont leur phrase, le reste celle de son état commun. */
 function refusal(error: Error) {
   if (estRefus(error, 429, 'quota_signalements')) return help.refused.dailyQuota
@@ -106,7 +69,6 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
   const sending = useSendReport()
   const bubble = useRef<HTMLParagraphElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const imageInput = useRef<HTMLInputElement>(null)
   const fieldId = useId()
 
   // Chaque étape remplace la précédente : le focus va à ce que Popote dit, ou au champ quand on revient l'écrire.
@@ -135,8 +97,7 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
     setStep('recap')
   }
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
-    const files = [...(event.target.files ?? [])]
+  async function choose(files: File[]) {
     const check = await checkImage(files)
     const [file] = files
     if (check.ok && file !== undefined) {
@@ -244,22 +205,15 @@ export function ReportScreen({ screen }: { screen: ScreenCode }) {
               <span className="break-all">{draft.report.error_refs.join(', ') || help.recap.noErrors}</span>
             </TicketRow>
             <TicketRow term={help.recap.image}>
-              {image === null ? (
-                <>
-                  <Button variant="blanc" size="petit" onClick={() => imageInput.current?.click()}>
-                    {help.recap.attach}
-                  </Button>
-                  {/* Ni `capture` ni `multiple` : une image que la personne choisit, jamais prise d'office. */}
-                  <input ref={imageInput} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => void choose(event)} />
-                </>
-              ) : (
-                <span className="flex flex-col items-start gap-2">
-                  <ImagePreview file={image.file} />
-                  <Button variant="blanc" size="petit" onClick={() => setImage(null)}>
-                    {help.recap.removeImage}
-                  </Button>
-                </span>
-              )}
+              <ImageField
+                chooseLabel={help.recap.attach}
+                removeLabel={help.recap.removeImage}
+                previewLabel={help.recap.imageAlt}
+                accept="image/jpeg,image/png"
+                file={image?.file ?? null}
+                onChoose={(files) => void choose(files)}
+                onRemove={() => setImage(null)}
+              />
             </TicketRow>
           </Ticket>
           <div className="flex flex-col gap-1 text-note text-gris">
