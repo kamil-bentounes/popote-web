@@ -1,6 +1,6 @@
 // Les phrases des réglages du budget (spec du monde Budget, § 12 et § 12.1), au mot près. Les montants et les mois arrivent déjà
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
-import { budget, type Phrase } from './budget'
+import { budget, of, type Phrase } from './budget'
 
 export const budgetSettings = {
   heading: 'Réglages du budget',
@@ -141,7 +141,7 @@ export const budgetSettings = {
     /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. » */
     proposed: (name: string, month: string, transfers: string | null): Phrase => ({
       strong: `C’est proposé à ${name}.`,
-      after: transfers === null ? undefined : ` Si c’est d’accord, à partir de ${month} : ${transfers}.`,
+      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)} : ${transfers}.`,
     }),
     /** Dans une phrase : « à partir de décembre : toi 714 €, Léa 357 € ». */
     you: 'toi',
@@ -152,5 +152,9 @@ export const budgetSettings = {
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
     shareRule: (rule: string) => `le partage « ${rule} »`,
+    charge: (label: string, amount: string | null) => `la charge « ${label} »${amount === null ? '' : ` à ${amount}`}`,
+    newCharge: (label: string) => `la nouvelle charge « ${label} »`,
+    removedCharge: (label: string) => `retirer « ${label} »`,
+    payMore: (amount: string, month: string) => `les ${amount} de plus ${of(month)}`,
   },
 } as const

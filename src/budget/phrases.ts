@@ -1,8 +1,10 @@
 import type { BudgetState } from '../api/ressources/budget'
 import type { LeftoverChoice } from '../api/ressources/budget-leftover'
+import type { Proposal } from '../api/ressources/budget-proposals'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { formatAmount } from './amount'
 import { formatFirstDay, formatMonth, formatMonths } from './calendar'
+import { proposalDetailPhrase } from './proposalChanges'
 
 // L'API choisit la situation de la bulle et l'état de la tuile (B1) ; ici, on ne fait que les écrire. Aucun tri, aucun calcul.
 
@@ -11,7 +13,8 @@ export const nameOf = (person: { first_name: string | null } | null | undefined)
 /** « 299 € » ou, pour un manque, « 42 € » : le signe est dit par la phrase (« Il manque »), pas par un « - ». */
 const unsigned = (cents: number) => formatAmount(Math.abs(cents))
 
-export function bubblePhrase(state: BudgetState, myName: string | null): Phrase | null {
+/** `proposal` : la proposition que la bulle attend, lue en entier (`usePendingProposal`) ; sans elle, la bulle n'en dit que l'auteur. */
+export function bubblePhrase(state: BudgetState, myName: string | null, proposal?: Proposal): Phrase | null {
   const bubble = state.bubble
   if (bubble === null) return null
   const partner = nameOf(state.partner)
@@ -28,7 +31,7 @@ export function bubblePhrase(state: BudgetState, myName: string | null): Phrase 
       return texts.bubble.shareToConfirm(partner, share ? formatAmount(share.amount_cents) : null)
     }
     case 'plan_change_to_answer':
-      return proposalPhrase(state)
+      return proposalPhrase(state, proposal)
     case 'month_review':
       return texts.bubble.monthReview(formatMonth(bubble.month ?? state.month))
     case 'transfer_due':
@@ -48,10 +51,11 @@ export function bubblePhrase(state: BudgetState, myName: string | null): Phrase 
   }
 }
 
-function proposalPhrase(state: BudgetState): Phrase {
-  const proposal = state.pending_for_me.proposal
-  const author = nameOf(proposal?.author ?? state.partner)
-  return (proposal?.kind === 'leftover' && leftoverProposalPhrase(author, state.leftover)) || texts.bubble.planChange(author)
+function proposalPhrase(state: BudgetState, read: Proposal | undefined): Phrase {
+  const pending = state.pending_for_me.proposal
+  const author = nameOf(pending?.author ?? state.partner)
+  if (pending?.kind === 'leftover') return leftoverProposalPhrase(author, state.leftover) ?? texts.bubble.planChange(author)
+  return read ? proposalDetailPhrase(read, author) : texts.bubble.planChange(author)
 }
 
 type Share = { person: { first_name: string | null; is_me: boolean }; amount: { amount_cents: number } }

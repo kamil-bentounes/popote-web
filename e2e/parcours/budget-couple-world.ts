@@ -55,11 +55,13 @@ interface HeldTransfer {
 interface OpenProposal {
   id: string
   author: Person
-  chargeId: string
-  beforeCents: number
-  afterCents: number
+  before: Charge
+  after: Charge
   createdAt: string
 }
+
+/** Une charge telle que l'API l'écrit dans un changement proposé (`private.budget_charge_en_json`) : ses montants en centimes. */
+const chargeJson = ({ amount, monthly, ...rest }: Charge) => ({ ...rest, amount_cents: amount.amount_cents, monthly_cents: monthly.amount_cents })
 
 /** L'avance que l'un dit pour l'autre : rien ne change pour celui qui a payé tant qu'il ne l'a pas confirmée (§ 9). */
 interface SaidAdvance {
@@ -181,8 +183,9 @@ export class CoupleWorld {
     let proposalId: string | null = null
     if (charge.scope === 'shared') {
       if (this.proposal !== null) return problem(409, 'proposition_en_cours')
-      const before = this.baseline.find((one) => one.id === id)!.amount.amount_cents
-      this.proposal = { id: randomUUID(), author: me, chargeId: id, beforeCents: before, afterCents: amount.amount_cents, createdAt: `${this.today}T09:00:00Z` }
+      const before = structuredClone(this.baseline.find((one) => one.id === id)!)
+      const after = { ...charge, amount, monthly, version: charge.version + 1 }
+      this.proposal = { id: randomUUID(), author: me, before, after, createdAt: `${this.today}T09:00:00Z` }
       proposalId = this.proposal.id
     } else {
       Object.assign(
@@ -368,7 +371,7 @@ export class CoupleWorld {
       author_name: proposal.author.firstName,
       author_seat_id: proposal.author.seatId,
       i_am_author: proposal.author === me,
-      changes: [{ type: 'charge_changed', charge_id: proposal.chargeId, before_cents: proposal.beforeCents, after_cents: proposal.afterCents }],
+      changes: [{ type: 'charge_changed', charge_id: proposal.after.id, before: chargeJson(proposal.before), after: chargeJson(proposal.after) }],
       current_transfers: virements(this.sharesOf(this.baseline)),
       new_transfers: virements(this.sharesOf(this.plan)),
       effective_month: this.effectiveMonth(),

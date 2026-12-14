@@ -12,10 +12,10 @@ import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
-import { bubble, budgetState, euros, setupDraft, transfer } from '../test/budget'
+import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, setupDraft, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
 import { energy, leaTransfer, martin, pharmacy } from '../test/budget-operations'
-import { jointConnection } from '../test/budget-settings'
+import { jointConnection, proposal } from '../test/budget-settings'
 import { todayState } from '../test/today'
 import { DESKTOP, setViewport } from '../test/viewport'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -389,6 +389,90 @@ describe('l’écran Budget', () => {
       await user.click(screen.getByRole('button', { name: 'Non' }))
       await waitFor(() => expect(plain(document.querySelector('[data-write-line]')!.textContent)).toContain('Pas noté.'))
       expect(sent).toEqual([{ key: expect.stringMatching(/^"[^"]+"$/) as string, body: { answer: 'refuse' } }])
+    })
+  })
+
+  describe('la proposition de budget de l’autre : la bulle dit ce qu’elle change avant « D’accord » (§ 10 et § 12.1)', () => {
+    const PROPOSAL = proposal().id
+    const proposed = (kind: 'plan' | 'review' = 'plan') =>
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: { proposal: { kind, id: PROPOSAL, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Léa', is_me: false } }, advances_to_confirm: [] },
+      })
+    const fromLea = (overrides: Parameters<typeof proposal>[0] = {}) => proposal({ i_am_author: false, author_seat_id: LEA_SEAT, author_name: 'Léa', ...overrides })
+    const PLAN = 'Léa propose un changement. Ton revenu : 2 800 € au lieu de 2 600 €. À partir de décembre : toi 714 €, Léa 357 €. D’accord ?'
+    const agree = () => screen.queryByRole('button', { name: 'D’accord' })
+    const unread = () => screen.queryByText('Je n’arrive pas à lire la proposition.')
+
+    it('pas de « D’accord » ni de « Non » tant que la bulle ne dit pas ce qui change', async () => {
+      let answer: () => void = () => undefined
+      const answered = new Promise<void>((resolve) => (answer = resolve))
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, async () => {
+          await answered
+          return HttpResponse.json({ proposal: fromLea(), last_answered: null })
+        }),
+      )
+      await shows(proposed())
+      expect(bubbleText()).toBe('Léa propose un changement.')
+      expect(agree()).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Non' })).toBeNull()
+      answer()
+      await waitFor(() => expect(bubbleText()).toBe(PLAN))
+      expect(agree()).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Non' })).toBeInTheDocument()
+    })
+
+    it('la proposition illisible : la bulle le dit, sans bouton pour répondre ; « Réessayer » la relit', async () => {
+      serveur.use(http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })))
+      await shows(proposed())
+      expect(await screen.findByText('Je n’arrive pas à lire la proposition.')).toBeInTheDocument()
+      expect(bubbleText()).toBe('Léa propose un changement.')
+      expect(agree()).toBeNull()
+      serveur.use(http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: fromLea(), last_answered: null })))
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Réessayer' }))
+      await waitFor(() => expect(bubbleText()).toBe(PLAN))
+      expect(unread()).toBeNull()
+      expect(agree()).toBeInTheDocument()
+    })
+
+    it('une autre proposition que celle de la bulle (l’une retirée, l’autre faite entre deux lectures) : rien à accepter, « Réessayer » relit les deux', async () => {
+      const OTHER = '00000000-0000-4000-8000-0000000000e9'
+      serveur.use(http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: fromLea({ id: OTHER }), last_answered: null })))
+      await shows(proposed())
+      expect(await screen.findByText('Je n’arrive pas à lire la proposition.')).toBeInTheDocument()
+      expect(bubbleText()).toBe('Léa propose un changement.')
+      expect(agree()).toBeNull()
+      const relu = proposed()
+      relu.pending_for_me.proposal!.id = OTHER
+      answers(relu)
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Réessayer' }))
+      await waitFor(() => expect(bubbleText()).toBe(PLAN))
+      expect(agree()).toBeInTheDocument()
+    })
+
+    it('« Verser plus » : la somme, le mois, la part de chacun, puis la réponse part pour cette proposition', async () => {
+      const shortfall = {
+        type: 'shortfall' as const,
+        month: '2027-02',
+        amount_cents: 24_000,
+        shares: [
+          { seat_id: LEA_SEAT, amount_cents: 14_400 },
+          { seat_id: SAM_SEAT, amount_cents: 9_700 },
+        ],
+      }
+      const sent: unknown[] = []
+      serveur.use(
+        http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: fromLea({ kind: 'review', changes: [shortfall], new_transfers: [] }), last_answered: null })),
+        http.post(`${API}/budget/proposals/:id/answers`, async ({ request, params }) => {
+          sent.push({ id: params.id, body: await request.json() })
+          return HttpResponse.json({ state: 'accepted' }, { status: 201 })
+        }),
+      )
+      await shows(proposed('review'))
+      await waitFor(() => expect(bubbleText()).toBe('Léa propose : verser les 240 € de plus de février. Toi 97 €, Léa 144 €. D’accord ?'))
+      await userEvent.setup().click(screen.getByRole('button', { name: 'D’accord' }))
+      await waitFor(() => expect(sent).toEqual([{ id: PROPOSAL, body: { answer: 'accept' } }]))
     })
   })
 

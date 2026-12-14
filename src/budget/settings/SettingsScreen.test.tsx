@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CurrentProposal } from '../../api/ressources/budget-proposals'
+import type { CurrentProposal, ProposedChange } from '../../api/ressources/budget-proposals'
 import { verifieAxe } from '../../test/axe'
-import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
+import { charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, problem, SAM } from '../../test/budget-setup'
-import { currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, RULE_PROPOSAL } from '../../test/budget-settings'
+import { chargeJson, currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, RULE_PROPOSAL } from '../../test/budget-settings'
 
 // Les réglages du budget (spec du monde Budget, § 12 et § 12.1) sur le vrai arbre de routes : seul le réseau est simulé, par un faux
 // plan qui tient ses versions et ses propositions comme l'API.
@@ -213,6 +213,11 @@ describe('Une proposition ouverte', () => {
     expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toBeInTheDocument()
   })
 
+  it('dit le mois où elle vaudrait, élidé : « à partir d’octobre »', async () => {
+    await opens({ setup: proposed(), current: { proposal: proposal({ effective_month: '2026-10-01' }), last_answered: null } })
+    expect(plain(note().textContent)).toContain('C’est proposé à Léa. Si c’est d’accord, à partir d’octobre : toi 714 €, Léa 357 €.')
+  })
+
   it('le retrait sans réponse, même repris : la proposition relue attend encore, « Réessayer » renvoie la même clé', async () => {
     const { api, user } = await opens({ setup: proposed(), current: mine() })
     const lost: (string | null)[] = []
@@ -262,8 +267,26 @@ describe('La dernière réponse', () => {
     expect(plain(note().textContent)).toBe('Léa a dit non pour le partage « Moitié-moitié ».')
   })
 
-  it('un refus d’un autre changement : seulement « Léa a dit non. »', async () => {
-    const changes = [{ type: 'charge_changed' as const, charge_id: '00000000-0000-4000-8000-0000000000e2', before_cents: 6_000, after_cents: 6_500 }]
+  const netflix = chargeJson(charge({ label: 'Netflix', amount: euros(1_349) }))
+  it.each<[string, ProposedChange, string]>([
+    [
+      'une charge changée : son nom et son nouveau montant (§ 12.1)',
+      { type: 'charge_changed', before: chargeJson(charge({ amount: euros(6_317) })), after: chargeJson(charge({ amount: euros(6_500) })) },
+      'Léa a dit non pour la charge « Électricité » à 65 €.',
+    ],
+    ['une charge ajoutée', { type: 'charge_added', charge: netflix }, 'Léa a dit non pour la nouvelle charge « Netflix ».'],
+    ['une charge retirée', { type: 'charge_removed', charge: netflix }, 'Léa a dit non pour retirer « Netflix ».'],
+    ['un « Verser plus »', { type: 'shortfall', month: '2027-02', amount_cents: 24_000, shares: [] }, 'Léa a dit non pour les 240 € de plus de février.'],
+  ])('un refus : %s', async (_case, change, said) => {
+    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes: [change], new_transfers: [] }) } })
+    expect(plain(note().textContent)).toBe(said)
+  })
+
+  it('un refus de plusieurs changements : seulement « Léa a dit non. »', async () => {
+    const changes: ProposedChange[] = [
+      { type: 'charge_added', charge: netflix },
+      { type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 },
+    ]
     await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes, new_transfers: [] }) } })
     expect(plain(note().textContent)).toBe('Léa a dit non.')
   })

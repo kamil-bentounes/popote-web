@@ -87,7 +87,7 @@ test.describe('à deux', () => {
   }) => {
     await proposeElectricity(page)
     await lea.goto('/budget')
-    await expect(said(lea)).toHaveText('Sam propose un changement.')
+    await expect(said(lea)).toHaveText(exactly('Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ?'))
 
     world.prepareDecember()
     await page.goto('/budget')
@@ -126,7 +126,7 @@ test.describe('à deux', () => {
     expect(world.writesTo('/budget/proposals')).toEqual([{ method: 'POST', path: expect.stringMatching(/answers$/), body: { answer: 'refuse' } }])
 
     await openSettings(page)
-    await expect(proposalNote(page)).toHaveText(exactly('Léa a dit non.'))
+    await expect(proposalNote(page)).toHaveText(exactly('Léa a dit non pour la charge « Électricité » à 65 €.'))
     await expect(setting(page, 'Charges à deux')).toContainText(spaced('5 charges, 1 063 € par mois'))
     await setting(page, 'Charges à deux').getByRole('button', { name: 'Changer' }).click()
     await expect(checkedPill(page, 'Électricité 60 €, à deux, cochée')).toBeVisible()

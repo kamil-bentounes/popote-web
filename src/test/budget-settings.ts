@@ -71,6 +71,9 @@ const transfers = (sam: number, lea: number) => [
   { seat_id: LEA_SEAT, amount: euros(lea) },
 ]
 
+/** Une charge telle que l'API la met dans un changement proposé (`private.budget_charge_en_json`) : ses montants en centimes. */
+export const chargeJson = ({ amount, monthly, ...rest }: Charge) => ({ ...rest, amount_cents: amount.amount_cents, monthly_cents: monthly.amount_cents })
+
 export function proposal(overrides: Partial<Proposal> = {}): Proposal {
   return {
     id: PROPOSAL,
@@ -214,7 +217,7 @@ export function fakeSettings(
       await note(request)
       const said = (await request.json()) as ChargeSaid
       const charge = withMonthly({ owner_seat_id: null, code: null, due_month: null, ...said, version: 1 })
-      const { refused, outcome } = writeCharge(said.scope === 'shared', (charges) => [...charges, charge], { type: 'charge_added', charge_id: charge.id, charge })
+      const { refused, outcome } = writeCharge(said.scope === 'shared', (charges) => [...charges, charge], { type: 'charge_added', charge_id: charge.id, charge: chargeJson(charge) })
       return refused ?? HttpResponse.json({ ...charge, ...outcome }, { status: 201 })
     }),
     http.patch(`${API}/budget/charges/:id`, async ({ request, params }) => {
@@ -225,7 +228,7 @@ export function fakeSettings(
       const change = (await request.json()) as ChargeChange
       const changed = withMonthly({ ...current, ...Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined)), version: current.version + 1 })
       const replace = (charges: Charge[]) => charges.map((charge) => (charge.id === changed.id ? changed : charge))
-      const { refused, outcome } = writeCharge(current.scope === 'shared', replace, { type: 'charge_changed', charge_id: current.id, before: current, after: changed })
+      const { refused, outcome } = writeCharge(current.scope === 'shared', replace, { type: 'charge_changed', charge_id: current.id, before: chargeJson(current), after: chargeJson(changed) })
       return refused ?? HttpResponse.json({ ...changed, ...outcome })
     }),
     http.delete(`${API}/budget/charges/:id`, async ({ request, params }) => {
@@ -234,7 +237,7 @@ export function fakeSettings(
       if (!current) return problem(404, 'charge_introuvable')
       if (request.headers.get('If-Match') !== `"v${current.version}"`) return problem(412, 'charge_perimee', { current })
       const remove = (charges: Charge[]) => charges.filter((charge) => charge.id !== current.id)
-      const { refused } = writeCharge(current.scope === 'shared', remove, { type: 'charge_removed', charge_id: current.id, charge: current })
+      const { refused } = writeCharge(current.scope === 'shared', remove, { type: 'charge_removed', charge_id: current.id, charge: chargeJson(current) })
       return refused ?? new HttpResponse(null, { status: 204 })
     }),
     // Comme l'API : des pages de `limit`, la suivante désignée par un curseur opaque (ici, la position de sa première règle).

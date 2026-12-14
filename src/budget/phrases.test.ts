@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { BudgetState } from '../api/ressources/budget'
-import { bubble, budgetState, euros } from '../test/budget'
+import type { Proposal, ProposedChange } from '../api/ressources/budget-proposals'
+import { bubble, budgetState, charge, euros, LEA_SEAT, SAM_SEAT } from '../test/budget'
+import { chargeJson, proposal } from '../test/budget-settings'
 import { bubblePhrase, tilePhrase } from './phrases'
 
 // Les montants portent des espaces insécables (« 299 € ») : les attentes s'écrivent avec des espaces simples.
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
 // La phrase entière, le gras entre crochets.
-const text = (state: BudgetState, me = 'Sam') => {
-  const phrase = bubblePhrase(state, me)
+const text = (state: BudgetState, me = 'Sam', detail?: Proposal) => {
+  const phrase = bubblePhrase(state, me, detail)
   return phrase && plain(`${phrase.before ?? ''}[${phrase.strong}]${phrase.after ?? ''}`)
 }
 
@@ -65,6 +67,82 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
       pending_for_me: { proposal: { id: '00000000-0000-4000-8000-0000000000b1', kind: 'plan', created_at: '2026-11-12T08:00:00Z', author: { first_name: 'Léa', is_me: false } }, advances_to_confirm: [] },
     })
     expect(text(state)).toBe('[Léa propose un changement.]')
+  })
+
+  describe('ce que change la proposition de l’autre, lue en entier (§ 10 et § 12.1)', () => {
+    // Léa lit la proposition de Sam : « toi », c'est elle.
+    const proposedBySam = (kind: 'plan' | 'review' = 'plan') =>
+      budgetState({
+        bubble: bubble({ situation: 'plan_change_to_answer' }),
+        pending_for_me: { proposal: { id: proposal().id, kind, created_at: '2026-12-01T08:00:00Z', author: { first_name: 'Sam', is_me: false } }, advances_to_confirm: [] },
+      })
+    const fromSam = (changes: ProposedChange[], overrides: Partial<Proposal> = {}) =>
+      proposal({ i_am_author: false, author_seat_id: SAM_SEAT, author_name: 'Sam', changes, effective_month: '2027-01-01', ...overrides })
+    const electricity = (cents: number, overrides: Parameters<typeof charge>[0] = {}) => chargeJson(charge({ amount: euros(cents), ...overrides }))
+    const said = (changes: ProposedChange[]) => text(proposedBySam(), 'Léa', fromSam(changes))
+
+    it('dit la charge changée et les virements qu’elle donnerait, le mien d’abord (§ 12.1, au mot près)', () => {
+      const changes: ProposedChange[] = [{ type: 'charge_changed', charge_id: charge().id, before: electricity(6_317), after: electricity(6_500) }]
+      expect(said(changes)).toBe('[Sam propose un changement.] Électricité : 65 € au lieu de 63,17 €. À partir de janvier : toi 357 €, Sam 714 €. D’accord ?')
+    })
+
+    it.each<[string, ProposedChange, string]>([
+      [
+        'un nom changé, et son montant',
+        { type: 'charge_changed', before: electricity(3_199, { label: 'Box' }), after: electricity(3_250, { label: 'Internet' }) },
+        'Box devient Internet, 32,50 € au lieu de 31,99 €.',
+      ],
+      ['un nom changé seul', { type: 'charge_changed', before: electricity(3_199, { label: 'Box' }), after: electricity(3_199, { label: 'Internet' }) }, 'Box devient Internet.'],
+      ['une autre période', { type: 'charge_changed', before: electricity(2_000), after: electricity(24_000, { period: 'year' }) }, 'Électricité : 240 € par an au lieu de 20 € par mois.'],
+      ['une charge changée sans nom ni montant changés', { type: 'charge_changed', before: electricity(6_000), after: electricity(6_000, { due_month: 3 }) }, 'Électricité change.'],
+      ['une charge ajoutée', { type: 'charge_added', charge: electricity(1_349, { label: 'Netflix' }) }, 'Nouvelle charge : Netflix, 13,49 €.'],
+      ['une charge par trimestre', { type: 'charge_added', charge: electricity(9_000, { label: 'Eau', period: 'quarter' }) }, 'Nouvelle charge : Eau, 90 € par trimestre.'],
+      ['une charge retirée', { type: 'charge_removed', charge: electricity(1_349, { label: 'Netflix' }) }, 'Charge retirée : Netflix.'],
+      ['mon revenu', { type: 'income', seat_id: LEA_SEAT, before_cents: 140_000, after_cents: 150_000 }, 'Ton revenu : 1 500 € au lieu de 1 400 €.'],
+      ['le revenu de l’autre', { type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 }, 'Revenu de Sam : 2 800 € au lieu de 2 600 €.'],
+      ['un revenu dit pour la première fois', { type: 'income', seat_id: SAM_SEAT, before_cents: null, after_cents: 280_000 }, 'Revenu de Sam : 2 800 €.'],
+      [
+        'la règle de partage',
+        { type: 'share_rule', before: { rule: 'income', custom_bps: null }, after: { rule: 'half', custom_bps: null } },
+        'Partage : « Moitié-moitié » au lieu de « Selon les revenus ».',
+      ],
+    ])('dit %s', (_case, change, sentence) => {
+      expect(said([change])).toBe(`[Sam propose un changement.] ${sentence} À partir de janvier : toi 357 €, Sam 714 €. D’accord ?`)
+    })
+
+    it('dit chaque changement, dans l’ordre de l’API, et élide le mois', () => {
+      const changes: ProposedChange[] = [
+        { type: 'charge_removed', charge: electricity(1_349, { label: 'Netflix' }) },
+        { type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 },
+      ]
+      expect(text(proposedBySam(), 'Léa', fromSam(changes, { effective_month: '2026-10-01' }))).toBe(
+        '[Sam propose un changement.] Charge retirée : Netflix. Revenu de Sam : 2 800 € au lieu de 2 600 €. À partir d’octobre : toi 357 €, Sam 714 €. D’accord ?',
+      )
+    })
+
+    it('sans virement à dire, se tait sur les virements', () => {
+      const changes: ProposedChange[] = [{ type: 'charge_removed', charge: electricity(1_349, { label: 'Netflix' }) }]
+      expect(text(proposedBySam(), 'Léa', fromSam(changes, { new_transfers: [] }))).toBe('[Sam propose un changement.] Charge retirée : Netflix. D’accord ?')
+    })
+
+    it('dit « Verser plus » comme le point : la somme, le mois et la part de chacun, la mienne d’abord', () => {
+      const shortfall: ProposedChange = {
+        type: 'shortfall',
+        month: '2027-02',
+        amount_cents: 24_000,
+        shares: [
+          { seat_id: SAM_SEAT, amount_cents: 14_400 },
+          { seat_id: LEA_SEAT, amount_cents: 9_700 },
+        ],
+      }
+      expect(text(proposedBySam('review'), 'Léa', fromSam([shortfall], { kind: 'review', new_transfers: [] }))).toBe(
+        '[Sam propose :] verser les 240 € de plus de février. Toi 97 €, Sam 144 €. D’accord ?',
+      )
+    })
+
+    it('avant de l’avoir lue, ne dit que son auteur', () => {
+      expect(text(proposedBySam(), 'Léa')).toBe('[Sam propose un changement.]')
+    })
   })
 
   it('dit le choix de l’autre pour le reste du mois, ma part d’abord', () => {

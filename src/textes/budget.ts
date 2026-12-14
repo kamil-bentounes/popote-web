@@ -35,6 +35,29 @@ export const budget = {
       after: share === null ? ' D’accord ?' : ` Ta part : ${share} par mois. D’accord ?`,
     }),
     planChange: (author: string): Phrase => ({ strong: `${author} propose un changement.` }),
+    /** « Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ? » (§ 12.1) */
+    planChangeDetail: (author: string, changes: readonly string[], month: string, transfers: string | null): Phrase => ({
+      strong: `${author} propose un changement.`,
+      after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)} : ${transfers}.`} D’accord ?`,
+    }),
+    /** Les phrases de `planChangeDetail`, une par changement ; hors spec, sauf celle d'une charge changée. */
+    change: {
+      you: 'toi',
+      charge: (label: string, costs: string) => `${label} : ${costs}.`,
+      costs: (after: string, before: string) => `${after} au lieu de ${before}`,
+      renamed: (before: string, after: string, costs: string | null) => `${before} devient ${after}${costs === null ? '' : `, ${costs}`}.`,
+      chargeOther: (label: string) => `${label} change.`,
+      added: (label: string, cost: string | null) => `Nouvelle charge : ${label}${cost === null ? '' : `, ${cost}`}.`,
+      removed: (label: string) => `Charge retirée : ${label}.`,
+      myIncome: (after: string, before: string | null) => `Ton revenu : ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
+      income: (name: string, after: string, before: string | null) => `Revenu ${of(name)} : ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
+      shareRule: (after: string, before: string | null) => `Partage : « ${after} »${before === null ? '' : ` au lieu de « ${before} »`}.`,
+      shortfall: (amount: string, month: string) => `Verser les ${amount} de plus ${of(month)}.`,
+      /** Un changement que l'API écrirait sans ce qu'il faut pour le dire : la bulle ne le tait pas. */
+      unreadable: 'Un changement que je ne sais pas dire.',
+    },
+    /** La proposition que la bulle attend, illisible : sans elle, pas de « D'accord ». */
+    proposalUnread: 'Je n’arrive pas à lire la proposition.',
     /**
      * « Sam propose : reprendre les 60 € de novembre. Toi 21 €, Sam 39 €. D’accord ? » (§ 10). Hors spec : « , et toujours pareil »,
      * quand l'accepter en ferait aussi la règle du foyer.
@@ -164,7 +187,7 @@ export const budget = {
 const LEFTOVER_CHOICE = { take: 'reprendre', cushion: 'garder en coussin', deduct: 'déduire' } as const
 
 /** « de novembre », « d’octobre », « d’Ana » : l'élision devant une voyelle. */
-function of(word: string): string {
+export function of(word: string): string {
   return /^[aeiouàâäéèêëîïôöùûü]/i.test(word) ? `d’${word}` : `de ${word}`
 }
 
