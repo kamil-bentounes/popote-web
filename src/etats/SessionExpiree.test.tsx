@@ -12,6 +12,11 @@ describe('SessionExpiree', () => {
     expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0)
   })
 
+  it('dit « Cet appareil a été déconnecté » pour une session fermée ailleurs', () => {
+    render(<SessionExpiree raison="fermee" />)
+    expect(screen.getByRole('status')).toHaveTextContent(session.fermee)
+  })
+
   it('rend la région vide au rendu serveur, avant tout effet', async () => {
     const { renderToString } = await import('react-dom/server')
     expect(renderToString(<SessionExpiree />)).toMatch(/<output[^>]*><\/output>/)
