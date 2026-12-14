@@ -17,7 +17,7 @@ import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
 import { formatDuration, formatQuantity } from '../recipes/format'
 import { RecipePicture } from '../recipes/RecipePicture'
-import { cooking } from '../textes/cooking'
+import { cooking, dayLimitReached } from '../textes/cooking'
 import { kitchen } from '../textes/kitchen'
 import { recipes as recipeTexts } from '../textes/recipes'
 import { TALK_BAR_CLEARANCE } from '../today/TalkBar'
@@ -149,6 +149,8 @@ function Outcome({ outcome }: { outcome: ProposalOutcome }) {
       return texts.tooMany
     case 'unreadable':
       return texts.unreadable
+    case 'day_limit':
+      return <StrongPhrase phrase={dayLimitReached} />
     case 'silence':
       return <StrongPhrase phrase={kitchen.voice.silence} />
     case 'unheard':

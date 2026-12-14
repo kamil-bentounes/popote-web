@@ -23,10 +23,11 @@ export const PHRASE_MAX = 300
 /**
  * Ce qui a suivi le dernier appui ou la dernière phrase : le menu validé, la fin du classement (le menu affiché reste), un menu périmé
  * (un autre se demande), la dernière carte qui ne s'en va pas, ce que Popote a compris d'une phrase, une phrase qui ne dit aucun filtre,
- * trop d'aliments écartés ou une phrase illisible (le menu affiché reste), une écoute sans phrase, ou une panne.
+ * trop d'aliments écartés, une phrase illisible ou Popote à sa limite du jour (le menu affiché reste), une écoute sans phrase, ou une
+ * panne.
  */
 export type ProposalOutcome =
-  | { kind: 'confirmed' | 'no_more' | 'stale' | 'last_card' | 'not_understood' | 'too_many' | 'unreadable' | 'silence' }
+  | { kind: 'confirmed' | 'no_more' | 'stale' | 'last_card' | 'not_understood' | 'too_many' | 'unreadable' | 'day_limit' | 'silence' }
   | { kind: 'understood'; filters: UnderstoodFilters }
   | { kind: 'unheard'; trouble: ListeningTrouble }
   | { kind: 'failed'; error: Error }
@@ -75,6 +76,8 @@ export function useProposedMenu(session: CookingSession) {
         return setOutcome({ kind: 'too_many' })
       case 'lecture_indisponible':
         return setOutcome({ kind: 'unreadable' })
+      case 'limite_assistant':
+        return setOutcome({ kind: 'day_limit' })
       default:
         setOutcome({ kind: 'failed', error })
     }

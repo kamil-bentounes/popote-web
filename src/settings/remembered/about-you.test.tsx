@@ -6,8 +6,10 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import type { Fact } from '../../api/ressources/assistant-facts'
 import type { Habit } from '../../api/ressources/all-habits'
 import { creeRouteur } from '../../router'
+import { composants } from '../../textes/composants'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
 import { MotionProvider } from '../../ui/MotionProvider'
@@ -24,6 +26,12 @@ afterAll(() => serveur.close())
 const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Sam et Léa' } }
+const PASSE = '2020-01-01T00:00:00Z'
+const PLUS_TARD = '2099-01-01T00:00:00Z'
+
+const CHAMPIGNONS: Fact = { id: 'f-1', version: 3, scope: 'moi', category: 'n_aime_pas', food_id: 'a-1', value: null, label: 'N’aime pas : <b>champignons</b>', review_at: PLUS_TARD }
+const FOUR: Fact = { id: 'f-2', version: 1, scope: 'moi', category: 'materiel', food_id: null, value: 'four', label: 'Matériel : four', review_at: PASSE }
+const SOIRS: Fact = { id: 'f-3', version: 1, scope: 'foyer', category: 'rythme', food_id: null, value: 'cuisine_chaque_soir', label: 'Cuisine chaque soir', review_at: PLUS_TARD }
 const DESSERT: Habit = {
   id: 'h-1',
   version: 2,
@@ -48,29 +56,51 @@ interface Envoi {
 }
 
 /**
- * L'API de « Ce que j'ai retenu », rien de retenu du foyer, et les habitudes de la personne, tenues à jour : une correction change
- * l'habitude et sa version, un oubli la retire. `lecture` peut répondre à la place de l'API à une lecture des habitudes ; `refuse`, à une
- * écriture (méthode, identifiant).
+ * L'API de « Ce que j'ai retenu », rien de retenu du foyer, et ce que Popote sait de la personne, tenu à jour : une correction change la
+ * chose et sa version, un oubli la retire. `lectureDesFaits` et `lectureDesHabitudes` peuvent répondre à la place de l'API à une lecture ;
+ * `refuse`, à une écriture (méthode, identifiant).
  */
-function api({
-  habitudes = [DESSERT, GOUTER],
-  lecture = (): Response | Promise<Response | undefined> | undefined => undefined,
-  refuse = (_methode: string, _id: string): Response | undefined => undefined,
-} = {}) {
+function api({ faits = [CHAMPIGNONS, FOUR, SOIRS], habitudes = [DESSERT, GOUTER], lectureDesFaits = (): Response | Promise<Response | undefined> | undefined => undefined, lectureDesHabitudes = (): Response | Promise<Response | undefined> | undefined => undefined, refuse = (_methode: string, _id: string): Response | undefined => undefined } = {}) {
+  let facts = [...faits]
   let habits = [...habitudes]
   const envois: Envoi[] = []
-  const lectures = { habitudes: 0 }
+  const lectures = { resume: 0, faits: 0, habitudes: 0 }
   const note = async (request: Request) => {
-    const body = request.method === 'PATCH' ? await request.json() : null
+    const body = request.method === 'PATCH' || request.method === 'POST' ? await request.json() : null
     envois.push({ methode: request.method, url: new URL(request.url).pathname, body, ifMatch: request.headers.get('If-Match'), key: request.headers.get('Idempotency-Key') })
     return body as Record<string, unknown>
   }
   serveur.use(
     http.get(`${API}/me`, () => HttpResponse.json(SAM)),
-    http.get(`${API}/me/remembered`, () => HttpResponse.json({ total: 0, genres: [] })),
+    http.get(`${API}/me/remembered`, () => {
+      lectures.resume += 1
+      return HttpResponse.json({ total: 0, genres: [] })
+    }),
+    http.get(`${API}/assistant/faits`, async () => {
+      lectures.faits += 1
+      return (await lectureDesFaits()) ?? HttpResponse.json({ facts })
+    }),
     http.get(`${API}/me/habits`, async () => {
       lectures.habitudes += 1
-      return (await lecture()) ?? HttpResponse.json({ items: habits, next_cursor: null })
+      return (await lectureDesHabitudes()) ?? HttpResponse.json({ items: habits, next_cursor: null })
+    }),
+    http.patch(`${API}/assistant/faits/:id`, async ({ request, params }) => {
+      const change = await note(request)
+      const refus = refuse('PATCH', String(params.id))
+      if (refus) return refus
+      const fact = facts.find((one) => one.id === params.id)
+      if (fact === undefined) return probleme(404, 'fait_introuvable')
+      const corrected = { ...fact, ...change, version: fact.version + 1, review_at: PLUS_TARD }
+      facts = facts.map((one) => (one.id === fact.id ? corrected : one))
+      return HttpResponse.json(corrected)
+    }),
+    http.delete(`${API}/assistant/faits/:id`, async ({ request, params }) => {
+      await note(request)
+      const refus = refuse('DELETE', String(params.id))
+      if (refus) return refus
+      if (!facts.some((one) => one.id === params.id)) return probleme(404, 'fait_introuvable')
+      facts = facts.filter((one) => one.id !== params.id)
+      return new HttpResponse(null, { status: 204 })
     }),
     http.patch(`${API}/me/habits/:id`, async ({ request, params }) => {
       const change = await note(request)
@@ -91,10 +121,21 @@ function api({
       habits = habits.filter((one) => one.id !== params.id)
       return new HttpResponse(null, { status: 204 })
     }),
+    http.post(`${API}/me/forgettings/about-me`, async ({ request }) => {
+      const { id } = await note(request)
+      const refus = refuse('POST', 'about-me')
+      if (refus) return refus
+      const count = facts.filter((one) => one.scope === 'moi').length + habits.length
+      facts = facts.filter((one) => one.scope !== 'moi')
+      habits = []
+      return HttpResponse.json({ id, count, undo_until: PLUS_TARD }, { status: 201 })
+    }),
   )
   return {
     envois,
     lectures,
+    changeFait: (fait: Fact) => (facts = facts.map((one) => (one.id === fait.id ? fait : one))),
+    retireFait: (id: string) => (facts = facts.filter((one) => one.id !== id)),
     changeHabitude: (habitude: Habit) => (habits = habits.map((one) => (one.id === habitude.id ? habitude : one))),
     retireHabitude: (id: string) => (habits = habits.filter((one) => one.id !== id)),
   }
@@ -130,33 +171,183 @@ const ouvre = async (habitude: Habit) => {
 }
 
 describe('« De toi » (§ 7, critère 47)', () => {
-  it('montre les habitudes de la personne, avec leurs lignes ; le HTML d’un nom reste du texte ; axe passe', async () => {
+  it('montre les faits de la personne et ses habitudes ; ceux du foyer vont dans « De vous » ; le HTML reste du texte ; axe passe', async () => {
     api()
     const { container } = monte()
-    await deToi()
-    await waitFor(() => expect(lignesDe(toi.habits)).toEqual(['Mon <b>dessert</b>Skyr 150 g · Compote 1 pot', 'GoûterBiscuit 30 g']))
-    expect(screen.getByText(toi.intro.strong)).toBeVisible()
+    const partie = await deToi()
+    await waitFor(() => expect(lignesDe(toi.facts)).toEqual([CHAMPIGNONS.label, FOUR.label]))
+    expect(lignesDe(toi.habits)).toEqual(['Mon <b>dessert</b>Skyr 150 g · Compote 1 pot', 'GoûterBiscuit 30 g'])
+    expect(within(partie).queryByText(SOIRS.label)).toBeNull()
+    expect(within(screen.getByRole('region', { name: textes.household })).getByText(SOIRS.label)).toBeVisible()
+    expect(screen.getByText(textes.intro.strong)).toBeVisible()
+    expect(within(partie).getByText(toi.intro.strong)).toBeVisible()
     expect(container.querySelector('main b')).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('rien d’appris : Popote le dit, et la partie aussi', async () => {
-    api({ habitudes: [] })
+  it('rien d’appris de la personne : « Rien d’appris pour l’instant. », sans « Tout oublier de moi »', async () => {
+    api({ faits: [], habitudes: [] })
     monte()
     const partie = await deToi()
     expect(await within(partie).findByText(toi.empty)).toBeVisible()
     expect(screen.getByText(textes.nothing)).toBeVisible()
-    expect(screen.queryByRole('list', { name: toi.habits })).toBeNull()
+    expect(screen.queryByRole('button', { name: toi.forgetMe })).toBeNull()
   })
 
-  it('une lecture en échec le dit, sans « Rien d’appris » ; « Réessayer » relit', async () => {
+  it('une lecture des faits en échec le dit, sans « Rien d’appris » ; les habitudes restent ; « Réessayer » relit', async () => {
     let enPanne = true
-    const { lectures } = api({ lecture: () => (enPanne ? probleme(500, 'erreur_interne') : undefined) })
+    const { lectures } = api({ lectureDesFaits: () => (enPanne ? probleme(500, 'erreur_interne') : undefined) })
     monte()
     const partie = await deToi()
     expect(await within(partie).findByRole('alert')).toHaveTextContent(toi.readFailed)
     expect(within(partie).queryByText(toi.empty)).toBeNull()
-    expect(screen.queryByText(textes.nothing)).toBeNull()
+    expect(lignesDe(toi.habits)).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: toi.forgetMe })).toBeNull()
+    enPanne = false
+    const avant = lectures.faits
+    await userEvent.click(within(partie).getByRole('button', { name: textes.retry }))
+    await waitFor(() => expect(lignesDe(toi.facts)).toEqual([CHAMPIGNONS.label, FOUR.label]))
+    expect(lectures.faits).toBe(avant + 1)
+  })
+
+  it('corrige la valeur d’un fait : la version lue, une clé, seule la valeur ; « C’est corrigé. » et le focus revient à la ligne', async () => {
+    const { envois } = api()
+    monte()
+    await deToi()
+    await waitFor(() => ligne('Matériel : four'))
+    await userEvent.click(ligne('Matériel : four'))
+    const dialogue = await feuille(FOUR.label)
+    await userEvent.click(within(dialogue).getByRole('radio', { name: toi.values.micro_ondes }))
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
+    await annonce(toi.corrected)
+    expect(envois).toEqual([{ methode: 'PATCH', url: '/api/v1/assistant/faits/f-2', body: { value: 'micro_ondes' }, ifMatch: '"v1"', key: expect.stringMatching(/^".+"$/) }])
+    await waitFor(() => expect(ligne(FOUR.label)).toHaveFocus())
+  })
+
+  it('« Toujours vrai ? » passé la date de revue : « Oui, toujours » confirme d’un corps vide ; pas de question avant', async () => {
+    const { envois } = api()
+    monte()
+    await deToi()
+    await waitFor(() => ligne(CHAMPIGNONS.label))
+    await userEvent.click(ligne(CHAMPIGNONS.label))
+    const pasEncore = await feuille(CHAMPIGNONS.label)
+    expect(within(pasEncore).queryByText(toi.review.question)).toBeNull()
+    await userEvent.click(within(pasEncore).getByRole('button', { name: composants.annuler }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(ligne(FOUR.label))
+    const aRevoir = await feuille(FOUR.label)
+    await userEvent.click(within(aRevoir).getByRole('button', { name: toi.review.yes }))
+    await annonce(toi.corrected)
+    expect(envois).toEqual([expect.objectContaining({ methode: 'PATCH', url: '/api/v1/assistant/faits/f-2', body: {} })])
+  })
+
+  it('oublier un fait demande d’abord ; « Garder » n’envoie rien ; « Oublier » l’efface et le focus passe à la ligne suivante', async () => {
+    const { envois } = api()
+    monte()
+    await deToi()
+    await waitFor(() => ligne(CHAMPIGNONS.label))
+    await userEvent.click(ligne(CHAMPIGNONS.label))
+    const dialogue = await feuille(CHAMPIGNONS.label)
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.forgetFact }))
+    expect(within(dialogue).getByText(toi.confirm.fact)).toBeVisible()
+    expect(within(dialogue).getByRole('button', { name: toi.confirm.keep })).toHaveFocus()
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.confirm.keep }))
+    expect(within(dialogue).getByRole('button', { name: toi.forgetFact })).toHaveFocus()
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.forgetFact }))
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.confirm.yes }))
+    await annonce(toi.forgotten)
+    expect(envois).toEqual([{ methode: 'DELETE', url: '/api/v1/assistant/faits/f-1', body: null, ifMatch: null, key: null }])
+    await waitFor(() => expect(lignesDe(toi.facts)).toEqual([FOUR.label]))
+    await waitFor(() => expect(ligne(FOUR.label)).toHaveFocus())
+  })
+
+  it('un second appui pendant la relecture qui suit l’oubli d’un fait ne renvoie rien', async () => {
+    let relache = () => {}
+    const relecture = new Promise<void>((resolve) => (relache = resolve))
+    let retenue = false
+    const { envois, lectures } = api({ lectureDesFaits: () => (retenue ? relecture.then(() => undefined) : undefined) })
+    monte()
+    await deToi()
+    await waitFor(() => ligne(CHAMPIGNONS.label))
+    await userEvent.click(ligne(CHAMPIGNONS.label))
+    const dialogue = await feuille(CHAMPIGNONS.label)
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.forgetFact }))
+    const oublier = within(dialogue).getByRole('button', { name: toi.confirm.yes })
+    const lues = lectures.faits
+    retenue = true
+    await userEvent.click(oublier)
+    await waitFor(() => expect(lectures.faits).toBe(lues + 1))
+    await userEvent.click(oublier)
+    retenue = false
+    relache()
+    await annonce(toi.forgotten)
+    expect(envois).toHaveLength(1)
+  })
+
+  it('un fait déjà oublié ailleurs : « C’était déjà oublié. », la ligne s’en va ; le dernier parti, le focus va au titre de la partie', async () => {
+    const { retireFait } = api({
+      faits: [FOUR],
+      habitudes: [],
+      refuse: (methode, id) => {
+        if (methode !== 'PATCH') return undefined
+        retireFait(id)
+        return probleme(404, 'fait_introuvable')
+      },
+    })
+    monte()
+    await deToi()
+    await waitFor(() => ligne(FOUR.label))
+    await userEvent.click(ligne(FOUR.label))
+    await userEvent.click(within(await feuille(FOUR.label)).getByRole('button', { name: toi.review.yes }))
+    await annonce(toi.alreadyGone)
+    await waitFor(() => expect(screen.getByRole('heading', { name: toi.title })).toHaveFocus())
+  })
+
+  it('un fait changé entre-temps (412) : la feuille le dit et montre le fait relu', async () => {
+    const relu: Fact = { ...FOUR, version: 2, value: 'plaques', label: 'Matériel : plaques' }
+    let premier = true
+    const { changeFait } = api({
+      refuse: (methode) => {
+        if (methode !== 'PATCH' || !premier) return undefined
+        premier = false
+        changeFait(relu)
+        return probleme(412, 'version_perimee', { current: relu })
+      },
+    })
+    monte()
+    await deToi()
+    await waitFor(() => ligne(FOUR.label))
+    await userEvent.click(ligne(FOUR.label))
+    const dialogue = await feuille(FOUR.label)
+    await userEvent.click(within(dialogue).getByRole('radio', { name: toi.values.mixeur }))
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
+    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(toi.stale.strong)
+    await waitFor(() => expect(within(dialogue).getByRole('radio', { name: toi.values.plaques })).toBeChecked())
+  })
+
+  it.each([
+    ['fait_deja_retenu', toi.factTaken],
+    ['faits_au_plafond', toi.factsFull],
+  ])('changer la portée refusée (%s) : la feuille dit pourquoi', async (code, phrase) => {
+    api({ refuse: (methode) => (methode === 'PATCH' ? probleme(409, code) : undefined) })
+    monte()
+    await deToi()
+    await waitFor(() => ligne(CHAMPIGNONS.label))
+    await userEvent.click(ligne(CHAMPIGNONS.label))
+    const dialogue = await feuille(CHAMPIGNONS.label)
+    await userEvent.click(within(dialogue).getByRole('radio', { name: toi.scope.foyer }))
+    await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
+    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(phrase)
+  })
+
+  it('une lecture des habitudes en échec le dit, sans « Rien d’appris » ; les faits restent ; « Réessayer » relit', async () => {
+    let enPanne = true
+    const { lectures } = api({ lectureDesHabitudes: () => (enPanne ? probleme(500, 'erreur_interne') : undefined) })
+    monte()
+    const partie = await deToi()
+    expect(await within(partie).findByRole('alert')).toHaveTextContent(toi.readFailed)
+    expect(within(partie).queryByText(toi.empty)).toBeNull()
+    expect(lignesDe(toi.facts)).toHaveLength(2)
     enPanne = false
     const avant = lectures.habitudes
     await userEvent.click(within(partie).getByRole('button', { name: textes.retry }))
@@ -333,7 +524,7 @@ describe('oublier une habitude', () => {
   })
 
   it('la dernière oubliée, « Rien d’appris » et le focus au titre de la partie', async () => {
-    api({ habitudes: [GOUTER] })
+    api({ faits: [], habitudes: [GOUTER] })
     monte()
     const dialogue = await ouvre(GOUTER)
     await userEvent.click(within(dialogue).getByRole('button', { name: toi.forgetHabit }))
@@ -347,7 +538,7 @@ describe('oublier une habitude', () => {
     let relache = () => {}
     const relecture = new Promise<void>((resolve) => (relache = resolve))
     let retenue = false
-    const { envois, lectures } = api({ lecture: () => (retenue ? relecture.then(() => undefined) : undefined) })
+    const { envois, lectures } = api({ lectureDesHabitudes: () => (retenue ? relecture.then(() => undefined) : undefined) })
     monte()
     const dialogue = await ouvre(DESSERT)
     await userEvent.click(within(dialogue).getByRole('button', { name: toi.forgetHabit }))
@@ -360,6 +551,73 @@ describe('oublier une habitude', () => {
     retenue = false
     relache()
     await annonce(toi.forgotten)
+    expect(envois).toHaveLength(1)
+  })
+})
+
+describe('« Tout oublier de moi »', () => {
+  const oubliDeMoi = (envoi: Envoi | undefined) => {
+    expect(envoi).toMatchObject({ methode: 'POST', url: '/api/v1/me/forgettings/about-me', body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown } })
+    if (!envoi) throw new Error('aucun envoi')
+    expect(envoi.key).toBeTruthy()
+    return { id: (envoi.body as { id: string }).id, key: envoi.key }
+  }
+
+  it('demande d’abord, puis oublie d’un seul envoi ce qui est à la personne, jamais le foyer ; tout se relit, le focus au titre', async () => {
+    const { envois, lectures } = api()
+    monte()
+    const partie = await deToi()
+    await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
+    expect(within(partie).getByText(toi.forgetMeConfirm.question)).toBeVisible()
+    expect(envois).toEqual([])
+    const resumesLus = lectures.resume
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await annonce(toi.forgotMe)
+    expect(envois).toHaveLength(1)
+    oubliDeMoi(envois[0])
+    expect(await within(partie).findByText(toi.empty)).toBeVisible()
+    expect(screen.getByRole('heading', { name: toi.title })).toHaveFocus()
+    expect(within(screen.getByRole('region', { name: textes.household })).getByText(SOIRS.label)).toBeVisible()
+    // Le nombre de choses retenues compte aussi ce qui est à la personne.
+    expect(lectures.resume).toBeGreaterThan(resumesLus)
+  })
+
+  it('refusé : rien n’est oublié, l’écran le dit et garde tout ; le reprendre oublie tout, d’une clé neuve', async () => {
+    let panne = true
+    const { envois } = api({ refuse: (methode) => (methode === 'POST' && panne ? probleme(403, 'aucun_foyer') : undefined) })
+    monte()
+    const partie = await deToi()
+    await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    expect(await within(partie).findByText(toi.forgetMeStopped)).toBeVisible()
+    expect(lignesDe(toi.facts)).toEqual([CHAMPIGNONS.label, FOUR.label])
+    expect(lignesDe(toi.habits)).toHaveLength(2)
+    panne = false
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await annonce(toi.forgotMe)
+    expect(oubliDeMoi(envois[1]).key).not.toBe(oubliDeMoi(envois[0]).key)
+  })
+
+  it('après une réponse incertaine, le reprendre rejoue le même oubli : même identifiant, même clé', async () => {
+    let pannes = 1
+    const { envois } = api({ refuse: (methode) => (methode === 'POST' && pannes-- > 0 ? probleme(409, 'requete_en_cours') : undefined) })
+    monte()
+    const partie = await deToi()
+    await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await within(partie).findByText(toi.forgetMeStopped)
+    await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await annonce(toi.forgotMe)
+    expect(oubliDeMoi(envois[1])).toEqual(oubliDeMoi(envois[0]))
+  })
+
+  it('un double appui ne lance qu’un oubli', async () => {
+    const { envois } = api()
+    monte()
+    const partie = await deToi()
+    await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
+    await userEvent.dblClick(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))
+    await annonce(toi.forgotMe)
     expect(envois).toHaveLength(1)
   })
 })
