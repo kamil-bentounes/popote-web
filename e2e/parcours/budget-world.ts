@@ -142,6 +142,18 @@ export class BudgetWorld {
         body: `<!doctype html><html lang="fr"><title>${BANK_NAME}</title><h1>${BANK_NAME}</h1>${answers}</html>`,
       })
     })
+    // Le WebKit de Playwright 1.65 s'arrête sur une assertion quand une page d'un autre site mène à une page en COOP `same-origin`
+    // (microsoft/playwright#44254) : sous WebKit, la page du retour arrive de la banque sans cet en-tête, et le reste en garde.
+    if (context.browser()?.browserType().name() === 'webkit') {
+      await context.route(
+        (url) => url.pathname === '/budget/banque/retour',
+        async (route) => {
+          const response = await route.fetch()
+          const { 'cross-origin-opener-policy': _withoutOpenerPolicy, ...headers } = response.headers()
+          await route.fulfill({ response, headers })
+        },
+      )
+    }
   }
 
   private answer(personId: string, request: Request, path: string, body: Record<string, unknown>): Reply {
