@@ -7,15 +7,18 @@ import type { components } from '../schema'
 
 type Schemas = components['schemas']
 
-export type RememberedGenre = Schemas['RememberedGenre']['genre']
-/** Un poids d'unité, les durées des gestes (une seule ligne) ou l'ordre des rayons d'un magasin ; les noms sont écrits par le foyer : du
- * texte, jamais du HTML. */
-export type RememberedItem = Schemas['RememberedPage']['items'][number]
-
 // L'API peut apprendre un genre avant l'écran (une énumération qui s'élargit ne casse pas le contrat) : l'écran laisse de côté ceux qu'il
 // ne sait pas montrer.
-const KNOWN_GENRES: ReadonlySet<string> = new Set<RememberedGenre>(['unit_weight', 'step_duration', 'aisle_order'])
-export const isKnownGenre = (genre: string): genre is RememberedGenre => KNOWN_GENRES.has(genre)
+const KNOWN_GENRES = ['unit_weight', 'step_duration', 'aisle_order'] as const satisfies readonly Schemas['RememberedGenre']['genre'][]
+const KNOWN: ReadonlySet<string> = new Set(KNOWN_GENRES)
+
+/** Un genre que l'écran sait montrer. */
+export type RememberedGenre = (typeof KNOWN_GENRES)[number]
+/** Un poids d'unité, les durées des gestes (une seule ligne) ou l'ordre des rayons d'un magasin ; les noms sont écrits par le foyer : du
+ * texte, jamais du HTML. */
+export type RememberedItem = Extract<Schemas['RememberedPage']['items'][number], { genre: RememberedGenre }>
+
+export const isKnownGenre = (genre: string): genre is RememberedGenre => KNOWN.has(genre)
 
 // Le plus que l'API rend d'un coup : un foyer retient rarement plus de choses d'un même genre.
 const PAGE_SIZE = 100
@@ -30,13 +33,15 @@ export const rememberedOptions = queryOptions({
 export const rememberedGenreOptions = (genre: RememberedGenre) =>
   infiniteQueryOptions({
     queryKey: ['moi', 'retenu', genre],
-    queryFn: ({ pageParam, signal }) =>
-      lit(
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await lit(
         client.GET('/api/v1/me/remembered/{genre}', {
           params: { path: { genre }, query: pageParam === null ? { limit: PAGE_SIZE } : { limit: PAGE_SIZE, cursor: pageParam } },
           signal,
         }),
-      ),
+      )
+      return { ...page, items: page.items.filter((item): item is RememberedItem => isKnownGenre(item.genre)) }
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
   })
@@ -66,6 +71,13 @@ export function useForget() {
     onSettled: () => reread(queryClient),
   })
 }
+
+/**
+ * « Tout oublier de moi » : les faits et les habitudes de la personne, jamais ce qui est au foyer, tout ou rien. `id` est choisi par
+ * l'écran : une reprise rejoue le même, avec la même clé.
+ */
+export const forgetAboutMe = ({ id, cle }: { id: string; cle: CleIdempotence }) =>
+  lit(client.POST('/api/v1/me/forgettings/about-me', { params: { header: { 'Idempotency-Key': cle } }, body: { id } }))
 
 /** Remet ce qu'un oubli a retiré, dans ses 10 secondes. Sans clé : l'annulation rejouée est sans effet (l'API le garantit). */
 export function useUndoForget() {

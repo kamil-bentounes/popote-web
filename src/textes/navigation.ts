@@ -30,6 +30,8 @@ export const navigation = {
   titreNotifications: 'Notifications · Popote',
   titreRecettes: 'Les recettes · Popote',
   titreRecette: 'Une recette · Popote',
+  titreAjouterRecette: 'Ajouter une recette · Popote',
+  titreBrouillon: 'Ta recette lue · Popote',
   titreFrigo: 'Frigo · Popote',
   titreCuisiner: 'Cuisiner · Popote',
   titreNouvelleSession: 'Nouvelle session · Popote',

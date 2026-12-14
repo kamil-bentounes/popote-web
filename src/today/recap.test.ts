@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readRecap } from './recap'
 
-// La charge d'un récapitulatif (`popote-api`, `ia/blocs.py`, `MealRecap`), que l'OpenAPI ne type pas : elle est relue champ par champ.
+// La charge d'un récapitulatif (`MealRecap`) : l'OpenAPI la type, l'écran la relit quand même champ par champ.
 
 const LINE = {
   id: '00000000-0000-4000-8000-0000000000c1',
@@ -39,10 +39,22 @@ describe('readRecap', () => {
   })
 
   it('rend le repas à préciser quand rien ne le dit', () => {
-    expect(readRecap({ ...CONTENT, target: null, question: { text: 'C’était à quel repas ?', answers: ['Déjeuner', 'Dîner'] } })).toMatchObject({
+    const answers = [
+      { label: 'Déjeuner', meal: 'lunch', quantity: null },
+      { label: 'Dîner', meal: 'dinner', quantity: null },
+    ]
+    expect(readRecap({ ...CONTENT, target: null, question: { text: 'C’était à quel repas ?', answers } })).toMatchObject({
       meal: null,
-      question: { text: 'C’était à quel repas ?', answers: ['Déjeuner', 'Dîner'] },
+      question: { text: 'C’était à quel repas ?', answers },
     })
+  })
+
+  it('rend la quantité que pose chaque réponse', () => {
+    const answers = [
+      { label: 'Une poignée, 30 g', meal: null, quantity: { value: 30, unit: 'g' } },
+      { label: 'Autre', meal: null, quantity: null },
+    ]
+    expect(readRecap({ ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers } }] })?.lines[0]?.question).toEqual({ text: 'Combien ?', answers })
   })
 
   // Montrer une partie du récapitulatif, ce serait valider des lignes que la personne n'a pas vues : tout ou rien.
@@ -54,7 +66,9 @@ describe('readRecap', () => {
     ['des calories en texte', { ...CONTENT, lines: [{ ...LINE, kcal: '160' }] }],
     ['une quantité nulle', { ...CONTENT, lines: [{ ...LINE, quantity: { value: 0, unit: 'g' } }] }],
     ['une unité inconnue', { ...CONTENT, lines: [{ ...LINE, quantity: { value: 30, unit: 'kg' } }] }],
-    ['une réponse qui n’est pas un texte', { ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers: [30] } }] }],
+    ['une réponse sans libellé', { ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers: ['30 g'] } }] }],
+    ['une réponse au repas inconnu', { ...CONTENT, question: { text: 'Quel repas ?', answers: [{ label: 'Brunch', meal: 'brunch', quantity: null }] } }],
+    ['une réponse à la quantité nulle', { ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers: [{ label: 'Rien', meal: null, quantity: { value: 0, unit: 'g' } }] } }] }],
     ['un repas inconnu', { ...CONTENT, target: { day: '2026-11-13', meal: 'brunch', portion_id: null } }],
     ['sans total', { ...CONTENT, total: undefined }],
   ])('ne rend rien pour une charge mal formée : %s', (_case, content) => {

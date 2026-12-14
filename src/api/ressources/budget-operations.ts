@@ -12,6 +12,8 @@ import type { components } from '../schema'
 export type Operation = components['schemas']['Operation']
 export type Label = components['schemas']['Etiquette']
 export type LabelKind = Label['kind']
+/** Une étiquette qui se choisit : jamais « Pour le foyer », que seul le bloc d'avance né de l'opération pose. */
+export type ChosenLabel = components['schemas']['EtiquettePossible']
 export type LabelChange = components['schemas']['EtiquettePosee']
 export type RetainedRule = components['schemas']['RegleRetenue']
 type Page = components['schemas']['Page_Operation_']
@@ -100,7 +102,7 @@ function currentOf(error: unknown): Operation | undefined {
   return typeof error.current === 'object' && error.current !== null ? (error.current as Operation) : undefined
 }
 
-export const patchLabel = async (operation: Pick<Operation, 'id' | 'version'>, label: Label, rememberRule: boolean, key: CleIdempotence) =>
+export const patchLabel = async (operation: Pick<Operation, 'id' | 'version'>, label: ChosenLabel, rememberRule: boolean, key: CleIdempotence) =>
   lit(
     client
       .PATCH('/api/v1/budget/operations/{id}', {

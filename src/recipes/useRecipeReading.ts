@@ -1,0 +1,106 @@
+import { useMutation } from '@tanstack/react-query'
+import { useRef } from 'react'
+import { ErreurApi, ErreurReseau, estRefus } from '../api/erreurs'
+import { nouvelleCle } from '../api/idempotence'
+import { delaiDeReprise, reessaie } from '../api/reprises'
+import { TEXT_MAX, TEXT_MIN, URL_MAX, type DraftFailure, type Reading } from '../api/ressources/recipe-drafts'
+import { openManualDraft, readRecipe } from '../api/ressources/recipe-readings'
+import { phraseDErreur } from '../etats/phrase-erreur'
+import { addRecipe as texts, type Said } from '../textes/recipe-drafts'
+
+export type ReadingRequest = { kind: 'text' | 'dictation'; text: string } | { kind: 'link'; url: string }
+
+/** Pourquoi un texte collé, ou dicté, ne part pas : la personne le reprend avant tout envoi. */
+export function textRefusal(text: string, said: { tooShort: string; tooLong: string } = texts.text): string | null {
+  // En caractères, comme l'API les compte : un emoji n'en vaut qu'un.
+  const length = Array.from(text.trim()).length
+  if (length < TEXT_MIN) return said.tooShort
+  if (length > TEXT_MAX) return said.tooLong
+  return null
+}
+
+/**
+ * L'adresse que l'API acceptera de lire, ou `null` : une page en `https`, sur le port 443, sans identifiant. Le reste (adresses
+ * privées, redirections, `robots.txt`) est vérifié par l'API ; ce premier filtre épargne un aller-retour et dit pourquoi tout de suite.
+ */
+export function readableAddress(written: string): string | null {
+  const trimmed = written.trim()
+  if (trimmed.length > URL_MAX || !URL.canParse(trimmed)) return null
+  const address = new URL(trimmed)
+  if (address.protocol !== 'https:' || address.port !== '' || address.username !== '' || address.password !== '') return null
+  return address.href
+}
+
+// La raison d'un refus de lecture, comme le brouillon `failed` l'écrit.
+const FAILURE_OF_CODE: Readonly<Record<string, DraftFailure>> = {
+  lecture_illisible: 'illegible',
+  recette_trop_grande: 'too_large',
+  lien_refuse: 'link_refused',
+  quota_cuisiner_epuise: 'quota_exhausted',
+  limite_assistant: 'assistant_limited',
+  assistant_indisponible: 'unavailable',
+}
+
+function failureOf(error: Error, reading: Reading): Said | string {
+  const reason = error instanceof ErreurApi && error.code !== undefined ? FAILURE_OF_CODE[error.code] : undefined
+  if (reason !== undefined) return texts.failure(reason, reading.kind)
+  // Coupée en route, la lecture a pu aboutir : la redemander avec le même identifiant rend le brouillon sans relire.
+  if (error instanceof ErreurReseau || (error instanceof ErreurApi && error.status >= 500)) return texts.unavailable
+  return phraseDErreur(error).phrase
+}
+
+const sameRequest = (left: ReadingRequest, right: ReadingRequest) =>
+  left.kind === 'link' ? right.kind === 'link' && right.url === left.url : right.kind === left.kind && right.text === left.text
+
+/**
+ * Lit une recette collée, dictée ou une page, puis ouvre son brouillon (`opened`). Redonner la même source rejoue le même identifiant :
+ * l'API rend alors le brouillon déjà lu sans reprendre un usage du mois, ou relit celui dont la lecture a échoué. Une lecture encore
+ * en cours (`409 requete_en_cours`, après une coupure) s'ouvre aussi : l'écran du brouillon attend sa fin.
+ */
+export function useRecipeReading(opened: (draftId: string) => void) {
+  const last = useRef<{ request: ReadingRequest; id: string } | null>(null)
+  const pending = useRef(false)
+  const mutation = useMutation({
+    mutationFn: (reading: Reading) => readRecipe(reading),
+    onSuccess: ({ draft_id: draftId }) => opened(draftId),
+    onError: (error, reading) => {
+      if (estRefus(error, 409, 'requete_en_cours')) opened(reading.id)
+    },
+    onSettled: () => {
+      pending.current = false
+    },
+  })
+
+  const read = (request: ReadingRequest) => {
+    if (pending.current) return
+    pending.current = true
+    const read: ReadingRequest = request.kind === 'link' ? request : { kind: request.kind, text: request.text.trim() }
+    const id = last.current !== null && sameRequest(last.current.request, read) ? last.current.id : crypto.randomUUID()
+    last.current = { request: read, id }
+    mutation.mutate(read.kind === 'link' ? { id, kind: 'link', url: read.url } : { id, kind: read.kind, text: read.text })
+  }
+
+  const { error, variables } = mutation
+  const failure = error === null || variables === undefined || estRefus(error, 409, 'requete_en_cours') ? null : failureOf(error, variables)
+  return { read, busy: mutation.isPending, failure }
+}
+
+/** « L'écrire moi-même » : un brouillon vide, ouvert sans modèle ni quota ; une reprise rejoue la même clé et le même identifiant. */
+export function useManualDraft(opened: (draftId: string) => void) {
+  const pending = useRef(false)
+  const mutation = useMutation({
+    mutationFn: ({ id, key }: { id: string; key: ReturnType<typeof nouvelleCle> }) => openManualDraft(id, key),
+    retry: reessaie,
+    retryDelay: delaiDeReprise,
+    onSuccess: ({ id }) => opened(id),
+    onSettled: () => {
+      pending.current = false
+    },
+  })
+  const open = () => {
+    if (pending.current) return
+    pending.current = true
+    mutation.mutate({ id: crypto.randomUUID(), key: nouvelleCle() })
+  }
+  return { open, busy: mutation.isPending, failure: mutation.error === null ? null : phraseDErreur(mutation.error).phrase }
+}

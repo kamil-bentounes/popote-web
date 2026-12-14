@@ -6,13 +6,10 @@ import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { LabelReader } from './LabelReader'
 import { NumberField } from './NumberField'
-import { asksSomething, learnsFromLabel, MEAL_ANSWERS, readRecap, type Recap, type RecapLine } from './recap'
+import { asksSomething, learnsFromLabel, readRecap, type Choice, type Recap, type RecapLine } from './recap'
 import { useRecap, type Correction } from './useRecap'
 
 const words = texts.popote.recap
-
-// Une réponse proposée qui donne une quantité en grammes (« Une poignée, 30 g ») : elle corrige la ligne sans rien demander d'autre.
-const GRAMS = /(\d+(?:[.,]\d+)?)\s*g$/
 
 /** Ce que le mode vocal demande au récapitulatif qu'il montre : le valider sur un « oui » ; faux s'il ne peut pas l'être. */
 export interface RecapHandle {
@@ -79,15 +76,13 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
   const correct = (correction: Correction) => modify(block, correction)
   const edit = (line: string, field: Focus['field'] = 'quantity') => setEditing({ version: block.version, focus: { line, field } })
 
-  function answerLine(line: RecapLine, answer: string) {
-    const grams = GRAMS.exec(answer)?.[1]
-    if (grams === undefined) edit(line.id)
-    else correct({ meal: null, lines: [{ id: line.id, remove: false, quantity: { value: Number(grams.replace(',', '.')), unit: 'g' } }] })
+  function answerLine(line: RecapLine, { quantity }: Choice) {
+    if (quantity === null) edit(line.id)
+    else correct({ meal: null, lines: [{ id: line.id, remove: false, quantity }] })
   }
 
-  function answerMeal(answer: string) {
-    const meal = MEAL_ANSWERS.get(answer)
-    if (meal !== undefined) correct({ meal, lines: [] })
+  function answerMeal({ meal }: Choice) {
+    if (meal !== null) correct({ meal, lines: [] })
   }
 
   return (
@@ -122,7 +117,7 @@ function ReadableRecap({ threadId, block, recap, asker = 'app', onValidation, re
       {recap.question !== null && (
         <p>
           <strong>{recap.question.text}</strong>
-          {pending && <Answers answers={recap.question.answers.filter((answer) => MEAL_ANSWERS.has(answer))} busy={busy} onAnswer={answerMeal} />}
+          {pending && <Answers answers={recap.question.answers.filter((answer) => answer.meal !== null)} busy={busy} onAnswer={answerMeal} />}
         </p>
       )}
       <p>{words.total(recap.total.kcal, recap.total.protein_g)}</p>
@@ -201,14 +196,14 @@ function LineText({ line }: { line: RecapLine }) {
 }
 
 /** Les réponses proposées, des boutons séparés par une espace (que le texte du fil, lu d'un bloc, garde aussi). */
-function Answers({ answers, busy, onAnswer }: { answers: string[]; busy: boolean; onAnswer: (answer: string) => void }) {
+function Answers({ answers, busy, onAnswer }: { answers: Choice[]; busy: boolean; onAnswer: (answer: Choice) => void }) {
   return (
     <span className="mt-1.5 flex flex-wrap gap-2">
       {answers.map((answer) => (
-        <span key={answer}>
+        <span key={answer.label}>
           {' '}
           <Button size="petit" variant="blanc" pause={busy} onClick={() => onAnswer(answer)}>
-            {answer}
+            {answer.label}
           </Button>
         </span>
       ))}

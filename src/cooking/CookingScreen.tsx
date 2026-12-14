@@ -3,7 +3,6 @@ import { useId, useRef, useState } from 'react'
 import { useCookingState, type CookingState, type OpenSession } from '../api/ressources/cooking'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { cooking as texts } from '../textes/cooking'
-import { SoonMark } from '../today/SoonMark'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Ground } from '../ui/Ground'
@@ -140,7 +139,7 @@ function BubbleButton({ state, startNew }: { state: CookingState; startNew: () =
   }
 }
 
-/** « Mes recettes » : la liste de toutes, et l'ajout (§ 8), pas encore construit. */
+/** « Mes recettes » : la liste de toutes, et l'ajout (§ 8). */
 function MyRecipes() {
   const heading = useId()
   return (
@@ -151,10 +150,9 @@ function MyRecipes() {
       <Link to="/recettes" className="bouton bouton--blanc">
         {texts.allRecipes}
       </Link>
-      <Button variant="blanc" disabled className="relative">
+      <Link to="/recettes/ajouter" className="bouton bouton--blanc">
         {texts.addRecipe}
-        <SoonMark />
-      </Button>
+      </Link>
     </section>
   )
 }
