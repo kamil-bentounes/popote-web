@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { QUIET_POPOTE } from '../aides/popote.ts'
-import { describe, euros, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, monthlyOf, problem, serveApi, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 
 /*
  * Le monde des scénarios du Budget (spec du monde Budget, § 19) : une seule API simulée, avec son état, et une banque d'essai aux
@@ -96,8 +96,6 @@ interface Authorization {
   accountUse: Connection['account_use']
   used: boolean
 }
-
-const monthly = ({ amount, period }: Pick<Charge, 'amount' | 'period'>) => Math.round(amount.amount_cents / { month: 1, quarter: 3, year: 12 }[period])
 
 // Le fil est daté de l'heure du navigateur, non de celle du monde : le front ne reprend que le fil qui a servi le jour même.
 const summaryOf = (thread: Thread): Schemas['ThreadSummary'] => ({
@@ -281,7 +279,7 @@ export class BudgetWorld {
           status: 200,
           json: { ...same, outcome: 'already_exists', auto_accepted: false, proposal_id: null } satisfies Answer<'/api/v1/budget/charges', 'post'>,
         }
-      const charge: Charge = { code: null, due_month: null, owner_seat_id: null, ...said, version: 1 }
+      const charge: Charge = { code: null, due_month: null, owner_seat_id: null, ...said, monthly: monthlyOf(said), version: 1 }
       this.plan.charges.push(charge)
       this.plan.plan_version += 1
       return {
@@ -402,7 +400,8 @@ export class BudgetWorld {
     if (body.action !== 'valider' || body.version !== block.version) return problem(409, 'bloc_version_perimee', { block })
     if (block.state === 'pending') {
       for (const { amount_cents, scope: _shared, ...said } of block.content.lines) {
-        this.plan.charges.push({ ...said, id: randomUUID(), scope: 'shared', owner_seat_id: null, amount: euros(amount_cents), version: 1 })
+        const amount = euros(amount_cents)
+        this.plan.charges.push({ ...said, id: randomUUID(), scope: 'shared', owner_seat_id: null, amount, monthly: monthlyOf({ amount, period: said.period }), version: 1 })
       }
       this.plan.plan_version += 1
       Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
@@ -477,6 +476,7 @@ export class BudgetWorld {
       scope: owner === null ? 'shared' : 'seat',
       owner_seat_id: owner,
       amount: euros(cents),
+      monthly: monthlyOf({ amount: euros(cents), period: said.period }),
       due_month: said.period === 'month' ? null : 1,
       nature: 'fixed',
       version: 1,
@@ -510,7 +510,7 @@ export class BudgetWorld {
   }
 
   private monthlyOf(counted: (charge: Charge) => boolean) {
-    return this.plan.charges.filter(counted).reduce((total, charge) => total + monthly(charge), 0)
+    return this.plan.charges.filter(counted).reduce((total, charge) => total + charge.monthly.amount_cents, 0)
   }
 
   /**
