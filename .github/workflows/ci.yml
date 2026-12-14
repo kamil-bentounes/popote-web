@@ -112,6 +112,13 @@ jobs:
           name: captures-entrer-${{ matrix.part }}
           path: captures/entrer/
           retention-days: 7
+      # Les écrans du monde Cuisiner, chacun à côté de sa capture de référence, avec son écart (critère 25, e2e/cuisiner.captures.spec.ts).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: captures-cuisiner-${{ matrix.part }}
+          path: captures/cuisiner/
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() # aussi quand le délai du job l'arrête (le cas probable d'un navigateur qui se fige)
         with:

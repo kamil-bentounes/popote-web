@@ -97,10 +97,11 @@ export const plan = {
     }),
     turnOn: (code: string) => `Je rallume ${applianceName(code).the}`,
     removeThem: 'Je les enlève',
+    /** La phrase de la spec (§ 10.3, critère 54) compte en places, même pour le four dont le réglage compte en plats. */
     tooSmall: (code: string, places: number, needed: number): Phrase => {
       const { the, plural } = applianceName(code)
       return {
-        strong: `${capitalized(the)} ${plural ? 'n’ont' : 'n’a'} que ${placesOf(code, places)}, il en faut ${needed}.`,
+        strong: `${capitalized(the)} ${plural ? 'n’ont' : 'n’a'} que ${counted(places, 'place', 'places')}, il en faut ${needed}.`,
         after: ' Réduis les parts, ou ajoute un appareil.',
       }
     },

@@ -36,7 +36,7 @@ export function Summary({ sheet }: { sheet: RecipeSheet }) {
  * Les valeurs d'une part de la recette telle qu'elle est écrite (elles ne suivent pas les parts choisies), avec leur fourchette ; un
  * appui déplie le reste. Sans elles, la raison (spec § 4.4) : « Valeurs inconnues : 2 ingrédients sans quantité ».
  */
-export function Values({ sheet }: { sheet: RecipeSheet }) {
+export function Values({ sheet }: { sheet: Pick<RecipeSheet, 'values' | 'values_unknown'> }) {
   const [open, setOpen] = useState(false)
   const detailId = useId()
   const { values, values_unknown: unknown } = sheet

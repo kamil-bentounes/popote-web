@@ -33,6 +33,8 @@ const SCREENS = {
   'frigo/ajouter': 'titreFrigo',
   'frigo/plat/dishid': 'titreFrigo',
   recettes: 'titreRecettes',
+  'recettes/ajouter': 'titreAjouterRecette',
+  'recettes/brouillon/id': 'titreBrouillon',
   'recettes/id': 'titreRecette',
   reglages: 'titreReglages',
   'reglages/a-propos': 'titreAPropos',

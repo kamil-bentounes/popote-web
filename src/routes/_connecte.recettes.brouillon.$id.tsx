@@ -1,0 +1,17 @@
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { draftOptions } from '../api/ressources/recipe-drafts'
+import { ErreurRoute } from '../etats/ErreurRoute'
+import { RECIPE_ID } from '../recipes/address'
+import { RecipeDraftScreen } from '../recipes/RecipeDraftScreen'
+import { navigation } from '../textes/navigation'
+
+export const Route = createFileRoute('/_connecte/recettes/brouillon/$id')({
+  // Une adresse qui ne nomme pas un brouillon n'est pas demandée à l'API.
+  beforeLoad: ({ params }) => {
+    if (!RECIPE_ID.test(params.id)) throw notFound()
+  },
+  loader: ({ context, params }) => context.queryClient.ensureQueryData(draftOptions(params.id)),
+  component: RecipeDraftScreen,
+  head: () => ({ meta: [{ title: navigation.titreBrouillon }] }),
+  errorComponent: ErreurRoute,
+})

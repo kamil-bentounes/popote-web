@@ -15,9 +15,9 @@ function PorteDeLaRoute() {
   const { capacite } = Route.useRouteContext()
   const naviguer = useNavigate()
   // La raison ne vit pas dans l'adresse : elle est dite une fois, puis retirée (un rechargement, un lien copié ne la rejouent pas). Gardée ici, elle reste à l'écran.
-  const [expiree] = useState(raison === 'expiree')
+  const [raisonDite] = useState(raison)
   useEffect(() => {
     if (raison !== undefined) void naviguer({ to: '/entrer', search: { retour }, replace: true })
   }, [raison, retour, naviguer])
-  return <Porte retour={retour} expiree={expiree} capacite={capacite} />
+  return <Porte retour={retour} raison={raisonDite} capacite={capacite} />
 }
