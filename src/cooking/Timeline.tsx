@@ -35,7 +35,8 @@ interface TimelineProps {
  * La frise du plan (§ 10.2) : une ligne par cuisinier, une par appareil occupé, et une brique par étape, large de sa durée. Les
  * briques partent rangées par recette et s'envolent vers leur ligne. Une étape qui prend un cuisinier et un appareil a sa brique sur
  * la ligne du cuisinier et sa copie, muette, sur celle de l'appareil. Chaque brique porte son numéro dans l'ordre du plan, puis son
- * nom. Toucher une brique montre l'étape ; la liste des briques, dans l'ordre du plan, dit la frise entière à qui ne la voit pas.
+ * nom ; deux briques qui partent à la même minute sur une ligne s'empilent. Toucher une brique montre l'étape ; la liste des briques,
+ * dans l'ordre du plan, dit la frise entière à qui ne la voit pas.
  */
 export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineProps) {
   const reduit = useMouvementReduit()
@@ -46,18 +47,25 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
     setShown({ step, number })
     setOpen(true)
   }
-  const lines = linesOf(timeline, cookNameOf)
-  const keys = lines.map(({ key }) => key)
+  const stack = stackOf(timeline.steps)
+  const lines = linesOf(timeline, cookNameOf).map((line) => ({ ...line, laneCount: stack.laneCount(line.key) }))
+  // La première rangée de chaque ligne, et le nombre de rangées de la frise.
+  const firstLanes = new Map<string, number>()
+  let laneTotal = 0
+  for (const { key, laneCount } of lines) {
+    firstLanes.set(key, laneTotal)
+    laneTotal += laneCount
+  }
   const span = Math.max(1, ...timeline.steps.map((step) => step.start_min + step.duration_min))
-  const minWidth = `${span * minuteWidth(timeline.steps)}rem`
+  const minWidth = `${span * minuteWidth(stack.startsByLine)}rem`
   const departures = departuresOf(timeline.steps, recipeIds, span)
   const describe = (step: TimelineStep, number: number) => describeStep(step, number, titleOf, cookNameOf)
-  const placeOf = (step: TimelineStep, key: string): PlaceDeBrique => ({
-    top: `${keys.indexOf(key) * LINE}rem`,
+  const placeOf = (step: TimelineStep, key: string, lane: number): PlaceDeBrique => ({
+    top: `${(firstLanes.get(key)! + lane) * LINE}rem`,
     left: percent(step.start_min, span),
   })
-  const brickProps = (step: TimelineStep, rank: number, key: string) => ({
-    ...variantesBrique(departures[rank]!, placeOf(step, key), rank, reduit),
+  const brickProps = (step: TimelineStep, rank: number, key: string, lane: number) => ({
+    ...variantesBrique(departures[rank]!, placeOf(step, key, lane), rank, reduit),
     // Une brique passe devant celles qui commencent avant elle : son numéro, à sa gauche, reste visible. Assez large pour lui, entier :
     // le seul repère d'une brique trop courte pour son nom.
     style: { width: percent(step.duration_min, span), minWidth: `${NUMBER_ROOM}rem`, height: `${LINE}rem`, zIndex: step.start_min },
@@ -73,20 +81,20 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
   return (
     <section aria-label={words.label} className="bloc flex gap-2 p-3">
       <ul aria-hidden="true" className="flex shrink-0 flex-col">
-        {lines.map(({ key, name }) => (
-          <li key={key} className="flex h-12 items-center truncate titre text-note">
+        {lines.map(({ key, name, laneCount }) => (
+          <li key={key} className="flex items-center truncate titre text-note" style={{ height: `${laneCount * LINE}rem` }}>
             {name}
           </li>
         ))}
       </ul>
-      <div className="flex-auto overflow-x-auto overflow-y-hidden" style={{ height: `${lines.length * LINE}rem` }}>
+      <div className="flex-auto overflow-x-auto overflow-y-hidden" style={{ height: `${laneTotal * LINE}rem` }}>
         {/* La largeur d'une brique au plus court, laissée au bout : la dernière, même courte, ne sort pas de la frise. */}
         <div className="relative isolate h-full" style={{ minWidth, marginInlineEnd: `${NUMBER_ROOM}rem` }}>
           <ol aria-label={words.steps}>
             {timeline.steps.map((step, rank) => {
               const { title, rest } = describe(step, rank + 1)
               return (
-                <m.li key={step.step_id} {...brickProps(step, rank, mainLineOf(step))}>
+                <m.li key={step.step_id} {...brickProps(step, rank, mainLineOf(step), stack.lanes[rank]!.main)}>
                   <button type="button" aria-label={[title, ...rest].join(', ')} className={brickClass(step)} onClick={() => show(step, rank + 1)}>
                     <BrickText step={step} number={rank + 1} titleOf={titleOf} />
                   </button>
@@ -98,7 +106,7 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
             {timeline.steps.map((step, rank) => {
               const copyLine = copyLineOf(step)
               return copyLine === null ? null : (
-                <m.div key={step.step_id} {...brickProps(step, rank, copyLine)}>
+                <m.div key={step.step_id} {...brickProps(step, rank, copyLine, stack.lanes[rank]!.copy)}>
                   <button type="button" tabIndex={-1} className={brickClass(step)} onClick={() => show(step, rank + 1)}>
                     <BrickText step={step} number={rank + 1} titleOf={titleOf} />
                   </button>
@@ -150,18 +158,32 @@ function mainLineOf(step: TimelineStep): string {
 const copyLineOf = (step: TimelineStep) => (step.cook_ref !== null && step.appliance !== null ? applianceLine(step.appliance) : null)
 
 /**
+ * La rangée de chaque brique dans sa ligne, et celle de sa copie : deux briques qui partent à la même minute se couvriraient entières,
+ * la suivante passe dessous. Une ligne a autant de rangées que de briques qui y partent ensemble, une au moins.
+ */
+function stackOf(steps: readonly TimelineStep[]) {
+  const startsByLine = new Map<string, Map<number, number>>()
+  const laneOn = (line: string, start: number) => {
+    const starts = startsByLine.get(line) ?? new Map<number, number>()
+    const lane = starts.get(start) ?? 0
+    startsByLine.set(line, starts.set(start, lane + 1))
+    return lane
+  }
+  const lanes = steps.map((step) => {
+    const copyLine = copyLineOf(step)
+    return { main: laneOn(mainLineOf(step), step.start_min), copy: copyLine === null ? 0 : laneOn(copyLine, step.start_min) }
+  })
+  const laneCount = (line: string) => Math.max(1, ...(startsByLine.get(line)?.values() ?? []))
+  return { lanes, laneCount, startsByLine }
+}
+
+/**
  * La largeur d'une minute, en rem, au moins : deux briques qui se suivent sur une ligne laissent à la première la place de son
  * numéro, même à une minute d'écart. Plus large que l'écran, la frise défile.
  */
-function minuteWidth(steps: readonly TimelineStep[]): number {
-  const startsByLine = new Map<string, Set<number>>()
-  for (const step of steps) {
-    for (const line of [mainLineOf(step), copyLineOf(step)]) {
-      if (line !== null) startsByLine.set(line, (startsByLine.get(line) ?? new Set()).add(step.start_min))
-    }
-  }
+function minuteWidth(startsByLine: ReadonlyMap<string, ReadonlyMap<number, number>>): number {
   const gaps = [...startsByLine.values()].flatMap((starts) => {
-    const ordered = [...starts].sort((one, other) => one - other)
+    const ordered = [...starts.keys()].sort((one, other) => one - other)
     return ordered.slice(1).map((start, index) => start - ordered[index]!)
   })
   return gaps.length === 0 ? 0 : NUMBER_ROOM / Math.min(...gaps)
