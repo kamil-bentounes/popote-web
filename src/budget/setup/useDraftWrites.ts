@@ -123,10 +123,16 @@ const incomeOf = (setup: Setup, seatId: string) => setup.places.find((place) => 
 
 /**
  * Un revenu refusé parce que le brouillon a avancé ailleurs, sans que ce revenu-là y change : l'autre a dit le sien, ou autre
- * chose. La saisie ne contredit rien, elle repart. La version doit avoir avancé : rejouer sur la même rendrait le même refus.
+ * chose. La saisie ne contredit rien, elle repart. La version doit avoir avancé : rejouer sur la même rendrait le même refus. Un
+ * budget posé entre-temps ne la reprend pas : un revenu y changé serait une proposition à l'autre (§ 12.1), pas une saisie.
  */
 function changedElsewhereOnly(read: Setup, fresh: Setup, write: DraftWrite): boolean {
-  return write.kind === 'income' && fresh.plan_version > read.plan_version && incomeOf(fresh, write.seatId) === incomeOf(read, write.seatId)
+  return (
+    write.kind === 'income' &&
+    fresh.state === 'drafting' &&
+    fresh.plan_version > read.plan_version &&
+    incomeOf(fresh, write.seatId) === incomeOf(read, write.seatId)
+  )
 }
 
 // Le contenu d'une écriture de charge, clé mise à part (les champs viennent toujours du même code, dans le même ordre).
