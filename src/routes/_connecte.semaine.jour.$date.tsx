@@ -1,17 +1,25 @@
 import { createFileRoute, notFound, rootRouteId, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { weekOptions } from '../api/ressources/week'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { navigation } from '../textes/navigation'
 import { useWideScreen } from '../ui/useWideScreen'
 import { DayPanel, DayScreen } from '../week/day/DayScreen'
-import { isDay } from '../week/days'
+import { isDay, offsetFrom } from '../week/days'
+
+/** Tout jour passé se lit, aujourd'hui, et les 6 jours à venir (§ 3). */
+const DAYS_AHEAD = 6
 
 /**
  * Le détail d'un jour (§ 6) : une page au téléphone, un panneau par-dessus la semaine sur PC (§ 12). Une adresse qui ne nomme pas un jour
- * du calendrier est une page introuvable, sans appel.
+ * du calendrier est une page introuvable, sans appel ; un jour plus loin que la semaine aussi, une fois le jour de l'API connu.
  */
 export const Route = createFileRoute('/_connecte/semaine/jour/$date')({
   beforeLoad: ({ params }) => {
     if (!isDay(params.date)) throw notFound({ routeId: rootRouteId })
+  },
+  loader: async ({ context: { queryClient }, params }) => {
+    const { today } = await queryClient.ensureQueryData(weekOptions)
+    if (offsetFrom(today, params.date) > DAYS_AHEAD) throw notFound({ routeId: rootRouteId })
   },
   component: DayRoute,
   head: () => ({ meta: [{ title: navigation.titreSemaine }] }),

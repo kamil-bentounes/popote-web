@@ -136,6 +136,13 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
     expect(said({ kind: 'all_fresh' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide.')
     expect(said({ kind: 'nothing_to_take_out' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide. Rien à sortir.')
   })
+
+  it('5. sans part mais avec des produits au frigo : la bulle ne dit pas le frigo vide au-dessus de ses produits', () => {
+    const noPortion = { door: door({ state: 'empty', portions: 0, dishes: 0 }), fridge: { products: [product('Jambon blanc')] } }
+    expect(said({ kind: 'all_fresh' }, noPortion).text).toBe('Aucune part au frais.')
+    expect(said({ kind: 'nothing_to_take_out' }, noPortion).text).toBe('Aucune part au frais. Rien à sortir.')
+    expect(said({ kind: 'all_fresh' }, { ...noPortion, fridge: {}, freezer: { products: [product('Petits pois')] } }).text).toBe('Le frigo est vide.')
+  })
 })
 
 describe('une carte de plat (§ 8)', () => {

@@ -612,6 +612,17 @@ test.describe('mercredi 18, midi, la suite', () => {
     expect(world.sent).toEqual([])
   })
 
+  test('37 bis. un jour au-delà des 6 à venir, tapé à la main : la page introuvable ; le 6e jour à venir s’ouvre', async ({ page, world }) => {
+    await page.goto(`/semaine/jour/${world.day(7)}`)
+    await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible()
+    await page.goto('/semaine/jour/2099-12-31')
+    await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible()
+
+    await page.goto(`/semaine/jour/${world.day(6)}`)
+    await expect(page.getByRole('heading', { name: 'Mardi 24 novembre' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Midi' })).toBeVisible()
+  })
+
   test('42. « Je ne note pas ce jour » sur lundi : ses cartes disparaissent et la bulle ne le compte plus ; « Je le note finalement » rétablit tout ; pas pour Léa', async ({
     page,
     world,

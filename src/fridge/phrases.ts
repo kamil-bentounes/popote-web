@@ -130,7 +130,7 @@ export function bubblePhrase(view: FridgeView): Phrase {
       return texts.bubble.eatToday(bubble.portion_ids.length, bubble.dish_short_name)
     case 'all_fresh':
     case 'nothing_to_take_out':
-      return texts.bubble.allFresh(view.door.portions, bubble.kind === 'nothing_to_take_out')
+      return texts.bubble.allFresh(view.door.portions, view.places.fridge.products.length > 0, bubble.kind === 'nothing_to_take_out')
   }
 }
 
