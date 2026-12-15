@@ -89,11 +89,15 @@ const PROPOSED_ACCOUNTS = { joint: ['4821', '0937'], personal: ['5310', '2264'] 
 /** Ce que la première lecture trouve : 90 jours du compte branché. */
 const FIRST_READING_OPERATIONS = 37
 
+type Returned = Answer<'/api/v1/budget/bank-authorizations/returns', 'post'>
+
 interface Authorization {
   id: string
   token: string
   ownerId: string
   accountUse: Connection['account_use']
+  purpose: Returned['purpose']
+  supersedes: string | null
   used: boolean
 }
 
@@ -315,6 +319,8 @@ export class BudgetWorld {
         token: `${randomUUID()}.${randomBytes(32).toString('base64url')}`,
         ownerId: me.id,
         accountUse: body.account_use as Connection['account_use'],
+        purpose: body.purpose as Returned['purpose'],
+        supersedes: (body.supersedes as string | undefined) ?? null,
         used: false,
       }
       this.authorizations.push(authorization)
@@ -376,8 +382,8 @@ export class BudgetWorld {
     const segments = understood ? CONDO_ANSWER : NOT_UNDERSTOOD
     const block = understood ? chargesBlock([CONDO]) : null
     const at = new Date().toISOString()
-    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null })
-    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null })
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null, turn_id: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null, turn_id: String(body.turn_id) })
     if (block) Object.assign(thread, { pending_block: block, last_block: block })
     thread.last_turn = { state: 'finished', issue: null }
     const reply: Schemas['TurnReply'] = {
@@ -421,7 +427,9 @@ export class BudgetWorld {
     const authorization = this.authorizations.find(({ token }) => token === body.state)
     if (authorization === undefined || authorization.used) return problem(404, 'demande_introuvable')
     authorization.used = true
-    if (body.error !== undefined) return { status: 200, json: { outcome: 'refused' } satisfies Answer<'/api/v1/budget/bank-authorizations/returns', 'post'> }
+    // L'API rend avec l'issue la demande qu'elle termine.
+    const request = { account_use: authorization.accountUse, purpose: authorization.purpose, supersedes: authorization.supersedes }
+    if (body.error !== undefined) return { status: 200, json: { outcome: 'refused', ...request } satisfies Returned }
     const owner = this.person(authorization.ownerId)
     const connection: Connection = {
       id: authorization.id,
@@ -435,7 +443,7 @@ export class BudgetWorld {
       accounts: PROPOSED_ACCOUNTS[authorization.accountUse].map((last4) => ({ id: randomUUID(), last4, kind: 'CACC', chosen: false })),
     }
     this.connections.push({ ownerId: owner.id, connection })
-    return { status: 200, json: { outcome: 'received' } satisfies Answer<'/api/v1/budget/bank-authorizations/returns', 'post'> }
+    return { status: 200, json: { outcome: 'received', ...request } satisfies Returned }
   }
 
   /** Le choix des comptes, avec la case que la personne a cochée : `confirm_joint` pour le joint, `confirm_personal` pour un perso. */

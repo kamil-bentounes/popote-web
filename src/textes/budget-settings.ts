@@ -108,9 +108,15 @@ export const budgetSettings = {
     name: 'Avances',
     /** « 3 charges payées par Sam, chaque mois » ; « 1 charge payée par Léa, chaque mois ». */
     paidBy: (count: number, name: string) => (count === 1 ? `1 charge payée par ${name}, chaque mois` : `${count} charges payées par ${name}, chaque mois`),
-    // Hors spec : aucune avance répétée, et la lecture en panne.
+    // Hors spec : aucune avance répétée, la lecture en panne, et la liste qui s'ouvre.
     none: 'Aucune charge payée par avance chaque mois.',
     failed: 'Je n’arrive pas à relire les avances.',
+    list: 'Les avances répétées',
+    /** « Électricité : 60 € chaque mois, avancés par toi » ; « Eau : 25 € chaque mois, avancés par Léa ». */
+    advance: (label: string, amount: string, payer: string) => `${label} : ${amount} chaque mois, avancés par ${payer}`,
+    you: 'toi',
+    stopText: 'Arrêter',
+    stop: (label: string) => `Arrêter l’avance « ${label} »`,
   },
   learned: {
     name: 'Ce que j’ai retenu',

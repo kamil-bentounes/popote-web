@@ -323,7 +323,7 @@ export class ReviewWorld {
 
   /** Ce que la bulle dit d'abord : la proposition de l'autre, puis le point et la question à décider, puis le mois rangé. */
   private bubble(me: Person): BudgetState['bubble'] {
-    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
+    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null }
     if (this.pendingFor(me) !== null) return { ...quiet, situation: 'plan_change_to_answer' }
     if (this.review.state === 'due' || this.question?.state === 'to_decide') return { ...quiet, situation: 'month_review', month: REVIEWED }
     return { ...quiet, situation: 'all_sorted' }

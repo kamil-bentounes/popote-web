@@ -27,8 +27,8 @@ const LASAGNES_PORTION = todayState().meal_row.dish!.portion_id
 const THREAD: Thread = {
   id: THREAD_ID,
   messages: [
-    { role: 'person', at: '2026-11-13T18:30:00Z', segments: [{ t: 'txt', v: 'Reste quoi au congélateur ?' }], block_ref: null, action: null },
-    { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null, action: null },
+    { role: 'person', at: '2026-11-13T18:30:00Z', segments: [{ t: 'txt', v: 'Reste quoi au congélateur ?' }], block_ref: null, action: null, turn_id: null },
+    { role: 'assistant', at: '2026-11-13T18:30:02Z', segments: [{ t: 'gras', v: '12 parts de chili' }, { t: 'txt', v: ', rien d’autre.' }], block_ref: null, action: null, turn_id: null },
   ],
   pending_block: null,
   last_block: null,
@@ -120,8 +120,8 @@ function assistant({ thread = THREAD, lastActivity = '2026-11-13T18:30:02Z', ans
       return answer(turn, turns.length - 1, (segments, action = null) => {
         const at = NOW.toISOString()
         threads.get(turn.thread)?.messages.push(
-          { role: 'person', at, segments: [{ t: 'txt', v: turn.body.text }], block_ref: null, action: null },
-          ...(segments.length === 0 ? [] : [{ role: 'assistant' as const, at, segments, block_ref: null, action }]),
+          { role: 'person', at, segments: [{ t: 'txt', v: turn.body.text }], block_ref: null, action: null, turn_id: null },
+          ...(segments.length === 0 ? [] : [{ role: 'assistant' as const, at, segments, block_ref: null, action, turn_id: turn.body.turn_id }]),
         )
       })
     }),
@@ -150,8 +150,8 @@ const withBlock = (block: Block, said = 'J’ai mangé les lasagnes, un yaourt e
   ...THREAD,
   messages: [
     ...THREAD.messages,
-    { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: said }], block_ref: null, action: null },
-    { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: block.id, version: block.version }, action: null },
+    { role: 'person', at: '2026-11-13T18:40:00Z', segments: [{ t: 'txt', v: said }], block_ref: null, action: null, turn_id: null },
+    { role: 'assistant', at: '2026-11-13T18:40:03Z', segments: [{ t: 'txt', v: 'Voilà.' }], block_ref: { id: block.id, version: block.version }, action: null, turn_id: null },
   ],
   pending_block: block.state === 'pending' ? block : null,
   last_block: block,
@@ -161,10 +161,31 @@ const answeredWith = (thread: Thread, segments: Segment[]): Thread => ({
   ...thread,
   messages: thread.messages.map((message, index) => (index === thread.messages.length - 1 ? { ...message, segments } : message)),
 })
+// Le fil relu de l'API ne garde que ses douze derniers messages : un message de plus fait sortir le premier.
+const THREAD_WINDOW = 12
 /** La conclusion que l'API écrit au fil juste après avoir répondu à la validation (« C'est noté. »). */
 function concludeLater(threads: Map<string, Thread>, conclusion: string) {
-  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null, action: null }), 50)
+  setTimeout(() => {
+    const messages = threads.get(THREAD_ID)?.messages
+    messages?.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null, action: null, turn_id: null })
+    messages?.splice(0, Math.max(messages.length - THREAD_WINDOW, 0))
+  }, 50)
 }
+/** `thread` précédé d'assez d'échanges pour remplir la fenêtre du fil relu. */
+const fullWindow = (thread: Thread): Thread => ({
+  ...thread,
+  messages: [
+    ...Array.from({ length: THREAD_WINDOW - thread.messages.length }, (_, index) => ({
+      role: index % 2 === 0 ? ('person' as const) : ('assistant' as const),
+      at: `2026-11-13T17:${String(10 + index).padStart(2, '0')}:00Z`,
+      segments: [{ t: 'txt' as const, v: index % 2 === 0 ? 'Et ce midi ?' : 'Rien de noté.' }],
+      block_ref: null,
+      action: null,
+      turn_id: null,
+    })),
+    ...thread.messages,
+  ],
+})
 const refusal = (status: number, code: string, block?: Block) =>
   HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
@@ -633,6 +654,25 @@ describe('la feuille de Popote', () => {
       expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.compris])
       await waitFor(() => expect(recap()).toHaveFocus())
       await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté. Il te reste 1 222 kcal aujourd’hui.'))
+    })
+
+    it('validé dans un fil plein, le focus reste sur le bloc quand sa conclusion fait sortir le premier message du fil relu', async () => {
+      const { threads } = assistant({ thread: fullWindow(withBlock(recapBlock())) })
+      blockRoutes(threads, {
+        validate: () => {
+          concludeLater(threads, 'Tout est noté.')
+          return HttpResponse.json({ block: recapBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+        },
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(recap()).toHaveFocus())
+      const focused = recap()
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté.'))
+      expect(bubbles()).toHaveLength(THREAD_WINDOW + 1)
+      expect(recap()).toBe(focused)
+      expect(focused).toHaveFocus()
     })
 
     it.each([
@@ -1417,8 +1457,8 @@ describe('la feuille de Popote', () => {
     it('le fil relu garde le bouton de sa dernière réponse, et lui seul', async () => {
       server.use(http.get(`${API}/me/budget`, () => HttpResponse.json(budgetState())))
       const answered = (said: string, answer: string, action: Action, at: string): Thread['messages'] => [
-        { role: 'person', at, segments: [{ t: 'txt', v: said }], block_ref: null, action: null },
-        { role: 'assistant', at, segments: [{ t: 'txt', v: answer }], block_ref: null, action },
+        { role: 'person', at, segments: [{ t: 'txt', v: said }], block_ref: null, action: null, turn_id: null },
+        { role: 'assistant', at, segments: [{ t: 'txt', v: answer }], block_ref: null, action, turn_id: null },
       ]
       assistant({
         thread: {

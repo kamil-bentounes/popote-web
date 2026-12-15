@@ -65,6 +65,7 @@ export const ready = (overrides: Partial<ReadyDraft> = {}): ReadyDraft => ({
   questions: [],
   missing: [],
   parts: [],
+  without_steps: false,
   ...overrides,
 })
 
