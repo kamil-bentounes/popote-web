@@ -105,6 +105,8 @@ export class WeekWorld {
   priorityBubble: Bubble | null = null
   /** Les membres qui n'ont jamais dit quels repas remplir : Popote remplit leurs soirs (critère 56). */
   defaultsFor: Schemas['DefaultMember'][] = []
+  /** Les membres du foyer que le serveur rend ; un test peut y changer un prénom. */
+  readonly people: Schemas['Member'][] = PEOPLE.map((member) => ({ ...member }))
   /** L'objectif de chacun ; `null`, sans objectif. */
   readonly goals = new Map<string, Schemas['DayGoal'] | null>(PEOPLE.map(({ person_id }) => [person_id, { energy_kcal: 2400, protein_g: 160 }]))
   /** Ce que le serveur juge du bilan d'un membre, à la place de celui des critères 9 et 10. */
@@ -162,7 +164,7 @@ export class WeekWorld {
   noteThePast() {
     for (let day = this.day(-7); day <= this.today; day = addDays(day, 1)) {
       for (const meal of ['lunch', 'dinner'] as const) {
-        for (const { person_id } of PEOPLE) {
+        for (const { person_id } of this.people) {
           if (this.passed(day, meal) && !this.slots.has(key(day, meal, person_id))) this.write(day, meal, person_id, { state: 'nothing_eaten', plan: null })
         }
       }
@@ -268,7 +270,7 @@ export class WeekWorld {
     return Array.from({ length: to - from + 1 }, (_, index) => {
       const day = this.day(from + index)
       const meals = (['lunch', 'dinner'] as const).map((meal) => {
-        const slots = PEOPLE.map(({ person_id }) => this.shownSlot(day, meal, person_id))
+        const slots = this.people.map(({ person_id }) => this.shownSlot(day, meal, person_id))
         return { meal, passed: this.passed(day, meal), slots, cards: this.cards(day, meal, slots) }
       })
       return { day, editable: day >= this.day(-7), marked: this.marked(person, day), meals }
@@ -315,7 +317,7 @@ export class WeekWorld {
     const part = this.replacementFor(first.dish, new Set())
     return {
       kind: 'part_taken',
-      taker_first_name: PEOPLE.find(({ person_id }) => person_id === first.taker)!.first_name,
+      taker_first_name: this.people.find(({ person_id }) => person_id === first.taker)!.first_name,
       dish_short_name: DISHES[first.dish].short_name,
       lost_meals: open.map(({ day, meal }) => ({ day, meal })),
       ids: open.map(({ id }) => id),
@@ -389,7 +391,7 @@ export class WeekWorld {
 
   week(person: string): Schemas['Week'] {
     const { today, serverNow } = this
-    return { today, server_now: serverNow, valid_until: this.validUntil(), me: person, people: PEOPLE, days: this.weekDays(person, -7, 6), bubble: this.bubble(person), fresh: { count: this.fresh, cursor: this.fresh > 0 ? 'curseur-1' : null } }
+    return { today, server_now: serverNow, valid_until: this.validUntil(), me: person, people: this.people, days: this.weekDays(person, -7, 6), bubble: this.bubble(person), fresh: { count: this.fresh, cursor: this.fresh > 0 ? 'curseur-1' : null } }
   }
 
   private weekPatch(person: string): Schemas['WeekPatch'] {
@@ -411,7 +413,7 @@ export class WeekWorld {
     ]
     const taken = new Set<string>()
     const assignments = order.flatMap(([offset, dish]) =>
-      PEOPLE.map(({ person_id }) => {
+      this.people.map(({ person_id }) => {
         const portion = this.freePortions(dish).find((one) => !taken.has(one.portion_id))!
         taken.add(portion.portion_id)
         return {
@@ -727,7 +729,7 @@ export class WeekWorld {
   }
 
   private household(person: string) {
-    const members = PEOPLE.map(({ person_id, first_name }) => ({ id: person_id, first_name, role: person_id === SAM ? 'owner' : 'member', is_me: person_id === person }))
+    const members = this.people.map(({ person_id, first_name }) => ({ id: person_id, first_name, role: person_id === SAM ? 'owner' : 'member', is_me: person_id === person }))
     return { ...HOUSEHOLD, seats: 2, members }
   }
 

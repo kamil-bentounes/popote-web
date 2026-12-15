@@ -298,7 +298,7 @@ function BlockView({ block, headingId, read, name, writable, actions }: { block:
           ))}
         </ul>
       ) : plan !== null ? (
-        <p>{texts.day.planned(planName(plan))}</p>
+        <p className="wrap-anywhere">{texts.day.planned(planName(plan))}</p>
       ) : (
         <p className="text-note">{texts.day.nothing}</p>
       )}
