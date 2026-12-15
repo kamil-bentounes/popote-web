@@ -7,6 +7,7 @@ import { nettoieAncienFrontDe } from './ancien-front'
 import { creeQueryClient } from './api/query-client'
 import { watchKeptKitchens } from './cooking/kept-kitchen'
 import { startErrorTracking } from './error-tracking/report'
+import { holdRouterReloadWhileOffline } from './etats/hold-router-reload'
 import { demarreReseau } from './etats/reseau'
 import { FiletDeDernierRecours } from './etats/FiletDeDernierRecours'
 import { reveil } from './etats/reveil'
@@ -22,6 +23,7 @@ const takeover = watchTakeover(serviceWorkerContainer())
 // Avant tout le reste : la garde de session lance sa requête dans `router.load()`, et la machine ignore les requêtes déjà en vol.
 reveil.demarre()
 demarreReseau()
+holdRouterReloadWhileOffline(window)
 nettoieAncienFrontDe(window)
 
 const queryClient = creeQueryClient()

@@ -257,6 +257,29 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
 })
 
+test('hors ligne et sans service worker, « Voir la semaine » dont le code n’est pas chargé : l’écran d’erreur reste, la page revient avec le réseau', async ({ page, context, problemes }, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', SUR_PC)
+  await page.goto('/frigo')
+  await expect(page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
+  let chargements = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) chargements++
+  })
+  await context.setOffline(true)
+  await page.getByRole('link', { name: 'Voir la semaine' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('Popote n’a pas pu charger cette page.')
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(chargements, 'hors ligne, un rechargement remplacerait l’appli par la page d’erreur du navigateur').toBe(0)
+
+  await context.setOffline(false)
+  await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
+  expect(chargements).toBe(1)
+  // Les morceaux refusés hors ligne : la console les signale, et rien d'autre.
+  expect(problemes.splice(0).filter((probleme) => !/ERR_INTERNET_DISCONNECTED|dynamically imported module|erreur de route/.test(probleme))).toEqual([])
+})
+
 test('arrivé par le rappel « À sortir », l’écran le dit à l’API', async ({ page }) => {
   const lecture = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/me/fridge')
   await page.goto('/frigo?depuis=rappel-a-sortir')

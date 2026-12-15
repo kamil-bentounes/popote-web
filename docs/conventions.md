@@ -40,7 +40,7 @@ tient alors à la relecture.
   de l'écran de cuisine, sous le foyer et la personne qui la gardent, oubliée à la déconnexion, à un `401`, à un autre compte, quand la
   session quitte la cuisine et après 24 heures (`cooking/kept-kitchen.ts`) ; et `error-tracking/report.ts`, qui compte le temps de l'onglet
   (`sessionStorage`) les erreurs déjà envoyées à Sentry : un nombre, rien de l'erreur ni de la personne ; et `etats/reload-after-deployment.ts`,
-  l'heure du dernier rechargement seul après un déploiement (`sessionStorage`, partagée avec `public/startup-failure.js`), contre une boucle. Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
+  l'heure du dernier rechargement seul après un déploiement (`sessionStorage`, partagée avec `public/startup-failure.js`), contre une boucle ; et `etats/hold-router-reload.ts`, hors ligne, la clé qui retient le rechargement du routeur sur un morceau de code manquant (`sessionStorage`, le message de l'échec et son adresse, rien de la personne). Garde de la mise à jour : `src/pwa/MiseAJour.test.tsx` ; de la PWA livrée : `scripts/verifie-pwa.mjs`.
 - **Aucun texte en dur dans le JSX** : un catalogue par domaine, `src/textes/<domaine>.ts` (fonctions typées, pluriels par
   `Intl.PluralRules('fr')`). Les mots de la marque et les légendes du banc font exception. Pas de garde automatique prévue :
   relecture.
