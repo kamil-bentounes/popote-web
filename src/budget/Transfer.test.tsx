@@ -529,7 +529,8 @@ describe('le virement du mois', () => {
           return HttpResponse.json(announced())
         }),
       )
-      await waitFor(() => expect(writeLine()).toBe('Je vérifie…'), { timeout: 5000 })
+      await waitFor(() => expect(writeLine()).toBe('Je vérifie…Vérifier'), { timeout: 5000 })
+      expect(button('Vérifier')).toHaveAttribute('aria-busy', 'true')
       expect(api.sent).toHaveLength(3)
       expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
       answer()
@@ -562,6 +563,20 @@ describe('le virement du mois', () => {
       await waitFor(() => expect(bubbleText()).toBe('Merci ! Je regarde ce soir s’il est arrivé.'))
       expect(api.sent).toHaveLength(3)
       expect(writeLine()).toBe('')
+    })
+
+    it('sans réponse et la relecture échoue, puis ne trouve rien : « Réessayer » prend la place de « Vérifier », sous le focus', async () => {
+      const { api, user } = await opens(due())
+      api.status.set('declarations', 'down')
+      const reading = { down: true }
+      serveur.use(http.get(`${API}/me/budget`, () => (reading.down ? HttpResponse.error() : undefined)))
+      await user.click(button('C’est fait')!)
+      await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Vérifier'), { timeout: 5000 })
+      reading.down = false
+      await user.click(button('Vérifier')!)
+      await waitFor(() => expect(writeLine()).toBe('Pas sûr que ce soit noté.Réessayer'))
+      expect(button('Réessayer')).toHaveFocus()
+      expect(api.sent).toHaveLength(3)
     })
 
     it('refusé par l’API (`409`) : « Pas noté. », le budget est relu, et « Réessayer » rejoue la même clé', async () => {

@@ -24,9 +24,15 @@ interface WithdrawalSend {
  * qui attend l'autre, celle de l'autre (on y répond sur l'écran Budget), ou « Léa a dit non ». Un retrait, un accord, ou le refus
  * d'une proposition de l'autre ne se disent pas ici.
  */
-export function ProposalNote({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
+export function ProposalNote({ setup, current, partner, onWithdrawn }: { setup: Setup; current: CurrentProposal; partner: string; onWithdrawn: () => void }) {
   const { proposal, last_answered: last } = current
-  if (proposal) return <Note>{proposal.i_am_author ? <Mine key={proposal.id} proposal={proposal} setup={setup} partner={partner} /> : <Theirs proposal={proposal} partner={partner} />}</Note>
+  if (proposal) {
+    return (
+      <Note>
+        {proposal.i_am_author ? <Mine key={proposal.id} proposal={proposal} setup={setup} partner={partner} onWithdrawn={onWithdrawn} /> : <Theirs proposal={proposal} partner={partner} />}
+      </Note>
+    )
+  }
   if (last?.state === 'refused' && last.i_am_author) {
     return (
       <Note>
@@ -47,13 +53,15 @@ function Note({ children }: { children: ReactNode }) {
   )
 }
 
-function Mine({ proposal, setup, partner }: { proposal: Proposal; setup: Setup; partner: string }) {
+/** Le retrait fini emporte la note et son bouton : `onWithdrawn` dit où va le focus. */
+function Mine({ proposal, setup, partner, onWithdrawn }: { proposal: Proposal; setup: Setup; partner: string; onWithdrawn: () => void }) {
   const queryClient = useQueryClient()
   const withdrawal = useSettingsWrite<WithdrawalSend>({
     scope: 'budget-proposal-withdrawal',
     write: ({ proposalId, key }) => postWithdrawal(proposalId, key),
     landed: async ({ proposalId }) => (await queryClient.fetchQuery({ ...proposalOptions, staleTime: 0 })).proposal?.id !== proposalId,
     replayable: true,
+    onFinished: onWithdrawn,
   })
   // Un retrait déjà tenté repart avec sa clé : si le premier était passé, l'API ne retire rien deux fois.
   const withdraw = () => withdrawal.start(withdrawal.failure?.send ?? { proposalId: proposal.id, key: nouvelleCle() })

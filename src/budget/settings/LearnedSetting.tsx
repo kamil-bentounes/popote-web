@@ -42,7 +42,11 @@ export function LearnedSetting() {
   }
 
   if (query.data === undefined) {
-    return <SettingRow name={texts.name}>{query.isError && <ReadFailure text={texts.failed} onRetry={() => void query.refetch()} />}</SettingRow>
+    return (
+      <SettingRow ref={row} name={texts.name}>
+        {query.isError && <ReadFailure text={texts.failed} onRetry={() => void query.refetch()} focusAfter={row} />}
+      </SettingRow>
+    )
   }
 
   const rules = query.data.pages.flatMap((page) => page.items)

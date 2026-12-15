@@ -218,7 +218,7 @@ describe('La ligne « Comptes perso »', () => {
 })
 
 describe('L’état du budget qui ne répond pas', () => {
-  it('la carte « Banque » et la ligne « Comptes perso » le disent, et se relisent', async () => {
+  it('la carte « Banque » et la ligne « Comptes perso » le disent, et se relisent, le focus sur la carte relue', async () => {
     fakeSettings(serveur, { bank: {} })
     let down = true
     serveur.use(http.get(`${API}/me/budget`, () => (down ? HttpResponse.json({ status: 503 }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } }) : undefined)))
@@ -229,7 +229,22 @@ describe('L’état du budget qui ne répond pas', () => {
     down = false
     await user.click(within(bank()).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(bankText()).toContain(SAM_S_BANK))
+    // « Réessayer » part avec la panne : le focus va à ce que la carte relue dit.
+    expect(plain(document.activeElement?.textContent ?? null)).toBe(SAM_S_BANK)
     await openAccounts(user)
     expect(settingText('Comptes perso')).toBe('Comptes persoAucun compte perso branché.Brancher un compte perso')
+  })
+
+  it('« Réessayer » de la ligne « Comptes perso » la relit, le focus sur la ligne', async () => {
+    fakeSettings(serveur, { bank: {} })
+    let down = true
+    serveur.use(http.get(`${API}/me/budget`, () => (down ? HttpResponse.json({ status: 503 }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } }) : undefined)))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Je n’arrive pas à relire les comptes perso.'), { timeout: 4000 })
+    down = false
+    await user.click(within(setting('Comptes perso')).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Comptes perso')).toContain('Aucun compte perso branché.'))
+    expect(setting('Comptes perso')).toHaveFocus()
   })
 })

@@ -29,17 +29,15 @@ export function WriteLine({
   onVerify: () => void
 }) {
   const shown = pending ? undefined : failure
+  // Un seul bouton, de « Vérifier » à « Réessayer » en passant par la relecture : le même nœud garde le focus du geste.
+  const retrying = shown === 'uncertain' || shown === 'refused'
+  const verifying = shown === 'unverified' || shown === 'checking'
   return (
     <div data-write={name} className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <output className="text-note">{pending ? texts.write.pending : shown && TEXTS[shown]}</output>{' '}
-      {(shown === 'uncertain' || shown === 'refused') && (
-        <Button variant="jaune" size="petit" onClick={onRetry}>
-          {texts.write.retry}
-        </Button>
-      )}
-      {shown === 'unverified' && (
-        <Button variant="jaune" size="petit" onClick={onVerify}>
-          {texts.write.verify}
+      {(retrying || verifying) && (
+        <Button variant="jaune" size="petit" busy={shown === 'checking'} onClick={retrying ? onRetry : onVerify}>
+          {retrying ? texts.write.retry : texts.write.verify}
         </Button>
       )}
     </div>

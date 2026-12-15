@@ -24,6 +24,11 @@ export function Share({ setup, writes, choice, focus, onPosed }: { setup: Setup;
   }, [focus])
 
   const posed = setup.state === 'posed'
+  // « C'est bon » part avec la pose : le focus passe à ce qui le remplace.
+  const seeBudget = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (posed && document.activeElement === document.body) seeBudget.current?.focus()
+  }, [posed])
   const failure = writes.failureOf(SHARE)
   const sharedCount = setup.charges.filter((charge) => charge.scope === 'shared').length
   const { rule, shown } = choice
@@ -43,7 +48,7 @@ export function Share({ setup, writes, choice, focus, onPosed }: { setup: Setup;
       {!posed && rule === 'custom' && <Sliders places={setup.places} first={choice.first} onChange={choice.setFirst} />}
       <Parts places={setup.places} choice={choice} toConfirm={posed} sharedCount={sharedCount} />
       {posed ? (
-        <Link to="/budget" className="bouton self-stretch">
+        <Link ref={seeBudget} to="/budget" className="bouton self-stretch">
           {texts.share.seeBudget}
         </Link>
       ) : (

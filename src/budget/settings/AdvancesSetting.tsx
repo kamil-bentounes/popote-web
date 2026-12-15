@@ -62,7 +62,11 @@ export function AdvancesSetting() {
   }
 
   if (settings === undefined) {
-    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+    return (
+      <SettingRow ref={row} name={texts.name}>
+        {isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} focusAfter={row} />}
+      </SettingRow>
+    )
   }
   const lines = linesOf(settings)
   // La dernière arrêtée, il n'y a plus rien à ouvrir : la ligne se referme, pour ne pas se rouvrir seule à la prochaine avance répétée.
@@ -97,7 +101,7 @@ export function AdvancesSetting() {
             ))}
           </ul>
         ) : (
-          advances.isError && <ReadFailure text={texts.failed} onRetry={() => void advances.refetch()} />
+          advances.isError && <ReadFailure text={texts.failed} onRetry={() => void advances.refetch()} focusAfter={row} />
         )
       }
     >

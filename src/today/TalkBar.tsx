@@ -80,7 +80,7 @@ export function TalkBar({
         <PopoteColumn ref={leaving} fieldRef={field} microphone={shownMicrophone} />
       ) : (
         <div ref={leaving} className="contents">
-          <div className="bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
+          <div className="barre-popote bloc fixed inset-x-3.5 bottom-[calc(--spacing(3.5)+env(safe-area-inset-bottom))] z-20 mx-auto flex h-16.5 max-w-140 items-center gap-2.5 pr-2 pl-1.5">
             <button
               ref={bar}
               type="button"
