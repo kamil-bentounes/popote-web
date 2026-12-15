@@ -132,7 +132,7 @@ export async function invite(page: Page, firstName: string, email: string) {
   await sheet.getByRole('textbox', { name: 'Son prénom' }).fill(firstName)
   await sheet.getByRole('textbox', { name: 'Son e-mail' }).fill(email)
   await sheet.getByRole('button', { name: 'Envoyer l’invitation' }).click()
-  await expect(page.getByText(`${firstName} est invitée. Je te préviens quand elle arrive.`)).toBeVisible()
+  await expect(page.getByText(`Invitation envoyée à ${firstName}. Je te préviens à son arrivée.`)).toBeVisible()
 }
 
 /**

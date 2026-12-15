@@ -183,7 +183,7 @@ describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
       [textes.tuNeVoisPlus[1], expect.stringContaining(lu(textes.tuNeVoisPlus))],
       [textes.tonCompteReste[1], expect.stringContaining(lu(textes.tonCompteReste))],
       ['garde', expect.stringContaining(lu(textes.autreGardeTout('Léa', true)))],
-      [textes.ellePaie[1], expect.stringContaining(lu(textes.ellePaie))],
+      [textes.autrePaieTout('Léa')[1], expect.stringContaining(lu(textes.autrePaieTout('Léa')))],
     ])
     await verifieAxe(container)
     const enPause = screen.getByRole('button', { name: maintien.preuveRequise })

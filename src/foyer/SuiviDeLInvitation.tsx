@@ -130,7 +130,7 @@ export function SuiviDeLInvitation({ invitation, nom, surRenvoyee, surLienCopie,
       const dejaRetiree = cause instanceof ErreurApi && cause.status === 404
       if (!dejaRetiree) {
         if (!estRefus(cause, 409, 'invitation_utilisee')) return setAlerte(phraseDErreur(cause).phrase)
-        setAlerte(textes.dejaArrivee)
+        setAlerte(textes.dejaArrivee(nom))
         return relisTout()
       }
     }

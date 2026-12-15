@@ -201,6 +201,8 @@ describe('composants.css est le CSS du système, aux écarts près', () => {
     '@keyframes tremble { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-10px) } 40%, 80% { transform: translateX(10px) } }',
   ]
   const AJOUTS = [
+    // Le halo du focus d'un champ ou des cases du code déborde sur leur libellé et leur note : ces textes passent devant lui.
+    '.champ > label, .champ > small, .cases-code > label, .cases-message { position: relative; z-index: 1 }',
     // La jauge (F13) : ses rayures ne défilent que le temps du remplissage (`data-anime`, posé par `Gauge`), et le remplissage est Motion.
     '.jauge > i[data-anime] { animation: defile 1.4s linear infinite }',
     // Le dépassement de l'objectif (« Aujourd'hui », § 4.4) : la jauge pleine se hachure de rouge, comme `.rail i.trop` du prototype.

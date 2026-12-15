@@ -31,7 +31,7 @@ function EffetsSurLeFoyer({ responsable }: { responsable: boolean }) {
     <>
       <Effet sens="reste" ligne={textes.autreGarde(autre.first_name)} />
       <Effet sens="change" ligne={textes.autrePaie(autre.first_name, responsable)} />
-      <Effet sens="change" ligne={textes.elleEstPrevenue} />
+      <Effet sens="change" ligne={textes.autreRecoitUnMail(autre.first_name)} />
     </>
   )
 }

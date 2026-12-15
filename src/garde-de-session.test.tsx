@@ -8,7 +8,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeQueryClient } from './api/query-client'
 import { compte } from './textes/compte'
-import { etats } from './textes/etats'
+import { etats, problemes } from './textes/etats'
 import { session } from './textes/session'
 import { creeRouteur } from './router'
 import { Route as RouteConnectee } from './routes/_connecte'
@@ -210,7 +210,8 @@ describe('la garde de session', () => {
   it('sur un 403, montre la frontière sans rediriger : seule une 401 dit « pas de session »', async () => {
     serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'x' }, { status: 403, headers: PROBLEME })))
     const { routeur } = monte('/', sansAttente())
-    await screen.findByRole('button', { name: 'Réessayer' })
+    await screen.findByText(problemes.get('interdit')!.phrase)
+    expect(screen.queryByRole('button', { name: etats.reessayer })).toBeNull()
     expect(routeur.state.location.pathname).toBe('/')
   })
 
