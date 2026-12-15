@@ -9,13 +9,13 @@ type Schemas = components['schemas']
 
 // L'API peut apprendre un genre avant l'écran (une énumération qui s'élargit ne casse pas le contrat) : l'écran laisse de côté ceux qu'il
 // ne sait pas montrer.
-const KNOWN_GENRES = ['unit_weight', 'step_duration', 'aisle_order'] as const satisfies readonly Schemas['RememberedGenre']['genre'][]
+const KNOWN_GENRES = ['unit_weight', 'ingredient_word', 'step_duration', 'aisle_order'] as const satisfies readonly Schemas['RememberedGenre']['genre'][]
 const KNOWN: ReadonlySet<string> = new Set(KNOWN_GENRES)
 
 /** Un genre que l'écran sait montrer. */
 export type RememberedGenre = (typeof KNOWN_GENRES)[number]
-/** Un poids d'unité, les durées des gestes (une seule ligne) ou l'ordre des rayons d'un magasin ; les noms sont écrits par le foyer : du
- * texte, jamais du HTML. */
+/** Un poids d'unité, l'aliment d'un mot des recettes, les durées des gestes (une seule ligne) ou l'ordre des rayons d'un magasin ; les
+ * noms sont écrits par le foyer : du texte, jamais du HTML. */
 export type RememberedItem = Extract<Schemas['RememberedPage']['items'][number], { genre: RememberedGenre }>
 
 export const isKnownGenre = (genre: string): genre is RememberedGenre => KNOWN.has(genre)

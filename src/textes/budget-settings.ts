@@ -113,10 +113,10 @@ export const budgetSettings = {
     failed: 'Je n’arrive pas à relire les avances.',
     list: 'Les avances répétées',
     /** « Électricité : 60 € chaque mois, avancés par toi » ; « Eau : 25 € chaque mois, avancés par Léa ». */
-    advance: (label: string, amount: string, payer: string) => `${label} : ${amount} chaque mois, avancés par ${payer}`,
+    advance: (label: string, amount: string, payer: string) => `${label}\u202f: ${amount} chaque mois, avancés par ${payer}`,
     you: 'toi',
     stopText: 'Arrêter',
-    stop: (label: string) => `Arrêter l’avance « ${label} »`,
+    stop: (label: string) => `Arrêter l’avance «\u00a0${label}\u00a0»`,
   },
   learned: {
     name: 'Ce que j’ai retenu',
