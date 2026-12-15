@@ -137,8 +137,8 @@ function assistant({
       if (response.ok) {
         const { segments } = (await response.clone().json()) as TurnReply
         thread.messages.push(
-          { role: 'person', at: NOW.toISOString(), segments: [{ t: 'txt', v: turn.text }], block_ref: null, action: null },
-          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: block ? { id: block.id, version: block.version } : null, action: null },
+          { role: 'person', at: NOW.toISOString(), segments: [{ t: 'txt', v: turn.text }], block_ref: null, action: null, turn_id: null },
+          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: block ? { id: block.id, version: block.version } : null, action: null, turn_id: turn.turn_id },
         )
         if (block) Object.assign(thread, { pending_block: block, last_block: block })
       }

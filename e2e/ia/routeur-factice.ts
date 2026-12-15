@@ -369,13 +369,14 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
         if (proposed !== null) block = proposed
         lastActivityAt = new Date().toISOString()
         messages.push(
-          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null, action: null },
+          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null, action: null, turn_id: null },
           {
             role: 'assistant',
             at: lastActivityAt,
             segments: script.disagrees ? [{ t: 'txt', v: 'Autre chose.' }] : reply,
             block_ref: proposed === null ? null : { id: proposed.id, version: proposed.version },
             action: script.actions[text] ?? null,
+            turn_id: turnId,
           },
         )
         const served: Pick<Schemas['TurnReply'], 'mode' | 'served_by' | 'reduced_reason' | 'remaining_today'> =
@@ -444,9 +445,9 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
 }
 
 /** Une avance que le Budget liste (une annulée n'y est plus) : c'est une dépense quand elle ne porte que sur des postes. */
-function ofTheMonth({ id, total, incurred_on, lines, payer, state, version }: Advance & { state: Schemas['AvanceDuMois']['state'] }): Schemas['AvanceDuMois'] {
+function ofTheMonth({ id, total, incurred_on, lines, payer, recurring, state, version }: Advance & { state: Schemas['AvanceDuMois']['state'] }): Schemas['AvanceDuMois'] {
   const kind = lines.every((line) => line.kind === 'post') ? 'expense' : 'advance'
-  return { id, amount: total, can_cancel: true, incurred_on, kind, label: lines.map(({ label }) => label).join(', '), payer, state, version }
+  return { id, amount: total, can_cancel: true, incurred_on, kind, label: lines.map(({ label }) => label).join(', '), payer, recurring, state, version }
 }
 
 function recapBlock(lines: RecapLine[], id: string, version: number, state: 'pending' | 'validated'): RecapBlock {

@@ -25,6 +25,7 @@ import { TopBlock } from './TopBlock'
 import { Transfers } from './Transfers'
 import { useBudgetWrites, type BudgetWrites } from './useBudgetWrites'
 import { usePendingProposal } from './usePendingProposal'
+import { useRefusedProposal } from './useRefusedProposal'
 
 /**
  * L'écran Budget, en lecture (spec du monde Budget, § 4 et § 6) : la marmite et sa bulle, le bloc du haut, les virements, les
@@ -51,10 +52,11 @@ export function BudgetScreen() {
   }, [router])
   const writes = useBudgetWrites()
   const proposal = usePendingProposal(state, stateRereading)
+  const refused = useRefusedProposal(state)
   const wide = useWideScreen()
   if (state && (state.setup.state === 'not_posed' || state.setup.state === 'drafting')) return <Navigate to="/budget/poser" replace />
   const myName = me.display_name
-  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined) : null
+  const read = state ? bubblePhrase(state, myName, proposal.status === 'read' ? proposal.detail : undefined, refused) : null
   const phrase = read && sorted && state?.bubble?.situation === 'all_sorted' ? { ...read, strong: texts.bubble.justSorted } : read
   const first = state?.pending_for_me.advances_to_confirm[0]
   const toConfirm = first?.id === answered?.id ? undefined : first

@@ -577,6 +577,62 @@ describe('l’écran Budget', () => {
   })
 })
 
+describe('le refus de ma proposition de budget dans ma bulle (§ 12.1)', () => {
+  const PROPOSAL = proposal().id
+  const refusedState = () => budgetState({ bubble: bubble({ situation: 'proposal_refused', proposal_id: PROPOSAL }) })
+  const electricity = (cents: number) => ({ label: 'Électricité', amount_cents: cents, period: 'month' })
+  const refused = proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes: [{ type: 'charge_changed', before: electricity(6_000), after: electricity(6_500) }] })
+  const understood = () => screen.queryByRole('button', { name: 'Compris' })
+
+  it('dit ce que Léa a refusé ; « Compris » le dit lu une fois, sous une clé, et la bulle dit la suite', async () => {
+    const sent: { path: string; key: string | null }[] = []
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: refused })),
+      http.post(`${API}/budget/proposals/:id/acknowledgements`, ({ request, params }) => {
+        sent.push({ path: `/budget/proposals/${String(params.id)}/acknowledgements`, key: request.headers.get('Idempotency-Key') })
+        answers(budgetState())
+        return HttpResponse.json(refused, { status: 201 })
+      }),
+    )
+    const { container } = await shows(refusedState())
+    await waitFor(() => expect(bubbleText()).toBe('Léa a dit non pour la charge « Électricité » à 65 €.'))
+    await verifieAxe(container)
+    await userEvent.setup().dblClick(understood()!)
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+    expect(understood()).toBeNull()
+    expect(bubbleRegion()).toHaveFocus()
+    expect(sent).toEqual([{ path: `/budget/proposals/${PROPOSAL}/acknowledgements`, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/) }])
+  })
+
+  it('la proposition illisible : la bulle dit qui a dit non, et « Compris » le dit lu quand même', async () => {
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ title: 'x' }, { status: 503, headers: { 'Content-Type': 'application/problem+json' } })),
+      http.post(`${API}/budget/proposals/:id/acknowledgements`, () => {
+        answers(budgetState())
+        return HttpResponse.json(refused, { status: 201 })
+      }),
+    )
+    await shows(refusedState())
+    expect(bubbleText()).toBe('Léa a dit non.')
+    await userEvent.setup().click(understood()!)
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'))
+  })
+
+  it('sans réponse, relit le budget : la bulle ne dit plus le refus, il est donc lu', async () => {
+    serveur.use(
+      http.get(`${API}/budget/proposals/current`, () => HttpResponse.json({ proposal: null, last_answered: refused })),
+      http.post(`${API}/budget/proposals/:id/acknowledgements`, () => {
+        answers(budgetState())
+        return HttpResponse.error()
+      }),
+    )
+    await shows(refusedState())
+    await userEvent.setup().click(understood()!)
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé. 299 € pour finir novembre.'), { timeout: 8000 })
+    expect(screen.queryByText('Pas sûr que ce soit noté.')).toBeNull()
+  }, 12_000)
+})
+
 describe('l’accès à la banque dans la bulle', () => {
   const expiring = (bank: Partial<BudgetState['bank']> = {}) => {
     const base = budgetState()

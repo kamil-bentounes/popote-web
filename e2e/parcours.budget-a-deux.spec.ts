@@ -114,7 +114,7 @@ test.describe('à deux', () => {
     await expect(transfers(lea)).toHaveText([exactly('LTon virement de décembre374 €À verser'), exactly('SSam, décembre694 €À verser')])
   })
 
-  test('22. « Non » de Léa retire la proposition : l’électricité revient à 60 €, Sam lit son refus et peut en proposer une autre', async ({
+  test('22. « Non » de Léa retire la proposition : l’électricité revient à 60 €, Sam lit son refus dans sa bulle et peut en proposer une autre', async ({
     page,
     lea,
     world,
@@ -124,6 +124,12 @@ test.describe('à deux', () => {
     await lea.getByRole('button', { name: 'Non' }).click()
     await expect(lea.getByRole('button', { name: 'Non' })).toHaveCount(0)
     expect(world.writesTo('/budget/proposals')).toEqual([{ method: 'POST', path: expect.stringMatching(/answers$/), body: { answer: 'refuse' } }])
+
+    await page.goto('/budget')
+    await expect(said(page)).toHaveText(exactly('Léa a dit non pour la charge « Électricité » à 65 €.'))
+    await page.locator('.bulle').getByRole('button', { name: 'Compris' }).click()
+    await expect(said(page)).not.toContainText('a dit non')
+    expect(world.writesTo('/budget/proposals').map(({ path }) => path)).toEqual([expect.stringMatching(/answers$/), expect.stringMatching(/acknowledgements$/)])
 
     await openSettings(page)
     await expect(proposalNote(page)).toHaveText(exactly('Léa a dit non pour la charge « Électricité » à 65 €.'))

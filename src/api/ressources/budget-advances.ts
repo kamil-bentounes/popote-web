@@ -28,6 +28,15 @@ export const advancesOptions = queryOptions({
 // Une panne de cette lecture ne prend pas l'écran : les lignes ne se montrent pas.
 export const useAdvances = () => useQuery(advancesOptions)
 
+/**
+ * Les avances répétées du foyer, la dernière de chaque série, de quelque mois qu'elle soit (ligne « Avances » des réglages). Sous
+ * `['budget', 'advances']` : ce qui relit les avances du mois relit aussi celles-ci.
+ */
+export const recurringAdvancesOptions = queryOptions({
+  queryKey: ['budget', 'advances', 'recurring'],
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/advances', { params: { query: { recurring: true } }, signal })),
+})
+
 export const patchRecurring = (advance: { id: string; version: number }, recurring: boolean, key: CleIdempotence) =>
   lit(
     client.PATCH('/api/v1/budget/advances/{avance_id}', {

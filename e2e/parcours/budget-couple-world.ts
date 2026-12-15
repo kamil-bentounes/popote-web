@@ -95,6 +95,8 @@ export class CoupleWorld {
   private readonly agreed: Set<Person>
   private proposal: OpenProposal | null = null
   private lastAnswered: Proposal | null = null
+  /** L'auteur a dit « Compris » au refus : sa bulle ne le dit plus. */
+  private refusalRead = false
   private readonly transfers: HeldTransfer[] = []
   private readonly advances: SaidAdvance[] = []
   private readonly samPaid: boolean
@@ -150,6 +152,7 @@ export class CoupleWorld {
     const [, chargeId] = /^\/budget\/charges\/([^/]+)$/.exec(path) ?? []
     const [, proposalId] = /^\/budget\/proposals\/([^/]+)\/answers$/.exec(path) ?? []
     const [, advanceId] = /^\/budget\/advances\/([^/]+)\/confirmations$/.exec(path) ?? []
+    const [, acknowledgedId] = /^\/budget\/proposals\/([^/]+)\/acknowledgements$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
@@ -167,6 +170,7 @@ export class CoupleWorld {
     if (chargeId !== undefined && request.method() === 'PATCH') return this.changeCharge(me, chargeId, request, body)
     if (route === 'POST /budget/acceptances') return this.accept(me, body)
     if (proposalId !== undefined && request.method() === 'POST') return this.answerProposal(me, proposalId, body)
+    if (acknowledgedId !== undefined && request.method() === 'POST') return this.acknowledgeRefusal(me, acknowledgedId)
     if (advanceId !== undefined && request.method() === 'POST') return this.confirmAdvance(me, advanceId)
     return problem(404, 'introuvable')
   }
@@ -229,11 +233,22 @@ export class CoupleWorld {
       this.planVersion += 1
     }
     this.lastAnswered = { ...this.proposalOf(proposal, me), state: accepted ? 'accepted' : 'refused', answered_at: `${this.today}T10:00:00Z` }
+    this.refusalRead = false
     this.proposal = null
     return {
       status: 201,
       json: { state: accepted ? 'accepted' : 'refused' } satisfies Answer<'/api/v1/budget/proposals/{proposition_id}/answers', 'post', 201>,
     }
+  }
+
+  /** L'auteur lit le refus de sa proposition, une fois : rejoué, l'API rend `200`. */
+  private acknowledgeRefusal(me: Person, id: string): Reply {
+    const refused = this.lastAnswered
+    if (refused === null || refused.id !== id || refused.state !== 'refused') return problem(409, 'proposition_pas_refusee')
+    if (refused.author_seat_id !== me.seatId) return problem(403, 'seul_l_auteur_lit_le_refus')
+    const already = this.refusalRead
+    this.refusalRead = true
+    return { status: already ? 200 : 201, json: { state: 'refused' } satisfies Answer<'/api/v1/budget/proposals/{proposition_id}/acknowledgements', 'post', 201> }
   }
 
   /** Seul celui qui a payé confirme l'avance dite pour lui ; confirmée, elle sort de son prochain virement. */
@@ -405,11 +420,14 @@ export class CoupleWorld {
     }
   }
 
-  /** Ce que la bulle dit d'abord (§ 6) : la part à confirmer, la proposition de l'autre, puis le virement du mois montré. */
+  /** Ce que la bulle dit d'abord (§ 6) : la part à confirmer, la proposition de l'autre, le refus de la mienne, puis le virement du mois montré. */
   private bubble(me: Person, shown: readonly Transfer[]): BudgetState['bubble'] {
-    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
+    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null }
     if (!this.agreed.has(me)) return { ...quiet, situation: 'share_to_confirm' }
     if (this.proposal !== null && this.proposal.author !== me) return { ...quiet, situation: 'plan_change_to_answer' }
+    const refused = this.lastAnswered
+    if (this.proposal === null && refused?.state === 'refused' && refused.author_seat_id === me.seatId && !this.refusalRead)
+      return { ...quiet, situation: 'proposal_refused', proposal_id: refused.id }
     const mine = shown.find(({ person }) => person.is_me)
     const partner = shown.find(({ person }) => !person.is_me)
     if (mine?.state === 'to_pay') return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: 'prepared' }
