@@ -5,6 +5,7 @@ import { shopping as texts } from '../textes/shopping'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 
 /** Les 80 caractères d'un nom d'article, que l'API compte après avoir resserré ses espaces. */
 const NAME_MAX = 80
@@ -54,6 +55,7 @@ function NewItemForm({ onAdd }: Pick<NewItemSheetProps, 'onAdd'>) {
   const [amount, setAmount] = useState('')
   const [unit, setUnit] = useState<Quantity['unit']>('piece')
   const [errors, setErrors] = useState<{ name?: string; amount?: string }>({})
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -61,12 +63,12 @@ function NewItemForm({ onAdd }: Pick<NewItemSheetProps, 'onAdd'>) {
     const parsed = amountOf(amount)
     const found = { name: said === '' ? texts.add.noName : undefined, amount: amountError(parsed, unit) }
     setErrors(found)
-    if (found.name !== undefined || found.amount !== undefined || parsed === undefined) return
+    if (found.name !== undefined || found.amount !== undefined || parsed === undefined) return refused()
     onAdd(said, parsed === null ? null : { amount: parsed, unit })
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-3">
       <Field
         label={texts.add.name}
         autoComplete="off"

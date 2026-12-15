@@ -47,7 +47,10 @@ export function useShoppingList() {
   return useQuery({ ...shoppingListOptions, throwOnError: (_error, query) => query.state.data === undefined })
 }
 
-/** Le geste a visé une ligne qu'une autre personne, ou un menu, vient de changer (`409 ligne_changee`) : rien n'est écrit. */
+/**
+ * Le geste a visé une ligne qu'une autre personne, ou un menu, vient de changer (`409 ligne_changee`, `pas_une_recette`,
+ * `remplacant_refuse`) : rien n'est écrit.
+ */
 export class LineChanged extends Error {
   override readonly name = 'LineChanged'
   readonly code: string

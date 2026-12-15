@@ -60,15 +60,15 @@ type Gesture =
  * Ce que la bulle dit d'un geste, à la place du compte des articles : la ligne a changé entre-temps (`by`, la personne qui l'a cochée,
  * quand la liste à jour le dit), le placard en a déjà utilisé une partie (`removed`, ce qui en est sorti dans chaque unité gardée), un
  * article est ajouté ou l'était déjà, une session est prête, les courses sont finies (`left`, les articles gardés pour plus tard), le
- * remplaçant n'est plus sûr, la réponse s'est perdue et la liste relue ne montre pas le geste, le serveur l'a refusé, ou Popote a atteint
- * sa limite du jour.
+ * remplaçant n'est plus sûr, plus aucune recette ne demande la ligne de « Non, j'en ai », la réponse s'est perdue et la liste relue ne
+ * montre pas le geste, le serveur l'a refusé, ou Popote a atteint sa limite du jour.
  */
 export type ShoppingOutcome =
   | { kind: 'changed'; by: string | null }
   | { kind: 'used'; removed: Quantity[]; name: string }
   | { kind: 'added'; name: string }
   | { kind: 'finished'; left: number }
-  | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'unsure' | 'refused' | 'day_limit' }
+  | { kind: 'ready' | 'already_on_list' | 'substitute_refused' | 'not_for_a_recipe' | 'unsure' | 'refused' | 'day_limit' }
 
 /** La réponse à « Remplacer » : un remplaçant sûr, ou aucun ; `allergiesKnown` faux, il ne tient pas compte d'allergies que Popote ignore. */
 export interface Replacement {
@@ -262,6 +262,7 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
   const changed = (error: LineChanged, lineKey: string) => {
     show(error.list)
     if (error.code === 'remplacant_refuse') return setOutcome({ kind: 'substitute_refused' })
+    if (error.code === 'pas_une_recette') return setOutcome({ kind: 'not_for_a_recipe' })
     const now = linesOf(error.list).find((each) => each.line_key === lineKey)
     const other = now?.checked_by != null && now.checked_by !== me ? now.checked_by : null
     setOutcome({ kind: 'changed', by: other === null ? null : (error.list.checked_by[other]?.name ?? null) })
@@ -409,6 +410,8 @@ export function useShoppingWrites({ me, onTakenOut, onRecipesNeedIt, onReady, on
       finish.mutate({ sessions: sessionIds.map((id) => ({ id, key: nouvelleCle() })), mode, left })
     },
     finishing: finish.isPending,
+    /** « Oui » est parti : le menu change, puis la liste se relit. */
+    changingMenu: menu.isPending,
     /**
      * « Oui » à « Sans épinards, pas de lasagnes. » : ces recettes quittent le menu. Rendue la liste relue, que le menu ait changé ou
      * non (la bulle dit un refus) : jamais rejetée.
