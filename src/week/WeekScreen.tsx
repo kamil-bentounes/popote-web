@@ -158,6 +158,8 @@ export function WeekScreen() {
           failed={placement.chooseFailed}
           onChoose={placement.chooseMeals}
           onClose={placement.dismiss}
+          // Le focus posé sur la bulle pendant la sortie de la feuille ne tient pas (la page est inerte derrière elle) : il y revient.
+          afterClose={() => bubbleRef.current?.focus()}
         />
         {/* Les choix posés au-dessus de la barre « Parle-moi », ou la barre du déplacement, ne doivent rien cacher du bas de la page. */}
         <p className={classes('relative z-10 flex justify-center px-4 pt-6', moving !== null || (week !== undefined && hasChoices(step, week)) ? 'pb-24' : 'pb-6')}>

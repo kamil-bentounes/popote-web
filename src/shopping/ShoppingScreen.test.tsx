@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 import { sessionOptions } from '../api/ressources/cooking'
 import type { ShoppingList } from '../api/ressources/shopping'
 import { verifieAxe } from '../test/axe'
+import { focusLikeBrowsers } from '../test/focus'
 import { budgetState } from '../test/budget'
 import { API, fakeCooking, problem, recipeId, SAM, session, sessionId } from '../test/cooking'
 import { fakeCost, purchase } from '../test/cost'
@@ -34,28 +35,6 @@ const aisle = (name: string) => within(screen.getByRole('region', { name }))
 const lineText = (name: string) => plain(checkbox(name).closest('li')!.textContent)
 /** Le compteur tel qu'on le voit, puis tel qu'un lecteur d'écran le lit. */
 const counter = () => [plain(screen.getByText(/^\d+ \/ \d+$/).textContent), plain(screen.getByText(/pris sur/).textContent)]
-
-/**
- * Le focus d'un navigateur autour d'une feuille modale, que happy-dom n'a pas : la page derrière la feuille ouverte refuse le focus, et
- * le corps de la feuille, devenu inerte quand elle redescend, le perd (il tombe sur `body`).
- */
-function focusLikeBrowsers() {
-  const focus = HTMLElement.prototype.focus
-  const refused = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
-    const modals = [...document.querySelectorAll('dialog[open]')]
-    if (this.closest('[inert]') !== null || (modals.length > 0 && !modals.some((modal) => modal.contains(this)))) return
-    focus.call(this, options)
-  })
-  const inert = new MutationObserver(() => {
-    const focused = document.activeElement
-    if (focused instanceof HTMLElement && focused.closest('[inert]') !== null) focused.blur()
-  })
-  inert.observe(document.body, { subtree: true, attributeFilter: ['inert'] })
-  onTestFinished(() => {
-    inert.disconnect()
-    refused.mockRestore()
-  })
-}
 
 describe('la liste de courses (/courses)', () => {
   it('une liste vide : Popote le dit, sans compteur ni rayon', async () => {
@@ -138,6 +117,16 @@ describe('la liste de courses (/courses)', () => {
     expect(lineText('Riz')).toBe('Riz 300 g pris lasagnes')
     expect(aisle('Épicerie salée').getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['Lait 100 cl lasagnes', 'Riz 300 g pris lasagnes'])
     expect(counter()).toEqual(['1 / 2', '1 article pris sur 2'])
+  })
+
+  it('la dernière case à cocher du rayon garde le focus : la case cochée qui la suit se décocherait au prochain Espace', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE, PASTA] }))
+    const { user } = await opens()
+    checkbox('Riz').focus()
+    await user.keyboard(' ')
+    expect(checkbox('Riz')).toHaveFocus()
+    await waitFor(() => expect(checkbox('Riz')).toHaveAttribute('aria-checked', 'true'))
+    expect(checkbox('Riz')).toHaveFocus()
   })
 
   it('deux appuis aussitôt ne cochent qu’une fois ; au clavier, Espace coche aussi', async () => {

@@ -55,7 +55,7 @@ test('Popote place les parts : les repas à remplir, l’aperçu, puis « Ça me
   const caMeVa = page.getByRole('button', { name: 'Ça me va' })
   await caMeVa.dblclick()
 
-  await expect(page.getByRole('status').filter({ hasText: 'C’est posé !' })).toHaveText('C’est posé ! Je te dirai quand sortir les parts de Curry.')
+  await expect(page.getByRole('status').filter({ hasText: 'C’est posé !' })).toHaveText('C’est posé ! Je te dirai quand sortir les parts de curry.')
   await expect(page.getByText('Semaine prête')).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'Aujourd’hui' })).toBeFocused()
   await capture('placer-tampon.png')

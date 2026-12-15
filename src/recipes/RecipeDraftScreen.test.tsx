@@ -1259,6 +1259,8 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     expect(sent).toEqual([])
     expect(within(editor()).queryByRole('searchbox')).toBeNull()
     expect(within(editor()).getByText('chèvre frais')).toBeInTheDocument()
+    // Le bouton choisi disparaît avec la recherche : le focus revient là où elle s'est ouverte, pas en haut de la page.
+    expect(within(editor()).getByRole('button', { name: 'Changer l’aliment' })).toHaveFocus()
     await user.click(within(editor()).getByRole('checkbox', { name: 'Pas compté (le sel, un filet d’huile)' }))
     await user.click(within(editor()).getByRole('button', { name: 'Enregistrer' }))
 

@@ -23,6 +23,7 @@ import { kitchen as texts } from '../textes/kitchen'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { focusLost } from '../ui/focus'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 import { useWideScreen } from '../ui/useWideScreen'
@@ -329,7 +330,16 @@ export function KitchenScreen() {
         />
       </Sheet>
 
-      <Sheet open={helping} onClose={() => setHelping(false)} title={texts.help(helped === null ? '' : nameOf(helped))}>
+      <Sheet
+        open={helping}
+        onClose={() => setHelping(false)}
+        // La page refuse le focus tant que la feuille redescend, et « Aider », qui l'avait, part avec la dernière étape à prendre : la
+        // carte de qui tient le téléphone le reprend.
+        afterClose={() => {
+          if (focusLost()) gestures.focusCard(null)
+        }}
+        title={texts.help(helped === null ? '' : nameOf(helped))}
+      >
         <div className="mt-5 flex flex-col gap-3">
           {kitchen.others_todo
             .filter((step) => step.cook_id === helped?.cook_id)
@@ -355,6 +365,7 @@ export function KitchenScreen() {
         titleOf={titleOf}
         onOut={gestures.out}
         onPlus5={gestures.plus5}
+        onLeftWithoutFocus={() => gestures.focusCard(null)}
       />
     </div>
   )

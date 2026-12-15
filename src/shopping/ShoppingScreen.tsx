@@ -106,6 +106,7 @@ export function ShoppingScreen() {
   const boxes = useRef(new Map<string, HTMLButtonElement>())
   const moreButtons = useRef(new Map<string, HTMLButtonElement>())
   const addButton = useRef<HTMLButtonElement>(null)
+  const finishButton = useRef<HTMLButtonElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   // Les confettis partent de la case qui a tout complété.
@@ -135,7 +136,10 @@ export function ShoppingScreen() {
       refocus.current = { from: lineKey, to: now, next: nextAfter.current.get(lineKey) ?? null }
       nextAfter.current.delete(lineKey)
     },
-    onBlocked: (lines) => ask(lines),
+    onBlocked: (lines) => {
+      askedByFinish.current = true
+      ask(lines)
+    },
   })
   // Chaque feuille garde son sujet après la fermeture : il reste affiché pendant qu'elle redescend.
   const [out, setOut] = useState<ShoppingLine | null>(null)
@@ -149,6 +153,8 @@ export function ShoppingScreen() {
   const [questions, setQuestions] = useState<BlockingLine[]>([])
   // Le menu que « Oui » change : la question suivante attend la liste relue, qu'une recette retirée a pu vider.
   const menuChange = useRef<Promise<void>>(Promise.resolve())
+  // Les questions viennent de « J'ai fini » : la dernière répondue, le focus, tombé avec sa feuille, revient à ce bouton.
+  const askedByFinish = useRef(false)
   const [missing, setMissing] = useState<LineInAisle | null>(null)
   const [askingMissing, setAskingMissing] = useState(false)
   // Ce qui restait quand la personne a dit « J'ai fini » : la question porte sur ce qu'elle a vu.
@@ -232,8 +238,11 @@ export function ShoppingScreen() {
 
   const toggle = (line: ShoppingLine, next: ShoppingLine[]) => {
     if (line.state === 'checked') return void writes.uncheck(line)
-    // Au rayon, on coche en marchant : la case suivante prend le focus tout de suite, sans attendre la réponse.
-    if (writes.check(line)) next.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined)?.focus()
+    // Au rayon, on coche en marchant : la case suivante à prendre a le focus tout de suite, sans attendre la réponse. Les cases cochées,
+    // en bas du rayon, ne le prennent pas : le prochain Espace les décocherait ; sans case à prendre, celle-ci le garde.
+    if (!writes.check(line)) return
+    const toTake = next.filter((each) => each.state !== 'checked')
+    toTake.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined)?.focus()
   }
 
   const waiting = writes.waiting(online)
@@ -322,6 +331,7 @@ export function ShoppingScreen() {
               />
             )}
             <Button
+              ref={finishButton}
               busy={writes.finishing}
               onClick={() => {
                 const left = leftFor(list)
@@ -397,7 +407,12 @@ export function ShoppingScreen() {
           onClose={() => setAskingRecipes(false)}
           afterClose={() => {
             afterSheet()
-            void menuChange.current.then(() => ask(writes.stillBlocking(questions)))
+            void menuChange.current.then(() => {
+              const next = writes.stillBlocking(questions)
+              if (next.length > 0) return ask(next)
+              if (askedByFinish.current && focusLost()) finishButton.current?.focus()
+              askedByFinish.current = false
+            })
           }}
           title={texts.removeRecipe.title(needed.line.name, titlesOf(needed.recipes))}
         >

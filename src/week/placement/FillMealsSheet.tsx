@@ -21,15 +21,18 @@ export function FillMealsSheet({
   failed,
   onChoose,
   onClose,
+  afterClose,
 }: {
   open: boolean
   busy: boolean
   failed: boolean
   onChoose: (fillMeals: FillMeals) => void
   onClose: () => void
+  /** La feuille fermée : « Oui, place-les », qui l'a ouverte, n'est plus là pour reprendre le focus. */
+  afterClose: () => void
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={texts.placement.fillMeals.title}>
+    <Sheet open={open} onClose={onClose} afterClose={afterClose} title={texts.placement.fillMeals.title}>
       <FillMealsForm initial={UNANSWERED} busy={busy} failed={failed} onChoose={onChoose} />
     </Sheet>
   )

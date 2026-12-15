@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KITCHEN_POLL_MS, kitchenOptions, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
+import { focusLikeBrowsers } from '../test/focus'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LEA_COOK, TOM } from '../test/kitchen'
@@ -41,10 +42,10 @@ const cooking = () =>
     ],
   })
 
-function open(script: Parameters<typeof fakeKitchen>[1]) {
+function open(script: Parameters<typeof fakeKitchen>[1], options?: Parameters<typeof mount>[1]) {
   const sessions = fakeCooking(server, [cooking()])
   const api = fakeKitchen(server, script)
-  return { api, sessions, ...mount(`/cuisiner/session/${ID}/cuisine`) }
+  return { api, sessions, ...mount(`/cuisiner/session/${ID}/cuisine`, options) }
 }
 
 const lea = (current: OtherCook['current']): OtherCook => ({
@@ -330,6 +331,24 @@ describe('« Aider Léa » (§ 11.2)', () => {
     expect(await gesture('Lave la salade.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.claims).toEqual([{ stepId: 'l3', helped_cook_id: LEA_COOK, cook_id: null }])
+  })
+
+  it('l’étape prise, sa carte a le focus : « Aider Léa », qui l’avait, est parti avec la dernière étape à prendre', async () => {
+    focusLikeBrowsers()
+    const { user } = open(
+      {
+        screens: { me: kitchen({ current: null, others: [lea(null)], others_todo: [todo('l2', 'Râpe le fromage.')] }) },
+        onClaim: (claim, change) => change('me', { current: card(claim.stepId, { text: 'Râpe le fromage.' }), others_todo: [] }),
+      },
+      // La feuille redescend : la réponse arrive pendant qu'elle est encore ouverte, et la page derrière refuse le focus.
+      { reducedMotion: false },
+    )
+    await user.click(await screen.findByRole('button', { name: 'Aider Léa' }))
+    await user.click(await screen.findByRole('button', { name: 'Râpe le fromage.' }))
+
+    const taken = await gesture('Râpe le fromage.')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(taken).toHaveFocus())
   })
 
   it('deux téléphones prennent la même étape : celui qui la perd lit « Léa l’a déjà prise. », et sans étape faisable, plus d’« Aider »', async () => {

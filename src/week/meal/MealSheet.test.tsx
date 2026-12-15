@@ -308,7 +308,7 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'other', label: 'Pique-nique' } }])
   })
 
-  it('« Je ne mange pas là » pour Léa : sa part reste au frigo, et Popote le dit', async () => {
+  it('sur la ligne de Léa, « Léa ne mange pas là » : sa part reste au frigo, et Popote le dit', async () => {
     const after = week({ meals: { 2: { dinner: [{ people: [SAM], state: 'planned', plan: curry }, { people: [LEA], state: 'away' }] } } })
     const api = mealApi({
       before: week({ meals: { 2: { dinner: [{ people: [SAM], state: 'planned', plan: curry }, { people: [LEA], state: 'planned', plan: gratin }] } } }),
@@ -316,8 +316,9 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     })
     const { user } = await opens()
     const sheet = await openMeal(user, 'mardi 17, soir\u202f: gratin, pour Léa')
+    expect(within(sheet).queryByRole('button', { name: texts.meal.away })).toBeNull()
 
-    await tap(user, sheet, texts.meal.away)
+    await tap(user, sheet, 'Léa ne mange pas là')
 
     await closed()
     expect(guests(api.sent[0])).toEqual([{ person_id: LEA, slot_version: 1, plan: { kind: 'away' } }])
@@ -325,14 +326,29 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: pas là, pour Léa' })).toBeVisible()
   })
 
-  it('« Je ne mange pas là » à deux, une part du congélateur : « Vous ne mangez pas là… », vos parts y restent', async () => {
-    mealApi({
+  it('« Je ne mange pas là » sur un repas vide à deux : je suis seul « pas là », le repas de Léa ne bouge pas', async () => {
+    const api = mealApi({
+      before: tuesdayDinner(),
+      after: tuesdayDinner({ people: [SAM], state: 'away' }),
+    })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: rien de prévu')
+
+    await tap(user, sheet, texts.meal.away)
+
+    await closed()
+    expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 0, plan: { kind: 'away' } }])
+    expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: pas là, pour Sam' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'mardi 17, soir\u202f: rien de prévu, pour Léa' })).toBeVisible()
+  })
+
+  it('« Je ne mange pas là » sur un plat pris à deux, une part du congélateur : ma part y reste, Léa garde la sienne', async () => {
+    const api = mealApi({
       before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: chili }),
       changed: () =>
         HttpResponse.json(
-          changedFrom(tuesdayDinner({ people: [SAM, LEA], state: 'away' }), [
+          changedFrom(tuesdayDinner({ people: [LEA], state: 'planned', plan: chili }, { people: [SAM], state: 'away' }), [
             { code: 'part_stays_in_freezer', dish_id: DISHES.chili.dish_id, person_id: SAM },
-            { code: 'part_stays_in_freezer', dish_id: DISHES.chili.dish_id, person_id: LEA },
           ]),
           { status: 201 },
         ),
@@ -341,6 +357,28 @@ describe('Changer un repas : autre chose, pas là, vider, pour qui (§ 5.2)', ()
     const sheet = await openMeal(user, 'mardi 17, soir\u202f: chili, pour Sam et Léa')
 
     await tap(user, sheet, texts.meal.away)
+
+    expect(guests(api.sent[0])).toEqual([{ person_id: SAM, slot_version: 1, plan: { kind: 'away' } }])
+    await waitFor(() => expect(bubbleText()).toBe('Tu ne manges pas là mardi ? Ta part de chili reste au congélateur.'))
+  })
+
+  it('« Autre chose » à deux, des parts du congélateur : « Vous ne mangez pas là… », vos parts y restent', async () => {
+    mealApi({
+      before: tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: chili }),
+      changed: () =>
+        HttpResponse.json(
+          changedFrom(tuesdayDinner({ people: [SAM, LEA], state: 'planned', plan: other('Resto') }), [
+            { code: 'part_stays_in_freezer', dish_id: DISHES.chili.dish_id, person_id: SAM },
+            { code: 'part_stays_in_freezer', dish_id: DISHES.chili.dish_id, person_id: LEA },
+          ]),
+          { status: 201 },
+        ),
+    })
+    const { user } = await opens()
+    const sheet = await openMeal(user, 'mardi 17, soir\u202f: chili, pour Sam et Léa')
+    await tap(user, sheet, texts.meal.otherThing)
+
+    await tap(user, sheet, 'Resto')
 
     await waitFor(() => expect(bubbleText()).toBe('Vous ne mangez pas là mardi ? Vos parts de chili restent au congélateur.'))
   })

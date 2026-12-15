@@ -2,7 +2,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
 import { verifieAxe } from '../test/axe'
 import { plain } from '../test/plain'
@@ -90,6 +90,22 @@ describe('ErreurEcran', () => {
     expect(screen.getByRole('link', { name: etats.retourAccueil })).toBeInTheDocument()
   })
 
+  it('le focus perdu à l’arrivée (le lien touché a disparu avec la page) va au titre, focalisable par le code', async () => {
+    monte(piege)
+    const titre = await screen.findByRole('heading', { level: 1, name: etats.erreurTitre })
+    expect(titre).toHaveFocus()
+    expect(titre).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('un focus encore posé ailleurs y reste', async () => {
+    const ailleurs = document.body.appendChild(document.createElement('button'))
+    onTestFinished(() => ailleurs.remove())
+    ailleurs.focus()
+    monte(piege)
+    await screen.findByRole('alert')
+    expect(ailleurs).toHaveFocus()
+  })
+
   it('une erreur qu’on peut réessayer montre l’aide et « Réessayer »', async () => {
     monte(piege)
     expect(await screen.findByRole('alert')).toHaveTextContent(etats.aide)
@@ -146,7 +162,7 @@ describe('ErreurEcran', () => {
       vi.useRealTimers()
     })
 
-    it('ne pose pas l’alerte tant que la coque est inerte (une alerte insérée sous un sous-arbre inerte n’est jamais annoncée), mais la pose à sa fermeture', async () => {
+    it('ne pose pas l’alerte tant que la coque est inerte (une alerte insérée sous un sous-arbre inerte n’est jamais annoncée), mais la pose à sa fermeture, le focus sur son titre', async () => {
       const requete = { id: 'a', methode: 'GET', chemin: '/api/v1/me' }
       act(() => evenements.emet('requete:debut', requete))
       await act(async () => void (await vi.advanceTimersByTimeAsync(SEUIL_MS)))
@@ -156,6 +172,7 @@ describe('ErreurEcran', () => {
       act(() => evenements.emet('requete:fin', { ...requete, issue: 'coupure' }))
       await act(async () => void (await vi.advanceTimersByTimeAsync(AFFICHAGE_MIN_MS + 100)))
       expect(screen.getByRole('alert')).toHaveTextContent(problemes.get('erreur_interne')!.phrase)
+      expect(screen.getByRole('heading', { level: 1, name: etats.erreurTitre })).toHaveFocus()
     })
   })
 
