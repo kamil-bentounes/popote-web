@@ -260,7 +260,7 @@ describe('la cuisine gardée sur l’appareil (§ 19 ; K-C14)', () => {
       household: ME.household.id,
       person: 'une-autre-personne',
       session: ID,
-      kitchen: { ...kitchen({ current: c1, ahead }), server_now: new Date().toISOString() },
+      kitchen: { ...kitchen({ current: c1, ahead }), undoable_dones: [], server_now: new Date().toISOString() },
       readOn: Date.now(),
       pending: [{ gesture: { key: crypto.randomUUID(), kind: 'done', target_id: 'c1', cook_id: null }, idempotencyKey: nouvelleCle() }],
       savedOn: Date.now(),

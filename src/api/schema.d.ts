@@ -4439,7 +4439,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -4704,7 +4704,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter un article à la liste
-         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list`, comme un article qu'un menu demande encore sous ce nom, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé avec le même nom et la même quantité, même sous une autre clé d'idempotence, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
+         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter, ajouté à la main ou demandé par un menu, rend `200` `already_on_list`, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé avec le même nom et la même quantité, même sous une autre clé d'idempotence, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
          */
         post: operations["add_shopping_item"];
         delete?: never;
@@ -5347,7 +5347,7 @@ export interface components {
             line_key: string;
             /**
              * Outcome
-             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout »), ou un menu le demande encore sous ce nom (« courgettes » : « Courgette ») ; rien n'a changé.
+             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout »), au singulier comme au pluriel, qu'un menu le demande (« courgettes » : « Courgette ») ou qu'il ait été ajouté à la main ; rien n'a changé.
              * @enum {string}
              */
             outcome: "added" | "already_on_list";
@@ -7919,6 +7919,11 @@ export interface components {
              * @description Les minuteurs en cours, le premier à finir d'abord.
              */
             timers: components["schemas"]["KitchenTimer"][];
+            /**
+             * Undoable Dones
+             * @description Les clés des « Fait » de la personne qu'« Annuler » réussirait encore (`POST …/gesture-cancellations`) : ni une étape qui en dépend finie, ni donnée à un cuisinier. Vide hors de la cuisson.
+             */
+            undoable_dones: string[];
             /**
              * Waiting For
              * @description Sans carte en cours : ce que sa prochaine étape attend encore, dans l'ordre du plan.

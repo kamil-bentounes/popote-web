@@ -22,6 +22,7 @@ const SAM = { household: 'f1', person: 'p1' }
 const LEA = { household: 'f1', person: 'p2' }
 const screenOf = (overrides: Partial<Kitchen> = {}): Kitchen => ({
   ...kitchen({ current: card('c1') }),
+  undoable_dones: [],
   server_now: '2026-11-14T10:00:00Z',
   ...overrides,
 })
@@ -30,6 +31,23 @@ const screenOf = (overrides: Partial<Kitchen> = {}): Kitchen => ({
 async function sessionsKept(...sessions: string[]) {
   const found = await Promise.all(sessions.map((session) => keptKitchenOf(session)))
   return sessions.filter((_, rank) => found[rank] !== null)
+}
+
+/** Garder une cuisine telle qu'une version d'avant l'écrivait, sans passer par `keepKitchen`. */
+function putAsBefore(kept: object) {
+  return new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('popote-cuisine', 1)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const transaction = request.result.transaction('cuisines', 'readwrite')
+      transaction.objectStore('cuisines').put(kept)
+      transaction.oncomplete = () => {
+        request.result.close()
+        resolve()
+      }
+      transaction.onerror = () => reject(transaction.error)
+    }
+  })
 }
 
 function watch() {
@@ -68,6 +86,17 @@ describe('keepKitchen : la liste blanche (§ 19)', () => {
     const found = await keptKitchenOf('s1')
     expect(found?.kitchen.current?.ingredients).toEqual([line])
     expect(found?.kitchen.ahead[0]?.ingredients).toEqual([line])
+  })
+
+  it('une cuisine gardée par une version d’avant les « Fait » annulables se relit sans aucun, et se garde de nouveau', async () => {
+    await keepKitchen(keptKitchen('s1'))
+    const { undoable_dones: _undoableDones, ...before } = screenOf()
+    await putAsBefore({ ...keptKitchen('s1'), kitchen: before })
+
+    const found = await keptKitchenOf('s1')
+    expect(found?.kitchen.undoable_dones).toEqual([])
+    await keepKitchen(found!)
+    expect((await keptKitchenOf('s1'))?.kitchen.undoable_dones).toEqual([])
   })
 
   it('de deux comptes qui gardent la même session, rend la plus récente', async () => {
