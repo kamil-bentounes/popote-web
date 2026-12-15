@@ -72,10 +72,11 @@ export function dishTags(dish: FridgeDish, today: string): DishTag[] {
   return tags
 }
 
-/** « Épinards 800 g » : l'unité ne se sépare jamais de son nombre. */
+/** « Épinards 800 g », « Skyr 4 pots » : l'unité, accordée, ne se sépare jamais de son nombre. */
 export function productText(product: Product): string {
   if (product.quantity === null) return product.label
-  const quantity = [quantityFormat.format(product.quantity), product.unit].filter((part) => part !== null).join('\u00a0')
+  const unit = product.unit === null ? null : texts.unit(product.quantity, product.unit)
+  const quantity = [quantityFormat.format(product.quantity), unit].filter((part) => part !== null).join('\u00a0')
   return `${product.label} ${quantity}`
 }
 
