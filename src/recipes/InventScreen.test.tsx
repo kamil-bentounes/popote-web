@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { ReadyDraft } from '../api/ressources/recipe-drafts'
+import type { FoodToBuy, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -37,6 +37,9 @@ const amount = (value: number) => ({ value, low: value, high: value })
 const CREAM = { id: 'a2', name: 'crème' }
 const GRUYERE = { id: 'a3', name: 'gruyère' }
 const SKYR = { id: 'a4', name: 'skyr' }
+// Ce qu'il faut acheter, tel que l'invention le dit : l'aliment, et son nom court pour une phrase.
+const CREAM_TO_BUY = { ...CREAM, spoken_name: 'la crème' }
+const GRUYERE_TO_BUY = { ...GRUYERE, spoken_name: 'le gruyère' }
 const POULET = { id: 'a5', name: 'poulet' }
 
 const invented = (id: string, title: string, version = 1): ReadyDraft => ({
@@ -133,8 +136,8 @@ interface Invention {
 function fakeApi({
   inventions = [],
   adjustments = [],
-  toBuy = [CREAM, GRUYERE],
-}: { inventions?: (() => Response)[]; adjustments?: (() => Response)[]; toBuy?: { id: string; name: string }[] } = {}) {
+  toBuy = [CREAM_TO_BUY, GRUYERE_TO_BUY],
+}: { inventions?: (() => Response)[]; adjustments?: (() => Response)[]; toBuy?: FoodToBuy[] } = {}) {
   const invented_: Invention[] = []
   const adjusted: { draft: string; ifMatch: string | null; body: { id: string; phrase: string } }[] = []
   const drafts = new Map<string, ReadyDraft>()
@@ -160,7 +163,7 @@ function fakeApi({
       const next = withoutCream(previous)
       drafts.set(draft, next)
       return HttpResponse.json(
-        { draft_id: draft, version: next.version, to_buy: [GRUYERE], allergy_notice: null, changes: changesOf(previous, next) },
+        { draft_id: draft, version: next.version, to_buy: [GRUYERE_TO_BUY], allergy_notice: null, changes: changesOf(previous, next) },
         { headers: { ETag: `"v${next.version}"` } },
       )
     }),
@@ -366,7 +369,7 @@ describe('La recette inventée', () => {
     const { container } = await inventsAGratin()
 
     expect(within(ticket()).getByText('Inventée, jamais testée')).toBeVisible()
-    expect(read(bubble())).toBe('Gratin 1. Il te manque : crème et gruyère.')
+    expect(read(bubble())).toBe('Gratin 1. Il te manque la crème et le gruyère.')
     expect(within(lineOf('20 cl de crème')).getByText('à acheter')).toBeVisible()
     expect(within(lineOf('100 g de gruyère')).getByText('à acheter')).toBeVisible()
     expect(within(lineOf('400 g d’épinards')).queryByText('à acheter')).not.toBeInTheDocument()
@@ -374,22 +377,22 @@ describe('La recette inventée', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it('nomme ce qu’il manque sans les précisions de la table des aliments, une fois chacun : on compte ce qu’il faut acheter', async () => {
+  it('nomme ce qu’il manque par le nom court que l’API dit avec son article, une fois chacun : on compte ce qu’il faut acheter', async () => {
     fakeApi({
       toBuy: [
-        { id: 'c1', name: 'Courgette, pulpe et peau, crue' },
-        { id: 'c2', name: 'Tofu fumé, préemballé' },
-        { id: 'c3', name: 'Crème de lait, 30% MG, épaisse, rayon frais' },
-        { id: 'c4', name: 'Oeuf, cru' },
-        { id: 'c5', name: 'Comté' },
-        { id: 'c6', name: 'Crème de lait, 15 à 20% MG, légère, épaisse, rayon frais' },
+        { id: 'c1', name: 'Courgette, pulpe et peau, crue', spoken_name: 'la courgette' },
+        { id: 'c2', name: 'Tofu fumé, préemballé', spoken_name: 'le tofu fumé' },
+        { id: 'c3', name: 'Crème de lait, 30% MG, épaisse, rayon frais', spoken_name: 'la crème de lait' },
+        { id: 'c4', name: 'Oeuf, cru', spoken_name: 'des œufs' },
+        { id: 'c5', name: 'Président, beurre doux', spoken_name: 'Président' },
+        { id: 'c6', name: 'Crème de lait, 15 à 20% MG, légère, épaisse, rayon frais', spoken_name: 'la crème de lait' },
       ],
     })
     const { user } = await opens()
     await invent(user, WISH, 'Libre')
     await screen.findByRole('article', { name: 'Le récapitulatif' })
 
-    expect(read(bubble())).toBe('Gratin 1. Il te manque : courgette, tofu fumé, crème de lait, oeuf et comté.')
+    expect(read(bubble())).toBe('Gratin 1. Il te manque la courgette, le tofu fumé, la crème de lait, des œufs et Président.')
   })
 
   it('ajuste en une phrase la version lue : les lignes changées s’éclairent, ce qu’il faut acheter suit', async () => {
@@ -432,7 +435,7 @@ describe('La recette inventée', () => {
       http.post(`${API}/recipe-drafts/:id/adjustments`, () => {
         api.drafts.set(id, after)
         return HttpResponse.json(
-          { draft_id: id, version: 2, to_buy: [GRUYERE], allergy_notice: null, changes },
+          { draft_id: id, version: 2, to_buy: [GRUYERE_TO_BUY], allergy_notice: null, changes },
           { headers: { ETag: '"v2"' } },
         )
       }),
@@ -453,7 +456,7 @@ describe('La recette inventée', () => {
     serveur.use(
       http.post(`${API}/recipe-drafts/:id/adjustments`, () =>
         HttpResponse.json(
-          { draft_id: id, version: 1, to_buy: [CREAM, GRUYERE], allergy_notice: null, changes: [] },
+          { draft_id: id, version: 1, to_buy: [CREAM_TO_BUY, GRUYERE_TO_BUY], allergy_notice: null, changes: [] },
           { headers: { ETag: '"v1"' } },
         ),
       ),
@@ -585,7 +588,7 @@ describe('La recette inventée', () => {
     })
     expect(new Set([first!.id, second!.id, third!.id]).size).toBe(3)
     expect(routeur.state.location.pathname).toBe(`/recettes/brouillon/${third!.id}`)
-    expect(read(bubble())).toBe('Gratin 3. Il te manque : crème et gruyère.')
+    expect(read(bubble())).toBe('Gratin 3. Il te manque la crème et le gruyère.')
   })
 
   it('ajustée, elle garde son envie : « Autre idée » invente encore pour elle', async () => {

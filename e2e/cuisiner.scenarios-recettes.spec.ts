@@ -143,8 +143,8 @@ test('7. « avec mon frigo » impossible : Popote dit ce qui manque ; avec trois
             {
               draft_id: DRAFT_ID,
               to_buy: [
-                { id: 'a7', name: 'crème fraîche' },
-                { id: 'a8', name: 'gruyère' },
+                { id: 'a7', name: 'crème fraîche', spoken_name: 'la crème fraîche' },
+                { id: 'a8', name: 'gruyère', spoken_name: 'le gruyère' },
               ],
               allergy_notice: null,
             },
@@ -163,7 +163,7 @@ test('7. « avec mon frigo » impossible : Popote dit ce qui manque ; avec trois
   await expect(page.getByRole('radio', { name: '+ 3 courses' })).toBeChecked()
   await page.getByRole('button', { name: 'Inventer' }).click()
   await expect(page).toHaveURL(draftOf(DRAFT_ID))
-  await expect(bubbleSaying(page, 'manque')).toHaveText('Gratin de courgettes. Il te manque : crème fraîche et gruyère.')
+  await expect(bubbleSaying(page, 'manque')).toHaveText('Gratin de courgettes. Il te manque la crème fraîche et le gruyère.')
   await expect(page.getByRole('region', { name: 'Les valeurs' }).getByText(loosely('537 kcal'))).toBeVisible()
   const [fridge, plus3] = api.sent.map(({ body }) => body as { id: string })
   expect([fridge, plus3]).toEqual([

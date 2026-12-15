@@ -59,7 +59,7 @@ function said(
       if (draft.parts.length > 0) return { pot: 'parole', said: texts.parts.seen(draft.parts.map(({ title }) => title)) }
       // Ce qu'il manque n'est su qu'au sortir de l'invention : rouverte par son adresse, la recette invite à l'ajuster.
       if (invented) {
-        const toBuy = memory === undefined || memory.request === null ? null : memory.toBuy.map(({ name }) => name)
+        const toBuy = memory === undefined || memory.request === null ? null : memory.toBuy.map((food) => food.spoken_name)
         return { pot: 'parole', said: invention.made(draft.title ?? texts.untitled, toBuy) }
       }
       // Une correction part d'une recette déjà complète : Popote invite à la corriger plutôt qu'à la garder telle quelle.

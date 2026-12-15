@@ -156,17 +156,10 @@ const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne\u20
 const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after: ' Réessaie dans un instant.' }
 
 /**
- * « courgette » pour « Courgette, pulpe et peau, crue » : le nom de la table avant ses précisions, que ses virgules mêleraient à la
- * liste, en minuscule au fil de la phrase. Deux crèmes de lait n'en font qu'une à acheter.
- */
-const shoppingNames = (names: readonly string[]) => [
-  ...new Set(names.map((name) => name.split(',')[0]!.trim()).map((name) => name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))),
-]
-
-/**
  * Inventer une recette (spec § 8.5). Les phrases d'un refus le disent au mot près quand la spec l'écrit (le frigo seul, le quota du
- * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment est cité tel que la table le nomme (sans ses
- * précisions dans la liste de ce qu'il manque), sans article : son genre n'est pas connu.
+ * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment refusé est cité tel que la table le nomme, sans
+ * article : son genre n'est pas connu. Ce qu'il manque se dit par le nom court que l'API donne avec son article (« la courgette »,
+ * « des œufs ») ; deux crèmes de lait n'en font qu'une à acheter.
  */
 export const invention = {
   heading: 'Inventer une recette',
@@ -188,7 +181,7 @@ export const invention = {
     if (toBuy === null) return { strong: `${title}.`, after: ' Dis-moi ce que tu changes, ou garde-la.' }
     // Proposé : rien à acheter.
     if (toBuy.length === 0) return { strong: `${title}.`, after: ' Tu as tout ce qu’il faut.' }
-    return { strong: `${title}.`, after: ` Il te manque\u202f: ${list.format(shoppingNames(toBuy))}.` }
+    return { strong: `${title}.`, after: ` Il te manque ${list.format(new Set(toBuy))}.` }
   },
   allergiesUnknown: 'Je ne connais pas tes allergies\u202f: cette recette n’en tient pas compte.',
   // Proposé : l'API dit quelles lignes ont changé, pas comment (« je mets du skyr ») ; l'écran les éclaire, la bulle les compte.

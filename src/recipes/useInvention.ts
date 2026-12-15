@@ -5,7 +5,7 @@ import {
   EXCLUDED_TITLES_MAX,
   WISH_MAX,
   type DraftFailure,
-  type IngredientFood,
+  type FoodToBuy,
   type Invention,
   type Scope,
 } from '../api/ressources/recipe-drafts'
@@ -27,7 +27,7 @@ export interface InventionRequest {
  */
 export interface InventionMemory {
   request: InventionRequest | null
-  toBuy: IngredientFood[]
+  toBuy: FoodToBuy[]
   allergiesUnknown: boolean
 }
 
@@ -106,7 +106,7 @@ export const answered = ({
   to_buy: toBuy,
   allergy_notice: notice,
 }: {
-  to_buy: IngredientFood[]
+  to_buy: FoodToBuy[]
   allergy_notice: 'unknown' | null
 }): Pick<InventionMemory, 'toBuy' | 'allergiesUnknown'> => ({ toBuy, allergiesUnknown: notice === 'unknown' })
 
