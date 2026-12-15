@@ -89,7 +89,7 @@ describe('Les réglages du budget', () => {
     expect(screen.getByRole('region', { name: 'Banque' }).compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Changer/ })).not.toBeInTheDocument()
     const share = rowButton('Partage')
-    await waitFor(() => expect(share).toHaveAccessibleDescription('Selon les revenus : Sam 65 %, Léa 35 %'))
+    await waitFor(() => expect(share).toHaveAccessibleDescription('Selon les revenus\u202f: Sam 65 %, Léa 35 %'))
     expect(rowSummary('Revenus')).toBe('2 600 € et 1 400 € nets par mois')
     expect(rowSummary('Charges à deux')).toBe('3 charges, 1 070 € par mois')
     expect(rowButton('Charges perso')).toHaveAccessibleDescription('Les charges de chacun')
@@ -384,14 +384,14 @@ describe('Les avances (§ 12)', () => {
       'Électricité : 60 € chaque mois, avancés par toi',
       'Eau : 25 € chaque mois, avancés par Léa',
     ])
-    expect(within(list).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Arrêter l’avance « Électricité »'])
+    expect(within(list).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Arrêter l’avance «\u00a0Électricité\u00a0»'])
     expect(within(setting('Avances')).getByRole('button', { name: 'Avances' })).toHaveAttribute('aria-expanded', 'true')
     await verifieAxe(container)
   })
 
   it('en arrête une sous la version lue, une seule fois : elle part de la liste et du compte, le focus va à la ligne', async () => {
     const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
-    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Internet »' })
+    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' })
     await user.dblClick(stop)
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
     expect(within(advancesList()).getAllByRole('listitem')).toHaveLength(1)
@@ -403,12 +403,12 @@ describe('Les avances (§ 12)', () => {
     const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
     const list = await show(user)
     api.recurringAdvances = [ELECTRICITY, { ...INTERNET, version: 2, amount: euros(3_500) }]
-    await user.click(within(list).getByRole('button', { name: 'Arrêter l’avance « Internet »' }))
+    await user.click(within(list).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
     await waitFor(() => expect(within(advancesList()).getByText(/Internet/)).toHaveTextContent(/35/))
     expect(api.sent).toHaveLength(1)
     expect(within(setting('Avances')).queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument()
 
-    await user.click(within(advancesList()).getByRole('button', { name: 'Arrêter l’avance « Internet »' }))
+    await user.click(within(advancesList()).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
     expect(api.sent.map(({ ifMatch }) => ifMatch)).toEqual(['"v1"', '"v2"'])
     expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
@@ -427,7 +427,7 @@ describe('Les avances (§ 12)', () => {
         { once: true },
       ),
     )
-    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Internet »' })
+    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' })
     await user.click(stop)
     await within(setting('Avances')).findByRole('button', { name: 'Réessayer' })
     await user.click(stop)
@@ -446,7 +446,7 @@ describe('Les avances (§ 12)', () => {
         return HttpResponse.error()
       }),
     )
-    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Internet »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
     expect(plain(setting('Avances').textContent)).not.toContain('Pas sûr')
     expect(lost).toBe(3)
@@ -461,7 +461,7 @@ describe('Les avances (§ 12)', () => {
         return HttpResponse.error()
       }),
     )
-    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Internet »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
     expect(await within(setting('Avances')).findByText('Pas sûr que ce soit noté.', {}, { timeout: 8000 })).toBeInTheDocument()
     expect(settingText('Avances')).toContain('2 charges payées par Sam, chaque mois')
   }, 12_000)
@@ -479,7 +479,7 @@ describe('Les avances (§ 12)', () => {
         { once: true },
       ),
     )
-    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Internet »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
     await user.click(await within(setting('Avances')).findByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
     expect(refusedKey).toEqual(KEY)
@@ -488,7 +488,7 @@ describe('Les avances (§ 12)', () => {
 
   it('la dernière arrêtée, la ligne se referme et le dit', async () => {
     const { user } = await opens({ recurringAdvances: [ELECTRICITY] })
-    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance « Électricité »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Électricité\u00a0»' }))
     await waitFor(() => expect(settingText('Avances')).toContain('Aucune charge payée par avance chaque mois.'))
     expect(setting('Avances')).toHaveFocus()
     expect(within(setting('Avances')).queryByRole('list')).not.toBeInTheDocument()
@@ -526,7 +526,7 @@ describe('Le budget en pause (§ 11.5)', () => {
 describe('Le partage', () => {
   const change = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(within(setting('Partage')).getByRole('button', { name: 'Partage' }))
-    return within(setting('Partage')).getByRole('group', { name: 'Comment partager ?' })
+    return within(setting('Partage')).getByRole('group', { name: 'Comment partager\u202f?' })
   }
   const confirm = (user: ReturnType<typeof userEvent.setup>) => user.click(within(setting('Partage')).getByRole('button', { name: 'C’est bon' }))
   const parts = () => plain(within(setting('Partage')).getByRole('list', { name: 'Les parts' }).textContent)
@@ -738,10 +738,10 @@ describe('Le reste du mois', () => {
     await user.click(within(learned()).getByRole('button', { name: 'Ce que j’ai retenu' }))
     // Retirer un libellé relit tout le budget, le reste du mois compris.
     api.leftover = currentLeftover({ rule_proposal: theirsRule })
-    await user.click(within(learned()).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(learned()).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('Léa propose « Le déduire ».'))
     api.leftover = currentLeftover()
-    await user.click(within(learned()).getByRole('button', { name: 'Retirer « gaz »' }))
+    await user.click(within(learned()).getByRole('button', { name: 'Retirer «\u202fgaz\u202f»' }))
     expect(await within(leftover()).findByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
     expect(within(leftover()).queryByRole('group')).not.toBeInTheDocument()
     expect(leftoverWrites(api)).toEqual([])
@@ -851,7 +851,7 @@ describe('Ce que j’ai retenu', () => {
 
   it('en retire un : il part de la liste et du compte, et le focus va à la ligne, qui dit le compte', async () => {
     const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
-    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
     expect(within(learned()).getAllByRole('listitem')).toHaveLength(1)
     expect(setting('Ce que j’ai retenu')).toHaveFocus()
@@ -862,7 +862,7 @@ describe('Ce que j’ai retenu', () => {
     const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
     const list = await show(user)
     api.labelRules = RULES.slice(1, 2)
-    await user.click(within(list).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(list).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
     expect(plain(setting('Ce que j’ai retenu').textContent)).not.toContain('Pas noté.')
   })
@@ -879,7 +879,7 @@ describe('Ce que j’ai retenu', () => {
         return HttpResponse.error()
       }),
     )
-    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
     expect(plain(setting('Ce que j’ai retenu').textContent)).not.toContain('Pas sûr')
     expect(api.labelRules.map((rule) => rule.pattern)).toEqual(['vir sam'])
@@ -888,7 +888,7 @@ describe('Ce que j’ai retenu', () => {
 
   it('le dernier retiré, la ligne se referme, le focus sur elle ; un libellé appris ensuite ne la rouvre pas seul', async () => {
     const { api, user } = await opens({ labelRules: RULES.slice(0, 1) })
-    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('Aucun libellé appris.'))
     expect(setting('Ce que j’ai retenu')).toHaveFocus()
     expect(within(setting('Ce que j’ai retenu')).queryByRole('list')).not.toBeInTheDocument()
@@ -913,7 +913,7 @@ describe('Ce que j’ai retenu', () => {
         return HttpResponse.error()
       }),
     )
-    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
+    await user.click(within(await show(user)).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
     expect(await within(setting('Ce que j’ai retenu')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
     await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))

@@ -60,9 +60,10 @@
   .curseur-glissiere > input:focus-visible { outline: 4px solid var(--color-encre); outline-offset: 3px; box-shadow: 0 0 0 11px var(--color-jaune); }
 
   /* Les cartes des réglages (« Foyer et réglages », § 4) : deux par ligne, la couleur du sujet, son signe dans un carré blanc en haut à gauche.
-     Le texte commence sous le signe : un nom qui passe à la ligne, sur un écran étroit, grandit la carte plutôt que de passer sous lui. */
+     Le texte commence sous le signe : un nom qui passe à la ligne, sur un écran étroit, grandit la carte plutôt que de passer sous lui.
+     Un mot plus large que la carte (« Notifications » à 320 px) se coupe avec un trait d'union ; `overflow-wrap` reste le dernier recours. */
   .cartes-reglages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .carte-reglage { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100px; padding: 50px 12px 9px; overflow-wrap: anywhere;
+  .carte-reglage { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100px; padding: 50px 12px 9px; overflow-wrap: anywhere; hyphens: auto;
     border: var(--trait) solid var(--color-encre); border-radius: var(--radius-bloc); box-shadow: var(--shadow-dur), var(--inset-shadow-reflet);
     font-family: var(--font-titre); font-weight: 600; font-size: var(--text-titre-s); line-height: 1.05; text-decoration: none;
     transition: transform var(--duree-appui) var(--ease-sortie), box-shadow var(--duree-appui) var(--ease-sortie); }
@@ -82,7 +83,7 @@
     border: 3px solid var(--color-encre); border-radius: var(--radius-tampon); background: var(--color-papier); }
   .carte-reglage-signe .icone { width: 22px; height: 22px; stroke-width: 2.6; }
   /* Sa ligne d'état (R1) : sur un écran étroit, elle passe à la ligne entre les mots plutôt que de perdre sa fin (« dès demain »). */
-  .carte-reglage-etat { overflow-wrap: normal; font-family: var(--font-texte); font-size: var(--text-pastille); font-weight: 800; line-height: 1.15; }
+  .carte-reglage-etat { overflow-wrap: normal; hyphens: manual; font-family: var(--font-texte); font-size: var(--text-pastille); font-weight: 800; line-height: 1.15; }
   /* Son point, en haut à droite : jaune « À régler », vert pour un bug réparé pas encore vu. */
   .carte-reglage-point { position: absolute; right: 12px; top: 12px; width: 16px; height: 16px; border: var(--trait-fin) solid var(--color-encre); border-radius: 50%; }
   .carte-reglage-point--jaune { background: var(--color-jaune); }

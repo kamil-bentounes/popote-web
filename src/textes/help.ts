@@ -7,17 +7,17 @@ export const help = {
   report: 'Signaler un bug',
 
   tell: {
-    title: 'Mince ! Raconte-moi.',
-    question: 'Qu’est-ce qui s’est passé ?',
+    title: 'Mince\u202f! Raconte-moi.',
+    question: 'Qu’est-ce qui s’est passé\u202f?',
     label: 'Ce qui s’est passé',
-    tooShort: 'Dis-m’en un peu plus : 5 caractères au moins.',
-    tooLong: 'C’est un peu long : 1 000 caractères au plus.',
+    tooShort: 'Dis-m’en un peu plus\u202f: 5 caractères au moins.',
+    tooLong: 'C’est un peu long\u202f: 1 000 caractères au plus.',
     next: 'Continuer',
   },
 
   recap: {
     title: 'Voilà ce que j’envoie',
-    to: 'à celui qui répare Popote seulement :',
+    to: 'à celui qui répare Popote seulement\u202f:',
     ticket: 'Signalement',
     said: 'Ce que tu as dit',
     screen: 'L’écran',
@@ -50,15 +50,15 @@ export const help = {
 
   sent: {
     stamp: 'Envoyé',
-    title: 'Merci !',
+    title: 'Merci\u202f!',
     text: 'Je te dis quand c’est réparé.',
-    withoutImage: 'Ton signalement est parti, mais pas ton image : le serveur ne l’a pas acceptée.',
+    withoutImage: 'Ton signalement est parti, mais pas ton image\u202f: le serveur ne l’a pas acceptée.',
     back: 'Revenir à l’aide',
   },
 
   mine: {
     title: 'Mes signalements',
-    empty: { title: 'Aucun bug signalé.', text: 'Tant mieux !' },
+    empty: { title: 'Aucun bug signalé.', text: 'Tant mieux\u202f!' },
     states: { received: 'reçu', seen: 'vu', fixed: 'réparé', closed: 'fermé' },
     today: (state: string) => `${state}, aujourd’hui`,
     on: (state: string, day: string) => `${state} le ${day}`,
@@ -77,11 +77,11 @@ export const help = {
     add: 'Ajouter un mot',
     wordLabel: 'Ton mot',
     wordEmpty: 'Écris ton mot avant de l’ajouter.',
-    wordTooLong: 'C’est un peu long : 1 000 caractères au plus.',
+    wordTooLong: 'C’est un peu long\u202f: 1 000 caractères au plus.',
     added: 'Ton mot est ajouté.',
-    final: 'Réparé ou fermé, c’est définitif : si le bug revient, fais un nouveau signalement.',
+    final: 'Réparé ou fermé, c’est définitif\u202f: si le bug revient, fais un nouveau signalement.',
     refused: {
-      closed: 'Ce signalement vient d’être réparé ou fermé : si le bug revient, fais un nouveau signalement.',
+      closed: 'Ce signalement vient d’être réparé ou fermé\u202f: si le bug revient, fais un nouveau signalement.',
       tooManyWords: 'Vingt mots, c’est le maximum pour un signalement.',
     },
   },

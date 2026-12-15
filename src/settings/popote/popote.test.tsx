@@ -12,6 +12,7 @@ import { etats } from '../../textes/etats'
 import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const textes = settings.popote
@@ -135,7 +136,7 @@ describe('/reglages/popote : sa voix', () => {
     monte()
     await titre()
     await user.click(ecouter()!)
-    expect(dites).toEqual([{ text: 'Bonjour Sam !', lang: 'fr-FR', voice: francaise }])
+    expect(dites).toEqual([{ text: 'Bonjour Sam\u202f!', lang: 'fr-FR', voice: francaise }])
   })
 
   it('sans prénom, « Écouter » dit « Bonjour ! »', async () => {
@@ -145,7 +146,7 @@ describe('/reglages/popote : sa voix', () => {
     monte()
     await titre()
     await user.click(ecouter()!)
-    expect(dites.map((dite) => dite.text)).toEqual(['Bonjour !'])
+    expect(dites.map((dite) => dite.text)).toEqual(['Bonjour\u202f!'])
   })
 
   it('sans voix sur l’appareil, la ligne est grisée : « Pas disponible sur cet appareil. », sans « Écouter » (45)', async () => {
@@ -256,7 +257,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     expect(region.getByText('Ça repart à 6 h.')).toBeInTheDocument()
     expect(region.getByText(usage.remaining(80))).toBeInTheDocument()
     expect(region.getByText('Ça repart le 1er.')).toBeInTheDocument()
-    expect(region.getByText(usage.shared)).toBeInTheDocument()
+    expect(region.getByText(plain(usage.shared))).toBeInTheDocument()
     // La jauge se remplit de ce qui est pris : pleine, la limite est atteinte.
     expect(jauge(usage.used.day)).toHaveAttribute('aria-valuenow', '38')
     expect(jauge(usage.used.month)).toHaveAttribute('aria-valuenow', '20')
@@ -281,7 +282,7 @@ describe('/reglages/popote : ce que tu m’as demandé (§ 9.1)', () => {
     monte()
     const region = within(await compteur())
     expect(region.getByText(usage.alone)).toBeInTheDocument()
-    expect(region.queryByText(usage.shared)).toBeNull()
+    expect(region.queryByText(plain(usage.shared))).toBeNull()
   })
 
   it('sous le seuil de l’API, la jauge passe au jaune et le chiffre reste écrit ; au seuil, non', async () => {
@@ -466,11 +467,11 @@ describe('/reglages/popote/savoir : ce que je sais de toi (§ 9.3)', () => {
 
     await screen.findByRole('region', { name: textes.knowledge.services.title(2) })
     const [google, groq] = lignes(textes.knowledge.services.title(2))
-    expect(google).toHaveTextContent(`${GOOGLE.name}${textes.knowledge.services.where('n’importe quel pays')}${textes.knowledge.services.kept(GOOGLE.kept)}`)
+    expect(google).toHaveTextContent(plain(`${GOOGLE.name}${textes.knowledge.services.where('n’importe quel pays')}${textes.knowledge.services.kept(GOOGLE.kept)}`))
     expect(groq).toHaveTextContent(
-      `Groq${textes.knowledge.services.where('États-Unis')}${textes.knowledge.services.kept('30 jours')}${textes.knowledge.services.trains}${textes.knowledge.services.humanReview}`,
+      plain(`Groq${textes.knowledge.services.where('États-Unis')}${textes.knowledge.services.kept('30 jours')}${textes.knowledge.services.trains}${textes.knowledge.services.humanReview}`),
     )
-    expect(screen.getByText(textes.knowledge.voice)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.knowledge.voice))).toBeInTheDocument()
   })
 
   it('un seul service : « Ce service est extérieur à Popote. »', async () => {

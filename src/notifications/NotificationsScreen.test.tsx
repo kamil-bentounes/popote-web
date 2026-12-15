@@ -9,6 +9,7 @@ import { creeQueryClient } from '../api/query-client'
 import type { Platform } from '../push/platform'
 import { keyBytes } from '../push/subscription'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { SERVER_KEY } from '../test/push'
 import { erreurs } from '../textes/erreurs'
 import { notifications as textes } from '../textes/notifications'
@@ -206,7 +207,7 @@ describe('la carte de cet appareil, un état à la fois', () => {
     const steps = within(howTo()).getAllByRole('listitem')
     expect(steps.map((step) => step.textContent)).toEqual([...textes.howToSheet.installSteps])
     expect(steps[0]?.closest('ol')).not.toBeNull()
-    expect(within(howTo()).getByText(textes.howToSheet.notInSafari)).toBeInTheDocument()
+    expect(within(howTo()).getByText(plain(textes.howToSheet.notInSafari))).toBeInTheDocument()
     expect(notification.requestPermission).not.toHaveBeenCalled()
   })
 
@@ -240,7 +241,7 @@ describe('la carte de cet appareil, un état à la fois', () => {
     await user.click(within(block()).getByRole('button', { name: textes.howTo }))
 
     expect(within(howTo()).getByText(sentence)).toBeInTheDocument()
-    expect(within(howTo()).getByText(textes.howToSheet.comeBack)).toBeInTheDocument()
+    expect(within(howTo()).getByText(plain(textes.howToSheet.comeBack))).toBeInTheDocument()
     expect(notification.requestPermission).not.toHaveBeenCalled()
   })
 
@@ -264,7 +265,7 @@ describe('la carte de cet appareil, un état à la fois', () => {
     fakeBrowser({ permission: 'default', subscribed: false })
     fakeServer()
     const { user, container } = await show(platform)
-    expect(block()).toHaveTextContent(textes.ask.strong + textes.ask.rest)
+    expect(block()).toHaveTextContent(plain(textes.ask.strong + textes.ask.rest))
     expect(screen.queryByText(textes.noDeviceLeft.strong)).toBeNull()
     // La région existe vide dès le premier rendu : c'est ce qui fait annoncer ce qui y arrive ensuite
     expect(status()).toBeEmptyDOMElement()
@@ -280,7 +281,7 @@ describe('la carte de cet appareil, un état à la fois', () => {
     expect(post?.body).toEqual({ endpoint: ENDPOINT, keys: { p256dh: 'BNc', auth: 'tBH' } })
     expect(deviceSwitch()).toBeChecked()
     expect(testButton).toHaveFocus()
-    expect(status()).toHaveTextContent(textes.activeHere)
+    expect(status()).toHaveTextContent(plain(textes.activeHere))
   })
 
   it('pendant l’activation, « Activer » tourne et la carte ne passe par aucun état intermédiaire avant « activées »', async () => {
@@ -399,7 +400,7 @@ describe('la carte de cet appareil, un état à la fois', () => {
     serverDevices = [{ ...DEVICE, id: '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f', current: false }]
     await show()
 
-    expect(block()).toHaveTextContent(textes.ask.strong)
+    expect(block()).toHaveTextContent(plain(textes.ask.strong))
     expect(screen.queryByText(textes.noDeviceLeft.strong)).toBeNull()
   })
 })
@@ -453,19 +454,19 @@ describe('activées ici', () => {
     fakeServer({ known: true })
     const { user, container } = await show()
     expect(status()).toBeEmptyDOMElement()
-    expect(screen.queryByText(textes.received)).toBeNull()
+    expect(screen.queryByText(plain(textes.received))).toBeNull()
 
     await user.click(screen.getByRole('button', { name: textes.test }))
 
     await waitFor(() => expect(status()).toHaveTextContent(textes.testSent))
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([`POST /me/push-subscriptions/${DEVICE.id}/test-notifications`])
     expect(requests[0]?.headers.get('Idempotency-Key')).toMatch(IDEMPOTENCY_KEY)
-    expect(screen.getByText(textes.received)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.received))).toBeInTheDocument()
     expect(await verifieAxe(container)).toEqual([])
 
     await user.click(screen.getByRole('button', { name: textes.receivedYes }))
 
-    expect(screen.queryByText(textes.received)).toBeNull()
+    expect(screen.queryByText(plain(textes.received))).toBeNull()
     expect(screen.getByRole('button', { name: textes.test })).toHaveFocus()
   })
 
@@ -516,7 +517,7 @@ describe('activées ici', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(textes.testLimit)
     expect(status()).not.toHaveTextContent(textes.testSent)
-    expect(screen.queryByText(textes.received)).toBeNull()
+    expect(screen.queryByText(plain(textes.received))).toBeNull()
   })
 
   it('l’appareil retiré côté serveur depuis l’ouverture : l’essai refusé (404) relit l’état, et la carte passe à « À réactiver »', async () => {
@@ -548,7 +549,7 @@ describe('activées ici', () => {
     await user.click(screen.getByRole('button', { name: textes.test }))
 
     expect(await screen.findByRole('alert', {}, { timeout: 6000 })).toHaveTextContent(erreurs.reseau)
-    expect(screen.queryByText(textes.received)).toBeNull()
+    expect(screen.queryByText(plain(textes.received))).toBeNull()
     expect(screen.getByRole('button', { name: textes.test })).not.toHaveAttribute('aria-disabled')
   })
 
@@ -669,11 +670,11 @@ describe('les sujets', () => {
       for (const example of textes.subjects[world].examples) {
         expect(control).toHaveAccessibleDescription(expect.stringContaining(example))
         // Un exemple par ligne, et des guillemets que l'espace insécable garde collés à leur phrase
-        expect(within(subjects()).getByText(example, { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
+        expect(within(subjects()).getByText(plain(example), { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
       }
     }
-    expect(subjects()).toHaveTextContent(textes.kitchen.strong + textes.kitchen.rest)
-    for (const example of textes.kitchen.examples) expect(within(subjects()).getByText(example, { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
+    expect(subjects()).toHaveTextContent(plain(textes.kitchen.strong + textes.kitchen.rest))
+    for (const example of textes.kitchen.examples) expect(within(subjects()).getByText(plain(example), { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
     expect(screen.queryByRole('switch', { name: /cuisine/i })).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
   })
@@ -683,7 +684,7 @@ describe('les sujets', () => {
     fakeServer({ known: true })
     await show()
 
-    expect(screen.getByText(textes.quietHours)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.quietHours))).toBeInTheDocument()
     const table = screen.getByRole('table', { name: textes.reminders.summary })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual(
@@ -696,7 +697,7 @@ describe('les sujets', () => {
     fakeServer({ known: true })
     await show()
 
-    expect(screen.getByText(textes.noMoney.strong).closest('p')).toHaveTextContent(textes.noMoney.strong + textes.noMoney.rest)
+    expect(screen.getByText(textes.noMoney.strong).closest('p')).toHaveTextContent(plain(textes.noMoney.strong + textes.noMoney.rest))
   })
 
   it('couper « Budget » : « En attente. » jusqu’à la réponse, puis éteint, avec la phrase de l’accès à la banque', async () => {
@@ -712,7 +713,7 @@ describe('les sujets', () => {
     )
     const { user } = await show()
     const budget = screen.getByRole('switch', { name: textes.subjects.budget.label })
-    expect(screen.queryByText(textes.bankStillWarns)).toBeNull()
+    expect(screen.queryByText(plain(textes.bankStillWarns))).toBeNull()
 
     await user.click(budget)
     await user.click(budget)
@@ -723,7 +724,7 @@ describe('les sujets', () => {
     await waitFor(() => expect(budget).not.toBeChecked())
     expect(requests.map(({ method, path, body }) => [method, path, body])).toEqual([['PUT', '/me/push-settings/budget', { enabled: false }]])
     expect(budget).toHaveAccessibleDescription(expect.stringContaining(textes.bankStillWarns))
-    expect(within(subjects()).getByText(textes.bankStillWarns)).toBeInTheDocument()
+    expect(within(subjects()).getByText(plain(textes.bankStillWarns))).toBeInTheDocument()
   })
 
   it('« Annuler » abandonne l’attente et relit les réglages', async () => {

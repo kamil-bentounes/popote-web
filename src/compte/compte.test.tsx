@@ -18,6 +18,7 @@ import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { keptKitchen } from '../test/kitchen'
 import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION } from '../test/navigateur-cles'
+import { plain } from '../test/plain'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé.
@@ -377,7 +378,7 @@ describe('retirer une empreinte', () => {
     await titre()
     await user.click(retirer('Téléphone de Sam'))
 
-    expect(await screen.findByText(textes.estRetiree('Téléphone de Sam'))).toHaveRole('status')
+    expect(await screen.findByText(plain(textes.estRetiree('Téléphone de Sam')))).toHaveRole('status')
     expect(retraits).toEqual(['k-tel'])
     await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
     expect(retirer('Clé du 12/11/2026')).toHaveFocus()
@@ -472,7 +473,7 @@ describe('retirer une empreinte', () => {
       bouton.click()
       bouton.click()
     })
-    await screen.findByText(textes.estRetiree('Téléphone de Sam'))
+    await screen.findByText(plain(textes.estRetiree('Téléphone de Sam')))
     expect(retraits).toEqual(['k-tel'])
   })
 })
@@ -641,7 +642,7 @@ describe('ajouter une empreinte', () => {
     monte()
     await titre()
     await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(phrase)
+    expect(await screen.findByRole('alert')).toHaveTextContent(plain(phrase))
   })
 })
 
@@ -692,7 +693,7 @@ describe('modifier son prénom', () => {
     await user.clear(champ)
     await user.type(champ, '   ')
     await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
-    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.prenomRefuse)
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(plain(textes.prenomRefuse))
     expect(champ).toHaveAttribute('aria-invalid', 'true')
     expect(champ).toHaveFocus()
     expect(changements).toBe(0)
@@ -711,7 +712,7 @@ describe('modifier son prénom', () => {
     await user.clear(champ)
     await user.type(champ, 'Sam2')
     await user.click(within(feuille).getByRole('button', { name: textes.enregistrer }))
-    expect(await within(feuille).findByRole('alert')).toHaveTextContent(textes.prenomRefuse)
+    expect(await within(feuille).findByRole('alert')).toHaveTextContent(plain(textes.prenomRefuse))
     expect(champ).toHaveAttribute('aria-invalid', 'true')
 
     reponse = () => refuse(500, 'erreur_interne')

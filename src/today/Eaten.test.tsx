@@ -261,11 +261,17 @@ describe('« Mangé »', () => {
   })
 
   it.each([
-    ['les parts du seul plat au Frigo', { portions: 5, dishes: 1, single_dish: { short_name: 'lasagnes', portions: 5 } }, 'Bon appétit ! Il reste 4 parts de lasagnes.'],
+    ['les parts du seul plat au Frigo', { portions: 5, dishes: 1, single_dish: { short_name: 'Lasagnes', portions: 5 } }, 'Bon appétit ! Il reste 4 parts de lasagnes.'],
     ['un Frigo de plusieurs plats', { portions: 18, dishes: 2, single_dish: null }, 'Bon appétit !'],
   ])('sans objectifs, la bulle dit %s', async (_name, fridge, phrase) => {
     const noGoals = { goals_set: false, energy: { value: 0, goal: null }, protein: { value: 0, goal: null } }
-    const start = before({ journey: noGoals, worlds: { ...todayState().worlds, fridge: { state: 'ok', to_take_out: 0, to_discard: 0, ...fridge } } })
+    // Le nom tel que l'API l'écrit, avec sa majuscule : la bulle la retire au milieu de la phrase.
+    const { meal_row: row, worlds } = todayState()
+    const start = before({
+      journey: noGoals,
+      meal_row: { ...row, dish: row.dish && { ...row.dish, short_name: 'Lasagnes' } },
+      worlds: { ...worlds, fridge: { state: 'ok', to_take_out: 0, to_discard: 0, ...fridge } },
+    })
     const { user } = await opens(start, { journeyAfter: { ...noGoals, energy: { value: 550, goal: null }, protein: { value: 31, goal: null } } })
     await user.click(eat())
     await noted()
@@ -454,8 +460,8 @@ describe('« Mangé » refusé ou périmé', () => {
       http.get(`${API}/meal-choices`, () => HttpResponse.json({ choices: [] })),
     )
     // Le bouton de la bulle, et non le lien de la ligne : tous deux ouvrent la même feuille.
-    await user.click(screen.getAllByRole('button', { name: 'Autre chose ?' }).find((button) => !row().contains(button))!)
-    const sheet = await screen.findByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await user.click(screen.getAllByRole('button', { name: 'Autre chose\u202f?' }).find((button) => !row().contains(button))!)
+    const sheet = await screen.findByRole('dialog', { name: 'Qu’as-tu mangé\u202f?' })
     await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(bubbleText()).toBe('Léa vient de prendre la dernière part.')

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { annonces } from '../textes/marmite'
 import { ETATS_MARMITE, type EtatMarmite } from './etatsMarmite'
 import { Pot } from './Pot'
@@ -126,7 +127,7 @@ describe('Pot', () => {
 
     it.each(ETATS_MARMITE.filter((e) => e !== 'repos'))('dit une phrase pour `%s`', (etat) => {
       render(<Pot etat={etat} annonce />)
-      expect(screen.getByRole('status')).toHaveTextContent(annonces[etat])
+      expect(screen.getByRole('status')).toHaveTextContent(plain(annonces[etat]))
       expect(annonces[etat].length).toBeGreaterThan(5)
     })
 
@@ -281,7 +282,7 @@ describe('Pot', () => {
 
     it('retire la phrase de joie de la région quand elle retombe au repos', () => {
       render(<Pot etat="joie" annonce />)
-      expect(screen.getByRole('status')).toHaveTextContent(annonces.joie)
+      expect(screen.getByRole('status')).toHaveTextContent(plain(annonces.joie))
       act(() => void vi.advanceTimersByTime(1400))
       expect(screen.getByRole('status')).toBeEmptyDOMElement()
     })

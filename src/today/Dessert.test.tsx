@@ -182,10 +182,10 @@ async function opens(state: Today, options?: Parameters<typeof kitchen>[1]) {
 
 async function openDessert(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(row()).getByRole('button', { name: '+ Dessert' }))
-  return screen.findByRole('dialog', { name: 'Quoi d’autre ?' })
+  return screen.findByRole('dialog', { name: 'Quoi d’autre\u202f?' })
 }
 
-const shortcuts = (sheet: HTMLElement) => within(sheet).queryAllByRole('button', { name: /^(?!Fermer$)/ }).map((button) => plain(button.textContent))
+const shortcuts = (sheet: HTMLElement) => within(sheet).queryAllByRole('button', { name: /^(?!Fermer$|Parler$)/ }).map((button) => plain(button.textContent))
 const bubbles = () => [...screen.getByRole('log').querySelectorAll<HTMLElement>('[data-from]')].map((bubble) => `${bubble.dataset.from} : ${plain(bubble.textContent)}`)
 const dosageLines = () => [...document.querySelectorAll<HTMLElement>('[data-dosage-line]')].map((element) => plain(element.textContent))
 const totals = () =>

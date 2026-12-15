@@ -15,8 +15,8 @@ export const budgetSetup = {
   },
 
   bubble: {
-    incomes: { strong: 'On pose le budget ?', after: ' Dis-moi vos revenus nets, à tous les deux.' },
-    noted: { strong: 'Noté !', after: ' Les charges, maintenant : un thème à la fois.' },
+    incomes: { strong: 'On pose le budget\u202f?', after: ' Dis-moi vos revenus nets, à tous les deux.' },
+    noted: { strong: 'Noté\u202f!', after: ' Les charges, maintenant\u202f: un thème à la fois.' },
     /** Ce que Popote dit en ouvrant chaque thème (§ 5.2), par son numéro. */
     themes: {
       1: { strong: 'Le logement.', after: ' Touche ce que vous payez, ou dis-le-moi.' },
@@ -25,31 +25,31 @@ export const budgetSetup = {
       4: { strong: 'Manger.', after: ' Courses, restos, à emporter…' },
       5: { strong: 'Les abonnements.', after: ' Téléphone, sport, écrans…' },
       6: { strong: 'Santé et loisirs.', after: ' Mutuelle, sorties, vacances…' },
-      7: { strong: 'Enfants, animaux ?' },
+      7: { strong: 'Enfants, animaux\u202f?' },
     } satisfies Record<number, Phrase>,
     /** Le dernier thème, quand le foyer n'y a rien dit. */
-    nothingForKids: { strong: 'Enfants, animaux ?', after: ' Rien chez vous : passe.' },
+    nothingForKids: { strong: 'Enfants, animaux\u202f?', after: ' Rien chez vous\u202f: passe.' },
     /**
      * Un thème qu'on vient de finir, quand il a une charge qui ne tombe pas chaque mois (§ 5.2) : les charges notées, puis ce que
      * pèse par mois chacune de celles-là, que l'API a converti.
      */
     themeNoted: (count: number, converted: readonly { label: string; perMonth: string }[]): Phrase => ({
       strong: count === 1 ? '1 de notée.' : `${count} de notées.`,
-      after: converted.map(({ label, perMonth }) => ` ${label} : je compte ${perMonth} par mois.`).join(''),
+      after: converted.map(({ label, perMonth }) => ` ${label}\u202f: je compte ${perMonth} par mois.`).join(''),
     }),
-    themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour : les oublis.' },
+    themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour\u202f: les oublis.' },
     /** La carte des oublis, rouverte ou reprise (§ 5.3). */
     forgotten: { strong: 'Les oublis fréquents.', after: ' Surtout ce qui tombe une fois par an.' },
     /** Un oubli qui ne tombe pas chaque mois, qu'on vient de poser (§ 5.3) : « mis de côté » ne se dit que d'une charge à deux. */
-    forgottenNoted: (perMonth: string, shared: boolean): Phrase => ({ strong: `${perMonth} par mois`, after: ` ${shared ? 'mis de côté' : 'à prévoir'} pour elle. Autre chose ?` }),
-    summary: { strong: 'Voilà votre budget.', after: ' Tout est juste ?' },
+    forgottenNoted: (perMonth: string, shared: boolean): Phrase => ({ strong: `${perMonth} par mois`, after: ` ${shared ? 'mis de côté' : 'à prévoir'} pour elle. Autre chose\u202f?` }),
+    summary: { strong: 'Voilà votre budget.', after: ' Tout est juste\u202f?' },
     noSharedCharge: { strong: 'Aucune charge à deux.', after: ' Sans elle, pas de virement à calculer.' },
     /** « C'est tout bon » : le total à deux, par mois, écrit par `formatAmount`. */
     validated: (perMonth: string): Phrase => ({ strong: `${perMonth} par mois.`, after: ' Reste à voir qui verse quoi.' }),
     /** Le partage (§ 5.4), avant tout choix : « Selon les revenus » est proposé. */
-    share: { strong: 'Qui verse combien ?', after: ' Je propose selon vos revenus.' },
+    share: { strong: 'Qui verse combien\u202f?', after: ' Je propose selon vos revenus.' },
     // Proposée : deux revenus à 0, aucune règle n'est choisie d'avance.
-    shareUnproposed: { strong: 'Qui verse combien ?', after: ' Choisis comment partager.' },
+    shareUnproposed: { strong: 'Qui verse combien\u202f?', after: ' Choisis comment partager.' },
     /** « Selon les revenus » : l'effort de chacun, en pour cent de ce qu'il gagne. */
     sameEffort: (percent: number): Phrase => ({ strong: 'Le même effort.', after: ` Chacun verse ${percent} % de ce qu’il gagne.` }),
     /**
@@ -67,7 +67,7 @@ export const budgetSetup = {
     allOnOther: (other: string): Phrase => ({ strong: `Tout sur ${other}.`, after: ' Sans revenu, tu ne verses rien.' }),
     /** « C'est bon » : le budget est posé, et chacun sait ce qu'il verse (les parts, une fois lues). */
     settled: (parts: { mine: string; other: string; theirs: string } | null): Phrase =>
-      parts === null ? { strong: 'C’est réglé !' } : { strong: 'C’est réglé !', after: ` Chaque mois : toi ${parts.mine}, ${parts.other} ${parts.theirs}.` },
+      parts === null ? { strong: 'C’est réglé\u202f!' } : { strong: 'C’est réglé\u202f!', after: ` Chaque mois\u202f: toi ${parts.mine}, ${parts.other} ${parts.theirs}.` },
     /** Une écriture refusée parce que le brouillon a changé ailleurs (§ 5, « À deux en même temps »). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de changer le budget.`, after: ' Je te montre.' }),
     /** Un thème qui montre une charge déjà dite ailleurs (§ 5.2) : Popote dit qu'elle l'a, sous le nom du thème. */
@@ -86,8 +86,8 @@ export const budgetSetup = {
     you: 'Toi',
     unknown: '?',
     invalid: 'Un montant de 0 à 99 999 €.',
-    otherName: 'Et l’autre, son prénom ?',
-    otherNameInvalid: 'Un prénom, en lettres : 30 au plus.',
+    otherName: 'Et l’autre, son prénom\u202f?',
+    otherNameInvalid: 'Un prénom, en lettres\u202f: 30 au plus.',
   },
 
   /** La rangée des sept thèmes (§ 5.2) : le nom de chacun vient du catalogue de l'API. */
@@ -140,7 +140,7 @@ export const budgetSetup = {
   share: {
     // Proposés : le nom de la carte et de la question, que l'écran ne montre pas (Popote les dit).
     heading: 'Le partage',
-    rules: { name: 'Comment partager ?', income: 'Selon les revenus', half: 'Moitié-moitié', custom: 'Autre' },
+    rules: { name: 'Comment partager\u202f?', income: 'Selon les revenus', half: 'Moitié-moitié', custom: 'Autre' },
     parts: 'Les parts',
     pays: (name: string) => `${name} verse`,
     // Proposée : sa propre place sans prénom.
@@ -159,23 +159,23 @@ export const budgetSetup = {
     failed: 'Je n’arrive pas à calculer les parts.',
     retry: 'Réessayer',
     confirm: 'C’est bon',
-    incomplete: 'Il manque quelque chose au budget : reviens sur les revenus ou les charges.',
+    incomplete: 'Il manque quelque chose au budget\u202f: reviens sur les revenus ou les charges.',
     seeBudget: 'Voir le budget',
   },
 
   /** La ligne ouverte sous les pastilles : le montant, la périodicité, l'échéance, puis à qui. */
   line: {
-    amount: 'Combien ?',
+    amount: 'Combien\u202f?',
     invalid: 'Un montant de 0,01 à 99 999 €.',
-    period: 'Tous les combien ?',
+    period: 'Tous les combien\u202f?',
     periods: { month: 'Par mois', quarter: 'Par trimestre', year: 'Par an' },
-    due: 'Elle tombe quand, la prochaine fois ?',
+    due: 'Elle tombe quand, la prochaine fois\u202f?',
     /** « Loyer ou crédit » : un loyer reste au logement, un crédit se retrouve aussi dans Crédits. */
-    loan: { question: 'Loyer, ou crédit ?', rent: 'Loyer', credit: 'Crédit', missing: 'Loyer, ou crédit, d’abord.' },
+    loan: { question: 'Loyer, ou crédit\u202f?', rent: 'Loyer', credit: 'Crédit', missing: 'Loyer, ou crédit, d’abord.' },
     dueMissing: 'Le mois, d’abord.',
     months: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
-    whose: 'À qui ?',
-    whoseMissing: (name: string) => `C’est à deux, à toi, ou à ${name} ?`,
+    whose: 'À qui\u202f?',
+    whoseMissing: (name: string) => `C’est à deux, à toi, ou à ${name}\u202f?`,
     shared: 'À deux',
     mine: 'À moi',
     theirs: (name: string) => `À ${name}`,

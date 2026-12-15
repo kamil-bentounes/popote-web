@@ -945,7 +945,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await user.click(button('Je l’ai mangée'))
 
-      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir ?' })).toHaveFocus()
+      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir\u202f?' })).toHaveFocus()
       await user.click(button(gestures.ateYes))
 
       await waitFor(() => expect(said()).toBe('C’est noté.'))
@@ -999,7 +999,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       expect(pressed()).toHaveLength(1)
       expect(within(tokenOf(1)).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
-      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir ?' })).toBeInTheDocument()
+      expect(within(sheet()).getByRole('heading', { name: 'Tu l’as mangée mercredi soir\u202f?' })).toBeInTheDocument()
       expect(within(tokenOf(2)).queryByRole('button')).toBeNull()
       await user.click(button(gestures.ateYes))
 
@@ -1095,7 +1095,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await user.click(button('Corriger'))
 
-      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi ?' })).toHaveFocus()
+      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi\u202f?' })).toHaveFocus()
       expect(corrections()).toEqual(['Le jour de cuisson', 'Pour qui', 'Il y en a moins', gestures.back, texts.dish.close])
       await user.click(button(gestures.back))
       expect(button('Corriger')).toHaveFocus()
@@ -1134,13 +1134,13 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       expect(within(sheet()).getByRole('heading', { name: gestures.howMany })).toHaveFocus()
       expect(await within(sheet()).findByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
       expect(api.selections).toEqual(['correct 2'])
-      expect(chips('Cuisinées quel jour ?')).toEqual(['samedi 14', 'vendredi 13', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
+      expect(chips('Cuisinées quel jour\u202f?')).toEqual(['samedi 14', 'vendredi 13', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
       // Rien ne part tant qu'aucun jour n'est choisi.
       await user.click(button('Corriger 2 parts'))
       expect(api.sent).toEqual([])
 
       await user.click(button('vendredi 13'))
-      expect(chips('Cuisinées quel jour ?')).toEqual(['samedi 14', 'vendredi 13 ✓', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
+      expect(chips('Cuisinées quel jour\u202f?')).toEqual(['samedi 14', 'vendredi 13 ✓', 'jeudi 12', 'mercredi 11', 'mardi 10', 'lundi 9'])
       // Changer le nombre garde le jour choisi.
       await user.click(button(gestures.less))
       await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
@@ -1169,9 +1169,9 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
       expect(api.selections).toEqual(['correct 1'])
-      expect(chips('Pour qui ?')).toEqual(['Vous deux', 'Sam', 'Léa'])
+      expect(chips('Pour qui\u202f?')).toEqual(['Vous deux', 'Sam', 'Léa'])
       await user.click(button(whom))
-      expect(chips('Pour qui ?').filter((chip) => chip.endsWith('✓'))).toEqual([`${whom} ✓`])
+      expect(chips('Pour qui\u202f?').filter((chip) => chip.endsWith('✓'))).toEqual([`${whom} ✓`])
       await user.click(button('Corriger 1 part'))
 
       await waitFor(() => expect(api.sent).toHaveLength(1))
@@ -1189,7 +1189,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await corrects(user, 'Pour qui')
 
       await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
-      expect(chips('Pour qui ?')).toEqual(['Vous deux', 'Sam', 'Un membre sans prénom'])
+      expect(chips('Pour qui\u202f?')).toEqual(['Vous deux', 'Sam', 'Un membre sans prénom'])
     })
 
     it('« Il y en a moins » dit avant les repas que les parts quittent, retire sans compter comme jeté, sans « Annuler »', async () => {
@@ -1231,7 +1231,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button(gestures.back))
 
       expect(button(option)).toHaveFocus()
-      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi ?' })).toBeInTheDocument()
+      expect(within(sheet()).getByRole('heading', { name: 'Corriger quoi\u202f?' })).toBeInTheDocument()
       expect(api.sent).toEqual([])
     })
 
@@ -1245,7 +1245,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(button('Le jour de cuisson'))
 
       await within(sheet()).findByRole('button', { name: 'Corriger 1 part' })
-      expect(chips('Cuisinées quel jour ?')).not.toContain('samedi 14 ✓')
+      expect(chips('Cuisinées quel jour\u202f?')).not.toContain('samedi 14 ✓')
       expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'true')
     })
 
@@ -1258,7 +1258,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
       await user.click(await within(sheet()).findByRole('button', { name: 'Corriger 1 part' }))
 
       expect(await within(sheet()).findByText(gestures.write.refused)).toBeInTheDocument()
-      expect(chips('Cuisinées quel jour ?').filter((chip) => chip.endsWith('✓'))).toEqual(['jeudi 12 ✓'])
+      expect(chips('Cuisinées quel jour\u202f?').filter((chip) => chip.endsWith('✓'))).toEqual(['jeudi 12 ✓'])
       expect(button('Corriger 1 part')).toHaveAttribute('aria-disabled', 'false')
       expect(api.sent).toHaveLength(1)
     })
@@ -1272,7 +1272,7 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
 
       await waitFor(() => expect(said()).toBe('Les parts ont changé. Rien n’est fait : voici la fiche à jour.'))
       expect(tokens()).toEqual(['Une part dressée pour Léa, 324 g, 480 kcal, 28 g de protéines'])
-      expect(within(sheet()).queryByRole('heading', { name: 'Corriger quoi ?' })).toBeNull()
+      expect(within(sheet()).queryByRole('heading', { name: 'Corriger quoi\u202f?' })).toBeNull()
     })
 
     it('n’a aucune violation axe, « Corriger quoi ? » puis le choix du jour ouverts', async () => {

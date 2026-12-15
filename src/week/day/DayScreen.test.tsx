@@ -48,11 +48,11 @@ function line(overrides: Partial<DayLine> & Pick<DayLine, 'line_id' | 'label'>):
 }
 
 const PORTION_LINE = line({ line_id: PART, kind: 'portion', provenance: 'portion', label: 'lasagnes', kcal: 620, protein_g: 32 })
-const YOGURT = line({ line_id: '00000000-0000-4000-8000-0000000000c1', label: 'yaourt nature', quantity: { amount: 2, unit: 'pot' }, kcal: 120, protein_g: 8, line_version: 2 })
+const YOGURT = line({ line_id: '00000000-0000-4000-8000-0000000000c1', label: 'yaourt nature × 2 pots', quantity: { amount: 2, unit: 'pot' }, kcal: 120, protein_g: 8, line_version: 2 })
 const APPLE = line({
   line_id: '00000000-0000-4000-8000-0000000000c2',
   provenance: 'estimate',
-  label: 'pomme',
+  label: 'pomme, 150 g',
   quantity: { amount: 150, unit: 'g' },
   kcal: 78,
   protein_g: 0.4,
@@ -147,7 +147,7 @@ function dayApi(
       sent.push({ key: request.headers.get('Idempotency-Key'), ifMatch: request.headers.get('If-Match'), url: request.url, body })
       if (options.change) return options.change(body)
       const changed: LineChanged = {
-        line: noted(APPLE, { quantity: body.quantity, kcal: 104 }),
+        line: noted(APPLE, { label: `pomme, ${body.quantity.amount} g`, quantity: body.quantity, kcal: 104 }),
         gauges: { energy_kcal: 1876, protein_g: 97, goal: { energy_kcal: 2400, protein_g: 160 } },
         patch,
       }
@@ -215,7 +215,7 @@ const GAUGES_BEFORE = ['Énergie : 1 850 sur 2 400 kcal', 'Protéines : 96 sur 1
 
 async function openLine(user: User, label: string) {
   await user.click(lineButton(label))
-  return screen.findByRole('dialog', { name: label })
+  return screen.findByRole('dialog', { name: new RegExp(`^${label}`) })
 }
 
 async function setGrams(user: User, sheet: HTMLElement, grams: string) {
@@ -237,11 +237,19 @@ describe('Le détail d’un jour (§ 6)', () => {
     const rest = within(block(texts.day.blocks.rest))
       .getAllByRole('listitem')
       .map((item) => plain(item.textContent))
-    expect(rest).toEqual(['yaourt nature 2 pots 120 kcal · 8 g de protéines', 'pomme 150 g 78 kcal · 0,4 g de protéines estimé'])
+    expect(rest).toEqual(['yaourt nature × 2 pots 120 kcal · 8 g de protéines', 'pomme, 150 g 78 kcal · 0,4 g de protéines estimé'])
     expect(api.reads[0]!.pathname).toBe(`/api/v1/days/${YESTERDAY}`)
     expect(api.reads[0]!.searchParams.get('person_id')).toBe(SAM)
     expect(screen.getByRole('link', { name: texts.backToWeek })).not.toHaveAttribute('aria-current')
     expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it('une ligne écrite à la main dit sa quantité après son libellé, que l’API rend tel qu’il a été écrit', async () => {
+    const leftover = line({ line_id: '00000000-0000-4000-8000-0000000000c3', kind: 'free', provenance: 'estimate', label: 'reste de pizza', quantity: { amount: 120, unit: 'g' }, kcal: 300, protein_g: 12 })
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [leftover] } } })] } })
+    await opens()
+
+    expect(plain(within(block(texts.day.blocks.rest)).getByRole('listitem').textContent)).toBe('reste de pizza 120 g 300 kcal · 12 g de protéines')
   })
 
   it('on y arrive en touchant le nom d’un jour de la semaine', async () => {
@@ -267,7 +275,7 @@ describe('Le détail d’un jour (§ 6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
-    expect(await screen.findByText(texts.day.noGoals('Léa'))).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.noGoals('Léa')))).toBeVisible()
     expect(screen.getByText(plain(texts.day.totals(1400, 70)))).toBeVisible()
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
     expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true')
@@ -289,7 +297,7 @@ describe('Le détail d’un jour (§ 6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
-    expect(await screen.findByRole('progressbar', { name: 'Protéines : 160 sur 160 g' })).toBeVisible()
+    expect(await screen.findByRole('progressbar', { name: 'Protéines\u202f: 160 sur 160 g' })).toBeVisible()
     expect(screen.queryByText(/^encore/)).toBeNull()
   })
 
@@ -317,7 +325,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     await opens(tomorrow, 'Lundi 16 novembre')
 
     expect(gaugeNames()).toEqual([])
-    expect(screen.queryByText(todayTexts.journey.noGoals.strong)).toBeNull()
+    expect(screen.queryByText(plain(todayTexts.journey.noGoals.strong))).toBeNull()
     expect(within(block('Midi')).getByRole('link', { name: texts.day.planMeal })).toHaveAttribute('href', '/semaine')
     expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
   })
@@ -332,8 +340,8 @@ describe('Le détail d’un jour (§ 6)', () => {
     dayApi({ days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: planned })] } })
     await opens(tomorrow, 'Lundi 16 novembre')
 
-    expect(within(block('Midi')).getByText(texts.day.planned('chili'))).toBeVisible()
-    expect(within(block('Soir')).getByText(texts.day.planned('Resto'))).toBeVisible()
+    expect(within(block('Midi')).getByText(plain(texts.day.planned('chili')))).toBeVisible()
+    expect(within(block('Soir')).getByText(plain(texts.day.planned('Resto')))).toBeVisible()
     expect(within(block('Midi')).queryByText(texts.day.nothing)).toBeNull()
     expect(within(block('Midi')).queryByRole('link', { name: texts.day.planMeal })).toBeNull()
   })
@@ -353,7 +361,7 @@ describe('Le détail d’un jour (§ 6)', () => {
     })
     await opens()
 
-    expect(screen.getByText('pomme')).toBeVisible()
+    expect(screen.getByText('pomme, 150 g')).toBeVisible()
     expect(screen.getByText(texts.day.estimated)).toBeVisible()
     for (const name of [texts.day.blocks.lunch, texts.day.blocks.dinner, texts.day.blocks.rest]) expect(within(block(name)).queryAllByRole('button')).toEqual([])
     expect(screen.queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
@@ -387,7 +395,7 @@ describe('La feuille d’une ligne', () => {
 
     await waitFor(() => expect(gaugeNames()).toEqual(['Énergie : 1 876 sur 2 400 kcal', 'Protéines : 97 sur 160 g']))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(plain(lineButton('pomme').textContent)).toBe('pomme 200 g 104 kcal · 0,4 g de protéines')
+    expect(plain(lineButton('pomme').textContent)).toBe('pomme, 200 g 104 kcal · 0,4 g de protéines')
     const [sent] = api.sent as [Sent]
     expect(sent.url).toBe(`${API}/meal-lines/${APPLE.line_id}`)
     expect(sent.ifMatch).toBe('"v3"')
@@ -409,7 +417,7 @@ describe('La feuille d’une ligne', () => {
   })
 
   it('le compteur s’arrête à 1 et à 20', async () => {
-    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [{ ...YOGURT, quantity: { amount: 1, unit: 'pot' } }] } } })] } })
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, rest: { lines: [{ ...YOGURT, label: 'yaourt nature × 1 pot', quantity: { amount: 1, unit: 'pot' } }] } } })] } })
     const { user } = await opens()
     const sheet = await openLine(user, 'yaourt nature')
 
@@ -457,7 +465,7 @@ describe('La feuille d’une ligne', () => {
 
     await tap(user, sheet, texts.day.line.remove)
 
-    expect(await screen.findByText(texts.day.restored('lasagnes').strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.restored('lasagnes').strong))).toBeVisible()
     await waitFor(() => expect(screen.queryByRole('button', { name: /^lasagnes/ })).toBeNull())
     const [sent] = api.sent as [Sent]
     expect(sent.url).toBe(`${API}/meal-lines/${PART}/removals`)
@@ -470,12 +478,12 @@ describe('La feuille d’une ligne', () => {
     const { user } = await opens()
     const sheet = await openLine(user, 'lasagnes')
     await tap(user, sheet, texts.day.line.remove)
-    expect(await screen.findByText(texts.day.restored('lasagnes').strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.restored('lasagnes').strong))).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Léa' })).toHaveAttribute('aria-pressed', 'true'))
-    expect(screen.queryByText(texts.day.restored('lasagnes').strong)).toBeNull()
+    expect(screen.queryByText(plain(texts.day.restored('lasagnes').strong))).toBeNull()
   })
 
   it('une ligne retirée part de la journée sans attendre sa relecture, et le focus va au bloc qui la portait', async () => {
@@ -485,7 +493,7 @@ describe('La feuille d’une ligne', () => {
 
     await tap(user, sheet, texts.day.line.remove)
 
-    expect(await screen.findByText(texts.day.removed('yaourt nature').strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.removed('yaourt nature × 2 pots').strong))).toBeVisible()
     expect(screen.queryByRole('button', { name: /^yaourt nature/ })).toBeNull()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.rest })).toHaveFocus())
@@ -498,11 +506,11 @@ describe('La feuille d’une ligne', () => {
     await tap(user, sheet, texts.day.line.remove)
 
     // La question remplace le bouton touché : elle prend son focus.
-    expect(await within(sheet).findByText(texts.day.discarded.strong)).toBeVisible()
+    expect(await within(sheet).findByText(plain(texts.day.discarded.strong))).toBeVisible()
     expect(within(sheet).getByRole('heading', { level: 3 })).toHaveFocus()
     await tap(user, sheet, texts.day.discardedYes)
 
-    expect(await screen.findByText(texts.day.thrown.strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.day.thrown.strong))).toBeVisible()
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.lunch })).toHaveFocus())
     const discard = api.sent[1]!
     expect(discard.url).toBe(`${API}/dishes/${LASAGNES}/discards`)
@@ -522,7 +530,7 @@ describe('La feuille d’une ligne', () => {
   })
 
   it('la ligne a changé ailleurs (412) : rien n’est écrit, la feuille montre la ligne à jour', async () => {
-    dayApi({ change: () => refusal(412, 'ligne_perimee', { current: noted(APPLE, { quantity: { amount: 180, unit: 'g' } }) }) })
+    dayApi({ change: () => refusal(412, 'ligne_perimee', { current: noted(APPLE, { label: 'pomme, 180 g', quantity: { amount: 180, unit: 'g' } }) }) })
     const { user } = await opens()
     const sheet = await openLine(user, 'pomme')
     await setGrams(user, sheet, '200')
@@ -599,11 +607,11 @@ describe('Ce que le jour offre encore', () => {
 
     await user.click(screen.getByRole('button', { name: texts.day.estimated }))
     const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
-    expect(within(sheet).getByText(texts.day.estimate.question)).toBeVisible()
+    expect(within(sheet).getByText(plain(texts.day.estimate.question))).toBeVisible()
     await tap(user, sheet, texts.day.estimate.give)
 
     // « Bientôt » vient dans la même feuille : en la fermant, le navigateur rend le focus au « estimé » qui l'a ouverte.
-    expect(await within(sheet).findByText(todayTexts.soon.listening)).toBeVisible()
+    expect(await within(sheet).findByText(plain(todayTexts.soon.listening))).toBeVisible()
     expect(within(sheet).getByRole('heading', { level: 3, name: todayTexts.soon.title })).toHaveFocus()
     await tap(user, sheet, todayTexts.soon.close)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -629,7 +637,7 @@ describe('Ce que le jour offre encore', () => {
     await user.click(within(block('Midi')).getByRole('button', { name: texts.day.add }))
 
     const saying = await screen.findByRole('dialog', { name: todayTexts.other.title })
-    expect(saying).toHaveTextContent(texts.catchUp.sayLine('hier midi'))
+    expect(saying).toHaveTextContent(plain(texts.catchUp.sayLine('hier midi')))
     await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Un yaourt{Enter}')
     await waitFor(() => expect(popote.turns).toEqual([{ text: 'Un yaourt', target: { day: YESTERDAY, meal: 'lunch', portion_id: PLANNED_PART } }]))
     const before = api.reads.length

@@ -60,6 +60,34 @@ test('à 390 × 844, l’accueil tient sans défiler : les jauges et les quatre 
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
+test('à 320 px, le titre de chaque tuile se lit sous son icône, dans la tuile', async ({ page, context }) => {
+  await simuleLApi(context)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: TUILES[0] })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  for (const name of TUILES) {
+    const placement = await page.getByRole('link', { name }).evaluate((tuile) => {
+      const [icone, titre] = [tuile.querySelector('svg')!.parentElement!, tuile.querySelector('.titre')!].map((element) => element.getBoundingClientRect())
+      return { sousLIcone: titre.top >= icone.bottom, dansLaTuile: titre.top >= tuile.getBoundingClientRect().top }
+    })
+    expect(placement, String(name)).toEqual({ sousLIcone: true, dansLaTuile: true })
+  }
+})
+
+test('à 320 px, un nom de plat d’un seul long mot ne déborde pas de la ligne du repas : il passe à la ligne', async ({ page, context }) => {
+  const plat = { ...AUJOURDHUI.meal_row.dish, name: 'Bouillabaisse' }
+  await simuleLApi(context, { ...AUJOURDHUI, meal_row: { ...AUJOURDHUI.meal_row, dish: plat } })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/')
+  const nom = page.getByText('Bouillabaisse', { exact: true })
+  await expect(nom).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  expect(await nom.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+})
+
 test('l’icône de la tuile mise en avant s’agite, puis s’arrête avant 5 s (WCAG 2.2.2)', async ({ page, context }) => {
   await simuleLApi(context, RIEN_DE_PREVU)
   await page.goto('/')

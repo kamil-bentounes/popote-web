@@ -40,7 +40,7 @@ describe('ce que Popote dit d’un changement fait (§ 5.2)', () => {
     const released = { code: 'part_released', dish_id: DISHES.gratin.dish_id, person_id: SAM } as const
 
     expect(said([released, stays, takeOut])).toBe('Chili mardi soir. À sortir demain soir, du coup.')
-    expect(said([released, stays])).toBe('Léa ne mange pas là mardi ? Sa part de gratin reste au frigo.')
+    expect(said([released, stays])).toBe('Léa ne mange pas là mardi\u202f? Sa part de gratin reste au frigo.')
     expect(said([released])).toBe('Ta part de gratin redevient libre.')
     expect(said([])).toBeNull()
   })
@@ -77,7 +77,7 @@ describe('ce que Popote dit d’un changement refusé (§ 5.2)', () => {
     expect(refused('plus_de_part')).toBe('Pas possible pour ce repas.')
     expect(refused('plus_de_part', { person_ids: [LEA] })).toBe('Il n’y a plus de part pour Léa.')
     expect(refused('trop_tard', { dish_id: DISHES.gratin.dish_id })).toBe('Pas possible pour ce repas.')
-    expect(refused('trop_tard', { due_on: day(1) })).toBe('Trop tard pour les parts : elles sont à manger avant demain.')
+    expect(refused('trop_tard', { due_on: day(1) })).toBe('Trop tard pour les parts\u202f: elles sont à manger avant demain.')
   })
 
   it('un ancien membre ne se nomme pas', () => {

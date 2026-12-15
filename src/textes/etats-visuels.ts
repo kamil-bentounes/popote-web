@@ -10,8 +10,8 @@ export const etatsVisuels = {
   },
   effet: {
     /** Lus avant la phrase (« Disparaît : tes objectifs disparaissent. »). */
-    perd: 'Disparaît : ',
-    reste: 'Reste : ',
-    change: 'Change : ',
+    perd: 'Disparaît\u202f: ',
+    reste: 'Reste\u202f: ',
+    change: 'Change\u202f: ',
   },
 } as const

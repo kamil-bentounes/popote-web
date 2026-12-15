@@ -17,11 +17,11 @@ export const legal = {
     title: 'Confidentialité',
     intro: [
       'Popote t’aide à manger et à cuisiner, à deux. Pour ça, l’appli garde ce que tu y notes. Ici, tu lis quoi, pourquoi, chez qui et combien de temps.',
-      'Pas de publicité, pas de traceur, rien de revendu. Un seul cookie : celui de ta session.',
+      'Pas de publicité, pas de traceur, rien de revendu. Un seul cookie\u202f: celui de ta session.',
     ],
     who: {
       title: 'Qui en est responsable',
-      text: `${PUBLISHER}, pour un foyer de deux personnes. Une question, une demande sur tes données :`,
+      text: `${PUBLISHER}, pour un foyer de deux personnes. Une question, une demande sur tes données\u202f:`,
     },
     data: {
       title: 'Ce que Popote garde',
@@ -36,18 +36,18 @@ export const legal = {
           name: 'Ton compte',
           what: 'Ton adresse mail, ton prénom, ta couleur, tes clés d’accès.',
           purpose: 'Te reconnaître et t’envoyer tes codes de connexion.',
-          basis: 'Le service que tu demandes : sans compte, pas de Popote.',
+          basis: 'Le service que tu demandes\u202f: sans compte, pas de Popote.',
           recipients: 'Supabase (la base), Scaleway (l’appli et les mails).',
-          duration: 'Jusqu’à la suppression de ton compte. Si tu quittes le foyer : 30 jours, puis effacé.',
+          duration: 'Jusqu’à la suppression de ton compte. Si tu quittes le foyer\u202f: 30 jours, puis effacé.',
         },
         {
           name: 'Ta sécurité',
           what: 'Tes sessions, le journal des connexions, ton adresse IP, des traces techniques.',
           purpose: 'Protéger ton compte, bloquer qui force la porte, réparer une panne.',
-          basis: 'Notre intérêt légitime : garder l’appli sûre.',
+          basis: 'Notre intérêt légitime\u202f: garder l’appli sûre.',
           recipients: 'Supabase, Scaleway, Cloudflare (le site).',
           duration:
-            'Une session : 90 jours au plus. Le journal de sécurité : 1 an (les connexions ratées : 90 jours). Les traces techniques : 30 jours.',
+            'Une session\u202f: 90 jours au plus. Le journal de sécurité\u202f: 1 an (les connexions ratées\u202f: 90 jours). Les traces techniques\u202f: 30 jours.',
         },
         {
           name: 'Ce que tu notes',
@@ -56,7 +56,7 @@ export const legal = {
           basis: 'Le service que tu demandes.',
           recipients: 'Supabase, Scaleway, et le service qui fait réfléchir Popote quand il en a besoin.',
           duration:
-            'Jusqu’à la suppression de ton compte. Ce que tu fais oublier à Popote est effacé ; sa copie pour « Annuler » : 1 jour au plus. Ton poids n’est jamais gardé : il ne quitte pas ton téléphone.',
+            'Jusqu’à la suppression de ton compte. Ce que tu fais oublier à Popote est effacé\u202f; sa copie pour «\u202fAnnuler\u202f»\u202f: 1 jour au plus. Ton poids n’est jamais gardé\u202f: il ne quitte pas ton téléphone.',
         },
         {
           name: 'Tes allergies',
@@ -64,7 +64,7 @@ export const legal = {
           purpose: 'Écarter des recettes. L’autre membre du foyer les voit, pour cuisiner pour vous deux.',
           basis: 'Ton accord explicite, demandé avant de les noter.',
           recipients: 'Supabase, Scaleway, et Google quand Popote choisit ou invente une recette pour toi.',
-          duration: 'Jusqu’à ce que tu les retires : elles sont alors effacées.',
+          duration: 'Jusqu’à ce que tu les retires\u202f: elles sont alors effacées.',
         },
         {
           name: 'Le foyer',
@@ -78,20 +78,20 @@ export const legal = {
           name: 'Tes échanges avec Popote',
           what: 'Ce que tu écris ou dis à Popote, et ses réponses.',
           purpose: 'Te répondre, et compter ce que tu demandes pour ne pas dépasser les limites.',
-          basis: 'Le service que tu demandes. Le compteur : notre intérêt légitime.',
+          basis: 'Le service que tu demandes. Le compteur\u202f: notre intérêt légitime.',
           recipients:
-            'Supabase, Scaleway, et le service qui fait réfléchir Popote : Google, Groq ou Cloudflare. Il ne reçoit jamais ton adresse mail ni le nom du foyer ; les prénoms du foyer sont masqués. Ce que tu écris, lui, part tel quel.',
+            'Supabase, Scaleway, et le service qui fait réfléchir Popote\u202f: Google, Groq ou Cloudflare. Il ne reçoit jamais ton adresse mail ni le nom du foyer\u202f; les prénoms du foyer sont masqués. Ce que tu écris, lui, part tel quel.',
           duration:
-            'Ta phrase mot à mot : 2 jours. Le fil de la conversation : 30 jours. Le journal des appels, sans ce que tu as dit : 90 jours. Le compteur : 13 mois. Les deux derniers sont rendus anonymes si tu supprimes ton compte.',
+            'Ta phrase mot à mot\u202f: 2 jours. Le fil de la conversation\u202f: 30 jours. Le journal des appels, sans ce que tu as dit\u202f: 90 jours. Le compteur\u202f: 13 mois. Les deux derniers sont rendus anonymes si tu supprimes ton compte.',
         },
         {
-          name: 'Tes « Ce n’est pas ça »',
+          name: 'Tes «\u202fCe n’est pas ça\u202f»',
           what: 'Ce qui n’allait pas dans une réponse. Ta phrase et la réponse, seulement si tu es d’accord.',
           purpose: 'Corriger Popote, et le tester sur tes phrases avant un changement.',
-          basis: 'Notre intérêt légitime. Ta phrase : ton accord.',
+          basis: 'Notre intérêt légitime. Ta phrase\u202f: ton accord.',
           recipients: 'Supabase, Scaleway. Ta phrase repasse par le service qui fait réfléchir Popote quand on le teste.',
           duration:
-            'Le retour sans texte : 90 jours. Ta phrase : 30 jours dans l’appli, puis dans nos essais privés jusqu’à ce que tu retires ton accord ou partes.',
+            'Le retour sans texte\u202f: 90 jours. Ta phrase\u202f: 30 jours dans l’appli, puis dans nos essais privés jusqu’à ce que tu retires ton accord ou partes.',
         },
         {
           name: 'Tes photos et ta voix',
@@ -101,50 +101,50 @@ export const legal = {
           recipients:
             'Google lit les photos et la voix. En cuisine et pour dicter une recette, c’est la reconnaissance de la parole de ton appareil, selon ses propres règles.',
           duration:
-            'Une photo lue : effacée à la fin de la lecture. Une photo de saisie : 30 jours au plus. Le son de ta voix n’est jamais gardé.',
+            'Une photo lue\u202f: effacée à la fin de la lecture. Une photo de saisie\u202f: 30 jours au plus. Le son de ta voix n’est jamais gardé.',
         },
         {
           name: 'Les notifications',
           what: 'L’adresse d’abonnement que donne ton navigateur.',
           purpose: 'T’envoyer les rappels que tu as choisis.',
           basis: 'Ton accord, que tu retires dans Réglages › Notifications.',
-          recipients: 'Le service de notifications de ton navigateur. Le contenu est chiffré : lui ne le lit pas.',
-          duration: 'Tant que ta session vit. Une notification envoyée : 3 jours. Une notification qui n’a pas pu partir : 30 jours.',
+          recipients: 'Le service de notifications de ton navigateur. Le contenu est chiffré\u202f: lui ne le lit pas.',
+          duration: 'Tant que ta session vit. Une notification envoyée\u202f: 3 jours. Une notification qui n’a pas pu partir\u202f: 30 jours.',
         },
         {
           name: 'Tes signalements',
           what: 'Le texte d’un bug, et ses images.',
           purpose: 'Réparer l’appli.',
-          basis: 'Notre intérêt légitime : réparer ce qui casse.',
+          basis: 'Notre intérêt légitime\u202f: réparer ce qui casse.',
           recipients: 'Supabase, Scaleway.',
-          duration: 'Les images : jusqu’à « Réparé » ou « Fermé ». Le texte : 90 jours après.',
+          duration: 'Les images\u202f: jusqu’à «\u202fRéparé\u202f» ou «\u202fFermé\u202f». Le texte\u202f: 90 jours après.',
         },
         {
           name: 'Les rapports d’erreur',
           what:
-            'Quand Popote plante : le type de l’erreur, l’endroit du code, l’écran par son modèle (« une recette », jamais son adresse), la référence affichée, la version. Jamais ce que tu as écrit ou dit, tes recettes, tes montants, ton nom ni ton identifiant. Au plus 5 rapports par onglet.',
+            'Quand Popote plante\u202f: le type de l’erreur, l’endroit du code, l’écran par son modèle («\u202fune recette\u202f», jamais son adresse), la référence affichée, la version. Jamais ce que tu as écrit ou dit, tes recettes, tes montants, ton nom ni ton identifiant. Au plus 5 rapports par onglet.',
           purpose: 'Voir un plantage et le réparer.',
-          basis: 'Notre intérêt légitime : réparer ce qui casse.',
-          recipients: 'Sentry. Ton navigateur lui donne, comme à tout site, son adresse IP et son type : Sentry masque l’adresse.',
+          basis: 'Notre intérêt légitime\u202f: réparer ce qui casse.',
+          recipients: 'Sentry. Ton navigateur lui donne, comme à tout site, son adresse IP et son type\u202f: Sentry masque l’adresse.',
           duration: '30 jours.',
         },
       ],
       backups:
         'Les sauvegardes de la base sont chiffrées et gardées 30 jours, chez Scaleway à Paris. Ce qui est effacé de l’appli en sort donc sous 30 jours.',
       device:
-        'Sur ton appareil : le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, la cuisine en cours (24 heures au plus), et le nombre de rapports d’erreur envoyés depuis l’onglet.',
+        'Sur ton appareil\u202f: le cookie de ta session, un repère qui dit qu’une clé d’accès a servi ici, la cuisine en cours (24 heures au plus), et le nombre de rapports d’erreur envoyés depuis l’onglet.',
     },
     bank: {
       title: 'Ta banque',
       items: [
-        'Brancher ta banque est un choix : sans elle, le budget se remplit à la main.',
-        'La lecture passe par Enable Banking, un prestataire agréé pour ça, contrôlé par l’autorité financière finlandaise. Popote lit seulement : aucun paiement, aucun virement.',
-        'Tu donnes deux accords : un dans Popote, un chez ta banque. Celui de ta banque vaut 180 jours au plus, puis tu le renouvelles si tu veux.',
+        'Brancher ta banque est un choix\u202f: sans elle, le budget se remplit à la main.',
+        'La lecture passe par Enable Banking, un prestataire agréé pour ça, contrôlé par l’autorité financière finlandaise. Popote lit seulement\u202f: aucun paiement, aucun virement.',
+        'Tu donnes deux accords\u202f: un dans Popote, un chez ta banque. Celui de ta banque vaut 180 jours au plus, puis tu le renouvelles si tu veux.',
         'Popote lit 90 jours d’historique au branchement, puis les nouvelles opérations. Ce que la banque envoie brut est effacé le jour même.',
-        'Popote ne garde jamais ton IBAN, le nom du titulaire, ni les comptes de ceux qui te paient ou que tu paies : seulement les 4 derniers chiffres du compte. Les secrets d’accès à la banque sont chiffrés.',
+        'Popote ne garde jamais ton IBAN, le nom du titulaire, ni les comptes de ceux qui te paient ou que tu paies\u202f: seulement les 4 derniers chiffres du compte. Les secrets d’accès à la banque sont chiffrés.',
         'Les opérations sont gardées 12 mois, puis effacées. Restent les totaux du compte joint, par mois et par poste.',
-        'Débrancher, quand tu veux, dans Budget › Réglages. Le compte joint : la lecture s’arrête, ce qui n’est pas rangé est effacé, ce qui est rangé reste. Un compte perso : tout est effacé tout de suite.',
-        'Si tu supprimes ton compte ou quittes le foyer : tes accords sont coupés, tes comptes perso effacés.',
+        'Débrancher, quand tu veux, dans Budget › Réglages. Le compte joint\u202f: la lecture s’arrête, ce qui n’est pas rangé est effacé, ce qui est rangé reste. Un compte perso\u202f: tout est effacé tout de suite.',
+        'Si tu supprimes ton compte ou quittes le foyer\u202f: tes accords sont coupés, tes comptes perso effacés.',
       ],
     },
     recipients: {
@@ -155,22 +155,22 @@ export const legal = {
         {
           name: 'Scaleway',
           role: 'L’appli, les mails, les sauvegardes.',
-          where: 'Paris. Le contenu d’un mail est effacé une fois remis ; une copie chiffrée reste 7 jours.',
+          where: 'Paris. Le contenu d’un mail est effacé une fois remis\u202f; une copie chiffrée reste 7 jours.',
         },
         {
           name: 'Cloudflare',
           role: 'Le site, et un des services qui font réfléchir Popote.',
-          where: 'Le site passe par son réseau, partout dans le monde. Pour Popote, il ne garde pas tes questions ; il ne dit pas où il les traite.',
+          where: 'Le site passe par son réseau, partout dans le monde. Pour Popote, il ne garde pas tes questions\u202f; il ne dit pas où il les traite.',
         },
         {
           name: 'Google (Gemini, offre payante)',
           role: 'Fait réfléchir Popote, lit les photos et la voix.',
-          where: 'Tout pays, sous clauses types. N’entraîne pas ses modèles avec tes données ; les garde 55 jours pour repérer les abus.',
+          where: 'Tout pays, sous clauses types. N’entraîne pas ses modèles avec tes données\u202f; les garde 55 jours pour repérer les abus.',
         },
         {
           name: 'Groq',
           role: 'Fait réfléchir Popote sur du texte.',
-          where: 'États-Unis, sous clauses types. N’entraîne pas ses modèles ; garde au plus 30 jours.',
+          where: 'États-Unis, sous clauses types. N’entraîne pas ses modèles\u202f; garde au plus 30 jours.',
         },
         { name: 'Enable Banking', role: 'Lit ta banque, si tu la branches.', where: 'Finlande.' },
         {
@@ -182,22 +182,22 @@ export const legal = {
           name: 'Sentry',
           role: 'Reçoit les rapports d’erreur, pour réparer l’appli.',
           where:
-            'Francfort (Union européenne). Société américaine : un accès depuis les États-Unis reste possible, sous le cadre de protection des données UE–États-Unis et des clauses types.',
+            'Francfort (Union européenne). Société américaine\u202f: un accès depuis les États-Unis reste possible, sous le cadre de protection des données UE–États-Unis et des clauses types.',
         },
       ],
     },
     rights: {
       title: 'Tes droits',
-      intro: 'Tes données sont à toi. Dans l’appli :',
+      intro: 'Tes données sont à toi. Dans l’appli\u202f:',
       items: [
-        'Les lire et les emporter : Réglages › Mes données › Télécharger. Ce que Popote lit pour te répondre : Popote et moi › Ce que je sais de toi.',
-        'Les corriger : Mon compte (ton prénom), Mes objectifs, Ce que je mange, La cuisine › Ce que j’ai retenu.',
-        'Les effacer : Mon compte › Supprimer mon compte. Ce qui est à toi seul est effacé tout de suite ; ce que tu as écrit pour le foyer y reste.',
-        'Retirer un accord : Débrancher ta banque, Retirer mes allergies, couper les notifications. Ce qui a été fait avant reste valable.',
+        'Les lire et les emporter\u202f: Réglages › Mes données › Télécharger. Ce que Popote lit pour te répondre\u202f: Popote et moi › Ce que je sais de toi.',
+        'Les corriger\u202f: Mon compte (ton prénom), Mes objectifs, Ce que je mange, La cuisine › Ce que j’ai retenu.',
+        'Les effacer\u202f: Mon compte › Supprimer mon compte. Ce qui est à toi seul est effacé tout de suite\u202f; ce que tu as écrit pour le foyer y reste.',
+        'Retirer un accord\u202f: Débrancher ta banque, Retirer mes allergies, couper les notifications. Ce qui a été fait avant reste valable.',
       ],
       byMail: 'Pour le reste (t’opposer à un usage, le limiter, retirer une phrase gardée, poser une question), écris à l’adresse du début.',
       complaint: {
-        before: 'Si ça ne va pas, tu peux te plaindre auprès de la CNIL : ',
+        before: 'Si ça ne va pas, tu peux te plaindre auprès de la CNIL\u202f: ',
         link: 'adresser une plainte à la CNIL',
       },
     },
@@ -218,14 +218,14 @@ export const legal = {
         title: 'Ce que Popote fait, et ne fait pas',
         items: [
           'Popote donne des repères. Ce n’est ni un avis médical, ni un conseil financier. Ses calculs sont faits pour des adultes.',
-          'Popote peut se tromper. Vérifie toujours les ingrédients si tu as une allergie. Une réponse fausse ? Signale-la dans Réglages › Aide et bugs.',
+          'Popote peut se tromper. Vérifie toujours les ingrédients si tu as une allergie. Une réponse fausse\u202f? Signale-la dans Réglages › Aide et bugs.',
           'Ce que Popote peut faire a une limite, qui repart d’elle-même.',
         ],
       },
       {
         title: 'Le foyer et la banque',
         items: [
-          'Le foyer se partage : l’autre voit les recettes, le frigo, les courses, la semaine et le budget commun.',
+          'Le foyer se partage\u202f: l’autre voit les recettes, le frigo, les courses, la semaine et le budget commun.',
           'Brancher une banque ne sert qu’à lire tes comptes. Tu le fais avec Enable Banking, selon ses conditions et celles de ta banque.',
           'Ne branche que tes comptes, ou le compte joint du foyer.',
         ],
@@ -240,9 +240,9 @@ export const legal = {
       {
         title: 'Si l’appli s’arrête',
         items: [
-          'Popote est un projet personnel : elle peut tomber en panne, changer ou s’arrêter, sans garantie.',
+          'Popote est un projet personnel\u202f: elle peut tomber en panne, changer ou s’arrêter, sans garantie.',
           'Tu peux télécharger tes données à tout moment, et supprimer ton compte quand tu veux.',
-          'Un changement de ces conditions est annoncé dans « Quoi de neuf », dans Réglages › À propos.',
+          'Un changement de ces conditions est annoncé dans «\u202fQuoi de neuf\u202f», dans Réglages › À propos.',
         ],
       },
       {
@@ -252,8 +252,8 @@ export const legal = {
     ],
     legalNotice: {
       title: 'Mentions légales',
-      intro: 'Popote est éditée par un particulier, à titre non professionnel. Elle est hébergée par :',
-      phone: 'Téléphone :',
+      intro: 'Popote est éditée par un particulier, à titre non professionnel. Elle est hébergée par\u202f:',
+      phone: 'Téléphone\u202f:',
       hosts: [
         {
           // https://www.cloudflare.com/website-terms/ (§ 15 et pied de page)

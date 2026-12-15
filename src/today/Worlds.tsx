@@ -32,7 +32,7 @@ const tilesOf = (state: Today): Tile[] => {
   ]
 }
 
-const TILE = 'h-32 rounded-bloc border-[length:var(--trait)] border-encre shadow-dur'
+const TILE = 'min-h-32 rounded-bloc border-[length:var(--trait)] border-encre shadow-dur'
 
 /**
  * Les quatre tuiles (spec, § 4.5) : chacune mène à l'écran de son monde et dit son état en une phrase, que le front écrit à partir de
@@ -62,7 +62,7 @@ function TileLink({ tile: { name, phrase, to, Icon, tone, highlight = false } }:
     <Link
       to={to}
       data-highlight={highlight ? '' : undefined}
-      className={classes(TILE, tone, 'relative flex flex-col justify-end gap-0.5 px-3.5 py-3 text-encre no-underline inset-shadow-reflet')}
+      className={classes(TILE, tone, 'relative flex flex-col justify-end gap-0.5 px-3.5 pt-15 pb-3 text-encre no-underline inset-shadow-reflet')}
     >
       <TileIcon Icon={Icon} highlight={highlight} />
       <span className="titre text-titre-s leading-none">{name}</span>

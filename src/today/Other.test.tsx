@@ -173,16 +173,16 @@ async function opens(state: Today, options?: Parameters<typeof kitchen>[1]) {
   return { api, user: userEvent.setup(), ...rendu }
 }
 
-const sheetName = 'Qu’as-tu mangé ?'
+const sheetName = 'Qu’as-tu mangé\u202f?'
 
 async function openOther(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(within(row()).getByRole('button', { name: 'Autre chose ?' }))
+  await user.click(within(row()).getByRole('button', { name: 'Autre chose\u202f?' }))
   return screen.findByRole('dialog', { name: sheetName })
 }
 
 const shortcuts = (sheet: HTMLElement) =>
   within(sheet)
-    .queryAllByRole('button', { name: /^(?!Fermer$)/ })
+    .queryAllByRole('button', { name: /^(?!Fermer$|Parler$)/ })
     .filter((button) => !button.closest('[role="log"]'))
     .map((button) => plain(button.textContent))
 const bubbles = () => [...screen.getByRole('log').querySelectorAll<HTMLElement>('[data-from]')].map((bubble) => `${bubble.dataset.from} : ${plain(bubble.textContent)}`)
@@ -210,10 +210,10 @@ describe('« Autre chose ? »', () => {
     let release: () => void = () => undefined
     api.gate = new Promise<void>((resolve) => (release = resolve))
     await user.click(within(row()).getByRole('button', { name: 'Mangé' }))
-    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'Autre chose ?' })).toBeNull())
+    await waitFor(() => expect(within(row()).queryByRole('button', { name: 'Autre chose\u202f?' })).toBeNull())
     act(release)
     await waitFor(() => expect(rowText()).toContain('Chili sin carne'))
-    expect(within(row()).queryByRole('button', { name: 'Autre chose ?' })).toBeNull()
+    expect(within(row()).queryByRole('button', { name: 'Autre chose\u202f?' })).toBeNull()
   })
 
   it('un plat choisi : Popote le récapitule, « Noter » le note à la place du plat prévu, sans rien décider de sa part', async () => {
@@ -311,7 +311,7 @@ describe('« Autre chose ? »', () => {
   it('Popote au repos : la feuille s’endort (§ 8), mais les plats du frigo restent là et le plat se note sans elle', async () => {
     const resting: AssistantLimit = { ...NORMAL, available: false, mode: 'rest', cause: 'day', back_at: '2026-11-14T05:30:00Z' }
     const { api, user } = await opens(todayState(), { limit: resting })
-    await user.click(within(row()).getByRole('button', { name: 'Autre chose ?' }))
+    await user.click(within(row()).getByRole('button', { name: 'Autre chose\u202f?' }))
     const sheet = await screen.findByRole('dialog', { name: 'Je me repose' })
     await user.click(await chooseChili(user, sheet))
     await waitFor(() => expect(api.posts).toHaveLength(1))

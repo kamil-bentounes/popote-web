@@ -13,9 +13,9 @@ export const budgetTransfer = {
   /** Hors spec : sous « Léa a dit non », l'auteur dit qu'il l'a lu, et la bulle passe à la suite. */
   understood: 'Compris',
   /** « Le mois est payé ! 1 063 € sur le compte, à vous deux. » : la somme reçue, que l'API donne. */
-  monthPaid: (amount: string): Phrase => ({ strong: 'Le mois est payé !', after: ` ${amount} sur le compte, à vous deux.` }),
+  monthPaid: (amount: string): Phrase => ({ strong: 'Le mois est payé\u202f!', after: ` ${amount} sur le compte, à vous deux.` }),
   /** Deux virements du même montant, un seul crédit arrivé : chacun dit si c'est le sien. */
-  tie: (amount: string): Phrase => ({ strong: `Un virement de ${amount} est arrivé.`, after: ' C’est le tien ?' }),
+  tie: (amount: string): Phrase => ({ strong: `Un virement de ${amount} est arrivé.`, after: ' C’est le tien\u202f?' }),
   tieMine: 'Oui, c’est le mien',
   tieNotMine: 'Non',
 
@@ -26,8 +26,8 @@ export const budgetTransfer = {
     uncertain: 'Pas sûr que ce soit noté.',
     verify: 'Vérifier',
     refused: 'Pas noté.',
-    stale: 'Ton virement a changé entre-temps : le voici à jour.',
-    planStale: 'Le budget a changé entre-temps : le voici à jour.',
+    stale: 'Ton virement a changé entre-temps\u202f: le voici à jour.',
+    planStale: 'Le budget a changé entre-temps\u202f: le voici à jour.',
     retry: 'Réessayer',
   },
 } as const

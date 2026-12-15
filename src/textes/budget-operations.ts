@@ -18,18 +18,21 @@ export const operations = {
   listHeading: 'Les opérations à ranger',
   /** Le compte perso (§ 8.1), sous le joint : seul son titulaire le voit. */
   myAccount: 'Mon compte',
-  myAccountList: 'Mon compte : les opérations à ranger',
+  myAccountList: 'Mon compte\u202f: les opérations à ranger',
 
   bubble: {
     look: { before: 'Regarde si j’ai bon. Touche une étiquette pour la corriger.', strong: '' } satisfies Phrase,
     /** La règle se nomme par le libellé qu'elle reconnaît, comme dans les réglages (« « burger express », c'est fast-food »). */
-    understood: (pattern: string, label: string): Phrase => ({ strong: 'Compris.', after: ` « ${pattern} », c’est ${label} : je m’en souviens.` }),
+    understood: (pattern: string, label: string): Phrase => ({ strong: 'Compris.', after: ` «\u202f${pattern}\u202f», c’est ${label}\u202f: je m’en souviens.` }),
     /** Le libellé de la banque, tel quel : l'API ne nomme pas le tiers. */
-    question: (bankLabel: string): Phrase => ({ before: `« ${bankLabel} » : je ne devine pas. `, strong: 'C’était pour quoi ?' }),
-    ready: { strong: 'Tout a son étiquette.', after: ' Tu valides ?' } satisfies Phrase,
+    question: (bankLabel: string): Phrase => ({ before: `«\u202f${bankLabel}\u202f»\u202f: je ne devine pas. `, strong: 'C’était pour quoi\u202f?' }),
+    ready: { strong: 'Tout a son étiquette.', after: ' Tu valides\u202f?' } satisfies Phrase,
     /** Plus rien à ranger : la phrase de l'écran Budget (§ 6). */
     nothing: { strong: 'Tout est rangé.' } satisfies Phrase,
+    /** Hors spec : rien ne peut arriver à ranger tant que le compte joint n'est pas branché. */
+    jointNotConnected: { strong: 'Rien à ranger\u202f:', after: ' le compte joint n’est pas branché.' } satisfies Phrase,
   },
+  connectJoint: 'Brancher le compte joint',
 
   label: {
     estimated: 'estimé',
@@ -50,15 +53,15 @@ export const operations = {
   },
 
   /** Un crédit est dit « reçu » au lecteur d'écran (§ 8) ; le « + » ne s'entend pas. */
-  received: (amount: string) => `reçu : ${amount}`,
+  received: (amount: string) => `reçu\u202f: ${amount}`,
   validated: 'validée',
   choices: 'Les étiquettes possibles',
   choicesLoading: 'Je cherche les étiquettes…',
   choicesFailed: 'Je n’arrive pas à lire les étiquettes.',
   pendingAtBank: (count: number) =>
     isOne(count)
-      ? 'Une autre opération est en attente chez ta banque : je te la montre quand elle est passée.'
-      : `${count} autres opérations sont en attente chez ta banque : je te les montre quand elles sont passées.`,
+      ? 'Une autre opération est en attente chez ta banque\u202f: je te la montre quand elle est passée.'
+      : `${count} autres opérations sont en attente chez ta banque\u202f: je te les montre quand elles sont passées.`,
   stillToSay: (count: number) => `Encore ${count} à dire`,
   validateAll: 'Tout valider',
   latestHeading: 'Les dernières opérations',
@@ -82,7 +85,7 @@ export const operations = {
    * et « à moi ».
    */
   suggestion: {
-    ask: (name: string | null, amount: string): Phrase => ({ strong: name === null ? `${amount}.` : `${name}, ${amount}.`, after: ' Je l’ajoute à tes charges ?' }),
+    ask: (name: string | null, amount: string): Phrase => ({ strong: name === null ? `${amount}.` : `${name}, ${amount}.`, after: ' Je l’ajoute à tes charges\u202f?' }),
     name: 'Nom',
     unnamed: 'À nommer',
     amount: 'Montant',
@@ -96,17 +99,17 @@ export const operations = {
     dismiss: 'Non, juste cette fois',
     nameField: 'Son nom',
     nameMissing: 'Un nom, d’abord.',
-    themeField: 'Quel thème ?',
+    themeField: 'Quel thème\u202f?',
     themeMissing: 'Le thème, d’abord.',
     /** La charge « à moi » du même nom, d'un autre montant, que l'API rend : on change l'un ou l'autre. */
-    exists: (name: string, amount: string, period: string) => `Tu as déjà « ${name} », à ${amount} ${period}. Change le nom ou le montant.`,
+    exists: (name: string, amount: string, period: string) => `Tu as déjà «\u202f${name}\u202f», à ${amount} ${period}. Change le nom ou le montant.`,
     /** Dit par la bulle : la charge range cette opération et les suivantes du même libellé. */
-    added: (name: string): Phrase => ({ strong: 'C’est ajouté.', after: ` « ${name} » est dans tes charges : les prochaines du même libellé s’y rangeront.` }),
+    added: (name: string): Phrase => ({ strong: 'C’est ajouté.', after: ` «\u202f${name}\u202f» est dans tes charges\u202f: les prochaines du même libellé s’y rangeront.` }),
   },
 
   /** « C'était pour le foyer ? » (§ 8.1), posée au seul titulaire d'un débit de son compte perso qui ressemble à une dépense du foyer. */
   forHousehold: {
-    ask: (amount: string): Phrase => ({ strong: `${amount}.`, after: ' C’était pour le foyer ?' }),
+    ask: (amount: string): Phrase => ({ strong: `${amount}.`, after: ' C’était pour le foyer\u202f?' }),
     yes: 'Oui, pour le foyer',
     no: 'Non, c’est perso',
     /** « Oui » : le récapitulatif de l'avance (§ 9). La charge est celle que le libellé évoque ou celle choisie, sinon « Pour le foyer ». */
@@ -116,16 +119,16 @@ export const operations = {
     }),
     validate: 'Valider',
     modify: 'Modifier',
-    chargeField: 'Pour quelle charge ?',
+    chargeField: 'Pour quelle charge\u202f?',
     chargeMissing: 'La charge, d’abord.',
     /** Une partie seulement de l'opération peut être pour le foyer (proposé). */
-    amountField: 'Pour le foyer, combien ?',
+    amountField: 'Pour le foyer, combien\u202f?',
     amountInvalid: (most: string) => `Un montant de 0,01 à ${most}.`,
   },
 
   /** « C'est ton virement vers le compte joint ? » (§ 7) : un débit du perso du montant du virement, sans crédit qui le confirme. */
   transferToJoint: {
-    ask: (amount: string): Phrase => ({ strong: `Un débit de ${amount} est parti de ton compte perso.`, after: ' C’est ton virement vers le compte joint ?' }),
+    ask: (amount: string): Phrase => ({ strong: `Un débit de ${amount} est parti de ton compte perso.`, after: ' C’est ton virement vers le compte joint\u202f?' }),
     yes: 'Oui, c’est lui',
     no: 'Non',
   },

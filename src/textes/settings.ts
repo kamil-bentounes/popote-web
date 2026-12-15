@@ -38,6 +38,8 @@ export const settings = {
     goalsPending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
     notifications: { this_device: 'Sur cet appareil', other_device: 'À réactiver', off: 'Coupées' },
     noAppliance: 'Sans appareil',
+    /** Au-delà de trois appareils (toujours deux autres au moins) : « Four, plaques et 6 autres ». */
+    appliancesAndOthers: (shown: string, others: number) => `${shown} et ${count(others)} autres`,
     kitchen: (appliances: string, supplement: string) => `${appliances} · ${supplement}`,
     household: { two: 'Vous êtes deux', alone: 'Une place libre' },
     popote: {
@@ -49,7 +51,7 @@ export const settings = {
       fine: 'Tout va bien',
       open: (reports: number) => `${count(reports)} ${plurals.select(reports) === 'one' ? 'signalement' : 'signalements'} en cours`,
       fixed: (bugs: number) => `${count(bugs)} ${plurals.select(bugs) === 'one' ? 'bug réparé' : 'bugs réparés'}`,
-      both: (open: string, fixed: string) => `${open} ; ${fixed}`,
+      both: (open: string, fixed: string) => `${open}\u202f; ${fixed}`,
     },
   },
   more: 'Ton compte, tes données',
@@ -57,11 +59,11 @@ export const settings = {
 
   /** § 5. Choix par défaut : la première fois, la bulle ne dit pas « Les jours passés gardent l'ancien objectif. » (il n'y en a pas). */
   goals: {
-    bubble: { strong: 'Tes objectifs.', after: 'Rien d’autre à suivre : l’énergie et les protéines.' },
+    bubble: { strong: 'Tes objectifs.', after: 'Rien d’autre à suivre\u202f: l’énergie et les protéines.' },
     perDay: 'par jour',
     energy: { name: 'Énergie', unit: 'kcal', spokenUnit: 'kilocalories par jour', between: (min: number, max: number) => `Entre ${number.format(min)} et ${kcal(max)}.` },
     protein: { name: 'Protéines', unit: 'g', spokenUnit: 'grammes par jour', between: (min: number, max: number) => `Entre ${number.format(min)} et ${grams(max)}.` },
-    perMeal: { before: 'Un repas : environ ', energy: kcal, and: ' et ', protein: grams, after: '.' },
+    perMeal: { before: 'Un repas\u202f: environ ', energy: kcal, and: ' et ', protein: grams, after: '.' },
     notSet: 'Pas encore réglés',
     helpMe: 'Aide-moi à choisir',
     asBefore: 'Comme avant',
@@ -69,12 +71,12 @@ export const settings = {
     save: 'Enregistrer',
     confirm: {
       question: (energy: number, protein: number, firstTime: boolean) =>
-        `${kcal(energy)} et ${grams(protein)}, ${firstTime ? 'dès aujourd’hui' : 'à partir de demain'} ?`,
+        `${kcal(energy)} et ${grams(protein)}, ${firstTime ? 'dès aujourd’hui' : 'à partir de demain'}\u202f?`,
       after: 'Les jours passés gardent l’ancien objectif.',
       yes: 'Oui',
       no: 'Non',
     },
-    done: { bubble: 'Réglé !', stamp: 'Réglé' },
+    done: { bubble: 'Réglé\u202f!', stamp: 'Réglé' },
     /**
      * § 5.1. Choix par défaut, révisables : le bouton qui mène du poids à la proposition (« Proposer ») et les noms lus des boutons du
      * compteur, que la spec ne donne pas.
@@ -84,7 +86,7 @@ export const settings = {
       aim: { question: 'Tu veux…', keep: 'Tenir mon poids', lose: 'Perdre un peu', muscle: 'Prendre du muscle' },
       activity: { question: 'Tu bouges…', low: 'Peu', some: 'Un peu', high: 'Beaucoup' },
       weight: {
-        question: 'Ton poids, à peu près ?',
+        question: 'Ton poids, à peu près\u202f?',
         unit: 'kg',
         less: 'Un kilo de moins',
         more: 'Un kilo de plus',
@@ -106,8 +108,8 @@ export const settings = {
       pending: (energy: number, protein: number) => `${kcal(energy)} · ${grams(protein)} dès demain`,
       notSet: (name: string) => `${name} n’a pas encore réglé les siens.`,
       today: {
-        energy: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${kcal(goal)}`,
-        protein: (value: number, goal: number) => `Aujourd’hui : ${number.format(value)} / ${grams(goal)}`,
+        energy: (value: number, goal: number) => `Aujourd’hui\u202f: ${number.format(value)} / ${kcal(goal)}`,
+        protein: (value: number, goal: number) => `Aujourd’hui\u202f: ${number.format(value)} / ${grams(goal)}`,
       },
     },
   },
@@ -120,7 +122,7 @@ export const settings = {
   food: {
     title: 'Ce que je mange',
     open: 'Ce que je mange',
-    back: 'Retour à « Mes objectifs »',
+    back: 'Retour à «\u202fMes objectifs\u202f»',
     bubble: { strong: 'Ce que tu me dis ici, je m’en sers pour choisir les recettes.', after: 'L’autre le voit aussi, pour cuisiner pour vous deux.' },
     tastes: {
       title: 'Mes goûts',
@@ -136,7 +138,7 @@ export const settings = {
       consent: {
         strong: 'Tes allergies sont une donnée de santé.',
         after:
-          'Je m’en sers pour écarter des recettes, et elles partent au service qui me fait réfléchir quand il choisit pour toi. Tu peux les retirer quand tu veux : elles sont alors effacées.',
+          'Je m’en sers pour écarter des recettes, et elles partent au service qui me fait réfléchir quand il choisit pour toi. Tu peux les retirer quand tu veux\u202f: elles sont alors effacées.',
         accept: 'J’accepte',
         decline: 'Pas maintenant',
       },
@@ -145,7 +147,7 @@ export const settings = {
       save: 'Enregistrer',
       saved: 'C’est noté.',
       withdraw: 'Retirer mes allergies',
-      withdrawQuestion: 'Retirer et effacer tes allergies ? Je ne pourrai plus les écarter de ce que je propose.',
+      withdrawQuestion: 'Retirer et effacer tes allergies\u202f? Je ne pourrai plus les écarter de ce que je propose.',
       withdrawYes: 'Retirer',
       withdrawNo: 'Garder',
       withdrawn: 'Tes allergies sont effacées.',
@@ -170,7 +172,7 @@ export const settings = {
       title: (name: string) => `Ce que mange ${name}`,
       vegetarian: 'Végétarien',
       moreProtein: 'Plus protéiné',
-      allergies: (names: string) => `Allergies : ${names}.`,
+      allergies: (names: string) => `Allergies\u202f: ${names}.`,
       noAllergy: 'Aucune allergie.',
       unknownAllergies: 'Allergies pas encore dites.',
     },
@@ -180,6 +182,7 @@ export const settings = {
   // question de « … », le refus du nombre, « C'est bon », la feuille du complément sans produit, et la cuisine changée entre-temps
   // (reprise du § 8).
   kitchen: {
+    bubble: { strong: 'La cuisine du foyer.', after: 'Je m’en sers pour choisir les recettes et préparer les sessions.' },
     confirm: 'C’est bon',
     appliances: {
       title: 'Mes appareils',
@@ -198,10 +201,10 @@ export const settings = {
       units: { four: ['plat', 'plats'], plaques: ['feu', 'feux'] } as Readonly<Record<string, readonly [string, string]>>,
       atOnce: 'à la fois',
       labelled: (name: string, count: string) => `${name} · ${count}`,
-      capacityOf: (name: string) => `${name} : combien à la fois ?`,
+      capacityOf: (name: string) => `${name}\u202f: combien à la fois\u202f?`,
       capacityRange: 'Entre 1 et 8.',
-      on: (label: string) => `Noté : ${label}.`,
-      off: (name: string) => `Noté : sans ${name.toLocaleLowerCase('fr')}.`,
+      on: (label: string) => `Noté\u202f: ${label}.`,
+      off: (name: string) => `Noté\u202f: sans ${name.toLocaleLowerCase('fr')}.`,
     },
     supplement: {
       title: 'Le complément',
@@ -210,15 +213,15 @@ export const settings = {
       change: 'Changer',
       noFood: 'Aucun de vos produits n’a de protéines connues.',
       noProtein: 'Ce produit n’a pas de protéines connues.',
-      chosen: (name: string) => `Noté : ${name} comme complément.`,
-      chosenNone: 'Noté : aucun complément.',
+      chosen: (name: string) => `Noté\u202f: ${name} comme complément.`,
+      chosenNone: 'Noté\u202f: aucun complément.',
     },
     meals: {
       title: 'Les repas à remplir',
       dinner: 'Les soirs',
       lunch: 'Les midis',
       chosen: ({ lunch, dinner }: { lunch: boolean; dinner: boolean }) =>
-        `Noté : ${lunch && dinner ? 'les soirs et les midis' : dinner ? 'les soirs' : lunch ? 'les midis' : 'aucun repas'}.`,
+        `Noté\u202f: ${lunch && dinner ? 'les soirs et les midis' : dinner ? 'les soirs' : lunch ? 'les midis' : 'aucun repas'}.`,
     },
     stale: { strong: 'La cuisine vient de changer.', after: 'Regarde, puis recommence.' },
     // « Nos produits » (§ 7). Ne sont pas dans la spec, choix par défaut : la forme d'une ligne, les champs de la feuille et leurs
@@ -237,7 +240,7 @@ export const settings = {
         kcal: 'Calories pour 100 g',
         protein: 'Protéines pour 100 g, en g',
         unit: 'L’unité',
-        unitHelp: '« g » pour le compter au gramme, sinon « pot », « tranche »…',
+        unitHelp: '«\u202fg\u202f» pour le compter au gramme, sinon «\u202fpot\u202f», «\u202ftranche\u202f»…',
         weight: 'Le poids d’une unité, en g',
       },
       invalid: {
@@ -250,17 +253,17 @@ export const settings = {
       save: 'Enregistrer',
       remove: 'Retirer ce produit',
       confirm: {
-        question: (name: string) => `Retirer ${name} ?`,
+        question: (name: string) => `Retirer ${name}\u202f?`,
         after: 'Ce qui est déjà noté ne change pas.',
         yes: 'Retirer',
         keep: 'Garder',
       },
       nameTaken: 'Un autre produit porte déjà ce nom.',
-      needsProtein: 'C’est ton complément : il lui faut des protéines.',
+      needsProtein: 'C’est ton complément\u202f: il lui faut des protéines.',
       isSupplement: { strong: 'C’est ton complément.', after: 'Choisis-en un autre d’abord.' },
       stale: { strong: 'Ce produit vient de changer.', after: 'Regarde, puis recommence.' },
       gone: 'Ce produit a déjà été retiré.',
-      corrected: (name: string) => `Noté : ${name} corrigé.`,
+      corrected: (name: string) => `Noté\u202f: ${name} corrigé.`,
       removed: (name: string) => `${name} retiré.`,
     },
   },
@@ -279,19 +282,20 @@ export const settings = {
     retry: 'Réessayer',
     household: 'De vous',
     intro: { strong: 'Voilà ce que j’ai appris de vous.', after: 'Retire ce qui est faux.' },
-    genres: { unit_weight: 'Les poids', aisle_order: 'L’ordre des rayons' },
+    genres: { unit_weight: 'Les poids', ingredient_word: 'Les mots des recettes', aisle_order: 'L’ordre des rayons' },
     unitWeight: (food: string, unit: string, grams: number) =>
-      `${food} : 1 ${unit}, c’est ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(grams)} g`,
-    aisleOrder: (store: string, aisles: readonly string[]) => (aisles.length === 0 ? store : `${store} : ${aisles.join(', puis ')}`),
+      `${food}\u202f: 1 ${unit}, c’est ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(grams)} g`,
+    ingredientWord: (term: string, food: string) => `${term}, c’est ${food}`,
+    aisleOrder: (store: string, aisles: readonly string[]) => (aisles.length === 0 ? store : `${store}\u202f: ${aisles.join(', puis ')}`),
     stepDurations: 'Vos durées en cuisine',
-    forget: (line: string) => `Oublier « ${line} »`,
+    forget: (line: string) => `Oublier «\u202f${line}\u202f»`,
     forgetAll: 'Tout oublier',
-    forgetAllOf: (what: string) => `Tout oublier : ${what}`,
+    forgetAllOf: (what: string) => `Tout oublier\u202f: ${what}`,
     more: 'Voir plus',
     forgotten: { strong: 'Oublié.', after: 'Je te le redemanderai.' },
     undone: 'C’est remis.',
     alreadyForgotten: 'C’était déjà oublié.',
-    tooLate: 'Trop tard pour annuler : c’est oublié.',
+    tooLate: 'Trop tard pour annuler\u202f: c’est oublié.',
     relearned: 'Je l’ai déjà réappris entre-temps.',
     gone: 'Ce que j’avais retenu n’existe plus.',
     // « De toi » (§ 7) : la bulle, le vide et « Tout oublier de moi » sont de la spec ; le reste est choisi par défaut, à relire.
@@ -305,8 +309,8 @@ export const settings = {
       habits: 'Tes habitudes',
       habitItems: (items: readonly { name: string; usual_quantity: number; unit: string }[]) =>
         items.map(({ name, usual_quantity: quantity, unit }) => `${name} ${quantity} ${unit}`).join(' · '),
-      review: { question: 'Toujours vrai ?', yes: 'Oui, toujours' },
-      scope: { legend: 'Pour qui ?', moi: 'Pour moi', foyer: 'Pour le foyer' },
+      review: { question: 'Toujours vrai\u202f?', yes: 'Oui, toujours' },
+      scope: { legend: 'Pour qui\u202f?', moi: 'Pour moi', foyer: 'Pour le foyer' },
       value: 'Ce que c’est',
       values: {
         saute_le_petit_dejeuner: 'Pas de petit-déjeuner',
@@ -334,15 +338,15 @@ export const settings = {
       nameTaken: 'Tu as déjà une habitude de ce nom.',
       quantity: (food: string, unit: string) => `${food}, en ${unit}`,
       quantityRange: (step: number) => (step === 5 ? 'De 5 à 200, de 5 en 5.' : 'De 1 à 20.'),
-      outdated: 'Un aliment a changé depuis : seul le nom se corrige.',
+      outdated: 'Un aliment a changé depuis\u202f: seul le nom se corrige.',
       factTaken: 'Je le sais déjà pour le foyer.',
-      factsFull: 'J’en sais déjà beaucoup pour le foyer : retires-en un d’abord.',
+      factsFull: 'J’en sais déjà beaucoup pour le foyer\u202f: retires-en un d’abord.',
       stale: { strong: 'Ça vient de changer.', after: 'Regarde, puis recommence.' },
       save: 'Enregistrer',
       forgetFact: 'Oublier ce fait',
       forgetHabit: 'Oublier cette habitude',
       confirm: {
-        question: (line: string) => `Oublier « ${line} » ?`,
+        question: (line: string) => `Oublier «\u202f${line}\u202f»\u202f?`,
         fact: 'Je te le redemanderai.',
         habit: 'Les repas déjà notés ne changent pas.',
         yes: 'Oublier',
@@ -352,7 +356,7 @@ export const settings = {
       forgotten: 'Oublié.',
       alreadyGone: 'C’était déjà oublié.',
       forgetMe: 'Tout oublier de moi',
-      forgetMeConfirm: { question: 'Tout oublier de toi ?', after: 'Tes faits et tes habitudes s’effacent. Je te les redemanderai.', yes: 'Tout oublier' },
+      forgetMeConfirm: { question: 'Tout oublier de toi\u202f?', after: 'Tes faits et tes habitudes s’effacent. Je te les redemanderai.', yes: 'Tout oublier' },
       forgotMe: 'J’ai tout oublié de toi.',
       forgetMeStopped: 'Je n’ai rien oublié. Réessaie.',
     },
@@ -409,10 +413,10 @@ export const settings = {
       button: 'Télécharger',
       // La liste fermée de ce que le fichier contient (spec § 11) ; sans foyer, la première seule.
       contents: {
-        mine: 'À toi : ton profil (prénom, adresse mail, couleur), tes objectifs et leur historique, tes repas notés, tes réglages, tes faits, tes habitudes et le fil de ta conversation avec Popote, tes signalements (texte, état, réponse).',
+        mine: 'À toi\u202f: ton profil (prénom, adresse mail, couleur), tes objectifs et leur historique, tes repas notés, tes réglages, tes faits, tes habitudes et le fil de ta conversation avec Popote, tes signalements (texte, état, réponse).',
         household:
-          'Ce que tu lis dans l’appli, du foyer et de l’autre : les recettes, le frigo, les sessions de cuisine, le budget commun et tout ce qui y est lisible (revenus, charges, avances, parts, saisies), la semaine, ses repas et ses objectifs.',
-        never: 'Jamais ce qui n’est lisible que par l’autre : ses signalements, son adresse, ses faits, ses habitudes et le fil de sa conversation avec Popote.',
+          'Ce que tu lis dans l’appli, du foyer et de l’autre\u202f: les recettes, le frigo, les sessions de cuisine, le budget commun et tout ce qui y est lisible (revenus, charges, avances, parts, saisies), la semaine, ses repas et ses objectifs.',
+        never: 'Jamais ce qui n’est lisible que par l’autre\u202f: ses signalements, son adresse, ses faits, ses habitudes et le fil de sa conversation avec Popote.',
       },
     },
     eraseAll: 'Tout effacer',
@@ -450,7 +454,7 @@ export const settings = {
       reached: { day: 'Limite du jour atteinte', month: 'Limite du mois atteinte' },
       dayBack: { open: (time: string) => `Ça repart à ${time}.`, full: (time: string) => `Je reviens à ${time}.` },
       monthBack: (day: number) => `Ça repart le ${day === 1 ? '1er' : day}.`,
-      shared: 'Vous le partagez à deux : c’est le compteur du foyer.',
+      shared: 'Vous le partagez à deux\u202f: c’est le compteur du foyer.',
       alone: 'Ce compteur est à toi seul.',
       uncounted: 'Je ne compte rien pour l’instant.',
       resting: {
@@ -466,7 +470,7 @@ export const settings = {
       title: 'Ma voix',
       speaks: 'Popote parle',
       listen: 'Écouter',
-      hello: (name: string | null) => (name === null ? 'Bonjour !' : `Bonjour ${name} !`),
+      hello: (name: string | null) => (name === null ? 'Bonjour\u202f!' : `Bonjour ${name}\u202f!`),
       unavailable: 'Pas disponible sur cet appareil.',
     },
     /**
@@ -476,7 +480,7 @@ export const settings = {
     knowledge: {
       title: 'Ce que je sais de toi',
       see: 'Voir',
-      back: 'Retour à « Popote et moi »',
+      back: 'Retour à «\u202fPopote et moi\u202f»',
       // Les listes sont celles que rend l'API ; chaque code a ses mots, la même ligne d'une liste à l'autre. Hors spec, à relire : les mots de
       // ce que la spec ne nommait pas (la journée de l'autre, les courses, les goûts du foyer, les photos, la dictée), la troisième liste et la lecture en échec.
       read: { title: 'Ce que je lis dans l’appli pour te répondre' },
@@ -486,8 +490,8 @@ export const settings = {
         first_name: 'Ton prénom',
         email_address: 'Ton adresse mail',
         household_name: 'Le nom du foyer',
-        other_member_day: 'La journée de l’autre : ses objectifs, ses jauges, ses repas',
-        weight: 'Ton poids : il ne quitte pas ton téléphone (si tu me l’écris, c’est une phrase comme une autre)',
+        other_member_day: 'La journée de l’autre\u202f: ses objectifs, ses jauges, ses repas',
+        weight: 'Ton poids\u202f: il ne quitte pas ton téléphone (si tu me l’écris, c’est une phrase comme une autre)',
         my_goals: 'Tes objectifs',
         my_meals: 'Ce que tu notes avoir mangé',
         week: 'La semaine du foyer',
@@ -496,19 +500,19 @@ export const settings = {
         recipes: 'Vos recettes',
         facts: 'Ce que j’ai retenu de toi et du foyer',
         allergies: 'Les allergies, pour juger une recette que j’invente',
-        tastes: 'Les goûts du foyer : végétarien, plus de protéines',
-        photos: 'Les photos que tu me montres : ticket, étiquette, prix',
+        tastes: 'Les goûts du foyer\u202f: végétarien, plus de protéines',
+        photos: 'Les photos que tu me montres\u202f: ticket, étiquette, prix',
         voice: 'Ce que tu me dictes',
       } satisfies Record<DataCategory, string>,
       readFailed: 'Je n’arrive pas à relire ce que je sais de toi.',
       services: {
         title: (count: number) => (count > 1 ? 'Ces services sont extérieurs à Popote.' : 'Ce service est extérieur à Popote.'),
-        where: (location: string) => `Où il tourne : ${location}.`,
-        kept: (kept: string) => `Ce qu’il en garde : ${kept}.`,
+        where: (location: string) => `Où il tourne\u202f: ${location}.`,
+        kept: (kept: string) => `Ce qu’il en garde\u202f: ${kept}.`,
         trains: 'Il peut s’en servir pour entraîner ses modèles.',
         humanReview: 'Une personne peut les relire.',
       },
-      voice: 'Ma voix est celle de ton appareil : rien ne part pour me faire parler.',
+      voice: 'Ma voix est celle de ton appareil\u202f: rien ne part pour me faire parler.',
       remembered: 'Ce que j’ai retenu',
       data: 'Mes données',
     },
@@ -517,6 +521,7 @@ export const settings = {
   // « Notre foyer » (§ 8, § 8.1). Ne sont pas dans la spec, choix par défaut à confirmer : le nom du crayon, « Annuler », le refus du nom
   // (repris de l'API), ce qui est annoncé après un renommage, les noms des six couleurs et de la couleur prise, la phrase du prénom.
   ourHousehold: {
+    bubble: { strong: 'Le foyer, son nom et ses couleurs.', after: 'Tout se change ici.' },
     rename: 'Changer le nom',
     nameField: 'Le nom du foyer',
     save: 'Enregistrer',
@@ -527,7 +532,7 @@ export const settings = {
     color: {
       open: (name: string) => `Changer la couleur de ${name}`,
       legend: (name: string) => `La couleur de ${name}`,
-      done: 'Ça te va bien !',
+      done: 'Ça te va bien\u202f!',
       taken: { strong: (name: string) => `${name} vient de prendre cette couleur.`, after: 'Choisis-en une autre.' },
     },
     freeSeat: 'Une place libre',

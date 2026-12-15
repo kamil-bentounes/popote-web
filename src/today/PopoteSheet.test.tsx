@@ -161,10 +161,31 @@ const answeredWith = (thread: Thread, segments: Segment[]): Thread => ({
   ...thread,
   messages: thread.messages.map((message, index) => (index === thread.messages.length - 1 ? { ...message, segments } : message)),
 })
+// Le fil relu de l'API ne garde que ses douze derniers messages : un message de plus fait sortir le premier.
+const THREAD_WINDOW = 12
 /** La conclusion que l'API écrit au fil juste après avoir répondu à la validation (« C'est noté. »). */
 function concludeLater(threads: Map<string, Thread>, conclusion: string) {
-  setTimeout(() => threads.get(THREAD_ID)?.messages.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null, action: null, turn_id: null }), 50)
+  setTimeout(() => {
+    const messages = threads.get(THREAD_ID)?.messages
+    messages?.push({ role: 'assistant', at: NOW.toISOString(), segments: [{ t: 'txt', v: conclusion }], block_ref: null, action: null, turn_id: null })
+    messages?.splice(0, Math.max(messages.length - THREAD_WINDOW, 0))
+  }, 50)
 }
+/** `thread` précédé d'assez d'échanges pour remplir la fenêtre du fil relu. */
+const fullWindow = (thread: Thread): Thread => ({
+  ...thread,
+  messages: [
+    ...Array.from({ length: THREAD_WINDOW - thread.messages.length }, (_, index) => ({
+      role: index % 2 === 0 ? ('person' as const) : ('assistant' as const),
+      at: `2026-11-13T17:${String(10 + index).padStart(2, '0')}:00Z`,
+      segments: [{ t: 'txt' as const, v: index % 2 === 0 ? 'Et ce midi ?' : 'Rien de noté.' }],
+      block_ref: null,
+      action: null,
+      turn_id: null,
+    })),
+    ...thread.messages,
+  ],
+})
 const refusal = (status: number, code: string, block?: Block) =>
   HttpResponse.json({ ...problem(status, code), ...(block && { block }) }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
@@ -390,6 +411,7 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(bubbles().at(-1)).toBe('popote : J’ai beaucoup parlé aujourd’hui : je ne réponds plus jusqu’à demain matin. Tout le reste de l’appli marche.'))
       expect(within(log()).getByText(texts.popote.resting.tomorrow.strong).tagName).toBe('STRONG')
       expect(field()).toBeDisabled()
+      expect(within(sheet).getByRole('button', { name: texts.talkBar.microphone })).toBeDisabled()
       for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
       expect(potState()).toBe('sommeil')
       await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à demain.'))
@@ -632,6 +654,25 @@ describe('la feuille de Popote', () => {
       expect(within(recap()).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([words.marks.compris, words.marks.compris, words.marks.compris])
       await waitFor(() => expect(recap()).toHaveFocus())
       await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté. Il te reste 1 222 kcal aujourd’hui.'))
+    })
+
+    it('validé dans un fil plein, le focus reste sur le bloc quand sa conclusion fait sortir le premier message du fil relu', async () => {
+      const { threads } = assistant({ thread: fullWindow(withBlock(recapBlock())) })
+      blockRoutes(threads, {
+        validate: () => {
+          concludeLater(threads, 'Tout est noté.')
+          return HttpResponse.json({ block: recapBlock({ state: 'validated', can_validate: false }), meal_entry: null })
+        },
+      })
+      const { user } = await openPopote()
+      await waitFor(() => expect(validateButton()).toBeEnabled())
+      await user.click(validateButton()!)
+      await waitFor(() => expect(recap()).toHaveFocus())
+      const focused = recap()
+      await waitFor(() => expect(bubbles().at(-1)).toBe('popote : Tout est noté.'))
+      expect(bubbles()).toHaveLength(THREAD_WINDOW + 1)
+      expect(recap()).toBe(focused)
+      expect(focused).toHaveFocus()
     })
 
     it.each([

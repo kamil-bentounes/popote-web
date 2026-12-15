@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creeEmetteur, type Evenements } from '../api/evenements'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { annonces, reveil as textes } from '../textes/reveil'
 import { MotionProvider } from '../ui/MotionProvider'
 import { EcranReveil } from './EcranReveil'
@@ -134,7 +135,7 @@ describe('EcranReveil', () => {
     expect(screen.getByRole('status')).toBe(region)
     textesAnnonces.push(region.textContent ?? '')
     expect(textesAnnonces).toEqual([annonces.reveil, annonces.pret])
-    expect(screen.getByText(textes.pret)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.pret))).toBeInTheDocument()
     expect(document.querySelector('.marmite')).toHaveAttribute('data-etat', 'joie')
   })
 
@@ -199,7 +200,7 @@ describe('EcranReveil', () => {
     await essai.fin('a', { statut: 500 })
     await essai.avance(AFFICHAGE_MIN_MS)
     expect(titre()).toBeNull()
-    expect(screen.queryByText(textes.pret)).toBeNull()
+    expect(screen.queryByText(plain(textes.pret))).toBeNull()
   })
 
   it('n’a aucune violation axe, au réveil comme au « prêt »', async () => {
@@ -209,7 +210,7 @@ describe('EcranReveil', () => {
     expect(await verifieAxe(document.getElementById('transverses')!)).toEqual([])
     vi.useFakeTimers()
     await essai.fin('a')
-    expect(screen.getByText(textes.pret)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.pret))).toBeInTheDocument()
     vi.useRealTimers()
     expect(await verifieAxe(document.getElementById('transverses')!)).toEqual([])
   })

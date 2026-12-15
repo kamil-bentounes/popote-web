@@ -623,7 +623,9 @@ part à jeter n'est pas comptée ; « à jeter » passe avant « à sortir ».
 | Des parts à jeter | 21 parts, 1 à jeter |
 | Aucune part | Vide |
 
-**Le bouton « + »**, en bas à droite, ouvre « Ajouter » (§ 11).
+**Le bouton « + »**, en haut à droite, dans l'en-tête, ouvre « Ajouter » (§ 11). Il n'est pas en bas : la barre de
+Popote tient le bas de chaque écran du téléphone, et un bouton posé au-dessus d'elle couvrirait la fin de la liste
+(décision du 15/12, après la revue).
 
 ## 9. La fiche d'un plat (`/frigo/plat/:id`)
 

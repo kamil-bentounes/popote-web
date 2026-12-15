@@ -24,7 +24,7 @@ export const budgetSettings = {
     takeOver: budget.takeOver,
     disconnect: 'Débrancher',
     confirm: {
-      strong: 'Débrancher ta banque ?',
+      strong: 'Débrancher ta banque\u202f?',
       after: ' Je ne lis plus rien, et j’efface ce que ta banque m’a donné et qui n’est pas rangé. Ce qui est rangé reste.',
     } satisfies Phrase,
     cancel: 'Annuler',
@@ -38,7 +38,7 @@ export const budgetSettings = {
     none: 'Aucun compte perso branché.',
     failed: 'Je n’arrive pas à relire les comptes perso.',
     /** « Ton compte perso : •••• 4821. », ou « Tes comptes perso : •••• 4821, •••• 0937. » pour un même passage chez la banque. */
-    mine: (accounts: readonly string[]) => `${accounts.length === 1 ? 'Ton compte perso' : 'Tes comptes perso'} : ${accounts.join(', ')}.`,
+    mine: (accounts: readonly string[]) => `${accounts.length === 1 ? 'Ton compte perso' : 'Tes comptes perso'}\u202f: ${accounts.join(', ')}.`,
     masked: (last4: string) => `•••• ${last4}`,
     partner: (name: string) => `Compte perso de ${name}`,
     /** « Débrancher •••• 4821 » : chaque bouton dit son compte. */
@@ -47,17 +47,17 @@ export const budgetSettings = {
     renew: (accounts: readonly string[]) => `Renouveler ${accounts.join(', ')}`,
     connect: 'Brancher un compte perso',
     confirm: {
-      strong: 'Débrancher ce compte ?',
-      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges « à moi » et les avances que tu as validées restent.',
+      strong: 'Débrancher ce compte\u202f?',
+      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges «\u202fà moi\u202f» et les avances que tu as validées restent.',
     } satisfies Phrase,
   },
   leftover: {
     name: 'Le reste du mois',
     rules: {
       ask: 'On vous le demande chaque mois.',
-      take: 'Toujours : le reprendre.',
-      cushion: 'Toujours : le garder en coussin.',
-      deduct: 'Toujours : le déduire.',
+      take: 'Toujours\u202f: le reprendre.',
+      cushion: 'Toujours\u202f: le garder en coussin.',
+      deduct: 'Toujours\u202f: le déduire.',
     },
     // Les trois réponses du § 10, puis la question de chaque mois. Hors spec : le titre du choix.
     choices: { take: 'Le reprendre', cushion: 'Le garder en coussin', deduct: 'Le déduire', ask: 'On nous le demande' },
@@ -65,15 +65,15 @@ export const budgetSettings = {
     confirm: 'Proposer',
     cancel: 'Annuler',
     /** « C'est proposé à Léa. À partir du prochain point : « Le garder en coussin ». » (§ 10, à partir du point suivant). */
-    proposed: (name: string, choice: string): Phrase => ({ strong: `C’est proposé à ${name}.`, after: ` À partir du prochain point : « ${choice} ».` }),
+    proposed: (name: string, choice: string): Phrase => ({ strong: `C’est proposé à ${name}.`, after: ` À partir du prochain point\u202f: «\u202f${choice}\u202f».` }),
     // Hors spec : la proposition de l'autre, à laquelle on répond sur l'écran Budget.
-    fromPartner: (name: string, choice: string): Phrase => ({ strong: `${name} propose « ${choice} ».` }),
+    fromPartner: (name: string, choice: string): Phrase => ({ strong: `${name} propose «\u202f${choice}\u202f».` }),
     failed: 'Je n’arrive pas à relire le reste du mois.',
   },
   share: {
     name: 'Partage',
     /** « Selon les revenus : Sam 65 %, Léa 35 % », la sienne d'abord ; la règle seule quand l'API n'en rend pas les parts. */
-    summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule} : ${parts.join(', ')}`),
+    summary: (rule: string, parts: readonly string[] | null) => (parts === null ? rule : `${rule}\u202f: ${parts.join(', ')}`),
     part: (name: string, percent: number) => `${name} ${percent} %`,
     // Hors spec : sa propre place sans prénom.
     you: 'toi',
@@ -113,10 +113,10 @@ export const budgetSettings = {
     failed: 'Je n’arrive pas à relire les avances.',
     list: 'Les avances répétées',
     /** « Électricité : 60 € chaque mois, avancés par toi » ; « Eau : 25 € chaque mois, avancés par Léa ». */
-    advance: (label: string, amount: string, payer: string) => `${label} : ${amount} chaque mois, avancés par ${payer}`,
+    advance: (label: string, amount: string, payer: string) => `${label}\u202f: ${amount} chaque mois, avancés par ${payer}`,
     you: 'toi',
     stopText: 'Arrêter',
-    stop: (label: string) => `Arrêter l’avance « ${label} »`,
+    stop: (label: string) => `Arrêter l’avance «\u00a0${label}\u00a0»`,
   },
   learned: {
     name: 'Ce que j’ai retenu',
@@ -125,7 +125,7 @@ export const budgetSettings = {
       more ? `Plus de ${count} libellés appris` : count === 0 ? 'Aucun libellé appris.' : `${count} ${count === 1 ? 'libellé appris' : 'libellés appris'}`,
     list: 'Les libellés appris',
     /** « « edf » : Électricité » : le libellé, puis ce qu'il range. */
-    rule: (pattern: string, target: string) => `« ${pattern} » : ${target}`,
+    rule: (pattern: string, target: string) => `«\u202f${pattern}\u202f»\u202f: ${target}`,
     targets: {
       transfer: (name: string | null) => (name === null ? 'Virement' : `Virement de ${name}`),
       advance_refund: 'Remboursement d’avance',
@@ -133,7 +133,7 @@ export const budgetSettings = {
       unplanned: 'Pas prévu',
       other: 'Autre',
     },
-    remove: (pattern: string) => `Retirer « ${pattern} »`,
+    remove: (pattern: string) => `Retirer «\u202f${pattern}\u202f»`,
     removeText: 'Retirer',
     more: 'Voir plus',
     failed: 'Je n’arrive pas à les relire.',
@@ -151,7 +151,7 @@ export const budgetSettings = {
     /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. » */
     proposed: (name: string, month: string, transfers: string | null): Phrase => ({
       strong: `C’est proposé à ${name}.`,
-      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)} : ${transfers}.`,
+      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)}\u202f: ${transfers}.`,
     }),
     /** Dans une phrase : « à partir de décembre : toi 714 €, Léa 357 € ». */
     you: 'toi',
@@ -161,10 +161,10 @@ export const budgetSettings = {
     /** « Léa a dit non pour ton revenu à 2 800 €. », ou seulement « Léa a dit non. » */
     refused: (name: string, what: string | null): Phrase => ({ strong: `${name} a dit non`, after: what === null ? '.' : ` pour ${what}.` }),
     myIncome: (amount: string) => `ton revenu à ${amount}`,
-    shareRule: (rule: string) => `le partage « ${rule} »`,
-    charge: (label: string, amount: string | null) => `la charge « ${label} »${amount === null ? '' : ` à ${amount}`}`,
-    newCharge: (label: string) => `la nouvelle charge « ${label} »`,
-    removedCharge: (label: string) => `retirer « ${label} »`,
+    shareRule: (rule: string) => `le partage «\u202f${rule}\u202f»`,
+    charge: (label: string, amount: string | null) => `la charge «\u202f${label}\u202f»${amount === null ? '' : ` à ${amount}`}`,
+    newCharge: (label: string) => `la nouvelle charge «\u202f${label}\u202f»`,
+    removedCharge: (label: string) => `retirer «\u202f${label}\u202f»`,
     payMore: (amount: string, month: string) => `les ${amount} de plus ${of(month)}`,
   },
 } as const

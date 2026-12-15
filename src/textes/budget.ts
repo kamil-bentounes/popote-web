@@ -32,31 +32,31 @@ export const budget = {
     bankAccessStopped: { before: 'Mon accès à ta banque ', strong: 's’est arrêté', after: '.' },
     shareToConfirm: (author: string, share: string | null): Phrase => ({
       strong: `${author} a posé le budget.`,
-      after: share === null ? ' D’accord ?' : ` Ta part : ${share} par mois. D’accord ?`,
+      after: share === null ? ' D’accord\u202f?' : ` Ta part\u202f: ${share} par mois. D’accord\u202f?`,
     }),
     planChange: (author: string): Phrase => ({ strong: `${author} propose un changement.` }),
     /** « Sam propose un changement. Électricité : 65 € au lieu de 60 €. À partir de décembre : toi 374 €, Sam 694 €. D’accord ? » (§ 12.1) */
     planChangeDetail: (author: string, changes: readonly string[], month: string, transfers: string | null): Phrase => ({
       strong: `${author} propose un changement.`,
-      after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)} : ${transfers}.`} D’accord ?`,
+      after: `${changes.map((change) => ` ${change}`).join('')}${transfers === null ? '' : ` À partir ${of(month)}\u202f: ${transfers}.`} D’accord\u202f?`,
     }),
     /** Hors spec : « Sam propose un changement. Le reste du mois : « On nous le demande » au lieu de « Le déduire », à partir du prochain point. D’accord ? » */
     leftoverRuleChange: (author: string, rule: string, current: string): Phrase => ({
       strong: `${author} propose un changement.`,
-      after: ` Le reste du mois : « ${rule} » au lieu de « ${current} », à partir du prochain point. D’accord ?`,
+      after: ` Le reste du mois\u202f: «\u202f${rule}\u202f» au lieu de «\u202f${current}\u202f», à partir du prochain point. D’accord\u202f?`,
     }),
     /** Les phrases de `planChangeDetail`, une par changement ; hors spec, sauf celle d'une charge changée. */
     change: {
       you: 'toi',
-      charge: (label: string, costs: string) => `${label} : ${costs}.`,
+      charge: (label: string, costs: string) => `${label}\u202f: ${costs}.`,
       costs: (after: string, before: string) => `${after} au lieu de ${before}`,
       renamed: (before: string, after: string, costs: string | null) => `${before} devient ${after}${costs === null ? '' : `, ${costs}`}.`,
       chargeOther: (label: string) => `${label} change.`,
-      added: (label: string, cost: string | null) => `Nouvelle charge : ${label}${cost === null ? '' : `, ${cost}`}.`,
-      removed: (label: string) => `Charge retirée : ${label}.`,
-      myIncome: (after: string, before: string | null) => `Ton revenu : ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
-      income: (name: string, after: string, before: string | null) => `Revenu ${of(name)} : ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
-      shareRule: (after: string, before: string | null) => `Partage : « ${after} »${before === null ? '' : ` au lieu de « ${before} »`}.`,
+      added: (label: string, cost: string | null) => `Nouvelle charge\u202f: ${label}${cost === null ? '' : `, ${cost}`}.`,
+      removed: (label: string) => `Charge retirée\u202f: ${label}.`,
+      myIncome: (after: string, before: string | null) => `Ton revenu\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
+      income: (name: string, after: string, before: string | null) => `Revenu ${of(name)}\u202f: ${after}${before === null ? '' : ` au lieu de ${before}`}.`,
+      shareRule: (after: string, before: string | null) => `Partage\u202f: «\u202f${after}\u202f»${before === null ? '' : ` au lieu de «\u202f${before}\u202f»`}.`,
       shortfall: (amount: string, month: string) => `Verser les ${amount} de plus ${of(month)}.`,
       /** Un changement que l'API écrirait sans ce qu'il faut pour le dire : la bulle ne le tait pas. */
       unreadable: 'Un changement que je ne sais pas dire.',
@@ -68,20 +68,20 @@ export const budget = {
      * quand l'accepter en ferait aussi la règle du foyer.
      */
     leftoverProposal: (author: string, choice: 'take' | 'cushion' | 'deduct', always: boolean, amount: string, months: string, shares: string | null): Phrase => ({
-      strong: `${author} propose :`,
-      after: ` ${LEFTOVER_CHOICE[choice]} les ${amount} ${of(months)}${always ? ', et toujours pareil' : ''}.${shares === null ? '' : ` ${shares}.`} D’accord ?`,
+      strong: `${author} propose\u202f:`,
+      after: ` ${LEFTOVER_CHOICE[choice]} les ${amount} ${of(months)}${always ? ', et toujours pareil' : ''}.${shares === null ? '' : ` ${shares}.`} D’accord\u202f?`,
     }),
-    monthReview: (month: string): Phrase => ({ strong: `${capitalized(month)} est bouclé !`, after: ' On fait le point ?' }),
+    monthReview: (month: string): Phrase => ({ strong: `${capitalized(month)} est bouclé\u202f!`, after: ' On fait le point\u202f?' }),
     transferPrepared: (month: string, amount: string): Phrase => ({
-      strong: `${capitalized(month)} se prépare :`,
+      strong: `${capitalized(month)} se prépare\u202f:`,
       after: ` ton virement est prêt, ${amount} à verser sur le compte joint avant le 1er.`,
     }),
-    transferNewMonth: (amount: string): Phrase => ({ strong: 'Nouveau mois :', after: ` verse ${amount} sur le compte joint.` }),
+    transferNewMonth: (amount: string): Phrase => ({ strong: 'Nouveau mois\u202f:', after: ` verse ${amount} sur le compte joint.` }),
     transferOtherPaid: (me: string | null, amount: string): Phrase => ({
-      strong: me === null ? 'Bonjour !' : `Bonjour ${me} !`,
-      after: ` À toi : ${amount} à verser.`,
+      strong: me === null ? 'Bonjour\u202f!' : `Bonjour ${me}\u202f!`,
+      after: ` À toi\u202f: ${amount} à verser.`,
     }),
-    transferAnnounced: { strong: 'Merci !', after: ' Je regarde ce soir s’il est arrivé.' },
+    transferAnnounced: { strong: 'Merci\u202f!', after: ' Je regarde ce soir s’il est arrivé.' },
     transferReceivedOtherPending: (amount: string, partner: string): Phrase => ({
       strong: `${amount} bien reçus.`,
       after: ` ${partner} n’a pas encore versé.`,
@@ -93,7 +93,7 @@ export const budget = {
     },
     allSorted: { strong: 'Tout est rangé.' },
     /** Au retour de « Tout valider » (§ 8) : le gras de « Tout est rangé. » devient une fête. */
-    justSorted: 'Tout est rangé !',
+    justSorted: 'Tout est rangé\u202f!',
     /** Le lien de la bulle vers l'écran « À ranger ». */
     see: 'Voir',
     /** Le bouton sous la bulle du point à faire (§ 10) : il mène à l'écran du point. */
@@ -120,8 +120,8 @@ export const budget = {
     startsOn: (day: string) => `Le budget commence le ${day}`,
     beforeStart: 'D’ici là, je range vos opérations.',
     /** « Sur le compte : 379,30 €, dont 80 € gardés pour « Copropriété » et 60 € à décider. » ; `parts` est déjà une liste écrite. */
-    balance: (amount: string, parts: string | null) => (parts === null ? `Sur le compte : ${amount}.` : `Sur le compte : ${amount}, dont ${parts}.`),
-    keptFor: (amount: string, label: string) => `${amount} gardés pour « ${label} »`,
+    balance: (amount: string, parts: string | null) => (parts === null ? `Sur le compte\u202f: ${amount}.` : `Sur le compte\u202f: ${amount}, dont ${parts}.`),
+    keptFor: (amount: string, label: string) => `${amount} gardés pour «\u202f${label}\u202f»`,
     cushion: (amount: string) => `${amount} gardés en coussin`,
     toDecide: (amount: string) => `${amount} à décider`,
     toTake: (amount: string) => `${amount} à reprendre`,
@@ -178,7 +178,7 @@ export const budget = {
     shareToConfirm: 'Ta part à confirmer',
     changeToSee: 'Un changement à voir',
     monthlyReview: (month: string) => `Le point ${of(month)}`,
-    transferDue: (amount: string) => `Ton virement : ${amount}`,
+    transferDue: (amount: string) => `Ton virement\u202f: ${amount}`,
     toSort: (count: number) => `${count} ${isOne(count) ? 'opération' : 'opérations'} à ranger`,
     bankStale: 'Banque pas à jour',
     notStarted: (day: string) => `Commence le ${day}`,

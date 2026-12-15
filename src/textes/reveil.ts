@@ -14,7 +14,7 @@ export const reveil = {
     'Elle allume le feu…',
     'C’est plus long que d’habitude, on y est presque.',
   ] satisfies Record<Palier, string>,
-  pret: 'C’est prêt !',
+  pret: 'C’est prêt\u202f!',
 } as const
 
 /** Les deux seules annonces de l'écran : à son ouverture, puis à son « prêt ». Un changement de phrase est visuel. */

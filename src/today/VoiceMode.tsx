@@ -200,7 +200,8 @@ export function VoiceMode({ onClose, onWrite }: { onClose: () => void; onWrite: 
 
   function dictationFailure(error: unknown, audio: Blob, key: CleIdempotence, answer: boolean): Stage {
     const code = error instanceof ErreurApi ? error.code : undefined
-    if (code === 'dictee_indisponible') return { kind: 'unheard' }
+    // Sans modèle de dictée qui réponde, ou l'assistant en pause : réessayer rendrait le même refus.
+    if (code === 'dictee_indisponible' || code === 'pas_encore_possible' || code === 'assistant_indisponible') return { kind: 'unheard' }
     if (code === 'audio_illisible') return { kind: 'paused' }
     if (code === 'popote_au_repos' || (error instanceof TropDeDemandes && code === 'limite_assistant')) {
       void queryClient.invalidateQueries({ queryKey: voiceAssistantLimitOptions.queryKey })

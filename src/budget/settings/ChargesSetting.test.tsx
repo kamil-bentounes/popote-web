@@ -43,7 +43,7 @@ const checked = (where: string) =>
       return flat(said.textContent)
     })
 const line = (where: string, name: string) => within(card(where)).getByRole('group', { name })
-const amount = (where: string, name: string) => within(line(where, name)).getByRole('textbox', { name: 'Combien ?' })
+const amount = (where: string, name: string) => within(line(where, name)).getByRole('textbox', { name: 'Combien\u202f?' })
 const note = () => screen.getByRole('region', { name: 'La proposition' })
 const noNote = () => expect(screen.queryByRole('region', { name: 'La proposition' })).not.toBeInTheDocument()
 const charges = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path.startsWith('/budget/charges'))

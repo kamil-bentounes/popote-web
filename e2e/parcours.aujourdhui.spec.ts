@@ -206,6 +206,25 @@ test('7. trois aliments en une phrase : un seul récapitulatif et leur total ; q
   await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 à sortir')
 })
 
+test.describe('un fil déjà plein', () => {
+  test.use({ options: { earlierExchanges: 5 } })
+
+  test('7. « Tout valider » à la touche Entrée : la conclusion fait sortir le premier message du fil, le focus reste sur le récapitulatif', async ({ page, world, isMobile }) => {
+    await page.goto('/')
+    const popote = await tellPopote(page, isMobile, MEAL_SENTENCE)
+    const recap = popote.locator('[data-block]')
+    await expect(recap).toContainText('En tout : + 740 kcal, + 43 g prot.')
+    await expect(popote.getByText('Question 1', { exact: true })).toBeVisible()
+
+    await popote.getByRole('button', { name: 'Tout valider' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(popote.getByRole('log')).toContainText('Tout est noté.')
+    await expect(popote.getByText('Question 1', { exact: true })).toHaveCount(0)
+    await expect(recap).toBeFocused()
+    expect(world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43 })])
+  })
+})
+
 test('7. les lasagnes déjà notées ne le sont pas deux fois', async ({ page, world, isMobile }) => {
   await page.goto('/')
   await eat(page)
@@ -256,6 +275,25 @@ test.describe('Popote parle', () => {
     await expect(mode).toContainText('Tu es à 1 980 kcal et 111 g de protéines.')
     expect(dictated()).toBe(2)
     expect(world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43, estimated: true })])
+  })
+
+  test('sans modèle de dictée admis, Popote invite à écrire au lieu de faire réessayer', async ({ page, browserName, problemes }) => {
+    test.skip(browserName === 'webkit', 'le micro simulé passe par getUserMedia, qui fait tomber le WebKit sans écran')
+    const voice = await fakeVoice(page)
+    await page.route('**/api/v1/assistant/transcriptions', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, code: 'pas_encore_possible', title: 'Pas encore possible' } }),
+    )
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Parler', exact: true }).click()
+    const mode = page.getByRole('dialog', { name: 'Mode vocal' })
+    await expect.poll(voice.listening).toBe(true)
+    await voice.talk()
+    await expect(mode).toContainText('Écris-moi, je ne t’entends pas pour le moment.')
+    await expect(mode.getByRole('button', { name: 'Réessayer' })).toHaveCount(0)
+    await mode.getByRole('button', { name: 'Écrire', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Mode vocal' })).toBeHidden()
+    // Le navigateur journalise le refus voulu, une fois : un second essai serait un « Réessayer » déguisé.
+    expect(problemes.splice(0)).toEqual(['console : Failed to load resource: the server responded with a status of 503 (Service Unavailable)'])
   })
 })
 
@@ -407,7 +445,7 @@ test.describe('12. hors ligne, ou sans réponse', () => {
     await expect(mealRow(page)).toContainText('Je vérifie…', { timeout: 6_000 })
     await expect(mealRow(page)).toContainText('Pas sûr que ce soit noté.', { timeout: 10_000 })
     await expect(bubble(page)).toHaveText('Pas sûr que ce soit noté. Je n’arrive pas à joindre la cuisine.')
-    await expect(page.getByText(/Pas noté|Mangé !/)).toHaveCount(0)
+    await expect(page.getByText(/Pas noté|Mangé\s!/)).toHaveCount(0)
     await capture(page, '39-reponse-perdue')
     // Le premier envoi et ses deux reprises, avec la même saisie et la même clé ; le serveur n'en a noté qu'une.
     const sent = world.writes()

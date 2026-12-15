@@ -10,6 +10,7 @@ import { creeRouteur } from '../../router'
 import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const textes = settings.food
@@ -139,7 +140,7 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(within(lea).queryByRole('button')).toBeNull()
     expect(lea).toHaveTextContent(textes.other.vegetarian)
     expect(lea).not.toHaveTextContent(textes.other.moreProtein)
-    expect(lea).toHaveTextContent(textes.other.allergies('Arachides, Lait'))
+    expect(lea).toHaveTextContent(plain(textes.other.allergies('Arachides, Lait')))
     await verifieAxe(container)
   })
 
@@ -311,7 +312,7 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(allergene('Gluten')).toHaveAttribute('aria-pressed', 'true')
     expect(allergene('Lait')).toHaveAttribute('aria-pressed', 'false')
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdraw }))
-    expect(allergies()).toHaveTextContent(textes.allergies.withdrawQuestion)
+    expect(allergies()).toHaveTextContent(plain(textes.allergies.withdrawQuestion))
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawNo }))
     expect(within(allergies()).getByRole('button', { name: textes.allergies.withdraw })).toHaveFocus()
     expect(envois).toEqual([])
