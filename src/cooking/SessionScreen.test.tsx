@@ -86,6 +86,31 @@ describe('une session (/cuisiner/session/:id)', () => {
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/cuisiner'))
   })
 
+  it('rouverte après que l’autre téléphone l’a lancée, elle se relit et mène à la cuisine, pas à une étape gardée', async () => {
+    const api = fakeCooking(server, [session(1, { state: 'shopping' })])
+    const { routeur } = mount(at('/menu'))
+    await screen.findByText('4 / 10 parts')
+    await routeur.navigate({ to: '/cuisiner' })
+    api.change(ID, { state: 'cooking' })
+
+    await routeur.navigate({ to: '/cuisiner/session/$id', params: { id: ID } })
+
+    await waitFor(() => expect(routeur.state.location.pathname).toBe(at('/cuisine')))
+  })
+
+  it('rouverte sans réseau, elle s’ouvre à l’étape de la session gardée', async () => {
+    fakeCooking(server, [session(1, { state: 'shopping' })])
+    const { routeur } = mount(at('/menu'))
+    await screen.findByText('4 / 10 parts')
+    await routeur.navigate({ to: '/cuisiner' })
+    onlineManager.setOnline(false)
+
+    await routeur.navigate({ to: '/cuisiner/session/$id/menu', params: { id: ID } })
+
+    expect(await screen.findByText('4 / 10 parts')).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe(at('/menu'))
+  })
+
   it('une session d’un autre foyer est introuvable', async () => {
     fakeCooking(server, [session(1)], { stranger: ID })
     mount(at('/menu'))
