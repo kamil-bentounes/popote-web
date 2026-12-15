@@ -60,7 +60,7 @@ function ChosenMenu({ id }: { id: string }) {
 
   const action = (recipe: RecipeItem) => {
     const servings = retained.get(recipe.id)
-    if (servings !== undefined) return <p className="pastille pastille--menthe">{texts.menu.retainedMark(servings)}</p>
+    if (servings !== undefined) return <p className="pastille pastille--menthe max-w-full whitespace-normal">{texts.menu.retainedMark(servings)}</p>
     return (
       <Button
         size="petit"

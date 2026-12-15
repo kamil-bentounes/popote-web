@@ -255,7 +255,7 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     expect(api.stopPreviews).toEqual([[]])
     // Un arrêt ne fête rien : « C'est cuit ! » est la dernière étape faite. On dresse.
     await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
-    expect(screen.queryByRole('heading', { name: 'C’est cuit !' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
   })
 
   it('sans aucune recette cuite, la session est arrêtée : retour à l’entrée de Cuisiner', async () => {
@@ -295,14 +295,14 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     expect(api.stopPreviews).toEqual([[], [LASAGNES]])
     const see = within(sheet).getByRole('button', { name: 'Voir' })
     expect(see).toHaveAttribute('aria-expanded', 'false')
-    expect(within(sheet).queryByRole('button', { name: 'Oignons : 5, il en reste 2' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' })).not.toBeInTheDocument()
     await user.click(see)
     expect(see).toHaveAttribute('aria-expanded', 'true')
-    expect(within(sheet).getByRole('button', { name: 'Farine : 500\u00a0g, il en reste 200\u00a0g' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Farine\u202f: 500\u00a0g, il en reste 200\u00a0g' })).toBeInTheDocument()
     expect(within(sheet).getByText('2 ingrédients que je ne sais pas compter')).toBeInTheDocument()
 
-    await user.click(within(sheet).getByRole('button', { name: 'Oignons : 5, il en reste 2' }))
-    const field = within(sheet).getByRole('textbox', { name: 'Oignons : il en reste combien ?' })
+    await user.click(within(sheet).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
+    const field = within(sheet).getByRole('textbox', { name: 'Oignons\u202f: il en reste combien\u202f?' })
     await user.clear(field)
     await user.type(field, '2,5')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
@@ -310,7 +310,7 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
     await user.clear(field)
     await user.type(field, '3')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
-    expect(within(sheet).getByRole('button', { name: 'Oignons : 5, il en reste 3' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 3' })).toBeInTheDocument()
 
     await user.click(within(sheet).getByRole('button', { name: 'Arrêter la session' }))
 
@@ -334,14 +334,14 @@ describe('« Arrêter la session » (§ 11.6, § 12.4)', () => {
       ['« Curry » : c’est cuit ?', 'Oui'],
     ])
     await user.click(await within(sheet).findByRole('button', { name: 'Voir' }))
-    await user.click(within(sheet).getByRole('button', { name: 'Farine : 500\u00a0g, il en reste 200\u00a0g' }))
-    const field = within(sheet).getByRole('textbox', { name: 'Farine : il en reste combien ?' })
+    await user.click(within(sheet).getByRole('button', { name: 'Farine\u202f: 500\u00a0g, il en reste 200\u00a0g' }))
+    const field = within(sheet).getByRole('textbox', { name: 'Farine\u202f: il en reste combien\u202f?' })
     await user.clear(field)
     await user.type(field, '350')
     await user.click(within(sheet).getByRole('button', { name: 'Garder' }))
 
     await user.click(within(sheet).getByRole('switch', { name: 'Ne touche pas au placard' }))
-    expect(within(sheet).queryByRole('button', { name: 'Farine : 500\u00a0g, il en reste 350\u00a0g' })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Farine\u202f: 500\u00a0g, il en reste 350\u00a0g' })).not.toBeInTheDocument()
     await user.click(within(sheet).getByRole('button', { name: 'Arrêter la session' }))
 
     await waitFor(() =>
@@ -487,7 +487,7 @@ describe('« C’est cuit ! » (§ 11.6)', () => {
     const { routeur, user } = lastStep(finished)
     await user.click(await screen.findByRole('button', { name: 'Fait' }))
 
-    const heading = await screen.findByRole('heading', { level: 2, name: 'C’est cuit !' })
+    const heading = await screen.findByRole('heading', { level: 2, name: 'C’est cuit\u202f!' })
     expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`)
     expect(screen.getByText(phrase(line))).toBeInTheDocument()
     expect(heading).toHaveFocus()
@@ -498,19 +498,19 @@ describe('« C’est cuit ! » (§ 11.6)', () => {
     await user.click(await screen.findByRole('button', { name: 'Fait' }))
     await user.click(await screen.findByRole('button', { name: 'On range' }))
 
-    expect(screen.queryByRole('heading', { name: 'C’est cuit !' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
     await waitFor(() => expect(bubbleText()).toBe('On dresse ! 4 barquettes.'))
     expect(bubble()).toHaveFocus()
     await act(() => routeur.navigate({ to: '/cuisiner' }))
     await act(() => routeur.navigate({ to: '/cuisiner/session/$id/ranger', params: { id: ID } }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${ID}/ranger`))
-    expect(screen.queryByRole('heading', { name: 'C’est cuit !' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'C’est cuit\u202f!' })).not.toBeInTheDocument()
   })
 
   it('n’a aucune violation axe', async () => {
     const { container, user } = lastStep(ENDED)
     await user.click(await screen.findByRole('button', { name: 'Fait' }))
-    await screen.findByRole('heading', { name: 'C’est cuit !' })
+    await screen.findByRole('heading', { name: 'C’est cuit\u202f!' })
     expect(await verifieAxe(container)).toEqual([])
   })
 })

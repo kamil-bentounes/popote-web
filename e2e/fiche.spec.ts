@@ -175,7 +175,7 @@ async function auDessusDeLaBarre(page: Page) {
   const bas = await page
     .getByRole('button', { name: 'On aime' })
     .evaluate((bouton) => bouton.closest('section')!.getBoundingClientRect().bottom)
-  const barre = await page.getByRole('group', { name: 'Parts' }).evaluate((parts) => parts.closest('.fixed')!.getBoundingClientRect().top)
+  const barre = await page.getByRole('group', { name: 'Parts' }).evaluate((parts) => parts.closest('.sticky')!.getBoundingClientRect().top)
   return bas <= barre
 }
 
@@ -212,7 +212,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await pose(page)
   await expect(page.getByRole('list', { name: 'Ingrédients' }).getByRole('listitem')).toHaveCount(7)
   await etapesLisibles(page)
-  const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.fixed')!.getBoundingClientRect().toJSON() as DOMRect)
+  const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.sticky')!.getBoundingClientRect().toJSON() as DOMRect)
   expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
   expect(await tropPetits(page)).toEqual([])
   await expectNoHorizontalScroll(page)

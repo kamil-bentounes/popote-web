@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { ErreurApi } from '../api/erreurs'
@@ -47,6 +47,22 @@ const OUTCOME_OF_CODE: Partial<Record<string, MenuOutcome>> = {
 }
 
 /**
+ * Pourquoi la session `id` n'a pas pris l'écriture, relue quand le refus dit qu'elle a changé. `already` : la recette y est déjà
+ * (retenue sur l'autre téléphone, ou une réponse perdue).
+ */
+export function menuRefusal(queryClient: QueryClient, id: string, error: Error): MenuOutcome | { kind: 'already' } {
+  if (!(error instanceof ErreurApi)) return { kind: 'failed', error }
+  if (error.status === 404 || error.status === 409 || error.status === 412) void rereadCooking(queryClient, id)
+  const known = error.code === undefined ? undefined : OUTCOME_OF_CODE[error.code]
+  if (known !== undefined) return known
+  if (error.code === 'recette_deja_retenue') return { kind: 'already' }
+  // Une recette supprimée, ou retirée du menu sur l'autre téléphone : la liste et le menu se relisent.
+  if (error.status === 404) void rereadRecipes(queryClient)
+  if (error.status === 404 || error.status === 412) return { kind: 'stale' }
+  return { kind: 'failed', error }
+}
+
+/**
  * Retenir une recette au menu, changer ses parts, la retirer, puis le valider (« On passe aux courses »). Les écritures d'une session
  * partent l'une après l'autre ; une recette en cours d'envoi n'en reçoit pas d'autre, les autres restent libres. La version se lit au
  * départ de l'envoi, pas à l'appui : une écriture en file part sur ce que la précédente a posé. Les parts d'une recette retenue sont
@@ -68,16 +84,9 @@ export function useMenuWrites(id: string) {
   }
 
   const refused = (error: Error) => {
-    if (!(error instanceof ErreurApi)) return setOutcome({ kind: 'failed', error })
-    if (error.status === 404 || error.status === 409 || error.status === 412) void rereadCooking(queryClient, id)
-    const known = error.code === undefined ? undefined : OUTCOME_OF_CODE[error.code]
-    if (known !== undefined) return setOutcome(known)
-    // Retenue entre-temps (l'autre téléphone, une réponse perdue) : le menu relu la montre, il n'y a rien à dire.
-    if (error.code === 'recette_deja_retenue') return
-    // Une recette supprimée, ou retirée du menu sur l'autre téléphone : la liste et le menu se relisent.
-    if (error.status === 404) void rereadRecipes(queryClient)
-    if (error.status === 404 || error.status === 412) return setOutcome({ kind: 'stale' })
-    setOutcome({ kind: 'failed', error })
+    const outcome = menuRefusal(queryClient, id, error)
+    // Retenue entre-temps : le menu relu la montre, il n'y a rien à dire.
+    if (outcome.kind !== 'already') setOutcome(outcome)
   }
 
   const mutation = useMutation<CookingSession, Error, MenuWrite>({

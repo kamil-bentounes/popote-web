@@ -111,7 +111,7 @@ describe('« C’était ces courses ? »', () => {
 
     await user.click(within(await question('61,80 €')).getByRole('button', { name: 'Oui' }))
 
-    const choice = await screen.findByRole('group', { name: 'C’était pour dimanche, ou pour aujourd’hui ?' })
+    const choice = await screen.findByRole('group', { name: 'C’était pour dimanche, ou pour aujourd’hui\u202f?' })
     expect(within(choice).getByRole('button', { name: 'Pour dimanche' })).toHaveFocus()
     await user.click(within(choice).getByRole('button', { name: 'Pour aujourd’hui' }))
 
@@ -132,7 +132,7 @@ describe('« C’était ces courses ? »', () => {
 
     await user.click(within(await question('61,80 €')).getByRole('button', { name: 'Oui' }))
 
-    const choice = await screen.findByRole('group', { name: 'C’était pour laquelle ?' })
+    const choice = await screen.findByRole('group', { name: 'C’était pour laquelle\u202f?' })
     expect(
       within(choice)
         .getAllByRole('button')
