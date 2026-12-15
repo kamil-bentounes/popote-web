@@ -6,13 +6,13 @@ import {
   COOKED_ON_DAYS_BACK,
   COOKED_ON_INVALID,
   DRESSING_CHANGED,
+  placeContainers,
   storagePreviewOptions,
   storeAll,
   storingKey,
   WEIGHING_NEEDED,
   type Storage,
   type StoragePlacement,
-  type StoragePreview,
 } from '../api/ressources/cooking-storing'
 import { delaiDeReprise, optionsEcriture } from '../api/reprises'
 import { Choices } from '../budget/setup/Choices'
@@ -45,8 +45,10 @@ interface StoringCardProps {
 
 /**
  * Où ranger, puis « Tout ranger » (spec du monde Cuisiner, § 12.2 à § 12.4). Popote propose, lue sur le dressage du moment : la
- * proposition se relit quand il change, et les jetons déplacés repartent d'elle. « Tout ranger » écrit les barquettes et le placard en
- * une fois, sur la version lue ; refusé parce que l'autre a changé le dressage entre-temps, rien n'est rangé et l'écran se relit.
+ * proposition se relit quand il change. Un jeton déplacé s'écrit aussitôt sur la version lue, qu'il avance : les deux téléphones lisent
+ * les mêmes places, les avertissements se recomptent, et un « Tout ranger » d'avant est refusé. « Tout ranger » écrit les barquettes et
+ * le placard en une fois, sur la version lue ; refusé parce que l'autre a changé le dressage entre-temps, rien n'est rangé et l'écran se
+ * relit.
  */
 export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }: StoringCardProps) {
   const queryClient = useQueryClient()
@@ -59,9 +61,14 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
   const read = typeof preview.data === 'object' ? preview.data : null
   if (cookedOn === null && read !== null && read.cooked_on !== today) setToday(read.cooked_on)
 
-  // Les jetons déplacés valent pour la proposition qu'ils déplacent : une autre (dressage changé, autre jour) repart de la sienne.
-  const [moves, setMoves] = useState<{ from: StoragePreview; placements: readonly StoragePlacement[] } | null>(null)
-  const placements = read === null ? [] : moves?.from === read ? moves.placements : read.placements
+  // Les jetons déplacés, montrés tant que la proposition relue ne les porte pas : `version`, celle que leur écriture a laissée, nulle
+  // tant qu'elle n'a pas répondu.
+  const [moves, setMoves] = useState<{ placements: readonly StoragePlacement[]; version: number | null } | null>(null)
+  if (moves?.version != null && read !== null && !preview.isPlaceholderData && read.version >= moves.version) setMoves(null)
+  const placements = moves?.placements ?? read?.placements ?? []
+  // La version sur laquelle écrire le prochain jeton : celle que l'écriture d'avant a laissée, lue à la réponse et non au rendu, les
+  // jetons touchés d'affilée partant l'un après l'autre. Nulle après un refus : ceux qui attendaient ne partent pas.
+  const version = useRef<number | null>(null)
   const [corrections, setCorrections] = useState<ReadonlyMap<string, number>>(new Map())
   const [touch, setTouch] = useState(true)
   // La clé du rangement suit son contenu : renvoyé tel quel après un refus, il garde la sienne, et l'API ne range rien deux fois.
@@ -112,8 +119,37 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     },
   })
 
+  const backToRead = (event: StoringEvent) => {
+    version.current = null
+    setMoves(null)
+    onEvent(event)
+  }
+  const place = useMutation({
+    // oxlint-disable-next-line react/refs -- la fonction d'écriture lit la version quand l'écriture part, jamais au rendu
+    ...optionsEcriture(({ cle, placements }: { cle: CleIdempotence; placements: readonly StoragePlacement[] }) =>
+      version.current === null ? Promise.resolve(null) : placeContainers(id, version.current, placements, cle),
+    ),
+    scope: { id: `rangement-${id}` },
+    retryDelay: delaiDeReprise,
+    onSuccess: (answer, { placements }) => {
+      if (answer === null) return
+      if (answer === DRESSING_CHANGED) backToRead('changed')
+      else {
+        version.current = answer.version
+        setMoves((current) => (current?.placements === placements ? { placements, version: answer.version } : current))
+      }
+      void queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
+    },
+    onError: () => {
+      backToRead('failed')
+      void queryClient.invalidateQueries({ queryKey: dressingOptions(id).queryKey })
+    },
+  })
+
+  // « Tout ranger » attend que la proposition relue porte les jetons déplacés : il range ce que les deux téléphones lisent.
+  const settling = moves !== null || preview.isPlaceholderData
   const storeAllNow = () => {
-    if (read === null || storing.current) return
+    if (read === null || settling || storing.current) return
     storing.current = true
     const content = {
       dressingVersion: read.version,
@@ -132,7 +168,10 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
     const next = placements.map((placement, index) =>
       index === rank ? { ...placement, [from]: placement[from] - 1, [to]: placement[to] + 1 } : placement,
     )
-    if (read !== null) setMoves({ from: read, placements: next })
+    if (read === null) return
+    if (moves === null) version.current = read.version
+    setMoves({ placements: next, version: null })
+    place.mutate({ cle: nouvelleCle(), placements: next })
   }
 
   const weekday = (day: string) => formatWeekdayIn(today ?? day, day)
@@ -183,7 +222,7 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
             onTouch={setTouch}
           />
           <p>{texts.cool}</p>
-          <Button variant="jaune" busy={store.isPending} onClick={storeAllNow}>
+          <Button variant="jaune" busy={store.isPending || settling} onClick={storeAllNow}>
             {texts.store}
           </Button>
         </>

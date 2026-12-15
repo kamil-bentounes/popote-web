@@ -105,5 +105,9 @@ export function fakeDressing(
     current: () => dressing,
     /** Ce que l'autre téléphone a fait entre-temps. */
     change: (recipeId: string, overrides: Partial<DressedRecipe>) => replace(recipeId, (found) => ({ ...found, ...overrides })),
+    /** Une écriture qui change le dressage sans toucher aux recettes : où ranger (`fakeStoring`). */
+    advance: () => {
+      dressing = { ...dressing, version: dressing.version + 1 }
+    },
   }
 }

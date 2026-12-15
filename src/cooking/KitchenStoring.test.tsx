@@ -54,6 +54,8 @@ const tokens = (name: Parameters<typeof column>[0]) =>
     .map((token) => plain(token.getAttribute('aria-label')))
 const storeButton = () => screen.getByRole('button', { name: 'Tout ranger' })
 const storages = (storing: ReturnType<typeof open>['storing']) => storing.writes.filter((write) => write.path === 'storages')
+/** Les jetons déplacés sont écrits et relus : « Tout ranger » ne les attend plus. */
+const settled = () => waitFor(() => expect(storeButton()).not.toHaveAttribute('aria-busy'))
 
 describe('Où je les range ? (§ 12.2)', () => {
   it('deux colonnes, un jeton par barquette : la recette et l’initiale de la personne, et ce que Popote propose', async () => {
@@ -82,6 +84,7 @@ describe('Où je les range ? (§ 12.2)', () => {
     expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
     expect(within(column('Frigo (4 jours)')).getAllByRole('button', { name: 'Curry pour Léa\u202f: mettre au congélateur' })).toHaveLength(2)
     expect(document.activeElement).toHaveAccessibleName('Curry pour Léa\u202f: mettre au congélateur')
+    await settled()
     await user.click(storeButton())
     await waitFor(() => expect(storages(storing)).toHaveLength(1))
     expect(storages(storing)[0]?.body).toMatchObject({
@@ -116,6 +119,7 @@ describe('Où je les range ? (§ 12.2)', () => {
     fireEvent.click(column('Congélateur (3 mois)'))
     expect(within(card).getByText(phrase('3 au frigo, 7 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
     expect(tokens('Congélateur (3 mois)')).toContain('Lasagnes pour Sam : mettre au frigo')
+    await settled()
   })
 
   it('ce qui ne se congèle pas reste au frigo, et Popote dit jusqu’à quand', async () => {
@@ -170,6 +174,83 @@ describe('Où je les range ? (§ 12.2)', () => {
     await waitFor(() => expect(said()).toBe('Ce jour est trop loin. Je reprends aujourd’hui.'))
     expect(within(card).getByRole('radio', { name: 'Aujourd’hui' })).toBeChecked()
     expect(storages(storing)).toEqual([])
+  })
+})
+
+describe('Où ranger est un état du dressage (§ 12.3, critère 38)', () => {
+  const placed = (storing: ReturnType<typeof open>['storing']) => storing.writes.filter((write) => write.path === 'storage-placements')
+
+  it('un jeton déplacé s’écrit sur la version lue, et « Tout ranger » part sur la suivante', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    await user.click(within(column('Congélateur (3 mois)')).getAllByRole('button', { name: 'Curry pour Léa\u202f: mettre au frigo' })[0]!)
+
+    const moved = [
+      { recipe_id: LASAGNES, person_id: SAM_ID, fridge: 1, freezer: 1 },
+      { recipe_id: LASAGNES, person_id: LEA_ID, fridge: 1, freezer: 1 },
+      { recipe_id: CURRY, person_id: SAM_ID, fridge: 1, freezer: 2 },
+      { recipe_id: CURRY, person_id: LEA_ID, fridge: 2, freezer: 1 },
+    ]
+    await waitFor(() => expect(placed(storing)).toEqual([{ method: 'PUT', path: 'storage-placements', key: expect.stringMatching(KEY), ifMatch: '"v7"', body: { placements: moved } }]))
+    await settled()
+    expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+    await user.click(storeButton())
+    await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ dressing_version: 8, placements: moved }))
+  })
+
+  it('deux jetons touchés d’affilée : chaque écriture part sur la version que la précédente a laissée', async () => {
+    const { storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+
+    await user.click(within(column('Frigo (4 jours)')).getByRole('button', { name: 'Lasagnes pour Sam\u202f: mettre au congélateur' }))
+    await user.click(within(column('Frigo (4 jours)')).getByRole('button', { name: 'Lasagnes pour Léa\u202f: mettre au congélateur' }))
+
+    await settled()
+    expect(placed(storing).map(({ ifMatch }) => ifMatch)).toEqual(['"v7"', '"v8"'])
+    expect(within(card).getByText(phrase('2 au frigo, 8 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+    expect(said()).not.toBe('Le dressage vient de changer. Regarde, et range.')
+    await user.click(storeButton())
+    await waitFor(() => expect(storages(storing)[0]?.body).toMatchObject({ dressing_version: 9 }))
+  })
+
+  it('l’autre a changé le dressage avant le jeton : rien n’est écrit, la bulle le dit et l’écran se relit', async () => {
+    const { dressing, storing, user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    dressing.change(CURRY, { containers: 8 })
+
+    await user.click(within(column('Frigo (4 jours)')).getByRole('button', { name: 'Lasagnes pour Sam\u202f: mettre au congélateur' }))
+
+    await waitFor(() => expect(said()).toBe('Le dressage vient de changer. Regarde, et range.'))
+    await within(await places()).findByText(phrase('4 au frigo, 8 au congélateur. À manger avant jeudi pour le frigo.'))
+    expect(placed(storing).map(({ ifMatch }) => ifMatch)).toEqual(['"v7"'])
+  })
+
+  it('un jeton que l’API refuse revient à sa place, et la bulle le dit', async () => {
+    const { user } = open()
+    const card = await places()
+    await within(card).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    server.use(http.put(`${API}/cooking-sessions/${ID}/storage-placements`, () => problem(422, 'rangement_invalide')))
+
+    await user.click(within(column('Frigo (4 jours)')).getByRole('button', { name: 'Lasagnes pour Sam\u202f: mettre au congélateur' }))
+
+    await waitFor(() => expect(said()).toBe('Ce n’est pas parti. Réessaie.'))
+    await settled()
+    expect(within(card).getByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
+  })
+
+  it('ce qui ne se congèle pas, mis au congélateur : l’avertissement compte ce qui reste au frigo', async () => {
+    const { user } = open([LASAGNES_4, CURRY_6], { notFreezable: [LASAGNES] })
+    const card = await places()
+    await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 4 à manger d’ici mercredi.'))
+
+    await user.click(within(column('Frigo (4 jours)')).getAllByRole('button', { name: 'Lasagnes pour Sam\u202f: mettre au congélateur' })[0]!)
+
+    await within(card).findByText(phrase('« Lasagnes » ne se congèle pas : 3 à manger d’ici mercredi.'))
+    expect(within(card).getByText(phrase('5 au frigo, 5 au congélateur. À manger avant jeudi pour le frigo.'))).toBeInTheDocument()
   })
 })
 

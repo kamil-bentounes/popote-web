@@ -433,6 +433,8 @@ test('le rangement : dresser, peser, les places, « Tout ranger », puis la sess
     .first()
     .click()
   await expect(page.getByText('5 au frigo, 5 au congélateur.')).toBeVisible()
+  // « Tout ranger » attend que la proposition relue porte le jeton déplacé.
+  await expect(page.getByRole('button', { name: 'Tout ranger' })).not.toHaveAttribute('aria-busy')
   await captureNextToReference(page, '73-ranger-glisse')
   await page.getByRole('button', { name: 'Tout ranger' }).scrollIntoViewIfNeeded()
   await captureNextToReference(page, '74-ranger-cinq')
