@@ -30,7 +30,7 @@ const API = 'http://localhost:3000/api/v1'
 const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Sam et Léa' } }
 const MOI = { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true }
-const LEA = { id: 'p2', first_name: 'Léa', role: 'member', is_me: false }
+const LEA = { id: '00000000-0000-4000-8000-00000000000b', first_name: 'Léa', role: 'member', is_me: false }
 const FOYER = { id: 'f1', name: 'Sam et Léa', seats: 2, members: [MOI, LEA] }
 const SEUL = { ...FOYER, members: [MOI] }
 
@@ -140,7 +140,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(apercus).toEqual([])
     expect(bouton(textes.asBefore)).toBeInTheDocument()
     expect(bouton(textes.helpMe)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Voir ceux de Léa' })).toHaveAttribute('href', '/reglages/objectifs/p2')
+    expect(screen.getByRole('link', { name: 'Voir ceux de Léa' })).toHaveAttribute('href', `/reglages/objectifs/${LEA.id}`)
     expect(screen.queryByText(textes.notSet)).not.toBeInTheDocument()
     await verifieAxe(container)
   })
@@ -527,7 +527,7 @@ describe('/reglages/objectifs/$memberId : ceux de l’autre, en lecture seule (Q
     pending: { energy_kcal: 1800, protein_g: 110, effective_from: '2026-11-21' },
     today: { day: '2026-11-20', energy: { value: 1450, goal: 1900 }, protein: { value: 68, goal: 110 } },
   }
-  const lesSiens = (objectifs: object) => serveur.use(http.get(`${API}/household/members/p2/goals`, () => HttpResponse.json(objectifs)))
+  const lesSiens = (objectifs: object) => serveur.use(http.get(`${API}/household/members/${LEA.id}/goals`, () => HttpResponse.json(objectifs)))
 
   it('« Voir ceux de Léa » ouvre ses objectifs, son changement à venir et ses jauges du jour, sans poignée ni « Enregistrer »', async () => {
     api()
@@ -552,15 +552,15 @@ describe('/reglages/objectifs/$memberId : ceux de l’autre, en lecture seule (Q
   it('Léa n’a rien réglé : « Léa n’a pas encore réglé les siens. », sans jauge', async () => {
     api()
     lesSiens({ current: null, pending: null, today: { day: '2026-11-20', energy: { value: 300, goal: null }, protein: { value: 12, goal: null } } })
-    monte('/reglages/objectifs/p2')
+    monte(`/reglages/objectifs/${LEA.id}`)
     expect(await screen.findByText('Léa n’a pas encore réglé les siens.')).toBeInTheDocument()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it('Léa partie : l’adresse ne montre rien d’elle', async () => {
     api({ foyer: SEUL })
-    serveur.use(http.get(`${API}/household/members/p2/goals`, () => probleme(404, 'membre_introuvable')))
-    monte('/reglages/objectifs/p2')
+    serveur.use(http.get(`${API}/household/members/${LEA.id}/goals`, () => probleme(404, 'membre_introuvable')))
+    monte(`/reglages/objectifs/${LEA.id}`)
     await waitFor(() => expect(screen.queryByRole('heading', { level: 1 })).toBeInTheDocument())
     expect(screen.queryByText(/Léa/)).not.toBeInTheDocument()
   })

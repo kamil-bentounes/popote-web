@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, test } from './garde.ts'
+import { NO_GOALS } from './aides/objectifs.ts'
 import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -532,6 +533,37 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
 
   await voix.getByRole('button', { name: 'Écouter' }).click()
   expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam\u202f!'])
+})
+
+test('les objectifs d’un membre, à une adresse tapée qui ne nomme personne : la page introuvable, sans rien demander à l’API', async ({ page }) => {
+  await simuleLApi(page)
+  const demandes: string[] = []
+  page.on('request', (requete) => {
+    const { pathname } = new URL(requete.url())
+    if (pathname.startsWith('/api/v1/household/members/')) demandes.push(pathname)
+  })
+  await page.goto('/reglages/objectifs/pas-un-id')
+  await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible()
+  expect(demandes).toEqual([])
+})
+
+test('ses propres objectifs, à l’adresse de ceux d’un membre (un lien reçu de l’autre) : « Mes objectifs », qui se règlent', async ({ page }) => {
+  await simuleLApi(page)
+  const samId = '00000000-0000-4000-8000-00000000000a'
+  await page.route('**/api/v1/household', (route) =>
+    route.fulfill({ json: { ...FOYER, members: FOYER.members.map((membre) => (membre.is_me ? { ...membre, id: samId } : membre)) } }),
+  )
+  await page.route('**/api/v1/me/goals', (route) => route.fulfill({ json: NO_GOALS }))
+  const demandes: string[] = []
+  page.on('request', (requete) => {
+    const { pathname } = new URL(requete.url())
+    if (pathname.startsWith('/api/v1/household/members/')) demandes.push(pathname)
+  })
+  await page.goto(`/reglages/objectifs/${samId}`)
+  await expect(page.getByRole('heading', { name: 'Mes objectifs', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/objectifs$/)
+  await expect(page.getByRole('slider').first()).toBeVisible()
+  expect(demandes).toEqual([])
 })
 
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {
