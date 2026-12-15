@@ -170,7 +170,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     fakeMenuProposals(server, api, { ranking: [FIRST, SECOND], replacements: [menuItem(4, 1, { code: 'quick', minutes: 15 })] })
     const { user } = mount(PROPOSED)
 
-    await user.click(await screen.findByRole('button', { name: 'Changer « Recette 2 »' }))
+    await user.click(await screen.findByRole('button', { name: 'Changer «\u00a0Recette 2\u00a0»' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Recette 2' })).toBeNull())
     expect(within(card(4)).getByText('4 parts')).toBeVisible()
     expect(cards().map((item) => within(item).getByRole('link').textContent)).toEqual(['Recette 1', 'Recette 4', 'Recette 3'])
@@ -190,13 +190,13 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     const { user } = mount(PROPOSED)
     const summary = async () => summaryOf(await screen.findByRole('list', { name: 'Le menu en bref' }))[0]
 
-    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' }))
     await waitFor(() => expect(within(card(1)).getByText('5 parts')).toBeVisible())
     expect(await summary()).toBe('11 parts')
 
-    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 3 »' }))
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 3\u00a0»' }))
     await waitFor(() => expect(within(card(3)).getByText('1 part')).toBeVisible())
-    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 3 »' }))
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 3\u00a0»' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Recette 3' })).toBeNull())
     expect(await summary()).toBe('9 parts')
     expect(bubble()).toHaveTextContent('Voilà un menu. Ça te va ?')
@@ -233,7 +233,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     )
     const { user } = mount(PROPOSED)
 
-    const more = await screen.findByRole('button', { name: 'Une part de plus pour « Recette 2 »' })
+    const more = await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 2\u00a0»' })
     await user.click(more)
     await user.click(more)
     expect(more).toHaveAttribute('aria-busy', 'true')
@@ -258,9 +258,9 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     )
     const { user } = mount(PROPOSED)
 
-    expect(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 2 »' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' }))
+    expect(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 2\u00a0»' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Je garde au moins une recette au menu.'))
     expect(cards()).toHaveLength(2)
@@ -271,8 +271,8 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     fakeMenuProposals(server, api, { ranking: [proposal(0, [menuItem(1, 1)])] })
     mount(PROPOSED)
 
-    expect(await screen.findByRole('button', { name: 'Une part de moins pour « Recette 1 »' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Une part de plus pour « Recette 1 »' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' })).toBeEnabled()
   })
 
   it('des parts changées sur un menu périmé : Popote le dit et en demande un à jour', async () => {
@@ -286,7 +286,7 @@ describe('le menu que Popote propose (/cuisiner/session/:id/menu?propose=true)',
     )
     const { user } = mount(PROPOSED)
 
-    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' }))
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Le menu a changé entre-temps : en voici un à jour.'))
     await waitFor(() => expect(proposalsSent(api).map((write) => (write.body as { mode: string }).mode)).toEqual(['propose', 'propose']))
@@ -426,7 +426,7 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
   /** La barre ouvre la feuille ; la phrase s'y écrit et part. */
   const write = async (user: ReturnType<typeof mount>['user'], phrase: string) => {
     await user.click(screen.getByRole('button', { name: 'Parle-moi, ou écris' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Que veux-tu changer ?' })
+    const sheet = await screen.findByRole('dialog', { name: 'Que veux-tu changer\u202f?' })
     if (phrase !== '') await user.type(within(sheet).getByRole('textbox', { name: 'Ta phrase' }), phrase)
     await user.click(within(sheet).getByRole('button', { name: 'Envoyer' }))
     return sheet
@@ -446,7 +446,7 @@ describe('« Le dire » sur le menu proposé (§ 6.2)', () => {
     expect(summaryOf(screen.getByRole('list', { name: 'Le menu en bref' }))).toEqual(['10 parts', `1${NBSP}h${NBSP}55`, `≈ 66${NBSP}€`])
     await verifieAxe(container)
 
-    await user.click(screen.getByRole('button', { name: 'Changer « Recette 5 »' }))
+    await user.click(screen.getByRole('button', { name: 'Changer «\u00a0Recette 5\u00a0»' }))
     await waitFor(() => expect(titles()).toEqual(['Recette 1', 'Recette 7']))
     await user.click(screen.getByRole('button', { name: 'Autre menu' }))
     await waitFor(() => expect(titles()).toEqual(['Recette 6']))

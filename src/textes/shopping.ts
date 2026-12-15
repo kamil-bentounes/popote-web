@@ -47,10 +47,10 @@ export const shopping = {
     added: (name: string): Phrase => ({ strong: `${name} est sur la liste.` }),
     alreadyOnList: { strong: 'C’est déjà sur la liste.' } satisfies Phrase,
     /** § 9.5 : une session est prête. */
-    ready: { strong: 'Tout est là !', after: ' On cuisine quand tu veux.' } satisfies Phrase,
+    ready: { strong: 'Tout est là\u202f!', after: ' On cuisine quand tu veux.' } satisfies Phrase,
     /** § 9.5 : « On peut cuisiner ! La muscade reste sur ta liste. » ; la liste ne donne pas l'article du nom : le compte est proposé. */
     finished: (left: number): Phrase => ({
-      strong: 'On peut cuisiner !',
+      strong: 'On peut cuisiner\u202f!',
       after: left === 0 ? '' : ` ${left} ${isOne(left) ? 'article reste' : 'articles restent'} sur ta liste.`,
     }),
     /** Proposé, sur le modèle de « Cette ligne vient de changer. » : le remplaçant n'est plus sûr (une allergie dite entre-temps). */
@@ -117,7 +117,7 @@ export const shopping = {
     count: (count: number) => `${count} ${isOne(count) ? 'ingrédient' : 'ingrédients'} déjà chez toi`,
     see: 'Voir',
     outOf: 'Je n’en ai plus',
-    title: (name: string) => `Plus ${ofName(name)} ?`,
+    title: (name: string) => `Plus ${ofName(name)}\u202f?`,
     explain: 'Je les retire de ton placard et je les mets sur la liste.',
     confirm: 'D’accord',
   },
@@ -126,7 +126,7 @@ export const shopping = {
   add: {
     open: 'Ajouter un article',
     name: 'L’article',
-    quantity: 'Combien ? (facultatif)',
+    quantity: 'Combien\u202f? (facultatif)',
     unit: 'Unité',
     units: { g: 'g', cl: 'cl', piece: 'pièces' } satisfies Record<Quantity['unit'], string>,
     submit: 'Ajouter',
@@ -143,7 +143,7 @@ export const shopping = {
     recurringOn: 'Le remettre à chaque fois',
     recurringOff: 'Ne plus le remettre',
     close: 'Fermer',
-    whichAisle: 'Dans quel rayon ?',
+    whichAisle: 'Dans quel rayon\u202f?',
   },
 
   /**
@@ -151,11 +151,11 @@ export const shopping = {
    * liste ne le donne pas, le nom est écrit tel quel.
    */
   notFound: {
-    title: (name: string) => `Pas ${ofName(name)} ?`,
+    title: (name: string) => `Pas ${ofName(name)}\u202f?`,
     replace: 'Remplacer',
     later: 'Je repasserai',
     without: 'On fait sans',
-    proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`} : ça marche pareil.`,
+    proposal: (quantities: string) => `${quantities === '' ? '' : `, ${quantities}`}\u202f: ça marche pareil.`,
     accept: 'D’accord',
     noProposal: 'Je n’ai pas de remplaçant sûr.',
     allergiesUnknown,
@@ -166,9 +166,9 @@ export const shopping = {
     open: 'J’ai fini',
     title: (names: string[]) => {
       const [only] = names
-      return names.length === 1 && only !== undefined ? `Il en reste 1 : ${lowerFirst(only)}.` : `Il en reste ${names.length}.`
+      return names.length === 1 && only !== undefined ? `Il en reste 1\u202f: ${lowerFirst(only)}.` : `Il en reste ${names.length}.`
     },
-    question: 'On en fait quoi ?',
+    question: 'On en fait quoi\u202f?',
     haveThem: 'Je les ai déjà',
     keepThem: 'Je repasserai',
     remove: 'Enlève-les',
@@ -178,7 +178,7 @@ export const shopping = {
   removeRecipe: {
     title: (name: string, titles: (string | null)[]) =>
       `Sans ${lowerFirst(name)}, pas ${titles.map((title) => ofName(title ?? 'cette recette')).join(' ni ')}.`,
-    question: 'Je les enlève du menu ?',
+    question: 'Je les enlève du menu\u202f?',
     yes: 'Oui',
     no: 'Non, j’en ai',
   },

@@ -11,6 +11,7 @@ import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId, type W
 import { LEA, SAM } from '../test/foyer'
 import { fakeKitchen, kitchen } from '../test/kitchen'
 import { crew, fakePlan, planStep, timeline } from '../test/plan'
+import { plain } from '../test/plain'
 import { DESKTOP, PHONE, setViewport } from '../test/viewport'
 import { unlockAlarmSound } from './alarmSound'
 import { POLL_MS } from './usePlanRequests'
@@ -174,7 +175,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
 
   it('le « … » d’un appareil change ses places, de 1 à 8', async () => {
     const { api, user } = open()
-    await user.click(await screen.findByRole('button', { name: 'Les places : four' }))
+    await user.click(await screen.findByRole('button', { name: 'Les places\u202f: four' }))
     const sheet = await screen.findByRole('dialog', { name: 'Four' })
     const more = within(sheet).getByRole('button', { name: 'Une de plus' })
     for (let count = 2; count < 8; count += 1) await user.click(more)
@@ -238,7 +239,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
       'une boucle dans une recette',
       () => problem(422, 'dependance_en_boucle', { recipe_id: CURRY, steps: [`${CURRY}:6`, `${CURRY}:4`] }),
       'Les étapes 4 et 6 de « Curry » s’attendent en boucle. Corrige la recette.',
-      { name: 'Corriger « Curry »', href: `/recettes/${CURRY}` },
+      { name: 'Corriger «\u00a0Curry\u00a0»', href: `/recettes/${CURRY}` },
     ],
     [
       'une recette disparue',
@@ -271,7 +272,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ behavior, block: 'nearest' }))
     const brought = scrolled.mock.contexts.at(-1) as Element
     expect(brought).toContainElement(said())
-    expect(brought).toContainElement(screen.getByRole('link', { name: 'Corriger « Curry »' }))
+    expect(brought).toContainElement(screen.getByRole('link', { name: 'Corriger «\u00a0Curry\u00a0»' }))
   })
 
   it('les durées manquantes se disent une à une, avec la recette où les écrire', async () => {
@@ -288,7 +289,7 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     await user.click(prepare())
     await untilSaid('2 étapes sans durée.')
     const missing = within(screen.getByRole('list', { name: '2 étapes sans durée.' })).getAllByRole('link')
-    expect(missing.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    expect(missing.map((link) => [plain(link.textContent), link.getAttribute('href')])).toEqual([
       ['« Curry », étape 3', `/recettes/${CURRY}`],
       ['« Lasagnes », étape 1', `/recettes/${LASAGNES}`],
     ])
@@ -404,7 +405,7 @@ const SHOWN = timeline(2, {
   ],
 })
 
-const start = () => screen.getByRole('button', { name: 'C’est parti !' })
+const start = () => screen.getByRole('button', { name: 'C’est parti\u202f!' })
 const startsOf = (writes: Write[]) => writes.filter((write) => write.path === 'starts')
 /**
  * Le plan de Sam et Léa préparé, en mouvement réduit sauf demande. Le temps avance par petits pas, pour trouver la frise au début
@@ -541,7 +542,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
   it('le goulot se dit, et ouvre le réglage de son appareil', async () => {
     const bottleneck = { appliance: 'four', places: 2, places_plus_one: 3, gain_minutes: 12 }
     const { api, user } = await shown({ timelineOf: (posed) => (posed.appliances[0]!.places === 2 ? { ...SHOWN, bottleneck } : SHOWN) })
-    await user.click(screen.getByRole('button', { name: loosely('Le four te ralentit. Avec 3 plats à la fois : 12 min de moins.') }))
+    await user.click(screen.getByRole('button', { name: loosely('Le four te ralentit. Avec 3 plats à la fois\u202f: 12 min de moins.') }))
     const sheet = await screen.findByRole('dialog', { name: 'Four' })
     await user.click(within(sheet).getByRole('button', { name: 'Une de plus' }))
     await user.click(within(sheet).getByRole('button', { name: 'C’est noté' }))
@@ -558,7 +559,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     await card('Sam')
     await user.click(prepare())
     await untilSaid('Je n’y arrive pas seul : deux étapes enchaînées tombent en même temps.')
-    expect(screen.queryByRole('button', { name: 'C’est parti !' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'C’est parti\u202f!' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Ajouter quelqu’un' }))
     const sheet = await screen.findByRole('dialog', { name: 'Quelqu’un d’autre' })
@@ -597,8 +598,8 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
   it('« C’est parti ! » sur deux téléphones ne lance qu’une fois', async () => {
     const phone = await shown()
     const other = mount(`/cuisiner/session/${ID}/plan`)
-    await other.user.click(await within(other.container).findByRole('button', { name: 'C’est parti !' }))
-    await phone.user.click(within(phone.container).getByRole('button', { name: 'C’est parti !' }))
+    await other.user.click(await within(other.container).findByRole('button', { name: 'C’est parti\u202f!' }))
+    await phone.user.click(within(phone.container).getByRole('button', { name: 'C’est parti\u202f!' }))
     // Les trois chiffres du décompte, chacun à son rendu.
     for (let digit = 0; digit < 3; digit += 1) await act(() => vi.advanceTimersByTimeAsync(1000))
 
@@ -623,7 +624,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     api.refuse(() => problem(409, code), 'starts')
     await user.click(start())
     await untilSaid('Le menu ou les cuisiniers viennent de changer : voici ce qui est posé.')
-    expect(screen.queryByRole('button', { name: 'C’est parti !' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'C’est parti\u202f!' })).not.toBeInTheDocument()
     expect(prepare()).toBeEnabled()
   })
 

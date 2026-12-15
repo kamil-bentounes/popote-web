@@ -52,7 +52,7 @@ async function startTimer(user: ReturnType<typeof open>['user'], minutes: string
   await user.click(more())
   await user.click(await screen.findByRole('button', { name: 'Un minuteur' }))
   const sheet = await screen.findByRole('dialog', { name: 'Un minuteur' })
-  const field = within(sheet).getByRole('textbox', { name: 'Combien de minutes ?' })
+  const field = within(sheet).getByRole('textbox', { name: 'Combien de minutes\u202f?' })
   await user.clear(field)
   if (minutes !== '') await user.type(field, minutes)
   await user.click(within(sheet).getByRole('button', { name: 'Lancer' }))
@@ -103,7 +103,7 @@ describe('un minuteur à la demande (§ 11.3)', () => {
     const sheet = await startTimer(user, minutes)
 
     expect(within(sheet).getByRole('alert')).toHaveTextContent('Entre 1 et 600 minutes.')
-    expect(within(sheet).getByRole('textbox', { name: 'Combien de minutes ?' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(sheet).getByRole('textbox', { name: 'Combien de minutes\u202f?' })).toHaveAttribute('aria-invalid', 'true')
     expect(api.timersStarted).toEqual([])
   })
 

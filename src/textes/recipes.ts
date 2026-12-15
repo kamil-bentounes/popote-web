@@ -54,7 +54,7 @@ export const recipeSheet = {
   protein: (amount: string) => `${amount} de protéines`,
   valuesDetail: 'Le détail des valeurs',
   detail: { fiber: 'Fibres', carb: 'Glucides', fat: 'Lipides' },
-  unknown: 'Valeurs inconnues :',
+  unknown: 'Valeurs inconnues\u202f:',
   // La raison la plus fréquente parmi les lignes qui empêchent le calcul (spec § 4.4) : « 2 ingrédients sans quantité ».
   unknownReason: (reason: ValuesUnknownReason, count: number): string => {
     if (reason === 'no_servings') return 'la recette n’écrit pas ses parts'
@@ -75,10 +75,10 @@ export const recipeSheet = {
   ingredients: 'Ingrédients',
   // L'étiquette d'une ligne dont l'aliment ou la quantité manque (spec § 8.2).
   lineState: {
-    to_confirm: 'laquelle ?',
-    how_much: 'combien ?',
+    to_confirm: 'laquelle\u202f?',
+    how_much: 'combien\u202f?',
     seasoning: 'pas compté',
-    no_quantity: 'quelle quantité ?',
+    no_quantity: 'quelle quantité\u202f?',
     not_recognized: 'pas reconnu',
   } satisfies Record<Exclude<LineState, 'recognized'>, string>,
   steps: 'Étapes',
@@ -91,7 +91,17 @@ export const recipeSheet = {
   fewer: 'Une part de moins',
   more: 'Une part de plus',
   tooMany: 'C’est plus de 3 fois la recette.',
-  add: (count: number) => `Ajouter : ${count} ${partWord(count)}`,
+  add: (count: number) => `Ajouter\u202f: ${count} ${partWord(count)}`,
+  // Proposés : la spec dit le geste (§ 7.2), pas les phrases qui suivent.
+  toMenu: {
+    which: 'Dans quel menu\u202f?',
+    added: (session: string) => `C’est au menu\u202f: ${session}.`,
+    already: (session: string) => `Elle est déjà au menu\u202f: ${session}.`,
+    see: 'Voir le menu',
+    noMenu: 'Aucun menu n’est ouvert.',
+    open: 'Ouvrir un menu',
+    closed: 'Ce menu n’est plus ouvert.',
+  },
   like: 'On aime',
   never: 'Plus jamais',
   fix: 'Corriger',
@@ -99,24 +109,24 @@ export const recipeSheet = {
   fixRefused: {
     stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
     tooLarge: 'Elle est trop longue pour que je la corrige ici.',
-    replaced: 'Tu l’as déjà corrigée : corrige plutôt ta version.',
+    replaced: 'Tu l’as déjà corrigée\u202f: corrige plutôt ta version.',
     seeCopy: 'Voir ta version',
   },
   remove: 'Supprimer',
   said: {
     like: 'Popote la reproposera.',
-    never: 'Elle n’est plus proposée ni listée, sauf par « Mes recettes ».',
+    never: 'Elle n’est plus proposée ni listée, sauf par «\u00a0Mes recettes\u00a0».',
     undone: 'C’est défait.',
-    stale: 'Quelqu’un l’a changé entre-temps : voici ce qui est posé.',
+    stale: 'Quelqu’un l’a changé entre-temps\u202f: voici ce qui est posé.',
   },
   removal: {
-    title: 'Supprimer cette recette ?',
+    title: 'Supprimer cette recette\u202f?',
     warning: 'Elle disparaît de vos recettes. Ça ne se défait pas.',
     confirm: 'Supprimer',
     keep: 'Garder',
     close: 'Fermer',
-    cooked: 'Elle a déjà été cuisinée : elle ne se supprime plus. « Plus jamais » la retire de la liste.',
-    catalogue: 'Une recette du catalogue ne se supprime pas. « Plus jamais » la retire de la liste.',
+    cooked: 'Elle a déjà été cuisinée\u202f: elle ne se supprime plus. «\u00a0Plus jamais\u00a0» la retire de la liste.',
+    catalogue: 'Une recette du catalogue ne se supprime pas. «\u00a0Plus jamais\u00a0» la retire de la liste.',
     stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
   },
 } as const

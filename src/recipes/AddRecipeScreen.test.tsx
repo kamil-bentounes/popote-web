@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Reading, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { FakeRecognition } from '../test/recognition'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -535,7 +536,7 @@ describe('La dicter', () => {
 
 describe('Prendre en photo', () => {
   const MASK = 'Masque ta carte bancaire et ta carte de fidélité avant de photographier.'
-  const WHERE = 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.'
+  const WHERE = 'Ta photo part chez un service installé aux États-Unis, qui la lit\u202f; elle est supprimée dès que la lecture est finie.'
   const MEBIBYTE = 1024 * 1024
 
   // happy-dom ne décode ni ne dessine d'image : chaque photo se décode à son nom, et le canevas l'encode en « réduite:<nom> ». Une
@@ -585,7 +586,7 @@ describe('Prendre en photo', () => {
     const sheet = await photograph(user)
 
     expect(read(within(sheet).getByText(/^Masque ta carte bancaire/).closest('p'))).toBe(MASK)
-    expect(within(sheet).getByText(WHERE)).toBeInTheDocument()
+    expect(within(sheet).getByText(plain(WHERE))).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Ajouter une photo' })).toHaveAccessibleDescription(MASK)
     expect(within(sheet).queryByRole('button', { name: 'Lire' })).not.toBeInTheDocument()
     await user.upload(picker(sheet), taken('page.jpg'))

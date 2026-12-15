@@ -9,6 +9,7 @@ import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
 import { card, CURRY, fakeKitchen, kitchen, LASAGNES, LEA_COOK, sheet, timer, TOM } from '../test/kitchen'
+import { plain } from '../test/plain'
 import { DESKTOP, setViewport } from '../test/viewport'
 
 // L'écran de cuisine (§ 11.1) sur le VRAI arbre de routes : seule l'API est simulée.
@@ -47,7 +48,7 @@ const tom = (current: OtherCook['current']): OtherCook => ({ cook_id: TOM, perso
 const gesture = (name: string) => screen.findByRole('heading', { level: 2, name })
 const cardOf = async (name: string) => (await gesture(name)).closest('article') as HTMLElement
 // Les régions qui annoncent les cartes, sans nom ; la bulle de Popote, elle, se nomme.
-const announced = () => within(screen.getByRole('main')).getAllByRole('status', { name: '' }).map((region) => region.textContent)
+const announced = () => within(screen.getByRole('main')).getAllByRole('status', { name: '' }).map((region) => plain(region.textContent))
 const nextRead = () => act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
 // Le texte d'une place sans carte, gras compris ; les guillemets du catalogue sont suivis d'espaces insécables.
 const waitingSaid = async () => (await screen.findByText(NOTHING, { selector: 'strong' })).parentElement?.textContent?.replace(/\s+/g, ' ')
