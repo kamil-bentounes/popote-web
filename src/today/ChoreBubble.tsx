@@ -19,13 +19,16 @@ const choreVariant = (chore: ResolvableChore) => (chore.kind === 'discard' ? 'bl
 export function ChoreAction({ state, chores, arrived, ref }: { state: Today; chores: Chores; arrived: boolean; ref: Ref<HTMLButtonElement> }) {
   const { step, chore: touched } = chores
   const shown = state.chore
-  // « Tu l'as mangée ? » et « Et ta part ? » n'ont pas encore leurs boutons (N7, bulle du Frigo) : ici, leur phrase seule.
-  const resolvable = shown !== null && isResolvable(shown) && (
-    <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
-      {choreLabel(shown)}
-    </Button>
-  )
-  const idle = shown !== null && isSessionChore(shown) ? <SessionLink chore={shown} /> : resolvable
+  const idle =
+    shown === null ? null : isResolvable(shown) ? (
+      <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
+        {choreLabel(shown)}
+      </Button>
+    ) : isSessionChore(shown) ? (
+      <SessionLink chore={shown} />
+    ) : (
+      <FridgeLink />
+    )
   if (step === null || touched === null) return arrived ? idle : null
   const undoing = chores.write === 'undo'
   const retouch = (label: string, onClick?: () => void) => (
@@ -92,6 +95,15 @@ function SessionLink({ chore }: { chore: SessionChore }) {
   return (
     <Link to="/cuisiner/session/$id" params={{ id: chore.session_id }} className="bouton bouton--petit mt-2 w-full">
       {chore.kind === 'to_store' ? texts.chore.store : texts.chore.resume}
+    </Link>
+  )
+}
+
+/** « Tu l'as mangée ? » et « Et ta part ? » se règlent dans la bulle du Frigo, qui pose la même question avec ses boutons (§ 8) : la bulle y mène. */
+function FridgeLink() {
+  return (
+    <Link to="/frigo" className="bouton bouton--petit mt-2 w-full">
+      {texts.chore.answerInFridge}
     </Link>
   )
 }
