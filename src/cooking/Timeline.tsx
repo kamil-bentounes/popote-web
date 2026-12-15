@@ -47,13 +47,18 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
     setOpen(true)
   }
   const lines = linesOf(timeline, cookNameOf)
-  const keys = lines.map(({ key }) => key)
+  const floors = floorsOf(timeline.steps)
+  const firstRows = new Map<string, number>()
+  const rows = lines.reduce((row, { key }) => {
+    firstRows.set(key, row)
+    return row + floors.of(key)
+  }, 0)
   const span = Math.max(1, ...timeline.steps.map((step) => step.start_min + step.duration_min))
   const minWidth = `${span * minuteWidth(timeline.steps)}rem`
   const departures = departuresOf(timeline.steps, recipeIds, span)
   const describe = (step: TimelineStep, number: number) => describeStep(step, number, titleOf, cookNameOf)
   const placeOf = (step: TimelineStep, key: string): PlaceDeBrique => ({
-    top: `${keys.indexOf(key) * LINE}rem`,
+    top: `${(firstRows.get(key)! + floors.floor(step, key)) * LINE}rem`,
     left: percent(step.start_min, span),
   })
   const brickProps = (step: TimelineStep, rank: number, key: string) => ({
@@ -74,12 +79,12 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
     <section aria-label={words.label} className="bloc flex gap-2 p-3">
       <ul aria-hidden="true" className="flex shrink-0 flex-col">
         {lines.map(({ key, name }) => (
-          <li key={key} className="flex h-12 items-center truncate titre text-note">
+          <li key={key} className="flex items-center truncate titre text-note" style={{ height: `${floors.of(key) * LINE}rem` }}>
             {name}
           </li>
         ))}
       </ul>
-      <div className="flex-auto overflow-x-auto overflow-y-hidden" style={{ height: `${lines.length * LINE}rem` }}>
+      <div className="flex-auto overflow-x-auto overflow-y-hidden" style={{ height: `${rows * LINE}rem` }}>
         {/* La largeur d'une brique au plus court, laissée au bout : la dernière, même courte, ne sort pas de la frise. */}
         <div className="relative isolate h-full" style={{ minWidth, marginInlineEnd: `${NUMBER_ROOM}rem` }}>
           <ol aria-label={words.steps}>
@@ -165,6 +170,30 @@ function minuteWidth(steps: readonly TimelineStep[]): number {
     return ordered.slice(1).map((start, index) => start - ordered[index]!)
   })
   return gaps.length === 0 ? 0 : NUMBER_ROOM / Math.min(...gaps)
+}
+
+/**
+ * Les étages des lignes : deux briques d'une ligne qui partent à la même minute se couvriraient exactement, numéro compris ; la
+ * seconde passe à l'étage du dessous, et la ligne s'épaissit d'autant.
+ */
+function floorsOf(steps: readonly TimelineStep[]) {
+  const floorOfBrick = new Map<string, number>()
+  const bricksByStart = new Map<string, number>()
+  const floorsByLine = new Map<string, number>()
+  for (const step of steps) {
+    for (const line of [mainLineOf(step), copyLineOf(step)]) {
+      if (line === null) continue
+      const start = `${line} ${step.start_min}`
+      const floor = bricksByStart.get(start) ?? 0
+      bricksByStart.set(start, floor + 1)
+      floorOfBrick.set(`${line} ${step.step_id}`, floor)
+      floorsByLine.set(line, Math.max(floorsByLine.get(line) ?? 1, floor + 1))
+    }
+  }
+  return {
+    of: (line: string) => floorsByLine.get(line) ?? 1,
+    floor: (step: TimelineStep, line: string) => floorOfBrick.get(`${line} ${step.step_id}`) ?? 0,
+  }
 }
 
 /** Les lignes : les cuisiniers par rang, puis les appareils dans l'ordre où le plan les prend, puis les étapes qui se font seules. */

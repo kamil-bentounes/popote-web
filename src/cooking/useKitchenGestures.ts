@@ -428,5 +428,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
     tell: say,
     focus,
+    /** La place de qui tient le téléphone prend le focus, sans geste : une alarme partie sans focus à rendre. */
+    focusMine: () => setFocus({ cookId: null }),
   }
 }

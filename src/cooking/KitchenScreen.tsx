@@ -355,6 +355,7 @@ export function KitchenScreen() {
         titleOf={titleOf}
         onOut={gestures.out}
         onPlus5={gestures.plus5}
+        onLeftWithoutFocus={gestures.focusMine}
       />
     </div>
   )

@@ -146,6 +146,44 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     expect(await screen.findByText('Les minuteurs s’affichent ici')).toBeInTheDocument()
   })
 
+  it('ouverte pendant la sonnerie, son dernier « Sorti » rend le focus à la carte, pas à la page', async () => {
+    const { user } = open({
+      timers: [lasagnes(0)],
+      onGesture: (gesture, change) => {
+        change('me', { timers: [] })
+        return HttpResponse.json({
+          kind: 'out',
+          timer_id: gesture.target_id,
+          outcome: 'applied',
+          step_id: 'l3',
+          done_at: atSecond(1),
+          finished: null,
+        })
+      },
+    })
+    await shownAlarm()
+    await user.click(out())
+    expect(alarm()).not.toBeInTheDocument()
+    expect(await ready()).toHaveFocus()
+  })
+
+  it('un repos ou un préchauffage finit son étape à zéro : son alarme n’offre que « Sorti », sans « + 5 min » qui ne rallongerait rien', async () => {
+    open({
+      timers: [
+        lasagnes(-2, { id: 'a', label_code: 'preheat' }),
+        lasagnes(-1, { id: 'b', appliance: null }),
+        lasagnes(0, { id: 'c', step_id: null, appliance: null, recipe_ids: [] }),
+        curry(0),
+      ],
+    })
+    await shownAlarm()
+    expect(screen.getAllByRole('button', { name: /^Sorti, / })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^\+ 5 min, / }).map((button) => button.getAttribute('aria-label'))).toEqual([
+      '+ 5 min, Minuteur',
+      '+ 5 min, Plaques · Curry',
+    ])
+  })
+
   it('« + 5 min » le relance : l’alarme s’en va, et sonne à nouveau à la nouvelle fin', async () => {
     const { api, user } = open({
       timers: [lasagnes(0)],

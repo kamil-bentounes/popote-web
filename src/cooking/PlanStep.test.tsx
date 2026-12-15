@@ -471,6 +471,23 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     expect(bricks.style.minWidth).toBe(`${17 * 2.25}rem`)
   })
 
+  it('deux briques qui partent à la même minute sur une ligne : la seconde passe dessous, chacune garde son numéro et son nom', async () => {
+    const together = timeline(1, {
+      cooks: [{ ref: 0, person_id: SAM.id, name: null }],
+      steps: [
+        planStep('couper', { recipe_ids: [CURRY], start_min: 0, duration_min: 12 }),
+        planStep('mijoter', { recipe_ids: [CURRY], cook_ref: null, nature: 'alone', start_min: 12, duration_min: 20 }),
+        planStep('reposer', { recipe_ids: [LASAGNES], cook_ref: null, nature: 'alone', start_min: 12, duration_min: 35 }),
+      ],
+    })
+    await shown({ timelineOf: () => together }, { reducedMotion: true })
+    const top = (name: RegExp) => brick(name).closest('li')!.style.top
+    expect([top(/^1\. /), top(/^2\. /), top(/^3\. /)]).toEqual(['0rem', '3rem', '6rem'])
+    const frise = screen.getByRole('region', { name: 'La frise' })
+    expect(within(frise).getByText('Seul').style.height).toBe('6rem')
+    expect(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' }).parentElement!.parentElement!.style.height).toBe('9rem')
+  })
+
   it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
     const { user } = await shown()
     await user.click(brick(/^4\. Lasagnes, sans toi/))

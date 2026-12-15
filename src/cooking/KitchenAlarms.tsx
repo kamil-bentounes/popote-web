@@ -10,7 +10,7 @@ import { Sun } from '../ui/Sun'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { ringAlarm, unlockAlarmSound } from './alarmSound'
 import { alarmPhrase, timerName } from './kitchenPhrases'
-import { isRinging, type ShownTimer } from './shownTimers'
+import { isExtendable, isRinging, type ShownTimer } from './shownTimers'
 import { useServerClock } from './useServerClock'
 
 /** Une alarme resonne chaque minute pendant ce temps, puis reste affichée sans bruit (§ 11.3). */
@@ -24,6 +24,8 @@ interface KitchenAlarmsProps {
   titleOf: (recipeId: string) => string
   onOut: (timerId: string) => void
   onPlus5: (timerId: string) => void
+  /** La dernière alarme part sans focus à rendre : ouverte pendant la sonnerie (une notification, un rechargement). */
+  onLeftWithoutFocus: () => void
 }
 
 interface Alarm {
@@ -36,14 +38,15 @@ interface Alarm {
 
 /**
  * L'alarme des minuteurs à zéro (§ 11.3) : plein écran jaune, la marmite qui secoue sa cloche, le plus ancien en haut. Un `<dialog>`
- * modal qu'Échap ne ferme pas : seuls « Sorti » et « + 5 min » répondent, et le geste la fait partir sans attendre l'API. Elle suit
+ * modal qu'Échap ne ferme pas : seuls « Sorti » et « + 5 min » répondent, et le geste la fait partir sans attendre l'API ; un repos ou
+ * un préchauffage, que l'API ne rallonge plus, n'a que « Sorti ». En partant, elle rend le focus là où il était. Elle suit
  * l'heure du serveur sur l'horloge monotone : elle sonne à l'heure sans réseau, même si l'heure du téléphone change (§ 19). Elle
  * resonne chaque minute pendant 10 minutes, puis reste affichée en rouge clair et dit depuis quand le plat attend.
  *
  * Le dialogue reste monté : `showModal()` et `close()` le suivent, et sa région `alert` existe avant d'être remplie, ce qui la fait
  * annoncer, une fois par alarme. Un navigateur ne joue un son qu'après un geste : le moindre appui sur l'écran débloque le son.
  */
-export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlus5 }: KitchenAlarmsProps) {
+export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlus5, onLeftWithoutFocus }: KitchenAlarmsProps) {
   const now = useServerClock(serverNow, readAt)
   const reduced = useMouvementReduit()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -76,11 +79,15 @@ export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlu
     }
   }, [])
 
+  const leftWithoutFocus = useEffectEvent(onLeftWithoutFocus)
   useEffect(() => {
     const element = dialog.current
     if (element === null) return
     if (keys === '') {
-      if (element.open) element.close()
+      if (!element.open) return
+      // `close()` rend le focus à ce qui l'avait avant `showModal()` : rien, pour une alarme déjà là à l'ouverture de la page.
+      element.close()
+      if (document.activeElement === null || document.activeElement === document.body) leftWithoutFocus()
       return
     }
     if (!element.open) element.showModal()
@@ -149,9 +156,11 @@ export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlu
                       >
                         {texts.alarm.out}
                       </Button>
-                      <Button variant="blanc" aria-label={texts.alarm.of(texts.alarm.plus5, name)} onClick={() => onPlus5(timer.id)}>
-                        {texts.alarm.plus5}
-                      </Button>
+                      {isExtendable(timer) && (
+                        <Button variant="blanc" aria-label={texts.alarm.of(texts.alarm.plus5, name)} onClick={() => onPlus5(timer.id)}>
+                          {texts.alarm.plus5}
+                        </Button>
+                      )}
                     </div>
                   </li>
                 )
