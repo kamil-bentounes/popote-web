@@ -358,8 +358,8 @@ describe('le mode vocal', () => {
     expect(bubbles()).toEqual([])
   })
 
-  it('dictée coupée côté serveur : « Écris-moi, je ne t’entends pas pour le moment. » et « Écrire »', async () => {
-    assistant({ transcribe: () => HttpResponse.json(problem(503, 'dictee_indisponible'), { status: 503, headers: PROBLEM }) })
+  it.each(['dictee_indisponible', 'pas_encore_possible', 'assistant_indisponible'])('dictée refusée (503 %s) : « Écris-moi, je ne t’entends pas pour le moment. » et « Écrire »', async (code) => {
+    assistant({ transcribe: () => HttpResponse.json(problem(503, code), { status: 503, headers: PROBLEM }) })
     const { dialog } = await openVoice()
     await waitFor(() => expect(microphone.feed).not.toBeNull())
     await sentence()
