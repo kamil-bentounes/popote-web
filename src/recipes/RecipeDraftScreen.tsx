@@ -21,7 +21,7 @@ import { formatAmount } from './format'
 import { SessionOffer } from './SessionOffer'
 import { useDishPhoto } from './useDishPhoto'
 import { fixFailure, useDraftWrites, type DraftWriteOutcome } from './useDraftWrites'
-import { excluding, inventionFailure, type InventionMemory } from './useInvention'
+import { excluding, inventionFailure, recalled, type InventionMemory } from './useInvention'
 
 const route = getRouteApi('/_connecte/recettes/brouillon/$id')
 
@@ -59,7 +59,7 @@ function said(
       if (draft.parts.length > 0) return { pot: 'parole', said: texts.parts.seen(draft.parts.map(({ title }) => title)) }
       // Ce qu'il manque n'est su qu'au sortir de l'invention : rouverte par son adresse, la recette invite à l'ajuster.
       if (invented) {
-        const toBuy = memory === undefined || memory.request === null ? null : memory.toBuy.map(({ name }) => name)
+        const toBuy = memory === undefined || memory.request === null ? null : memory.toBuy.map((food) => food.spoken_name)
         return { pot: 'parole', said: invention.made(draft.title ?? texts.untitled, toBuy) }
       }
       // Une correction part d'une recette déjà complète : Popote invite à la corriger plutôt qu'à la garder telle quelle.
@@ -120,7 +120,7 @@ function changedBy(draft: ReadyDraft, outcome: DraftWriteOutcome | null): Change
 export function RecipeDraftScreen() {
   const { id } = route.useParams()
   const navigate = route.useNavigate()
-  const memory = useLocation({ select: (location) => location.state.invention })
+  const memory = useLocation({ select: (location) => recalled(location.state.invention) })
   const { data: draft } = useSuspenseQuery(draftOptions(id))
   const bubble = useRef<HTMLParagraphElement>(null)
   const prompt = useRef<HTMLParagraphElement>(null)

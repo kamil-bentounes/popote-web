@@ -26,6 +26,7 @@ export type Reading = Schemas['TextReading'] | Schemas['LinkReading'] | PhotoRea
 export type Scope = Schemas['Scope']
 export type Invention = Schemas['RecipeInvention']
 export type IngredientFood = Schemas['IngredientFood']
+export type FoodToBuy = Schemas['FoodToBuy']
 export type DraftQuestion = ReadyDraft['questions'][number]
 export type DraftAnswer = Schemas['DraftAnswer']['answer']
 export type CheckCode = Schemas['CheckCode']
