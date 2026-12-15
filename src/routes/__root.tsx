@@ -7,6 +7,7 @@ import { NonTrouvee } from '../etats/NonTrouvee'
 import { useEnVeille } from '../etats/useEnVeille'
 import { Transverses } from '../etats/Transverses'
 import { navigation } from '../textes/navigation'
+import { focusArrival } from '../ui/focusArrival'
 
 /** L'écran de cuisine continue sans réseau : le bandeau y dit ce qui marche encore (spec du monde Cuisiner, § 19). */
 const KITCHEN_ROUTE = '/_connecte/cuisiner/session/$id/cuisine'
@@ -34,7 +35,7 @@ function useFocusAuChangementDeChemin(chemin: string | undefined, enVeille: bool
       // Sous l'écran de réveil la coque est inerte : le focus n'y va pas. La navigation qui a réveillé l'API (un lien cliqué) se
       // termine souvent là : on garde le focus pour l'instant où l'écran part, sans quoi il retournerait au lien cliqué.
       if (enVeille) enAttente.current = true
-      else focusALArrivee()
+      else focusArrival()
     }
     precedent.current = chemin
   }, [chemin, enVeille])
@@ -42,14 +43,8 @@ function useFocusAuChangementDeChemin(chemin: string | undefined, enVeille: bool
     // Cet effet vient après celui de l'écran (un enfant) : le focus qu'il y rend à l'élément d'avant est repris ici.
     if (enVeille || !enAttente.current) return
     enAttente.current = false
-    focusALArrivee()
+    focusArrival()
   }, [enVeille])
-}
-
-/** Le contenu, ou l'élément que l'écran désigne pour l'arrivée (`data-focus-arrivee`) : le titre qui dit ce qui vient de changer. */
-function focusALArrivee() {
-  const contenu = document.getElementById('contenu')
-  ;(contenu?.querySelector<HTMLElement>('[data-focus-arrivee]') ?? contenu)?.focus()
 }
 
 function Racine() {
