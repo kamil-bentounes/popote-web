@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLesRepas } from './aides/semaine.ts'
 import { simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 
@@ -20,7 +20,6 @@ async function tropPetits(page: Page) {
       .map(({ nom, boite }) => `${nom} ${Math.round(boite.width)}×${Math.round(boite.height)}`),
   )
 }
-const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const sansMouvement = (page: Page) => page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 const sansViolation = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
@@ -90,7 +89,7 @@ for (const largeur of [900, 1440]) {
     // La grille montre déjà les sept jours : le bandeau, qui sert à y sauter, n'a plus lieu d'être.
     await expect(page.getByRole('navigation', { name: 'Les jours' })).toBeHidden()
 
-    expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+    await expectNoHorizontalScroll(page)
     expect(await sortentDeLeurCarte(page), 'un nom de plat se coupe plutôt que sortir de sa carte').toEqual([])
     expect(await tropPetits(page)).toEqual([])
     await sansViolation(page)
@@ -101,7 +100,7 @@ for (const largeur of [900, 1440]) {
     const [avant, aujourdhui] = [await boite(repas(page, 'dimanche 8', 'midi')), await boite(repas(page, 'dimanche 15', 'midi'))]
     expect(avant.x).toBe(aujourdhui.x)
     expect(aujourdhui.y).toBeGreaterThan(avant.y + avant.height)
-    expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+    await expectNoHorizontalScroll(page)
     await sansViolation(page)
     expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 })
   })
@@ -203,7 +202,7 @@ test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 89
       expect(Math.abs(colonnes[colonne]!.y - colonnes[0]!.y), 'les trois colonnes commencent à la même hauteur').toBeLessThanOrEqual(1)
     }
     await expect(page.getByRole('region', { name: 'Congélateur' }).getByRole('list', { name: 'Les plats' })).toBeVisible()
-    expect(await pasDeDebordement(page), `aucun défilement horizontal à ${largeur} px`).toBe(true)
+    await expectNoHorizontalScroll(page, `aucun défilement horizontal à ${largeur} px`)
     expect(await tropPetits(page)).toEqual([])
     await sansViolation(page)
   }

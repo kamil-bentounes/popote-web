@@ -36,6 +36,8 @@ export interface RecapLine {
   protein_g: number | null
   question: Question | null
   already_noted: boolean
+  /** Un produit vendu avec son étiquette ; faux pour un fruit, un plat maison ou servi. */
+  packaged: boolean
 }
 
 export interface Recap {
@@ -50,11 +52,11 @@ export interface Recap {
 /** Popote attend une réponse (le repas, ou une ligne à préciser) : le récapitulatif ne se valide pas encore (spec § 7). */
 export const asksSomething = (recap: Recap) => recap.question !== null || recap.lines.some((line) => line.question !== null)
 
-/**
- * Une ligne que l'étiquette du produit rend exacte (spec § 5.4, § 5.6) : estimée, ou dont Popote demande les valeurs, sans réponse à
- * proposer. Une quantité à préciser en propose toujours : l'étiquette n'y répond pas.
- */
-export const learnsFromLabel = (line: RecapLine) => line.mark === 'estime' || (line.question !== null && line.question.answers.length === 0)
+/** Popote demande les valeurs de la ligne, sans réponse à proposer. Une quantité à préciser en propose toujours. */
+export const asksValues = (line: RecapLine) => line.question !== null && line.question.answers.length === 0
+
+/** Une ligne que l'étiquette de son produit rend exacte (spec § 5.4, § 5.6) : un produit emballé, estimé ou sans valeurs. */
+export const learnsFromLabel = (line: RecapLine) => line.packaged && (line.mark === 'estime' || asksValues(line))
 
 /** Un récapitulatif qu'un « oui » peut valider (spec § 7) : en attente, validable, lisible, et qui ne demande plus rien. */
 export function awaitsValidation(block: Block): boolean {
@@ -92,7 +94,10 @@ function lineOf(value: unknown): RecapLine {
   const label = field(value, 'label')
   const id = field(value, 'id')
   const alreadyNoted = field(value, 'already_noted')
-  if (typeof id !== 'string' || typeof label !== 'string' || label === '' || typeof alreadyNoted !== 'boolean') throw new Malformed()
+  const said = field(value, 'packaged')
+  // Un bloc composé avant ce champ n'en a pas : il vaut alors son défaut dans l'API.
+  const packaged = said === undefined ? true : said
+  if (typeof id !== 'string' || typeof label !== 'string' || label === '' || typeof alreadyNoted !== 'boolean' || typeof packaged !== 'boolean') throw new Malformed()
   return {
     id,
     mark: oneOf(field(value, 'mark'), MARKS),
@@ -102,6 +107,7 @@ function lineOf(value: unknown): RecapLine {
     protein_g: nullable(field(value, 'protein_g'), count),
     question: nullable(field(value, 'question'), questionOf),
     already_noted: alreadyNoted,
+    packaged,
   }
 }
 

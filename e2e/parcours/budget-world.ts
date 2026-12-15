@@ -376,8 +376,8 @@ export class BudgetWorld {
     const segments = understood ? CONDO_ANSWER : NOT_UNDERSTOOD
     const block = understood ? chargesBlock([CONDO]) : null
     const at = new Date().toISOString()
-    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
-    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version } })
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null })
     if (block) Object.assign(thread, { pending_block: block, last_block: block })
     thread.last_turn = { state: 'finished', issue: null }
     const reply: Schemas['TurnReply'] = {

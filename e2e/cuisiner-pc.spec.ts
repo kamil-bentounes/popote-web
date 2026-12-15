@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { popoteColumn, QUIET_POPOTE } from './aides/popote.ts'
-import { capture, expect, test } from './garde.ts'
+import { capture, expect, expectNoHorizontalScroll, test } from './garde.ts'
 
 // Sur PC (spec du monde Cuisiner, § 15) : à partir de 900 px, le menu à gauche et les recettes en grille au centre (le menu
 // proposé, sans grille, garde sa colonne) ; le menu à gauche et la frise en grand au centre ; la cuisine sur toute la largeur, une colonne par cuisinier, les minuteurs à droite ;
@@ -214,7 +214,7 @@ async function verifieLaPage(page: Page) {
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
 }
 
 async function boite(locator: Locator) {

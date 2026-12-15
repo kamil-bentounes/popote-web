@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { expect, surveille, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, surveille, test } from './garde.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -149,7 +149,7 @@ test('une empreinte se renomme dans sa feuille : le nouveau nom s’affiche et l
   await feuille.getByRole('button', { name: 'Enregistrer' }).click()
   await expect(feuille).toBeHidden()
   await expect(empreintes.nth(1)).toHaveText(/^Clé USB/)
-  await expect(page.getByText('Elle s’appelle maintenant Clé USB.')).toBeVisible()
+  await expect(page.getByText('L’empreinte s’appelle maintenant Clé USB.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Renommer Clé USB' })).toBeFocused()
 })
 
@@ -164,9 +164,9 @@ test('la preuve par code, puis 2 s de maintien : le compte est supprimé ; l’a
     /^Disparaît\s: Tes charges perso disparaissent\. Ce qui est déjà réglé reste partagé\.$/,
     /^Reste\s: Léa garde le frigo, les recettes et les mois déjà clôturés\.$/,
     /^Change\s: Léa devient responsable du foyer, et paie les charges communes encore à régler en entier\.$/,
-    /^Change\s: Elle est prévenue par mail\.$/,
+    /^Change\s: Léa reçoit un mail\.$/,
   ])
-  await expect(page.getByRole('button', { name: "Confirme ton identité d'abord" })).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('button', { name: 'Confirme ton identité d’abord' })).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Prouve que c’est toi' }).click()
   await page.getByRole('dialog').getByRole('textbox').first().pressSequentially('123456')
   await expect(page.getByRole('button', { name: 'C’est bien toi' })).toBeVisible()
@@ -212,6 +212,21 @@ test('le prénom se change dans sa feuille ; « Télécharger mes données » de
   expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 403/), expect.stringMatching(/status of 409/)])
 })
 
+test('un prénom de 30 lettres sans espace passe à la ligne dans sa carte, sans glisser sous « Modifier »', async ({ page }) => {
+  const long = 'Wolfeschlegelsteinhausenberger'
+  await simuleLApi()(page, 's-tel')
+  await page.goto('/compte')
+  await page.getByRole('button', { name: 'Modifier ton prénom' }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Ton prénom' }).fill(long)
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  const prenom = page.getByRole('main').getByText(long, { exact: true })
+  await expect(prenom).toBeVisible()
+  const boite = (await prenom.boundingBox())!
+  const modifier = (await page.getByRole('button', { name: 'Modifier ton prénom' }).boundingBox())!
+  expect(boite.x + boite.width, 'le prénom s’arrête avant « Modifier »').toBeLessThanOrEqual(modifier.x)
+  expect(await prenom.evaluate((element) => element.scrollWidth <= element.clientWidth), 'aucune lettre ne dépasse').toBe(true)
+})
+
 test('« Tu pars ? », puis quitter le foyer : la preuve par code, 2 s de maintien, et « /sans-foyer » dit le décompte', async ({ page, problemes }) => {
   await simuleLApi()(page, 's-tel')
   await page.goto('/compte')
@@ -249,7 +264,7 @@ async function verifieLaPage(page: Page) {
   await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
     elements
       .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))

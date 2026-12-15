@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import { useSession, type SessionRecipe } from '../api/ressources/cooking'
 import { useFoyer, type MembreDuFoyer } from '../api/ressources/foyer'
 import { crewOptions, currentPlanOptions, type CrewChange, type PlanRefusal } from '../api/ressources/plan'
@@ -16,6 +16,7 @@ import { Field } from '../ui/Field'
 import { Minus, Plus } from '../ui/icones'
 import { Pot } from '../ui/Pot'
 import { Sheet } from '../ui/Sheet'
+import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { useWideScreen } from '../ui/useWideScreen'
 import { unlockAlarmSound } from './alarmSound'
 import {
@@ -68,6 +69,8 @@ export function PlanStep() {
   const [editing, setEditing] = useState<string | null>(null)
   const requests = usePlanRequests(id, () => setDraft(null))
   const wide = useWideScreen()
+  const reducedMotion = useMouvementReduit()
+  const top = useRef<HTMLDivElement>(null)
   const countdown = useCountdown(() => {
     if (current?.plan) requests.start(current.version)
   })
@@ -106,6 +109,12 @@ export function PlanStep() {
   }
 
   const outcome = requests.outcome
+  // Au téléphone, « Préparer » est en bas et ce que Popote répond en haut : sa réponse, et ce qu'on peut y faire, remontent sous les yeux.
+  const bringAnswer = useEffectEvent(() => top.current?.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' }))
+  const answered = requests.busy ? null : outcome
+  useEffect(() => {
+    if (answered !== null) bringAnswer()
+  }, [answered])
   const shownPlan = computed?.plan && outcome === null && !requests.preparing ? { version: computed.version, timeline: computed.plan } : null
   const said = requests.preparing ? (
     texts.preparing
@@ -123,7 +132,7 @@ export function PlanStep() {
 
   return (
     <div className={COLUMNS}>
-      <div className={LEFT_TOP}>
+      <div ref={top} className={LEFT_TOP}>
         {wide && <MenuAside recipes={session.recipes} />}
         <div className="flex min-h-30 items-center gap-2">
           <Pot etat={requests.preparing ? 'reflexion' : outcome === null && !noPlan ? 'repos' : 'inquiet'} className="size-24 shrink-0" />

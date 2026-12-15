@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { expect, surveille, test as guarded } from './garde.ts'
+import { expect, expectNoHorizontalScroll, surveille, test as guarded } from './garde.ts'
 import { installClock } from './horloge.ts'
 import { capturesOf, settle } from './parcours/journey.ts'
 import { DISHES, LEA, SAM, WeekWorld, type WeekWorldOptions } from './parcours/week-world.ts'
@@ -71,7 +71,7 @@ async function tooSmall(page: Page) {
 async function accessible(page: Page) {
   await settle(page)
   expect(await tooSmall(page)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 }
 

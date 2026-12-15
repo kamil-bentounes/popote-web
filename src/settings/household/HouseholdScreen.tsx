@@ -121,7 +121,7 @@ export function HouseholdScreen() {
         {household.members.map((member) => {
           const name = nameOf(member)
           return (
-            <div key={member.id} className="flex min-w-0 flex-col items-center gap-1">
+            <div key={member.id} className="flex min-w-21.5 flex-col items-center gap-1">
               <button
                 ref={(button) => {
                   if (button === null) avatarButtons.current.delete(member.id)

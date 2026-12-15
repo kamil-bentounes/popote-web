@@ -45,7 +45,8 @@ function phraseDuRefus(erreur: unknown): string {
 /**
  * « Mes empreintes » (spec « Entrer », § 4.9) : les clés de la personne, à renommer, retirer, ou ajouter. Retirer et ajouter demandent une
  * preuve récente : « Prouve que c'est toi » apparaît sous la liste (`usePreuveAuBesoin`). Une seule écriture à la fois, comme pour les
- * appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils sont relus.
+ * appareils. Retirer une clé ferme les sessions qu'elle a ouvertes : les appareils sont relus. Chaque geste efface ce que disait le précédent :
+ * une alerte et une annonce d'avant ne restent jamais côte à côte.
  */
 export function MesEmpreintes() {
   const queryClient = useQueryClient()
@@ -74,11 +75,14 @@ export function MesEmpreintes() {
     if (enCours.current) return
     enCours.current = true
     setAlerte(undefined)
+    setNote('')
     try {
       await action()
+      preuve.oublie()
     } catch (erreur) {
-      if (preuveRequise(erreur)) preuve.demande()
-      else setAlerte(phraseDuRefus(erreur))
+      if (preuveRequise(erreur)) return preuve.demande()
+      preuve.oublie()
+      setAlerte(phraseDuRefus(erreur))
     } finally {
       enCours.current = false
     }
@@ -132,6 +136,7 @@ export function MesEmpreintes() {
   function renommee(empreinte: Empreinte) {
     queryClient.setQueryData(empreintesOptions.queryKey, (avant) => avant?.map((autre) => (autre.id === empreinte.id ? empreinte : autre)))
     setFeuilleOuverte(false)
+    setAlerte(undefined)
     setNote(textes.estRenommee(empreinte.name))
   }
 

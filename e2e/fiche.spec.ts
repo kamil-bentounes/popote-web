@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { capture, expect, test } from './garde.ts'
+import { capture, expect, expectNoHorizontalScroll, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
@@ -215,7 +215,7 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   const parts = await page.getByRole('group', { name: 'Parts' }).evaluate((group) => group.closest('.fixed')!.getBoundingClientRect().toJSON() as DOMRect)
   expect(await isClearOfPopote(page, parts), 'la barre des parts ne couvre pas Popote').toBe(true)
   expect(await tropPetits(page)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'fiche.png')
   expect(await auDessusDeLaBarre(page), 'le bas de la fiche passe au-dessus de la barre des parts').toBe(true)
@@ -262,7 +262,7 @@ test('une recette inventée, sans photo ni parts : le bandeau, le carré, la rai
   await expect(page.getByText('Valeurs inconnues :')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Une part de plus' })).toHaveCount(0)
   expect(await tropPetits(page)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'inventee.png')
 })
@@ -273,7 +273,7 @@ test('le brouillon d’une recette reprise : ses étapes longues se lisent sur t
   await expect(page.getByRole('heading', { level: 1, name: BASQUAISE.title })).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'Étapes' })).toBeVisible()
   await etapesLisibles(page)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'brouillon.png')
 })

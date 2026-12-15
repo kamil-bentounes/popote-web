@@ -2,7 +2,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { Fragment, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
-import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
+import type { Block, Segment, Thread, ThreadMessage } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { screenCode } from '../settings/help/screen-code'
 import { annonces } from '../textes/marmite'
@@ -220,7 +220,10 @@ export function PopoteThread({
   className?: string
   children?: ReactNode
 }) {
-  const { thread, threadLoading, exchange, action, answered, retry, resting, back } = view
+  const { thread, threadLoading, exchange, answered, retry, resting, back } = view
+  const last = thread?.messages.at(-1)
+  // Le bouton de la dernière réponse, gardé au fil comme au tour : le prochain envoi l'efface.
+  const action = exchange === null && last?.role === 'assistant' ? last.action : null
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
@@ -260,7 +263,7 @@ export function PopoteThread({
           </Button>
         </Bubble>
       )}
-      {exchange === null && action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
+      {action !== null && <ReplyAction key="action" action={action} onGo={onGo} />}
       {exchange === null && answered !== null && answered.threadId === thread?.id && <NotThat key={answered.turnId} turn={answered} />}
       {resting && <RestingBubble key="resting" back={back} />}
       {end !== undefined && <div ref={end} />}
@@ -290,7 +293,7 @@ function RestingBubble({ back }: { back: Back | null }) {
  * Le bouton de la dernière réponse (spec § 6) : « M'y emmener » vers l'écran qu'elle nomme (et la feuille se ferme) ; ou la question
  * qu'elle pose, avec ses choix. Un écran hors de la liste fermée n'a pas de bouton.
  */
-function ReplyAction({ action, onGo }: { action: NonNullable<TurnReply['action']>; onGo?: () => void }) {
+function ReplyAction({ action, onGo }: { action: NonNullable<ThreadMessage['action']>; onGo?: () => void }) {
   const navigate = useNavigate()
   const origin = screenCode(useRouterState({ select: (state) => state.matches.at(-1)?.fullPath ?? '/' }))
   const choices = action.type === 'go' ? [action] : action.choices

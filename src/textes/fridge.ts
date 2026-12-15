@@ -206,8 +206,18 @@ export const fridge = {
       tooHeavy: { strong: 'Cette photo est trop lourde.', after: ' Reprends-en une plus petite.' } satisfies Phrase,
       quota: { strong: 'Plus de photos pour le moment.', after: ' Ajoute à la main, ou reviens plus tard.' } satisfies Phrase,
     },
+    /** Une étiquette (§ 11.3) : les valeurs se relisent comme dans « Aujourd'hui » (§ 5.6). Proposés : la prise de photo et l'illisible. */
+    label: {
+      take: 'Photographier l’étiquette',
+      unreadable: {
+        strong: 'Je n’arrive pas à lire cette étiquette.',
+        after: ' Reprends-la, le tableau des valeurs bien en face.',
+      } satisfies Phrase,
+      keep: 'Garder',
+    },
     ticket: {
       understood: 'Si j’ai bien compris\u202f:',
+      kept: { strong: 'Gardé.', after: ' Combien tu en as\u202f?' } satisfies Phrase,
       seen: (count: number): Phrase => ({ strong: `J’en vois ${count}.`, after: ' Coche ce qui est juste.' }),
       checkAll: 'Tout cocher',
       sure: 'vu',

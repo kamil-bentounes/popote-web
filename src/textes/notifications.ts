@@ -12,7 +12,9 @@ export const notifications = {
   unavailable: 'Les notifications ne sont pas encore disponibles.',
   ask: { strong: 'Je te préviens ici\u202f?', rest: ' Le minuteur, les repas à sortir, ton virement.' },
   enable: 'Activer',
-  denied: 'Tu as dit non à ton téléphone. Ça se change dans ses réglages.',
+  deniedIos: 'Tu as dit non à ton téléphone. Ça se change dans ses réglages.',
+  // Ailleurs, c'est le navigateur qui garde le refus, comme le dit « Comment faire »
+  denied: 'Tu as dit non à ton navigateur. Ça se change dans ses réglages.',
   howTo: 'Comment faire',
   activeHere: 'Sur cet appareil\u202f: activées',
   repair: 'Les notifications doivent être réactivées sur cet appareil.',

@@ -378,7 +378,7 @@ describe('retirer une empreinte', () => {
     await titre()
     await user.click(retirer('Téléphone de Sam'))
 
-    expect(await screen.findByText(textes.estRetiree('Téléphone de Sam'))).toHaveRole('status')
+    expect(await screen.findByText(plain(textes.estRetiree('Téléphone de Sam')))).toHaveRole('status')
     expect(retraits).toEqual(['k-tel'])
     await waitFor(() => expect(lignesDEmpreinte()).toHaveLength(1))
     expect(retirer('Clé du 12/11/2026')).toHaveFocus()
@@ -443,6 +443,25 @@ describe('retirer une empreinte', () => {
     expect(lignesDEmpreinte()).toHaveLength(2)
   })
 
+  it('une panne après un renommage : l’alerte remplace l’annonce du renommage, rien ne reste côte à côte', async () => {
+    apiDuCompte()
+    serveur.use(
+      http.patch(`${API}/me/passkeys/:id`, () => HttpResponse.json({ ...CLE_TEL, name: 'Tablette' })),
+      http.delete(`${API}/me/passkeys/:id`, () => refuse(500, 'erreur_interne')),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(renommer('Téléphone de Sam'))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: textes.enregistrer }))
+    const annonce = await screen.findByText(textes.estRenommee('Tablette'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(retirer('Tablette'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(annonce).toBeEmptyDOMElement()
+  })
+
   it('deux appuis du même instant ne la retirent qu’une fois', async () => {
     apiDuCompte()
     const retraits: string[] = []
@@ -454,7 +473,7 @@ describe('retirer une empreinte', () => {
       bouton.click()
       bouton.click()
     })
-    await screen.findByText(textes.estRetiree('Téléphone de Sam'))
+    await screen.findByText(plain(textes.estRetiree('Téléphone de Sam')))
     expect(retraits).toEqual(['k-tel'])
   })
 })
@@ -560,6 +579,32 @@ describe('ajouter une empreinte', () => {
     await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
     await waitFor(() => expect(prouve()).toHaveFocus())
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('prouvée, puis une panne à l’ajout : l’alerte le dit, le bloc de la preuve s’en va', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    let defis = 0
+    serveur.use(
+      http.post(`${API}/me/passkey-challenges`, async ({ request }) => {
+        const { purpose } = (await request.json()) as { purpose: string }
+        if (purpose !== 'registration') return HttpResponse.json({ options: OPTIONS_DE_CONNEXION })
+        return (defis += 1) === 1 ? reauthentificationRequise() : HttpResponse.json({ options: OPTIONS_DE_CREATION })
+      }),
+      http.post(`${API}/me/passkeys`, () => refuse(500, 'erreur_interne')),
+      http.post(`${API}/me/reauthentication`, () => new HttpResponse(null, { status: 204 })),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+    await user.click(await waitFor(() => prouve()))
+    await screen.findByRole('button', { name: textes.cEstBienToi })
+
+    await user.click(screen.getByRole('button', { name: textes.enAjouterUne }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
+    expect(screen.queryByText(textes.preuveDemandee)).toBeNull()
   })
 
   it('l’empreinte annulée : rien ne part, rien ne s’affiche', async () => {

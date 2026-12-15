@@ -137,8 +137,8 @@ function assistant({
       if (response.ok) {
         const { segments } = (await response.clone().json()) as TurnReply
         thread.messages.push(
-          { role: 'person', at: NOW.toISOString(), segments: [{ t: 'txt', v: turn.text }], block_ref: null },
-          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: block ? { id: block.id, version: block.version } : null },
+          { role: 'person', at: NOW.toISOString(), segments: [{ t: 'txt', v: turn.text }], block_ref: null, action: null },
+          { role: 'assistant', at: NOW.toISOString(), segments, block_ref: block ? { id: block.id, version: block.version } : null, action: null },
         )
         if (block) Object.assign(thread, { pending_block: block, last_block: block })
       }
@@ -170,6 +170,7 @@ const recapLine = (id: string, label: string, more: Partial<MealRecapLine> = {})
   food_id: null,
   question: null,
   already_noted: false,
+  packaged: true,
   ...more,
 })
 const recap = (more: Partial<MealRecap> = {}): MealRecapBlock => ({

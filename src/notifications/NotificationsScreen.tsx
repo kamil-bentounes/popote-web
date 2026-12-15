@@ -4,6 +4,7 @@ import { ErreurApi } from '../api/erreurs'
 import { nouvelleCle } from '../api/idempotence'
 import {
   pushConfigOptions,
+  pushSubscriptionsOptions,
   usePushConfig,
   usePushSettings,
   usePushSubscriptions,
@@ -23,7 +24,7 @@ import { Screen } from '../ui/Screen'
 import { SUBJECT_SCREEN } from '../settings/SettingsSubject'
 import { Deliveries } from './Deliveries'
 import { HowToSheet, type HowToTopic } from './HowToSheet'
-import { NotificationsPanel, type NotificationGesture } from './NotificationsPanel'
+import { NotificationsPanel, refusal, type NotificationGesture } from './NotificationsPanel'
 import { QuietHours, Subjects } from './Subjects'
 
 // Les refus de l'API qui ont une phrase à eux ; les autres prennent celle de leur classe d'erreur
@@ -126,13 +127,20 @@ export function NotificationsScreen() {
     else setHowTo({ open: true, topic: 'focus' })
   }
 
-  function fail(cause: unknown) {
+  async function fail(cause: unknown) {
     if (cause instanceof PermissionDenied) {
       // Laissée sans réponse, la demande n'est pas un refus : il n'y a rien à dire
-      if (readPermission() === 'denied') setAnnouncement(textes.denied)
+      if (readPermission() === 'denied') setAnnouncement(refusal(device.ios))
       return
     }
     const code = cause instanceof ErreurApi ? cause.code : undefined
+    // L'appareil a été retiré côté serveur depuis l'ouverture (refusé par le service de notifications) : relu avant la fin du geste,
+    // il passe à « À réactiver » sans montrer l'état d'avant
+    if (code === 'abonnement_push_introuvable') {
+      await queryClient.invalidateQueries({ queryKey: pushSubscriptionsOptions.queryKey })
+      setAnnouncement(textes.repair)
+      return
+    }
     // La configuration a changé sous l'écran : relue, elle le fait passer à « pas encore disponibles »
     if (code === 'push_indisponible') void queryClient.invalidateQueries({ queryKey: pushConfigOptions.queryKey })
     setError((code !== undefined && API_SENTENCES.get(code)) || phraseDErreur(cause).phrase)
@@ -153,6 +161,7 @@ export function NotificationsScreen() {
       <NotificationsPanel
         labelledBy={headingId}
         state={state}
+        ios={device.ios}
         pending={pending?.gesture}
         noDeviceLeft={noDeviceLeft}
         askReceived={askReceived}

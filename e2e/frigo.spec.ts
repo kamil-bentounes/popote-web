@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CURRY, simuleLApi } from './aides/frigo.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -16,7 +16,6 @@ async function tropPetits(page: Page) {
   )
 }
 
-const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
 test.use({ serviceWorkers: 'block' })
 
@@ -49,7 +48,7 @@ test('le frigo : la porte s’ouvre, chaque coin se lit, chaque cible fait 44 px
   for (const coin of ['Frigo', 'Congélateur', 'Placard']) {
     await page.getByRole('tab', { name: coin }).click()
     await expect(page.getByRole('tab', { name: coin })).toHaveAttribute('aria-selected', 'true')
-    expect(await pasDeDebordement(page), `aucun défilement horizontal (${coin})`).toBe(true)
+    await expectNoHorizontalScroll(page, `aucun défilement horizontal (${coin})`)
     expect(await tropPetits(page)).toEqual([])
     expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
     // Sous WebKit, toute capture glisse un `<style>` dans la page : la CSP du banc le refuse (voir semaine.spec.ts).
@@ -96,7 +95,7 @@ for (const largeur of [320, 390]) {
       }),
     )
     expect(rognes).toEqual([])
-    expect(await pasDeDebordement(page)).toBe(true)
+    await expectNoHorizontalScroll(page)
     expect(await tropPetits(page)).toEqual([])
   })
 }
@@ -116,7 +115,7 @@ test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et 
   await expect(fiche.getByRole('list', { name: 'Les parts' }).getByRole('listitem')).toHaveCount(4)
   await expect(fiche.locator('[data-dish-dates]')).toHaveText(/Cuisinées jeudi 12\s*À manger avant le 13 février/)
   await page.evaluate(() => document.fonts.ready)
-  expect(await pasDeDebordement(page)).toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-curry.png') })
@@ -140,7 +139,7 @@ test('sortir deux parts depuis la fiche, au clavier, puis annuler : 44 px et auc
   await expect(confirme).toBeVisible()
   await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
   await page.evaluate(() => document.fonts.ready)
-  expect(await pasDeDebordement(page)).toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-combien.png') })
@@ -178,7 +177,7 @@ test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et a
   await expect(fiche.getByRole('button', { name: 'Corriger 2 parts' })).toHaveAttribute('aria-disabled', 'true')
   await jours.getByRole('button', { name: 'mercredi 11' }).press('Enter')
   await expect(jours.getByRole('button', { name: 'mercredi 11' })).toHaveAttribute('aria-pressed', 'true')
-  expect(await pasDeDebordement(page)).toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-corriger.png') })
@@ -326,10 +325,59 @@ test('la photo du frigo part réduite à 2 048 px, ré-encodée en JPEG, sans so
   await sheet.getByRole('button', { name: 'Tout cocher' }).click()
   await expect(sheet.getByRole('button', { name: 'Ajouter 3 produits' })).toBeEnabled()
   await page.evaluate(() => document.fonts.ready)
-  expect(await pasDeDebordement(page)).toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('photo-du-frigo.png'), fullPage: true })
+})
+
+test('une étiquette : deux photos réduites, sans EXIF ni lieu ; « Garder » apprend le produit, puis le ticket demande combien ; 44 px, aucune violation axe', async ({
+  page,
+  context,
+  browserName,
+}, testInfo) => {
+  const labels: Buffer[] = []
+  const foods: unknown[] = []
+  await context.route('**/api/v1/assistant/etiquettes', async (route) => {
+    labels.push(route.request().postDataBuffer()!)
+    await route.fulfill({ json: { name: 'Skyr nature', basis: 'per_portion', portion_g: 150, unit: 'pot', kcal: 90, protein_g: 15 } })
+  })
+  await context.route('**/api/v1/foods', async (route) => {
+    foods.push(route.request().postDataJSON())
+    await route.fulfill({ status: 201, json: {} })
+  })
+  const photo = await phonePhoto(page)
+
+  await page.goto('/frigo/ajouter')
+  const sheet = page.getByRole('dialog', { name: 'Ajouter' })
+  await sheet.getByRole('button', { name: 'Une étiquette' }).click()
+  await expect(sheet.getByRole('button', { name: 'Photographier l’étiquette' })).toBeFocused()
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  await sheet.locator('input[type="file"]').setInputFiles([
+    { name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: photo },
+    { name: 'IMG_0002.jpg', mimeType: 'image/jpeg', buffer: photo },
+  ])
+
+  await expect(sheet.getByRole('textbox', { name: 'Nom du produit' })).toHaveValue('Skyr nature')
+  expect(labels).toHaveLength(1)
+  const [body] = labels as [Buffer]
+  expect(body.toString('latin1').match(/name="photo"/g)).toHaveLength(2)
+  expect(body.includes('Exif')).toBe(false)
+  expect(body.includes(GPS)).toBe(false)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+
+  await sheet.getByRole('button', { name: 'Garder' }).click()
+  await expect(sheet.getByText('Gardé. Combien tu en as ?')).toBeFocused()
+  expect(foods).toEqual([expect.objectContaining({ name: 'Skyr nature', kcal: 90, protein_g: 15, portion_g: 150, unit: 'pot', source: 'label' })])
+  await expect(sheet.getByRole('checkbox', { name: 'Ranger Skyr nature' })).not.toBeChecked()
+  await expect(sheet.getByRole('button', { name: 'Ajouter 0 produit' })).toBeDisabled()
+  await page.evaluate(() => document.fonts.ready)
+  await expectNoHorizontalScroll(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('une-etiquette.png'), fullPage: true })
 })
 
 test.describe('mouvement réduit', () => {

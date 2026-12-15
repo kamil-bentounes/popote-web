@@ -230,13 +230,13 @@ describe('la carte de cet appareil, un état à la fois', () => {
   })
 
   it.each([
-    ['sur iPhone, le chemin des Réglages d’iOS', IPHONE_HOME, textes.howToSheet.deniedIos],
-    ['ailleurs, les réglages du navigateur', ANDROID, textes.howToSheet.denied],
-  ])('refusé %s, sans rien redemander', async (_case, platform, sentence) => {
+    ['sur iPhone, le téléphone et le chemin des Réglages d’iOS', IPHONE_HOME, textes.deniedIos, textes.howToSheet.deniedIos],
+    ['ailleurs, le navigateur et ses réglages', ANDROID, textes.denied, textes.howToSheet.denied],
+  ])('refusé %s, sans rien redemander', async (_case, platform, refusal, sentence) => {
     const notification = fakeBrowser({ permission: 'denied', subscribed: false })
     fakeServer()
     const { user } = await show(platform)
-    expect(within(block()).getByText(textes.denied)).toBeInTheDocument()
+    expect(within(block()).getByText(refusal)).toBeInTheDocument()
 
     await user.click(within(block()).getByRole('button', { name: textes.howTo }))
 
@@ -520,6 +520,26 @@ describe('activées ici', () => {
     expect(screen.queryByText(plain(textes.received))).toBeNull()
   })
 
+  it('l’appareil retiré côté serveur depuis l’ouverture : l’essai refusé (404) relit l’état, et la carte passe à « À réactiver »', async () => {
+    fakeBrowser({ permission: 'granted', subscribed: true })
+    fakeServer({ known: true })
+    serveur.use(
+      http.post(`${API}/me/push-subscriptions/:id/test-notifications`, () => {
+        serverDevices = []
+        return problem(404, 'abonnement_push_introuvable')
+      }),
+    )
+    const { user } = await show()
+
+    await user.click(screen.getByRole('button', { name: textes.test }))
+
+    expect(await within(block()).findByText(textes.repair)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: textes.reenable })).toHaveFocus()
+    expect(screen.queryByRole('switch', { name: textes.activeHere })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(status()).toHaveTextContent(textes.repair)
+  })
+
   it('le réseau coupé pendant un essai : la phrase du réseau, et le même essai peut repartir', async () => {
     fakeBrowser({ permission: 'granted', subscribed: true })
     fakeServer({ known: true })
@@ -647,10 +667,14 @@ describe('les sujets', () => {
     for (const world of worlds) {
       const control = screen.getByRole('switch', { name: textes.subjects[world].label })
       expect(control).toBeChecked()
-      for (const example of textes.subjects[world].examples) expect(control).toHaveAccessibleDescription(expect.stringContaining(example))
+      for (const example of textes.subjects[world].examples) {
+        expect(control).toHaveAccessibleDescription(expect.stringContaining(example))
+        // Un exemple par ligne, et des guillemets que l'espace insécable garde collés à leur phrase
+        expect(within(subjects()).getByText(plain(example), { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
+      }
     }
     expect(subjects()).toHaveTextContent(plain(textes.kitchen.strong + textes.kitchen.rest))
-    for (const example of textes.kitchen.examples) expect(within(subjects()).getByText(plain(example), { exact: false })).toBeInTheDocument()
+    for (const example of textes.kitchen.examples) expect(within(subjects()).getByText(plain(example), { exact: false }).textContent).toBe(`«\u00a0${example}\u00a0»`)
     expect(screen.queryByRole('switch', { name: /cuisine/i })).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
   })
@@ -700,6 +724,7 @@ describe('les sujets', () => {
     await waitFor(() => expect(budget).not.toBeChecked())
     expect(requests.map(({ method, path, body }) => [method, path, body])).toEqual([['PUT', '/me/push-settings/budget', { enabled: false }]])
     expect(budget).toHaveAccessibleDescription(expect.stringContaining(textes.bankStillWarns))
+    expect(within(subjects()).getByText(plain(textes.bankStillWarns))).toBeInTheDocument()
   })
 
   it('« Annuler » abandonne l’attente et relit les réglages', async () => {

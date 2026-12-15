@@ -42,8 +42,9 @@ demande de fusion, 400 lignes visées ; les coupes prévues sont écrites.
   de Popote arrivent en segments typés (spec « Aujourd'hui » § 6).
 - Aucune couleur, taille, rayon ni durée en dur : tout vient des jetons. Aucun composant hors du système.
 - Chaque écran est livré en 390 px et en 1440 px, avec ses états de la spec. En 390 px, sa capture Playwright est
-  posée à côté de la capture de référence dans la demande de fusion. En 1440 px, seule la capture `50-pc.png`
-  (l'écran Budget) sert de référence ; les autres écrans suivent la règle de la spec § 14 et sont relus à l'œil.
+  posée à côté de la capture de référence dans la demande de fusion. En 1440 px, chaque écran suit la règle de la
+  spec § 14 et est relu à l'œil ; la capture `50-pc.png` sert de référence pour l'allure de l'écran Budget, pas pour
+  la place de ses blocs (le § 14 fait foi).
 - Chaque écriture suit la politique de mutation d'« Aujourd'hui » (spec § 5, plan : règles communes) : clé
   d'opération, cible et version explicites, les trois cas en attente, incertain, refusé, avec leurs tests.
 - Les points de la spec § 17 sont retenus tels que la spec les suppose (décision du propriétaire, 13/11/2026 ; B-C4
@@ -295,8 +296,8 @@ les scénarios 9 à 40.
   réponses fixées, deux navigateurs pour les scénarios à deux personnes (9, 13, 17, 21, 22, 24, 26, 27, 28, 29, 30, 32, 33, 39, 40) et un assistant aux réponses
   fixées.
 - [ ] Pour chaque écran et chaque état : une capture en 390 px, rangée à côté de sa capture de référence, et une en
-  1440 px (référence : `50-pc.png` pour l'écran Budget seulement) ; en plus, à 320 px, en zoom 200 %, au clavier
-  seul, avec `prefers-reduced-motion`, et un passage axe sans violation.
+  1440 px (référence : `50-pc.png` pour l'allure de l'écran Budget seulement, la place des blocs suivant le § 14) ;
+  en plus, à 320 px, en zoom 200 %, au clavier seul, avec `prefers-reduced-motion`, et un passage axe sans violation.
 - [ ] Au lecteur d'écran, à la main, avec VoiceOver et Safari sur iPhone, puis NVDA et Firefox sur PC, trois
   parcours et leurs annonces attendues :
   1. Poser une charge : la pastille « Électricité, bouton » ; la ligne ouverte « Électricité, montant » ; les

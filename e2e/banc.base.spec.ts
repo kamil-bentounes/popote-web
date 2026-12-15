@@ -66,3 +66,49 @@ test('le bouton occupé garde l’aspect du principal et son rond ; en pause, il
   await tabJusqua(page, bouton('Occupé (aria-busy)'))
   await tabJusqua(page, bouton('En pause (aria-disabled), focalisable'))
 })
+
+// Le halo (11 px) déborde sur les marges de 6 et 8 px qui séparent le champ de son libellé et de sa note : peint après eux, il en mangerait les lettres.
+test.describe('le halo du focus', () => {
+  // WebKit prend toute capture en injectant une feuille de style, que la CSP en `enforce` du banc refuse : la garde ferait échouer la
+  // mesure. Ces essais mesurent des pixels, pas la CSP (garde.spec.ts et banc.axe.spec.ts la gardent sur le même banc, sans captures).
+  test.use({ bypassCSP: true })
+
+  for (const [cas, texte] of [['Champ', '.champ > label'], ['Champ', '.champ > small'], ['Cases du code', '.cases-code > label'], ['Cases du code', '.cases-message']]) {
+    test(`passe sous le texte qui borde le champ : ${cas}, ${texte}, chaque trait reste`, async ({ page }) => {
+      await ouvreLeBanc(page)
+      const ecrit = page.locator(`[data-cas="${cas}"] ${texte}`)
+      // Les deux images se prennent au même défilement : décalé d'une fraction de pixel, le lissage des lettres changerait sans halo.
+      const defilement = await ecrit.evaluate((element) => {
+        element.scrollIntoView({ block: 'center' })
+        return Math.round(window.scrollY)
+      })
+      const image = async () => {
+        await page.evaluate((y) => window.scrollTo(0, y), defilement)
+        return page.screenshot({ clip: (await ecrit.boundingBox())!, animations: 'disabled' })
+      }
+      const avant = await image()
+      await tabJusqua(page, `[data-cas="${cas}"] input`)
+      await attendLeRepos(page)
+      const apres = await image()
+      const traitsEffaces = await page.evaluate(async (images) => {
+        const pixels = async (png: string) => {
+          const image = new Image()
+          image.src = `data:image/png;base64,${png}`
+          await image.decode()
+          const toile = new OffscreenCanvas(image.width, image.height)
+          const contexte = toile.getContext('2d')!
+          contexte.drawImage(image, 0, 0)
+          return contexte.getImageData(0, 0, image.width, image.height).data
+        }
+        const [a, b] = await Promise.all(images.map(pixels))
+        // Un trait, c'est le cœur d'une lettre (l'encre, ou le gris #65568A de la note), effacé s'il devient aussi clair que le jaune (#FFC62E).
+        // L'écart entre les deux seuils absorbe le lissage des bords, que le navigateur peut changer d'une image à l'autre.
+        const somme = (p: Uint8ClampedArray, i: number) => p[i] + p[i + 1] + p[i + 2]
+        let effaces = 0
+        for (let i = 0; i < a.length; i += 4) if (somme(a, i) < 3 * 120 && somme(b, i) > 3 * 160) effaces++
+        return effaces
+      }, [avant.toString('base64'), apres.toString('base64')])
+      expect(traitsEffaces).toBe(0)
+    })
+  }
+})

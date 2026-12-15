@@ -66,7 +66,7 @@ export function PageFoyer() {
       setArrivee(apres)
       setBulle(textes.bulleArrivee(nomDeLInvitee(apres)))
     } else if (apres?.status === 'opened' && avant?.status !== 'opened') {
-      setBulle(textes.bulleOuverte)
+      setBulle(textes.bulleOuverte(nomDeLInvitee(apres)))
     }
   }
   // Le foyer relu la compte parmi les membres : la place n'a plus à l'attendre.

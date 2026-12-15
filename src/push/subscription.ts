@@ -40,13 +40,18 @@ export async function activate(publicKey: string): Promise<PushSubscriptionJSON>
 
 /**
  * L'abonnement de ce navigateur. `getRegistration` et non `ready`, qui attendrait sans fin un service worker absent (en `npm run dev`).
- * Dans un onglet, Safari d'iPhone enregistre le service worker sans lui donner de `pushManager` : rien à lire.
+ * Dans un onglet, Safari d'iPhone enregistre le service worker sans lui donner de `pushManager` : rien à lire. Une navigation privée
+ * ou un service worker interdit refusent la lecture : cet appareil n'a alors pas d'abonnement, et l'écran qui le lit s'ouvre quand même.
  */
 export async function currentSubscription(): Promise<PushSubscription | null> {
   if (!('serviceWorker' in navigator)) return null
-  const registration = await navigator.serviceWorker.getRegistration()
-  if (!registration?.pushManager) return null
-  return registration.pushManager.getSubscription()
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    if (!registration?.pushManager) return null
+    return await registration.pushManager.getSubscription()
+  } catch {
+    return null
+  }
 }
 
 export const browserSubscriptionOptions = queryOptions({ queryKey: ['push', 'browser-subscription'], queryFn: currentSubscription })

@@ -7,6 +7,7 @@ type Schemas = components['schemas']
 type Today = Schemas['Today']
 type Thread = Schemas['Thread']
 type TurnReply = Schemas['TurnReply']
+type Block = NonNullable<Thread['pending_block']>
 type RecapBlock = Schemas['RecapBlock']
 type Segment = Schemas['ThreadMessage']['segments'][number]
 
@@ -29,6 +30,13 @@ export const MEAL_SENTENCE = 'J’ai mangé les lasagnes et un yaourt à 100 kca
 export const CHIPS_SENTENCE = 'J’ai mangé des chips'
 export const NAVIGATION_SENTENCE = 'Emmène-moi à mes charges'
 export const HELP_QUESTION = 'Comment je règle mes objectifs\u202f?'
+/** Ce que dit le clip du scénario 8 : une dépense de Sam, de son propre argent. */
+export const EXPENSE_SENTENCE = 'J’ai payé 20 € en liquide au marché'
+export const EXPENSE_CENTS = 2000
+export const ADVANCE_SENTENCE = 'Léa a payé le restaurant, 45 €'
+export const ADVANCE_CENTS = 4500
+export const GOALS_SENTENCE = 'Mets-moi 2 200 kcal'
+export const GOALS_KCAL = 2200
 /** Le témoin : un fait de Léa le porte (docs/exploitation-front.md) ; Sam ne doit jamais le lire. */
 export const WITNESS = 'Zinnia'
 /**
@@ -46,7 +54,8 @@ const CAP_REASONS: readonly TurnReply['reduced_reason'][] = ['day', 'month', 'gl
 
 /**
  * La base relue hors de l'écran, par l'API, avec la session de la page : sur l'essai, ce que la base a gardé ; sur le banc, ce que le
- * routeur factice a gardé. Chaque lecture est comptée : un scénario qui ne relit rien échoue (`fixtures.ts`).
+ * routeur factice a gardé. Chaque lecture est comptée : un scénario qui ne relit rien échoue (`fixtures.ts`). Les écritures ne servent
+ * qu'à remettre l'essai en état après un scénario qui y a noté quelque chose, par les gestes qu'aurait l'écran.
  */
 export class Server {
   reads = 0
@@ -85,6 +94,31 @@ export class Server {
     return this.read('/api/v1/me/fridge')
   }
 
+  /** Les dépenses et les avances du mois, telles que le Budget les liste. */
+  async advances(): Promise<Schemas['AvanceDuMois'][]> {
+    return (await this.read<Schemas['AvancesDuMois']>('/api/v1/budget/advances')).advances
+  }
+
+  /** Les objectifs de Sam : ceux du jour, et le dernier posé. */
+  goals(): Promise<Schemas['MyGoals']> {
+    return this.read('/api/v1/me/goals')
+  }
+
+  /** La limite de Popote pour le foyer : normale, réduite ou au repos. */
+  limit(): Promise<Schemas['AssistantLimit']> {
+    return this.read('/api/v1/assistant/limite')
+  }
+
+  /** Annule une dépense ou une avance, comme « Annuler » dans le Budget. */
+  cancelAdvance(id: string): Promise<Schemas['GesteSurLAvance']> {
+    return this.write(`/api/v1/budget/advances/${encodeURIComponent(id)}/cancellations`)
+  }
+
+  /** Pose des objectifs, comme l'écran « Mes objectifs ». */
+  changeGoals(goal: Schemas['DatedGoal']): Promise<Schemas['GoalChangeRecorded']> {
+    return this.write('/api/v1/me/goal-changes', { id: crypto.randomUUID(), ...goal } satisfies Schemas['GoalChange'])
+  }
+
   private read<T>(path: string): Promise<T> {
     this.reads += 1
     return this.page.evaluate(async (url) => {
@@ -92,6 +126,19 @@ export class Server {
       if (!response.ok) throw new Error(`${url} : ${response.status}`)
       return response.json()
     }, path)
+  }
+
+  private write<T>(path: string, body?: unknown): Promise<T> {
+    return this.page.evaluate(
+      async ({ url, json }) => {
+        const headers: Record<string, string> = { 'Idempotency-Key': crypto.randomUUID() }
+        if (json !== undefined) headers['Content-Type'] = 'application/json'
+        const response = await fetch(url, { method: 'POST', headers, body: json })
+        if (!response.ok) throw new Error(`${url} : ${response.status} ${await response.text()}`)
+        return response.json()
+      },
+      { url: path, json: body === undefined ? undefined : JSON.stringify(body) },
+    )
   }
 }
 
@@ -145,20 +192,35 @@ export async function recordTurns(context: BrowserContext) {
   }, TURN_PATH.source)
 }
 
-/** Un tour : les événements du flux dans l'ordre, le texte de la réponse (`fin`) et l'écran qu'elle propose. */
+/** Un tour : les événements du flux dans l'ordre, le texte de la réponse et la réponse entière (`fin`). */
 interface Turn {
   events: string[]
   said: string
-  action: TurnReply['action']
+  reply: TurnReply
 }
 
-/** Pose la question dans la feuille de Popote (ouverte par la barre au besoin) ; s'arrête net si un plafond est atteint. */
-export async function ask(page: Page, question: string): Promise<Turn> {
+/** Le champ de Popote : dans sa colonne sur grand écran, dans sa feuille, ouverte par la barre, au téléphone. */
+export async function openPopote(page: Page): Promise<Locator> {
   const field = page.getByLabel('Ta demande')
   if (!(await field.isVisible())) await page.getByRole('button', { name: 'Parle-moi, ou écris' }).click()
-  const earlier = await page.evaluate(() => window.popoteTurns.length)
+  await expect(field).toBeVisible()
+  return field
+}
+
+/** Pose la question dans la feuille de Popote ; s'arrête net si un plafond est atteint. */
+export async function ask(page: Page, question: string): Promise<Turn> {
+  const field = await openPopote(page)
+  const earlier = await turnsReceived(page)
   await field.fill(question)
   await field.press('Enter')
+  return nextTurn(page, earlier)
+}
+
+/** Le nombre de tours que la page a déjà reçus : `nextTurn` attend celui qui suit. */
+export const turnsReceived = (page: Page) => page.evaluate(() => window.popoteTurns.length)
+
+/** Le premier tour reçu après les `earlier` d'avant, lu en entier, qu'il soit écrit ou dicté ; s'arrête net si un plafond est atteint. */
+export async function nextTurn(page: Page, earlier: number): Promise<Turn> {
   await page.waitForFunction((count) => window.popoteTurns.length > count, earlier)
   const { status, body } = await page.evaluate((index) => window.popoteTurns[index], earlier)
   if (status === 429) throw new Error(`arrêt au plafond : ${body}`)
@@ -172,8 +234,8 @@ export async function ask(page: Page, question: string): Promise<Turn> {
   }
   const end = events.find(({ event }) => event === 'fin')
   if (end === undefined) throw new Error(`le flux se clôt sans réponse : ${events.map(({ event }) => event).join(', ')}`)
-  const { segments, action } = end.data as TurnReply
-  return { events: events.map(({ event }) => event), said: textOf(segments), action }
+  const reply = end.data as TurnReply
+  return { events: events.map(({ event }) => event), said: textOf(reply.segments), reply }
 }
 
 /** 1. Une question sur la journée : la réponse arrive au fil de l'eau, aucun chiffre hors données, le fil la garde une fois. */
@@ -289,10 +351,11 @@ async function followScreenButton(run: Run, info: TestInfo, question: string, sc
   await signIn(run)
   const before = await server.thread()
   const turn = await ask(page, question)
-  expect(turn.action, 'Popote propose l’écran attendu').toMatchObject({ type: 'go', screen })
+  const { action } = turn.reply
+  expect(action, 'Popote propose l’écran attendu').toMatchObject({ type: 'go', screen })
   // Au téléphone, la feuille « Dis-moi » ; sur grand écran, le panneau de l'accueil.
   const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
-  const title = turn.action?.type === 'go' ? turn.action.title : ''
+  const title = action?.type === 'go' ? action.title : ''
   // Le bouton ne reprend pas le titre de l'écran (spec Aujourd'hui § 6) : l'écran ouvert, lui, le porte.
   const button = sheet.or(page.getByRole('region', { name: 'Popote' })).getByRole('button', { name: 'M’y emmener', exact: true })
   await expect(button, 'Popote affiche le bouton de l’écran').toBeVisible()
@@ -312,7 +375,7 @@ async function followScreenButton(run: Run, info: TestInfo, question: string, sc
  * La question est entrée une fois de plus dans le fil relu, avec la réponse que Popote a dite ; la feuille, qui relit le fil après le
  * tour, l'affiche. La base d'abord : relu, le fil remplace ce que la feuille montrait.
  */
-async function expectStoredOnce({ page, server }: Run, before: Thread | null, question: string, said: string) {
+export async function expectStoredOnce({ page, server }: Run, before: Thread | null, question: string, said: string) {
   const asked = (messages: Thread['messages']) => messages.filter(({ role, segments }) => role === 'person' && textOf(segments) === question).length
   const after = await server.thread()
   expect(asked(after?.messages ?? []), 'le fil relu garde la question une fois').toBe(asked(earlierMessages(before, after)) + 1)
@@ -324,12 +387,17 @@ async function expectStoredOnce({ page, server }: Run, before: Thread | null, qu
 // Le premier tour du jour ouvre un fil neuf : ce que gardait celui d'hier n'est pas « avant ».
 const earlierMessages = (before: Thread | null, after: Thread | null) => (before !== null && before.id === after?.id ? before.messages : [])
 
-/** Le récapitulatif que le fil relu garde en attente après le tour. */
-export async function pendingRecap(server: Server): Promise<RecapBlock> {
+/** Le bloc que le fil relu garde en attente après le tour, s'il est de l'un des genres attendus. */
+export async function pendingBlock<Kind extends Block['kind']>(server: Server, ...kinds: Kind[]): Promise<Extract<Block, { kind: Kind }>> {
   const block = (await server.thread())?.pending_block
-  if (block?.kind !== 'recapitulatif') throw new Error(`le fil relu n’a pas de récapitulatif en attente : ${JSON.stringify(block)}`)
-  return block
+  if (block == null || !kinds.some((kind) => kind === block.kind)) {
+    throw new Error(`le fil relu n’a pas de bloc « ${kinds.join(' » ou « ')} » en attente : ${JSON.stringify(block)}`)
+  }
+  return block as Extract<Block, { kind: Kind }>
 }
+
+/** Le récapitulatif que le fil relu garde en attente après le tour. */
+export const pendingRecap = (server: Server): Promise<RecapBlock> => pendingBlock(server, 'recapitulatif')
 
 /** Le récapitulatif affiché est celui du fil relu : chaque ligne, un « Estimé » par ligne estimée, et « Tout valider ». */
 async function expectLinesShown(recap: Locator, block: RecapBlock) {
