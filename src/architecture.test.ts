@@ -46,13 +46,22 @@ const REGLES: readonly Regle[] = [
   // garde dans IndexedDB l'écran de cuisine et les gestes en attente d'une session, sur sa liste blanche ; la porte retient qu'une clé
   // d'accès est connue ici (un drapeau, rien de la personne : `entrer/empreinte.ts`) ; le suivi des erreurs compte, le temps de l'onglet,
   // les erreurs déjà envoyées (un nombre, rien de l'erreur ni de la personne : `error-tracking/report.ts`) ; l'écran d'erreur, l'heure de
-  // son dernier rechargement après un déploiement, pour ne jamais boucler (une date, rien de la personne : `etats/reload-after-deployment.ts`).
+  // son dernier rechargement après un déploiement, pour ne jamais boucler (une date, rien de la personne : `etats/reload-after-deployment.ts`) ;
+  // hors ligne, la clé qui retient le rechargement du routeur sur un morceau de code manquant (le message de l'échec, rien de la personne :
+  // `etats/hold-router-reload.ts`).
   // La règle n'est pas exhaustive (un nom assemblé à l'exécution lui échappe) : elle attrape l'erreur, la relecture le reste.
   {
     nom: 'stockage du navigateur',
     motif: /\b(?:localStorage|sessionStorage|indexedDB)\b|\bdocument\s*\.\s*cookie\b/,
     horsDeLApi: false,
-    sauf: ['ancien-front.ts', 'cooking/kitchen-store.ts', 'entrer/empreinte.ts', 'error-tracking/report.ts', 'etats/reload-after-deployment.ts'],
+    sauf: [
+      'ancien-front.ts',
+      'cooking/kitchen-store.ts',
+      'entrer/empreinte.ts',
+      'error-tracking/report.ts',
+      'etats/hold-router-reload.ts',
+      'etats/reload-after-deployment.ts',
+    ],
   },
 ]
 
