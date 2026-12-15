@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLesRepas } from './aides/semaine.ts'
-import { simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
+import { FRIGO, simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
 // carte se glisse d'une case à l'autre, et le détail d'un jour en panneau ; le frigo ouvert en trois colonnes, sans onglets. Sous 900 px,
@@ -213,4 +213,38 @@ test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 89
   await page.setViewportSize({ width: 899, height: 900 })
   await expect(page.getByRole('tab', { name: 'Frigo' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: 'Congélateur' })).toHaveCount(0)
+})
+
+test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son cadre, au frigo comme au placard, sans sortir du placard', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLeFrigo(context)
+  const jambon = { product_id: '00000000-0000-4000-8000-0000000000eb', label: 'Jambon blanc', quantity: 5, unit: 'tranches', due_on: null, to_check: false }
+  const sauce = { product_id: '00000000-0000-4000-8000-0000000000ec', label: 'Sauce Worcestershire', quantity: 1, unit: 'flacon', due_on: null, to_check: false }
+  await context.route('**/api/v1/me/fridge', (route) =>
+    route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, pantry: { products: [jambon, sauce, ...FRIGO.places.pantry.products] } } } }),
+  )
+  await page.goto('/frigo')
+  await expect(page.getByRole('region', { name: 'Placard' }).getByRole('button', { name: 'Jambon blanc 5\u00a0tranches' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  for (const largeur of [1440, 1366, 900]) {
+    await page.setViewportSize({ width: largeur, height: 900 })
+    const debordent = await page.locator('[data-product-id]').evaluateAll((etiquettes) =>
+      etiquettes.filter((etiquette) => etiquette.scrollWidth > etiquette.clientWidth).map((etiquette) => etiquette.textContent),
+    )
+    expect(debordent, `à ${largeur} px`).toEqual([])
+    const horsDuPlacard = await page
+      .getByRole('region', { name: 'Placard' })
+      .locator('li:has([data-product-id])')
+      .evaluateAll((cases) =>
+        cases
+          .filter((place) => {
+            const planche = place.parentElement!.getBoundingClientRect()
+            const etiquette = place.getBoundingClientRect()
+            return etiquette.left < planche.left - 0.5 || etiquette.right > planche.right + 0.5
+          })
+          .map((place) => place.textContent),
+      )
+    expect(horsDuPlacard, `à ${largeur} px`).toEqual([])
+  }
 })
