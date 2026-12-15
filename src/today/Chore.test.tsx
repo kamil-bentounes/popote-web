@@ -8,6 +8,7 @@ import type { Chore, ChoreResolution, Today } from '../api/ressources/today'
 import { verifieAxe } from '../test/axe'
 import { API, bubble, bubbleText, mountHome, plain, potState, rowText } from '../test/home'
 import { todayState } from '../test/today'
+import { SAM as SAM_ID, week } from '../test/week'
 
 // La chose à faire dans la bulle (spec, § 4.2 et § 12 ; plan, H3) : sur le vrai arbre de routes, contre une fausse API qui tient
 // la file des choses du foyer. Les trois cas d'échec (en attente, incertain, refusé) ne se confondent jamais.
@@ -72,9 +73,11 @@ function household(stages: Stage[], overrides: Partial<Today> = {}) {
     },
   }
   const patch = (outcome: 'done' | 'already_done') => ({ chore: api.state.chore, worlds: { fridge: api.state.worlds.fridge }, server_now: '2026-11-13T19:30:00Z', outcome })
-  const resolve = ({ kind, portion_ids }: ChoreResolution) => {
+  const resolve = ({ kind, portion_ids, confirmed_not_eaten }: ChoreResolution) => {
     const current = stages[api.at]!.chore
-    if (current === null || current.kind !== kind || !current.portion_ids.some((id) => portion_ids.includes(id))) {
+    // « Non » à « Tu l’as mangée ? » jette la part, en disant qu'elle n'a pas été mangée.
+    const settles = current !== null && (current.kind === kind || (current.kind === 'ask_eaten' && kind === 'discard' && confirmed_not_eaten === true))
+    if (!settles || !current.portion_ids.some((id) => portion_ids.includes(id))) {
       return { resolved: 0, skipped: portion_ids.length, resolution_id: null, undo_until: null, patch: patch('already_done') }
     }
     // Comme l'API, P2 rend de quoi annuler « Jeté » comme « Je les sors ».
@@ -192,17 +195,87 @@ describe('la chose à faire', () => {
   })
 
   const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000a1', dish_short_name: 'lasagnes', portion_ids: [portion(5)] }
-  it.each<[string, Chore, string]>([
-    ['« Tu l’as mangée ? »', { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: 'p1', slot_version: 3 }, 'Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.'],
-    [
-      '« Et ta part ? »',
-      { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'nothing_eaten', freeze: 'yes', freeze_refusal: null },
-      'Et ta part de lasagnes ? Tu n’as rien mangé.',
-    ],
-  ])('une chose dont les boutons ne sont pas encore sur l’accueil (%s) : sa phrase seule, sans bouton', async (_case, chore, phrase) => {
-    await opens([{ chore, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
-    expect(bubbleText()).toBe(phrase)
-    expect(bubbleButtons()).toEqual([])
+  const ASK_EATEN: Chore = { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: SAM_ID, slot_version: 3 }
+  const ASK_FATE: Extract<Chore, { kind: 'ask_fate' }> = {
+    ...LASAGNES,
+    kind: 'ask_fate',
+    meal: { day: '2026-11-12', meal: 'lunch' },
+    person_id: SAM_ID,
+    portion_version: 2,
+    noted: 'nothing_eaten',
+    freeze: 'yes',
+    freeze_refusal: null,
+  }
+  const ANSWERED: Stage[] = [{ chore: null, fridge: fridge({}) }]
+
+  it('« Tu l’as mangée ? » se règle dans la bulle : « Non » jette la part, en disant qu’elle n’a pas été mangée, et « Annuler » s’offre', async () => {
+    const { api, user } = await opens([{ chore: ASK_EATEN, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }, ...ANSWERED], { reduced: true })
+    expect(bubbleText()).toBe('Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.')
+    expect(bubbleButtons()).toEqual(['Oui', 'Non'])
+
+    await user.click(bubbleButton('Non'))
+
+    await says('Merci ! Frigo propre.')
+    expect(api.posts.map(({ body }) => body)).toEqual([{ kind: 'discard', portion_ids: ASK_EATEN.portion_ids, confirmed_not_eaten: true }])
+    expect(bubbleButtons()).toEqual(['Annuler le jet'])
+    expect(document.activeElement).toBe(bubble())
+    expect(fridgeTile()).toBe('Frigo : 18 parts, 2 plats')
+  })
+
+  it('« Tu l’as mangée ? » : « Oui » ouvre le rattrapage de ce repas sur l’accueil, sans rien écrire', async () => {
+    const reads: (string | null)[] = []
+    server.use(
+      http.get(`${API}/me/week`, () => HttpResponse.json(week({ today: '2026-11-13' }))),
+      http.get(`${API}/me/catch-up`, ({ request }) => {
+        reads.push(new URL(request.url).searchParams.get('for_person_id'))
+        const part = { portion_id: portion(5), version: 2, to_discard: true, still_there: true }
+        const planned = { ...ASK_EATEN.meal, slot_version: 3, kind: 'planned_portion', other_label: null }
+        return HttpResponse.json({ meals: [{ ...planned, dish: { dish_id: LASAGNES.dish_id, short_name: 'lasagnes', image_id: null }, portion: part }] })
+      }),
+    )
+    const { api, user } = await opens([{ chore: ASK_EATEN, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }, ...ANSWERED], { reduced: true })
+
+    await user.click(bubbleButton('Oui'))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Les repas pas notés' })
+    expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Mercredi soir : tu avais prévu une part de lasagnes : mangée ?')
+    expect(reads).toEqual([SAM_ID])
+    expect(api.posts).toEqual([])
+  })
+
+  it.each<[string, 'fridge' | 'freezer' | 'trash', string]>([
+    ['Au frigo', 'fridge', 'Ta part de lasagnes reste au frigo.'],
+    ['Au congélateur', 'freezer', 'Une part au congélateur.'],
+    ['À la poubelle', 'trash', 'Merci ! Frigo propre.'],
+  ])('« Et ta part ? » se règle dans la bulle : « %s » le dit à l’API, à la version lue de la part, puis la bulle passe à la suite', async (button, fate, phrase) => {
+    const fates: { portionId: string; body: unknown; key: string | null }[] = []
+    const stages: Stage[] = [{ chore: ASK_FATE, fridge: fridge({}) }, { chore: CHILI_OUT, fridge: fridge({ state: 'to_take_out', to_take_out: 2 }) }]
+    const { api, user } = await opens(stages, { reduced: true })
+    server.use(
+      http.post(`${API}/parts/:portion_id/fates`, async ({ request, params }) => {
+        fates.push({ portionId: String(params.portion_id), body: await request.json(), key: request.headers.get('Idempotency-Key') })
+        api.at = 1
+        return HttpResponse.json({ outcome: 'done', offer: null, week_patch: { days: [], bubble: { kind: 'all_set', next: null, covered_until: null }, fresh: { count: 0, cursor: null } } })
+      }),
+    )
+    expect(bubbleText()).toBe('Et ta part de lasagnes ? Tu n’as rien mangé.')
+    expect(bubbleButtons()).toEqual(['Au frigo', 'Au congélateur', 'À la poubelle'])
+
+    await user.click(bubbleButton(button))
+
+    await says(phrase)
+    expect(fates).toEqual([{ portionId: portion(5), body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), fate, version: 2 }, key: expect.stringMatching(/^".+"$/) }])
+    expect(document.activeElement).toBe(bubble())
+    await wait(2300)
+    await says('Sors 2 parts de chili pour demain midi.')
+    expect(bubbleButtons()).toEqual(['Je les sors'])
+  })
+
+  it('« Et ta part ? » : « Au congélateur » reste affiché, éteint avec sa raison, quand la part ne se recongèle pas', async () => {
+    const thawed: Chore = { ...ASK_FATE, freeze: 'no', freeze_refusal: 'taken_out' }
+    await opens([{ chore: thawed, fridge: fridge({}) }], { reduced: true })
+    expect(bubbleButton('Au congélateur')).toBeDisabled()
+    expect(within(bubbleBox()).getByText('Elle a déjà été décongelée : elle ne se recongèle pas.')).toBeInTheDocument()
   })
 
   it('en mouvement réduit, la chose vient tout de suite', async () => {

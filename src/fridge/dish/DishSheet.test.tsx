@@ -10,6 +10,7 @@ import type { DishDetail, DishPortion } from '../../api/ressources/dish'
 import type { FridgeView } from '../../api/ressources/fridge'
 import { creeRouteur } from '../../router'
 import { fridge as texts } from '../../textes/fridge'
+import { week } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { dish, dishDetail, dishPortion, fridgeView, HOUSEHOLD, LEA, SAM, TODAY } from '../../test/fridge'
 import { todayState } from '../../test/today'
@@ -549,6 +550,139 @@ describe('les gestes de la fiche : sortir, congeler, jeter, annuler (§ 9, § 10
     await waitFor(() => expect(said()).toBe('2 parts sorties !'))
     expect(api.sent[0]!.route).toBe('take-outs')
     expect(api.sent[0]!.body).toEqual({ id: expect.any(String), parts: chosen(first, second) })
+  })
+
+  describe('« Sortir » une part prévue plus loin que sa nouvelle date (§ 4.6)', () => {
+    // Prévue samedi soir, sortie dimanche : à manger d'ici mardi, samedi soir la lâche et Popote propose demain midi.
+    const SATURDAY = frozen({ for_person_id: SAM, version: 2, planned_on: { day: '2026-11-21', meal: 'dinner', person_id: SAM, slot_version: 5 } })
+    const SATURDAY_DINNER = { day: '2026-11-21', meal: 'dinner', person_id: SAM }
+    const TOMORROW_LUNCH = { day: '2026-11-16', meal: 'lunch', person_id: SAM, portion_id: SATURDAY.portion_id, slot_version: 3 }
+    const takenOut = dishPortion({ portion_id: SATURDAY.portion_id, version: 3, state: 'taken_out', due_on: '2026-11-17' })
+    const tookOut =
+      (offers: object[], released: object[] = [SATURDAY_DINNER]) =>
+      () =>
+        done(curryDetail({ portions: [takenOut] }), { released_meals: released, offers })
+    const question = (text: string) => within(sheet()).getByText(text)
+    const yes = () => within(sheet()).queryByRole('button', { name: week.catchUp.yes })
+
+    /** Ce que reçoit `meal-changes`, et sa réponse. */
+    function mealChangeApi(answer: Answer = () => HttpResponse.json({ consequences: [], week_patch: {} }, { status: 201 })) {
+      const changes: { key: string | null; body: Record<string, unknown> }[] = []
+      serveur.use(
+        http.post(`${API}/meal-changes`, async ({ request }) => {
+          changes.push({ key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
+          return answer()
+        }),
+      )
+      return changes
+    }
+
+    it('dit le repas qu’elle quitte, puis demande où la mettre : le focus sur la question', async () => {
+      gestureApi({ selection: () => [SATURDAY], gesture: tookOut([TOMORROW_LUNCH]) })
+      const { user } = await opensWith(SATURDAY)
+
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await waitFor(() => expect(said()).toBe('Une part sortie ! Je la retire de samedi soir.'))
+      expect(question('Je te la mets demain midi ?')).toHaveFocus()
+      expect(button(week.catchUp.yes)).toBeInTheDocument()
+      expect(button(week.catchUp.no)).toBeInTheDocument()
+      expect(await verifieAxe(document.body)).toEqual([])
+    })
+
+    it('sans offre (demain est plein), elle ne demande rien et le focus va sur la part', async () => {
+      gestureApi({ selection: () => [SATURDAY], gesture: tookOut([]) })
+      const { user } = await opensWith(SATURDAY)
+
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await waitFor(() => expect(said()).toBe('Une part sortie ! Je la retire de samedi soir.'))
+      expect(tokenOf(0)).toHaveFocus()
+      expect(yes()).toBeNull()
+    })
+
+    it('« Oui » pose la part sur le repas proposé, à la version lue, sous une clé ; « Annuler » ne s’offre plus', async () => {
+      gestureApi({ selection: () => [SATURDAY], gesture: tookOut([TOMORROW_LUNCH]) })
+      const changes = mealChangeApi()
+      const { routeur, user } = await opensWith(SATURDAY)
+      routeur.options.context.queryClient.setQueryData(['week'], {})
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await user.click(await within(sheet()).findByRole('button', { name: week.catchUp.yes }))
+
+      await waitFor(() => expect(said()).toBe('Curry demain midi.'))
+      const plan = { kind: 'portion', dish_id: CURRY.dish_id, portion_id: SATURDAY.portion_id }
+      expect(changes).toEqual([
+        {
+          key: expect.stringMatching(KEY),
+          body: { id: expect.any(String), day: '2026-11-16', meal: 'lunch', persons: [{ person_id: SAM, slot_version: 3, plan }] },
+        },
+      ])
+      expect(within(sheet()).getByRole('status')).toHaveFocus()
+      expect(yes()).toBeNull()
+      expect(within(sheet()).queryByRole('button', { name: gestures.undo })).toBeNull()
+      expect(routeur.options.context.queryClient.getQueryState(['week'])?.isInvalidated).toBe(true)
+    })
+
+    it('« Non » laisse la part libre, rien n’est écrit, et la question suivante vient à sa place', async () => {
+      const second = frozen({ for_person_id: LEA, planned_on: { day: '2026-11-21', meal: 'dinner', person_id: LEA, slot_version: 5 } })
+      const offers = [TOMORROW_LUNCH, { ...TOMORROW_LUNCH, person_id: LEA, portion_id: second.portion_id, slot_version: 4 }]
+      gestureApi({ selection: () => [SATURDAY, second], gesture: tookOut(offers, [SATURDAY_DINNER, { ...SATURDAY_DINNER, person_id: LEA }]) })
+      const changes = mealChangeApi()
+      const { user } = await opensWith(SATURDAY, second)
+      await user.click(button('Sortir'))
+      await user.click(await within(sheet()).findByRole('button', { name: gestures.more }))
+      await user.click(await within(sheet()).findByRole('button', { name: 'Sortir 2 parts' }))
+      // Deux parts, un seul repas : il se dit une fois.
+      await waitFor(() => expect(said()).toBe('2 parts sorties ! Je les retire de samedi soir.'))
+
+      await user.click(button(week.catchUp.no))
+
+      expect(question('Je la mets à Léa demain midi ?')).toHaveFocus()
+      await user.click(button(week.catchUp.no))
+      expect(yes()).toBeNull()
+      expect(within(sheet()).getByRole('status')).toHaveFocus()
+      expect(changes).toEqual([])
+    })
+
+    it('pour un membre sans prénom, la question ne nomme personne', async () => {
+      const unnamed = '00000000-0000-4000-8000-0000000000a9'
+      gestureApi({ selection: () => [SATURDAY], gesture: tookOut([{ ...TOMORROW_LUNCH, person_id: unnamed }]) })
+      const { user } = await opensWith(SATURDAY)
+
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await waitFor(() => expect(question('Je la mets demain midi ?')).toHaveFocus())
+    })
+
+    it('le repas a changé entre-temps : rien n’est posé, Popote le dit et ne propose plus rien', async () => {
+      gestureApi({ selection: () => [SATURDAY], gesture: tookOut([TOMORROW_LUNCH]) })
+      mealChangeApi(() => refusal('semaine_changee'))
+      const { user } = await opensWith(SATURDAY)
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await user.click(await within(sheet()).findByRole('button', { name: week.catchUp.yes }))
+
+      await waitFor(() => expect(said()).toBe('Ça a changé. Rien n’est fait.'))
+      expect(within(sheet()).getByRole('status')).toHaveFocus()
+      expect(yes()).toBeNull()
+    })
+
+    it('« Annuler » la sortie retire la question : la part revient au congélateur, sans repas prévu', async () => {
+      gestureApi({
+        selection: () => [SATURDAY],
+        gesture: tookOut([TOMORROW_LUNCH]),
+        cancellation: () =>
+          HttpResponse.json({ dish: curryDetail({ portions: [{ ...SATURDAY, planned_on: null }] }), restored: [SATURDAY.portion_id], not_restored: [] }),
+      })
+      const { user } = await opensWith(SATURDAY)
+      await performs(user, 'Sortir', 'Sortir 1 part')
+
+      await user.click(await within(sheet()).findByRole('button', { name: gestures.undo }))
+
+      await waitFor(() => expect(said()).toBe('Annulé. Elle revient sans repas prévu.'))
+      expect(yes()).toBeNull()
+    })
   })
 
   it('« Retour » revient aux gestes, le focus sur celui qui a ouvert « Combien ? »', async () => {

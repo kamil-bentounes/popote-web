@@ -7,12 +7,16 @@ import { fridge as texts } from '../textes/fridge'
 import { today as todayTexts } from '../textes/today'
 import { week as weekTexts } from '../textes/week'
 import { Button } from '../ui/Button'
+import { CatchUpSheet } from '../week/catch-up/CatchUpSheet'
 import type { CatchUpMeal } from '../week/catch-up/useCatchUp'
 import { momentIn } from '../week/meal/phrases'
-import { ineligibleText } from './phrases'
+import { gesturePhrase, ineligibleText } from './phrases'
 import type { BubbleGesture } from './useBubbleGesture'
 
 type Bubble<Kind extends FridgeBubble['kind']> = Extract<FridgeBubble, { kind: Kind }>
+
+/** Une question de la bulle, qui attend la réponse du membre. */
+export type Question = Bubble<'ask_eaten' | 'ask_fate'>
 
 /** Les états d'une case notée : mangé, mangé autre chose, rien mangé. */
 const NOTED: ReadonlySet<MealSlot['state']> = new Set(['eaten', 'eaten_other', 'nothing_eaten'])
@@ -29,6 +33,14 @@ type ActionsProps = { bubble: FridgeBubble; today: string; gesture: BubbleGestur
  * « Non » à un repas proposé). `today` : le jour de l'API à Paris, d'où se disent les repas.
  */
 export function BubbleActions({ bubble, today, gesture, onCatchUp }: ActionsProps) {
+  return gesturePhrase(gesture, today) === null ? <ChoreActions bubble={bubble} today={today} gesture={gesture} onCatchUp={onCatchUp} /> : <GestureActions today={today} gesture={gesture} />
+}
+
+/**
+ * La suite d'une écriture de la bulle, tant que Popote en parle (`gesturePhrase`) : « Réessayer », « Oui » et « Non » à un repas
+ * proposé, ou « Annuler ». Rien pendant l'attente du réseau.
+ */
+export function GestureActions({ today, gesture }: { today: string; gesture: BubbleGesture }) {
   if (gesture.pending) return null
   if (gesture.uncertain) {
     return (
@@ -59,19 +71,16 @@ export function BubbleActions({ bubble, today, gesture, onCatchUp }: ActionsProp
       </Actions>
     )
   }
-  if (gesture.said !== null) {
-    const { undo } = gesture
-    return (
-      undo !== null && (
-        <Actions>
-          <Button size="petit" variant="blanc" aria-label={undo.label} onClick={gesture.cancel}>
-            {todayTexts.chore.undo}
-          </Button>
-        </Actions>
-      )
+  const { undo } = gesture
+  return (
+    undo !== null && (
+      <Actions>
+        <Button size="petit" variant="blanc" aria-label={undo.label} onClick={gesture.cancel}>
+          {todayTexts.chore.undo}
+        </Button>
+      </Actions>
     )
-  }
-  return <ChoreActions bubble={bubble} today={today} gesture={gesture} onCatchUp={onCatchUp} />
+  )
 }
 
 /** La rangée des boutons. Une par chose (`key`) : le second appui d'un double appui tombe sur l'ancienne rangée, pas sur la suivante. */
@@ -101,28 +110,35 @@ function ChoreActions({ bubble, today, gesture, onCatchUp }: ActionsProps) {
         </Actions>
       )
     }
-    case 'ask_eaten': {
-      // « Oui » ouvre le rattrapage de ce repas, avec cette part (§ 8) : on y dit aussi combien, ou ce qu'on a mangé d'autre.
-      const eaten = () => onCatchUp({ personId: bubble.person_id, meal: bubble.meal })
-      return (
-        <Actions key={key}>
-          <Button size="petit" pause={busy} onClick={eaten}>
-            {weekTexts.catchUp.yes}
-          </Button>
-          <Button size="petit" variant="blanc" pause={busy} onClick={() => send({ kind: 'discard', portionIds: bubble.portion_ids, notEaten: true })}>
-            {weekTexts.catchUp.no}
-          </Button>
-        </Actions>
-      )
-    }
+    case 'ask_eaten':
     case 'ask_fate':
-      return <FateActions key={key} bubble={bubble} gesture={gesture} />
+      return <AskActions key={key} question={bubble} gesture={gesture} onCatchUp={onCatchUp} />
     case 'eat_today':
       return <EatToday key={key} bubble={bubble} today={today} gesture={gesture} />
     case 'all_fresh':
     case 'nothing_to_take_out':
       return null
   }
+}
+
+/**
+ * Les réponses à « Tu l'as mangée mercredi soir ? » et à « Et ta part de lasagnes ? », posées par la bulle du frigo comme par celle de
+ * l'accueil (§ 4.2, § 8).
+ */
+export function AskActions({ question, gesture, onCatchUp }: { question: Question; gesture: BubbleGesture; onCatchUp: (target: CatchUpTarget) => void }) {
+  if (question.kind === 'ask_fate') return <FateActions bubble={question} gesture={gesture} />
+  // « Oui » ouvre le rattrapage de ce repas, avec cette part (§ 8) : on y dit aussi combien, ou ce qu'on a mangé d'autre.
+  const eaten = () => onCatchUp({ personId: question.person_id, meal: question.meal })
+  return (
+    <Actions>
+      <Button size="petit" pause={gesture.busy} onClick={eaten}>
+        {weekTexts.catchUp.yes}
+      </Button>
+      <Button size="petit" variant="blanc" pause={gesture.busy} onClick={() => gesture.send({ kind: 'discard', portionIds: question.portion_ids, notEaten: true })}>
+        {weekTexts.catchUp.no}
+      </Button>
+    </Actions>
+  )
 }
 
 /** « Et ta part de lasagnes ? » : « Au congélateur » reste affiché, éteint avec sa raison, quand la part ne se recongèle pas (§ 4.4). */
@@ -191,4 +207,11 @@ function EatToday({ bubble, today, gesture }: { bubble: Bubble<'eat_today'>; tod
       </Button>
     </Actions>
   )
+}
+
+/** Le rattrapage d'un repas, ouvert par le « Oui » de la bulle : il attend la semaine, d'où il dit les repas et le nom du membre. */
+export function BubbleCatchUp({ target, open, onClose, afterClose }: { target: CatchUpTarget; open: boolean; onClose: () => void; afterClose: () => void }) {
+  const { data: week } = useQuery(weekOptions)
+  if (week === undefined) return null
+  return <CatchUpSheet week={week} personId={target.personId} only={target.meal} open={open} onClose={onClose} afterClose={afterClose} />
 }

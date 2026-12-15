@@ -56,9 +56,9 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
 
   return (
     <Block as="section" aria-labelledby={heading} className="flex flex-col gap-3 px-5 py-4 text-texte">
-      <h3 id={heading} className="titre text-titre-s">
+      <h2 id={heading} className="titre text-titre-s">
         {texts.card(recipe.title ?? recipeTexts.untitled, containers)}
-      </h3>
+      </h2>
       <p>{shares.length > 0 ? [...shares, ...labels].join(' · ') : texts.toWeigh}</p>
       {recipe.values_unknown && <p>{texts.valuesUnknown}</p>}
       {diagnosis !== null && (

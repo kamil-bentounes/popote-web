@@ -257,6 +257,48 @@ test('le menu : la session et Popote à gauche, les recettes au centre en cinq c
   await capture(page, info, 'cuisiner-menu-pc.png')
 })
 
+test('le menu : la pastille « Retenue » d’une recette de la grille tient dans sa vignette', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(page, 'menu')
+  const gratin = recette(0)
+  const retenue = { recipe_id: gratin.id, title: gratin.title, image_id: null, servings: 2, recipe_servings: 4 }
+  await page.route(`**/api/v1/cooking-sessions/${ID}`, (route) => route.fulfill({ json: { ...session('menu'), recipes: [...RECETTES, retenue] } }))
+  await page.goto(`/cuisiner/session/${ID}/menu`)
+  const vignette = page.getByRole('list', { name: 'Les recettes' }).locator('article').filter({ hasText: gratin.title })
+  const pastille = vignette.getByText(/^Retenue · 2\sparts$/)
+  await expect(pastille).toBeVisible()
+  await verifieLaPage(page)
+  expect((await boite(pastille)).droite, 'la pastille ne sort pas de sa vignette').toBeLessThanOrEqual((await boite(vignette)).droite)
+  await capture(page, info, 'cuisiner-menu-retenue-pc.png')
+})
+
+test('le menu, de 900 à 1440 px à côté de Popote : chaque vignette de recette garde sa largeur, et la pastille « Retenue » y tient', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(page, 'menu')
+  const gratin = recette(0)
+  const retenue = { recipe_id: gratin.id, title: gratin.title, image_id: null, servings: 5, recipe_servings: 4 }
+  await page.route(`**/api/v1/cooking-sessions/${ID}`, (route) => route.fulfill({ json: { ...session('menu'), recipes: [...RECETTES, retenue] } }))
+  await page.goto(`/cuisiner/session/${ID}/menu`)
+  const menu = page.getByRole('list', { name: 'Au menu' })
+  const grille = page.getByRole('list', { name: 'Les recettes' })
+  await expect(grille.getByRole('listitem')).toHaveCount(TITRES.length)
+  const vignettes = grille.locator('article')
+  const pastille = vignettes.filter({ hasText: gratin.title }).getByText(/^Retenue · 5\sparts$/)
+  for (const largeur of [900, 960, 1024, 1100, 1200, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 900 })
+    await expect(popoteColumn(page)).toBeVisible()
+    const etroites = await vignettes.evaluateAll((elements) => elements.filter((element) => element.getBoundingClientRect().width < 120).length)
+    expect(etroites, `à ${largeur} px, aucune vignette sous 120 px`).toBe(0)
+    expect((await boite(pastille)).droite, `à ${largeur} px, la pastille ne sort pas de sa vignette`).toBeLessThanOrEqual(
+      (await boite(vignettes.filter({ hasText: gratin.title }))).droite,
+    )
+    const aGauche = await boite(menu)
+    const recettes = await boite(grille)
+    expect(aGauche.droite <= recettes.gauche || aGauche.haut < recettes.haut, `à ${largeur} px, le menu à gauche des recettes ou au-dessus`).toBe(true)
+  }
+  await verifieLaPage(page)
+})
+
 test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté ; Popote y reste la barre de « Le dire »', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(page, 'menu')
@@ -299,6 +341,24 @@ test('le plan : le menu à gauche, la frise en grand au centre, chaque étape li
   )
   expect(coupees, 'aucune étape coupée').toEqual([])
   await capture(page, info, 'cuisiner-plan-pc.png')
+})
+
+test('le plan, de 900 à 1440 px à côté de Popote : la frise garde la largeur d’un téléphone, chaque étape lisible', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(page, 'ready')
+  await page.goto(`/cuisiner/session/${ID}/plan`)
+  const frise = page.getByRole('region', { name: 'La frise' })
+  await expect(frise.getByRole('listitem')).toHaveCount(PLAN.plan.steps.length)
+  for (const largeur of [900, 960, 1024, 1100, 1200, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 900 })
+    await expect(popoteColumn(page)).toBeVisible()
+    expect((await boite(frise)).largeur, `à ${largeur} px`).toBeGreaterThanOrEqual(360)
+    const coupees = await frise.getByRole('list', { name: 'Les étapes, dans l’ordre' }).getByRole('button').evaluateAll((briques) =>
+      briques.filter((brique) => brique.scrollWidth > brique.clientWidth).map((brique) => brique.textContent),
+    )
+    expect(coupees, `à ${largeur} px, aucune étape coupée`).toEqual([])
+  }
+  await verifieLaPage(page)
 })
 
 test('la cuisine : toute la largeur, une colonne par cuisinier, les minuteurs à droite', async ({ page }, info) => {

@@ -1,4 +1,5 @@
 import type { Phrase } from './budget'
+import { formatDuration } from '../recipes/format'
 import { applianceName, capitalized, listed } from './plan'
 
 const quoted = (title: string) => `«\u00a0${title}\u00a0»`
@@ -6,7 +7,7 @@ const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 /** Proposé pour un autre que soi : « Rien pour Léa pour l'instant. » */
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
 const NOTHING = nothingFor('toi')
-const DRING = 'Dring !'
+const DRING = 'Dring\u202f!'
 const countOf = (containers: number) => `${containers} ${containers > 1 ? 'barquettes' : 'barquette'}`
 /** « du four », « des plaques », « de l'autocuiseur ». */
 const fromThe = (the: string) =>
@@ -21,8 +22,8 @@ export const kitchen = {
   },
   finish: (time: string) => `Fin vers ${time}`,
   /** Ce que fait l'autre : « Léa : rince le riz ». Proposé : quand il n'a pas de carte. */
-  other: (name: string, gesture: string) => `${name} : ${gesture}`,
-  otherWaiting: (name: string) => `${name} : rien pour l’instant`,
+  other: (name: string, gesture: string) => `${name}\u202f: ${gesture}`,
+  otherWaiting: (name: string) => `${name}\u202f: rien pour l’instant`,
   /** Un autre cuisinier, dans la cuisine rouverte sans réseau : aucun prénom n'est gardé sur l'appareil (§ 19). */
   otherCook: 'L’autre cuisinier',
 
@@ -35,7 +36,7 @@ export const kitchen = {
   /** Proposé : une étape de recette sans texte (la recette n'en écrit pas). */
   untitledStep: 'Une étape sans texte',
   /** La région `status` : ce qu'un lecteur d'écran entend quand la carte change. */
-  announced: (owner: string, gesture: string) => `${owner} : ${gesture}`,
+  announced: (owner: string, gesture: string) => `${owner}\u202f: ${gesture}`,
 
   /** Le dos de la carte (proposé : le nom du bouton et ses titres) ; une carte d'un autre se nomme par lui. */
   flip: (name: string | null) => (name === null ? 'Retourner la carte' : `Retourner la carte de ${name}`),
@@ -93,10 +94,11 @@ export const kitchen = {
     rang: 'Le minuteur a sonné.',
     /** Sans réponse au bout de 10 minutes, l'alarme se tait et dit qui attend : les plats, sinon l'appareil, sinon le minuteur. */
     waitsSince: (titles: readonly string[], code: string | null, minutes: number) => {
-      if (titles.length > 0) return `${quotedList(titles)} ${titles.length === 1 ? 'attend' : 'attendent'} depuis ${minutes} min.`
-      if (code === null) return `Le minuteur attend depuis ${minutes} min.`
+      const since = `depuis ${formatDuration(minutes)}.`
+      if (titles.length > 0) return `${quotedList(titles)} ${titles.length === 1 ? 'attend' : 'attendent'} ${since}`
+      if (code === null) return `Le minuteur attend ${since}`
       const { the, plural } = applianceName(code)
-      return `${capitalized(the)} ${plural ? 'attendent' : 'attend'} depuis ${minutes} min.`
+      return `${capitalized(the)} ${plural ? 'attendent' : 'attend'} ${since}`
     },
   },
 
@@ -112,7 +114,7 @@ export const kitchen = {
    */
   customTimer: {
     open: 'Un minuteur',
-    minutes: 'Combien de minutes ?',
+    minutes: 'Combien de minutes\u202f?',
     start: 'Lancer',
     bounds: (min: number, max: number) => `Entre ${min} et ${max} minutes.`,
   },
@@ -120,7 +122,7 @@ export const kitchen = {
   /** Ce que l'appareil ne permet pas, une ligne chacun (§ 19). */
   fallbacks: {
     keepScreenOn: 'Garde ton écran allumé pendant la cuisine.',
-    keepPopoteOpen: 'Garde Popote ouverte : je ne pourrai pas te prévenir autrement.',
+    keepPopoteOpen: 'Garde Popote ouverte\u202f: je ne pourrai pas te prévenir autrement.',
   },
 
   /** Les gestes (§ 11.2). Sur un écran à plusieurs cartes, un lecteur d'écran entend pour qui (proposé : « , pour Tom »). */
@@ -132,13 +134,13 @@ export const kitchen = {
   skip: 'Passer',
   trouble: 'Un souci',
   failed: 'C’est raté',
-  failedQuestion: { strong: 'Raté ?', after: ' Je la refais, ou on laisse tomber cette recette ?' } satisfies Phrase,
+  failedQuestion: { strong: 'Raté\u202f?', after: ' Je la refais, ou on laisse tomber cette recette\u202f?' } satisfies Phrase,
   redo: 'Je la refais',
   drop: 'On laisse tomber',
   /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
   leave: 'Je m’en vais',
   /** Hors de « … » : parti, qui tient le téléphone revient. */
-  arrive: 'Je suis là !',
+  arrive: 'Je suis là\u202f!',
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
@@ -158,34 +160,34 @@ export const kitchen = {
     skipped: { strong: 'Remise à plus tard.' } satisfies Phrase,
     /** Proposé : sans réseau, l'écran sait seulement qu'une étape l'attend. */
     notSkippable: (titles: readonly string[]): Phrase => ({
-      strong: 'On ne peut pas la passer :',
+      strong: 'On ne peut pas la passer\u202f:',
       after:
         titles.length === 0 ? ' une autre étape en a besoin.' : ` ${quotedList(titles)} ${titles.length === 1 ? 'en a' : 'en ont'} besoin.`,
     }),
     // Proposé : la spec dit les étapes remises « une à une » et la recette qui « ne sera pas dressée », sans en écrire la phrase.
-    redo: { strong: 'À refaire :' } satisfies Phrase,
+    redo: { strong: 'À refaire\u202f:' } satisfies Phrase,
     dropped: (titles: readonly string[]): Phrase => ({
-      strong: `On laisse tomber ${quotedList(titles)} :`,
+      strong: `On laisse tomber ${quotedList(titles)}\u202f:`,
       after: titles.length === 1 ? ' la recette ne sera pas dressée.' : ' les recettes ne seront pas dressées.',
     }),
     /** Proposé : « Je refais le plan. » quand d'autres restent. */
     left: (name: string, alone: boolean): Phrase => ({
-      strong: `${name} s’en va ?`,
+      strong: `${name} s’en va\u202f?`,
       after: alone ? ' Je refais le plan pour toi seul.' : ' Je refais le plan.',
     }),
     /** Proposé : sur le téléphone de qui s'en va, la spec ne dit que la phrase de ceux qui restent. */
-    gone: { strong: 'C’est noté :', after: ' je refais le plan sans toi.' } satisfies Phrase,
+    gone: { strong: 'C’est noté\u202f:', after: ' je refais le plan sans toi.' } satisfies Phrase,
     /** Proposé : la spec ne dit que la phrase de ceux qui restent (« Léa est là ! Je lui donne la sauce. »). */
-    back: { strong: 'Te revoilà !', after: ' Je refais le plan avec toi.' } satisfies Phrase,
-    nobodyLeft: { strong: 'Plus personne en cuisine :', after: ' je mets en pause.' } satisfies Phrase,
+    back: { strong: 'Te revoilà\u202f!', after: ' Je refais le plan avec toi.' } satisfies Phrase,
+    nobodyLeft: { strong: 'Plus personne en cuisine\u202f:', after: ' je mets en pause.' } satisfies Phrase,
     /** Proposé : la spec dit les recettes qui attendent l'appareil, que l'API ne rend pas. */
     outage: (code: string): Phrase => ({ strong: `Sans ${applianceName(code).the},`, after: ' je refais le plan.' }),
     /** Proposé : la spec ne dit ni le minuteur lancé, ni le refus de l'API (« arrêtes-en un » : à l'écran, on le sort). */
     timer: (duration: string): Phrase => ({ strong: `C’est parti pour ${duration}.` }),
-    tooManyTimers: { strong: 'Dix minuteurs tournent déjà :', after: ' sors-en un d’abord.' } satisfies Phrase,
+    tooManyTimers: { strong: 'Dix minuteurs tournent déjà\u202f:', after: ' sors-en un d’abord.' } satisfies Phrase,
     // Proposé : la spec ne dit ni l'annulation faite, ni l'annulation refusée, ni l'envoi qui échoue.
     undone: { strong: `Ton ${quoted('Fait')} est annulé.` } satisfies Phrase,
-    tooLate: { strong: 'Trop tard pour annuler :', after: ' la suite est déjà donnée.' } satisfies Phrase,
+    tooLate: { strong: 'Trop tard pour annuler\u202f:', after: ' la suite est déjà donnée.' } satisfies Phrase,
     failed: {
       done: { strong: `Ton ${quoted('Fait')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       undo: { strong: `${quoted('Annuler')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
@@ -208,9 +210,9 @@ export const kitchen = {
     open: 'Pause',
     said: { strong: 'En pause.', after: ' Les minuteurs continuent. On reprend quand tu veux.' } satisfies Phrase,
     /** Après plus de 24 heures. */
-    long: { strong: 'On reprend, ou on arrête ?' } satisfies Phrase,
+    long: { strong: 'On reprend, ou on arrête\u202f?' } satisfies Phrase,
     /** Proposé : « Je suis là ! » pendant la pause, qui ne la reprend pas ; la spec ne dit que l'arrivée en cuisine. */
-    back: { strong: 'Te revoilà !', after: ' On reprend quand tu veux.' } satisfies Phrase,
+    back: { strong: 'Te revoilà\u202f!', after: ' On reprend quand tu veux.' } satisfies Phrase,
     resume: 'Reprendre',
   },
   /** « Arrêter la session » et « Terminer quand même » (§ 11.6), recette par recette. */
@@ -218,24 +220,24 @@ export const kitchen = {
     stop: 'Arrêter la session',
     finish: 'Terminer quand même',
     /** Proposé : la spec dit « Le gratin : il est cuit ? » ; un titre ne dit ni son article ni son genre. */
-    cooked: (title: string): Phrase => ({ strong: `${quoted(title)} :`, after: ' c’est cuit ?' }),
+    cooked: (title: string): Phrase => ({ strong: `${quoted(title)}\u202f:`, after: ' c’est cuit\u202f?' }),
     yes: 'Oui',
     no: 'Non',
     /** « Terminer quand même » nomme d'abord les étapes qui restent (proposé). */
-    stepsLeft: 'Il reste :',
+    stepsLeft: 'Il reste\u202f:',
     // Proposé : la spec ne dit ni la lecture, ni la cuisine qui a bougé, ni l'envoi qui échoue.
     reading: 'Je regarde où en est la cuisine…',
     readFailed: 'La cuisine ne se lit pas pour l’instant.',
-    outdated: { strong: 'Ça a bougé en cuisine :', after: ' je redemande.' } satisfies Phrase,
+    outdated: { strong: 'Ça a bougé en cuisine\u202f:', after: ' je redemande.' } satisfies Phrase,
     failed: { strong: 'Ce n’est pas parti.', after: ' Réessaie.' } satisfies Phrase,
   },
   /** Ce que la session a pris au placard (§ 12.4) ; le rangement la reprend telle quelle. */
   pantry: {
     intro: 'Je retire du placard ce que la session a pris.',
     see: 'Voir',
-    line: (label: string, before: string, after: string) => `${label} : ${before}, il en reste ${after}`,
+    line: (label: string, before: string, after: string) => `${label}\u202f: ${before}, il en reste ${after}`,
     /** Proposé : la spec dit « toucher une ligne corrige ce qui reste », sans dire comment. */
-    remaining: (label: string) => `${label} : il en reste combien ?`,
+    remaining: (label: string) => `${label}\u202f: il en reste combien\u202f?`,
     keep: 'Garder',
     bounds: (max: string) => `Un nombre entier, de 0 à ${max}.`,
     uncountable: (count: number) =>
@@ -244,7 +246,7 @@ export const kitchen = {
   },
   /** La dernière étape faite (§ 11.6) : la durée réelle et l'écart au plan. */
   cooked: {
-    title: 'C’est cuit !',
+    title: 'C’est cuit\u202f!',
     line: (duration: string, gap: string) => `${duration}, ${gap}.`,
     /** Proposé : à moins de 5 minutes du plan. */
     onTime: 'presque pile',
@@ -258,37 +260,37 @@ export const kitchen = {
    * bouton qui pose le poids, l'erreur du champ, le dressage changé par l'autre et les pannes.
    */
   dressing: {
-    said: (containers: number): Phrase => ({ strong: 'On dresse !', after: ` ${countOf(containers)}.` }),
+    said: (containers: number): Phrase => ({ strong: 'On dresse\u202f!', after: ` ${countOf(containers)}.` }),
     reading: 'Je regarde le dressage…',
     readFailed: 'Le dressage ne se lit pas pour l’instant.',
     card: (title: string, containers: number) => `${title} · ${countOf(containers)}`,
     /** « Sam : 2 × 310 g », « Léa : 255 g », « Léa : 266 g + 268 g ». */
-    share: (name: string, weights: string) => `${name} : ${weights}`,
+    share: (name: string, weights: string) => `${name}\u202f: ${weights}`,
     same: (count: number, weight: string) => (count > 1 ? `${count} × ${weight}` : weight),
     byGoals: 'selon vos objectifs',
     estimated: 'estimé',
     weighed: 'pesé',
-    valuesUnknown: 'Valeurs inconnues : parts égales.',
-    toWeigh: 'Je ne sais pas ce que pèse ce plat : pèse-le, je partage ensuite.',
-    complement: (grams: string) => `Pour toi : + ${grams} de skyr, il manque des protéines.`,
+    valuesUnknown: 'Valeurs inconnues\u202f: parts égales.',
+    toWeigh: 'Je ne sais pas ce que pèse ce plat\u202f: pèse-le, je partage ensuite.',
+    complement: (grams: string) => `Pour toi\u202f: + ${grams} de skyr, il manque des protéines.`,
     light: (proposed: number, containers: number): Phrase => ({
       strong: 'C’est léger.',
-      after: ` J’en fais ${proposed} au lieu de ${containers} ?`,
+      after: ` J’en fais ${proposed} au lieu de ${containers}\u202f?`,
     }),
-    heavy: (proposed: number): Phrase => ({ strong: 'C’est copieux.', after: ` J’en fais ${proposed} ?` }),
+    heavy: (proposed: number): Phrase => ({ strong: 'C’est copieux.', after: ` J’en fais ${proposed}\u202f?` }),
     yes: 'Oui',
     weigh: 'Peser le plat',
     weight: 'Le plat cuit, sans son récipient',
     weightHelp: 'En grammes.',
     weightBounds: (max: string) => `Un nombre entier de grammes, de 1 à ${max}.`,
     send: 'C’est pesé',
-    unlikely: (weight: string): Phrase => ({ strong: `${weight}, sans le récipient ?` }),
+    unlikely: (weight: string): Phrase => ({ strong: `${weight}, sans le récipient\u202f?` }),
     correct: 'Je corrige',
-    weighedSaid: { strong: 'Pesé !', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
+    weighedSaid: { strong: 'Pesé\u202f!', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
     changeSplit: 'Changer le partage',
     changeCount: 'Changer le nombre',
-    splitTitle: 'Combien pour chacun ?',
-    countTitle: 'Combien de barquettes ?',
+    splitTitle: 'Combien pour chacun\u202f?',
+    countTitle: 'Combien de barquettes\u202f?',
     fewer: (name: string) => `Une de moins pour ${name}`,
     more: (name: string) => `Une de plus pour ${name}`,
     total: (containers: number) => `${countOf(containers)} en tout.`,
@@ -303,7 +305,7 @@ export const kitchen = {
    * dressage ne dit pas qui l'a changé.
    */
   storing: {
-    title: 'Où je les range ?',
+    title: 'Où je les range\u202f?',
     fridge: 'Frigo (4 jours)',
     freezer: 'Congélateur (3 mois)',
     /** `before` : le lendemain du dernier jour du frigo, « jeudi ». */
@@ -314,10 +316,10 @@ export const kitchen = {
           ? { strong: `${freezer} au congélateur.` }
           : { strong: `${fridge} au frigo, ${freezer} au congélateur.`, after: ` À manger avant ${before} pour le frigo.` },
     /** Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». */
-    toFreezer: (title: string, name: string) => `${title} pour ${name} : mettre au congélateur`,
-    toFridge: (title: string, name: string) => `${title} pour ${name} : mettre au frigo`,
+    toFreezer: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au congélateur`,
+    toFridge: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au frigo`,
     notFreezable: (title: string, count: number, until: string): Phrase => ({
-      strong: `${quoted(title)} ne se congèle pas :`,
+      strong: `${quoted(title)} ne se congèle pas\u202f:`,
       after: ` ${count} à manger d’ici ${until}.`,
     }),
     cookedOn: 'Cuit le',
@@ -327,15 +329,15 @@ export const kitchen = {
     dayBefore: 'Avant-\u2060hier',
     reading: 'Je regarde où ranger…',
     readFailed: 'Où ranger ne se lit pas pour l’instant.',
-    toWeigh: 'Pèse d’abord le plat qui attend la balance : je te dis ensuite où ranger.',
+    toWeigh: 'Pèse d’abord le plat qui attend la balance\u202f: je te dis ensuite où ranger.',
     cool: 'Laisse tiédir avant de fermer les barquettes.',
     store: 'Tout ranger',
     changed: { strong: 'Le dressage vient de changer.', after: ' Regarde, et range.' } satisfies Phrase,
     tooFar: { strong: 'Ce jour est trop loin.', after: ' Je reprends aujourd’hui.' } satisfies Phrase,
     stamp: 'Rangé',
     stored: (portions: number): Phrase => ({
-      strong: portions > 1 ? `${portions} parts rangées !` : 'Une part rangée !',
-      after: ' Je les place dans votre semaine ?',
+      strong: portions > 1 ? `${portions} parts rangées\u202f!` : 'Une part rangée\u202f!',
+      after: ' Je les place dans votre semaine\u202f?',
     }),
     place: 'Oui, place-les',
     later: 'Plus tard',
@@ -349,22 +351,22 @@ export const kitchen = {
     duration: (duration: string) => `${duration} en cuisine`,
     /** « 6,60 € de courses par part » */
     perPart: (amount: string, approximate: boolean) => `${approximate ? 'Environ ' : ''}${amount} de courses par part`,
-    again: 'On refait ?',
-    up: (title: string) => `${title} : on aime`,
-    down: (title: string) => `${title} : pas pour nous`,
-    ask: 'Plus jamais, ou juste pas tout de suite ?',
+    again: 'On refait\u202f?',
+    up: (title: string) => `${title}\u202f: on aime`,
+    down: (title: string) => `${title}\u202f: pas pour nous`,
+    ask: 'Plus jamais, ou juste pas tout de suite\u202f?',
     never: 'Plus jamais',
     notNow: 'Pas tout de suite',
     close: 'Fermer',
     failed: 'Ce n’est pas parti. Réessaie.',
     // Proposé : le bilan ne nomme pas l'appareil (« au four ») ; seules les cuissons se rallongent.
-    longer: (title: string, minutes: string): Phrase => ({ strong: `${title} :`, after: ` ${minutes} de cuisson la prochaine fois ?` }),
+    longer: (title: string, minutes: string): Phrase => ({ strong: `${title}\u202f:`, after: ` ${minutes} de cuisson la prochaine fois\u202f?` }),
     yes: 'Oui',
     no: 'Non',
     /** La réponse gardée, la sienne ou celle que l'autre a donnée avant, au nom de sa recette comme la question (Proposé). */
     decided: ({ title, accepted, minutes, already }: { title: string; accepted: boolean; minutes: string; already: boolean }): Phrase => {
       const kept = accepted ? `${minutes} la prochaine fois` : 'rien ne change'
-      return { strong: `${title} :`, after: already ? ` déjà répondu, ${kept}.` : accepted ? ` ${kept}, c’est noté.` : ` d’accord, ${kept}.` }
+      return { strong: `${title}\u202f:`, after: already ? ` déjà répondu, ${kept}.` : accepted ? ` ${kept}, c’est noté.` : ` d’accord, ${kept}.` }
     },
   },
   /**
@@ -393,7 +395,7 @@ export const kitchen = {
       strong: quantity,
       after: servings === null ? '.' : `, pour ${servings} ${servings > 1 ? 'parts' : 'part'}.`,
     }),
-    noQuantity: (ingredient: string): Phrase => ({ strong: `${capitalized(ingredient)} :`, after: ' la recette ne dit pas combien.' }),
+    noQuantity: (ingredient: string): Phrase => ({ strong: `${capitalized(ingredient)}\u202f:`, after: ' la recette ne dit pas combien.' }),
     noIngredient: { strong: 'Je ne trouve pas cet ingrédient', after: ' dans les recettes.' } satisfies Phrase,
     /** Le reste d'un minuteur : celui de l'appareil, sinon de ses recettes, sinon d'un minuteur à la demande. */
     timeLeft: (duration: string, code: string | null, titles: readonly string[]): Phrase => ({

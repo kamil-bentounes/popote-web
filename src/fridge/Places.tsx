@@ -79,7 +79,8 @@ function ProductLabel({ product, className, onOpen }: { product: Product; classN
     <li className="flex">
       <button type="button" data-product-id={product.product_id} className={classes('flex min-h-(--cible) min-w-(--cible) cursor-pointer items-center text-left text-encre', className)} onClick={() => onOpen(product)}>
         <span className="sr-seul">{product.to_check ? `${text}, ${texts.toCheck}` : text}</span>
-        <span aria-hidden="true" className="flex flex-wrap items-center gap-1">
+        {/* Un mot plus long que l'étiquette se coupe plutôt que d'en sortir. */}
+        <span aria-hidden="true" className="flex min-w-0 flex-wrap items-center gap-1 wrap-anywhere">
           {text}
           {product.to_check && <span className="pastille bg-jaune-pale py-0 text-pastille">{texts.toCheck}</span>}
         </span>
@@ -202,6 +203,10 @@ export function FreezerDrawer({ place, today, opening }: { place: ColdPlace; tod
 const PLANKS =
   'bg-[repeating-linear-gradient(180deg,transparent_0_5.75rem,var(--color-encre)_5.75rem_6rem,var(--color-jaune-pale)_6rem_6.75rem,var(--color-encre)_6.75rem_7rem)]'
 
+// Trois colonnes d'étiquettes au plus, chacune assez large pour « 5 tranches » : c'est la largeur du placard qui compte, et non
+// celle de l'écran (sur PC, le placard n'est qu'une des trois colonnes du frigo).
+const PANTRY_COLUMNS = 'grid-cols-[repeat(auto-fill,minmax(max(min(7rem,100%),calc((100%_-_1.5rem)/3)),1fr))]'
+
 /** Le placard (capture 36) : des planches de bois clair, une étiquette par produit, penchées tour à tour. */
 export function PantryShelves({ products, onOpenProduct }: { products: readonly Product[]; onOpenProduct: (product: Product) => void }) {
   return (
@@ -209,7 +214,7 @@ export function PantryShelves({ products, onOpenProduct }: { products: readonly 
       {products.length === 0 ? (
         <EmptyPlace place="pantry" />
       ) : (
-        <Shelf title={texts.products} className={classes('mt-3 grid grid-cols-2 gap-x-3 gap-y-6 pb-6 sm:grid-cols-3', PLANKS)}>
+        <Shelf title={texts.products} className={classes('mt-3 grid gap-x-3 gap-y-6 pb-6', PANTRY_COLUMNS, PLANKS)}>
           {products.map((product, index) => (
             <ProductLabel
               key={product.product_id}

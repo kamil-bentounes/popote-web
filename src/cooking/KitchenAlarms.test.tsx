@@ -106,7 +106,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
 
     await elapse(2_000)
     const shown = await shownAlarm()
-    expect(within(shown).getByRole('heading', { name: 'Dring !' })).toBeInTheDocument()
+    expect(within(shown).getByRole('heading', { name: 'Dring\u202f!' })).toBeInTheDocument()
     expect(within(shown).getByText('Sors « Lasagnes » du four.')).toBeVisible()
     await waitFor(() => expect(announced()).toBe('Dring ! Sors « Lasagnes » du four.'))
     expect(out()).toHaveFocus()
@@ -180,7 +180,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     await elapse(60_000)
     expect(ringAlarm).toHaveBeenCalledTimes(10)
     expect(textOf(shown)).toContain('« Lasagnes » attend depuis 10 min.')
-    expect(within(shown).queryByRole('heading', { name: 'Dring !' })).not.toBeInTheDocument()
+    expect(within(shown).queryByRole('heading', { name: 'Dring\u202f!' })).not.toBeInTheDocument()
     expect(shown).toHaveClass('bg-tomate-pale')
     await elapseMinutes(2)
     expect(textOf(shown)).toContain('« Lasagnes » attend depuis 12 min.')
@@ -188,6 +188,12 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     // Annoncée une fois : les rappels et l'attente qui grandit ne se redisent pas (§ 19).
     expect(announced()).toBe('Dring ! Sors « Lasagnes » du four.')
     await verifieAxe(shown)
+  })
+
+  it('une attente de plusieurs heures se lit en heures : « attend depuis 6 h 19 »', async () => {
+    open({ timers: [lasagnes(-379 * 60)] })
+    const shown = await shownAlarm()
+    expect(textOf(shown)).toContain('« Lasagnes » attend depuis 6 h 19.')
   })
 
   it('deux minuteurs à zéro ensemble s’affichent l’un sous l’autre, le plus ancien en haut ; « Sorti » sur l’un laisse l’autre', async () => {

@@ -3,11 +3,8 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-// Les catalogues de Cuisiner et des recettes passent à la fine dans leur propre lot de corrections.
-const LATER = new Set(['cooking.ts', 'cost.ts', 'kitchen.ts', 'plan.ts', 'receipt.ts', 'recipe-drafts.ts', 'recipes.ts', 'shopping.ts'])
-
 const catalogs = readdirSync(resolve(process.cwd(), 'src/textes'))
-  .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && !LATER.has(name))
+  .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
   .map((name) => `src/textes/${name}`)
 
 /** Les morceaux de texte d'un fichier : ses chaînes et les parties fixes de ses gabarits, sans le code ni les commentaires. */

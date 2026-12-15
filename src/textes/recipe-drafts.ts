@@ -44,19 +44,19 @@ export const addRecipe = {
     help: 'Ses ingrédients et ses étapes, d’un seul tenant.',
     read: 'Lire',
     // Proposé.
-    tooShort: 'C’est un peu court pour une recette : colle-la en entier.',
+    tooShort: 'C’est un peu court pour une recette\u202f: colle-la en entier.',
     // Proposé.
-    tooLong: 'C’est trop long pour une seule recette : colle-la seule.',
+    tooLong: 'C’est trop long pour une seule recette\u202f: colle-la seule.',
   },
   // Proposé, sauf « C’est tout », « Micro ouvert » (§ 11.5) et « Je t’écoute… » (le mode vocal d’« Aujourd’hui ») : la spec ne dit
   // que la coupure.
   dictation: {
     title: 'La dicter',
-    help: 'Dis ta recette : ses ingrédients, puis ses étapes.',
+    help: 'Dis ta recette\u202f: ses ingrédients, puis ses étapes.',
     listening: 'Je t’écoute…',
     open: 'Micro ouvert',
     paused: 'En pause. Touche le micro pour reprendre.',
-    timeUp: '3 minutes, c’est le plus long que j’écoute. Touche « C’est tout ».',
+    timeUp: '3 minutes, c’est le plus long que j’écoute. Touche «\u00a0C’est tout\u00a0».',
     refused: 'Le micro est refusé. Autorise-le dans les réglages du navigateur, ou colle le texte.',
     failed: 'Je n’ai pas pu écouter. Réessaie, ou colle le texte.',
     unsupported: 'Ton navigateur ne sait pas écouter une dictée. Colle plutôt le texte.',
@@ -65,23 +65,23 @@ export const addRecipe = {
     restart: 'Recommencer',
     paste: 'Coller un texte',
     done: 'C’est tout',
-    tooShort: 'C’est un peu court pour une recette : dis-la en entier.',
-    tooLong: 'C’est trop long pour une seule recette : dis-la seule.',
+    tooShort: 'C’est un peu court pour une recette\u202f: dis-la en entier.',
+    tooLong: 'C’est trop long pour une seule recette\u202f: dis-la seule.',
   },
   // Les deux lignes d'avant l'envoi (`mask` et `where`) sont celles du § 8.1 ; le reste est proposé.
   photo: {
     title: 'Prendre en photo',
     mask: { strong: 'Masque ta carte bancaire et ta carte de fidélité', after: ' avant de photographier.' },
-    where: 'Ta photo part chez un service installé aux États-Unis, qui la lit ; elle est supprimée dès que la lecture est finie.',
-    help: 'Une à trois photos de la même recette : une page, une capture d’écran.',
+    where: 'Ta photo part chez un service installé aux États-Unis, qui la lit\u202f; elle est supprimée dès que la lecture est finie.',
+    help: 'Une à trois photos de la même recette\u202f: une page, une capture d’écran.',
     add: 'Ajouter une photo',
     page: (count: number) => `Page ${count}`,
     remove: (count: number) => `Retirer la page ${count}`,
     preparing: 'Je prépare la photo…',
-    tooMany: 'Trois photos au plus : retires-en une pour en ajouter une autre.',
+    tooMany: 'Trois photos au plus\u202f: retires-en une pour en ajouter une autre.',
     unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
     tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
-    tooHeavyTogether: 'Ces photos sont trop lourdes ensemble : retires-en une.',
+    tooHeavyTogether: 'Ces photos sont trop lourdes ensemble\u202f: retires-en une.',
     read: 'Lire',
   },
   link: {
@@ -97,15 +97,15 @@ export const addRecipe = {
         // Proposé, hors photo.
         if (source === 'photo') return { strong: 'Je n’arrive pas à lire.', after: ' Reprends la photo, bien à plat.' }
         if (source === 'dictation')
-          return { strong: 'Je n’arrive pas à lire.', after: ' Redis la recette : ses ingrédients et ses étapes.' }
-        return { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même : ses ingrédients et ses étapes.' }
+          return { strong: 'Je n’arrive pas à lire.', after: ' Redis la recette\u202f: ses ingrédients et ses étapes.' }
+        return { strong: 'Je n’arrive pas à lire.', after: ' Colle la recette elle-même\u202f: ses ingrédients et ses étapes.' }
       case 'too_large':
         // Proposé : les mots de l'API.
         return { strong: 'C’est trop long pour un brouillon.', after: ' Coupe la recette en deux.' }
       case 'link_refused':
         return { strong: 'Je ne peux pas lire cette adresse.', after: ' Colle plutôt le texte.' }
       case 'quota_exhausted':
-        return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
+        return { strong: 'Plus de lecture ce mois-ci\u202f:', after: ' ça repart le 1er. Tu peux l’écrire toi-même.' }
       case 'assistant_limited':
         return dayLimitReached
       // Aucun modèle n'est admis pour cette lecture : réessayer n'y change rien.
@@ -152,24 +152,32 @@ export interface AdjustWords {
   refused: { empty: string; tooLong: string }
 }
 
-const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne :', after: ' essaie une autre envie.' }
+const notHeld: Said = { strong: 'Je n’ai pas trouvé de recette qui tienne\u202f:', after: ' essaie une autre envie.' }
 const notInvented: Said = { strong: 'Je n’ai pas réussi à inventer.', after: ' Réessaie dans un instant.' }
 
 /**
+ * « courgette » pour « Courgette, pulpe et peau, crue » : le nom de la table avant ses précisions, que ses virgules mêleraient à la
+ * liste, en minuscule au fil de la phrase. Deux crèmes de lait n'en font qu'une à acheter.
+ */
+const shoppingNames = (names: readonly string[]) => [
+  ...new Set(names.map((name) => name.split(',')[0]!.trim()).map((name) => name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))),
+]
+
+/**
  * Inventer une recette (spec § 8.5). Les phrases d'un refus le disent au mot près quand la spec l'écrit (le frigo seul, le quota du
- * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment est cité tel que la table le nomme, sans article :
- * son genre n'est pas connu.
+ * mois) ; les autres reprennent les mots de l'API, ou sont « Proposé ». Un aliment est cité tel que la table le nomme (sans ses
+ * précisions dans la liste de ce qu'il manque), sans article : son genre n'est pas connu.
  */
 export const invention = {
   heading: 'Inventer une recette',
   back: 'Retour à l’ajout',
-  hello: { strong: 'Une envie ?', after: ' Dis-moi, je t’invente une recette.' },
+  hello: { strong: 'Une envie\u202f?', after: ' Dis-moi, je t’invente une recette.' },
   // Proposé : la spec ne dit pas la question des pastilles, que la bulle pose déjà.
-  scopes: 'Avec quoi ?',
+  scopes: 'Avec quoi\u202f?',
   scope: { fridge: 'Avec mon frigo', plus3: '+ 3 courses', free: 'Libre' } satisfies Record<Scope, string>,
   // Proposé.
   wish: 'Ton envie',
-  wishHelp: 'Par exemple : un truc réconfortant avec mes épinards et le jambon.',
+  wishHelp: 'Par exemple\u202f: un truc réconfortant avec mes épinards et le jambon.',
   wishRefused: { empty: 'Dis-moi ton envie.', tooLong: 'Ton envie en 300 caractères au plus.' },
   invent: 'Inventer',
   inventing: 'J’invente…',
@@ -180,19 +188,19 @@ export const invention = {
     if (toBuy === null) return { strong: `${title}.`, after: ' Dis-moi ce que tu changes, ou garde-la.' }
     // Proposé : rien à acheter.
     if (toBuy.length === 0) return { strong: `${title}.`, after: ' Tu as tout ce qu’il faut.' }
-    return { strong: `${title}.`, after: ` Il te manque : ${list.format(toBuy)}.` }
+    return { strong: `${title}.`, after: ` Il te manque\u202f: ${list.format(shoppingNames(toBuy))}.` }
   },
-  allergiesUnknown: 'Je ne connais pas tes allergies : cette recette n’en tient pas compte.',
+  allergiesUnknown: 'Je ne connais pas tes allergies\u202f: cette recette n’en tient pas compte.',
   // Proposé : l'API dit quelles lignes ont changé, pas comment (« je mets du skyr ») ; l'écran les éclaire, la bulle les compte.
   adjusting: {
     label: 'Ce que tu changes',
-    help: 'Par exemple : sans crème.',
+    help: 'Par exemple\u202f: sans crème.',
     send: 'Ajuster',
     refused: { empty: 'Dis-moi ce que tu changes.', tooLong: 'Ce que tu changes en 300 caractères au plus.' },
   } satisfies AdjustWords,
   adjusted: (phrase: string, changes: readonly DraftChange[]): Said => {
     const made = madeChanges(changes)
-    return { strong: `${phrase} :`, after: made === null ? ' rien n’a changé, dis-le autrement ?' : ` ${made}.` }
+    return { strong: `${phrase}\u202f:`, after: made === null ? ' rien n’a changé, dis-le autrement\u202f?' : ` ${made}.` }
   },
   changed: 'changée',
   changedTitle: 'changé',
@@ -201,9 +209,9 @@ export const invention = {
   failure: (reason: DraftFailure): Said => {
     switch (reason) {
       case 'quota_exhausted':
-        return { strong: 'Plus d’invention ce mois-ci :', after: ' ça repart le 1er.' }
+        return { strong: 'Plus d’invention ce mois-ci\u202f:', after: ' ça repart le 1er.' }
       case 'declined':
-        return { strong: 'Je ne peux pas inventer pour cette envie :', after: ' dis-la autrement.' }
+        return { strong: 'Je ne peux pas inventer pour cette envie\u202f:', after: ' dis-la autrement.' }
       case 'assistant_limited':
         return dayLimitReached
       case 'not_yet':
@@ -223,14 +231,14 @@ export const invention = {
    */
   notHeld: (why: string | undefined, food: string | undefined, scope: Scope | null): Said => {
     if (food !== undefined && why === 'needs_ingredient') {
-      if (scope === 'fridge') return { strong: 'Je n’y arrive pas avec ton frigo seul :', after: ` il faut « ${food} ».` }
-      if (scope === 'plus3') return { strong: 'Je n’y arrive pas avec trois courses :', after: ` il faudrait aussi « ${food} ».` }
-      return { strong: 'Je n’y arrive pas avec ce que tu as :', after: ` il faut « ${food} ».` }
+      if (scope === 'fridge') return { strong: 'Je n’y arrive pas avec ton frigo seul\u202f:', after: ` il faut «\u00a0${food}\u00a0».` }
+      if (scope === 'plus3') return { strong: 'Je n’y arrive pas avec trois courses\u202f:', after: ` il faudrait aussi «\u00a0${food}\u00a0».` }
+      return { strong: 'Je n’y arrive pas avec ce que tu as\u202f:', after: ` il faut «\u00a0${food}\u00a0».` }
     }
     if (food !== undefined && why === 'allergen')
-      return { strong: 'Je n’y arrive pas sans risque pour vos allergies :', after: ` « ${food} » pourrait en contenir.` }
+      return { strong: 'Je n’y arrive pas sans risque pour vos allergies\u202f:', after: ` «\u00a0${food}\u00a0» pourrait en contenir.` }
     if (food !== undefined && why === 'diet')
-      return { strong: 'Je n’y arrive pas sans viande ni poisson :', after: ` il faudrait « ${food} ».` }
+      return { strong: 'Je n’y arrive pas sans viande ni poisson\u202f:', after: ` il faudrait «\u00a0${food}\u00a0».` }
     return notHeld
   },
 } as const
@@ -245,23 +253,23 @@ export type FixFailure = 'declined' | 'empty' | 'quota_exhausted' | 'assistant_l
 export const fix = {
   adjusting: {
     label: 'Dire ce qui ne va pas',
-    help: 'Par exemple : tu as coupé l’étape 3 en deux.',
+    help: 'Par exemple\u202f: tu as coupé l’étape 3 en deux.',
     send: 'Corriger',
     refused: { empty: 'Dis-moi ce qui ne va pas.', tooLong: 'Ce qui ne va pas en 300 caractères au plus.' },
   } satisfies AdjustWords,
   fixing: 'Je corrige…',
   recap: (changes: readonly DraftChange[]): Said => {
     const made = madeChanges(changes)
-    return made === null ? { strong: 'Rien n’a changé :', after: ' dis-le autrement ?' } : { strong: 'C’est corrigé :', after: ` ${made}.` }
+    return made === null ? { strong: 'Rien n’a changé\u202f:', after: ' dis-le autrement\u202f?' } : { strong: 'C’est corrigé\u202f:', after: ` ${made}.` }
   },
   failure: (reason: FixFailure): Said => {
     switch (reason) {
       case 'declined':
-        return { strong: 'Je n’ai pas su corriger la recette ainsi :', after: ' dis-le autrement.' }
+        return { strong: 'Je n’ai pas su corriger la recette ainsi\u202f:', after: ' dis-le autrement.' }
       case 'empty':
-        return { strong: 'Il n’y a encore rien à corriger :', after: ' écris d’abord la recette.' }
+        return { strong: 'Il n’y a encore rien à corriger\u202f:', after: ' écris d’abord la recette.' }
       case 'quota_exhausted':
-        return { strong: 'Plus de lecture ce mois-ci :', after: ' ça repart le 1er. Corrige-la toi-même, ligne à ligne.' }
+        return { strong: 'Plus de lecture ce mois-ci\u202f:', after: ' ça repart le 1er. Corrige-la toi-même, ligne à ligne.' }
       case 'assistant_limited':
         return dayLimitReached
       case 'unavailable':
@@ -282,11 +290,11 @@ export const recipeDraft = {
   untitled: 'Sans titre',
   servings: (count: number) => `Pour ${count} ${plurals.select(count) === 'one' ? 'part' : 'parts'}`,
   // Proposé : la spec ne dit pas la ligne des parts quand elles manquent.
-  noServings: 'Pour combien de parts ?',
+  noServings: 'Pour combien de parts\u202f?',
   recognized: 'reconnu',
   ingredients: 'Ingrédients',
   steps: 'Étapes',
-  howLong: 'combien de temps ?',
+  howLong: 'combien de temps\u202f?',
   values: 'Les valeurs par part',
   toCompute: 'à calculer',
   missing: (count: number) => `Il me manque ${things(count)}`,
@@ -294,7 +302,7 @@ export const recipeDraft = {
   keepAnyway: 'Garder quand même',
   allThere: (kcal: string | null): Said => ({
     strong: 'Tout y est.',
-    after: kcal === null ? ' Tu la gardes ?' : ` ${kcal} par part. Tu la gardes ?`,
+    after: kcal === null ? ' Tu la gardes\u202f?' : ` ${kcal} par part. Tu la gardes\u202f?`,
   }),
   // Proposé : l'écran montrait une version ou une question que l'API n'a plus.
   moved: { strong: 'Ça a bougé entre-temps.', after: ' Voici où on en est.' },
@@ -302,7 +310,7 @@ export const recipeDraft = {
   correctionRefused: {
     recipeChanged: 'La recette a changé depuis que tu la corriges. Rouvre-la depuis sa fiche pour repartir de la version à jour.',
     cooking: 'Elle est en cuisine en ce moment. Garde ta correction une fois la session finie.',
-    replaced: 'Tu l’as déjà corrigée : corrige plutôt ta version.',
+    replaced: 'Tu l’as déjà corrigée\u202f: corrige plutôt ta version.',
     seeCopy: 'Voir ta version',
   },
   // Proposé.
@@ -310,8 +318,8 @@ export const recipeDraft = {
   // Spec § 8.4 : un texte qui contient plusieurs recettes, à garder ensemble ou séparées avant tout le reste.
   parts: {
     seen: (titles: readonly string[]): Said => ({
-      strong: `J’en vois ${COUNT_WORDS[titles.length] ?? titles.length} :`,
-      after: ` ${titles.slice(0, -1).join(', ')}, et ${titles.at(-1)}. Je les garde ensemble, ou séparées ?`,
+      strong: `J’en vois ${COUNT_WORDS[titles.length] ?? titles.length}\u202f:`,
+      after: ` ${titles.slice(0, -1).join(', ')}, et ${titles.at(-1)}. Je les garde ensemble, ou séparées\u202f?`,
     }),
     together: 'Ensemble',
     apart: 'Séparées',
@@ -327,7 +335,7 @@ export const recipeDraft = {
     // Proposé.
     see: 'Voir la recette',
     session: {
-      ask: 'Je l’ajoute à la session ?',
+      ask: 'Je l’ajoute à la session\u202f?',
       yes: (servings: number) => `Oui, ${servings} ${plurals.select(servings) === 'one' ? 'part' : 'parts'}`,
       no: 'Pas cette fois',
       // Proposés.
@@ -357,8 +365,8 @@ const CONTAINER: Record<Container, string> = {
 
 // Proposé : ce qui sort des bornes du § 8.6, dit en clair.
 const CHECK: Record<CheckCode, string> = {
-  oven_temperature: 'Un four sous 50 °C ou au-dessus de 300 °C ?',
-  step_too_long: 'Plus de 12 heures pour une étape ?',
+  oven_temperature: 'Un four sous 50 °C ou au-dessus de 300 °C\u202f?',
+  step_too_long: 'Plus de 12 heures pour une étape\u202f?',
   undercooked: 'Une cuisson bien courte pour ce qu’elle cuit.',
   energy_per_serving: 'Une part bien riche, ou bien maigre.',
   mass_per_serving: 'Une part bien lourde, ou bien légère.',
@@ -370,24 +378,24 @@ const CHECK: Record<CheckCode, string> = {
  * ligne, l'étape ou l'aliment est cité tel que la recette l'écrit.
  */
 export const draftQuestions = {
-  servings: { strong: 'Pour combien de parts ?', after: ' Ce n’était pas écrit.' },
+  servings: { strong: 'Pour combien de parts\u202f?', after: ' Ce n’était pas écrit.' },
   // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
-  confirmFood: (line: string): Said => ({ strong: `« ${line} » : lequel de ces aliments ?`, after: '' }),
+  confirmFood: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: lequel de ces aliments\u202f?`, after: '' }),
   // Proposé : sans aucun aliment à proposer, on cherche d'emblée.
-  confirmFoodSearch: (line: string): Said => ({ strong: `« ${line} » : c’est quel aliment ?`, after: ' Cherche-le.' }),
+  confirmFoodSearch: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: c’est quel aliment\u202f?`, after: ' Cherche-le.' }),
   containerWeight: (container: Container, food: string): Said => ({
-    strong: `${CONTAINER[container]}, c’est combien ?`,
+    strong: `${CONTAINER[container]}, c’est combien\u202f?`,
     after: ` (${food})`,
   }),
   // Proposé.
-  pieceWeight: (food: string): Said => ({ strong: `« ${food} » : une pièce, c’est combien ?`, after: '' }),
+  pieceWeight: (food: string): Said => ({ strong: `«\u00a0${food}\u00a0»\u202f: une pièce, c’est combien\u202f?`, after: '' }),
   // Proposé.
-  measureWeight: (line: string): Said => ({ strong: `« ${line} » : ça pèse combien ?`, after: '' }),
-  quantity: (line: string): Said => ({ strong: `« ${line} » : quelle quantité ?`, after: '' }),
-  duration: (step: string): Said => ({ strong: `« ${step} » : combien de temps ?`, after: '' }),
+  measureWeight: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: ça pèse combien\u202f?`, after: '' }),
+  quantity: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: quelle quantité\u202f?`, after: '' }),
+  duration: (step: string): Said => ({ strong: `«\u00a0${step}\u00a0»\u202f: combien de temps\u202f?`, after: '' }),
   // Proposé.
   verifyStep: (step: string, checks: readonly CheckCode[]): Said => ({
-    strong: `« ${step} » : à vérifier.`,
+    strong: `«\u00a0${step}\u00a0»\u202f: à vérifier.`,
     after: checks.map((check) => ` ${CHECK[check]}`).join(''),
   }),
   choices: 'Les réponses',
@@ -395,11 +403,11 @@ export const draftQuestions = {
   notCounted: 'Un filet (pas compté)',
   keepStep: 'Je la garde telle quelle',
   answer: 'Répondre',
-  servingsLabel: 'Combien de parts ?',
-  gramsLabel: 'Combien de grammes ?',
-  minutesLabel: 'Combien de minutes ?',
-  quantityLabel: 'Quelle quantité ?',
-  unitLabel: 'Quelle unité ? (facultatif)',
+  servingsLabel: 'Combien de parts\u202f?',
+  gramsLabel: 'Combien de grammes\u202f?',
+  minutesLabel: 'Combien de minutes\u202f?',
+  quantityLabel: 'Quelle quantité\u202f?',
+  unitLabel: 'Quelle unité\u202f? (facultatif)',
   searchLabel: 'Chercher un aliment',
   // Proposé.
   noFood: 'Aucun aliment à ce nom.',
@@ -417,13 +425,13 @@ export const draftQuestions = {
  * sont de la spec ; le reste est proposé. La ligne citée l'est telle que la recette l'écrit.
  */
 export const draftEdits = {
-  line: (text: string) => `Corriger « ${text} »`,
+  line: (text: string) => `Corriger «\u00a0${text}\u00a0»`,
   step: (rank: number) => `Corriger l’étape ${rank}`,
   title: 'Le titre',
   lineLabel: 'La ligne',
   quantity: 'Quantité (facultatif)',
   unit: 'Unité (facultatif)',
-  food: 'Aliment reconnu :',
+  food: 'Aliment reconnu\u202f:',
   noFood: 'aucun',
   changeFood: 'Changer l’aliment',
   notCounted: 'Pas compté (le sel, un filet d’huile)',

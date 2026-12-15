@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type Ref } from 'react'
 import { isResolvable, isSessionChore, type ResolvableChore, type SessionChore, type Today } from '../api/ressources/today'
+import { AskActions, GestureActions, type CatchUpTarget } from '../fridge/BubbleActions'
+import { gesturePhrase } from '../fridge/phrases'
+import type { BubbleGesture } from '../fridge/useBubbleGesture'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import type { useChore } from './useChore'
@@ -15,17 +18,34 @@ const choreKey = (chore: ResolvableChore) => `${chore.kind}:${chore.portion_ids.
 const choreLabel = (chore: ResolvableChore) => (chore.kind === 'discard' ? texts.chore.discardButton : texts.chore.takeOutButton(chore.portion_ids.length))
 const choreVariant = (chore: ResolvableChore) => (chore.kind === 'discard' ? 'blanc' : 'jaune')
 
-/** Le bouton sous la phrase : celui de la chose (« Jeté », « Je les sors », « Réessayer »…), l'« Annuler » d'un « Jeté », ou le lien d'une attente. */
-export function ChoreAction({ state, chores, arrived, ref }: { state: Today; chores: Chores; arrived: boolean; ref: Ref<HTMLButtonElement> }) {
+type ChoreActionProps = {
+  state: Today
+  chores: Chores
+  /** Les réponses aux questions, celles de la bulle du Frigo (§ 8). */
+  gesture: BubbleGesture
+  onCatchUp: (target: CatchUpTarget) => void
+  arrived: boolean
+  ref: Ref<HTMLButtonElement>
+}
+
+/**
+ * Le bouton sous la phrase : celui de la chose (« Jeté », « Je les sors », « Réessayer »…), l'« Annuler » d'un « Jeté », le lien d'une
+ * attente, ou les réponses à une question (« Oui », « Non », « Au frigo »…) et leur suite tant que Popote en parle.
+ */
+export function ChoreAction({ state, chores, gesture, onCatchUp, arrived, ref }: ChoreActionProps) {
+  if (gesturePhrase(gesture, state.day) !== null) return <GestureActions today={state.day} gesture={gesture} />
   const { step, chore: touched } = chores
   const shown = state.chore
-  // « Tu l'as mangée ? » et « Et ta part ? » n'ont pas encore leurs boutons (N7, bulle du Frigo) : ici, leur phrase seule.
-  const resolvable = shown !== null && isResolvable(shown) && (
-    <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
-      {choreLabel(shown)}
-    </Button>
-  )
-  const idle = shown !== null && isSessionChore(shown) ? <SessionLink chore={shown} /> : resolvable
+  const idle =
+    shown === null ? null : isResolvable(shown) ? (
+      <Button key={choreKey(shown)} ref={ref} variant={choreVariant(shown)} size="petit" className="mt-2 w-full" onClick={() => chores.resolve(shown)}>
+        {choreLabel(shown)}
+      </Button>
+    ) : isSessionChore(shown) ? (
+      <SessionLink chore={shown} />
+    ) : (
+      <AskActions key={`${shown.kind}:${shown.portion_ids.join(',')}`} question={shown} gesture={gesture} onCatchUp={onCatchUp} />
+    )
   if (step === null || touched === null) return arrived ? idle : null
   const undoing = chores.write === 'undo'
   const retouch = (label: string, onClick?: () => void) => (
