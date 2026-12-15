@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
+import type { MealOffer } from '../../api/ressources/catch-up'
 import {
   cancelGesture,
   dishKey,
@@ -14,12 +15,14 @@ import {
   type GestureWrite,
 } from '../../api/ressources/dish'
 import { fridgeKey } from '../../api/ressources/fridge'
+import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
 import { weekOptions } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
 import { formatDayMonth } from '../../week/days'
+import { mealsLeft } from '../phrases'
 import type { GestureButton } from './useGestureChoice'
 
 const texts = fridge.gestures
@@ -30,12 +33,16 @@ export const UNDO_DELAY_MS = 6_000
 /** Où va le focus quand la fiche change sous la personne : la part touchée, la phrase qui dit ce qui s'est passé, ou l'étape suivante. */
 export type Landing = { on: 'token'; portionId: string } | { on: 'phrase' | 'heading' | 'question' } | { on: 'gesture'; button: GestureButton }
 
-/** Un geste ou son annulation. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
+/**
+ * Un geste, son annulation, ou le « Oui » qui pose une part sortie sur le repas proposé (avec ce que Popote en dira, et les offres qui
+ * restent). Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre.
+ */
 type Sent =
   | { kind: 'gesture'; write: GestureWrite; key: CleIdempotence }
   | { kind: 'cancel'; gestureId: string; releasedMeals: number; key: CleIdempotence }
+  | { kind: 'place'; change: MealChange; said: Phrase; rest: readonly MealOffer[]; key: CleIdempotence }
 
-type Outcome = { kind: 'done'; done: GestureDone } | { kind: 'undone'; cancelled: GestureCancelled }
+type Outcome = { kind: 'done'; done: GestureDone } | { kind: 'undone'; cancelled: GestureCancelled } | { kind: 'placed' }
 
 /** Une écriture pas encore notée : son issue est inconnue (à rejouer à l'identique), ou elle est refusée sans raison à dire. */
 type Failure = { status: 'uncertain'; sent: Sent } | { status: 'refused' }
@@ -50,7 +57,8 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
   return dates.length === 0 ? null : formatDayMonth(dates.sort()[0]!)
 }
 
-function donePhrase(write: GestureWrite, dish: DishDetail | null): Phrase {
+/** Ce que Popote dit d'un geste fait ; une sortie dit aussi les repas trop lointains qu'elle a vidés (§ 4.6). */
+function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, today: string): Phrase {
   const count = write.parts.length
   switch (write.gesture) {
     case 'eat':
@@ -59,8 +67,10 @@ function donePhrase(write: GestureWrite, dish: DishDetail | null): Phrase {
       return texts.done.ate_expired
     case 'discard':
       return texts.done.discard()
-    case 'take_out':
-      return texts.done.take_out(count)
+    case 'take_out': {
+      const phrase = texts.done.take_out(count)
+      return releasedMeals.length === 0 ? phrase : { ...phrase, after: ` ${texts.leaves(releasedMeals.length, mealsLeft(releasedMeals, today))}` }
+    }
     case 'freeze':
       return texts.done.freeze(count, frozenUntil(write, dish))
     case 'correct':
@@ -78,14 +88,18 @@ const firstToken = (dish: DishDetail | null, among?: readonly string[]): Landing
 /**
  * Manger, sortir, congeler, jeter, annuler, corriger, retirer (§ 9, § 10), tout ou rien sur les parts montrées. Fait, la fiche se montre telle que
  * le serveur l'a relue, le frigo et la semaine sont à relire, Popote dit ce qui est fait et « Annuler » reste offert un moment après les
- * gestes qui s'annulent. Refusé parce que les parts ou le repas ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois,
- * même sous un double appui.
+ * gestes qui s'annulent. Sorties sans repas, les parts se proposent une à une sur un repas vide de demain (§ 4.6). Refusé parce que les parts
+ * ou le repas ont changé, rien n'est écrit et la fiche à jour se montre. Un seul envoi à la fois, même sous un double appui.
  */
-export function useDishGesture(dishId: string, { land, closeChoice }: { land: (landing: Landing) => void; closeChoice: () => void }) {
+export function useDishGesture(
+  dishId: string,
+  { today, land, closeChoice }: { today: string; land: (landing: Landing) => void; closeChoice: () => void },
+) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [said, setSaid] = useState<Phrase | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const [offers, setOffers] = useState<readonly MealOffer[]>([])
   const [undoable, setUndoable] = useState<{ gestureId: string; releasedMeals: number } | null>(null)
 
   useEffect(() => {
@@ -103,32 +117,67 @@ export function useDishGesture(dishId: string, { land, closeChoice }: { land: (l
     void queryClient.invalidateQueries({ queryKey: weekOptions.queryKey })
   }
 
+  /** Une part posée dans la semaine change sa fiche, le frigo et la semaine. */
+  const reread = () => {
+    for (const queryKey of [dishKey(dishId), fridgeKey, weekOptions.queryKey]) void queryClient.invalidateQueries({ queryKey })
+  }
+
+  /** Les offres qui restent : la suivante se pose à la place de la question, ou Popote a fini de demander. */
+  const settleOffers = (rest: readonly MealOffer[]) => {
+    setOffers(rest)
+    land({ on: rest.length > 0 ? 'question' : 'phrase' })
+  }
+
   const mutation = useMutation<Outcome, Error, Sent>({
     retry: reessaie,
-    mutationFn: async (sent) =>
-      sent.kind === 'gesture'
-        ? { kind: 'done', done: await writeGesture(sent.write, sent.key) }
-        : { kind: 'undone', cancelled: await cancelGesture(sent.gestureId, sent.key) },
+    mutationFn: async (sent): Promise<Outcome> => {
+      switch (sent.kind) {
+        case 'gesture':
+          return { kind: 'done', done: await writeGesture(sent.write, sent.key) }
+        case 'cancel':
+          return { kind: 'undone', cancelled: await cancelGesture(sent.gestureId, sent.key) }
+        case 'place':
+          await changeMeal(sent.change, sent.key)
+          return { kind: 'placed' }
+      }
+    },
     onSuccess: async (outcome, sent) => {
       setFailure(null)
       if (outcome.kind === 'done' && sent.kind === 'gesture') {
         await show(outcome.done.dish)
-        setSaid(donePhrase(sent.write, outcome.done.dish))
-        const { gestureId, releasedMeals } = outcome.done
-        setUndoable(gestureId === null ? null : { gestureId, releasedMeals })
+        setSaid(donePhrase(sent.write, outcome.done, today))
+        const { gestureId, releasedMeals, offers } = outcome.done
+        setUndoable(gestureId === null ? null : { gestureId, releasedMeals: releasedMeals.length })
+        setOffers(offers)
         closeChoice()
-        land(firstToken(outcome.done.dish))
+        land(offers.length > 0 ? { on: 'question' } : firstToken(outcome.done.dish))
       } else if (outcome.kind === 'undone' && sent.kind === 'cancel') {
         const { dish, restored, not_restored } = outcome.cancelled
         await show(dish)
         setSaid(texts.undone(restored.length, sent.releasedMeals > 0, not_restored.length))
         setUndoable(null)
+        // Rendues au congélateur, les parts n'ont plus rien à poser.
+        setOffers([])
         land(firstToken(dish, restored))
+      } else if (sent.kind === 'place') {
+        reread()
+        setSaid(sent.said)
+        // Posée sur un repas, la part ne se rend plus au congélateur d'ici.
+        setUndoable(null)
+        settleOffers(sent.rest)
       }
     },
     onError: async (error, sent) => {
       if (unknownOutcome(error)) setFailure({ status: 'uncertain', sent })
-      else if (error instanceof GestureRefused) {
+      else if (sent.kind === 'place') {
+        if (error instanceof MealRefused || (error instanceof ErreurApi && error.status === 404)) {
+          // Le repas proposé n'est plus vide, ou la part a bougé : rien n'est posé, et les offres d'avant ne valent plus.
+          setFailure(null)
+          reread()
+          setSaid(fridge.bubble.changed)
+          settleOffers([])
+        } else setFailure({ status: 'refused' })
+      } else if (error instanceof GestureRefused) {
         setFailure(null)
         await show(error.dish)
         if (error.refusal === 'annulation_trop_tard') {
@@ -166,15 +215,30 @@ export function useDishGesture(dishId: string, { land, closeChoice }: { land: (l
     busy: mutation.isPending,
     /** « Annuler » s'offre tant que le délai court et qu'aucun envoi n'est en route. */
     undoable: undoable !== null && !mutation.isPending,
-    /** Un nouveau « Combien ? » : la phrase et « Annuler » du geste d'avant s'effacent. */
+    /** « Je te la mets demain midi ? » : le repas vide proposé à la première part sortie sans repas ; caché tant qu'un « Oui » est incertain. */
+    offer: failure?.status === 'uncertain' ? null : (offers[0] ?? null),
+    /** Un nouveau « Combien ? » : la phrase, « Annuler » et les offres du geste d'avant s'effacent. */
     forget: () => {
       setSaid(null)
       setFailure(null)
       setUndoable(null)
+      setOffers([])
     },
     send: (request: GestureRequest) => start({ kind: 'gesture', write: { ...request, id: crypto.randomUUID(), dishId }, key: nouvelleCle() }),
     cancel: () => {
       if (undoable !== null) start({ kind: 'cancel', ...undoable, key: nouvelleCle() })
+    },
+    /** « Oui » : la part se pose sur le repas proposé, à la version lue ; `said` est ce que Popote en dira. */
+    place: (said: Phrase) => {
+      const [offer, ...rest] = offers
+      if (offer === undefined) return
+      const plan = { kind: 'portion' as const, dish_id: dishId, portion_id: offer.portion_id }
+      const persons = [{ person_id: offer.person_id, slot_version: offer.slot_version, plan }]
+      start({ kind: 'place', change: { id: crypto.randomUUID(), day: offer.day, meal: offer.meal, persons }, said, rest, key: nouvelleCle() })
+    },
+    /** « Non » : la part reste libre, rien n'est écrit ; pendant un « Oui » en route, il n'y a rien à refuser. */
+    decline: () => {
+      if (!sending.current) settleOffers(offers.slice(1))
     },
     /** Rejoue l'écriture à l'issue inconnue, même identifiant, même clé : le serveur ne la fera pas deux fois. */
     retry: () => {
