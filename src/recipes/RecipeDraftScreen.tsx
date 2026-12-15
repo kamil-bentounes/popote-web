@@ -21,7 +21,7 @@ import { formatAmount } from './format'
 import { SessionOffer } from './SessionOffer'
 import { useDishPhoto } from './useDishPhoto'
 import { fixFailure, useDraftWrites, type DraftWriteOutcome } from './useDraftWrites'
-import { excluding, inventionFailure, type InventionMemory } from './useInvention'
+import { excluding, inventionFailure, recalled, type InventionMemory } from './useInvention'
 
 const route = getRouteApi('/_connecte/recettes/brouillon/$id')
 
@@ -120,7 +120,7 @@ function changedBy(draft: ReadyDraft, outcome: DraftWriteOutcome | null): Change
 export function RecipeDraftScreen() {
   const { id } = route.useParams()
   const navigate = route.useNavigate()
-  const memory = useLocation({ select: (location) => location.state.invention })
+  const memory = useLocation({ select: (location) => recalled(location.state.invention) })
   const { data: draft } = useSuspenseQuery(draftOptions(id))
   const bubble = useRef<HTMLParagraphElement>(null)
   const prompt = useRef<HTMLParagraphElement>(null)

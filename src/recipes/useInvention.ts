@@ -32,6 +32,13 @@ export interface InventionMemory {
 }
 
 /**
+ * La mémoire que l'historique rend. Celle d'un onglet ouvert avant que l'API ne donne le nom parlé des aliments ne l'a pas : elle
+ * est oubliée, comme pour une recette rouverte par son adresse, plutôt que de faire tomber l'écran.
+ */
+export const recalled = (memory: InventionMemory | undefined) =>
+  memory?.toBuy.every((food) => 'spoken_name' in food) === false ? undefined : memory
+
+/**
  * Une envie ou une phrase d'ajustement telle qu'elle part : sans caractère de contrôle, que l'API refuse et que personne ne voit,
  * ses blancs resserrés.
  */

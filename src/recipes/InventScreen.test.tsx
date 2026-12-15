@@ -10,6 +10,7 @@ import type { FoodToBuy, ReadyDraft } from '../api/ressources/recipe-drafts'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
 import { MotionProvider } from '../ui/MotionProvider'
+import type { InventionMemory } from './useInvention'
 
 // Inventer une recette (spec du monde Cuisiner, § 8.5) sur le VRAI arbre de routes et le vrai client : seule l'API est simulée.
 // Elle note chaque invention et chaque ajustement demandés, et rend chaque brouillon inventé à son adresse.
@@ -633,6 +634,19 @@ describe('La recette inventée', () => {
     await user.type(screen.getByRole('textbox', { name: 'Ce que tu changes' }), 'Sans crème')
     await user.click(screen.getByRole('button', { name: 'Ajuster' }))
     await waitFor(() => expect(within(lineOf('100 g de gruyère')).getByText('à acheter')).toBeVisible())
+  })
+
+  it('un onglet gardé d’avant le nom parlé des aliments rouvre la recette sans tomber', async () => {
+    const api = fakeApi()
+    const id = '00000000-0000-4000-8000-0000000000e3'
+    api.drafts.set(id, invented(id, 'Gratin d’hier'))
+    const { routeur } = mount()
+    const before = { request: { scope: 'fridge', wish: WISH, titles: [] }, toBuy: [CREAM], allergiesUnknown: false }
+
+    await routeur.navigate({ to: '/recettes/brouillon/$id', params: { id }, state: { invention: before as unknown as InventionMemory } })
+
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+    expect(read(bubble())).toBe('Gratin d’hier. Dis-moi ce que tu changes, ou garde-la.')
   })
 
   it('une recette lue, et non inventée, ne s’ajuste pas en parlant', async () => {
