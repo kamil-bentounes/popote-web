@@ -1,7 +1,7 @@
 // Les phrases du frigo (spec du monde Semaine et Frigo, § 4.3 et § 8), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { pluralOf } from './today'
+import { ofDish, pluralOf } from './today'
 import { of } from './week'
 
 const plurals = new Intl.PluralRules('fr')
@@ -37,7 +37,7 @@ export const fridge = {
   door: {
     empty: 'Vide',
     portions: parts,
-    singleDish: (count: number, dish: string) => `${parts(count)} ${of(dish)}`,
+    singleDish: (count: number, dish: string) => `${parts(count)} ${ofDish(dish)}`,
     dishes: (count: number) => `${count} ${isOne(count) ? 'plat' : 'plats'}`,
     toTakeOut: (count: number) => `${count} à sortir`,
     toDiscard: (count: number) => `${count} à jeter`,
@@ -323,28 +323,28 @@ export const fridge = {
   /** La bulle (§ 8) : les textes de l'accueil, repris au mot près. */
   bubble: {
     discard: (count: number, dish: string, since: string, thawed: boolean): Phrase => ({
-      strong: `${partsInWords(count)} ${of(dish)}`,
+      strong: `${partsInWords(count)} ${ofDish(dish)}`,
       after: ` ${thawed ? 'décongelée' : 'périmée'}${isOne(count) ? '' : 's'} depuis le ${since}\u202f: à jeter.`,
     }),
     /** La seconde phrase et le pluriel sont proposés : la question seule ne dit pas de quelle part on parle. */
     askEaten: (count: number, dish: string, when: string): Phrase =>
       isOne(count)
-        ? { strong: `Tu l’as mangée ${when}\u202f?`, after: ` Ta part ${of(dish)} est à jeter.` }
-        : { strong: `Tu les as mangées ${when}\u202f?`, after: ` Tes ${count} parts ${of(dish)} sont à jeter.` },
+        ? { strong: `Tu l’as mangée ${when}\u202f?`, after: ` Ta part ${ofDish(dish)} est à jeter.` }
+        : { strong: `Tu les as mangées ${when}\u202f?`, after: ` Tes ${count} parts ${ofDish(dish)} sont à jeter.` },
     /** « Sors une part… » au singulier est proposé. */
-    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: `Sors ${count === 1 ? 'une part' : `${count} parts`} ${of(dish)} pour ${when}.` }),
+    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: `Sors ${count === 1 ? 'une part' : `${count} parts`} ${ofDish(dish)} pour ${when}.` }),
     /** « Tu n’as rien mangé. » et le pluriel sont proposés. */
     askFate: (count: number, dish: string, noted: 'eaten_other' | 'nothing_eaten' | null): Phrase => ({
-      strong: isOne(count) ? `Et ta part ${of(dish)}\u202f?` : `Et tes ${count} parts ${of(dish)}\u202f?`,
+      strong: isOne(count) ? `Et ta part ${ofDish(dish)}\u202f?` : `Et tes ${count} parts ${ofDish(dish)}\u202f?`,
       after: noted === null ? '' : { eaten_other: ' Tu as mangé dehors.', nothing_eaten: ' Tu n’as rien mangé.' }[noted],
     }),
-    eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${of(dish)}`, after: ' à manger aujourd’hui.' }),
+    eatToday: (count: number, dish: string): Phrase => ({ strong: `${parts(count)} ${ofDish(dish)}`, after: ' à manger aujourd’hui.' }),
     /** « Je la mange ce soir », « Je la mange ce midi » : le repas que montre l'accueil. */
     eatNow: (meal: 'lunch' | 'dinner') => `Je la mange ${meal === 'lunch' ? 'ce midi' : 'ce soir'}`,
     /** À la place de « Je la mange ce soir », quand mon repas du moment est déjà noté. */
     alreadyNoted: (meal: 'lunch' | 'dinner') => `Ton ${meal === 'lunch' ? 'midi' : 'soir'} est déjà noté.`,
     /** Proposé : « Au frigo », sans repas vide où la remettre. */
-    staysInFridge: (dish: string): Phrase => ({ strong: `Ta part ${of(dish)} reste au frigo.` }),
+    staysInFridge: (dish: string): Phrase => ({ strong: `Ta part ${ofDish(dish)} reste au frigo.` }),
     /** Proposé : les parts ont changé entre la lecture et l'appui. */
     changed: { strong: 'Ça a changé.', after: ' Rien n’est fait.' } satisfies Phrase,
     /**

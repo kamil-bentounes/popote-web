@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { FillMeals, PlacementProposal, PlacementWritten } from '../../api/ressources/placement'
 import type { Week } from '../../api/ressources/week'
 import { etats } from '../../textes/etats'
@@ -314,6 +314,28 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     expect(api.reads).toHaveLength(2)
     // La bulle de la semaine ne regarde que les repas à remplir (§ 5) : elle se relit avec le nouveau choix.
     await waitFor(() => expect(api.weekReads()).toBe(2))
+  })
+
+  it('« C’est ça » ferme la feuille : le focus va à la bulle, qui dit la proposition, pas à « Oui, place-les » parti entre-temps', async () => {
+    // Un navigateur rend la page derrière un dialogue modal inerte, et à sa fermeture rend le focus à ce qui l'avait avant lui : ici
+    // « Oui, place-les », parti entre-temps, si bien que le focus tombe sur la page. jsdom ne fait ni l'un ni l'autre : la fermeture le
+    // laisse ici tomber, comme le navigateur.
+    const close = HTMLDialogElement.prototype.close
+    const closing = vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (this: HTMLDialogElement, returnValue?: string) {
+      close.call(this, returnValue)
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    onTestFinished(() => closing.mockRestore())
+    placementApi({ proposals: [proposal({ state: 'needs_meals', assignments: [] }), proposal()] })
+    const { user } = await opens()
+    await user.click(button(texts.placement.placeThem)!)
+    const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
+
+    await user.click(within(sheet).getByRole('button', { name: texts.placement.fillMeals.confirm }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(bubbleText()).toBe(RECAP)
+    onBubble()
   })
 
   it('sans aucun repas coché, « C’est ça » ne se touche pas', async () => {
