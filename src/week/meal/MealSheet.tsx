@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Sheet } from '../../ui/Sheet'
 import { classes } from '../../ui/classes'
+import { focusOnMount } from '../../ui/focusOnMount'
 import { EatMore } from '../eat-more/EatMore'
 import { momentIn } from './phrases'
 import { versionOf, type MealChangeState, type MealTarget } from './useMealChange'
@@ -44,10 +45,16 @@ export function MealSheet({ week, change }: { week: Week; change: MealChangeStat
 
 function MealChoices({ week, target, change }: { week: Week; target: MealTarget; change: MealChangeState }) {
   const [view, setView] = useState<View>('choices')
+  // La vue quittée par « Retour » : le bouton qui l'avait ouverte reprend le focus, que le changement de vue rendrait au corps de la page.
+  const [left, setLeft] = useState<View | null>(null)
+  const focusIfLeft = (opened: View) => (left === opened ? focusOnMount : undefined)
   const { meal, entry } = target
   const write = (persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => change.change(week, persons, dishNames)
   const all = (plan: GuestPlan) => write(guests(meal, entry.personIds, plan))
-  const back = () => setView('choices')
+  const back = () => {
+    setLeft(view)
+    setView('choices')
+  }
 
   if (view === 'dishes') {
     return (
@@ -83,10 +90,10 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         {entry.details.length > 0 && <span className="text-note text-gris">{entry.details.join(' · ')}</span>}
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="jaune" onClick={() => setView('dishes')}>
+        <Button ref={focusIfLeft('dishes')} variant="jaune" onClick={() => setView('dishes')}>
           {texts.meal.otherDish}
         </Button>
-        <Button variant="blanc" onClick={() => setView('other')}>
+        <Button ref={focusIfLeft('other')} variant="blanc" onClick={() => setView('other')}>
           {texts.meal.otherThing}
         </Button>
         <Button variant="blanc" busy={change.busy} onClick={() => all({ kind: 'away' })}>
@@ -104,7 +111,7 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         )}
       </div>
       {target.day === week.today && entry.personIds.includes(week.me) && (
-        <Button variant="blanc" onClick={() => setView('eatMore')}>
+        <Button ref={focusIfLeft('eatMore')} variant="blanc" onClick={() => setView('eatMore')}>
           {texts.eatMore.open}
         </Button>
       )}
@@ -113,12 +120,12 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   )
 }
 
-/** Le cadre commun : le retour aux choix, ce qu'on y fait, puis la ligne de l'écriture. */
+/** Le cadre commun : le retour aux choix, qui prend le focus quand la vue s'ouvre, ce qu'on y fait, puis la ligne de l'écriture. */
 function Panel({ change, onBack, children }: { change: MealChangeState; onBack?: () => void; children: ReactNode }) {
   return (
     <div className="mt-3 flex flex-col gap-3">
       {onBack && (
-        <Button variant="blanc" size="petit" className="self-start" onClick={onBack}>
+        <Button ref={focusOnMount} variant="blanc" size="petit" className="self-start" onClick={onBack}>
           {texts.meal.back}
         </Button>
       )}

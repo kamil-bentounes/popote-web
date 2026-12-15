@@ -132,31 +132,37 @@ function MiniGauge({ share, complete, tone }: { share: number; complete: boolean
   )
 }
 
+type Dot = keyof typeof texts.review.signs
+
+// Un jour complet sans objectif n'est ni dans ni hors des objectifs : il a son signe, sans jugement.
+const dotOf = (day: ReviewedDay): Dot => (!day.complete ? 'incomplete' : day.in_goals === null ? 'complete' : day.in_goals ? 'inGoals' : 'outOfGoals')
+
+const DOT_TONES: Record<Dot, string> = { inGoals: 'bg-menthe', outOfGoals: 'bg-papier', complete: 'bg-papier', incomplete: 'jour-incomplet' }
+
 /** Les 4 semaines : une ligne de sept points par semaine, chacun avec son signe, et la légende qui les dit. */
 function Dots({ days, name }: { days: readonly ReviewedDay[]; name: string | null }) {
   const { signs, states } = texts.review
+  const dots = days.map((day) => ({ day: day.day, dot: dotOf(day) }))
+  const legend = [
+    `${signs.inGoals} ${states.inGoals(name)}`,
+    `${signs.outOfGoals} ${states.outOfGoals(name)}`,
+    // Le signe neutre ne se dit que s'il est montré : la plupart des bilans ont un objectif chaque jour.
+    ...(dots.some(({ dot }) => dot === 'complete') ? [`${signs.complete} ${states.complete}`] : []),
+    `${signs.incomplete} ${states.incomplete}`,
+  ]
   return (
     <div className="bloc flex flex-col gap-3 p-3">
       <ol aria-hidden="true" className="grid grid-cols-7 gap-1.5">
-        {days.map((day) => {
-          const sign = !day.complete ? signs.incomplete : day.in_goals === true ? signs.inGoals : signs.outOfGoals
-          return (
-            <li
-              key={day.day}
-              className={classes(
-                'grid aspect-square place-items-center rounded-pastille border-2 border-encre font-extrabold',
-                !day.complete ? 'jour-incomplet' : day.in_goals === true ? 'bg-menthe' : 'bg-papier',
-              )}
-            >
-              {sign}
-            </li>
-          )
-        })}
+        {dots.map(({ day, dot }) => (
+          <li key={day} className={classes('grid aspect-square place-items-center rounded-pastille border-2 border-encre font-extrabold', DOT_TONES[dot])}>
+            {signs[dot]}
+          </li>
+        ))}
       </ol>
       <ul aria-label={texts.review.legend} className="flex flex-wrap gap-x-4 gap-y-1 text-note">
-        <li>{`${signs.inGoals} ${states.inGoals(name)}`}</li>
-        <li>{`${signs.outOfGoals} ${states.outOfGoals(name)}`}</li>
-        <li>{`${signs.incomplete} ${states.incomplete}`}</li>
+        {legend.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
       </ul>
     </div>
   )

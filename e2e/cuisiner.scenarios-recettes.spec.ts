@@ -192,6 +192,8 @@ test('34 et 51. un lien vers une adresse privée ou interne n’est pas lu : ref
     await link.getByRole('button', { name: 'Lire' }).click()
     await expect(link.getByText(refused)).toBeVisible()
     await page.keyboard.press('Escape')
+    // Un clic sur « Un lien » pendant la fermeture de la feuille (WebKit) retombe dans le vide et la rouvre jamais.
+    await expect(link).toBeHidden()
   }
   expect(api.sent).toEqual([])
 
@@ -209,6 +211,7 @@ test('34 et 51. un lien vers une adresse privée ou interne n’est pas lu : ref
     await link.getByLabel('L’adresse de la page').fill(address)
     await link.getByRole('button', { name: 'Lire' }).click()
     await expect(bubbleSaying(page, 'adresse')).toHaveText(refused)
+    await expect(link).toBeHidden()
   }
   expect(api.sent.map(({ body }) => body)).toEqual(sentToApi.map((url) => ({ id: expect.any(String), kind: 'link', url })))
   await expect(page).toHaveURL(ADD)
