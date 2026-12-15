@@ -420,7 +420,10 @@ const rankOf = (recipeIdentifier: string) => RECIPES.find((recipe) => recipeId(r
  * prises, ou chez soi, devient prête ; « J'ai fini » la rend prête quand rien de ce qui compte ne la retient plus. Le remplaçant
  * proposé dit si le foyer a donné ses allergies (`allergiesKnown`).
  */
-export function shopping(api: ReturnType<typeof household>, { allergiesKnown = true } = {}) {
+export function shopping(
+  api: ReturnType<typeof household>,
+  { allergiesKnown = true, atHomeRefusal = null }: { allergiesKnown?: boolean; atHomeRefusal?: string | null } = {},
+) {
   const foods = FOODS.map((food) => ({ ...food }))
   const fates = new Map<string, LineFate>()
   let lastCheck: { aisle: Aisle; checked_at: string; person_id: string } | null = null
@@ -574,6 +577,7 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
     http.put(`${API}/shopping-lines/:key/at-home`, ({ request, params }) => {
       const found = seen(request, String(params.key))
       if (found instanceof Response) return found
+      if (atHomeRefusal !== null) return problem(409, atHomeRefusal, { shopping_list: listFor(whoSent(request)) })
       settle(found.food.key, { place: 'at_home' })
       return fresh({ outcome: 'at_home', ready_sessions: readySessions(), shopping_list: listFor(whoSent(request)) })
     }),

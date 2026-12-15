@@ -59,10 +59,10 @@ function receipt({ readings = ['draft'], gone = false }: { readings?: ('draft' |
 }
 
 /** Les Courses de Sam, une session en courses pour les lasagnes, et le ticket donné. */
-async function openShopping(page: Page, ticket = receipt()) {
+async function openShopping(page: Page, ticket = receipt(), atHomeRefusal: string | null = null) {
   const unexpected: string[] = []
   const api = household([session(1, { state: 'shopping', recipes: [retained(1, 4)] })])
-  await connect(page, SAM, [...api.handlers, ...shopping(api), ...ticket], unexpected)
+  await connect(page, SAM, [...api.handlers, ...shopping(api, { atHomeRefusal }), ...ticket], unexpected)
   return unexpected
 }
 
@@ -215,3 +215,23 @@ test('« Changer de rayon » au clavier : le focus suit la ligne dans son nouvea
   await expect(chilled.getByRole('button', { name: 'Plus d’actions pour Épinards' })).toBeFocused()
   expect(unexpected).toEqual([])
 })
+
+for (const [refusal, phrase] of [
+  ['pas_une_recette', 'Plus aucune recette ne demande cette ligne.'],
+  ['ligne_changee', 'Cette ligne vient de changer.'],
+]) {
+  test(`« Non, j’en ai » refusé (${refusal}) : la bulle dit pourquoi, le focus revient au « … » de la ligne restée`, async ({ page, problemes }) => {
+    const unexpected = await openShopping(page, receipt(), refusal)
+    await page.goto('/courses')
+    const more = page.getByRole('button', { name: 'Plus d’actions pour Épinards' })
+    await more.press('Enter')
+    await page.getByRole('dialog', { name: 'Épinards' }).getByRole('button', { name: 'Retirer' }).press('Enter')
+    const question = page.getByRole('dialog', { name: 'Sans épinards, pas de lasagnes aux épinards et ricotta.' })
+    await question.getByRole('button', { name: 'Non, j’en ai' }).press('Enter')
+
+    await expect(bubbleSaying(page, phrase)).toBeVisible()
+    await expect(more).toBeFocused()
+    expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+    expect(unexpected).toEqual([])
+  })
+}

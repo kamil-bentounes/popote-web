@@ -46,6 +46,8 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return texts.bubble.finished(outcome.left)
     case 'substitute_refused':
       return texts.bubble.substituteRefused
+    case 'not_for_a_recipe':
+      return texts.bubble.notForARecipe
     case 'unsure':
       return texts.bubble.unsure
     case 'refused':
@@ -122,7 +124,8 @@ export function ShoppingScreen() {
     if (from === undefined || within === undefined) return
     setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
   }
-  // La ligne qu'on retire, ou que ses recettes retiennent : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article ».
+  // La ligne qu'on retire, ou que ses recettes retiennent : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article » ;
+  // le geste refusé, ou la question des recettes laissée sans réponse, la ligne reste et son « … » le reprend.
   const removing = useRef<string | null>(null)
   // « Pas trouvé » : la ligne qui suit chaque ligne en cours, puis, la réponse arrivée, la case à qui rendre le focus (§ 19).
   const nextAfter = useRef(new Map<string, string | null>())
@@ -181,10 +184,11 @@ export function ShoppingScreen() {
   // l'a déjà laissé tomber sur `body`. Il sera rendu à sa fermeture (`afterClose`), peut-être à un « … » disparu.
   const focusAfterRemoval = () => {
     const removed = removing.current
-    if (removed === null || list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed))) return
-    if (anySheetOpen()) return
+    if (removed === null || anySheetOpen()) return
+    const stayed = list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed)) === true
+    if (stayed && (writes.progressOf(removed, true) !== null || writes.changingMenu)) return
     removing.current = null
-    if (focusLost()) addButton.current?.focus()
+    if (focusLost()) (stayed ? moreButtons.current.get(removed) : addButton.current)?.focus()
   }
   useEffect(focusAfterRemoval)
 
