@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Fumée après le déploiement du relais d'essai : le front et l'API répondent, avec les bons en-têtes.
-# Échoue (code 1) si, après ESSAIS tentatives espacées de PAUSE secondes, un contrôle reste rouge.
+# Fumée après le déploiement du relais, de l'essai ou de la prod (ENVIRONNEMENT=prod) : le front et l'API répondent, avec les bons en-têtes.
+# Échoue (code 1) si, après ESSAIS tentatives espacées de PAUSE secondes, un contrôle reste rouge ; code 2 si ENVIRONNEMENT est inconnu.
 # Ne lit aucun secret : seulement des GET publics.
 set -u
 
 BASE="${BASE_URL:-https://essai.notre-popote.fr}"
+ENVIRONNEMENT="${ENVIRONNEMENT:-essai}"
+case "$ENVIRONNEMENT" in
+  essai | prod) ;;
+  *) echo "ENVIRONNEMENT vaut essai ou prod (lu : '$ENVIRONNEMENT')" >&2; exit 2 ;;
+esac
 ESSAIS="${ESSAIS:-6}"
 PAUSE="${PAUSE:-10}"
 DELAI_REQUETE="${DELAI_REQUETE:-10}"
@@ -34,8 +39,11 @@ verifie_front() {
     max-age=*) ;;
     *) echo "  / : Strict-Transport-Security absent"; ecarts=1 ;;
   esac
-  case "$v" in
-    *preload*) echo "  / : preload sur l'essai (il ne vaut que pour la prod)"; ecarts=1 ;;
+  # `preload` vaut pour le domaine racine et tous ses sous-domaines : la prod seule le porte, et doit le porter.
+  case "$ENVIRONNEMENT:$v" in
+    essai:*preload*) echo "  / : preload sur l'essai (il ne vaut que pour la prod)"; ecarts=1 ;;
+    prod:*preload*) ;;
+    prod:*) echo "  / : Strict-Transport-Security sans preload (la prod le porte)"; ecarts=1 ;;
   esac
   [ "$(entete X-Content-Type-Options)" = nosniff ] || { echo "  / : X-Content-Type-Options != nosniff"; ecarts=1; }
   [ -n "$(entete Referrer-Policy)" ] || { echo "  / : Referrer-Policy absent"; ecarts=1; }

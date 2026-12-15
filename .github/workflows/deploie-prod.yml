@@ -1,0 +1,85 @@
+name: Déploiement de la prod
+# À la main seulement, jamais sur un envoi : la mise en prod est un geste du propriétaire (docs/exploitation-front.md, « La mise en prod »).
+on:
+  workflow_dispatch:
+permissions: {}
+# Un déploiement en cours n'est jamais annulé : le suivant attend son tour.
+concurrency:
+  group: deploie-prod
+  cancel-in-progress: false
+jobs:
+  verifie:
+    # Avant la relecture de l'environnement `prod` : on ne demande l'accord que pour un commit de main dont la CI complète est verte.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      checks: read
+    steps:
+      - name: Le commit est sur main et sa CI est verte
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::la prod ne se déploie que depuis main"
+            exit 1
+          fi
+          conclusions="$(curl -fsS --max-time 20 \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=resultat&filter=latest" \
+            | jq -r '.check_runs[].conclusion')"
+          if [ -z "$conclusions" ] || grep -qvx success <<<"$conclusions"; then
+            echo "::error::le contrôle « resultat » de $GITHUB_SHA n'est pas vert : seul un commit vérifié part en prod"
+            exit 1
+          fi
+  deploie-prod:
+    needs: [verifie]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # La relecture obligatoire et la restriction aux branches protégées sont des règles de l'environnement (réglages du dépôt).
+    environment:
+      name: prod
+      url: https://notre-popote.fr
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # L'adresse directe du conteneur de prod n'est pas dans `wrangler.jsonc` : c'est la variable `API_ORIGIN` de l'environnement.
+      - name: L'adresse de l'API de prod est posée
+        env:
+          API_ORIGIN: ${{ vars.API_ORIGIN }}
+        run: |
+          if ! [[ "$API_ORIGIN" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+            echo "::error::la variable API_ORIGIN de l'environnement prod doit être l'origine https du conteneur de prod, sans chemin"
+            exit 1
+          fi
+          if grep -qF "\"API_ORIGIN\": \"$API_ORIGIN\"" wrangler.jsonc; then
+            echo "::error::API_ORIGIN est l'adresse du conteneur d'essai : la prod a son propre conteneur"
+            exit 1
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Comme pour l'essai : un `dist/` qui ne tient pas sous la CSP ou dont le service worker n'est pas conforme ne part jamais en ligne.
+      - name: Garde du build
+        run: bash scripts/garde-du-build.sh dist
+      - name: Déployer le Worker
+        run: npx wrangler deploy --env prod --var "API_ORIGIN:$API_ORIGIN"
+        env:
+          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Plus d'essais que pour l'essai : au premier déploiement, Cloudflare crée l'entrée DNS de l'apex et son certificat.
+      - name: Fumée après déploiement
+        run: bash scripts/fumee-essai.sh
+        timeout-minutes: 8
+        env:
+          BASE_URL: https://notre-popote.fr
+          ENVIRONNEMENT: prod
+          ESSAIS: "12"
+          PAUSE: "15"

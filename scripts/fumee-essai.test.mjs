@@ -40,10 +40,11 @@ beforeEach(async () => {
 afterEach(() => serveur.close())
 
 // Le script tourne en processus séparé et asynchrone : un `spawnSync` bloquerait la boucle d'événements du faux site.
-function fumee() {
+function fumee(surcharge = {}) {
   const { port } = serveur.address()
   return new Promise((fin) => {
-    const enfant = spawn('bash', [SCRIPT], { env: { PATH: process.env.PATH, BASE_URL: `http://127.0.0.1:${port}`, ESSAIS: '1', PAUSE: '0', DELAI_REQUETE: '5' } })
+    const env = { PATH: process.env.PATH, BASE_URL: `http://127.0.0.1:${port}`, ESSAIS: '1', PAUSE: '0', DELAI_REQUETE: '5', ...surcharge }
+    const enfant = spawn('bash', [SCRIPT], { env })
     let stdout = ''
     let stderr = ''
     enfant.stdout.on('data', (morceau) => (stdout += morceau))
@@ -82,5 +83,36 @@ describe('fumee-essai.sh', () => {
     const r = await fumee()
     expect(r.status).toBe(1)
     expect(r.stdout + r.stderr).toContain(extrait)
+  })
+
+  describe('la prod (ENVIRONNEMENT=prod)', () => {
+    const avecPreload = () => (reponses['/'].entetes['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains; preload')
+
+    it('est verte quand HSTS porte preload', async () => {
+      avecPreload()
+      const r = await fumee({ ENVIRONNEMENT: 'prod' })
+      expect(r.stdout).toContain('Fumée verte')
+      expect(r.status).toBe(0)
+    })
+
+    it('est rouge quand HSTS n’a pas preload (le relais ne se croit pas en prod)', async () => {
+      const r = await fumee({ ENVIRONNEMENT: 'prod' })
+      expect(r.status).toBe(1)
+      expect(r.stdout).toContain('sans preload')
+    })
+
+    it('laisse l’essai rouge sur preload (il ne vaut que pour la prod)', async () => {
+      avecPreload()
+      const r = await fumee()
+      expect(r.status).toBe(1)
+      expect(r.stdout).toContain("preload sur l'essai")
+    })
+
+    it('refuse un environnement inconnu sans rien appeler', async () => {
+      const r = await fumee({ ENVIRONNEMENT: 'production' })
+      expect(r.status).toBe(2)
+      expect(r.stderr).toContain('ENVIRONNEMENT')
+      expect(r.stdout).not.toContain('Essai')
+    })
   })
 })
