@@ -563,6 +563,14 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       foods.splice(foods.indexOf(found.food), 1, { ...found.food, ...substitute })
       return fresh({ outcome: 'replaced', line_key: substitute.key, ready_sessions: readySessions() })
     }),
+    http.put(`${API}/shopping-lines/:key/aisle`, async ({ request, params }) => {
+      const found = seen(request, String(params.key))
+      if (found instanceof Response) return found
+      const { aisle } = (await request.json()) as { aisle: Aisle }
+      found.food.aisle = aisle
+      settle(found.food.key, {})
+      return fresh({ outcome: 'moved', shopping_list: listFor(whoSent(request)) })
+    }),
     http.put(`${API}/shopping-lines/:key/at-home`, ({ request, params }) => {
       const found = seen(request, String(params.key))
       if (found instanceof Response) return found

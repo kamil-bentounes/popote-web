@@ -507,6 +507,19 @@ describe('ajouter, retirer, ranger (§ 9.3)', () => {
     expect(shop.writes).toEqual([{ method: 'DELETE', path: 'food:epinards', ifMatch: '"v6"', key: null, body: undefined }])
   })
 
+  it('une recette prévue dans trois sessions : la question la nomme une fois ; « Oui » la retire de chacune', async () => {
+    const start = shoppingList({ produce: [SPINACH] })
+    fakeShopping(server, start)
+    const cooking = fakeCooking(server, [1, 2, 3].map((rank) => session(rank)))
+    const sessions = [1, 2, 3].map((rank) => ({ session_id: sessionId(rank), recipe_id: recipeId(1), title: 'Lasagnes' }))
+    server.use(http.delete(`${API}/shopping-lines/:key`, () => HttpResponse.json({ outcome: 'remove_recipe', recipes: sessions, shopping_list: start })))
+    const { user } = await opens()
+    await user.click(more('Épinards'))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Épinards' })).getByRole('button', { name: 'Retirer' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' })).getByRole('button', { name: 'Oui' }))
+    await waitFor(() => expect(cooking.writes.map(({ method, path }) => `${method} ${path}`)).toEqual(Array(3).fill(`DELETE recipes/${recipeId(1)}`)))
+  })
+
   it('deux recettes, dont une sans titre : la question les nomme ; « Non, j’en ai » passe la ligne dans « Déjà chez toi », sans toucher au menu', async () => {
     const both = line('Oignons', {
       line_key: 'food:oignons',
