@@ -48,13 +48,13 @@ const dressed = ({ rank, containers, estimated, valuesUnknown = false }: Dish): 
 })
 
 /**
- * Les barquettes de la recette partagées à égalité, chacune prend le poids du plat selon l'appétit, ou à parts égales quand ses valeurs
- * sont inconnues ; la dernière prend l'arrondi.
+ * Les barquettes de la recette partagées à égalité, chacune prend le poids du plat selon l'appétit, ou à parts égales quand les poids
+ * ne suivent aucun objectif ; la dernière prend l'arrondi.
  */
 function shared(recipe: DressedRecipe): DressedRecipe {
   const weight = recipe.weighed_g ?? recipe.estimated_g ?? 0
   const people = [SAM.id, LEA.id]
-  const appetite = (person: string) => (recipe.values_unknown ? 1 : APPETITE[person]!)
+  const appetite = (person: string) => (recipe.by_goals ? APPETITE[person]! : 1)
   const counts = people.map((_, rank) => Math.floor(recipe.containers / people.length) + (rank < recipe.containers % people.length ? 1 : 0))
   const total = people.reduce((sum, person, rank) => sum + counts[rank]! * appetite(person), 0)
   const shares = people.map((person, rank) => ({
