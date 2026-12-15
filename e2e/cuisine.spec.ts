@@ -104,6 +104,7 @@ const cuisine = ({ state = 'cooking', finishIn = 80 } = {}) => {
       { id: 't1', step_id: `${LASAGNES}:4`, label_code: null, appliance: 'four', recipe_ids: [LASAGNES], state: 'running', ends_at: new Date(now + 24 * 60_000).toISOString() },
       { id: 't2', step_id: null, label_code: null, appliance: null, recipe_ids: [], state: 'running', ends_at: new Date(now + 6 * 60_000).toISOString() },
     ],
+    undoable_dones: [],
     server_now: new Date(now).toISOString(),
   }
 }

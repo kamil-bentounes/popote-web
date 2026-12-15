@@ -52,10 +52,15 @@ export async function keepKitchen(kept: KeptKitchen): Promise<void> {
   )
 }
 
+/** Ce qu'une version d'avant les « Fait » annulables a pu garder : une cuisine sans `undoable_dones`. */
+type StoredKitchen = Omit<KeptKitchen, 'kitchen'> & { kitchen: Omit<Kitchen, 'undoable_dones'> & Partial<Pick<Kitchen, 'undoable_dones'>> }
+
 /** La cuisine gardée d'une session, la plus récente si deux comptes en avaient une (`forgetKitchens` l'empêche). */
 export async function keptKitchenOf(session: string): Promise<KeptKitchen | null> {
-  const kept = await inStore('readonly', (store) => store.index('session').getAll(session) as IDBRequest<KeptKitchen[]>)
-  return (kept ?? []).reduce<KeptKitchen | null>((latest, each) => (latest === null || each.savedOn > latest.savedOn ? each : latest), null)
+  const kept = await inStore('readonly', (store) => store.index('session').getAll(session) as IDBRequest<StoredKitchen[]>)
+  const latest = (kept ?? []).reduce<StoredKitchen | null>((found, each) => (found === null || each.savedOn > found.savedOn ? each : found), null)
+  // Sans la liste de l'API, aucun « Fait » ne se dit annulable : la prochaine lecture la rend.
+  return latest === null ? null : { ...latest, kitchen: { ...latest.kitchen, undoable_dones: latest.kitchen.undoable_dones ?? [] } }
 }
 
 /** Oublier les cuisines gardées que `which` désigne. */
@@ -94,6 +99,7 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     timers: kitchen.timers.map(timer),
     finished: null,
     forced_finish: null,
+    undoable_dones: [...kitchen.undoable_dones],
     server_now: kitchen.server_now,
     sync_token: kitchen.sync_token,
   }

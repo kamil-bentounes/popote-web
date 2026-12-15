@@ -20,8 +20,11 @@ export const MY_COOK = '00000000-0000-4000-8000-0000000d0001'
 /** Le jeton de synchro que rend la fausse API ; un geste fait sans réseau le renvoie. */
 export const SYNC_TOKEN = 'jeton-de-synchro'
 
-/** Un écran sans l'heure du serveur, que la fausse API pose à chaque lecture, ni l'échéance de ses minuteurs : `timersIn` la dit en durée. */
-type KitchenShown = Omit<Kitchen, 'server_now'> & { timersIn?: TimerShown[] }
+/**
+ * Un écran sans l'heure du serveur, que la fausse API pose à chaque lecture, ni l'échéance de ses minuteurs : `timersIn` la dit en durée.
+ * Sans `undoable_dones`, tout « Fait » envoyé et pas annulé s'annule encore.
+ */
+type KitchenShown = Omit<Kitchen, 'server_now' | 'undoable_dones'> & { timersIn?: TimerShown[]; undoable_dones?: string[] }
 
 export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => ({
   session_state: 'cooking',
@@ -46,7 +49,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
 export const keptKitchen = (session: string, owner: Owner = { household: 'f1', person: 'p1' }, savedOn = Date.now()): KeptKitchen => ({
   ...owner,
   session,
-  kitchen: { ...kitchen({ current: card('c1') }), server_now: '2026-11-14T10:00:00Z' },
+  kitchen: { ...kitchen({ current: card('c1') }), undoable_dones: [], server_now: '2026-11-14T10:00:00Z' },
   readOn: savedOn,
   pending: [],
   savedOn,
@@ -200,6 +203,7 @@ export function fakeKitchen(
   let crewReads = 0
   const serverNow = () => Date.now() + clockAheadMs
   const at = () => new Date(serverNow()).toISOString()
+  const undoable = () => gestures.filter(({ kind, key }) => kind === 'done' && !cancellations.includes(key)).map(({ key }) => key)
   const change: Change = (who, overrides) => {
     const found = screens.get(who)
     if (found === undefined) throw new Error(`écran inconnu : ${who}`)
@@ -212,18 +216,22 @@ export function fakeKitchen(
       const cookId = new URL(request.url).searchParams.get('cook_id')
       const ifNoneMatch = request.headers.get('If-None-Match')
       const found = screens.get(cookId ?? 'me')
-      const status = found === undefined ? 403 : ifNoneMatch === `"k${found.version}"` ? 304 : 200
+      if (found === undefined) {
+        reads.push({ cookId, ifNoneMatch, status: 403 })
+        return problem(403, 'geste_d_un_autre_compte')
+      }
+      const { timersIn = [], undoable_dones = undoable(), ...screen } = found.screen
+      // Comme l'API, l'ETag suit le contenu : un « Fait » envoyé change les « Fait » annulables, pas la version de l'écran.
+      const headers = { ETag: `"k${found.version}-${undoable_dones.join(',')}"` }
+      const status = ifNoneMatch === headers.ETag ? 304 : 200
       reads.push({ cookId, ifNoneMatch, status })
-      if (found === undefined) return problem(403, 'geste_d_un_autre_compte')
-      const headers = { ETag: `"k${found.version}"` }
       if (status === 304) return new HttpResponse(null, { status, headers })
-      const { timersIn = [], ...screen } = found.screen
       const now = serverNow()
       const timers = [
         ...screen.timers,
         ...timersIn.map(({ endsInMs, ...each }) => ({ ...each, ends_at: new Date(now + endsInMs).toISOString() })),
       ]
-      return HttpResponse.json({ ...screen, timers, server_now: new Date(now).toISOString() } satisfies Kitchen, { headers })
+      return HttpResponse.json({ ...screen, timers, undoable_dones, server_now: new Date(now).toISOString() } satisfies Kitchen, { headers })
     }),
     http.get(`${API}/recipes/:id`, ({ params, request }) => {
       sheetReads.push(`${String(params.id)}?${new URL(request.url).searchParams.toString()}`)

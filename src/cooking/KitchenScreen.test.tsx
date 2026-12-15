@@ -126,7 +126,7 @@ describe('l’écran de cuisine (/cuisiner/session/:id/cuisine)', () => {
     await nextRead()
     await waitFor(() => expect(api.reads.filter((read) => read.status === 304).length).toBeGreaterThan(0))
     expect(api.reads[0]).toEqual({ cookId: null, ifNoneMatch: null, status: 200 })
-    expect(api.reads.slice(1).every((read) => read.ifNoneMatch === '"k1"')).toBe(true)
+    expect(api.reads.slice(1).every((read) => read.ifNoneMatch === '"k1-"')).toBe(true)
     expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toBeInTheDocument()
 
     api.change('me', { current: card('c2', { text: 'Râpe le fromage.' }) })

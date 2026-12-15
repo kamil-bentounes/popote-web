@@ -218,7 +218,7 @@ export function KitchenScreen() {
       >
         <div className="mt-5 flex flex-col gap-3">
           <HandsFreeSwitch />
-          {gestures.lastDone !== null && (
+          {gestures.undoable && (
             <Button
               variant="blanc"
               onClick={() => {
