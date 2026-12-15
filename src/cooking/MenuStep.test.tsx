@@ -35,7 +35,7 @@ const menuOf = (...recipes: SessionRecipe[]) =>
 // La bulle de Popote, non l'annonce du changement d'écran (hors du contenu).
 const bubble = () => within(screen.getByRole('main')).getByRole('status')
 const tile = (rank: number) => screen.getByRole('link', { name: `Recette ${rank}` }).closest('article') as HTMLElement
-const add = (rank: number) => screen.getByRole('button', { name: `Ajouter « Recette ${rank} » au menu` })
+const add = (rank: number) => screen.getByRole('button', { name: `Ajouter «\u00a0Recette ${rank}\u00a0» au menu` })
 const onMenu = () => screen.getByRole('list', { name: 'Au menu' })
 const toShopping = () => screen.getByRole('button', { name: 'On passe aux courses' })
 const confirmations = (api: ReturnType<typeof fakeCooking>) => api.writes.filter((write) => write.path.startsWith('menu-confirmations/'))
@@ -103,7 +103,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     const api = fakeCooking(server, [menuOf()], { recipes: RECIPES })
     const { user } = mount(MENU)
 
-    await user.click(await screen.findByRole('button', { name: `Ajouter « Recette ${rank} » au menu` }))
+    await user.click(await screen.findByRole('button', { name: `Ajouter «\u00a0Recette ${rank}\u00a0» au menu` }))
 
     expect(await within(tile(rank)).findByText(`Retenue · ${servings} parts`)).toBeVisible()
     expect(screen.getByText(`${servings} / 10 parts`)).toBeVisible()
@@ -116,7 +116,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     const api = fakeCooking(server, [menuOf()], { recipes: RECIPES })
     const { user } = mount(MENU)
 
-    await user.dblClick(await screen.findByRole('button', { name: 'Ajouter « Recette 1 » au menu' }))
+    await user.dblClick(await screen.findByRole('button', { name: 'Ajouter «\u00a0Recette 1\u00a0» au menu' }))
 
     await within(tile(1)).findByText('Retenue · 4 parts')
     expect(api.writes).toHaveLength(1)
@@ -126,7 +126,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     const api = fakeCooking(server, [menuOf()], { recipes: RECIPES })
     const { user } = mount(MENU)
 
-    await user.click(await screen.findByRole('button', { name: 'Ajouter « Recette 3 » au menu' }))
+    await user.click(await screen.findByRole('button', { name: 'Ajouter «\u00a0Recette 3\u00a0» au menu' }))
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Pour combien de parts est-elle écrite ?'))
     expect(api.writes).toEqual([])
@@ -139,7 +139,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     fakeCooking(server, [menuOf(...recipes)], { recipes: RECIPES })
     const { user } = mount(MENU)
 
-    await user.click(await screen.findByRole('button', { name: `Ajouter « Recette ${rank} » au menu` }))
+    await user.click(await screen.findByRole('button', { name: `Ajouter «\u00a0Recette ${rank}\u00a0» au menu` }))
 
     await waitFor(() => expect(bubble()).toHaveTextContent(said))
     expect(add(rank)).toBeEnabled()
@@ -149,11 +149,11 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     const api = fakeCooking(server, [menuOf(retained(1, 1))], { recipes: RECIPES })
     const { user } = mount(MENU)
 
-    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+    await user.click(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' }))
     expect(await screen.findByText('2 / 10 parts')).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' }))
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
     await screen.findByText('1 / 10 parts')
-    await user.click(screen.getByRole('button', { name: 'Une part de moins pour « Recette 1 »' }))
+    await user.click(screen.getByRole('button', { name: 'Une part de moins pour «\u00a0Recette 1\u00a0»' }))
 
     expect(await screen.findByText('0 / 10 parts')).toBeVisible()
     expect(screen.queryByRole('list', { name: 'Au menu' })).toBeNull()
@@ -169,7 +169,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     fakeCooking(server, [menuOf(retained(1, 20), retained(2, 6, 2))], { recipes: RECIPES })
     mount(MENU)
 
-    expect(await screen.findByRole('button', { name: 'Une part de plus pour « Recette 1 »' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' })).toBeDisabled()
     const rows = within(onMenu()).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('C’est plus de 3 fois la recette. Il faudra plusieurs plats.')
     expect(rows[1]).not.toHaveTextContent('plus de 3 fois')
@@ -181,7 +181,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
 
     await screen.findByText('4 / 10 parts')
     api.change(ID, { recipes: [retained(1, 6)], retained_servings: 6 })
-    await user.click(screen.getByRole('button', { name: 'Une part de plus pour « Recette 1 »' }))
+    await user.click(screen.getByRole('button', { name: 'Une part de plus pour «\u00a0Recette 1\u00a0»' }))
 
     await waitFor(() => expect(bubble()).toHaveTextContent('Le menu a changé entre-temps : voici ce qui est posé.'))
     expect(await screen.findByText('6 / 10 parts')).toBeVisible()
@@ -192,7 +192,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     server.use(http.post(`${API}/cooking-sessions/:id/recipes`, () => problem(409, 'session_etat_incompatible', { state: 'cooking' }), { once: true }))
     const { user, routeur } = mount(MENU)
 
-    const add2 = await screen.findByRole('button', { name: 'Ajouter « Recette 2 » au menu' })
+    const add2 = await screen.findByRole('button', { name: 'Ajouter «\u00a0Recette 2\u00a0» au menu' })
     api.change(ID, { state: 'cooking' })
     await user.click(add2)
 
@@ -225,7 +225,7 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     expect(screen.getByRole('link', { name: 'J’en propose' })).toBeVisible()
     expect(confirmations(api)).toEqual([])
 
-    await user.click(await screen.findByRole('button', { name: 'Ajouter « Recette 2 » au menu' }))
+    await user.click(await screen.findByRole('button', { name: 'Ajouter «\u00a0Recette 2\u00a0» au menu' }))
     await waitFor(() => expect(bubble()).toHaveTextContent('Choisis ce qui te fait envie. Il manque 4 parts.'))
     await user.click(toShopping())
     await waitFor(() => expect(bubble()).toHaveTextContent('Il manque 4 parts. J’en propose, ou on y va comme ça ?'))

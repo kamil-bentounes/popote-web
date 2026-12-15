@@ -23,7 +23,7 @@ export function RecipeTile({ recipe, rank, children }: { recipe: RecipeItem; ran
     <Enter as="li" rang={rank} className="min-w-0">
       <article className={TILE}>
         <RecipePicture recipe={recipe} className="aspect-4/3 rounded-petit border-[length:var(--trait)] border-encre text-titre-l" />
-        <h2 className="titre text-texte break-words">
+        <h2 className="titre text-texte wrap-break-word hyphens-auto">
           <Link
             to="/recettes/$id"
             params={{ id: recipe.id }}

@@ -257,6 +257,21 @@ test('le menu : la session et Popote à gauche, les recettes au centre en cinq c
   await capture(page, info, 'cuisiner-menu-pc.png')
 })
 
+test('le menu : la pastille « Retenue » d’une recette de la grille tient dans sa vignette', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLApi(page, 'menu')
+  const gratin = recette(0)
+  const retenue = { recipe_id: gratin.id, title: gratin.title, image_id: null, servings: 2, recipe_servings: 4 }
+  await page.route(`**/api/v1/cooking-sessions/${ID}`, (route) => route.fulfill({ json: { ...session('menu'), recipes: [...RECETTES, retenue] } }))
+  await page.goto(`/cuisiner/session/${ID}/menu`)
+  const vignette = page.getByRole('list', { name: 'Les recettes' }).locator('article').filter({ hasText: gratin.title })
+  const pastille = vignette.getByText(/^Retenue · 2\sparts$/)
+  await expect(pastille).toBeVisible()
+  await verifieLaPage(page)
+  expect((await boite(pastille)).droite, 'la pastille ne sort pas de sa vignette').toBeLessThanOrEqual((await boite(vignette)).droite)
+  await capture(page, info, 'cuisiner-menu-retenue-pc.png')
+})
+
 test('le menu proposé garde sa colonne, centrée : sans grille de recettes, rien à mettre à côté ; Popote y reste la barre de « Le dire »', async ({ page }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLApi(page, 'menu')

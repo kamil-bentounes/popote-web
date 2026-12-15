@@ -16,19 +16,19 @@ export const cost = {
   yesterday: 'hier',
   tomorrow: 'demain',
   /** « **61,80 € hier :** c'était ces courses ? » ; le marchand n'est pas dit : l'API ne rend que son code. */
-  question: (amount: string, day: string): Phrase => ({ strong: `${amount} ${day} :`, after: ' c’était ces courses ?' }),
+  question: (amount: string, day: string): Phrase => ({ strong: `${amount} ${day}\u202f:`, after: ' c’était ces courses\u202f?' }),
   yes: 'Oui',
   no: 'Non',
   /** « C'était pour dimanche, ou pour aujourd'hui ? » ; deux sessions du même jour : « C'était pour laquelle ? ». */
-  whichSession: (days: readonly string[]) => (new Set(days).size < 2 ? 'C’était pour laquelle ?' : `C’était ${forDays(days)} ?`),
+  whichSession: (days: readonly string[]) => (new Set(days).size < 2 ? 'C’était pour laquelle\u202f?' : `C’était ${forDays(days)}\u202f?`),
   /** « Pour dimanche » ; deux sessions du même jour se numérotent : « Pour aujourd'hui (2) ». */
   forSession: (day: string, rank: number | null) => `Pour ${day}${rank === null ? '' : ` (${rank})`}`,
   /** « **6,18 € de courses par part.** Courses : 324 € sur 500 ce mois-ci. » */
   perPart: (amount: string | null, approximate: boolean, post: { label: string; spent: string; planned: string } | null): Phrase => ({
     strong: amount === null ? 'C’est noté.' : `${approximate ? 'Environ ' : ''}${amount} de courses par part.`,
-    after: post === null ? undefined : ` ${post.label} : ${post.spent} sur ${post.planned} ce mois-ci.`,
+    after: post === null ? undefined : ` ${post.label}\u202f: ${post.spent} sur ${post.planned} ce mois-ci.`,
   }),
-  refused: 'Noté : ce n’étaient pas ces courses.',
+  refused: 'Noté\u202f: ce n’étaient pas ces courses.',
   alreadyLinked: 'Ces courses sont déjà rattachées à une session.',
   gone: 'Cet achat n’est plus proposé.',
   failed: 'Ce n’est pas parti. Réessaie.',
