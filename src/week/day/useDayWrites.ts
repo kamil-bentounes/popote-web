@@ -20,7 +20,7 @@ import {
 import { dishKey, writeGesture } from '../../api/ressources/dish'
 import { fridgeKey } from '../../api/ressources/fridge'
 import { reviewsKey } from '../../api/ressources/review'
-import { todayOptions } from '../../api/ressources/today'
+import { MealConflict, postCancellation, todayOptions } from '../../api/ressources/today'
 import { weekOptions } from '../../api/ressources/week'
 import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
@@ -30,10 +30,15 @@ import { week as texts } from '../../textes/week'
 /** Une ligne qu'on peut changer : notée par une saisie, donc avec sa version. */
 export type EditableLine = DayLine & { line_version: number }
 
+type Meal = 'lunch' | 'dinner'
+/** La saisie « rien » d'un repas, quand elle s'annule encore. */
+export type NothingEntry = NonNullable<Day['blocks'][Meal]['nothing_entry']>
+
 /** Les écritures du détail d'un jour. Chacune garde sa clé d'un essai à l'autre ; « Jeter » garde aussi l'identifiant de son geste. */
 type DayWrite =
   | { kind: 'change'; line: EditableLine; edit: LineEdit; key: CleIdempotence }
   | { kind: 'remove'; line: EditableLine; key: CleIdempotence }
+  | { kind: 'removeNothing'; meal: Meal; entry: NothingEntry; key: CleIdempotence }
   | { kind: 'discard'; portion: RestoredPortion; id: string; key: CleIdempotence }
   | { kind: 'skip'; day: string; key: CleIdempotence }
   | { kind: 'unskip'; day: string }
@@ -72,12 +77,13 @@ function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
 }
 
 /**
- * Changer (la quantité ou les vraies valeurs) et retirer les lignes d'un jour, jeter la part revenue, ne pas noter le jour (§ 6). Une
- * écriture à la fois, même sous un double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ; un retrait ôte la
- * ligne et relit le jour. Ce que l'écriture touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la feuille de la ligne
- * (ou de son estimation) quand il n'y a plus rien à y dire.
+ * Changer (la quantité ou les vraies valeurs) et retirer les lignes d'un jour, retirer un « rien », jeter la part revenue, ne pas noter le
+ * jour (§ 6). Une écriture à la fois, même sous un double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ;
+ * un retrait ôte la ligne et relit le jour. Ce que l'écriture touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la
+ * feuille de la ligne (ou de son estimation) quand il n'y a plus rien à y dire ; `nothingRemoved` suit le « rien » retiré, avant que le jour
+ * se relise sans lui.
  */
-export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () => void }) {
+export function useDayWrites({ dayKey, close, nothingRemoved }: { dayKey: QueryKey; close: () => void; nothingRemoved: (meal: Meal) => void }) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [said, setSaid] = useState<Phrase | null>(null)
@@ -104,6 +110,10 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
       else close()
       settle(portion === null ? texts.day.removed(write.line.label) : texts.day.restored(write.line.label))
       await reread(daysKey, fridgeKey, ...(portion === null ? [] : [dishKey(portion.dish_id)]))
+    } else if (write.kind === 'removeNothing') {
+      settle(texts.day.removed(texts.slot.nothing_eaten))
+      nothingRemoved(write.meal)
+      await reread(daysKey, fridgeKey, ['catch-up'])
     } else if (write.kind === 'discard') {
       setDiscard(null)
       settle(texts.day.thrown)
@@ -123,6 +133,9 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
       settle(texts.day.stale)
     } else if (error instanceof LineRefused) {
       settle(error.refusal === 'cible_impossible' ? texts.meal.impossible : texts.day.refusals[error.refusal])
+      await queryClient.invalidateQueries({ queryKey: dayKey })
+    } else if (error instanceof MealConflict) {
+      settle(error.code === 'saisie_non_derniere' ? texts.day.refusals.saisie_non_derniere : texts.day.mealStale)
       await queryClient.invalidateQueries({ queryKey: dayKey })
     } else {
       setFailure({ status: 'refused', write })
@@ -159,6 +172,8 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
     /** « estimé » → « Je les donne » : les vraies valeurs d'une ligne libre, qui n'est plus estimée. */
     giveValues: (line: EditableLine, values: LineValues) => start({ kind: 'change', line, edit: { values }, key: nouvelleCle() }),
     remove: (line: EditableLine) => start({ kind: 'remove', line, key: nouvelleCle() }),
+    /** Le « rien » d'un repas se retire en annulant sa saisie, à sa version : le repas revient à ce qu'il était avant. */
+    removeNothing: (meal: Meal, entry: NothingEntry) => start({ kind: 'removeNothing', meal, entry, key: nouvelleCle() }),
     /** « Oui » à « Tu l'as jetée ? » : la part revenue, à la version que le retrait a rendue. */
     discardPortion: () => {
       if (discard !== null) start({ kind: 'discard', portion: discard.portion, id: crypto.randomUUID(), key: nouvelleCle() })
@@ -194,6 +209,9 @@ async function send(write: DayWrite) {
       const { restored_portion, ask_discarded } = await removeLine(write.line, write.key)
       return { kind: 'removed' as const, restoredPortion: restored_portion, askDiscarded: ask_discarded }
     }
+    case 'removeNothing':
+      await postCancellation(write.entry.id, { entry_version: write.entry.version }, write.key)
+      return null
     case 'discard': {
       const { portion } = write
       await writeGesture({ gesture: 'discard', id: write.id, dishId: portion.dish_id, parts: [{ portion_id: portion.portion_id, version: portion.version }] }, write.key)

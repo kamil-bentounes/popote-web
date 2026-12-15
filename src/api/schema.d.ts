@@ -2825,7 +2825,7 @@ export interface paths {
         };
         /**
          * L'état du Budget : l'écran, la bulle, la tuile
-         * @description Tout ce que l'écran Budget lit : le bloc « Pour finir le mois », les deux virements (la personne d'abord), les postes, les charges fixes, la banque, la chose à faire (`bubble`) et la tuile de l'accueil. Aucun texte rédigé. Tout le foyer lit tout ; rien d'un autre foyer. La première lecture d'un mois l'ouvre. `403 aucun_foyer` sans foyer.
+         * @description Tout ce que l'écran Budget lit : le bloc « Pour finir le mois », les deux virements (la personne d'abord), les postes, les charges fixes, la banque, la chose à faire (`bubble`) et la tuile de l'accueil. Aucun texte rédigé. Tout le foyer lit tout ; rien d'un autre foyer. La première lecture d'un mois l'ouvre. Un membre arrivé sans place y est lié : au retour d'un membre, un budget en pause se lit `drafting`, à reposer. `403 aucun_foyer` sans foyer.
          */
         get: operations["get_my_budget"];
         put?: never;
@@ -12108,6 +12108,8 @@ export interface components {
              */
             lines: components["schemas"]["DayLine"][];
             meal: components["schemas"]["MealSlot"];
+            /** @description Le repas noté « rien », quand c'est sa dernière saisie et que le jour se change encore ; nulle sinon, et pour un « rien » de l'ancienne appli. */
+            nothing_entry: components["schemas"]["NothingEntry"] | null;
         };
         /** MealChange */
         MealChange: {
@@ -13701,6 +13703,22 @@ export interface components {
              * @enum {string}
              */
             situation: "nothing";
+        };
+        /**
+         * NothingEntry
+         * @description La saisie « rien mangé » d'un repas : `POST /me/meal-entries/{entry_id}/cancellations` la retire.
+         */
+        NothingEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Version
+             * @description À rendre comme `entry_version`.
+             */
+            version: number;
         };
         /** NotificationsCard */
         NotificationsCard: {

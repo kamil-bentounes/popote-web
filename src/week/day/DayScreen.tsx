@@ -10,7 +10,7 @@ import { PopoteSheet } from '../../today/PopoteSheet'
 import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
-import { Fleche } from '../../ui/icones'
+import { Coche, Fleche } from '../../ui/icones'
 import { Screen } from '../../ui/Screen'
 import { Sheet } from '../../ui/Sheet'
 import { CatchUpSheet } from '../catch-up/CatchUpSheet'
@@ -23,7 +23,7 @@ import { planName } from '../phrases'
 import { PersonToggle } from '../Toggle'
 import { EstimateSheet } from './EstimateSheet'
 import { isEditable, LineSheet } from './LineSheet'
-import { useDayWrites, type DayWrites, type EditableLine } from './useDayWrites'
+import { useDayWrites, type DayWrites, type EditableLine, type NothingEntry } from './useDayWrites'
 
 type Meal = 'lunch' | 'dinner'
 type Block = Meal | 'rest'
@@ -79,15 +79,17 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   // Fermée, la feuille « Manger en plus » ne garde rien : rouverte, elle relit le frigo et repart de zéro.
   const [eatMore, setEatMore] = useState<{ meal: Meal; open: boolean } | null>(null)
   const closeEstimate = () => setEstimate((current) => current && { ...current, open: false })
+  const focusBlock = (block: Block) => document.getElementById(blockHeadingId(blockIds, block))?.focus()
   const writes = useDayWrites({
     dayKey: options.queryKey,
     close: () => {
       setLineOpen(false)
       closeEstimate()
     },
+    // Le « rien » retiré, son « Retirer » va partir avec lui : le focus va au bloc du repas.
+    nothingRemoved: focusBlock,
   })
   const openedLine = opened === null ? null : rereadOf(read, opened.line)
-  const focusBlock = (block: Block) => document.getElementById(blockHeadingId(blockIds, block))?.focus()
   // La ligne retirée n'est plus là pour reprendre le focus : il va au bloc qui la portait.
   const focusRemovedBlock = () => {
     if (opened !== null && openedLine?.reread === undefined) focusBlock(opened.block)
@@ -121,6 +123,10 @@ function DayOf({ week, date }: { week: Week; date: string }) {
     add: (block) => setSaying({ block, open: true }),
     catchUp: (meal) => setCatchUp({ meal, open: true }),
     eatMore: (meal) => setEatMore({ meal, open: true }),
+    removeNothing: (meal, entry) => {
+      writes.forget()
+      writes.removeNothing(meal, entry)
+    },
   }
   const closeEatMore = () => setEatMore((current) => current && { ...current, open: false })
   const closeSaying = () => {
@@ -197,6 +203,7 @@ interface DayActions {
   add: (block: Block) => void
   catchUp: (meal: CatchUpMeal) => void
   eatMore: (meal: Meal) => void
+  removeNothing: (meal: Meal, entry: NothingEntry) => void
 }
 
 const linesOf = (read: Day): DayLine[] => [...read.blocks.lunch.lines, ...read.blocks.dinner.lines, ...read.blocks.rest.lines]
@@ -244,7 +251,16 @@ function DayView({
         )}
       </div>
       {(['lunch', 'dinner', 'rest'] as const).map((block) => (
-        <BlockView key={block} block={block} headingId={blockHeadingId(blockIds, block)} read={read} name={name} writable={writable} actions={actions} />
+        <BlockView
+          key={block}
+          block={block}
+          headingId={blockHeadingId(blockIds, block)}
+          read={read}
+          name={name}
+          writable={writable}
+          busy={writes.busy}
+          actions={actions}
+        />
       ))}
       {name === null && writable && past && (read.marked || !read.complete) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -286,22 +302,40 @@ function Gauges({ gauges, name, today }: { gauges: DayGauges; name: string | nul
   return <JourneyView journey={journey} showsProteinLeft />
 }
 
-function BlockView({ block, headingId, read, name, writable, actions }: { block: Block; headingId: string; read: Day; name: string | null; writable: boolean; actions: DayActions }) {
+function BlockView({
+  block,
+  headingId,
+  read,
+  name,
+  writable,
+  busy,
+  actions,
+}: {
+  block: Block
+  headingId: string
+  read: Day
+  name: string | null
+  writable: boolean
+  busy: boolean
+  actions: DayActions
+}) {
   const lines = read.blocks[block].lines
   const plan = block === 'rest' ? null : read.blocks[block].meal.plan
+  const nothingEaten = block !== 'rest' && read.blocks[block].meal.state === 'nothing_eaten'
   return (
     <section aria-labelledby={headingId} className="bloc flex flex-col gap-2 p-3">
       {/* Focalisable par le code : il reprend le focus d'une ligne retirée. */}
       <h2 id={headingId} tabIndex={-1} className="font-extrabold outline-none">
         {texts.day.blocks[block]}
       </h2>
+      {nothingEaten && <NothingEaten meal={block} entry={writable ? read.blocks[block].nothing_entry : null} busy={busy} actions={actions} />}
       {lines.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {lines.map((line) => (
             <LineRow key={line.line_id} line={line} block={block} writable={writable} actions={actions} />
           ))}
         </ul>
-      ) : plan !== null ? (
+      ) : nothingEaten ? null : plan !== null ? (
         <p className="wrap-anywhere">{texts.day.planned(planName(plan))}</p>
       ) : (
         <p className="text-note">{texts.day.nothing}</p>
@@ -321,6 +355,23 @@ function BlockView({ block, headingId, read, name, writable, actions }: { block:
         )}
       </div>
     </section>
+  )
+}
+
+/** « Rien mangé » est une note (§ 4.4) : dite avec sa coche, comme la grille, elle se retire tant qu'elle est la dernière saisie du repas. */
+function NothingEaten({ meal, entry, busy, actions }: { meal: Meal; entry: NothingEntry | null; busy: boolean; actions: DayActions }) {
+  return (
+    <div className="flex items-center gap-2">
+      <p className="flex min-h-11 flex-auto items-center gap-1 font-semibold">
+        {texts.slot.nothing_eaten}
+        <Coche className="size-4 shrink-0" />
+      </p>
+      {entry !== null && (
+        <Button variant="blanc" size="petit" busy={busy} onClick={() => actions.removeNothing(meal, entry)}>
+          {texts.day.line.remove}
+        </Button>
+      )}
+    </div>
   )
 }
 
