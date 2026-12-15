@@ -609,8 +609,8 @@ export class MonthWorld {
     const block = text === THREE_CHARGES_SENTENCE ? this.advanceBlock(me) : null
     const segments = block?.content.summary ?? NOT_UNDERSTOOD
     const at = new Date().toISOString()
-    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null })
-    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null })
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null, turn_id: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null, turn_id: String(body.turn_id) })
     if (block) Object.assign(thread, { pending_block: block, last_block: block })
     thread.last_turn = { state: 'finished', issue: null }
     const reply: Schemas['TurnReply'] = {
@@ -699,6 +699,7 @@ export class MonthWorld {
       ],
       block_ref: null,
       action: null,
+      turn_id: null,
     })
     Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
     return {
@@ -900,6 +901,7 @@ export class MonthWorld {
       incurred_on: advance.incurredOn,
       state: 'confirmed',
       can_cancel: me === this.people[0],
+      recurring: false,
     }))
   }
 
@@ -1170,7 +1172,7 @@ export class MonthWorld {
 
   /** Ce que la bulle dit d'abord (§ 6) : le virement du mois montré, la banque qui ne répond pas, les opérations à ranger. */
   private bubble(mine: Transfer | undefined, partner: Transfer | undefined, toSort: number): BudgetState['bubble'] {
-    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null }
+    const quiet = { amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null }
     if (this.paused) return { ...quiet, situation: 'paused' }
     if (mine?.state === 'to_pay')
       return { ...quiet, situation: 'transfer_due', amount: mine.amount, month: mine.month, since: mine.month === MONTH ? 'month_start' : 'prepared' }

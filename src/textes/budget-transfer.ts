@@ -10,6 +10,8 @@ export const budgetTransfer = {
   /** Sous « D’accord » : l'écran des réglages, où l'autre relit le budget posé et corrige son revenu (§ 12.1). */
   seeDetail: 'Voir le détail',
   refuse: 'Non',
+  /** Hors spec : sous « Léa a dit non », l'auteur dit qu'il l'a lu, et la bulle passe à la suite. */
+  understood: 'Compris',
   /** « Le mois est payé ! 1 063 € sur le compte, à vous deux. » : la somme reçue, que l'API donne. */
   monthPaid: (amount: string): Phrase => ({ strong: 'Le mois est payé\u202f!', after: ` ${amount} sur le compte, à vous deux.` }),
   /** Deux virements du même montant, un seul crédit arrivé : chacun dit si c'est le sien. */

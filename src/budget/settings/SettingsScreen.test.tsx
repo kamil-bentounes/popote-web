@@ -7,7 +7,7 @@ import type { CurrentProposal, ProposedChange } from '../../api/ressources/budge
 import { verifieAxe } from '../../test/axe'
 import { charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, problem, SAM } from '../../test/budget-setup'
-import { chargeJson, currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, RULE_PROPOSAL } from '../../test/budget-settings'
+import { chargeJson, currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, recurringAdvance, RULE_PROPOSAL } from '../../test/budget-settings'
 
 // Les réglages du budget (spec du monde Budget, § 12 et § 12.1) sur le vrai arbre de routes : seul le réseau est simulé, par un faux
 // plan qui tient ses versions et ses propositions comme l'API.
@@ -98,7 +98,7 @@ describe('Les réglages du budget', () => {
     for (const name of ['Comptes perso', 'Le reste du mois', 'Partage', 'Revenus', 'Charges à deux', 'Charges perso', 'Ce que j’ai retenu']) {
       expect(rowButton(name)).toHaveAttribute('aria-expanded', 'false')
     }
-    // Avances et Mémoire disent seulement : rien ne s'y ouvre (arrêter une avance attend l'API).
+    // Mémoire dit seulement ; sans avance répétée, Avances n'a rien à ouvrir.
     for (const name of ['Avances', 'Mémoire']) expect(within(setting(name)).queryByRole('button')).not.toBeInTheDocument()
     await user.click(share)
     expect(share).toHaveAttribute('aria-expanded', 'true')
@@ -336,8 +336,21 @@ describe('La dernière réponse', () => {
 })
 
 describe('Les avances (§ 12)', () => {
+  const advance = (id: string, label: string, overrides: Parameters<typeof recurringAdvance>[0] = {}) =>
+    recurringAdvance({ id: `00000000-0000-4000-8000-0000000000${id}`, label, ...overrides })
+  const BY_LEA = { first_name: 'Léa', is_me: false }
+  const ELECTRICITY = advance('a5', 'Électricité')
+  const INTERNET = advance('a6', 'Internet', { amount: euros(3_000), version: 1 })
+  const INSURANCE = advance('a7', 'Assurance habitation', { amount: euros(1_850) })
+  const WATER = advance('a8', 'Eau', { amount: euros(2_500), payer: BY_LEA })
+  const advancesList = () => within(setting('Avances')).getByRole('list', { name: 'Les avances répétées' })
+  const show = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await within(setting('Avances')).findByRole('button', { name: 'Avances' }))
+    return within(setting('Avances')).findByRole('list', { name: 'Les avances répétées' })
+  }
+
   it('disent les charges à deux que chacun paie par une avance répétée, les siennes d’abord, au singulier pour une', async () => {
-    const { container } = await opens({ recurringAdvanceCharges: { [SAM_SEAT]: 3, [LEA_SEAT]: 1 } })
+    const { container } = await opens({ recurringAdvances: [WATER, ELECTRICITY, INTERNET, INSURANCE] })
     await waitFor(() => expect(settingText('Avances')).toContain('3 charges payées par Sam, chaque mois'))
     expect(settingText('Avances')).toContain('1 charge payée par Léa, chaque mois')
     expect(settingText('Avances').indexOf('Sam')).toBeLessThan(settingText('Avances').indexOf('Léa'))
@@ -347,13 +360,14 @@ describe('Les avances (§ 12)', () => {
   it('taisent la place qui n’en paie aucune, et nomment « L’autre » une place partie', async () => {
     const setup = posedSetup()
     const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false })] }
-    await opens({ setup: paused, recurringAdvanceCharges: { [LEA_SEAT]: 2 } })
+    const gone = { first_name: null, is_me: false }
+    await opens({ setup: paused, recurringAdvances: [advance('a8', 'Eau', { payer: gone }), advance('a9', 'Internet', { payer: gone })] })
     await waitFor(() => expect(settingText('Avances')).toContain('2 charges payées par L’autre, chaque mois'))
     expect(settingText('Avances')).not.toContain('Sam')
   })
 
   it('la lecture en panne le dit, et « Réessayer » relit', async () => {
-    fakeSettings(serveur, { recurringAdvanceCharges: { [SAM_SEAT]: 1 } })
+    fakeSettings(serveur, { recurringAdvances: [ELECTRICITY] })
     serveur.use(http.get(`${API}/budget/settings`, () => problem(503, 'indisponible'), { once: true }))
     const user = userEvent.setup()
     mount({ at: '/budget/reglages' })
@@ -361,6 +375,134 @@ describe('Les avances (§ 12)', () => {
     expect(await within(advances).findByText('Je n’arrive pas à relire les avances.')).toBeInTheDocument()
     await user.click(within(advances).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+  })
+
+  it('s’ouvrent sur chaque avance répétée, de l’un ou de l’autre ; seul son payeur peut l’arrêter', async () => {
+    const { user, container } = await opens({ recurringAdvances: [ELECTRICITY, WATER] })
+    const list = await show(user)
+    expect(within(list).getAllByRole('listitem').map((item) => plain(item.firstElementChild?.textContent ?? null))).toEqual([
+      'Électricité : 60 € chaque mois, avancés par toi',
+      'Eau : 25 € chaque mois, avancés par Léa',
+    ])
+    expect(within(list).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Arrêter l’avance «\u00a0Électricité\u00a0»'])
+    expect(within(setting('Avances')).getByRole('button', { name: 'Avances' })).toHaveAttribute('aria-expanded', 'true')
+    await verifieAxe(container)
+  })
+
+  it('en arrête une sous la version lue, une seule fois : elle part de la liste et du compte, le focus va à la ligne', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' })
+    await user.dblClick(stop)
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(within(advancesList()).getAllByRole('listitem')).toHaveLength(1)
+    expect(setting('Avances')).toHaveFocus()
+    expect(api.sent).toEqual([{ method: 'PATCH', path: `/budget/advances/${INTERNET.id}`, ifMatch: '"v1"', key: KEY, body: { recurring: false } }])
+  })
+
+  it('changée depuis sa lecture, l’API la refuse : la liste est relue, rien n’est rejoué ; « Arrêter » repart sur la version relue, sous une clé neuve', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    const list = await show(user)
+    api.recurringAdvances = [ELECTRICITY, { ...INTERNET, version: 2, amount: euros(3_500) }]
+    await user.click(within(list).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
+    await waitFor(() => expect(within(advancesList()).getByText(/Internet/)).toHaveTextContent(/35/))
+    expect(api.sent).toHaveLength(1)
+    expect(within(setting('Avances')).queryByRole('button', { name: 'Réessayer' })).not.toBeInTheDocument()
+
+    await user.click(within(advancesList()).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(api.sent.map(({ ifMatch }) => ifMatch)).toEqual(['"v1"', '"v2"'])
+    expect(api.sent[1]!.key).not.toBe(api.sent[0]!.key)
+  })
+
+  it('retouchée après un refus passager, elle repart sous la même clé', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    let refusedKey: string | null = null
+    serveur.use(
+      http.patch(
+        `${API}/budget/advances/:id`,
+        ({ request }) => {
+          refusedKey = request.headers.get('Idempotency-Key')
+          return problem(429, 'trop_de_demandes')
+        },
+        { once: true },
+      ),
+    )
+    const stop = within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' })
+    await user.click(stop)
+    await within(setting('Avances')).findByRole('button', { name: 'Réessayer' })
+    await user.click(stop)
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(refusedKey).toEqual(KEY)
+    expect(api.sent.map(({ key }) => key)).toEqual([refusedKey])
+  })
+
+  it('sans réponse, même reprise, relit la liste : l’avance n’y est plus, elle est donc arrêtée', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    let lost = 0
+    serveur.use(
+      http.patch(`${API}/budget/advances/:id`, () => {
+        lost += 1
+        if (lost === 1) api.recurringAdvances = [ELECTRICITY]
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(plain(setting('Avances').textContent)).not.toContain('Pas sûr')
+    expect(lost).toBe(3)
+  })
+
+  it('sans réponse, sa série recopiée entre-temps sous un autre identifiant : rien ne dit qu’elle est arrêtée', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    serveur.use(
+      http.patch(`${API}/budget/advances/:id`, () => {
+        // Le mois suivant se prépare pendant l'envoi perdu : la série continue sous une copie neuve.
+        api.recurringAdvances = [ELECTRICITY, advance('b6', 'Internet', { amount: euros(3_000) })]
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
+    expect(await within(setting('Avances')).findByText('Pas sûr que ce soit noté.', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(settingText('Avances')).toContain('2 charges payées par Sam, chaque mois')
+  }, 12_000)
+
+  it('trop de demandes : rien ne change, et « Réessayer » rejoue la même clé', async () => {
+    const { api, user } = await opens({ recurringAdvances: [ELECTRICITY, INTERNET] })
+    let refusedKey: string | null = null
+    serveur.use(
+      http.patch(
+        `${API}/budget/advances/:id`,
+        ({ request }) => {
+          refusedKey = request.headers.get('Idempotency-Key')
+          return problem(429, 'trop_de_demandes')
+        },
+        { once: true },
+      ),
+    )
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Internet\u00a0»' }))
+    await user.click(await within(setting('Avances')).findByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(refusedKey).toEqual(KEY)
+    expect(api.sent).toEqual([{ method: 'PATCH', path: `/budget/advances/${INTERNET.id}`, ifMatch: '"v1"', key: refusedKey, body: { recurring: false } }])
+  })
+
+  it('la dernière arrêtée, la ligne se referme et le dit', async () => {
+    const { user } = await opens({ recurringAdvances: [ELECTRICITY] })
+    await user.click(within(await show(user)).getByRole('button', { name: 'Arrêter l’avance «\u00a0Électricité\u00a0»' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('Aucune charge payée par avance chaque mois.'))
+    expect(setting('Avances')).toHaveFocus()
+    expect(within(setting('Avances')).queryByRole('list')).not.toBeInTheDocument()
+    expect(within(setting('Avances')).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('la liste illisible le dit, et « Réessayer » la relit', async () => {
+    fakeSettings(serveur, { recurringAdvances: [ELECTRICITY] })
+    serveur.use(http.get(`${API}/budget/advances`, () => problem(503, 'indisponible'), { once: true }))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    await user.click(await within(await screen.findByRole('listitem', { name: 'Avances' }, { timeout: 4000 })).findByRole('button', { name: 'Avances' }))
+    await user.click(await within(setting('Avances')).findByRole('button', { name: 'Réessayer' }, { timeout: 4000 }))
+    expect(await within(setting('Avances')).findByRole('list', { name: 'Les avances répétées' })).toBeInTheDocument()
   })
 })
 

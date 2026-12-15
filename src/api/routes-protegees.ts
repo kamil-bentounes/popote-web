@@ -147,6 +147,7 @@ export const routesProtegees = [
   'POST /api/v1/budget/personal-charge-suggestions/{id}/dismissals',
   'POST /api/v1/budget/personal-charge-suggestions/{id}/validations',
   'POST /api/v1/budget/plan-validations',
+  'POST /api/v1/budget/proposals/{proposition_id}/acknowledgements',
   'POST /api/v1/budget/proposals/{proposition_id}/answers',
   'POST /api/v1/budget/proposals/{proposition_id}/withdrawals',
   'POST /api/v1/budget/reviews/{month}/validations',

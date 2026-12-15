@@ -114,3 +114,36 @@ function comparedCosts(before: Cost, after: Cost): string {
   const withPeriod = before.period !== 'month' || after.period !== 'month'
   return texts.bubble.change.costs(formatCost(after, withPeriod), formatCost(before, withPeriod))
 }
+
+/**
+ * Ce que disait ma proposition refusée, quand c'est un seul changement (§ 12.1) : mon revenu (« ton revenu à 2 800 € »), la règle de
+ * partage (« le partage « Moitié-moitié » »), une charge (« la charge « Électricité » à 65 € ») ou « Verser plus » (« les 240 € de
+ * plus de février »). Son lecteur en est l'auteur : un revenu proposé ne peut être que le sien.
+ */
+export function refusedChange(proposal: Proposal): string | null {
+  const said = budgetSettings.proposal
+  const [change, ...others] = proposal.changes
+  if (change === undefined || others.length > 0) return null
+  switch (change.type) {
+    case 'share_rule': {
+      const rule = change.after?.rule
+      return isShareRule(rule) ? said.shareRule(budgetSetup.share.rules[rule]) : null
+    }
+    case 'income':
+      return change.seat_id === proposal.author_seat_id && typeof change.after_cents === 'number' ? said.myIncome(formatAmount(change.after_cents)) : null
+    case 'charge_changed': {
+      const charge = chargeOf(change.after)
+      return charge && said.charge(charge.label, charge.cost && formatCost(charge.cost))
+    }
+    case 'charge_added': {
+      const charge = chargeOf(change.charge)
+      return charge && said.newCharge(charge.label)
+    }
+    case 'charge_removed': {
+      const charge = chargeOf(change.charge)
+      return charge && said.removedCharge(charge.label)
+    }
+    case 'shortfall':
+      return change.amount_cents == null || change.month == null ? null : said.payMore(formatAmount(change.amount_cents), formatMonth(change.month))
+  }
+}

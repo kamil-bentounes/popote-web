@@ -7,6 +7,7 @@ import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BankConnection } from '../../api/ressources/budget-bank'
+import type { components } from '../../api/schema'
 import { creeRouteur } from '../../router'
 import { verifieAxe } from '../../test/axe'
 import { budgetState } from '../../test/budget'
@@ -19,6 +20,10 @@ const API = 'http://localhost:3000/api/v1'
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Foyer de Sam et Léa' } }
 const RETURN = '/budget/banque/retour'
 const FROM_BANK = `${RETURN}?state=${RETURN_TOKEN}&code=c0de-de-la-banque`
+// La demande que le retour termine, telle que l'API la rend avec l'issue.
+type ReturnedRequest = Pick<components['schemas']['RetourRendu'], 'account_use' | 'purpose' | 'supersedes'>
+const JOINT_NEW: ReturnedRequest = { account_use: 'joint', purpose: 'new', supersedes: null }
+const CLEANED = `${RETURN}?issue=received&usage=joint&geste=new`
 
 const problem = (status: number, code: string) => HttpResponse.json({ status, code }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 
@@ -33,6 +38,7 @@ let session: boolean
 let requests: string[]
 let returns: unknown[]
 let connections: BankConnection[]
+let returned: ReturnedRequest
 const withSession = (answer: () => Response | Promise<Response>) => () => (session ? answer() : problem(401, 'non_authentifie'))
 
 beforeEach(() => {
@@ -40,6 +46,7 @@ beforeEach(() => {
   requests = []
   returns = []
   connections = [connection()]
+  returned = JOINT_NEW
   serveur.events.on('request:start', ({ request }) => {
     requests.push(`${request.method} ${new URL(request.url).pathname.replace('/api/v1', '')}`)
   })
@@ -48,7 +55,7 @@ beforeEach(() => {
     http.get(`${API}/me/budget`, withSession(() => HttpResponse.json(budgetState()))),
     http.post(`${API}/budget/bank-authorizations/returns`, async ({ request }) => {
       returns.push(await request.json())
-      return HttpResponse.json({ outcome: 'received' })
+      return HttpResponse.json({ outcome: 'received', ...returned })
     }),
     http.get(`${API}/budget/bank-connections`, withSession(() => HttpResponse.json({ items: connections, next_cursor: null }))),
     http.get(`${API}/budget/banks`, withSession(() => HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))),
@@ -172,6 +179,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
       connection({ valid_until: '2027-11-01T00:00:00Z' }),
       connection({ id: REPLACED, state: 'expired', valid_until: '2026-11-18T00:00:00Z', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
     ]
+    returned = { account_use: 'joint', purpose: 'renew', supersedes: REPLACED }
     mount()
     await accountChoice()
     expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeTruthy()
@@ -187,6 +195,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
       connection(),
       connection({ id: REPLACED, owner: { first_name: 'Léa', is_me: false }, can_manage: false, state: 'connected', version: 9, accounts: [{ id: JOINT_ACCOUNT, last4: '4821', kind: 'CACC', chosen: true }] }),
     ]
+    returned = { account_use: 'joint', purpose: 'take_over', supersedes: REPLACED }
     mount()
     await accountChoice()
     expect(screen.getByRole('heading', { level: 1, name: 'Reprendre le compte joint' })).toBeTruthy()
@@ -312,19 +321,48 @@ describe('brancher le compte joint : le retour de la banque', () => {
     serveur.use(
       http.post(`${API}/budget/bank-authorizations/returns`, async ({ request }) => {
         returns.push(await request.json())
-        return HttpResponse.json({ outcome: 'refused' })
+        return HttpResponse.json({ outcome: 'refused', ...JOINT_NEW })
       }),
     )
     mount([`${RETURN}?state=${RETURN_TOKEN}&error=access_denied`])
     expect(await screen.findByText('Tu as dit non à ta banque.', undefined, { timeout: 4000 })).toBeTruthy()
     expect(bubbleText()).toBe('Tu as dit non à ta banque. Rien n’est branché.')
     expect(returns).toEqual([{ state: RETURN_TOKEN, error: 'access_denied' }])
-    expect(screen.getByRole('link', { name: 'Réessayer' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe('/budget/banque')
     expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
   })
 
+  it.each([
+    ['un compte perso', { account_use: 'personal', purpose: 'new', supersedes: null }, 'Brancher un compte perso', '/budget/banque/perso'],
+    ['le renouvellement du joint', { account_use: 'joint', purpose: 'renew', supersedes: REPLACED }, 'Renouveler l’accès à la banque', '/budget/banque/renouveler'],
+    ['la reprise du joint', { account_use: 'joint', purpose: 'take_over', supersedes: REPLACED }, 'Reprendre le compte joint', '/budget/banque/reprendre'],
+    ['le renouvellement d’un compte perso', { account_use: 'personal', purpose: 'renew', supersedes: REPLACED }, 'Renouveler l’accès à la banque', `/budget/banque/renouveler?compte=${REPLACED}`],
+  ] satisfies [string, ReturnedRequest, string, string][])('l’accord refusé pour %s : le titre de cette demande, et « Réessayer » la reprend', async (_name, request, heading, retry) => {
+    serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => HttpResponse.json({ outcome: 'refused', ...request })))
+    const first = mount([`${RETURN}?state=${RETURN_TOKEN}&error=access_denied`])
+    expect(await screen.findByText('Tu as dit non à ta banque.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe(retry)
+    // L'adresse nettoyée garde la demande : recharger la page dit la même chose, sans second échange.
+    const cleaned = first.routeur.state.location.href
+    document.body.innerHTML = ''
+    mount([cleaned])
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe(retry)
+    expect(requests.filter((request) => request.endsWith('/returns'))).toHaveLength(1)
+  })
+
+  it('une adresse de retour retouchée ne désigne aucune demande : le retour dit ce qu’il sait, sans rien inventer', async () => {
+    mount([`${RETURN}?issue=refused&usage=personal&geste=renew&remplace=pas-un-identifiant`])
+    expect(await screen.findByText('Tu as dit non à ta banque.', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Réessayer' }).getAttribute('href')).toBe('/budget/banque')
+    expect(requests).toEqual([])
+  })
+
   it('aucun compte rendu par la banque : rien n’est branché', async () => {
-    serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => HttpResponse.json({ outcome: 'no_accounts' })))
+    serveur.use(http.post(`${API}/budget/bank-authorizations/returns`, () => HttpResponse.json({ outcome: 'no_accounts', ...JOINT_NEW })))
     mount()
     expect(await screen.findByText('Ta banque ne m’a donné aucun compte.', undefined, { timeout: 4000 })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Plus tard' })).toBeTruthy()
@@ -339,7 +377,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     })
     const { routeur, entries } = mount()
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/entrer'), { timeout: 4000 })
-    expect(routeur.state.location.search).toMatchObject({ retour: `${RETURN}?issue=received` })
+    expect(routeur.state.location.search).toMatchObject({ retour: CLEANED })
     expect(requests[0]).toBe('POST /budget/bank-authorizations/returns')
     expect(statuses.length).toBeGreaterThan(0)
     expect(statuses.every((status) => status === 401)).toBe(true)
@@ -347,7 +385,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
 
     // La personne se connecte ; « Entrer » la ramène à l'adresse de retour : la demande reprend depuis le serveur.
     session = true
-    await routeur.navigate({ to: RETURN, search: { issue: 'received' } })
+    await routeur.navigate({ href: CLEANED })
     await user.click(await accountChoice())
     expect(returns).toHaveLength(1)
     noTokenAnywhere(entries, routeur)
@@ -357,7 +395,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     const first = mount()
     await accountChoice()
     const cleaned = first.routeur.state.location.href
-    expect(cleaned).toBe(`${RETURN}?issue=received`)
+    expect(cleaned).toBe(CLEANED)
     document.body.innerHTML = ''
     mount([cleaned])
     await accountChoice()
@@ -396,7 +434,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     routeur.history.back()
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/budget/banque'))
     routeur.history.forward()
-    await waitFor(() => expect(routeur.state.location.href).toBe(`${RETURN}?issue=received`))
+    await waitFor(() => expect(routeur.state.location.href).toBe(CLEANED))
     await accountChoice()
     expect(returns).toHaveLength(1)
     noTokenAnywhere(entries, routeur)
@@ -453,6 +491,7 @@ describe('brancher un compte perso : le retour de la banque', () => {
 
   beforeEach(() => {
     connections = [jointInPlace(), personal()]
+    returned = { account_use: 'personal', purpose: 'new', supersedes: null }
   })
 
   it('propose ses comptes à cocher, aucun d’avance, puis branche ceux qui sont cochés et lit tout le consentement', async () => {
@@ -526,7 +565,7 @@ describe('brancher un compte perso : le retour de la banque', () => {
   it('recharger pendant la lecture reprend celle de tout le consentement', async () => {
     connections = [jointInPlace(), personal({ state: 'reading', accounts: chosen([CURRENT, SAVINGS]) })]
     const posts = answersPersonalReading()
-    mount([`${RETURN}?issue=received`])
+    mount([`${RETURN}?issue=received&usage=personal&geste=new`])
     expect(await screen.findByText('57 opérations lues', undefined, { timeout: 4000 })).toBeTruthy()
     expect(posts.map((post) => post.body)).toEqual([expect.objectContaining({ connection_id: PERSONAL, account_id: null })])
   })
@@ -551,5 +590,33 @@ describe('brancher un compte perso : le retour de la banque', () => {
     mount()
     expect(await box('1111')).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Finit par 9999' })).toBeNull()
+  })
+
+  // Renouveler un compte perso (§ 11.4, § 11.6) : la banque revient pour l'accès qui remplace celui en place.
+  const RENEWED = '00000000-0000-4000-8000-0000000000e6'
+  const inPlace = () => personal({ id: RENEWED, state: 'connected', valid_until: '2026-12-20T00:00:00Z', accounts: chosen([CURRENT]) })
+
+  it('après Renouveler un compte perso, l’écran dit le renouvellement, et la lecture finie « C’est reparti ! » et la nouvelle date de fin', async () => {
+    const user = userEvent.setup()
+    answersPersonalReading()
+    connections = [jointInPlace(), inPlace(), personal()]
+    returned = { account_use: 'personal', purpose: 'renew', supersedes: RENEWED }
+    mount()
+    await user.click(await box('1111'))
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
+    await user.click(connectPersonal())
+    await user.click(await screen.findByRole('button', { name: 'Oui, c’est lui' }))
+    expect(await screen.findByText('57 opérations lues')).toBeTruthy()
+    expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 20 mai 2027.')
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
+  })
+
+  it('recharger pendant la lecture d’un renouvellement finit encore sur « C’est reparti ! »', async () => {
+    connections = [jointInPlace(), inPlace(), personal({ state: 'reading', accounts: chosen([CURRENT]) })]
+    answersPersonalReading()
+    mount([`${RETURN}?issue=received&usage=personal&geste=renew&remplace=${RENEWED}`])
+    expect(await screen.findByText('57 opérations lues', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(bubbleText()).toBe('C’est reparti ! Jusqu’au 20 mai 2027.')
+    expect(screen.getByRole('heading', { level: 1, name: 'Renouveler l’accès à la banque' })).toBeInTheDocument()
   })
 })

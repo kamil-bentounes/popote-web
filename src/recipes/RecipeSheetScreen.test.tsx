@@ -577,6 +577,7 @@ function corrections(reply: (id: string) => Response = (id) => HttpResponse.json
         questions: [],
         missing: [],
         parts: [],
+        without_steps: false,
       } satisfies ReadyDraft),
     ),
   )

@@ -163,8 +163,8 @@ function unknownLimit(): LimitReading {
   return { ...limit, serverDay: parisDay(new Date().toISOString()) }
 }
 
-function turnMessages(request: TurnRequest, { segments, action }: TurnReply): Thread['messages'] {
+function turnMessages(request: TurnRequest, { turn_id, segments, action }: TurnReply): Thread['messages'] {
   const at = new Date().toISOString()
-  const person = { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: request.text }], block_ref: null, action: null }
-  return segments.length === 0 ? [person] : [person, { role: 'assistant' as const, at, segments, block_ref: null, action }]
+  const person = { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: request.text }], block_ref: null, action: null, turn_id: null }
+  return segments.length === 0 ? [person] : [person, { role: 'assistant' as const, at, segments, block_ref: null, action, turn_id }]
 }

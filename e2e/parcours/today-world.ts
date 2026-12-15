@@ -27,6 +27,8 @@ const BACK_AT = `${TOMORROW}T05:00:00Z`
 const PROBLEM = 'application/problem+json'
 /** Le repas que dit chaque récapitulatif du monde. */
 const DINNER: Schemas['MealTarget'] = { day: TODAY, meal: 'dinner', portion_id: null }
+// Le fil relu de l'API ne garde que ses douze derniers messages.
+const THREAD_WINDOW = 12
 const BUDGET_TILE: Today['worlds']['budget'] = { state: 'remaining', remaining_cents: 115_000, month: '2026-11' }
 const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 /** Le Budget du foyer, tout rangé, que dit sa tuile : 1 150 € pour finir novembre. */
@@ -39,7 +41,7 @@ export const BUDGET: Schemas['EtatDuBudget'] = {
   partner: { joined: true, first_name: 'Léa' },
   my_share: { state: 'accepted', amount: euros(69_100) },
   pending_for_me: { proposal: null, advances_to_confirm: [] },
-  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null },
+  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null },
   to_finish: {
     mode: 'finish',
     state: 'ok',
@@ -147,6 +149,15 @@ const LASAGNES_VALUES = { energy: 480, protein: 31 }
 const CHILI_ID = randomUUID()
 const LASAGNES_ID = randomUUID()
 
+/** Les échanges d'avant ce soir, une minute chacun à partir de 18 h. */
+const earlier = (count: number): Schemas['ThreadMessage'][] =>
+  Array.from({ length: count }, (_, index) => {
+    const at = `${TODAY}T17:${String(index).padStart(2, '0')}:00Z`
+    return [
+      { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: `Question ${index + 1}` }], block_ref: null, action: null, turn_id: null },
+      { role: 'assistant' as const, at, segments: [{ t: 'txt' as const, v: `Réponse ${index + 1}` }], block_ref: null, action: null, turn_id: null },
+    ]
+  }).flat()
 const problem = (status: number, code: string, extra: object = {}): Reply => ({ status, json: { title: code, code, status, ...extra } })
 const portions = (dish: DishName, count: number): Portion[] => Array.from({ length: count }, () => ({ id: randomUUID(), dish }))
 
@@ -163,6 +174,8 @@ export interface TodayOptions {
   resting?: boolean
   /** « Popote parle » : elle dit ses réponses à voix haute. */
   speaks?: boolean
+  /** Sam a déjà parlé à Popote ce soir : son fil du jour a autant d'échanges, « Question 1 » et « Réponse 1 » d'abord. */
+  earlierExchanges?: number
 }
 
 export class TodayWorld {
@@ -210,6 +223,7 @@ export class TodayWorld {
         planned: leaPart?.id ?? null,
       },
     ]
+    if (options.earlierExchanges !== undefined) this.conversations.set(this.sam, { id: randomUUID(), messages: earlier(options.earlierExchanges), block: null, lines: [] })
   }
 
   get sam() {
@@ -423,7 +437,7 @@ export class TodayWorld {
     const { messages, block } = conversation
     const json: Schemas['Thread'] = {
       id,
-      messages,
+      messages: messages.slice(-THREAD_WINDOW),
       pending_block: block?.state === 'pending' ? block : null,
       last_block: block,
       last_turn: { state: 'finished', issue: null },
@@ -442,8 +456,8 @@ export class TodayWorld {
       conversation.block = this.recap(said.lines, randomUUID(), 1, 'pending')
     }
     conversation.messages.push(
-      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null, action: null },
-      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 }, action: said.action },
+      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null, action: null, turn_id: null },
+      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 }, action: said.action, turn_id: request.turn_id },
     )
     const reply: Schemas['TurnReply'] = {
       turn_id: request.turn_id,
@@ -492,6 +506,7 @@ export class TodayWorld {
       cancelled: false,
     })
     conversation.block = this.recap(conversation.lines, block.id, version + 1, 'validated')
+    conversation.messages.push({ role: 'assistant', at: SERVER_NOW, segments: [{ t: 'gras', v: 'Tout est noté.' }], block_ref: null, action: null, turn_id: null })
     const json: Schemas['BlockValidated'] = { block: conversation.block, meal_entry: this.entryNoted(me, id, 'done'), advance: null }
     return { status: 200, json }
   }

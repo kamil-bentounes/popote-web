@@ -50,6 +50,7 @@ const emptyDraft = (id: string): ReadyDraft => ({
   questions: [],
   missing: ['title', 'servings', 'ingredient_or_step'],
   parts: [],
+  without_steps: false,
 })
 
 /**
