@@ -15,8 +15,9 @@ const NAME_MAX = 30
 
 /**
  * Les revenus nets du foyer (spec du monde Budget, § 5.1) : le sien d'abord, celui de l'autre ensuite, chacun noté en quittant son
- * champ ou d'un « Entrée ». Un foyer où l'autre n'a pas encore de place la fait d'abord nommer. Sous chaque champ, une petite ligne
- * dit où en est son écriture ; sous le bloc, celle de l'avancée vers les charges, et l'attente du réseau.
+ * champ ou d'un « Entrée ». Le revenu de l'autre, quand l'API ne le laisse pas dire, se lit sans s'écrire. Un foyer où l'autre n'a
+ * pas encore de place la fait d'abord nommer. Sous chaque champ, une petite ligne dit où en est son écriture ; sous le bloc, celle
+ * de l'avancée vers les charges, et l'attente du réseau.
  */
 export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }) {
   const headingId = useId()
@@ -77,6 +78,8 @@ function IncomeField({ seat, writes }: { seat: Seat; writes: DraftWrites }) {
         inputMode="decimal"
         placeholder={texts.incomes.unknown}
         value={typed ?? (saved === null ? '' : formatAmount(saved))}
+        readOnly={!seat.income_editable}
+        aide={seat.income_editable || name === null ? undefined : texts.incomes.theirsToSay(name)}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => save(false)}
         erreur={invalid || failure?.status === 'invalid' ? texts.incomes.invalid : undefined}

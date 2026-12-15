@@ -248,6 +248,7 @@ export class BudgetWorld {
 
     const stale = this.staleDraft(me, request)
     if (seatId !== undefined && request.method() === 'PUT') {
+      if (!this.canSayIncome(me, seatId)) return problem(403, 'revenu_de_l_autre')
       if (stale) return stale
       const amount = body.amount as Schemas['Montant']
       this.incomes.set(seatId, amount.amount_cents)
@@ -501,7 +502,8 @@ export class BudgetWorld {
         is_me: seatId === me.seatId,
         linked: true,
         income: income === null ? null : euros(income),
-        income_confirmed: this.plan.state === 'posed' && seatId === this.people[0].seatId,
+        income_confirmed: this.incomeConfirmed(seatId),
+        income_editable: this.canSayIncome(me, seatId),
         share_accepted: this.plan.state === 'posed' && seatId === this.people[0].seatId,
       }
     })
@@ -515,6 +517,15 @@ export class BudgetWorld {
         seats: places.map(({ id }) => ({ seat_id: id, own: euros(this.monthlyOf((charge) => charge.owner_seat_id === id)) })),
       },
     }
+  }
+
+  private incomeConfirmed(seatId: string) {
+    return this.plan.state === 'posed' && seatId === this.people[0].seatId
+  }
+
+  /** Comme l'API (`budget_peut_dire_le_revenu`) : son propre revenu ; celui de l'autre pour Sam, qui a ouvert le brouillon, tant qu'il n'est pas confirmé. */
+  private canSayIncome(me: Person, seatId: string) {
+    return seatId === me.seatId || (me === this.people[0] && !this.incomeConfirmed(seatId))
   }
 
   private monthlyOf(counted: (charge: Charge) => boolean) {

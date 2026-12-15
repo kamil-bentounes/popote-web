@@ -111,6 +111,22 @@ test.describe('la mise en place', () => {
     expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
   })
 
+  test('chez Léa, qui n’a pas ouvert le brouillon, le revenu de Sam se lit sans s’écrire', async ({ lea, world }) => {
+    await lea.goto('/budget/poser')
+    const samIncome = lea.getByRole('textbox', { name: 'Sam gagne' })
+    await expect(samIncome).toHaveAttribute('readonly')
+    await expect(samIncome).toHaveAccessibleDescription('C’est à Sam de le dire.')
+    await samIncome.click()
+    await lea.keyboard.type('2600')
+    await lea.keyboard.press('Enter')
+    await expect(samIncome).toHaveValue('')
+
+    await lea.getByRole('textbox', { name: 'Léa gagne' }).fill('1400')
+    await lea.getByRole('textbox', { name: 'Léa gagne' }).press('Enter')
+    await expect.poll(() => world.writesTo('/budget/seats').map(({ body }) => body.amount)).toEqual([{ amount_cents: 140_000, currency: 'EUR' }])
+    await expect(lea.getByRole('textbox', { name: 'Léa gagne' })).toHaveValue(/^1\s400\s€$/)
+  })
+
   test.describe('dites une à une', () => {
     test.use({ start: { step: 'charges', theme: 1 } })
 

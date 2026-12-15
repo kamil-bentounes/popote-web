@@ -82,6 +82,23 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(api.sent).toEqual([])
   })
 
+  it('le revenu de l’autre que l’API ne laisse pas dire se lit sans s’écrire, et dit à qui c’est de le dire', async () => {
+    const { api, user } = await opens(setupDraft({ places: [seat(), partnerSeat({ income_editable: false })] }))
+    expect(income('Léa')).toHaveAttribute('readonly')
+    expect(income('Léa')).toHaveAccessibleDescription('C’est à Léa de le dire.')
+    expect(income('Sam')).not.toHaveAttribute('readonly')
+    await user.type(income('Léa'), '1400{Enter}')
+    await user.tab()
+    expect((income('Léa') as HTMLInputElement).value).toBe('')
+    expect(api.sent).toEqual([])
+  })
+
+  it('le revenu que l’autre a confirmé se montre tel qu’il l’a dit', async () => {
+    await opens(setupDraft({ places: [seat(), partnerSeat({ income: euros(140_000), income_confirmed: true, income_editable: false })] }))
+    expect(plain((income('Léa') as HTMLInputElement).value)).toBe('1 400 €')
+    expect(income('Léa')).toHaveAttribute('readonly')
+  })
+
   it('un brouillon aux deux revenus resté sur « Revenus » (avancée perdue) passe aux charges d’un « Entrée »', async () => {
     const { api, user } = await opens(setupDraft({ places: [seat({ income: euros(260_000) }), partnerSeat({ income: euros(140_000) })] }))
     await user.type(income('Léa'), '{Enter}')

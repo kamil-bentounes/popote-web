@@ -115,7 +115,7 @@ export function bubble(overrides: Partial<Bubble>): Bubble {
 
 
 export function seat(overrides: Partial<Seat> = {}): Seat {
-  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, share_accepted: false, ...overrides }
+  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, income_editable: true, share_accepted: false, ...overrides }
 }
 
 export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, ...overrides })

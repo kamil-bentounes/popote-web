@@ -1060,6 +1060,7 @@ export class MonthWorld {
         linked: true,
         income: null,
         income_confirmed: true,
+        income_editable: seatId === me.seatId,
         share_accepted: true,
       })),
       charges,

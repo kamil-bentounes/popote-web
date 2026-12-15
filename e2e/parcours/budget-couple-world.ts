@@ -548,6 +548,8 @@ export class CoupleWorld {
       linked: true,
       income: euros(INCOMES[index]!),
       income_confirmed: this.agreed.has(person),
+      // Comme l'API : son propre revenu ; celui de Léa pour Sam, qui a posé le budget, tant qu'elle ne l'a pas confirmé.
+      income_editable: person === me || (me === this.people[0] && !this.agreed.has(person)),
       share_accepted: this.agreed.has(person),
     }))
     const own = (seatId: string) =>
