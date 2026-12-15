@@ -6,7 +6,6 @@ import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { PopoteSheet } from '../../today/PopoteSheet'
 import { Button } from '../../ui/Button'
-import { focusOnMount } from '../../ui/focusOnMount'
 import { Sheet } from '../../ui/Sheet'
 import { formatWeekdayIn } from '../days'
 import { momentIn } from '../meal/phrases'
@@ -88,10 +87,7 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
         </>
       ) : step.kind === 'soon' ? (
         <>
-          {/* Le bouton touché a disparu : la phrase qui le remplace prend le focus, et le lecteur d'écran la lit. */}
-          <p ref={focusOnMount} tabIndex={-1} className="outline-none">
-            {todayTexts.soon.listening}
-          </p>
+          <p>{todayTexts.soon.listening}</p>
           <Button variant="blanc" onClick={singleTap(catchUp.back)}>
             {texts.catchUp.back}
           </Button>

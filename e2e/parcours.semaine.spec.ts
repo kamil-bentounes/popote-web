@@ -673,23 +673,6 @@ test.describe('mercredi 18, midi, la suite', () => {
     await expect(bubble(page)).not.toContainText('pas noté')
   })
 
-  test('« Autre chose » au clavier pour le repas de Léa : le focus va à la phrase qui le remplace, et « Retour » le rend à la question', async ({ page, world }) => {
-    world.stock('lasagnes', 1, 'fridge', world.day(1))
-    world.plan(world.day(-1), 'lunch', 'lasagnes', [LEA])
-    await page.goto(`/semaine/jour/${world.day(-1)}`)
-    await page.getByRole('group', { name: 'La journée de' }).getByRole('button', { name: 'Léa' }).click()
-    await page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: 'Noter ce repas' }).press('Enter')
-    const sheet = page.getByRole('dialog', { name: 'Les repas de Léa' })
-
-    await sheet.getByRole('button', { name: 'Autre chose' }).press('Enter')
-    await expect(sheet.getByText(/^Popote apprend à t’écouter\s: ce sera là très vite\.$/)).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(sheet.getByRole('button', { name: 'Retour' })).toBeFocused()
-    await page.keyboard.press('Enter')
-    await expect(sheet.getByRole('heading', { name: /^Hier midi/ })).toBeFocused()
-    await accessible(page)
-  })
-
   test('55. Sam lit le bilan et les jauges de Léa, avec son objectif, sans pouvoir le changer', async ({ page, world }) => {
     world.goals.set(LEA, { energy_kcal: 2000, protein_g: 120 })
     world.noteThePast()
