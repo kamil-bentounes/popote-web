@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# La garde de ce qui part en ligne : jouée dans le job `front` et AGAIN dans `deploie-essai`, car celui-ci reconstruit
+# La garde de ce qui part en ligne : jouée dans le job `front` et à nouveau dans `deploie-essai` et `deploie-prod`, qui reconstruisent
 # `dist/` (un dist contrôlé n'est pas forcément celui qu'on déploie).
 #   - une page, et une PWA conforme : un `sw.js` qui attend le clic de « Recharger », rien de l'API en cache ou en précache, un
 #     manifeste et des icônes aux couleurs du système (scripts/verifie-pwa.mjs) ;

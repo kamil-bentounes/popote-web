@@ -20,5 +20,25 @@ describe('wrangler.jsonc : la configuration qui part en ligne', () => {
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests",
     )
   })
+
+  describe('la prod (`--env prod`)', () => {
+    const prod = config.env?.prod
+
+    it('est le Worker popote-web-prod, servi sur le seul domaine racine', () => {
+      expect(prod?.name).toBe('popote-web-prod')
+      expect(prod?.routes).toEqual([{ pattern: 'notre-popote.fr', custom_domain: true }])
+    })
+
+    // Wrangler ne fait pas hériter `vars` d'un environnement nommé : sans cette copie, la prod partirait sans CSP.
+    it('applique la même CSP que l’essai, en enforce, et se dit `prod` (HSTS avec preload)', () => {
+      expect(prod?.vars.CSP).toBe(config.vars.CSP)
+      expect(prod?.vars.CSP_MODE).toBe('enforce')
+      expect(prod?.vars.ENVIRONNEMENT).toBe('prod')
+    })
+
+    it('ne garde aucune adresse d’API : le déploiement pose celle du conteneur de prod, jamais celle de l’essai', () => {
+      expect(Object.keys(prod?.vars ?? {}).sort()).toEqual(['CSP', 'CSP_MODE', 'ENVIRONNEMENT'])
+    })
+  })
 })
 

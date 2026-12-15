@@ -474,6 +474,17 @@ describe('relais — l’amont est en panne', () => {
     expect(r.status).toBe(502)
     expect(await r.json()).toMatchObject({ code: 'api_indisponible' })
   })
+
+  // La prod n'a pas d'adresse dans `wrangler.jsonc` : un `wrangler deploy --env prod` sans `--var API_ORIGIN:…` la laisse absente.
+  it.each(['', undefined as unknown as string])('refuse de relayer sans adresse de l’API configurée (%s)', async (origine) => {
+    const { env } = environnement({ API_ORIGIN: origine })
+
+    const r = await appelle(env, '/api/healthz')
+
+    expect(amont).not.toHaveBeenCalled()
+    expect(r.status).toBe(502)
+    expect(await r.json()).toMatchObject({ code: 'api_indisponible' })
+  })
 })
 
 describe('relais — le suivi des erreurs (Sentry, D4)', () => {
