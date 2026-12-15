@@ -54,7 +54,9 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
   const shares = recipe.shares.flatMap(({ person_id, grams: weights }) =>
     isFilled(weights) ? [texts.share(nameOf(person_id), weightsOf(weights))] : [],
   )
-  const labels = [...(recipe.values_unknown ? [] : [texts.byGoals]), recipe.weighed_g === null ? texts.estimated : texts.weighed]
+  // Des valeurs inconnues ont leur propre ligne (`valuesUnknown`) : elles ne disent pas « parts égales » deux fois.
+  const basis = recipe.by_goals ? [texts.byGoals] : recipe.values_unknown ? [] : [texts.equalShares]
+  const labels = [...basis, recipe.weighed_g === null ? texts.estimated : texts.weighed]
 
   return (
     <Block as="section" aria-labelledby={heading} className="flex flex-col gap-3 px-5 py-4 text-texte">

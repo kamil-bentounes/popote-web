@@ -9073,6 +9073,11 @@ export interface components {
         };
         /** DressedRecipe */
         DressedRecipe: {
+            /**
+             * By Goals
+             * @description Les poids suivent les objectifs d'au moins une personne du foyer (« selon vos objectifs ») ; faux : à parts égales, personne n'a d'objectifs ou les valeurs de la recette sont inconnues.
+             */
+            by_goals: boolean;
             complement: components["schemas"]["DressingComplement"] | null;
             /** Containers */
             containers: number;
