@@ -214,7 +214,8 @@ l'état de la mascotte à l'arrivée.
   Seule dans le foyer : les lignes ✓ et → sont remplacées par ✕ « Le foyer entier **disparaît** : frigo, recettes,
   budget. » et ✕ « L'invitation en attente **s'éteint**. »
 - **Quitter le foyer** : même écran, titre « Quitter le foyer », lignes : ✕ « Tu **ne vois plus** le frigo, les
-  recettes ni le budget. » ; → « Ton compte reste **30 jours**, puis s'efface. » ; ✓ « {Autre} **garde** tout le
+  recettes ni le budget. » ; ✕ « Tes objectifs et tes repas notés **disparaissent**, même si tu reviens. » (le départ
+  efface le profil ; un retour efface la copie du départ) ; → « Ton compte reste **30 jours**, puis s'efface. » ; ✓ « {Autre} **garde** tout le
   foyer et en devient responsable. » ; → « Elle paie en entier les charges communes **encore à régler**. » ; preuve,
   puis bouton à maintenir « Maintiens pour quitter ». Réussite → `/sans-foyer`. Une ligne du budget déjà confirmée
   garde son partage : seules les charges communes encore à régler changent.
