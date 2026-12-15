@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -615,28 +615,22 @@ describe('à deux, et quand tout est là (§ 9.2, § 9.5)', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
-  it.each([
-    ['un cochage de plus d’un quart d’heure', LEA.id, 16],
-    ['une personne que la liste ne nomme pas', 'p9', 1],
-  ])('pas de bandeau pour %s', async (_case, person, minutes) => {
-    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: person, aisle: 'butcher_fish', checked_at: minutesAgo(minutes) } }))
+  it('pas de bandeau pour une personne que la liste ne nomme pas', async () => {
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: 'p9', aisle: 'butcher_fish', checked_at: minutesAgo(1) } }))
     await opens()
     expect(screen.queryByText(/ est (à|au|aux|dans) /)).toBeNull()
   })
 
-  it('le bandeau s’en va seul, sans nouvelle lecture, quand le cochage de Léa a un quart d’heure', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    try {
-      fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: 'butcher_fish', checked_at: minutesAgo(14) } }))
-      await opens()
-      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
-      await act(() => vi.advanceTimersByTimeAsync(55_000))
-      expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
-      await act(() => vi.advanceTimersByTimeAsync(5_000))
-      expect(screen.queryByText('Léa est à la boucherie')).toBeNull()
-    } finally {
+  it('le téléphone à l’heure du 1er janvier 2027 voit le bandeau : l’API seule juge le quart d’heure, à son heure', async () => {
+    const checkedAt = minutesAgo(2)
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-01T10:00:00Z'))
+    onTestFinished(() => {
       vi.useRealTimers()
-    }
+    })
+    fakeShopping(server, shoppingList({ dry_savory: [RICE] }, { last_aisle_of_other: { person_id: LEA.id, aisle: 'butcher_fish', checked_at: checkedAt } }))
+    await opens()
+    expect(screen.getByText('Léa est à la boucherie')).toBeInTheDocument()
   })
 
   it('le cochage qui rend une session prête : « Tout est là ! », Popote en joie, des confettis, et la session relue', async () => {

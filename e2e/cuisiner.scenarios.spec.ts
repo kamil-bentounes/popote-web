@@ -226,6 +226,30 @@ test('9. Léa coche un article sur son téléphone : il se coche sur celui de Sa
   expect(unexpected).toEqual([])
 })
 
+test('9. le téléphone de Sam à l’heure du 1er janvier 2027 dit quand même « Léa est au rayon frais » : le quart d’heure se compte à l’heure du serveur', async ({
+  page,
+  browser,
+}, info) => {
+  const unexpected: string[] = []
+  const api = inShopping([1, 4])
+  const list = shopping(api)
+  const lea = await secondPhone(browser, info)
+  await connect(page, SAM, [...api.handlers, ...list], unexpected)
+  await connect(lea.page, LEA, [...api.handlers, ...list], unexpected)
+  await page.clock.setFixedTime(new Date('2027-01-01T10:00:00Z'))
+  await page.goto('/courses')
+  await lea.page.goto('/courses')
+
+  await box(lea.page, 'Ricotta').click()
+  await expect(box(lea.page, 'Ricotta')).toBeChecked()
+
+  await expect(box(page, 'Ricotta')).toBeChecked({ timeout: 20_000 })
+  await expect(page.getByText('Léa est au rayon frais')).toBeVisible()
+  await lea.context.close()
+  expect(lea.problems).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
 test('10. « Épinards » glissé sur « Pas trouvé », « Remplacer » puis « D’accord » : la ligne devient le remplaçant, dans son rayon', async ({
   page,
 }) => {

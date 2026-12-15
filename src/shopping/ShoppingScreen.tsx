@@ -54,23 +54,14 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
   }
 }
 
-/** Un cochage de l'autre plus vieux qu'un quart d'heure (proposé) ne dit plus où il est : il a fini, ou il est passé ailleurs. */
-const WHEREABOUTS_MS = 15 * 60_000
-
-/** « Léa est à la boucherie » (§ 9.2) : le rayon du dernier cochage de l'autre, tant qu'il est récent. */
+/**
+ * « Léa est à la boucherie » (§ 9.2) : le rayon du dernier cochage de l'autre. L'API ne le rend qu'à moins d'un quart d'heure, à son
+ * heure : celle du téléphone peut être fausse, et la liste relue toutes les quinze secondes l'efface à temps.
+ */
 function OtherWhereabouts({ list }: { list: ShoppingList }) {
   const last = list.last_aisle_of_other
   const name = last === null ? undefined : list.checked_by[last.person_id]?.name
-  const until = last === null ? 0 : Date.parse(last.checked_at) + WHEREABOUTS_MS
-  const [now, setNow] = useState(Date.now)
-  // La liste inchangée ne rend pas l'écran : le bandeau s'en va seul à l'heure dite.
-  useEffect(() => {
-    const left = until - Date.now()
-    if (!(left > 0)) return
-    const timer = setTimeout(() => setNow(Date.now()), left)
-    return () => clearTimeout(timer)
-  }, [until])
-  if (last === null || name === undefined || !(until > now)) return null
+  if (last === null || name === undefined) return null
   return <p className="pastille self-start bg-menthe-pale text-texte shadow-dur-petit">{texts.otherIn(name, last.aisle)}</p>
 }
 
