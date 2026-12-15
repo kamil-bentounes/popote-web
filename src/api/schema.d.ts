@@ -457,7 +457,7 @@ export interface paths {
         put?: never;
         /**
          * Revenir de la banque
-         * @description Publique : le `state` désigne la demande, aucune session n'est exigée ; celle d'une autre personne rend `404`. Échange le `code` et range les comptes à choisir (`received`), ou constate le refus (`refused` : `error` présent, `code` absent ou expiré) ; `no_accounts` si tous les comptes sont déjà branchés dans le foyer. Recharger la page rend la même issue sans second échange pendant les 15 minutes de la demande. `404 autorisation_introuvable` pour toute demande inconnue, périmée, en cours d'échange, d'une autre personne ou dont la banque n'est pas celle demandée. Sans `Idempotency-Key` (route publique).
+         * @description Publique : le `state` désigne la demande, aucune session n'est exigée ; celle d'une autre personne rend `404`. Échange le `code` et range les comptes à choisir (`received`), ou constate le refus (`refused` : `error` présent, `code` absent ou expiré) ; `no_accounts` si tous les comptes sont déjà branchés dans le foyer. La réponse dit aussi la demande terminée (`account_use`, `purpose`, `supersedes`), pour relancer ou annoncer le bon parcours. Recharger la page rend la même réponse sans second échange pendant les 15 minutes de la demande. `404 autorisation_introuvable` pour toute demande inconnue, périmée, en cours d'échange, d'une autre personne ou dont la banque n'est pas celle demandée. Sans `Idempotency-Key` (route publique).
          */
         post: operations["return_from_bank"];
         delete?: never;
@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * Les banques à brancher
-         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas, `503 banque_non_configuree` si elle n'est pas configurée.
+         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. Les banques les plus courantes viennent d'abord, puis les autres par ordre alphabétique. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas, `503 banque_non_configuree` si elle n'est pas configurée.
          */
         get: operations["list_banks"];
         put?: never;
@@ -1302,7 +1302,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « C'est fait »
-         * @description Seule la personne de la place annonce son virement (`404 virement_introuvable` pour celui de l'autre). Refusée tant que sa part n'est pas acceptée (`409 part_a_confirmer`), si le virement est déjà reçu (`409 virement_recu`) ou si `transfer_version` n'est plus la sienne (`409 virement_perime`). Rejouée : `200`, `outcome: already_done`, rien de plus n'est écrit.
+         * @description Seule la personne de la place annonce son virement (`404 virement_introuvable` pour celui de l'autre). Reçu en partie, il annonce ce qui manque. Refusée tant que sa part n'est pas acceptée (`409 part_a_confirmer`), si le virement est reçu en entier (`409 virement_recu`) ou si `transfer_version` n'est plus la sienne (`409 virement_perime`). Rejouée : `200`, `outcome: already_done`, rien de plus n'est écrit.
          */
         post: operations["create_budget_transfer_declaration"];
         delete?: never;
@@ -1342,7 +1342,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « Pas encore fait »
-         * @description Revient en arrière tant que rien n'est reçu : `409 virement_recu` sinon. Mêmes refus que « C'est fait » ; rejouée sur un virement qui n'est pas annoncé : `200`, `outcome: already_done`.
+         * @description Revient en arrière tant que le virement n'est pas reçu en entier : `409 virement_recu` sinon. Mêmes refus que « C'est fait » ; rejouée sur un virement qui n'est pas annoncé : `200`, `outcome: already_done`.
          */
         post: operations["create_budget_transfer_retraction"];
         delete?: never;
@@ -6302,6 +6302,7 @@ export interface components {
         };
         /** Bulle */
         Bulle: {
+            /** @description Pour `transfer_due` et `transfer_announced` : ce qui reste à verser ; d'un virement reçu en partie, ce qui manque. */
             amount: components["schemas"]["Montant"] | null;
             /** Count */
             count: number | null;
@@ -15480,7 +15481,8 @@ export interface components {
         };
         /**
          * ProblemeBudgetIncomplet
-         * @description Le `422 budget_incomplet` dit tout ce qui manque pour poser le budget.
+         * @description Le `422` de la validation : `budget_incomplet` dit tout ce qui manque pour poser le budget ; un corps
+         *     mal formé (`donnees_invalides`) dit le champ en cause dans `errors`.
          */
         ProblemeBudgetIncomplet: {
             /**
@@ -15500,8 +15502,11 @@ export interface components {
              * @description Identifiant de la requête, repris dans le journal.
              */
             instance: string;
-            /** Reasons */
-            reasons: ("revenu_manquant" | "place_de_l_autre_manquante" | "aucune_charge_a_deux" | "regle_manquante" | "revenus_nuls" | "parts_manquantes" | "echeance_manquante")[];
+            /**
+             * Reasons
+             * @description Présent pour `budget_incomplet`.
+             */
+            reasons?: ("revenu_manquant" | "place_de_l_autre_manquante" | "aucune_charge_a_deux" | "regle_manquante" | "revenus_nuls" | "parts_manquantes" | "echeance_manquante")[] | null;
             /** Status */
             status: number;
             /** Title */
@@ -15711,40 +15716,6 @@ export interface components {
             instance: string;
             /** @description `produit_change` : les trois lieux relus, pour corriger le récapitulatif. */
             places?: components["schemas"]["Places"] | null;
-            /** Status */
-            status: number;
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @description URI stable du problème : `https://notre-popote.fr/problemes/<code>`.
-             */
-            type: string;
-        };
-        /**
-         * ProblemeDeValidation
-         * @description Le `409` de la validation : `plan_perime` rend le brouillon, les autres non.
-         */
-        ProblemeDeValidation: {
-            /**
-             * Code
-             * @description Code machine stable, par exemple `base_indisponible`.
-             */
-            code: string;
-            /** Detail */
-            detail: string;
-            /** @description Présent pour `plan_perime`. */
-            draft?: components["schemas"]["Setup"] | null;
-            /**
-             * Errors
-             * @description Seulement pour `422`.
-             */
-            errors?: components["schemas"]["ErreurDeChamp"][] | null;
-            /**
-             * Instance
-             * @description Identifiant de la requête, repris dans le journal.
-             */
-            instance: string;
             /** Status */
             status: number;
             /** Title */
@@ -16192,7 +16163,8 @@ export interface components {
         };
         /**
          * ProblemePlanPerime
-         * @description Un `409 plan_perime` rend le brouillon à jour : le client le recharge sans second appel.
+         * @description Le `409` d'une écriture du plan : `plan_perime` rend le brouillon à jour, que le client recharge sans
+         *     second appel ; les autres refus du même statut (en pause, pas encore posé…) n'en ont pas.
          */
         ProblemePlanPerime: {
             /**
@@ -16202,7 +16174,8 @@ export interface components {
             code: string;
             /** Detail */
             detail: string;
-            draft: components["schemas"]["Setup"];
+            /** @description Présent pour `plan_perime`. */
+            draft?: components["schemas"]["Setup"] | null;
             /**
              * Errors
              * @description Seulement pour `422`.
@@ -18168,11 +18141,28 @@ export interface components {
         /** RetourRendu */
         RetourRendu: {
             /**
+             * Account Use
+             * @description Le compte de la demande : celui du foyer ou un perso.
+             * @enum {string}
+             */
+            account_use: "joint" | "personal";
+            /**
              * Outcome
              * @description `received` : les comptes attendent le choix (`choosing_account`) ; `refused` : l'accord a été refusé ou son code a expiré ; `no_accounts` : aucun compte à proposer (tous déjà branchés).
              * @enum {string}
              */
             outcome: "received" | "refused" | "no_accounts";
+            /**
+             * Purpose
+             * @description Le geste de la demande, tel que `POST /budget/bank-authorizations` l'a reçu.
+             * @enum {string}
+             */
+            purpose: "new" | "renew" | "take_over";
+            /**
+             * Supersedes
+             * @description Le consentement renouvelé ou repris ; nul pour un accord neuf.
+             */
+            supersedes: string | null;
         };
         /** RevenuDit */
         RevenuDit: {
@@ -20773,7 +20763,10 @@ export interface components {
         };
         /** TuileVirement */
         TuileVirement: {
-            /** Amount Cents */
+            /**
+             * Amount Cents
+             * @description Ce qui reste à verser ; d'un virement reçu en partie, ce qui manque.
+             */
             amount_cents: number;
             /** Late */
             late: boolean;
@@ -29332,7 +29325,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemeDeValidation"];
+                    "application/problem+json": components["schemas"]["ProblemePlanPerime"];
                 };
             };
             /** @description Corps trop gros */
