@@ -80,10 +80,12 @@ export function Values({ sheet }: { sheet: Pick<RecipeSheet, 'values' | 'values_
           {texts.valuesDetail}
         </button>
       </p>
-      <ul id={detailId} hidden={!open} aria-label={texts.valuesDetail} className="grid grid-cols-3 gap-2">
+      {/* Une valeur en fourchette (« 16,4 à 17,2 g ») ne se coupe pas : sa tuile passe à la ligne plutôt que de la laisser déborder (une
+          tuile ne rétrécit pas sous sa valeur). */}
+      <ul id={detailId} hidden={!open} aria-label={texts.valuesDetail} className="flex flex-wrap gap-2">
         {open &&
           detail.map(([label, amount]) => (
-            <li key={label} className="flex flex-col rounded-petit bg-lilas-pale px-3 py-1.5">
+            <li key={label} className="flex flex-1 flex-col rounded-petit bg-lilas-pale px-3 py-1.5">
               <span className="text-note texte-doux">{label}</span> <strong>{formatAmount(amount, 'g')}</strong>
             </li>
           ))}

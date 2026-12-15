@@ -428,5 +428,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
     tell: say,
     focus,
+    /** Donne le focus à la carte de ce cuisinier, d'ailleurs que d'un geste : après une feuille qui l'a laissé tomber. */
+    focusCard: (cookId: string | null) => setFocus({ cookId }),
   }
 }

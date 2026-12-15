@@ -50,7 +50,7 @@ export const cooking = {
   bubble: {
     /** La spec dit « Sors les lasagnes du four. » : l'état du monde ne nomme ni la recette ni le geste (question posée). */
     ringing: { strong: 'Dring\u202f!', after: ' Un minuteur sonne.' },
-    cooking: (done: number, total: number): Phrase => ({ strong: 'On est en cuisine.', after: ` ${done} étapes sur ${total}.` }),
+    cooking: (done: number, total: number): Phrase => ({ strong: 'On est en cuisine.', after: ` ${counted(done, 'étape', 'étapes')} sur ${total}.` }),
     toStore: (count: number): Phrase => ({ strong: 'C’est cuit\u202f!', after: ` ${trays(count)} à ranger.` }),
     paused: (since: string | null): Phrase => ({ strong: 'En pause', after: since === null ? '. On reprend\u202f?' : ` depuis ${since}. On reprend\u202f?` }),
     ready: { strong: 'Tout est là.', after: ' On cuisine quand tu veux.' },

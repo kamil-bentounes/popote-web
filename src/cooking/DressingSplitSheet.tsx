@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CONTAINERS_MAX, type DressedRecipe, type DressingChange } from '../api/ressources/cooking-dressing'
 import type { MembreDuFoyer } from '../api/ressources/foyer'
 import { kitchen } from '../textes/kitchen'
+import { recipes as recipeTexts } from '../textes/recipes'
 import { Button } from '../ui/Button'
 import { Minus, Plus } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
@@ -31,7 +32,7 @@ export function DressingSplitSheet({ open, onClose, recipe, members, onChange }:
   const add = (rank: number, step: 1 | -1) => setCounts(counts.map((count, each) => (each === rank ? count + step : count)))
 
   return (
-    <Sheet open={open} onClose={onClose} title={alone ? texts.countTitle : texts.splitTitle}>
+    <Sheet open={open} onClose={onClose} title={(alone ? texts.countTitle : texts.splitTitle)(recipe.title ?? recipeTexts.untitled)}>
       <div className="flex flex-col gap-4">
         {members.map((member, rank) => (
           <div key={member.id} className="flex items-center gap-3">

@@ -38,6 +38,7 @@ export function PageQuitter() {
       effets={
         <>
           <Effet sens="perd" ligne={textes.tuNeVoisPlus} />
+          <Effet sens="perd" ligne={textes.tesObjectifsEtRepas} />
           <Effet sens="change" ligne={textes.tonCompteReste} />
           <Effet sens="reste" ligne={textes.autreGardeTout(autre, moi.role === 'owner')} />
           <Effet sens="change" ligne={textes.autrePaieTout(autre)} />

@@ -10,9 +10,9 @@ import { preuveRequise, usePreuveAuBesoin } from './usePreuveAuBesoin'
 
 /**
  * « Télécharger mes données » (spec « Entrer », § 4.9) : le droit d'accès, en un fichier JSON. L'export demande une preuve récente : refusé
- * en chemin, « Prouve que c'est toi » paraît, et l'appui suivant reprend la lecture où elle s'est arrêtée. Une lecture finie est oubliée :
- * le téléchargement suivant relit tout. Quitter la page arrête la lecture. Un bouton blanc dans « Mon compte », jaune sur « Sans foyer », un
- * lien sur « Tu pars ? ».
+ * en chemin, « Prouve que c'est toi » paraît, et l'appui suivant reprend la lecture où elle s'est arrêtée ; réussi ou en panne, il retire
+ * ce bloc, la preuve a servi. Une lecture finie est oubliée : le téléchargement suivant relit tout. Quitter la page arrête la lecture. Un
+ * bouton blanc dans « Mon compte », jaune sur « Sans foyer », un lien sur « Tu pars ? ».
  */
 export function TelechargerMesDonnees({ variant = 'blanc', children = textes.telechargerMesDonnees }: { variant?: 'blanc' | 'jaune' | 'lien'; children?: string }) {
   const preuve = usePreuveAuBesoin()
@@ -35,11 +35,13 @@ export function TelechargerMesDonnees({ variant = 'blanc', children = textes.tel
       lecture.current ??= nouvelleLectureDeMesDonnees()
       telecharge(await lecture.current(controle.signal))
       lecture.current = undefined
+      preuve.oublie()
       setNote(textes.donneesTelechargees)
     } catch (erreur) {
       if (controle.signal.aborted) return
-      if (preuveRequise(erreur)) preuve.demande()
-      else setAlerte(phraseDErreur(erreur).phrase)
+      if (preuveRequise(erreur)) return preuve.demande()
+      preuve.oublie()
+      setAlerte(phraseDErreur(erreur).phrase)
     } finally {
       enCours.current = undefined
       setOccupe(false)

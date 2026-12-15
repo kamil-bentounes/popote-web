@@ -250,6 +250,38 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(feuille).toHaveCount(0)
 })
 
+/** Les valeurs d'une part en fourchette, plus larges que les valeurs exactes : celles d'une recette où les œufs se comptent à la pièce. */
+const EN_FOURCHETTE = { ...BASQUAISE.values, fiber_g: valeur(3.1, 2.8, 3.4), carb_g: valeur(71.8, 70.2, 73.6), fat_g: valeur(16.8, 16.4, 17.2) }
+
+for (const [ecran, chemin, corps] of [
+  ['la fiche', `/recettes/${ID}`, { ...BASQUAISE, values: EN_FOURCHETTE }],
+  ['le brouillon', `/recettes/brouillon/${BROUILLON_ID}`, { ...BROUILLON, values: EN_FOURCHETTE, values_unknown: null }],
+] as const) {
+  test(`${ecran}, le détail des valeurs en fourchette : chaque valeur tient dans sa tuile`, async ({ page, context }, info) => {
+    await simuleLApi(context)
+    await context.route(`**/api/v1/${chemin.includes('brouillon') ? 'recipe-drafts' : 'recipes'}/*`, (route) => route.fulfill({ json: corps }))
+    await page.goto(chemin)
+    await page.getByRole('button', { name: 'Le détail des valeurs' }).click()
+    const detail = page.getByRole('list', { name: 'Le détail des valeurs' })
+    await expect(detail.getByText('16,4\u00a0à\u00a017,2\u00a0g')).toBeVisible()
+    await pose(page)
+    const debordent = await detail.getByRole('listitem').evaluateAll((tuiles) =>
+      tuiles.flatMap((tuile) => {
+        const bord = tuile.getBoundingClientRect()
+        const liste = tuile.parentElement!.getBoundingClientRect()
+        const texte = document.createRange()
+        texte.selectNodeContents(tuile)
+        const dehors = [...texte.getClientRects()].some((ligne) => ligne.right > bord.right + 0.5)
+        return dehors || bord.right > liste.right + 0.5 ? [tuile.textContent!] : []
+      }),
+    )
+    expect(debordent).toEqual([])
+    await expectNoHorizontalScroll(page)
+    await detail.scrollIntoViewIfNeeded()
+    await capture(page, info, 'detail-des-valeurs.png', { fullPage: false })
+  })
+}
+
 test('« Supprimer » une recette jamais cuisinée mais au menu : la feuille dit de la retirer du menu, ni « déjà cuisinée » ni « Plus jamais »', async ({
   page,
   context,

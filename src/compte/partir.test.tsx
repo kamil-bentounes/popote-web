@@ -172,7 +172,7 @@ describe('/compte/partir : quitter le foyer, ou tout supprimer', () => {
 })
 
 describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
-  it('les lignes d’effet nomment l’autre, qui devient responsable ; avant la preuve, le maintien est en pause', async () => {
+  it('les lignes d’effet disent ce qui se perd, même au retour, et nomment l’autre, qui devient responsable ; avant la preuve, le maintien est en pause', async () => {
     const vu = apiDuDepart()
     const user = userEvent.setup()
     const { routeur, container } = monte('/compte/partir')
@@ -182,6 +182,7 @@ describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
     await waitFor(() => expect(document.title).toBe(navigation.titreQuitter))
     expect(effets().map((ligne) => [ligne.querySelector('b')?.textContent, ligne.textContent])).toEqual([
       [textes.tuNeVoisPlus[1], expect.stringContaining(lu(textes.tuNeVoisPlus))],
+      ['disparaissent', expect.stringContaining('Tes objectifs et tes repas notés disparaissent, même si tu reviens.')],
       [textes.tonCompteReste[1], expect.stringContaining(lu(textes.tonCompteReste))],
       ['garde', expect.stringContaining(lu(textes.autreGardeTout('Léa', true)))],
       [textes.autrePaieTout('Léa')[1], expect.stringContaining(lu(textes.autrePaieTout('Léa')))],
@@ -197,7 +198,7 @@ describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
     apiDuDepart({ moi: { ...SAM, role: 'member' }, membres: [{ ...MOI, role: 'member' }, { ...LEA, role: 'owner' }] })
     monte('/compte/quitter')
     await titre(textes.quitterLeFoyer)
-    expect(effets()[2]).toHaveTextContent(lu(textes.autreGardeTout('Léa', false)))
+    expect(effets()[3]).toHaveTextContent(lu(textes.autreGardeTout('Léa', false)))
   })
 
   it('la preuve faite, le geste part une fois et mène à « /sans-foyer » ; ce que le foyer avait fait lire s’en va', async () => {
