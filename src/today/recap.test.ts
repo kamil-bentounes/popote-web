@@ -14,6 +14,7 @@ const LINE = {
   food_id: null,
   question: null,
   already_noted: false,
+  packaged: true,
 }
 const CONTENT = {
   target: { day: '2026-11-13', meal: 'dinner', portion_id: null },
@@ -29,8 +30,18 @@ describe('readRecap', () => {
     expect(readRecap(CONTENT)).toEqual({
       meal: 'dinner',
       lines: [
-        { id: LINE.id, mark: 'estime', label: 'Chips', quantity: { value: 30, unit: 'g' }, kcal: 160, protein_g: 2, question: null, already_noted: false },
-        { id: CONTENT.lines[1]!.id, mark: 'a_preciser', label: 'Fromage blanc', quantity: null, kcal: null, protein_g: null, question: { text: 'Combien de calories, à peu près ?', answers: [] }, already_noted: false },
+        { id: LINE.id, mark: 'estime', label: 'Chips', quantity: { value: 30, unit: 'g' }, kcal: 160, protein_g: 2, question: null, already_noted: false, packaged: true },
+        {
+          id: CONTENT.lines[1]!.id,
+          mark: 'a_preciser',
+          label: 'Fromage blanc',
+          quantity: null,
+          kcal: null,
+          protein_g: null,
+          question: { text: 'Combien de calories, à peu près ?', answers: [] },
+          already_noted: false,
+          packaged: true,
+        },
       ],
       total: { kcal: 160, protein_g: 2 },
       missing: 1,
@@ -57,6 +68,12 @@ describe('readRecap', () => {
     expect(readRecap({ ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers } }] })?.lines[0]?.question).toEqual({ text: 'Combien ?', answers })
   })
 
+  it('dit d’une ligne si son produit a une étiquette ; un bloc composé avant ce champ en a une, comme le défaut de l’API', () => {
+    expect(readRecap({ ...CONTENT, lines: [{ ...LINE, label: 'Pomme', packaged: false }] })?.lines[0]?.packaged).toBe(false)
+    const { packaged: _packaged, ...older } = LINE
+    expect(readRecap({ ...CONTENT, lines: [older] })?.lines[0]?.packaged).toBe(true)
+  })
+
   // Montrer une partie du récapitulatif, ce serait valider des lignes que la personne n'a pas vues : tout ou rien.
   it.each([
     ['pas un objet', 'récap'],
@@ -65,6 +82,7 @@ describe('readRecap', () => {
     ['un libellé vide', { ...CONTENT, lines: [{ ...LINE, label: '' }] }],
     ['des calories en texte', { ...CONTENT, lines: [{ ...LINE, kcal: '160' }] }],
     ['une quantité nulle', { ...CONTENT, lines: [{ ...LINE, quantity: { value: 0, unit: 'g' } }] }],
+    ['une étiquette en texte', { ...CONTENT, lines: [{ ...LINE, packaged: 'non' }] }],
     ['une unité inconnue', { ...CONTENT, lines: [{ ...LINE, quantity: { value: 30, unit: 'kg' } }] }],
     ['une réponse sans libellé', { ...CONTENT, lines: [{ ...LINE, question: { text: 'Combien ?', answers: ['30 g'] } }] }],
     ['une réponse au repas inconnu', { ...CONTENT, question: { text: 'Quel repas ?', answers: [{ label: 'Brunch', meal: 'brunch', quantity: null }] } }],

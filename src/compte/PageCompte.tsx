@@ -106,7 +106,7 @@ function Identite() {
       <Block className="flex items-center gap-3 px-3.5 py-3">
         {moi.household === null ? <Avatar name={nom} letter={initiale(nom)} className={TAILLE_DE_L_AVATAR} /> : <AvatarDansLeFoyer nom={nom} />}
         <div className="min-w-0 flex-auto">
-          {moi.display_name !== null && <p className="titre text-bouton">{moi.display_name}</p>}
+          {moi.display_name !== null && <p className="titre break-words text-bouton">{moi.display_name}</p>}
           <p className="break-words text-libelle text-gris">{moi.email}</p>
         </div>
         {moi.household !== null && (

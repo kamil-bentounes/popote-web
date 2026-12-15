@@ -442,8 +442,8 @@ export class TodayWorld {
       conversation.block = this.recap(said.lines, randomUUID(), 1, 'pending')
     }
     conversation.messages.push(
-      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null },
-      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 } },
+      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null, action: null, turn_id: null },
+      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 }, action: said.action, turn_id: request.turn_id },
     )
     const reply: Schemas['TurnReply'] = {
       turn_id: request.turn_id,

@@ -4,6 +4,7 @@ import { cheminSur } from '../api/chemin-sur'
 import { ErreurApi } from '../api/erreurs'
 import type { components } from '../api/schema'
 import { moiOptions } from '../api/ressources/moi'
+import { raisonDuCode } from './raison-du-retour'
 import { ouvertSansFoyer } from './sans-foyer'
 
 /**
@@ -21,9 +22,11 @@ export async function exigeUneSession(queryClient: QueryClient, location: { path
     if (erreur instanceof ErreurApi && erreur.status === 401) {
       // Plus de session : rien de ce que la page d'avant avait lu ne doit rester pour la personne qui se connectera ensuite.
       queryClient.clear()
-      // Fermée ailleurs : le jeton de cet appareil a servi, la porte le dit, même à la réouverture de l'appli.
-      const raison = erreur.code === 'session_fermee' ? 'fermee' : undefined
-      throw redirect({ to: '/entrer', search: { retour: cheminSur(location.pathname + location.searchStr), raison } })
+      // Fermée ailleurs, ou compte supprimé : le jeton de cet appareil a servi, la porte le dit, même à la réouverture de l'appli. Un
+      // compte supprimé n'a plus de page à retrouver.
+      const raison = raisonDuCode(erreur.code)
+      const retour = raison === 'supprime' ? undefined : cheminSur(location.pathname + location.searchStr)
+      throw redirect({ to: '/entrer', search: { retour, raison } })
     }
     throw erreur
   }

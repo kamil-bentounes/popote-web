@@ -15,14 +15,15 @@ const emphasised = ({ strong, rest }: { strong: string; rest: string }) => (
   </>
 )
 
-const SENTENCES: Record<Exclude<NotificationState, 'active-here'>, ReactNode> = {
+const SENTENCES: Record<Exclude<NotificationState, 'active-here' | 'denied'>, ReactNode> = {
   'install-first': textes.installFirst,
   unsupported: textes.unsupported,
   unavailable: textes.unavailable,
   ask: emphasised(textes.ask),
-  denied: textes.denied,
   repair: textes.repair,
 }
+
+export const refusal = (ios: boolean) => (ios ? textes.deniedIos : textes.denied)
 
 const MAIN_GESTURES: Partial<Record<NotificationState, { gesture: NotificationGesture; label: string }>> = {
   ask: { gesture: 'enable', label: textes.enable },
@@ -37,6 +38,8 @@ export interface NotificationsPanelProps {
   /** L'id du titre de l'écran, qui fait du bloc une région nommée ; le banc, sans titre d'écran, n'en passe pas. */
   labelledBy?: string
   state: NotificationState
+  /** Sur iPhone, le refus est gardé par le téléphone ; ailleurs, par le navigateur. */
+  ios: boolean
   /** Le geste en cours : son bouton tourne, les autres attendent. */
   pending?: NotificationGesture
   /** Plus aucun appareil de la personne ne reçoit, alors qu'elle avait accepté : ses rappels ne partent plus nulle part. */
@@ -59,6 +62,7 @@ export interface NotificationsPanelProps {
 export function NotificationsPanel({
   labelledBy,
   state,
+  ios,
   pending,
   noDeviceLeft,
   askReceived,
@@ -76,7 +80,7 @@ export function NotificationsPanel({
         // Couper ici désabonne le navigateur : rien ne se reprend en route, d'où une attente sans « Annuler »
         <Switch label={textes.activeHere} checked pending={pending === 'disable'} onToggle={() => onGesture('disable')} />
       ) : (
-        <p>{SENTENCES[state]}</p>
+        <p>{state === 'denied' ? refusal(ios) : SENTENCES[state]}</p>
       )}
       {noDeviceLeft && <p>{emphasised(textes.noDeviceLeft)}</p>}
       {main && (

@@ -52,6 +52,8 @@ const placesOf = (code: string, count: number) => {
 }
 
 /** Après le temps du plan à plusieurs : « 1 h 50 à deux », « 1 h 30 à 4 ». */
+/** Le numéro d'une brique de la frise dans l'ordre du plan : seul, il les distingue toutes quand elles sont trop étroites pour leur nom. */
+const brickRank = (number: number) => `${number}.`
 const together = (cooks: number) => (cooks === 2 ? 'à deux' : `à ${cooks}`)
 
 export const plan = {
@@ -190,6 +192,8 @@ export const plan = {
       exit_turn_off: 'Couper le feu',
     },
     name: (added: string | null, titles: readonly string[]) => [added, titles.join(' + ')].filter((part) => part !== null && part !== '').join(' : '),
+    rank: brickRank,
+    numbered: (number: number, name: string) => `${brickRank(number)} ${name}`,
     nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' },
     with: (code: string) => `avec ${applianceName(code).the}`,
     temperature: (degrees: number) => `${degrees}\u00a0°C`,

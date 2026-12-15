@@ -3,4 +3,6 @@ export const session = {
   expiree: 'Ta session a expiré. Reconnecte-toi pour continuer.',
   /** Fermée depuis un autre appareil, un départ ou un retrait : l'API l'a dit (`401 session_fermee`, spec « Entrer », § 6). */
   fermee: 'Cet appareil a été déconnecté. Reconnecte-toi pour continuer.',
+  /** La réponse de « Supprimer mon compte » s'est perdue, et l'essai suivant l'apprend (`401 compte_supprime`, revue E8 n° 11). */
+  supprime: 'Ce compte a été supprimé.',
 } as const

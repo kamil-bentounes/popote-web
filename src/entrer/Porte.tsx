@@ -23,7 +23,7 @@ import { useEntreeParEmpreinte } from './useEntreeParEmpreinte'
 interface Props {
   /** Où aller après la connexion (déjà passé par `cheminSur`). */
   retour?: string
-  /** Ce qui a ramené ici (session expirée, appareil déconnecté) : la marmite s'inquiète et dit pourquoi. */
+  /** Ce qui a ramené ici (session expirée, appareil déconnecté, compte supprimé) : la marmite s'inquiète et dit pourquoi. */
   raison?: RaisonDuRetour
   /** Ce que le navigateur sait faire d'une clé d'accès (`capaciteDuNavigateur`). */
   capacite: CapaciteDeCle

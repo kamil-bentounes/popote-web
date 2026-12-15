@@ -125,6 +125,23 @@ test.describe('les appareils et le foyer', () => {
     await expect(lea.getByRole('button', { name: 'Inviter' })).toBeVisible()
   })
 
+  test('9. la réponse de la suppression se perd : le second maintien mène à la porte, qui dit « Ce compte a été supprimé. »', async ({ page, world, phone, problemes }) => {
+    world.signIn(phone, world.addOwner('Sam', SAM))
+    world.loseNextReply('DELETE /me')
+    await page.goto('/compte/supprimer')
+    await prove(page, world, SAM)
+    await holdUntil(page, 'Maintiens pour supprimer', page.getByRole('alert').getByText('Popote ne joint pas le réseau pour le moment.'))
+    expect(world.find(SAM)).toBeUndefined()
+
+    await holdUntil(page, 'Maintiens pour supprimer', page.getByText('Ce compte a été supprimé.'))
+    await expect(page).toHaveURL(/\/entrer$/)
+    await expect(page.getByLabel('Ton e-mail')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    const messages = problemes.splice(0)
+    expect(messages.filter((message) => !/status of (401|409)|ERR_CONNECTION_RESET|Load failed|ErreurReseau/.test(message))).toEqual([])
+    expect(messages).toContainEqual(expect.stringMatching(/status of 401/))
+  })
+
   test('10. relâché avant 2 s, le bouton à maintenir ne supprime rien', async ({ page, world, phone, problemes }) => {
     world.signIn(phone, world.addOwner('Sam', SAM))
     await page.goto('/compte/supprimer')
@@ -195,7 +212,7 @@ test.describe('les liens', () => {
     await page.goto('/foyer')
     await invite(page, 'Léa', LEA)
     await page.getByRole('button', { name: 'Copier le lien' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Elle devra taper un code reçu par mail.' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Lien copié. Il faudra taper un code reçu par mail.' })).toBeVisible()
     const copied = await page.evaluate(() => navigator.clipboard.readText())
 
     const lea = second.page

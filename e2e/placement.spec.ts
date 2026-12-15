@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLePlacement } from './aides/semaine.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -17,7 +17,6 @@ async function tropPetits(page: Page) {
   )
 }
 
-const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const sansMouvement = (page: Page) => page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 
 test.use({ serviceWorkers: 'block' })
@@ -47,7 +46,7 @@ test('Popote place les parts : les repas à remplir, l’aperçu, puis « Ça me
   await expect(feuille).toBeHidden()
   await expect(page.getByRole('region', { name: 'mer. 18' }).getByText('mercredi 18, soir : Curry, pour Sam et Léa, proposé')).toBeAttached()
   await sansMouvement(page)
-  expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture('placer-semaine.png')
@@ -75,7 +74,7 @@ test('« … » : les repas à remplir se relisent et se changent, le focus revi
   await page.goto('/semaine')
   await expect(page.getByRole('status').filter({ hasText: 'parts toutes fraîches' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  expect(await pasDeDebordement(page), 'l’en-tête tient sur la largeur').toBe(true)
+  await expectNoHorizontalScroll(page, 'l’en-tête tient sur la largeur')
   const plus = page.getByRole('button', { name: 'Plus de choix' })
 
   await plus.click()

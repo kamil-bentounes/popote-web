@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { cheminSur } from '../api/chemin-sur'
-import { capaciteDuNavigateur } from '../entrer/empreinte'
+import { capaciteDuNavigateur, oublieLaCle } from '../entrer/empreinte'
 import { ErreurRoute } from '../etats/ErreurRoute'
 import { raisonDuRetour, type RaisonDuRetour } from '../etats/raison-du-retour'
 import { navigation } from '../textes/navigation'
@@ -17,7 +17,11 @@ export const Route = createFileRoute('/entrer')({
     retour: cheminSur(recherche.retour),
     raison: raisonDuRetour(recherche.raison),
   }),
-  beforeLoad: async () => ({ capacite: await capaciteDuNavigateur() }),
+  beforeLoad: async ({ search }) => {
+    // Le compte n'est plus : la porte redevient celle de l'adresse, lue après (« Content de te revoir » mentirait).
+    if (search.raison === 'supprime') oublieLaCle()
+    return { capacite: await capaciteDuNavigateur() }
+  },
   component: Outlet,
   head: () => ({ meta: [{ title: navigation.titrePorte }] }),
   errorComponent: ErreurRoute,

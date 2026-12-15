@@ -12,6 +12,8 @@ const TIMEOUT_MS = 10_000
 const MAX_REPORTS_PER_SESSION = 5
 /** Only a count: nothing of an error is written in the browser. */
 const SENT_COUNT_KEY = 'popote.erreurs-signalees'
+/** The route templates (never an address) of the gateway failures sent: one outage would otherwise be sent at each screen and retry. */
+const GATEWAY_FAILURE_ROUTES_KEY = 'popote.pannes-de-passerelle-signalees'
 /** The innermost frame of a stack, in Chrome (`at f (url:1:2)`) and in Firefox or Safari (`f@url:1:2`). */
 const FIRST_FRAME = /([^\s(@]+):(\d+):(\d+)\)?$/m
 
@@ -20,6 +22,7 @@ let tracker: Promise<Tracker | null> | undefined
 /** Kept also in memory: the session storage may be refused (strict private browsing) or full. */
 let sentCount = 0
 const sentByThisPage = new Set<string>()
+const gatewayFailureRoutes = new Set<string>()
 
 /**
  * Listens to the uncaught errors and the rejected promises of the window, as early as possible. `route` gives the template of the current
@@ -39,7 +42,10 @@ export function trackError(error: unknown, { mechanism, reference }: { mechanism
   try {
     if (!isDefectOfTheApp(error)) return
     const report: ErrorReport = { route: routeOrNothing(), reference, mechanism }
+    const gatewayFailureRoute = isGatewayFailure(error) ? (report.route ?? '') : undefined
+    if (gatewayFailureRoute !== undefined && sentGatewayFailureRoutes().has(gatewayFailureRoute)) return
     if (!admit(fingerprint(error, report.route))) return
+    if (gatewayFailureRoute !== undefined) rememberGatewayFailure(gatewayFailureRoute)
     tracker ??= loadTracker().catch(() => null)
     tracker.then((loaded) => loaded?.send(error, report)).catch(() => undefined)
   } catch {
@@ -47,11 +53,19 @@ export function trackError(error: unknown, { mechanism, reference }: { mechanism
   }
 }
 
-/** A refusal of the API, a network cut, a cancelled request or a code chunk gone with a deployment is not a defect of the app. */
+/**
+ * A refusal of the API, a network cut, a cancelled request or a code chunk gone with a deployment is not a defect of the app. Neither is
+ * a `503`: the API means it (a service or the database down, "try again"), and its own tracking has the cause.
+ */
 function isDefectOfTheApp(error: unknown): error is Error {
   if (!(error instanceof Error)) return false
-  if (error instanceof ErreurApi) return error.status >= 500
+  if (error instanceof ErreurApi) return error.status >= 500 && error.status !== 503
   return !(error instanceof ErreurReseau) && error.name !== 'AbortError' && !estEchecDeChargementDeModule(error)
+}
+
+/** The relay answering for an API it could not reach (`502`) or that did not answer in time (`504`). */
+function isGatewayFailure(error: Error): boolean {
+  return error instanceof ErreurApi && (error.status === 502 || error.status === 504)
 }
 
 function routeOrNothing(): string | undefined {
@@ -81,6 +95,25 @@ function admit(errorFingerprint: string): boolean {
     // The memory alone counts.
   }
   return true
+}
+
+function sentGatewayFailureRoutes(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(GATEWAY_FAILURE_ROUTES_KEY) ?? '[]')
+    if (Array.isArray(stored)) for (const route of stored) if (typeof route === 'string') gatewayFailureRoutes.add(route)
+  } catch {
+    // The memory alone remembers.
+  }
+  return gatewayFailureRoutes
+}
+
+function rememberGatewayFailure(route: string): void {
+  gatewayFailureRoutes.add(route)
+  try {
+    sessionStorage.setItem(GATEWAY_FAILURE_ROUTES_KEY, JSON.stringify([...gatewayFailureRoutes]))
+  } catch {
+    // The memory alone remembers.
+  }
 }
 
 function storedCount(): number {
