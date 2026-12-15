@@ -257,6 +257,30 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
 })
 
+test('hors ligne et sans service worker, « Voir la semaine » dont le code n’est pas chargé : l’écran d’erreur reste, la page revient avec le réseau', async ({ page, context, problemes }, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', SUR_PC)
+  await page.goto('/frigo')
+  await expect(page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
+  let chargements = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) chargements++
+  })
+  await context.setOffline(true)
+  await page.getByRole('link', { name: 'Voir la semaine' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('Popote n’a pas pu charger cette page.')
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(chargements, 'hors ligne, un rechargement remplacerait l’appli par la page d’erreur du navigateur').toBe(0)
+
+  await context.setOffline(false)
+  await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
+  expect(chargements).toBe(1)
+  // Les morceaux refusés hors ligne : la console les signale, et rien d'autre (Chromium, puis WebKit, chacun à sa façon).
+  const refused = /ERR_INTERNET_DISCONNECTED|dynamically imported module|WebKit encountered an internal error|Importing a module script failed|erreur de route/
+  expect(problemes.splice(0).filter((probleme) => !refused.test(probleme))).toEqual([])
+})
+
 test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo vide au-dessus de l’étagère', async ({ page }, testInfo) => {
   const sansPart = {
     ...FRIGO,

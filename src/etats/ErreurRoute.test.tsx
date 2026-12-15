@@ -1,5 +1,6 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSaisieEnCours } from '../pwa/saisie-en-cours'
@@ -41,6 +42,7 @@ function Formulaire({ modifie }: { modifie: boolean }) {
 }
 
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   sessionStorage.clear()
@@ -130,5 +132,33 @@ describe('ErreurRoute, page ouverte pendant un déploiement', () => {
     monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
     await screen.findByRole('button', { name: 'Réessayer' })
     expect(recharge).not.toHaveBeenCalled()
+  })
+})
+
+describe('ErreurRoute, morceau de code touché hors ligne (première visite, sans service worker)', () => {
+  it('ne recharge pas seule hors ligne : la page reste, et se recharge au retour du réseau', async () => {
+    const recharge = rechargementSurveille()
+    onlineManager.setOnline(false)
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await screen.findByRole('button', { name: 'Réessayer' })
+    expect(recharge).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(DERNIER_RECHARGEMENT), 'la tentative n’est pas comptée').toBeNull()
+
+    act(() => onlineManager.setOnline(true))
+    await vi.waitFor(() => expect(recharge).toHaveBeenCalledOnce())
+  })
+
+  it('« Réessayer » hors ligne ne recharge pas tout de suite ; il recharge au retour du réseau, même juste après un rechargement seul', async () => {
+    const recharge = rechargementSurveille()
+    sessionStorage.setItem(DERNIER_RECHARGEMENT, String(MAINTENANT))
+    onlineManager.setOnline(false)
+    const user = userEvent.setup()
+    monteAvecErreur(new TypeError(ECHEC_DE_CHARGEMENT))
+    await user.click(await screen.findByRole('button', { name: 'Réessayer' }))
+    expect(recharge).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument()
+
+    act(() => onlineManager.setOnline(true))
+    await vi.waitFor(() => expect(recharge).toHaveBeenCalledOnce())
   })
 })
