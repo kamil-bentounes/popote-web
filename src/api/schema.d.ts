@@ -4605,7 +4605,7 @@ export interface paths {
         post?: never;
         /**
          * Supprimer une recette du foyer
-         * @description Seulement une recette du foyer que rien n'a cuisinée : ni session de cuisine, ni portion, ni cycle ne la nomme. `If-Match: "v<version>"` porte la `version` lue sur la fiche ; version périmée : `412`. `403 recette_du_catalogue` pour une recette du catalogue ; `409 recette_deja_cuisinee` sinon (« Plus jamais » la retire de la liste). Une copie supprimée rend la recette du catalogue qu'elle remplaçait. Rejouer rend `404`.
+         * @description Seulement une recette du foyer que rien n'a cuisinée : ni session lancée qui l'avait au menu au départ, ni portion, ni cycle ne la nomme ; une session annulée ou un menu dont elle a été retirée avant le départ ne la retient pas. `If-Match: "v<version>"` porte la `version` lue sur la fiche ; version périmée : `412`. `403 recette_du_catalogue` pour une recette du catalogue ; `409 recette_deja_cuisinee` si elle a été cuisinée (« Plus jamais » la retire de la liste) ; `409 recette_au_menu` si elle est au menu d'une session qui n'a pas commencé (la retirer du menu d'abord). Une copie supprimée rend la recette du catalogue qu'elle remplaçait. Rejouer rend `404`.
          */
         delete: operations["delete_recipe"];
         options?: never;
@@ -5376,7 +5376,7 @@ export interface components {
              * To Buy
              * @description Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.
              */
-            to_buy: components["schemas"]["IngredientFood"][];
+            to_buy: components["schemas"]["FoodToBuy"][];
             /**
              * Version
              * @description La version du brouillon ajusté, celle de son `ETag`.
@@ -10138,6 +10138,21 @@ export interface components {
              */
             type: string;
         };
+        /** FoodToBuy */
+        FoodToBuy: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Spoken Name
+             * @description Le nom court avec son article, pour une phrase : « la courgette », « l'huile », « des pâtes » ; sans article quand le premier mot n'est pas connu (une marque, un nom d'Open Food Facts).
+             */
+            spoken_name: string;
+        };
         /** ForcedFinish */
         ForcedFinish: {
             /**
@@ -11234,7 +11249,7 @@ export interface components {
              * To Buy
              * @description Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.
              */
-            to_buy: components["schemas"]["IngredientFood"][];
+            to_buy: components["schemas"]["FoodToBuy"][];
         };
         /**
          * InvitationCreee

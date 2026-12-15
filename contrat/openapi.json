@@ -631,7 +631,7 @@
           "to_buy": {
             "description": "Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.",
             "items": {
-              "$ref": "#/components/schemas/IngredientFood"
+              "$ref": "#/components/schemas/FoodToBuy"
             },
             "title": "To Buy",
             "type": "array"
@@ -11291,6 +11291,31 @@
         "title": "FoodTaken",
         "type": "object"
       },
+      "FoodToBuy": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spoken_name": {
+            "description": "Le nom court avec son article, pour une phrase : « la courgette », « l'huile », « des pâtes » ; sans article quand le premier mot n'est pas connu (une marque, un nom d'Open Food Facts).",
+            "title": "Spoken Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "spoken_name"
+        ],
+        "title": "FoodToBuy",
+        "type": "object"
+      },
       "ForcedFinish": {
         "additionalProperties": false,
         "properties": {
@@ -13508,7 +13533,7 @@
           "to_buy": {
             "description": "Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.",
             "items": {
-              "$ref": "#/components/schemas/IngredientFood"
+              "$ref": "#/components/schemas/FoodToBuy"
             },
             "title": "To Buy",
             "type": "array"
@@ -108300,7 +108325,7 @@
     },
     "/api/v1/recipes/{id}": {
       "delete": {
-        "description": "Seulement une recette du foyer que rien n'a cuisinée : ni session de cuisine, ni portion, ni cycle ne la nomme. `If-Match: \"v<version>\"` porte la `version` lue sur la fiche ; version périmée : `412`. `403 recette_du_catalogue` pour une recette du catalogue ; `409 recette_deja_cuisinee` sinon (« Plus jamais » la retire de la liste). Une copie supprimée rend la recette du catalogue qu'elle remplaçait. Rejouer rend `404`.",
+        "description": "Seulement une recette du foyer que rien n'a cuisinée : ni session lancée qui l'avait au menu au départ, ni portion, ni cycle ne la nomme ; une session annulée ou un menu dont elle a été retirée avant le départ ne la retient pas. `If-Match: \"v<version>\"` porte la `version` lue sur la fiche ; version périmée : `412`. `403 recette_du_catalogue` pour une recette du catalogue ; `409 recette_deja_cuisinee` si elle a été cuisinée (« Plus jamais » la retire de la liste) ; `409 recette_au_menu` si elle est au menu d'une session qui n'a pas commencé (la retirer du menu d'abord). Une copie supprimée rend la recette du catalogue qu'elle remplaçait. Rejouer rend `404`.",
         "operationId": "delete_recipe",
         "parameters": [
           {
