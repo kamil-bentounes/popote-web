@@ -128,6 +128,19 @@ test.describe('les parts à sortir, chez Sam et chez Léa', () => {
     await lea.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
     await expect(bubble(lea.page)).toHaveText('Bonsoir Léa ! Ce soir, c’est lasagnes.')
   })
+
+  test('« Tu l’as mangée … ? » se règle au Frigo : la bulle de l’accueil y mène, où « Oui » et « Non » attendent', async ({ page, hasTouch }) => {
+    await page.goto('/')
+    await press(page, 'Je les sors', hasTouch)
+    await page.reload()
+    await expect(bubble(page)).toHaveText(/^Tu l’as mangée .* Ta part de chili est à jeter\.$/)
+
+    await page.getByRole('link', { name: 'Répondre au Frigo' }).click()
+
+    await expect(page).toHaveURL(/\/frigo$/)
+    await expect(page.getByRole('button', { name: 'Oui', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Non', exact: true })).toBeVisible()
+  })
 })
 
 test('3 et 5. « Mon dessert habituel » tombe juste, « + » puis « − » recalculent, « Ajouter au dîner » note ce qui est affiché ; le premier « Annuler » ne retire que le dessert', async ({ page, world }) => {
@@ -180,6 +193,30 @@ test('6. « Des chips » : Popote demande la quantité, l’estime, et ne note r
   await closePopote(page, isMobile)
   await gauges(page, '1 880 sur 2 000', '101 sur 120')
   await expect(mealRow(page)).toContainText('Ajouté.')
+})
+
+test('6. « Reprendre la photo » des valeurs lues, puis une photo refusée : le focus est sur « Reprendre la photo » de l’échec, pas sur la page', async ({ page, context, isMobile, problemes }) => {
+  let reads = 0
+  await context.route('**/api/v1/assistant/etiquettes', (route) => {
+    reads += 1
+    if (reads === 1) return route.fulfill({ json: { name: 'Chips nature', basis: 'per_portion', portion_g: 30, unit: 'paquet', kcal: 160, protein_g: 2 } })
+    return route.fulfill({ status: 422, contentType: 'application/problem+json', json: { title: 'x', code: 'etiquette_illisible' } })
+  })
+  await page.goto('/')
+  await eat(page)
+  const popote = await tellPopote(page, isMobile, 'Des chips')
+  await popote.getByRole('button', { name: 'Une poignée, 30 g' }).click()
+  await popote.getByRole('button', { name: 'Photo de l’étiquette' }).click()
+  await takePhoto(popote)
+  const retake = popote.getByRole('button', { name: 'Reprendre la photo' })
+  await expect(retake).toBeVisible()
+
+  await retake.press('Enter')
+  await takePhoto(popote)
+
+  await expect(popote.getByText('Je n’arrive pas à lire cette étiquette.')).toBeVisible()
+  await expect(retake).toBeFocused()
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
 })
 
 test('7. trois aliments en une phrase : un seul récapitulatif et leur total ; quitter la feuille ne note rien ; « Tout valider » les note tous', async ({ page, world, isMobile }) => {
@@ -317,6 +354,28 @@ test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » m
   await popote.getByRole('button', { name: 'C’est parti' }).click()
   await expect(page).toHaveURL(/\/cuisiner\/nouvelle\?jour=2026-11-15&parts=16$/)
   await expect(page.getByText('16 parts.')).toBeVisible()
+})
+
+test('9. « M’y emmener » au clavier : le frigo s’ouvre et le focus va à son contenu, pas à la barre que la feuille rend en se fermant', async ({ page, isMobile }) => {
+  await page.goto('/')
+  // Une navigation partie pendant le premier chargement est prise pour lui, et la coque ne déplace pas le focus : c'est un autre défaut.
+  await expect.poll(() => page.evaluate(() => (window as { __TSR_ROUTER__?: { state: { status: string } } }).__TSR_ROUTER__?.state.status)).toBe('idle')
+  const popote = await openPopote(page, isMobile)
+  await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).press('Enter')
+  await popote.getByRole('button', { name: 'M’y emmener' }).press('Enter')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
+  // Le dialogue ne rend le focus qu'à `close()`, après sa sortie : il faut l'attendre fermé, pas seulement inerte.
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const content = document.getElementById('contenu')
+        const focused = document.activeElement
+        return focused === (content?.querySelector('[data-focus-arrivee]') ?? content) ? 'arrivée' : focused?.outerHTML.slice(0, 160)
+      }),
+    )
+    .toBe('arrivée')
 })
 
 test('9. le stock réel : des petits pois rangés depuis la photo du congélateur, Popote les cite à la question suivante', async ({ page, world, isMobile }) => {

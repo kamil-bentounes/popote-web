@@ -167,6 +167,8 @@ export const today = {
     /** Les liens de ces deux choses, ceux de la bulle du monde Cuisiner. */
     store: 'Ranger',
     resume: 'Reprendre',
+    /** Le lien de « Tu l'as mangée ? » et « Et ta part ? », vers la bulle du Frigo qui a leurs boutons. */
+    answerInFridge: 'Répondre au Frigo',
     /** Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». */
     invitation: (when: string): Phrase => ({ strong: `On cuisine ${when}\u202f?`, after: ' Touche «\u202fCuisiner\u202f», ou dis-le-moi.' }),
     today: 'aujourd’hui',
