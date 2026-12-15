@@ -42,6 +42,7 @@ const dressed = ({ rank, containers, estimated, valuesUnknown = false }: Dish): 
   shares: [],
   split: null,
   values_unknown: valuesUnknown,
+  by_goals: !valuesUnknown,
   diagnosis: null,
   complement: null,
 })
@@ -109,6 +110,7 @@ export function dressingAndStoring(
     timers: [],
     finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals },
     forced_finish: null,
+    undoable_dones: [],
     server_now: new Date().toISOString(),
     sync_token: null,
   }

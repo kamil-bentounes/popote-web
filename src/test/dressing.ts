@@ -12,6 +12,7 @@ import { LEA_ID, SAM_ID } from './foyer'
 /** Les membres du foyer simulé, dans son ordre. */
 const HOUSEHOLD = [SAM_ID, LEA_ID]
 
+// Comme l'API : des valeurs inconnues ne suivent aucun objectif.
 export const recipe = (recipe_id: string, overrides: Partial<DressedRecipe> = {}): DressedRecipe => ({
   recipe_id,
   title: 'Lasagnes',
@@ -21,6 +22,7 @@ export const recipe = (recipe_id: string, overrides: Partial<DressedRecipe> = {}
   shares: [],
   split: null,
   values_unknown: false,
+  by_goals: overrides.values_unknown !== true,
   diagnosis: null,
   complement: null,
   ...overrides,

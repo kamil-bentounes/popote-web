@@ -184,6 +184,37 @@ describe('« Fait » (§ 11.2)', () => {
     expect(screen.queryByRole('button', { name: 'Annuler le dernier Fait' })).not.toBeInTheDocument()
   })
 
+  it('« Annuler » n’est pas offert quand l’étape qui attendait le « Fait » est déjà donnée : ni sous la carte, ni dans « … »', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onGesture: (_, change) => change('me', { current: card('c2', { text: 'Rince le riz.' }), undoable_dones: [] }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(done())
+    await gesture('Rince le riz.')
+
+    expect(screen.queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+    await user.click(more())
+    expect(screen.queryByRole('button', { name: 'Annuler le dernier Fait' })).not.toBeInTheDocument()
+    expect(api.cancellations).toEqual([])
+  })
+
+  it('« Annuler » s’en va dès que la cuisine relue dit la suite donnée, avant ses 10 s', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onGesture: (_, change) => change('me', { current: card('c2', { text: 'Rince le riz.' }) }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(done())
+    await gesture('Rince le riz.')
+    expect(screen.getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
+
+    api.change('me', { undoable_dones: [] })
+    await elapse(KITCHEN_POLL_MS)
+
+    expect(screen.queryByRole('button', { name: 'Annuler' })).not.toBeInTheDocument()
+  })
+
   it('« Fait » sur une étape qui n’est plus à moi n’écrit rien : la nouvelle carte, et « Le plan a changé. »', async () => {
     const { api, user } = open({
       screens: { me: kitchen({ current: card('c1') }) },

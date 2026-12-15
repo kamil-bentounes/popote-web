@@ -2825,7 +2825,7 @@ export interface paths {
         };
         /**
          * L'état du Budget : l'écran, la bulle, la tuile
-         * @description Tout ce que l'écran Budget lit : le bloc « Pour finir le mois », les deux virements (la personne d'abord), les postes, les charges fixes, la banque, la chose à faire (`bubble`) et la tuile de l'accueil. Aucun texte rédigé. Tout le foyer lit tout ; rien d'un autre foyer. La première lecture d'un mois l'ouvre. `403 aucun_foyer` sans foyer.
+         * @description Tout ce que l'écran Budget lit : le bloc « Pour finir le mois », les deux virements (la personne d'abord), les postes, les charges fixes, la banque, la chose à faire (`bubble`) et la tuile de l'accueil. Aucun texte rédigé. Tout le foyer lit tout ; rien d'un autre foyer. La première lecture d'un mois l'ouvre. Un membre arrivé sans place y est lié : au retour d'un membre, un budget en pause se lit `drafting`, à reposer. `403 aucun_foyer` sans foyer.
          */
         get: operations["get_my_budget"];
         put?: never;
@@ -4439,7 +4439,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Un `food_id` changé est un choix : le foyer apprend l'aliment du mot de la ligne, comme par une réponse. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -7920,6 +7920,11 @@ export interface components {
              */
             timers: components["schemas"]["KitchenTimer"][];
             /**
+             * Undoable Dones
+             * @description Les clés des « Fait » de la personne qu'« Annuler » réussirait encore (`POST …/gesture-cancellations`) : ni une étape qui en dépend finie, ni donnée à un cuisinier. Vide hors de la cuisson.
+             */
+            undoable_dones: string[];
+            /**
              * Waiting For
              * @description Sans carte en cours : ce que sa prochaine étape attend encore, dans l'ordre du plan.
              */
@@ -9068,6 +9073,11 @@ export interface components {
         };
         /** DressedRecipe */
         DressedRecipe: {
+            /**
+             * By Goals
+             * @description Les poids suivent les objectifs d'au moins une personne du foyer (« selon vos objectifs ») ; faux : à parts égales, personne n'a d'objectifs ou les valeurs de la recette sont inconnues.
+             */
+            by_goals: boolean;
             complement: components["schemas"]["DressingComplement"] | null;
             /** Containers */
             containers: number;

@@ -158,6 +158,8 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     kept != null && owner !== null && sameOwner(kept, owner) ? { pending: kept.pending, lastDone: kept.lastDone ?? null } : NO_GESTURES
   const keptGestures = () => gesturesOf(queryClient.getQueryData(keptKitchenOptions(id).queryKey))
   const { pending, lastDone } = gesturesOf(useQuery(keptKitchenOptions(id)).data)
+  // La cuisine lue dit si l'API annulerait encore ce « Fait » : une étape qui l'attendait, donnée depuis, l'en empêche (§ 11.2).
+  const undoable = lastDone !== null && read.kitchen.undoable_dones.includes(lastDone.gestureKey)
   const finishAt = read.kitchen.finish_at
   const [undoShown, setUndoShown] = useState(false)
   // La bulle et la fin qu'elle a annoncée vont ensemble : une fin qui bouge se dit dans la même mise à jour.
@@ -411,7 +413,7 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** Un minuteur à la demande : il ne part qu'en ligne (rien ne le garde en file). */
     startTimer: (minutes: number) => start({ kind: 'timer', timerId: crypto.randomUUID(), minutes, key: nouvelleCle() }),
     undo: () => {
-      if (lastDone !== null) start({ kind: 'undo', done: lastDone, key: nouvelleCle() })
+      if (undoable) start({ kind: 'undo', done: lastDone, key: nouvelleCle() })
     },
     busy: (flush.isPending && !flush.isPaused) || (mutation.isPending && !mutation.isPaused),
     shownCard,
@@ -422,8 +424,10 @@ export function useKitchenGestures(id: string, owner: Owner | null, read: Kitche
     /** Les minuteurs de l'écran, avec ce qu'en font les gestes en file. */
     timers: shownTimers(read.kitchen, pending),
     lastDone,
+    /** Le dernier « Fait » s'annule encore : « Annuler » n'est proposé que si l'API l'accepterait. */
+    undoable,
     /** Le cuisinier sous la carte duquel « Annuler » est proposé, ces 10 secondes ; `undefined` après. */
-    undoUnder: undoShown && lastDone !== null ? lastDone.cookId : undefined,
+    undoUnder: undoShown && undoable ? lastDone.cookId : undefined,
     notice: bubble.notice,
     /** Ce que dit la bulle, d'ailleurs que d'un geste : une réponse à la voix. */
     tell: say,

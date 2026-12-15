@@ -269,6 +269,11 @@ export function kitchen(
     api?.change(id, { state: 'to_store' })
     return finished
   }
+  /** La règle de l'API, en petit : un « Fait » s'annule tant qu'aucune étape qui l'attend n'est finie ni donnée à un cuisinier. */
+  const undoable = (stepId: string) => {
+    const given = new Set([...done.keys(), ...[...present].map(currentOf)])
+    return ![...steps.values()].some((each) => each.after?.includes(stepId) && given.has(each.id))
+  }
   const screenOf = (me: string, at: number): Kitchen => {
     const [current = null, ...ahead] = left(me)
     const others = [...present].filter((cook) => cook !== me)
@@ -303,6 +308,7 @@ export function kitchen(
       })),
       finished,
       forced_finish: null,
+      undoable_dones: [...done].filter(([stepId]) => undoable(stepId)).map(([, key]) => key),
       server_now: new Date(at).toISOString(),
       sync_token: `jeton-${at}`,
     }
@@ -384,10 +390,7 @@ export function kitchen(
       const { key } = (await request.json()) as Schemas['GestureCancellation']
       const stepId = [...done].find(([, doneKey]) => doneKey === key)?.[0]
       if (stepId === undefined) return problem(404, 'geste_introuvable')
-      const given = new Set([...done.keys(), ...[...present].map(currentOf)])
-      if ([...steps.values()].some((each) => each.after?.includes(stepId) && given.has(each.id))) {
-        return problem(409, 'annulation_impossible')
-      }
+      if (!undoable(stepId)) return problem(409, 'annulation_impossible')
       done.delete(stepId)
       timers.delete(`t-${stepId}`)
       return changed({ step_id: stepId, cancelled_at: new Date(now()).toISOString() })
