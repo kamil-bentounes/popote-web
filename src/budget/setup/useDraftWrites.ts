@@ -119,6 +119,22 @@ export function holds(setup: Setup, write: DraftWrite): boolean {
 
 const sameTarget = (first: DraftWrite | WriteTarget, second: DraftWrite | WriteTarget) => JSON.stringify(targetOf(first)) === JSON.stringify(targetOf(second))
 
+const incomeOf = (setup: Setup, seatId: string) => setup.places.find((place) => place.id === seatId)?.income?.amount_cents
+
+/**
+ * Un revenu refusé parce que le brouillon a avancé ailleurs, sans que ce revenu-là y change : l'autre a dit le sien, ou autre
+ * chose. La saisie ne contredit rien, elle repart. La version doit avoir avancé : rejouer sur la même rendrait le même refus. Un
+ * budget posé entre-temps ne la reprend pas : un revenu y changé serait une proposition à l'autre (§ 12.1), pas une saisie.
+ */
+function changedElsewhereOnly(read: Setup, fresh: Setup, write: DraftWrite): boolean {
+  return (
+    write.kind === 'income' &&
+    fresh.state === 'drafting' &&
+    fresh.plan_version > read.plan_version &&
+    incomeOf(fresh, write.seatId) === incomeOf(read, write.seatId)
+  )
+}
+
 // Le contenu d'une écriture de charge, clé mise à part (les champs viennent toujours du même code, dans le même ordre).
 const contentOf = (write: ChargeWrite) => JSON.stringify({ ...write, key: undefined })
 
@@ -361,9 +377,12 @@ export function useDraftWrites() {
     // Attendue avant l'écriture suivante (`scope`) : elle partira avec la version que la relecture a rapportée.
     onError: async (error, write) => {
       if (error instanceof StaleDraft) {
+        const read = queryClient.getQueryData(setupOptions.queryKey)
         await store(() => error.draft)
         await rereadPosed(queryClient)
         if (holds(error.draft, write)) return written(write)
+        // Elle part derrière celle-ci (`scope`), sur la version rendue : `start` la croirait déjà en route.
+        if (read && changedElsewhereOnly(read, error.draft, write)) return void mutation.mutate(write)
         reload()
       } else if (error instanceof StaleCharge) {
         // L'autre l'a changée, retirée, ou dite avec un autre montant : l'écran la montre telle qu'elle est, puis relit tout, et sur un
