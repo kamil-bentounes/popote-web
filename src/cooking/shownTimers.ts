@@ -38,5 +38,11 @@ export function shownTimers(kitchen: Kitchen, pending: readonly PendingGesture[]
   })
 }
 
+/**
+ * « + 5 min » a quelque chose à rallonger : un minuteur à la demande, ou la cuisson d'un appareil. Un repos (sans appareil) ou un
+ * préchauffage finit son étape à zéro, et l'API ne le rallonge plus (le contrat) : si c'était la dernière étape, la session est déjà finie.
+ */
+export const isExtendable = (timer: KitchenTimer) => timer.step_id === null || (timer.appliance !== null && timer.label_code === null)
+
 /** Le minuteur sonne : il est à zéro, et aucun geste de ce téléphone ne l'a fait taire. */
 export const isRinging = (shown: ShownTimer, now: number) => !shown.silenced && shown.endsAt <= now
