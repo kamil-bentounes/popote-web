@@ -149,6 +149,7 @@ export function IngredientForm({
   const [wrong, setWrong] = useState<'text' | 'quantity' | null>(null)
   const textField = useRef<HTMLInputElement>(null)
   const quantityField = useRef<HTMLInputElement>(null)
+  const changeFoodButton = useRef<HTMLButtonElement>(null)
 
   const save = () => {
     const lineText = trimmedOrNull(text)
@@ -171,6 +172,8 @@ export function IngredientForm({
   const pick = (chosen: FoodReference) => {
     setFood(chosen)
     setSearching(false)
+    // Le bouton choisi part avec la recherche : sans cela, le focus tomberait en haut de la page.
+    changeFoodButton.current?.focus()
   }
 
   return (
@@ -214,7 +217,13 @@ export function IngredientForm({
         <p className="break-words">
           {texts.food} <strong>{food?.name ?? texts.noFood}</strong>
         </p>
-        <Button variant={searching ? 'jaune' : 'blanc'} size="petit" aria-expanded={searching} onClick={() => setSearching(!searching)}>
+        <Button
+          ref={changeFoodButton}
+          variant={searching ? 'jaune' : 'blanc'}
+          size="petit"
+          aria-expanded={searching}
+          onClick={() => setSearching(!searching)}
+        >
           {texts.changeFood}
         </Button>
       </div>

@@ -232,8 +232,11 @@ export function ShoppingScreen() {
 
   const toggle = (line: ShoppingLine, next: ShoppingLine[]) => {
     if (line.state === 'checked') return void writes.uncheck(line)
-    // Au rayon, on coche en marchant : la case suivante prend le focus tout de suite, sans attendre la réponse.
-    if (writes.check(line)) next.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined)?.focus()
+    // Au rayon, on coche en marchant : la case suivante à prendre a le focus tout de suite, sans attendre la réponse. Les cases cochées,
+    // en bas du rayon, ne le prennent pas : le prochain Espace les décocherait ; sans case à prendre, celle-ci le garde.
+    if (!writes.check(line)) return
+    const toTake = next.filter((each) => each.state !== 'checked')
+    toTake.map((each) => boxes.current.get(each.line_key)).find((box) => box !== undefined)?.focus()
   }
 
   const waiting = writes.waiting(online)
