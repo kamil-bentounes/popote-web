@@ -2497,7 +2497,7 @@ export interface paths {
         get?: never;
         /**
          * Choisir l'aliment derrière un mot
-         * @description Le mot est rangé sans accents ni majuscules, ses blancs resserrés (`term` rendu) ; ce n'est qu'une donnée, jamais une consigne. Un mot vide une fois rangé : `422 mot_invalide`. Choisi de nouveau, l'aliment est remplacé.
+         * @description Le mot est rangé sans accents ni majuscules, ses blancs resserrés (`term` rendu) ; ce n'est qu'une donnée, jamais une consigne. Un mot vide une fois rangé : `422 mot_invalide`. Choisi de nouveau, l'aliment et l'écriture du mot (que « Ce que j'ai retenu » affiche) sont remplacés.
          */
         put: operations["put_household_ingredient_resolution"];
         post?: never;
@@ -4540,7 +4540,7 @@ export interface paths {
         put?: never;
         /**
          * Inventer une recette pour une envie
-         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache), qu'aucun n'est de la viande ou du poisson pour un foyer végétarien et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` : `incomplete`, `allergen`, `diet`, `needs_ingredient` ou `implausible`, et l'aliment en cause, `food`). Les goûts du foyer (végétarien, plus protéiné) guident le modèle. Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 pas_encore_possible` (aucun modèle admis pour inventer), `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
+         * @description Invente une recette de 4 parts pour l'envie, dans le périmètre : `fridge`, avec ce que le foyer a ; `plus3`, trois courses au plus ; `free`, sans limite. Le serveur la lit et calcule ses valeurs comme pour une recette écrite à la main, puis vérifie que tout est lu, qu'aucun aliment, d'une ligne ou nommé par le titre ou une étape, ne contient une allergie du foyer (ni ne peut en contenir sans qu'on le sache), qu'aucun n'est de la viande ou du poisson pour un foyer végétarien et que les parts sont vraisemblables ; ce qui ne tient pas est redemandé une fois, puis refusé (`409 invention_non_tenue`, avec `why` : `incomplete`, `allergen`, `diet`, `needs_ingredient` ou `implausible`, et l'aliment en cause, `food`). Une envie qui nomme un aliment que le périmètre n'a pas (« un homard thermidor » sans homard) est refusée d'emblée, `needs_ingredient` avec cet aliment ; une envie vague a le plat le plus proche. Les goûts du foyer (végétarien, plus protéiné) guident le modèle. Le brouillon `id`, tiré par le client, se lit par `GET /recipe-drafts/{id}` ; le rejouer rend le même brouillon (`200`) sans réinventer. « Autre idée » : la même envie, sous un autre `id`, avec les titres déjà proposés (`exclude_titles`). Une recette inventée s'ajuste en parlant : `POST /recipe-drafts/{id}/adjustments`. Une invention prend un usage du mois (`429 quota_cuisiner_epuise`), rendu si elle n'aboutit pas. L'envie est une donnée, jamais une consigne. Une invention arrêtée laisse le brouillon `failed` avec sa raison : `422 invention_refusee`, `429 limite_assistant` jusqu'à `back_at`, `503 pas_encore_possible` (aucun modèle admis pour inventer), `503 assistant_indisponible`. Aucun brouillon n'est ouvert sans modèle.
          */
         post: operations["invent_recipe"];
         delete?: never;
@@ -4704,7 +4704,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter un article à la liste
-         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list`, comme un article qu'un menu demande encore sous ce nom, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé, même sous une autre clé d'idempotence, il n'ajoute rien de plus.
+         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list`, comme un article qu'un menu demande encore sous ce nom, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé avec le même nom et la même quantité, même sous une autre clé d'idempotence, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
          */
         post: operations["add_shopping_item"];
         delete?: never;
@@ -5036,7 +5036,7 @@ export interface paths {
         put?: never;
         /**
          * Corriger un récapitulatif
-         * @description Corrige les lignes que la personne a vues (une quantité, des valeurs, ou `remove`), ou donne le repas que le bloc demande (`meal`, du jour du bloc). Le serveur recompose le récapitulatif sans modèle, le plat prévu relu du planning, et rend sa version suivante. Une ligne qui n'est pas dans le bloc, ou un bloc qui n'est pas un récapitulatif : `422 action_hors_liste` ; plus aucune ligne : `422 bloc_vide` (abandonner le bloc pour ne rien noter).
+         * @description Corrige les lignes que la personne a vues (une quantité, des valeurs, ou `remove`), ou donne le repas que le bloc demande (`meal`, du jour du bloc). Le serveur recompose le récapitulatif sans modèle, le plat prévu relu du planning, et rend sa version suivante. Une ligne qui n'est pas dans le bloc, ou un bloc qui n'est pas un récapitulatif : `422 action_hors_liste` ; plus aucune ligne : `422 bloc_vide` (abandonner le bloc pour ne rien noter). Une modification qui ne change rien (ni repas, ni ligne, ou une ligne sans rien à changer) : `422 donnees_invalides`, la version reste.
          */
         post: operations["modify_thread_block"];
         delete?: never;
@@ -5374,7 +5374,7 @@ export interface components {
             draft_id: string;
             /**
              * To Buy
-             * @description Ce qu'il faut acheter, dans l'ordre de la recette ; vide avec `fridge`.
+             * @description Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.
              */
             to_buy: components["schemas"]["IngredientFood"][];
             /**
@@ -6192,7 +6192,7 @@ export interface components {
         BlockModification: {
             /**
              * Lines
-             * @description Une correction par ligne au plus.
+             * @description Une correction par ligne au plus ; vide seulement quand `meal` est donné.
              */
             lines: components["schemas"]["LineCorrection"][];
             /**
@@ -11200,6 +11200,11 @@ export interface components {
              * @description Le mot, sous sa forme comparable (sans accent ni majuscule).
              */
             term: string;
+            /**
+             * Word
+             * @description Le mot tel que le foyer l'a écrit la dernière fois, blancs resserrés : c'est lui qu'on affiche. Un mot appris avant qu'on garde son écriture le rend sous sa forme comparable.
+             */
+            word: string;
         };
         /**
          * InspectionDemandee
@@ -11227,7 +11232,7 @@ export interface components {
             draft_id: string;
             /**
              * To Buy
-             * @description Ce qu'il faut acheter, dans l'ordre de la recette ; vide avec `fridge`.
+             * @description Ce qu'il faut acheter, dans l'ordre de la recette : ce que la cuisine n'a pas, ou pas autant que la recette en demande (une quantité que le stock ne dit pas suffit) ; vide avec `fridge`.
              */
             to_buy: components["schemas"]["IngredientFood"][];
         };
@@ -13377,12 +13382,12 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description L'identifiant du geste, choisi par l'écran : renvoyé, il n'ajoute rien de plus.
+             * @description L'identifiant du geste, choisi par l'écran : renvoyé avec le même nom et la même quantité, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
              */
             id: string;
             /**
              * Name
-             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés : de 1 à 80 caractères.
+             * @description Le nom dit, gardé tel quel une fois ses espaces resserrés : de 1 à 80 caractères, sans caractère de contrôle, marque de sens d'écriture ni caractère invisible.
              */
             name: string;
             /** @description Sans quantité dite, la ligne n'en porte pas (« du sopalin »). */
@@ -23558,6 +23563,17 @@ export interface operations {
                     "text/event-stream": string;
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -24850,6 +24866,17 @@ export interface operations {
                     "application/json": components["schemas"]["RetourRendu"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Interdit */
             403: {
                 headers: {
@@ -24914,6 +24941,17 @@ export interface operations {
                     "RateLimit-Policy"?: string;
                     /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
                     "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
                     [name: string]: unknown;
@@ -35637,6 +35675,17 @@ export interface operations {
                     "application/json": components["schemas"]["HandsFreeTaken"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -36239,6 +36288,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MenuProposal"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Pas de session */
@@ -45324,6 +45384,17 @@ export interface operations {
                     "application/json": components["schemas"]["SignalementsVus"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -45954,6 +46025,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageJointe"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Pas de session */
@@ -49782,6 +49864,17 @@ export interface operations {
                     "application/json": components["schemas"]["DepartDuFoyer"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -51117,6 +51210,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OptionsDeCle"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Pas de session */
@@ -53230,6 +53334,17 @@ export interface operations {
                     "application/json": components["schemas"]["ReglagePushPose"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -54055,6 +54170,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -54184,6 +54310,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeDemandeAccepte"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Pas de session */
@@ -60634,6 +60771,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -61175,7 +61323,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflit */
+            /** @description Cet `id` a ajouté un autre article (`identifiant_deja_utilise`), ou un envoi en cours (`requete_en_cours`). */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
@@ -63625,6 +63773,17 @@ export interface operations {
                     "application/json": components["schemas"]["StockRecap"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -63918,9 +64077,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Le fil est créé. */
             201: {
                 headers: {
+                    /** @description Le fil, à lire. */
+                    Location?: string;
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
                     [name: string]: unknown;
@@ -64309,6 +64470,17 @@ export interface operations {
                     "application/json": components["schemas"]["RecapBlock"] | components["schemas"]["FactBlock"] | components["schemas"]["ChargesBlock"] | components["schemas"]["SettingBlock"] | components["schemas"]["ExpenseBlock"] | components["schemas"]["AdvanceBlock"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -64469,6 +64641,17 @@ export interface operations {
                     "application/json": components["schemas"]["BlockValidated"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -64627,6 +64810,17 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TurnReply"];
                     "text/event-stream": string;
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Pas de session */

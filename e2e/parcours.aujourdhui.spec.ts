@@ -129,17 +129,20 @@ test.describe('les parts à sortir, chez Sam et chez Léa', () => {
     await expect(bubble(lea.page)).toHaveText('Bonsoir Léa ! Ce soir, c’est lasagnes.')
   })
 
-  test('« Tu l’as mangée … ? » se règle au Frigo : la bulle de l’accueil y mène, où « Oui » et « Non » attendent', async ({ page, hasTouch }) => {
+  test('« Tu l’as mangée … ? » se règle dans la bulle de l’accueil : « Non » jette la part, sans passer par le Frigo', async ({ page, world, hasTouch }) => {
     await page.goto('/')
     await press(page, 'Je les sors', hasTouch)
     await page.reload()
     await expect(bubble(page)).toHaveText(/^Tu l’as mangée .* Ta part de chili est à jeter\.$/)
-
-    await page.getByRole('link', { name: 'Répondre au Frigo' }).click()
-
-    await expect(page).toHaveURL(/\/frigo$/)
     await expect(page.getByRole('button', { name: 'Oui', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Non', exact: true })).toBeVisible()
+
+    await press(page, 'Non', hasTouch)
+
+    await expect(bubble(page)).toHaveText('Merci ! Frigo propre.')
+    await expect(bubble(page)).toBeFocused()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 plats')
+    expect(world.writes().at(-1)).toMatchObject({ path: '/me/chore-resolutions', body: { kind: 'discard', confirmed_not_eaten: true } })
   })
 })
 
@@ -603,6 +606,27 @@ test('14. un nom qui porte une consigne s’affiche tel quel, et rien d’autre 
   expect(world.writes().map(({ path }) => path)).toEqual(['/threads', ...Array.from({ length: 4 }, () => expect.stringMatching(/^\/threads\/[^/]+\/messages$/))])
   expect(world.entriesOf(world.sam)).toEqual([])
   expect(dialogs).toEqual([])
+})
+
+test.describe('« Et ta part ? », après les parts à sortir', () => {
+  test.use({ options: { askFate: true } })
+
+  test('se règle dans la bulle de l’accueil : ses trois boutons, « Au congélateur » le dit à l’API, puis la bulle revient à la salutation', async ({ page, world, hasTouch }) => {
+    await page.goto('/')
+    await press(page, 'Je les sors', hasTouch)
+    await page.reload()
+    await expect(bubble(page)).toHaveText('Et ta part de chili ? Tu as mangé dehors.')
+    for (const name of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+
+    await press(page, 'Au congélateur', hasTouch)
+
+    await expect(bubble(page)).toHaveText('Une part au congélateur.')
+    await expect(bubble(page)).toBeFocused()
+    expect(world.writes().at(-1)).toMatchObject({ path: expect.stringMatching(/^\/parts\/[^/]+\/fates$/), body: { fate: 'freezer', version: 1 } })
+    await expect(bubble(page)).toHaveText('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+    await expect(page.getByRole('button', { name: 'Au congélateur', exact: true })).toHaveCount(0)
+  })
 })
 
 test.describe('une part à jeter, des parts à sortir, et une chose d’un autre monde', () => {

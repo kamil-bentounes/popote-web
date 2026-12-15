@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useToday, type Today } from '../api/ressources/today'
 import { formatDayHeader } from '../budget/calendar'
 import { StrongPhrase } from '../budget/StrongPhrase'
+import { BubbleCatchUp, type CatchUpTarget } from '../fridge/BubbleActions'
+import { gesturePhrase } from '../fridge/phrases'
+import { useBubbleGesture } from '../fridge/useBubbleGesture'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Avatar } from '../ui/Avatar'
@@ -113,6 +116,9 @@ export function HomeScreen() {
   const bubbleBox = useRef<HTMLDivElement>(null)
   const bubble = useRef<HTMLOutputElement>(null)
   const bubbleAction = useRef<HTMLButtonElement>(null)
+  // Les questions (« Tu l'as mangée ? », « Et ta part ? ») se répondent comme dans la bulle du Frigo (§ 8) : la bulle dit la suite.
+  const gesture = useBubbleGesture(() => bubble.current?.focus())
+  const [catchUp, setCatchUp] = useState<{ target: CatchUpTarget; open: boolean } | null>(null)
   const [otherOpen, setOtherOpen] = useState(false)
   const otherNoted = useRef(false)
   const [dessertOpen, setDessertOpen] = useState(false)
@@ -132,9 +138,10 @@ export function HomeScreen() {
   const arrived = useElapsed(state !== undefined, useMouvementReduit() ? 0 : ARRIVAL_MS)
   const reaction = eaten.step?.name === 'noted' || eaten.step?.name === 'cancelled' ? eaten.step : null
   const reacted = useElapsed(reaction, REACTION_MS)
-  const latest = Math.max(eaten.since ?? -Infinity, chores.since ?? -Infinity, offeredSince ?? -Infinity)
+  const choreSince = Math.max(chores.since ?? -Infinity, gesture.since ?? -Infinity)
+  const latest = Math.max(eaten.since ?? -Infinity, choreSince, offeredSince ?? -Infinity)
   const offerSpeaks = offeredSince !== null && offeredSince === latest
-  const choreLast = chores.since !== null && chores.since === latest
+  const choreLast = choreSince > -Infinity && choreSince === latest
   const eatenSpeaks = eaten.step !== null && !choreLast && !offerSpeaks && !(reaction !== null && reacted && state?.chore != null)
   const said =
     state &&
@@ -142,7 +149,7 @@ export function HomeScreen() {
       ? offerPhrase(state.journey)
       : eatenSpeaks
         ? bubblePhrase(state, eaten)
-        : (choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
+        : (gesturePhrase(gesture, state.day) ?? choreSaid(state, chores, arrived) ?? greetingPhrase(state)))
 
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const celebrate = (picture: HTMLElement) => {
@@ -184,7 +191,16 @@ export function HomeScreen() {
               <output ref={bubble} tabIndex={-1} className="block">
                 {said ? <StrongPhrase phrase={said} /> : <span aria-hidden="true" className="squelette block h-5 w-40" />}
               </output>
-              {state && !eatenSpeaks && <ChoreAction ref={bubbleAction} state={state} chores={chores} arrived={arrived} />}
+              {state && !eatenSpeaks && (
+                <ChoreAction
+                  ref={bubbleAction}
+                  state={state}
+                  chores={chores}
+                  gesture={gesture}
+                  onCatchUp={(target) => setCatchUp({ target, open: true })}
+                  arrived={arrived}
+                />
+              )}
             </div>
             {eatenSpeaks && isLastPortionTaken(eaten.step) && (
               <div className="flex gap-2">
@@ -229,6 +245,18 @@ export function HomeScreen() {
                 held={eaten.busy}
                 onAdd={(habitId, items) => {
                   if (eaten.addDessert(habitId, items)) setDessertOpen(false)
+                }}
+              />
+            )}
+            {catchUp !== null && (
+              <BubbleCatchUp
+                target={catchUp.target}
+                open={catchUp.open}
+                onClose={() => setCatchUp({ ...catchUp, open: false })}
+                // Noté, la question est réglée et son « Oui » est parti : le focus va à la bulle, qui dit la suite.
+                afterClose={() => {
+                  setCatchUp(null)
+                  bubble.current?.focus()
                 }}
               />
             )}

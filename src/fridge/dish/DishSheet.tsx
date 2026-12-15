@@ -85,7 +85,7 @@ function DishContent({ detail, members, today }: { detail: DishDetail; members: 
     land(null)
   }, [landing, portions])
   const choice = useGestureChoice(detail)
-  const writing = useDishGesture(dish.dish_id, { land, closeChoice: choice.close })
+  const writing = useDishGesture(dish.dish_id, { today, land, closeChoice: choice.close })
   // Les parts arrivent les plus pressées d'abord : la première encore bonne dit jusqu'à quand le plat se mange.
   const firstGood = portions.find((portion) => portion.state !== 'to_discard')
   return (
