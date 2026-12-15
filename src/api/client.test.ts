@@ -363,25 +363,31 @@ describe('événements', () => {
     await client.GET('/api/v1/me/sessions')
     const donnees = (nom: string) => vus.find((v) => v.nom === nom)?.donnees
     expect(donnees('limite')).toEqual({ methode: 'GET', chemin: '/api/v1/me', retryApresS: 10 })
-    expect(donnees('non-authentifie')).toEqual({ methode: 'GET', chemin: '/api/v1/me/sessions', fermee: false })
+    expect(donnees('non-authentifie')).toEqual({ methode: 'GET', chemin: '/api/v1/me/sessions', code: null })
   })
 
-  it('dit, sur non-authentifie, si l’API a répondu `session_fermee` (cet appareil déconnecté ailleurs), sans consommer le corps', async () => {
-    const probleme = (code: string) => HttpResponse.json({ title: 'x', code }, { status: 401, headers: { 'Content-Type': 'application/problem+json' } })
+  it('dit, sur non-authentifie, le code de l’API (`session_fermee`, `compte_supprime`…), sans consommer le corps', async () => {
+    const probleme = (code: unknown) => HttpResponse.json({ title: 'x', code }, { status: 401, headers: { 'Content-Type': 'application/problem+json' } })
     serveur.use(
       http.get(URL_MOI, () => probleme('session_fermee')),
-      http.get('http://localhost:3000/api/v1/me/sessions', () => probleme('pas_de_session')),
-      http.get('http://localhost:3000/api/v1/me/invitations', () => new HttpResponse('pas du JSON', { status: 401 })),
+      http.get('http://localhost:3000/api/v1/me/sessions', () => probleme('compte_supprime')),
+      http.get('http://localhost:3000/api/v1/me/invitations', () => probleme('pas_de_session')),
+      http.get('http://localhost:3000/api/v1/me/passkeys', () => probleme(7)),
+      http.get('http://localhost:3000/api/v1/me/goals', () => new HttpResponse('pas du JSON', { status: 401 })),
     )
     const { client, vus } = creeEssai()
     const { error } = await client.GET('/api/v1/me')
     await client.GET('/api/v1/me/sessions')
     await client.GET('/api/v1/me/invitations')
+    await client.GET('/api/v1/me/passkeys')
+    await client.GET('/api/v1/me/goals')
     expect(error).toMatchObject({ code: 'session_fermee' })
     expect(vus.filter((v) => v.nom === 'non-authentifie').map((v) => v.donnees)).toEqual([
-      { methode: 'GET', chemin: '/api/v1/me', fermee: true },
-      { methode: 'GET', chemin: '/api/v1/me/sessions', fermee: false },
-      { methode: 'GET', chemin: '/api/v1/me/invitations', fermee: false },
+      { methode: 'GET', chemin: '/api/v1/me', code: 'session_fermee' },
+      { methode: 'GET', chemin: '/api/v1/me/sessions', code: 'compte_supprime' },
+      { methode: 'GET', chemin: '/api/v1/me/invitations', code: 'pas_de_session' },
+      { methode: 'GET', chemin: '/api/v1/me/passkeys', code: null },
+      { methode: 'GET', chemin: '/api/v1/me/goals', code: null },
     ])
   })
 

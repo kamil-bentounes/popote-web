@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
+import { QUIET_POPOTE } from '../aides/popote.ts'
 import { describe, euros, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
  * Le monde du mois (spec du monde Budget, § 19, scénarios 9 à 15, 18, 19, 21, 23, 25, 26, 28 à 31 et 37 à 39) : le budget de Sam et Léa est
  * posé, le compte joint branché par Sam (ou aucune banque), parfois son compte perso, et novembre est ouvert. L'API simulée calcule ce
- * que l'écran lit (B1, les opérations, les virements, les avances, « Mon compte », les questions du perso) à partir de son état, comme
- * la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
+ * que l'écran lit (B1, les opérations, les virements, les avances, « Mon compte », les questions du perso, l'avance dite à Popote) à
+ * partir de son état, comme la vraie : l'écran n'en sait que ce qu'elle rend. Le monde garde chaque requête reçue (`writesTo`).
  */
 
 type BudgetState = Answer<'/api/v1/me/budget', 'get'>
@@ -17,6 +18,8 @@ type HeldTransfer = Transfer & { id: string; version: number }
 type Operation = Schemas['Operation']
 type Label = Schemas['Etiquette']
 type Choice = Schemas['EtiquettePossible']
+type Thread = Schemas['Thread']
+type MoneySegment = Schemas['MoneyContent']['summary'][number]
 
 const BANK_NAME = 'Banque d’essai'
 const MONTH = '2026-11'
@@ -35,6 +38,27 @@ const SHARES = [69_100, 37_200] as const
 const ADVANCED_ON = '2026-11-12'
 /** Une étiquette sans charge ni place : « Pas prévu », « Autre », « Pour le foyer »… */
 const NO_TARGET = { charge_id: null, charge_label: null, seat_id: null, seat_name: null }
+
+/** Ce que Sam dit à Popote au critère 11 : trois charges fixes à deux, payées de son compte, que le monde doit avoir (`fixed`). */
+export const THREE_CHARGES_SENTENCE = 'J’ai payé de mon compte l’électricité 60, internet 30 et l’assurance habitation 25'
+const THREE_CHARGES = [
+  { label: 'Électricité', cents: 6_000 },
+  { label: 'Internet', cents: 3_000 },
+  { label: 'Assurance habitation', cents: 2_500 },
+] as const
+const NOT_UNDERSTOOD: MoneySegment[] = [{ t: 'txt', v: 'Je n’ai pas compris.' }]
+
+/** Une somme écrite comme les gabarits de l'API : « 60 € », « 102,40 € », « 1 062,40 € ». */
+const written = (cents: number) =>
+  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100)
+
+// Le fil est daté de l'heure du navigateur, non de celle du monde : le front ne reprend que le fil qui a servi le jour même.
+const summaryOf = (thread: Thread): Schemas['ThreadSummary'] => ({
+  id: thread.id,
+  expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+  has_pending_block: thread.pending_block !== null,
+  last_activity_at: new Date().toISOString(),
+})
 
 interface Post {
   id: string
@@ -67,13 +91,25 @@ export interface SeedAdvance {
   cents: number
 }
 
+/** Une ligne d'une avance : le poste ou la charge fixe qu'elle paie, et combien. */
+interface AdvanceLine {
+  chargeId: string
+  label: string
+  nature: Schemas['Charge']['nature']
+  cents: number
+}
+
 /** Ce que l'API garde d'une avance : annulée, elle ne retire plus rien du virement et ne compte plus dans son poste. */
-interface HeldAdvance extends SeedAdvance {
+interface HeldAdvance {
+  kind: SeedAdvance['kind']
+  lines: AdvanceLine[]
+  incurredOn: string
   id: string
   version: number
-  chargeId: string
   cancelled: boolean
 }
+
+const totalOf = ({ lines }: HeldAdvance) => lines.reduce((total, { cents }) => total + cents, 0)
 
 /** Une opération du compte joint encore à ranger, avec l'étiquette que Popote a trouvée (`null` : elle ne devine pas). */
 export interface SeedOperation {
@@ -116,6 +152,8 @@ export interface MonthStart {
   bank?: 'read' | 'down' | 'none'
   advances?: SeedAdvance[]
   personal?: SeedPersonal
+  /** Les charges fixes à deux du Logement, en plus de l'électricité (60 €). */
+  fixed?: Pick<Fixed, 'label' | 'cents'>[]
 }
 
 /** La pastille du catalogue de ce code, avec son thème. */
@@ -141,7 +179,7 @@ export class MonthWorld {
   private readonly personalAccountId = randomUUID()
   /** Sam a branché son compte perso. */
   private personalConnected: boolean
-  private readonly fixed: Fixed[] = [{ id: randomUUID(), label: 'Électricité', theme: 1, cents: 6_000 }]
+  private readonly fixed: Fixed[]
   private readonly advances: HeldAdvance[]
   private readonly operations: Operation[]
   /** Ce qu'une correction de l'opération fait retenir, par identifiant. */
@@ -158,8 +196,9 @@ export class MonthWorld {
   private readonly arriving = new Map<string, string>()
   /** Léa a quitté le foyer : le budget attend qu'ils soient de nouveau deux. */
   private paused = false
+  private readonly threads: Thread[] = []
 
-  constructor({ day, toSort = [], validated = [], bank = 'read', advances = [], personal }: MonthStart) {
+  constructor({ day, toSort = [], validated = [], bank = 'read', advances = [], personal, fixed = [] }: MonthStart) {
     this.people = [
       { id: randomUUID(), firstName: 'Sam', email: 'sam@exemple.fr', seatId: randomUUID() },
       { id: randomUUID(), firstName: 'Léa', email: 'lea@exemple.fr', seatId: randomUUID() },
@@ -172,7 +211,12 @@ export class MonthWorld {
       { id: randomUUID(), label: 'Sorties et culture', theme: 6, planned: 10_000, spent: 8_500 },
       { id: randomUUID(), label: 'Fast-food à emporter', theme: 4, planned: 8_000, spent: 5_300 },
     ]
-    this.advances = advances.map((seed) => ({ ...seed, id: randomUUID(), version: 1, chargeId: this.chargeOf(seed).id, cancelled: false }))
+    this.fixed = [{ label: 'Électricité', cents: 6_000 }, ...fixed].map((charge) => ({ ...charge, id: randomUUID(), theme: 1 }))
+    this.advances = advances.map((seed) => {
+      const { id: chargeId, label } = this.chargeOf(seed)
+      const line: AdvanceLine = { chargeId, label, nature: seed.kind === 'expense' ? 'post' : 'fixed', cents: seed.cents }
+      return { kind: seed.kind, lines: [line], incurredOn: ADVANCED_ON, id: randomUUID(), version: 1, cancelled: false }
+    })
     this.personalConnected = personal !== undefined
     this.personalPosts = (personal?.posts ?? []).map((post) => ({ ...post, id: randomUUID() }))
     this.operations = [
@@ -236,7 +280,9 @@ export class MonthWorld {
   }
 
   async connect(context: BrowserContext, personId: string) {
-    await serveApi(context, this.requests, (request, path, body) => this.answer(this.person(personId), request, path, body))
+    // Les fils sont ceux du monde : la liste au repos les cacherait.
+    const { '/api/v1/threads': _threads, ...quiet } = QUIET_POPOTE
+    await serveApi(context, this.requests, (request, path, body) => this.answer(this.person(personId), request, path, body), quiet)
   }
 
   private answer(me: Person, request: Request, path: string, body: Record<string, unknown>): Reply {
@@ -250,8 +296,20 @@ export class MonthWorld {
     const [, seatId] = /^\/budget\/personal-accounts\/([^/]+)\/overview$/.exec(path) ?? []
     const [, answeredId, household] = /^\/budget\/operations\/([^/]+)\/household-(answers|advances)$/.exec(path) ?? []
     const [, suggestionId, decision] = /^\/budget\/personal-charge-suggestions\/([^/]+)\/(validations|dismissals)$/.exec(path) ?? []
+    const [, threadId] = /^\/threads\/([^/]+)/.exec(path) ?? []
+    const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
+    if (route === 'GET /threads')
+      return { status: 200, json: { items: this.threads.map(summaryOf), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
+    if (route === 'POST /threads') return this.openThread()
+    if (threadId !== undefined) {
+      const thread = this.threads.find(({ id }) => id === threadId)
+      if (thread === undefined) return problem(404, 'fil_introuvable')
+      if (route === `GET /threads/${threadId}`) return { status: 200, json: thread }
+      if (route === `POST /threads/${threadId}/messages`) return this.playTurn(me, thread, body)
+      if (route === `POST /threads/${threadId}/blocks/${blockId}/validations`) return this.validateAdvance(me, thread, blockId!, body)
+    }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/advances')
       return { status: 200, json: { advances: this.advancesOfMonth(me) } satisfies Answer<'/api/v1/budget/advances', 'get'> }
@@ -517,11 +575,10 @@ export class MonthWorld {
     if (block.amount.amount_cents <= 0 || block.amount.amount_cents > operation.amount.amount_cents) return problem(422, 'montant_au_dela')
     const advance: HeldAdvance = {
       kind: charge.nature === 'post' ? 'expense' : 'advance',
-      label: charge.label,
-      cents: block.amount.amount_cents,
+      lines: [{ chargeId: charge.id, label: charge.label, nature: charge.nature, cents: block.amount.amount_cents }],
+      incurredOn: ADVANCED_ON,
       id: randomUUID(),
       version: 1,
-      chargeId: charge.id,
       cancelled: false,
     }
     this.advances.push(advance)
@@ -535,6 +592,124 @@ export class MonthWorld {
         201
       >,
     }
+  }
+
+  private openThread(): Reply {
+    const thread: Thread = { id: randomUUID(), messages: [], pending_block: null, last_block: null, last_turn: null }
+    this.threads.unshift(thread)
+    return { status: 201, json: { id: thread.id } }
+  }
+
+  /**
+   * Un tour, rendu en JSON (le front lit aussi bien un flux) : la phrase du critère 11 donne un bloc d'avance, et la réponse de Popote
+   * est son récapitulatif, comme dans l'API ; rien ne s'écrit avant « Valider ».
+   */
+  private playTurn(me: Person, thread: Thread, body: Record<string, unknown>): Reply {
+    const text = String(body.text)
+    const block = text === THREE_CHARGES_SENTENCE ? this.advanceBlock(me) : null
+    const segments = block?.content.summary ?? NOT_UNDERSTOOD
+    const at = new Date().toISOString()
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version } })
+    if (block) Object.assign(thread, { pending_block: block, last_block: block })
+    thread.last_turn = { state: 'finished', issue: null }
+    const reply: Schemas['TurnReply'] = {
+      turn_id: String(body.turn_id),
+      segments,
+      action: null,
+      mode: 'normal',
+      back_at: null,
+      reduced_reason: null,
+      remaining_today: null,
+      served_by: null,
+    }
+    return { status: 200, json: reply }
+  }
+
+  /**
+   * Le bloc `avance` des trois charges, comme `compose_money` dans l'API : ce que le compte joint doit à Sam, et son prochain
+   * virement, avant et après ce retrait. Le monde ne joue ni l'avance dite pour l'autre ni celle qui dépasse le virement.
+   */
+  private advanceBlock(me: Person): Schemas['AdvanceBlock'] {
+    const target = this.deducted()
+    if (me !== this.people[0] || target?.month !== NEXT_MONTH) throw new Error('le monde ne joue que l’avance de Sam, retirée de décembre')
+    const owed = THREE_CHARGES.reduce((total, { cents }) => total + cents, 0)
+    const before = this.seen(me, target).amount.amount_cents
+    if (owed > before) throw new Error('le monde ne joue pas l’avance qui dépasse le virement')
+    // L'API ne récapitule que des charges du budget.
+    for (const { label } of THREE_CHARGES) this.fixedNamed(label)
+    const listed = THREE_CHARGES.map(({ label, cents }) => `${label} ${written(cents)}`).join(', ')
+    return {
+      id: randomUUID(),
+      version: 1,
+      kind: 'avance',
+      day: this.today,
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      state: 'pending',
+      can_validate: true,
+      recompose_reason: null,
+      content: {
+        payer: this.payer(me),
+        incurred_on: this.today,
+        lines: THREE_CHARGES.map(({ label, cents }) => ({ label, amount: euros(cents) })),
+        cash: false,
+        place: null,
+        owed: euros(owed),
+        state: 'confirmed',
+        deduct_month: target.month,
+        transfer_before: euros(before),
+        transfer_after: euros(before - owed),
+        carried: null,
+        summary: [
+          { t: 'gras', v: 'Trois charges à deux, payées par toi :' },
+          { t: 'txt', v: ` ${listed}. ` },
+          { t: 'gras', v: `Le compte joint te doit ${written(owed)}.` },
+          { t: 'txt', v: ` Je les retire de ton virement de décembre : ${written(before - owed)} au lieu de ${written(before)}.` },
+        ],
+      },
+    }
+  }
+
+  /**
+   * « Valider » le bloc d'avance, à la version vue : l'avance se note une fois, confirmée, et se retire du prochain virement de Sam ;
+   * Popote conclut dans le fil (`conclude_money`).
+   */
+  private validateAdvance(me: Person, thread: Thread, id: string, body: Record<string, unknown>): Reply {
+    const block = thread.last_block
+    if (block?.id !== id || block.kind !== 'avance') return problem(404, 'bloc_introuvable')
+    if (block.state !== 'pending') return problem(409, 'bloc_deja_traite', { block })
+    if (body.version !== block.version) return problem(409, 'bloc_version_perimee', { block })
+    if (body.action !== 'valider') return problem(422, 'requete_invalide')
+    const advance: HeldAdvance = {
+      kind: 'advance',
+      lines: block.content.lines.map(({ label, amount }) => ({ chargeId: this.fixedNamed(label).id, label, nature: 'fixed', cents: amount.amount_cents })),
+      incurredOn: block.content.incurred_on,
+      id: randomUUID(),
+      version: 1,
+      cancelled: false,
+    }
+    this.advances.push(advance)
+    const paid = this.seen(me, this.deducted()!).amount.amount_cents
+    thread.messages.push({
+      role: 'assistant',
+      at: new Date().toISOString(),
+      segments: [
+        { t: 'gras', v: "C'est noté." },
+        { t: 'txt', v: ` Le compte joint te doit ${written(totalOf(advance))}, retirés de ton virement de décembre : tu verses ${written(paid)}.` },
+      ],
+      block_ref: null,
+    })
+    Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
+    return {
+      status: 200,
+      json: { block: thread.last_block!, meal_entry: null, advance: this.held(me, advance) } satisfies Schemas['BlockValidated'],
+    }
+  }
+
+  private fixedNamed(label: string): Fixed {
+    const charge = this.fixed.find((one) => one.label === label)
+    if (charge === undefined) throw new Error(`charge fixe inconnue : ${label}`)
+    return charge
   }
 
   /** « Je l'ajoute à tes charges ? » : la suggestion d'un débit « Pas prévu » de mon perso, tirée de son enseigne ; redemandée, la même. */
@@ -679,13 +854,19 @@ export class MonthWorld {
       advance.cancelled = true
       advance.version += 1
     }
-    Object.assign(operation, { label: this.fixedLabel({ id: advance.chargeId, label: advance.label }), question: null, version: operation.version + 1 })
+    const [paid] = advance.lines
+    Object.assign(operation, { label: this.fixedLabel({ id: paid.chargeId, label: paid.label }), question: null, version: operation.version + 1 })
     return { status: 200, json: { operation, retained_rule: null } satisfies Answer<'/api/v1/budget/operations/{id}', 'patch'> }
   }
 
   /** Les dépenses à la main et les avances du mois, payées par Sam, qui ne sont pas annulées. */
   private active(): HeldAdvance[] {
     return this.advances.filter(({ cancelled }) => !cancelled)
+  }
+
+  /** Ce que Sam a avancé ce mois-ci, et que le compte joint lui doit. */
+  private advanced(): number {
+    return this.active().reduce((total, advance) => total + totalOf(advance), 0)
   }
 
   /** Le virement de Sam dont ses avances se retirent : le premier qu'il n'a ni annoncé ni versé. */
@@ -695,7 +876,7 @@ export class MonthWorld {
 
   /** Un virement tel que l'API le rend à `me` : celui dont les avances se retirent est diminué d'autant. */
   private seen(me: Person, transfer: HeldTransfer): Transfer {
-    const advanced = transfer === this.deducted() ? this.active().reduce((total, { cents }) => total + cents, 0) : 0
+    const advanced = transfer === this.deducted() ? this.advanced() : 0
     return {
       ...transfer,
       amount: euros(transfer.amount.amount_cents - advanced),
@@ -712,10 +893,10 @@ export class MonthWorld {
       id: advance.id,
       version: advance.version,
       kind: advance.kind,
-      label: advance.label,
-      amount: euros(advance.cents),
+      label: advance.lines.map(({ label }) => label).join(', '),
+      amount: euros(totalOf(advance)),
       payer: this.payer(me),
-      incurred_on: ADVANCED_ON,
+      incurred_on: advance.incurredOn,
       state: 'confirmed',
       can_cancel: me === this.people[0],
     }))
@@ -730,19 +911,19 @@ export class MonthWorld {
       counted_month: MONTH,
       deduct_month: this.deducted()?.month ?? null,
       double_payment: false,
-      incurred_on: ADVANCED_ON,
-      lines: [{ kind: advance.kind === 'expense' ? 'post' : 'fixed', charge_id: advance.chargeId, label: advance.label, amount: euros(advance.cents) }],
+      incurred_on: advance.incurredOn,
+      lines: advance.lines.map(({ chargeId, label, nature, cents }) => ({ kind: nature, charge_id: chargeId, label, amount: euros(cents) })),
       mode: 'deduct',
       payer: this.payer(me),
       recurring: false,
       said_by: null,
-      total: euros(advance.cents),
+      total: euros(totalOf(advance)),
     }
   }
 
   /** La carte « Tu as avancé… » (§ 6) : ce que Sam a payé de son compte, et le virement qui en est diminué. */
   private advanceCards(me: Person): BudgetState['advances'] {
-    const advanced = this.active().reduce((total, { cents }) => total + cents, 0)
+    const advanced = this.advanced()
     if (advanced === 0) return []
     const target = this.deducted()
     return [
@@ -758,16 +939,17 @@ export class MonthWorld {
   private doublePayments(me: Person): BudgetState['double_payments'] {
     return [...this.doubles].map(([operationId, advance]) => {
       const operation = this.operations.find(({ id }) => id === operationId)!
+      const [paid] = advance.lines
       return {
         operation_id: operationId,
         operation_version: operation.version,
         op_date: operation.date,
         paid: operation.amount,
         advance_id: advance.id,
-        advanced: euros(advance.cents),
-        charge_id: advance.chargeId,
-        label: advance.label,
-        incurred_on: ADVANCED_ON,
+        advanced: euros(paid.cents),
+        charge_id: paid.chargeId,
+        label: paid.label,
+        incurred_on: advance.incurredOn,
         payer: this.payer(me),
         can_answer: me === this.people[0],
       }
@@ -1070,7 +1252,8 @@ export class MonthWorld {
 
   /** Ce qu'un poste a dépensé : les opérations validées du joint, et les dépenses à la main qui ne sont pas annulées. */
   private spentOn(post: Post): number {
-    return post.spent + this.active().reduce((total, { kind, chargeId, cents }) => total + (kind === 'expense' && chargeId === post.id ? cents : 0), 0)
+    const advanced = this.active().flatMap(({ lines }) => lines.filter(({ nature, chargeId }) => nature === 'post' && chargeId === post.id))
+    return post.spent + advanced.reduce((total, { cents }) => total + cents, 0)
   }
 
   /**

@@ -56,14 +56,14 @@ function avecDelai(base: Options['fetch'], delaiMs: number, enFlux: boolean): (r
   }
 }
 
-/** Le corps de l'échec dit-il ce `code` ? Lu sur une copie : l'appelant lit encore le corps d'origine. Tout autre corps : non. */
-async function ditLeCode(response: Response, code: string): Promise<boolean> {
-  if ((response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/problem+json') return false
+/** Le `code` du problème que dit le corps de l'échec. Lu sur une copie : l'appelant lit encore le corps d'origine. Tout autre corps : `null`. */
+async function codeDuProbleme(response: Response): Promise<string | null> {
+  if ((response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/problem+json') return null
   try {
     const corps: unknown = await response.clone().json()
-    return typeof corps === 'object' && corps !== null && 'code' in corps && corps.code === code
+    return typeof corps === 'object' && corps !== null && 'code' in corps && typeof corps.code === 'string' ? corps.code : null
   } catch {
-    return false
+    return null
   }
 }
 
@@ -77,8 +77,8 @@ function creeIntergiciel(emetteur: Emetteur, reveilGere: boolean): Middleware {
       emetteur.emet('requete:fin', { id, ...route, issue: 'reponse', statut: response.status })
       if (!response.ok) emetteur.emet('reponse:echec', { ...route, statut: response.status, reference: response.headers.get('X-Request-Id') })
       if (response.status === 429) emetteur.emet('limite', { ...route, retryApresS: retryApresDeLimite(response) })
-      if (response.status === 401) emetteur.emet('non-authentifie', { ...route, fermee: await ditLeCode(response, 'session_fermee') })
-      if (response.status === 403 && (await ditLeCode(response, 'aucun_foyer'))) emetteur.emet('aucun-foyer', route)
+      if (response.status === 401) emetteur.emet('non-authentifie', { ...route, code: await codeDuProbleme(response) })
+      if (response.status === 403 && (await codeDuProbleme(response)) === 'aucun_foyer') emetteur.emet('aucun-foyer', route)
     },
     onError({ request, error, schemaPath, id }) {
       const route = { methode: request.method, chemin: schemaPath }

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { attendLeRepos } from './banc.ts'
 import { simuleLApi } from './aides/budget-poser.ts'
 import { NO_GOALS } from './aides/objectifs.ts'
@@ -43,7 +43,7 @@ for (const viewport of [
 
     const { barTop, contentBottom } = await bottomOfContentAndTopOfBar(page)
     expect(contentBottom).toBeLessThanOrEqual(barTop)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+    await expectNoHorizontalScroll(page)
     for (const name of ['Parle-moi, ou écris', 'Parler']) {
       const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44)

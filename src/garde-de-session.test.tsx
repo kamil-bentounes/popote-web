@@ -5,8 +5,9 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { StrictMode } from 'react'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { creeQueryClient } from './api/query-client'
+import { cleConnueIci, oublieLaCle, retiensLaCle } from './entrer/empreinte'
 import { compte } from './textes/compte'
 import { etats, problemes } from './textes/etats'
 import { session } from './textes/session'
@@ -66,6 +67,26 @@ describe('la garde de session', () => {
     expect(screen.queryByText(session.expiree, { selector: 'output' })).toBeNull()
     expect(routeur.state.location.pathname).toBe('/entrer')
     await waitFor(() => expect(history.location.search).toBe('?retour=%2F%3Fmois%3D11'))
+  })
+
+  it('un compte supprimé (`401 compte_supprime`, réponse de la suppression perdue) : « /entrer » le dit, sans page à retrouver, et oublie la clé connue ici', async () => {
+    retiensLaCle()
+    onTestFinished(oublieLaCle)
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'x', code: 'compte_supprime' }, { status: 401, headers: PROBLEME })))
+    const { routeur, history } = monte('/?mois=11')
+    expect(await screen.findByText('Ce compte a été supprimé.', { selector: 'output' })).toBeInTheDocument()
+    expect(routeur.state.location.pathname).toBe('/entrer')
+    await waitFor(() => expect(history.location.search).toBe(''))
+    expect(cleConnueIci()).toBe(false)
+  })
+
+  it('une autre raison du retour garde la clé connue ici', async () => {
+    retiensLaCle()
+    onTestFinished(oublieLaCle)
+    serveur.use(http.get(URL_MOI, () => HttpResponse.json({ title: 'x', code: 'session_fermee' }, { status: 401, headers: PROBLEME })))
+    monte('/')
+    await screen.findByText(session.fermee, { selector: 'output' })
+    expect(cleConnueIci()).toBe(true)
   })
 
   it('sans session, vide le cache : rien de ce que la page d’avant avait lu ne reste pour la personne qui se connectera ensuite', async () => {

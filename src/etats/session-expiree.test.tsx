@@ -39,7 +39,7 @@ async function monte(adresse: string, { avecSession = true }: { avecSession?: bo
   const emetteur = creeEmetteur()
   const arrete = suitLaSession({ queryClient, routeur, emetteur })
   if (avecSession) reussit(emetteur, 'GET', '/api/v1/me')
-  const expire = (methode: string, chemin: string, fermee = false) => emetteur.emet('non-authentifie', { methode, chemin, fermee })
+  const expire = (methode: string, chemin: string, code: string | null = null) => emetteur.emet('non-authentifie', { methode, chemin, code })
   return { queryClient, routeur, emetteur, arrete, expire, reussit: (methode: string, chemin: string, statut?: number) => reussit(emetteur, methode, chemin, statut) }
 }
 
@@ -56,11 +56,15 @@ describe('la session expirée', () => {
     expect(queryClient.getQueryCache().getAll()).toEqual([])
   })
 
-  it('une session fermée ailleurs (`session_fermee`) mène à « Entrer » avec la raison `fermee`', async () => {
+  it.each([
+    ['session_fermee', 'une session fermée ailleurs : la raison `fermee`', { raison: 'fermee', retour: '/?mois=11' }],
+    ['pas_de_session', 'une session échue ou inconnue : la raison `expiree`', { raison: 'expiree', retour: '/?mois=11' }],
+    ['compte_supprime', 'la réponse de la suppression perdue : la raison `supprime`, et plus de page à retrouver', { raison: 'supprime' }],
+  ])('`401 %s` mène à « Entrer » (%s)', async (code, _cas, recherche) => {
     const { routeur, expire } = await monte('/?mois=11')
-    expire('GET', '/api/v1/me/budget', true)
+    expire('GET', '/api/v1/me/budget', code)
     await attendLaNavigation(routeur)
-    expect(routeur.state.location.search).toEqual({ raison: 'fermee', retour: '/?mois=11' })
+    expect(routeur.state.location.search).toEqual(recherche)
   })
 
   it('trois 401 d’un coup ne font QU’UNE navigation', async () => {
@@ -142,7 +146,7 @@ describe('la session expirée', () => {
     const routeur = { state: { location: { pathname: '/entrer/code', searchStr: '' } }, navigate } as unknown as Parameters<typeof suitLaSession>[0]['routeur']
     suitLaSession({ queryClient: new QueryClient(), routeur, emetteur })
     reussit(emetteur, 'GET', '/api/v1/me')
-    emetteur.emet('non-authentifie', { methode: 'GET', chemin: '/api/v1/me/sessions', fermee: false })
+    emetteur.emet('non-authentifie', { methode: 'GET', chemin: '/api/v1/me/sessions', code: null })
     expect(navigate).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { attendLeRepos } from './banc.ts'
 import { simuleLApi } from './aides/budget-poser.ts'
 import { isClearOfPopote, popoteColumn } from './aides/popote.ts'
@@ -36,7 +36,7 @@ test('à 1440 px, Popote est ouverte à droite sur 360 px, sans barre ; le conte
   const content = await page.locator('#contenu .bloc').evaluateAll((blocks) => blocks.map((block) => block.getBoundingClientRect().toJSON() as DOMRect))
   expect(content.length).toBeGreaterThan(0)
   for (const box of content) expect(await isClearOfPopote(page, box)).toBe(true)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 
