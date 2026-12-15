@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { QUIET_POPOTE } from '../aides/popote.ts'
-import { describe, euros, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, householdOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -300,6 +300,7 @@ export class MonthWorld {
     const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
+    if (route === 'GET /household') return { status: 200, json: householdOf(me, this.people) }
     if (route === 'GET /threads')
       return { status: 200, json: { items: this.threads.map(summaryOf), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
     if (route === 'POST /threads') return this.openThread()

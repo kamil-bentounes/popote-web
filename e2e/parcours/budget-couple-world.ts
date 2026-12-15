@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
-import { describe, euros, monthlyOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, householdOf, monthlyOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -155,6 +155,7 @@ export class CoupleWorld {
     const [, acknowledgedId] = /^\/budget\/proposals\/([^/]+)\/acknowledgements$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
+    if (route === 'GET /household') return { status: 200, json: householdOf(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     if (route === 'GET /budget/setup') return { status: 200, json: this.setup(me) }
     if (route === 'GET /budget/settings') return { status: 200, json: settingsOf(this.setup(me)) }

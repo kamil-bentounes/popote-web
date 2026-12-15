@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { AUJOURDHUI } from '../aides/aujourdhui.ts'
-import { describe, euros, monthlyOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, householdOf, monthlyOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -152,6 +152,7 @@ export class ReviewWorld {
     const [, proposalId] = /^\/budget\/proposals\/([^/]+)\/answers$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
+    if (route === 'GET /household') return { status: 200, json: householdOf(me, this.people) }
     if (route === 'GET /me/budget') return { status: 200, json: this.budgetState(me) }
     // Revenu du point par « Retour au budget », le pointeur est sur le lien de l'accueil, à la même place : le routeur le précharge.
     if (route === 'GET /me/today') return { status: 200, json: { ...AUJOURDHUI, day: TODAY } }
