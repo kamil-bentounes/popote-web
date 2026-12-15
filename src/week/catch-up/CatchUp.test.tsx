@@ -120,7 +120,7 @@ async function opens(title = texts.catchUp.title) {
 /** La question de la carte montrée. */
 const question = async (sheet: HTMLElement) => plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)
 const tap = (user: User, sheet: HTMLElement, name: string) => user.click(within(sheet).getByRole('button', { name }))
-const fateGroup = (sheet: HTMLElement, name = 'Et ta part de lasagnes ?') => within(sheet).getByRole('group', { name })
+const fateGroup = (sheet: HTMLElement, name = 'Et ta part de lasagnes\u202f?') => within(sheet).getByRole('group', { name })
 
 describe('Rattraper les repas pas notés (§ 5.3)', () => {
   it('le « Oui » de la bulle ouvre les cartes, de la plus ancienne à la plus récente, avec leurs quatre réponses', async () => {
@@ -220,7 +220,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
     await tap(user, sheet, texts.catchUp.no)
 
-    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(await within(sheet).findByText(plain(texts.catchUp.done))).toBeVisible()
     expect(api.changes).toEqual([])
   })
 
@@ -289,7 +289,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
 
     await tap(user, sheet, texts.catchUp.forgot)
 
-    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(await within(sheet).findByText(plain(texts.catchUp.done))).toBeVisible()
     expect(api.sent[0]!.body).toMatchObject({ answer: 'skip' })
     await waitFor(() => expect(api.weekReads()).toBe(2))
     await tap(user, sheet, texts.catchUp.close)
@@ -307,18 +307,18 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     )
     const user = userEvent.setup()
     mountWeek({ at: '/semaine/bilan', staleTime: 30_000 })
-    expect(await screen.findByText(texts.review.phrases.no_complete_day.strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.review.phrases.no_complete_day.strong))).toBeVisible()
     await user.click(screen.getByRole('link', { name: texts.backToWeek }))
     await user.click(await screen.findByRole('button', { name: texts.catchUp.open }))
     const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
     await question(sheet)
 
     await tap(user, sheet, texts.catchUp.forgot)
-    await within(sheet).findByText(texts.catchUp.done)
+    await within(sheet).findByText(plain(texts.catchUp.done))
     await tap(user, sheet, texts.catchUp.close)
     await user.click(screen.getByRole('link', { name: texts.review.link }))
 
-    expect(await screen.findByText(texts.review.phrases.great_week.strong)).toBeVisible()
+    expect(await screen.findByText(plain(texts.review.phrases.great_week.strong))).toBeVisible()
     expect(reviewReads).toBe(2)
   })
 
@@ -348,7 +348,9 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     expect(within(sheet).queryByRole('button', { name: texts.catchUp.eaten })).toBeNull()
     await tap(user, sheet, texts.catchUp.sayIt)
     const saying = await screen.findByRole('dialog', { name: todayTexts.other.title })
-    expect(saying).toHaveTextContent(texts.catchUp.sayLine('hier midi'))
+    expect(saying).toHaveTextContent(plain(texts.catchUp.sayLine('hier midi')))
+    // Le mode vocal parle du repas de l'accueil : une saisie visée sur un autre repas n'a pas de micro.
+    expect(within(saying).queryByRole('button', { name: todayTexts.talkBar.microphone })).toBeNull()
     await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Un sandwich{Enter}')
     await waitFor(() => expect(popote.turns).toEqual([{ text: 'Un sandwich', target: { day: day(-1), meal: 'lunch', portion_id: null } }]))
     await user.click(within(saying).getByRole('button', { name: todayTexts.popote.close }))
@@ -402,7 +404,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     expect(await question(sheet)).toBe('Vendredi soir : Léa avait prévu une part de lasagnes : mangée ?')
 
     await tap(user, sheet, texts.catchUp.otherThing)
-    expect(within(sheet).getByText(todayTexts.soon.listening)).toBeVisible()
+    expect(within(sheet).getByText(plain(todayTexts.soon.listening))).toBeVisible()
     expect(screen.queryByRole('dialog', { name: todayTexts.other.title })).toBeNull()
   })
 
@@ -419,7 +421,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     expect(api.reads.at(-1)!.searchParams.get('for_person_id')).toBe(LEA)
     expect(within(sheet).queryByRole('button', { name: texts.catchUp.skipDay })).toBeNull()
     await tap(user, sheet, texts.catchUp.nothing)
-    expect(fateGroup(sheet, 'Et la part de lasagnes de Léa ?')).toBeVisible()
+    expect(fateGroup(sheet, 'Et la part de lasagnes de Léa\u202f?')).toBeVisible()
     await tap(user, sheet, texts.catchUp.note)
 
     await waitFor(() => expect(api.sent).toHaveLength(1))
@@ -460,7 +462,7 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     expect(await within(sheet).findByText(texts.write.uncertain)).toBeVisible()
     await tap(user, sheet, texts.write.retry)
 
-    expect(await within(sheet).findByText(texts.catchUp.done)).toBeVisible()
+    expect(await within(sheet).findByText(plain(texts.catchUp.done))).toBeVisible()
     expect(api.sent).toHaveLength(2)
     expect(api.sent[1]).toEqual(api.sent[0])
   })

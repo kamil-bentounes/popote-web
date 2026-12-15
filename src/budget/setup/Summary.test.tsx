@@ -103,7 +103,7 @@ describe('« Poser le budget » : les oublis', () => {
     const { api, user } = await opens()
     await user.click(within(await screen.findByRole('region', { name: 'On oublie souvent' })).getByRole('button', { name: 'Taxe foncière' }))
     expect((within(line('Taxe foncière')).getByRole('radio', { name: 'Par an' }) as HTMLInputElement).checked).toBe(true)
-    await user.type(within(line('Taxe foncière')).getByRole('textbox', { name: 'Combien ?' }), '900')
+    await user.type(within(line('Taxe foncière')).getByRole('textbox', { name: 'Combien\u202f?' }), '900')
     await user.click(within(line('Taxe foncière')).getByRole('radio', { name: 'oct.' }))
     await user.click(within(line('Taxe foncière')).getByRole('button', { name: 'À moi' }))
     const checked = await within(forgottenCard()).findByRole('button', { name: named('Taxe foncière 75 €, à toi, cochée') })
@@ -129,7 +129,7 @@ describe('« Poser le budget » : les oublis', () => {
   it('un oubli à deux qui ne tombe pas chaque mois : Popote dit ce qu’elle met de côté pour lui ; par mois, ou retiré, elle redit la carte', async () => {
     const { user } = await opens()
     await user.click(within(await screen.findByRole('region', { name: 'On oublie souvent' })).getByRole('button', { name: 'Vacances' }))
-    await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien ?' }), '1000')
+    await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien\u202f?' }), '1000')
     await user.click(within(line('Vacances')).getByRole('radio', { name: 'juil.' }))
     await user.click(within(line('Vacances')).getByRole('button', { name: 'À deux' }))
     await within(forgottenCard()).findByRole('button', { name: named('Vacances 83,34 €, à deux, cochée') })
@@ -142,7 +142,7 @@ describe('« Poser le budget » : les oublis', () => {
 
     await user.click(within(forgottenCard()).getByRole('button', { name: 'Cadeaux' }))
     await user.click(within(line('Cadeaux')).getByRole('radio', { name: 'Par mois' }))
-    await user.type(within(line('Cadeaux')).getByRole('textbox', { name: 'Combien ?' }), '40')
+    await user.type(within(line('Cadeaux')).getByRole('textbox', { name: 'Combien\u202f?' }), '40')
     await user.click(within(line('Cadeaux')).getByRole('button', { name: 'À deux' }))
     await within(forgottenCard()).findByRole('button', { name: named('Cadeaux 40 €, à deux, cochée') })
     expect(bubbleText()).toBe('Les oublis fréquents. Surtout ce qui tombe une fois par an.')
@@ -151,7 +151,7 @@ describe('« Poser le budget » : les oublis', () => {
   it('la bulle d’un oubli posé ne se dit qu’une fois : revenu d’un thème passé, Popote redit la carte', async () => {
     const { user } = await opens()
     await user.click(within(await screen.findByRole('region', { name: 'On oublie souvent' })).getByRole('button', { name: 'Vacances' }))
-    await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien ?' }), '1000')
+    await user.type(within(line('Vacances')).getByRole('textbox', { name: 'Combien\u202f?' }), '1000')
     await user.click(within(line('Vacances')).getByRole('radio', { name: 'juil.' }))
     await user.click(within(line('Vacances')).getByRole('button', { name: 'À deux' }))
     await waitFor(() => expect(bubbleText()).toBe('83,34 € par mois mis de côté pour elle. Autre chose ?'))

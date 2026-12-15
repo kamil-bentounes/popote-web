@@ -12,6 +12,7 @@ import { creeRouteur } from '../../router'
 import { composants } from '../../textes/composants'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const textes = settings.remembered
@@ -231,7 +232,7 @@ describe('« De toi » (§ 7, critère 47)', () => {
     await waitFor(() => ligne(CHAMPIGNONS.label))
     await userEvent.click(ligne(CHAMPIGNONS.label))
     const pasEncore = await feuille(CHAMPIGNONS.label)
-    expect(within(pasEncore).queryByText(toi.review.question)).toBeNull()
+    expect(within(pasEncore).queryByText(plain(toi.review.question))).toBeNull()
     await userEvent.click(within(pasEncore).getByRole('button', { name: composants.annuler }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await userEvent.click(ligne(FOUR.label))
@@ -337,7 +338,7 @@ describe('« De toi » (§ 7, critère 47)', () => {
     const dialogue = await feuille(CHAMPIGNONS.label)
     await userEvent.click(within(dialogue).getByRole('radio', { name: toi.scope.foyer }))
     await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
-    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(phrase)
+    expect(await within(dialogue).findByRole('alert')).toHaveTextContent(plain(phrase))
   })
 
   it('une lecture des habitudes en échec le dit, sans « Rien d’appris » ; les faits restent ; « Réessayer » relit', async () => {
@@ -413,7 +414,7 @@ describe('corriger une habitude', () => {
     const { envois } = api()
     monte()
     const dialogue = await ouvre(GOUTER)
-    expect(within(dialogue).getByText(toi.outdated)).toBeVisible()
+    expect(within(dialogue).getByText(plain(toi.outdated))).toBeVisible()
     expect(within(dialogue).getByRole('textbox', { name: toi.quantity('Biscuit', 'g') })).toHaveAttribute('readonly')
     await userEvent.type(within(dialogue).getByRole('textbox', { name: toi.name }), ' du soir')
     await userEvent.click(within(dialogue).getByRole('button', { name: toi.save }))
@@ -572,7 +573,7 @@ describe('« Tout oublier de moi »', () => {
     monte()
     const partie = await deToi()
     await userEvent.click(await within(partie).findByRole('button', { name: toi.forgetMe }))
-    expect(within(partie).getByText(toi.forgetMeConfirm.question)).toBeVisible()
+    expect(within(partie).getByText(plain(toi.forgetMeConfirm.question))).toBeVisible()
     expect(envois).toEqual([])
     const resumesLus = lectures.resume
     await userEvent.click(within(partie).getByRole('button', { name: toi.forgetMeConfirm.yes }))

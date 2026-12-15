@@ -260,7 +260,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
       <span
         aria-hidden="true"
         className={classes(
-          'flex min-h-14 items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 hyphens-auto shadow-dur-petit wrap-anywhere @max-[8rem]:flex-col @max-[8rem]:items-start',
+          'flex min-h-14 flex-wrap items-center gap-2 rounded-petit border-[length:var(--trait)] border-encre py-1.5 pr-1.5 pl-2 shadow-dur-petit wrap-break-word @max-[8rem]:flex-col @max-[8rem]:items-start',
           entry.notNoted ? 'bg-rose-pale' : proposed ? 'bg-jaune-pale' : 'bg-papier',
         )}
       >
@@ -271,7 +271,8 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
           {entry.name.charAt(0).toUpperCase()}
           {people && <span className="absolute -bottom-1.5 -left-1.5">{people}</span>}
         </span>
-        <span className="flex min-w-0 flex-col">
+        {/* Partant de son mot le plus long, le nom passe sous la vignette plutôt que de couper un mot quand la carte est étroite. */}
+        <span className="flex min-w-0 grow basis-[min-content] flex-col">
           <span className="flex items-center gap-1 leading-tight font-extrabold">
             {entry.text}
             {entry.eaten && <Coche className="size-4 shrink-0" />}
@@ -289,12 +290,12 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
     <span
       aria-hidden="true"
       className={classes(
-        'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold hyphens-auto wrap-anywhere',
+        'flex min-h-14 flex-wrap items-center gap-1 rounded-petit border-2 border-dashed px-2 py-1.5 text-pastille leading-tight font-bold wrap-break-word hyphens-auto',
         entry.notNoted ? 'border-encre bg-rose-pale text-encre' : 'border-gris text-gris',
       )}
     >
       <span>
-        {meal} : {entry.text}
+        {`${meal}\u202f: ${entry.text}`}
       </span>
       {entry.eaten && <Coche className="size-4 shrink-0" />}
       {people}

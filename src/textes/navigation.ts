@@ -51,7 +51,7 @@ export const navigation = {
   titreCeQueJeMange: 'Ce que je mange · Popote',
   titreSupprimer: 'Supprimer ton compte · Popote',
   titreAdieu: 'C’est supprimé · Popote',
-  titrePartir: 'Tu pars ? · Popote',
+  titrePartir: 'Tu pars\u202f? · Popote',
   titreQuitter: 'Quitter le foyer · Popote',
   titreReglages: 'Réglages · Popote',
   titreCuisine: 'La cuisine · Popote',

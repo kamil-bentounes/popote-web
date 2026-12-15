@@ -144,7 +144,7 @@ describe('brancher le compte joint : le retour de la banque', () => {
     await user.click(await accountChoice())
     expect(connectButton().getAttribute('aria-disabled')).toBeNull()
     await user.click(connectButton())
-    const confirmation = await screen.findByRole('group', { name: 'Léa verra toutes les opérations de ce compte. C’est bien votre compte joint ?' })
+    const confirmation = await screen.findByRole('group', { name: 'Léa verra toutes les opérations de ce compte. C’est bien votre compte joint\u202f?' })
     expect(document.activeElement).toBe(confirmation)
     // « Non » ferme la confirmation sans rien écrire, et rend le focus au bouton.
     await user.click(screen.getByRole('button', { name: 'Non' }))
@@ -512,7 +512,7 @@ describe('brancher un compte perso : le retour de la banque', () => {
     // Un seul : la confirmation de la spec, au mot près. « Non » n’écrit rien.
     await user.click(await box('1111'))
     await user.click(connectPersonal('Brancher ce compte perso'))
-    const one = await screen.findByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso ?' })
+    const one = await screen.findByRole('group', { name: 'Léa verra les opérations de ce compte. C’est bien ton compte perso\u202f?' })
     expect(document.activeElement).toBe(one)
     await user.click(within(one).getByRole('button', { name: 'Non' }))
     expect(posts).toEqual([])
@@ -522,7 +522,7 @@ describe('brancher un compte perso : le retour de la banque', () => {
     await user.click(await box('3333'))
     await user.click(await box('3333'))
     await user.click(connectPersonal('Brancher ces comptes perso'))
-    const two = await screen.findByRole('group', { name: 'Léa verra les opérations de ces comptes. Ce sont bien tes comptes perso ?' })
+    const two = await screen.findByRole('group', { name: 'Léa verra les opérations de ces comptes. Ce sont bien tes comptes perso\u202f?' })
     await user.click(within(two).getByRole('button', { name: 'Oui, ce sont eux' }))
     expect(await screen.findByText('57 opérations lues')).toBeTruthy()
     expect(posts[0]).toEqual({ key: '"v3"', body: { account_ids: [CURRENT, SAVINGS], confirmation: 'confirm_personal' } })

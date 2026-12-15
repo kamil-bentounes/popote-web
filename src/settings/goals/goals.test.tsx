@@ -115,7 +115,7 @@ const champ = (nom: string, unite: string) => screen.getByRole('textbox', { name
 const bouton = (nom: string) => screen.getByRole('button', { name: nom })
 const bulle = () => plain(screen.getByTestId('bulle-objectifs').textContent)
 const ligneRepas = () => plain(screen.getByTestId('repas-objectifs').textContent)
-const annonce = (phrase: string) => waitFor(() => expect(screen.getAllByRole('status').map((region) => plain(region.textContent))).toContain(phrase))
+const annonce = (phrase: string) => waitFor(() => expect(screen.getAllByRole('status').map((region) => plain(region.textContent))).toContain(plain(phrase)))
 const tape = async (user: ReturnType<typeof userEvent.setup>, nom: string, unite: string, valeur: string) => {
   const leChamp = champ(nom, unite)
   await user.clear(leChamp)
@@ -259,7 +259,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
       per_meal: { energy_kcal: 670, protein_g: 42 },
     })
     repond()
-    await waitFor(() => expect(bulle()).toBe(textes.done.bubble))
+    await waitFor(() => expect(bulle()).toBe(plain(textes.done.bubble)))
     expect(screen.getByText(textes.done.stamp)).toHaveClass('tampon')
     await annonce(textes.done.bubble)
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: settings.cards.goals, level: 1 }))
@@ -312,7 +312,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(screen.queryByText(textes.done.stamp)).not.toBeInTheDocument()
 
     await user.click(bouton(textes.confirm.yes))
-    await waitFor(() => expect(bulle()).toBe(textes.done.bubble))
+    await waitFor(() => expect(bulle()).toBe(plain(textes.done.bubble)))
     expect(envois.map((envoi) => envoi.body.effective_from)).toEqual(['2026-11-21', '2026-11-22'])
     // Un nouvel appui : un nouvel identifiant et une nouvelle clé.
     expect(envois[1]!.body.id).not.toBe(envois[0]!.body.id)
@@ -339,7 +339,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(envois).toHaveLength(3)
     coupe = false
     await user.click(bouton(textes.confirm.yes))
-    await waitFor(() => expect(bulle()).toBe(textes.done.bubble))
+    await waitFor(() => expect(bulle()).toBe(plain(textes.done.bubble)))
     expect(envois).toHaveLength(4)
     expect(new Set(envois.map((envoi) => JSON.stringify(envoi))).size).toBe(1)
   })

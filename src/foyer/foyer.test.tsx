@@ -8,6 +8,7 @@ import { foyer as textes } from '../textes/foyer'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { API, apiDuFoyer as apiDuFoyerSur, bulle, DANS_SEPT_JOURS, foyerDe, guette, invitation, INVITATION_ID, LEA, LEA_ID, monte, places, refuse, SAM, SAM_MOI, titre } from '../test/foyer'
+import { plain } from '../test/plain'
 
 // Le routeur réel, l'arbre de routes réel et le client réel : seul le réseau est simulé (`src/test/foyer.tsx`).
 const serveur = setupServer()
@@ -50,7 +51,7 @@ describe('/foyer : les deux places', () => {
     expect(within(moi!).getByText(textes.cEstToi)).toBeInTheDocument()
     expect(libre).toHaveTextContent(textes.placeLibre)
     expect(within(libre!).getByRole('button', { name: textes.inviter })).toBeInTheDocument()
-    expect(bulle()).toHaveTextContent(textes.bulleADeux)
+    expect(bulle()).toHaveTextContent(plain(textes.bulleADeux))
     expect(bulle()).toHaveAttribute('role', 'status')
     await verifieAxe(container)
   })
@@ -262,7 +263,7 @@ describe('/foyer : l’invitation envoyée', () => {
     expect(screen.getByText(textes.estInvitee('Léa'))).toBeInTheDocument()
     const invitee = places()[1]!
     expect(within(invitee).getByText(textes.invitee)).toBeInTheDocument()
-    expect(bulle()).toHaveTextContent(textes.bulleJeLuiEcris)
+    expect(bulle()).toHaveTextContent(plain(textes.bulleJeLuiEcris))
     await waitFor(() => expect(within(invitee).getByText('Léa')).toHaveFocus())
     await waitFor(() => expect(confettis()).toBe(true))
     expect(enveloppe()).toBe(true)
@@ -297,7 +298,7 @@ describe('/foyer : l’invitation envoyée', () => {
     const confettis = guette('[data-confettis]')
     const enveloppe = guette('[data-envol]')
     await remplis(user, 'Léa', 'lea@exemple.fr')
-    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleJeLuiEcris))
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleJeLuiEcris)))
     expect(screen.getByText(textes.estInvitee('Léa'))).toBeInTheDocument()
     expect(confettis()).toBe(false)
     expect(enveloppe()).toBe(false)

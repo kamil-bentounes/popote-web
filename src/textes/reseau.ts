@@ -4,7 +4,7 @@ export const reseau = {
   /** Sur l'écran de cuisine (spec du monde Cuisiner, § 19) : il continue sans réseau, mais rien ne sonne écran verrouillé. */
   enCuisine: {
     coupe: 'Pas de réseau.',
-    suite: ' Je continue ici ; garde l’écran allumé. ',
+    suite: ' Je continue ici\u202f; garde l’écran allumé. ',
     alarme: 'Écran verrouillé, aucune alarme ne sonne sans réseau.',
   },
 } as const

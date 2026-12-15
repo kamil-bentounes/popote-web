@@ -42,7 +42,7 @@ const pills = () =>
     })
 const cardButton = () => within(card()).getByRole('button', { name: /^(Rien ici|C’est tout|Rien d’autre)$/ })
 const line = (name: string) => within(card()).getByRole('group', { name })
-const amount = (name: string) => within(line(name)).getByRole('textbox', { name: 'Combien ?' })
+const amount = (name: string) => within(line(name)).getByRole('textbox', { name: 'Combien\u202f?' })
 const totals = () => plain(screen.getByRole('region', { name: 'Les compteurs' }).textContent)
 const rail = () => within(screen.getByRole('list', { name: 'Les thèmes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const charges = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path.startsWith('/budget/charges'))
@@ -200,7 +200,7 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
       ['À Léa', 'false'],
     ])
     await user.type(amount('Électricité'), '60{Enter}')
-    expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('C’est à deux, à toi, ou à Léa ?')
+    expect((await within(line('Électricité')).findByRole('alert')).textContent).toBe('C’est à deux, à toi, ou à Léa\u202f?')
     expect(charges(api)).toEqual([])
     expect(pills()).toContain('Électricité')
   })
@@ -208,9 +208,9 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
   it('par trimestre ou par an, la ligne demande l’échéance ; le compteur par mois est celui de l’API', async () => {
     const { api, user } = await opens()
     await user.click(pill('Copropriété'))
-    const period = within(line('Copropriété')).getByRole('group', { name: 'Tous les combien ?' })
+    const period = within(line('Copropriété')).getByRole('group', { name: 'Tous les combien\u202f?' })
     expect((within(period).getByRole('radio', { name: 'Par trimestre' }) as HTMLInputElement).checked).toBe(true)
-    const due = within(line('Copropriété')).getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' })
+    const due = within(line('Copropriété')).getByRole('group', { name: 'Elle tombe quand, la prochaine fois\u202f?' })
     expect(within(due).getAllByRole('radio')).toHaveLength(12)
     await user.type(amount('Copropriété'), '241')
     await user.click(within(line('Copropriété')).getByRole('button', { name: 'À deux' }))
@@ -507,7 +507,7 @@ describe('« Poser le budget » : la charge déjà dite ailleurs', () => {
   it('« Loyer ou crédit » demande « loyer, ou crédit ? » avant tout ; un crédit se retrouve dans Crédits : « Celui du logement, je l’ai déjà. »', async () => {
     const { api, user } = await opens()
     await user.click(pill('Loyer ou crédit'))
-    const kind = within(line('Loyer ou crédit')).getByRole('group', { name: 'Loyer, ou crédit ?' })
+    const kind = within(line('Loyer ou crédit')).getByRole('group', { name: 'Loyer, ou crédit\u202f?' })
     expect(within(kind).getAllByRole('radio').map((radio) => [radio.getAttribute('value'), (radio as HTMLInputElement).checked])).toEqual([
       ['rent', false],
       ['credit', false],

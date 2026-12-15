@@ -190,7 +190,7 @@ const bubbleRegion = () => {
 }
 const bubbleText = () => plain(bubbleRegion().textContent)
 const postsList = () => screen.getByRole('list', { name: 'Les postes de novembre' })
-const choices = () => screen.queryByRole('group', { name: /qui restent \?$|de plus\.$/ })
+const choices = () => screen.queryByRole('group', { name: /qui restent\s\?$|de plus\.$/ })
 const choice = (name: string) => within(choices()!).getByRole('button', { name })
 const bottom = () => screen.getByRole('button', { name: /^(Choisis pour les .+|Proposer|C’est noté)$/ })
 const choicePhrase = () => plain(document.querySelector('[data-choice-phrase]')?.textContent)

@@ -11,7 +11,7 @@ export const entrer = {
   continuer: 'Continuer',
   sansMotDePasse: 'Pas de mot de passe. Je t’envoie un code.',
 
-  retourBulle: 'Re-bonjour !',
+  retourBulle: 'Re-bonjour\u202f!',
   retourTitre: 'Content de te revoir',
   retourTexte: 'Entre avec ton empreinte, ou reçois un code.',
   entrerAvecEmpreinte: 'Entrer avec mon empreinte',
@@ -26,7 +26,7 @@ export const entrer = {
   codePartDebut: 'Un code à 6 chiffres part vers ',
   codePartFin: '.',
   codeDuree: 'Il marche 10 minutes.',
-  codeJuste: 'C’est le bon !',
+  codeJuste: 'C’est le bon\u202f!',
   codeRefuse: 'Ce code ne marche pas (faux ou expiré).',
   nouveauCode: 'Recevoir un nouveau code',
   nouveauCodeDans: (secondes: number) => `Nouveau code dans ${secondes} s`,
@@ -43,6 +43,6 @@ export const entrer = {
   cleTextePc: 'Sur cet ordinateur, tu entres avec ton empreinte, ton visage ou le code de ton ordinateur.',
   activer: 'Activer',
   poseTonDoigt: 'Pose ton doigt…',
-  cleActivee: 'C’est activé !',
+  cleActivee: 'C’est activé\u202f!',
   plusTard: 'Plus tard',
 } as const

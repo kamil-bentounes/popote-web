@@ -4,6 +4,7 @@ import { foodsOptions } from '../../api/ressources/foods'
 import { kitchenOptions, placementOptions } from '../../api/ressources/kitchen'
 import { useAnnonce } from '../../etats/useAnnonce'
 import { settings } from '../../textes/settings'
+import { Bubble } from '../../ui/Bubble'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
 import { RememberedSummary } from '../remembered/RememberedSummary'
@@ -29,7 +30,12 @@ export function KitchenScreen() {
   return (
     <Screen className={SUBJECT_SCREEN}>
       <h1 className="titre text-titre-m">{settings.cards.kitchen}</h1>
-      <Pot etat="repos" className="size-21 shrink-0" />
+      <div className="flex min-h-23 items-center gap-2">
+        <Pot etat="repos" className="size-21 shrink-0" />
+        <Bubble className="min-w-0 flex-auto text-texte">
+          <strong className="block">{settings.kitchen.bubble.strong}</strong> {settings.kitchen.bubble.after}
+        </Bubble>
+      </div>
       <Appliances appliances={kitchen.appliances} writer={writer} announce={setSpoken} />
       <SupplementCard supplement={kitchen.supplement} foods={foods} writer={writer} announce={setSpoken} />
       <MealsToFill fillMeals={placement.fill_meals} announce={setSpoken} />

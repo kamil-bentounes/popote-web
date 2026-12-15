@@ -104,7 +104,7 @@ describe('brancher le compte joint : le départ', () => {
     await user.clear(screen.getByRole('searchbox', { name: 'Cherche ta banque' }))
     await user.type(screen.getByRole('searchbox', { name: 'Cherche ta banque' }), 'Zzz')
     await waitFor(() =>
-      expect(screen.getByRole('searchbox', { name: 'Cherche ta banque', description: 'Je ne trouve aucune banque pour « Zzz ». Essaie un autre nom.' })).toBeTruthy(),
+      expect(screen.getByRole('searchbox', { name: 'Cherche ta banque', description: 'Je ne trouve aucune banque pour «\u202fZzz\u202f». Essaie un autre nom.' })).toBeTruthy(),
     )
     expect(document.querySelectorAll('#contenu [role="status"], #contenu output')).toHaveLength(1)
   })

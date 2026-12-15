@@ -16,6 +16,7 @@ import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
 import { todayState } from '../test/today'
 import { navigateurAvecCles, OPTIONS_DE_CONNEXION } from '../test/navigateur-cles'
+import { plain } from '../test/plain'
 import { DELAI_CONFIRMATION_MS } from '../ui/HoldButton'
 import { MotionProvider } from '../ui/MotionProvider'
 
@@ -134,7 +135,7 @@ describe('/compte/partir : quitter le foyer, ou tout supprimer', () => {
     apiDuDepart({ membres: [MOI] })
     monte('/compte/partir')
     await titre(textes.tuPars)
-    expect(screen.getByText(textes.seuleDansLeFoyer)).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.seuleDansLeFoyer))).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: new RegExp(textes.quitterLeFoyer) })).toBeNull()
     expect(screen.getByRole('link', { name: new RegExp(textes.supprimerMonCompte) })).toBeInTheDocument()
   })
@@ -268,7 +269,7 @@ describe('/compte/quitter : ce qui change, la preuve, puis le maintien', () => {
     await titre(textes.quitterLeFoyer)
     await prouve(user)
     await confirme(maintenir())
-    expect(await screen.findByRole('alert')).toHaveTextContent(textes.seuleDansLeFoyer)
+    expect(await screen.findByRole('alert')).toHaveTextContent(plain(textes.seuleDansLeFoyer))
     expect(routeur.state.location.pathname).toBe('/compte/quitter')
   })
 

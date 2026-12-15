@@ -46,7 +46,7 @@ test('Aujourd’hui : « Mangé » note la part prévue ; relue, la page offre d
     { foyer: sam.foyer, personne: sam.id, jour: day, repas: meal === 'lunch' ? 'dejeuner' : 'diner', part: prevue! },
   )
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Frigo : 2 parts de Lasagnes légumes' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Frigo : 2 parts de lasagnes légumes' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Mangé' }).click()
   await expect(page.getByRole('button', { name: 'Annuler le repas' })).toBeVisible()
@@ -54,7 +54,7 @@ test('Aujourd’hui : « Mangé » note la part prévue ; relue, la page offre d
   await page.reload()
   await expect(page.getByRole('button', { name: 'Annuler le repas' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mangé' })).toBeHidden()
-  await expect(page.getByRole('link', { name: /^Frigo : 1 part de Lasagnes légumes$/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Frigo\s: 1 part de lasagnes légumes$/ })).toBeVisible()
 })
 
 test('Budget : le revenu de Sam tapé à la première étape est enregistré ; relue, l’étape le montre', async ({ page }) => {
@@ -94,7 +94,7 @@ test('Frigo : « Jeter 1 part » des lasagnes ; relu, le plat n’en a plus qu�
   rangeDesParts(sam, 2)
   await entreParLeCode(page, sam)
 
-  await page.getByRole('link', { name: 'Frigo : 2 parts de Lasagnes légumes' }).click()
+  await page.getByRole('link', { name: 'Frigo : 2 parts de lasagnes légumes' }).click()
   await page.getByRole('link', { name: /^Lasagnes légumes, 2 parts/ }).click()
   const fiche = page.getByRole('dialog', { name: LASAGNES })
   await fiche.getByRole('button', { name: 'Jeter' }).click()

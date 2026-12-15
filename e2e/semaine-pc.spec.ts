@@ -35,7 +35,7 @@ const centre = async (element: Locator) => {
 const jours = (page: Page) => page.getByRole('region', { name: 'Les repas' })
 /** La ligne d'un repas, par la phrase qui la dit : un bouton pour un repas à venir, l'élément de liste pour un repas passé. */
 const repas = (page: Page, jour: string, moment: 'midi' | 'soir') =>
-  jours(page).locator('.sr-seul').filter({ hasText: new RegExp(`^${jour}, ${moment} :`) }).locator('xpath=..')
+  jours(page).locator('.sr-seul').filter({ hasText: new RegExp(`^${jour}, ${moment}\\s:`) }).locator('xpath=..')
 
 /** Les textes qui dépassent à droite de la carte de leur repas. */
 const sortentDeLeurCarte = (page: Page) =>

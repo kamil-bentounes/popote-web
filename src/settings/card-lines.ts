@@ -4,12 +4,19 @@ import { applianceName, applianceRank } from './kitchen/appliance-names'
 
 const textes = settings.states
 
-/** « Four, plaques » : les appareils dans l'ordre de « Mes appareils », le premier seul avec sa majuscule. */
+const LISTED_APPLIANCES = 3
+
+/**
+ * « Four, plaques » : les appareils dans l'ordre de « Mes appareils », le premier seul avec sa majuscule. Au-delà de trois, les deux
+ * premiers et le compte des autres : la ligne d'état reste une ligne.
+ */
 function appliancesLine(codes: readonly string[]): string {
   if (codes.length === 0) return textes.noAppliance
   const names = [...codes].sort((first, second) => applianceRank(first) - applianceRank(second)).map(applianceName)
   const [first = '', ...others] = names
-  return [first, ...others.map((name) => name.toLocaleLowerCase('fr'))].join(', ')
+  const written = [first, ...others.map((name) => name.toLocaleLowerCase('fr'))]
+  if (written.length <= LISTED_APPLIANCES) return written.join(', ')
+  return textes.appliancesAndOthers(written.slice(0, 2).join(', '), written.length - 2)
 }
 
 function goalsLine(goals: NonNullable<SettingsCards['goals']>): string {

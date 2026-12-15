@@ -326,7 +326,8 @@ function LineRow({ line, block, writable, actions }: { line: DayLine; block: Blo
   const content = (
     <>
       <span className="font-semibold">{line.label}</span>
-      {line.quantity !== null && <> {texts.day.quantity(line.quantity.amount, line.quantity.unit)}</>}{' '}
+      {/* Le libellé d'un aliment dit déjà sa quantité (« skyr × 2 pots ») : la redire la doublerait. */}
+      {line.kind !== 'food' && line.quantity !== null && <> {texts.day.quantity(line.quantity.amount, line.quantity.unit)}</>}{' '}
       <span className="text-note">{texts.day.values(line.kcal, line.protein_g)}</span>
     </>
   )

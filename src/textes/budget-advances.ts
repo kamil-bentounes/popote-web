@@ -14,11 +14,11 @@ export const advances = {
     reimburse: 'Me rembourser plutôt',
     /** Le Budget la refuse entre-temps (`409 avance_refusee`) : rien n'est noté. Proposées, sauf « déjà passée ». */
     refused: {
-      alreadyPassed: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} est déjà passée`, after: ' sur le compte joint : je ne note rien.' }),
-      alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci : je ne note rien.' }),
-      budgetNotSet: { strong: 'Le budget n’est pas encore posé :', after: ' je ne peux rien y noter.' } satisfies Phrase,
-      emptySeat: { strong: 'L’autre place du budget n’a encore personne :', after: ' je ne note rien.' } satisfies Phrase,
-      other: { strong: 'Le Budget ne l’a pas prise :', after: ' je ne note rien.' } satisfies Phrase,
+      alreadyPassed: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} est déjà passée`, after: ' sur le compte joint\u202f: je ne note rien.' }),
+      alreadyAdvanced: (label: string, lower: string): Phrase => ({ strong: `${theCharge(label, lower)} a déjà son avance`, after: ' ce mois-ci\u202f: je ne note rien.' }),
+      budgetNotSet: { strong: 'Le budget n’est pas encore posé\u202f:', after: ' je ne peux rien y noter.' } satisfies Phrase,
+      emptySeat: { strong: 'L’autre place du budget n’a encore personne\u202f:', after: ' je ne note rien.' } satisfies Phrase,
+      other: { strong: 'Le Budget ne l’a pas prise\u202f:', after: ' je ne note rien.' } satisfies Phrase,
     },
   },
 
@@ -37,7 +37,7 @@ export const advances = {
   },
 
   repeat: {
-    question: { before: 'Tant que ces prélèvements partent de ton compte, ', strong: 'je le refais chaque mois ?' } satisfies Phrase,
+    question: { before: 'Tant que ces prélèvements partent de ton compte, ', strong: 'je le refais chaque mois\u202f?' } satisfies Phrase,
     yes: 'Oui, chaque mois',
     once: 'Juste cette fois',
     every: { strong: 'D’accord.', after: ' Préviens-moi quand ils partiront du compte joint.' } satisfies Phrase,
@@ -48,12 +48,12 @@ export const advances = {
   card: {
     /** « **Tu as avancé 102,40 €.** Décembre : 588,60 € à verser. » (§ 6) */
     advanced: (who: string | null, amount: string): string => (who === null ? `Tu as avancé ${amount}.` : `${who} a avancé ${amount}.`),
-    next: (month: string, amount: string) => ` ${month} : ${amount} à verser.`,
+    next: (month: string, amount: string) => ` ${month}\u202f: ${amount} à verser.`,
   },
 
   confirm: {
     /** « **Sam dit que tu as payé : Restaurants, 45 €.** C'est ça ? » (proposée : l'API nomme les postes et les charges payés, pas ce que Sam a dit). */
-    question: (who: string, labels: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé : ${labels}, ${amount}.`, after: ' C’est ça ?' }),
+    question: (who: string, labels: string, amount: string): Phrase => ({ strong: `${who} dit que tu as payé\u202f: ${labels}, ${amount}.`, after: ' C’est ça\u202f?' }),
     /** Les deux réponses (proposées). */
     yes: 'Oui, c’est ça',
     no: 'Non',
@@ -64,8 +64,8 @@ export const advances = {
   cancel: {
     /** Le bouton d'une ligne de « Les dernières opérations » (proposée), avec ce qu'il annule pour le lecteur d'écran. */
     open: 'Annuler',
-    openFor: (label: string) => `Annuler : ${label}`,
-    question: { strong: 'L’annuler ?', after: ' Le poste et ton prochain virement reviennent comme avant.' } satisfies Phrase,
+    openFor: (label: string) => `Annuler\u202f: ${label}`,
+    question: { strong: 'L’annuler\u202f?', after: ' Le poste et ton prochain virement reviennent comme avant.' } satisfies Phrase,
     yes: 'Oui, l’annuler',
     no: 'Non, la garder',
     done: { strong: 'C’est annulé.', after: ' Le poste et le virement sont revenus comme avant.' } satisfies Phrase,
@@ -79,12 +79,12 @@ export const advances = {
   doublePayment: {
     /** « **Payée deux fois ?** L'électricité est passée sur le compte joint, et tu m'avais dit l'avoir payée de ton compte. » */
     question: (label: string, lower: string, payer: string | null): Phrase => ({
-      strong: 'Payée deux fois ?',
+      strong: 'Payée deux fois\u202f?',
       after: ` ${theCharge(label, lower)} est passée sur le compte joint, et ${payer === null ? 'tu m’avais dit l’avoir payée de ton compte' : `${payer} m’avait dit l’avoir payée de son compte`}.`,
     }),
     paidTwice: 'Oui, deux fois',
     mistaken: 'Je m’étais trompé',
-    kept: { before: 'Je garde les deux. Si on te rembourse, dis-le-moi : j’annulerai ton avance.', strong: '' } satisfies Phrase,
+    kept: { before: 'Je garde les deux. Si on te rembourse, dis-le-moi\u202f: j’annulerai ton avance.', strong: '' } satisfies Phrase,
     /** « Je m'étais trompé » (proposée). */
     cancelled: { strong: 'C’est annulé.', after: ' Ton avance est retirée, ton prochain virement est recalculé.' } satisfies Phrase,
   },

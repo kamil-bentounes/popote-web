@@ -1,10 +1,9 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { today as texts } from '../textes/today'
-import { Micro } from '../ui/icones'
-import { classes } from '../ui/classes'
 import { Pot } from '../ui/Pot'
 import { useWideScreen } from '../ui/useWideScreen'
+import { MicrophoneButton } from './MicrophoneButton'
 import type { TalkBarHandle } from './open-popote'
 import { PopoteColumn } from './PopoteColumn'
 import { PopoteSheet } from './PopoteSheet'
@@ -74,20 +73,7 @@ export function TalkBar({
     else if (place === 'conversation') (column ? field : bar).current?.focus()
   }, [column])
 
-  const shownMicrophone =
-    microphone === undefined ? (
-      <button
-        ref={microphoneButton}
-        type="button"
-        aria-label={texts.talkBar.microphone}
-        onClick={() => setVoiceOpen(true)}
-        className={classes(MICROPHONE, 'bg-ciel')}
-      >
-        <Micro className="size-6.5" />
-      </button>
-    ) : (
-      microphone
-    )
+  const shownMicrophone = microphone === undefined ? <MicrophoneButton ref={microphoneButton} onClick={() => setVoiceOpen(true)} /> : microphone
   return (
     <>
       {column ? (
@@ -131,7 +117,3 @@ export function TalkBar({
     </>
   )
 }
-
-/** Le gros micro de Popote, sans sa couleur. */
-export const MICROPHONE =
-  'grid size-12.5 shrink-0 cursor-pointer place-items-center rounded-pastille border-[length:var(--trait)] border-encre p-0 text-papier shadow-dur-petit focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-encre'

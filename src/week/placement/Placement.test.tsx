@@ -302,7 +302,7 @@ describe('Popote place les parts : la première fois (§ 5.1)', () => {
     await user.click(button(texts.placement.placeThem)!)
 
     const sheet = await screen.findByRole('dialog', { name: texts.placement.fillMeals.title })
-    expect(bubbleText()).toBe(texts.placement.fillMeals.title)
+    expect(bubbleText()).toBe(plain(texts.placement.fillMeals.title))
     expect(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.dinners })).toBeChecked()
     expect(within(sheet).getByRole('checkbox', { name: texts.placement.fillMeals.lunches })).not.toBeChecked()
     expect(within(sheet).getByText(texts.placement.fillMeals.remember)).toBeVisible()

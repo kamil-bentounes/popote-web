@@ -185,7 +185,7 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     await opens(user, 'fridge')
 
     expect(within(sheet()).queryByRole('radio', { name: texts.place.freezer })).toBeNull()
-    expect(plain(sheet().textContent)).toContain(texts.product.toCheck)
+    expect(plain(sheet().textContent)).toContain(plain(texts.product.toCheck))
   })
 
   it('« Enregistrer » n’envoie que ce qui change, sur la version lue, une seule fois, et le frigo montre ce que l’API a relu', async () => {

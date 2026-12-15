@@ -14,6 +14,7 @@ import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { budgetState } from '../test/budget'
 import { navigateurAvecCles, navigateurRefuse, OPTIONS_DE_CONNEXION, OPTIONS_DE_CREATION, PREUVE, PREUVE_ENVOYEE } from '../test/navigateur-cles'
+import { plain } from '../test/plain'
 import { todayState } from '../test/today'
 import { DUREES } from '../ui/mouvement'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -423,7 +424,7 @@ describe('l’empreinte à la porte', () => {
     serveur.use(defiDeConnexion())
     const { container } = monte('/entrer')
     expect(await screen.findByRole('heading', { name: entrer.retourTitre, level: 1 })).toBeInTheDocument()
-    expect(screen.getByText(entrer.retourBulle)).toBeInTheDocument()
+    expect(screen.getByText(plain(entrer.retourBulle))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: entrer.entrerAvecEmpreinte })).toBeInTheDocument()
     expect(screen.queryByLabelText(entrer.email)).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
@@ -498,7 +499,7 @@ describe('le code', () => {
     const { queryClient, routeur } = await versLeCode(user)
     queryClient.setQueryData(['lecture-de-la-personne-d-avant'], { prive: 'oui' })
     await user.type(champDuCode(), '482913')
-    expect(await screen.findByText(entrer.codeJuste)).toBeInTheDocument()
+    expect(await screen.findByText(plain(entrer.codeJuste))).toBeInTheDocument()
     expect(corps).toEqual({ method: 'email_code', email: 'sam@exemple.fr', code_request_id: DEMANDE.code_request_id, code: '482913' })
     expect(queryClient.getQueryData(['lecture-de-la-personne-d-avant'])).toBeUndefined()
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/'), { timeout: 3000 })
@@ -514,7 +515,7 @@ describe('le code', () => {
     const { routeur } = await versLeCode(user, '/entrer?retour=%2F%3Fmois%3D11')
     await user.click(champDuCode())
     await user.paste('482 913')
-    expect(await screen.findByText(entrer.codeJuste)).toBeInTheDocument()
+    expect(await screen.findByText(plain(entrer.codeJuste))).toBeInTheDocument()
     await waitFor(() => expect(routeur.state.location.href).toBe('/?mois=11'), { timeout: 3000 })
   })
 
@@ -620,7 +621,7 @@ describe('le code', () => {
     )
     const { routeur } = await versLeCode(user)
     await user.type(champDuCode(), '482913')
-    await screen.findByText(entrer.codeJuste)
+    await screen.findByText(plain(entrer.codeJuste))
     await user.click(screen.getByRole('button', { name: entrer.nouveauCode }))
     expect(demandes).toBe(1)
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/'), { timeout: 3000 })
@@ -658,7 +659,7 @@ describe('le code', () => {
     serveur.use(codeAccepte(), http.post(`${API}/sessions`, () => HttpResponse.error()), http.get(`${API}/me`, () => HttpResponse.json(MOI)))
     const { routeur, unmount } = await versLeCode(user)
     await user.type(champDuCode(), '482913')
-    expect(await screen.findByText(entrer.codeJuste)).toBeInTheDocument()
+    expect(await screen.findByText(plain(entrer.codeJuste))).toBeInTheDocument()
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/'), { timeout: 3000 })
     unmount()
     oublieLaDemande()
@@ -791,7 +792,7 @@ describe('la proposition d’empreinte (/entrer/cle)', () => {
     )
     const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
     await user.click(await screen.findByRole('button', { name: entrer.activer }))
-    expect(await screen.findByText(entrer.cleActivee, { selector: 'output' })).toBeInTheDocument()
+    expect(await screen.findByText(plain(entrer.cleActivee), { selector: 'output' })).toBeInTheDocument()
     expect(defi.corps).toEqual({ purpose: 'registration' })
     expect(create).toHaveBeenCalledOnce()
     expect(enregistrements).toHaveLength(1)
@@ -825,7 +826,7 @@ describe('la proposition d’empreinte (/entrer/cle)', () => {
     )
     monte('/entrer/cle')
     await user.click(await screen.findByRole('button', { name: entrer.activer }))
-    expect(await screen.findByText(entrer.cleActivee, { selector: 'output' }, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText(plain(entrer.cleActivee), { selector: 'output' }, { timeout: 3000 })).toBeInTheDocument()
     expect(cles).toHaveLength(2)
     expect(cles[1]).toBe(cles[0])
     expect(create).toHaveBeenCalledOnce()
@@ -870,7 +871,7 @@ describe('la proposition d’empreinte (/entrer/cle)', () => {
     serveur.use(moiConnu(), defiDEnregistrement(), http.post(`${API}/me/passkeys`, () => HttpResponse.json({}, { status: 201 })))
     const { routeur } = monte('/entrer/cle?retour=%2Fbudget')
     await user.click(await screen.findByRole('button', { name: entrer.activer }))
-    await screen.findByText(entrer.cleActivee, { selector: 'output' })
+    await screen.findByText(plain(entrer.cleActivee), { selector: 'output' })
     await act(() => routeur.navigate({ to: '/' }))
     await new Promise((fin) => setTimeout(fin, DUREES.anneau + 200))
     expect(routeur.state.location.pathname).toBe('/')

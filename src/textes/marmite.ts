@@ -10,8 +10,8 @@ export const annonces: Record<EtatMarmite, string> = {
   ecoute: 'Popote t’écoute.',
   reflexion: 'Popote réfléchit.',
   parole: 'Popote répond.',
-  joie: 'C’est fait, bravo !',
-  inquiet: 'Popote s’inquiète : quelque chose bloque.',
+  joie: 'C’est fait, bravo\u202f!',
+  inquiet: 'Popote s’inquiète\u202f: quelque chose bloque.',
 }
 
 /** Le « z z » qui flotte au-dessus de la marmite endormie : un signe dessiné, pas une phrase. */

@@ -11,6 +11,7 @@ import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { refusal, weekPatchOf } from '../../test/meals'
 import { DISHES, proposal } from '../../test/placement'
+import { plain } from '../../test/plain'
 import { API, bubbleText, ME, mountWeek } from '../../test/week-screen'
 import { day, LEA, portion, SAM, week } from '../../test/week'
 import { LONG_PRESS_MS } from './useCardDrag'
@@ -31,7 +32,7 @@ const curry = portion('curry', { dish_id: DISHES.curry.dish_id })
 const gratin = portion('gratin', { dish_id: DISHES.gratin.dish_id })
 const chili = portion('chili', { dish_id: DISHES.chili.dish_id })
 
-const CURRY_ROW = 'mercredi 18, soir : curry, pour Sam et Léa'
+const CURRY_ROW = 'mercredi 18, soir\u202f: curry, pour Sam et Léa'
 /** Le curry de nous deux mercredi soir, et ce que le test pose en plus. */
 const withCurry = (extra: Parameters<typeof week>[0] = {}) => week({ ...extra, meals: { 3: { dinner: [{ people: [SAM, LEA], state: 'planned', plan: curry }] }, ...extra.meals } })
 const curryOnTuesday = week({ meals: { 2: { lunch: [{ people: [SAM, LEA], state: 'planned', plan: curry }] } } })
@@ -102,7 +103,7 @@ describe('Déplacer un repas : choisir où (§ 5.2, § 16)', () => {
     expect(target('dimanche 15', 'dinner')).toBeVisible()
     // Pendant qu'on choisit, une ligne ne rouvre pas sa feuille.
     expect(screen.queryByRole('button', { name: CURRY_ROW })).toBeNull()
-    expect(screen.getByText(CURRY_ROW)).toBeInTheDocument()
+    expect(screen.getByText(plain(CURRY_ROW))).toBeInTheDocument()
     expect(await verifieAxe(container)).toEqual([])
   })
 
@@ -110,7 +111,7 @@ describe('Déplacer un repas : choisir où (§ 5.2, § 16)', () => {
     moveApi({ before: week({ meals: { 2: { dinner: [{ people: [SAM, LEA], state: 'away' }] } } }) })
     const { user } = await opens()
 
-    for (const row of ['mardi 17, soir : pas là', 'mercredi 18, soir : rien de prévu']) {
+    for (const row of ['mardi 17, soir\u202f: pas là', 'mercredi 18, soir\u202f: rien de prévu']) {
       await user.click(screen.getByRole('button', { name: row }))
       const sheet = await screen.findByRole('dialog')
       expect(within(sheet).getByRole('button', { name: texts.meal.away })).toBeVisible()
@@ -227,7 +228,7 @@ describe('Déplacer un repas : l’écriture (§ 5.2)', () => {
     })
     expect(document.activeElement?.closest('.bulle')).not.toBeNull()
     expect(targets()).toEqual([])
-    expect(screen.getByRole('button', { name: 'mardi 17, midi : curry, pour Sam et Léa' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'mardi 17, midi\u202f: curry, pour Sam et Léa' })).toBeVisible()
   })
 
   it('sur un repas occupé, les deux s’échangent, et Popote dit les deux', async () => {
@@ -245,7 +246,7 @@ describe('Déplacer un repas : l’écriture (§ 5.2)', () => {
       { person_id: SAM, slot_version: 1 },
       { person_id: LEA, slot_version: 1 },
     ])
-    expect(screen.getByRole('button', { name: 'mercredi 18, soir : gratin, pour Sam et Léa' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'mercredi 18, soir\u202f: gratin, pour Sam et Léa' })).toBeVisible()
   })
 
   it('une part congelée qui change de jour : Popote dit quand la sortir', async () => {
@@ -268,7 +269,7 @@ describe('Déplacer un repas : l’écriture (§ 5.2)', () => {
     const api = moveApi({ before: withCurry() })
     const { user } = await opens()
     await user.click(screen.getByRole('button', { name: texts.onlyMe }))
-    await startsMoving(user, 'mercredi 18, soir : curry')
+    await startsMoving(user, 'mercredi 18, soir\u202f: curry')
 
     await user.click(target(...TUESDAY_LUNCH))
 
@@ -426,7 +427,7 @@ describe('Glisser une carte (§ 5.2)', () => {
     expect(carried()).toBeNull()
     // Aucun clic n'a suivi le lâcher : le prochain, plus tard, n'est pas avalé.
     await new Promise((resolve) => setTimeout(resolve, 0))
-    fireEvent.click(row('mardi 17, midi : curry, pour Sam et Léa'))
+    fireEvent.click(row('mardi 17, midi\u202f: curry, pour Sam et Léa'))
     expect(await screen.findByRole('dialog')).toBeVisible()
   })
 
@@ -508,7 +509,7 @@ describe('Glisser une carte (§ 5.2)', () => {
     press(touched, FINGER)
     await waitFor(() => expect(targets()).toHaveLength(12))
     expect(fireEvent.contextMenu(touched)).toBe(false)
-    release(screen.getByText(CURRY_ROW), FINGER)
+    release(screen.getByText(plain(CURRY_ROW)), FINGER)
     fireEvent.click(row())
 
     expect(targets()).toEqual([])
@@ -612,7 +613,7 @@ describe('Glisser une carte (§ 5.2)', () => {
     drag(null)
     expect(targets()).toEqual([])
     release(null)
-    press(row('mardi 17, soir : pas là'))
+    press(row('mardi 17, soir\u202f: pas là'))
     drag(null)
     expect(targets()).toEqual([])
     release(null)

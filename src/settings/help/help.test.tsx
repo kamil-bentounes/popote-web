@@ -15,6 +15,7 @@ import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { today } from '../../textes/today'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { stubWidth } from '../../test/viewport'
 import { MotionProvider } from '../../ui/MotionProvider'
 import { IMAGE_MAX_BYTES } from './image'
@@ -187,8 +188,8 @@ describe('Signaler un bug (§ 10.1)', () => {
     api()
     const user = userEvent.setup()
     const { container } = monte('/reglages/aide/bug?ecran=reglages%2Faide')
-    expect(await screen.findByText(help.tell.title)).toBeVisible()
-    expect(screen.getByText(help.tell.question)).toBeVisible()
+    expect(await screen.findByText(plain(help.tell.title))).toBeVisible()
+    expect(screen.getByText(plain(help.tell.question))).toBeVisible()
     await verifieAxe(container)
     await tell(user, '   abcd   ')
     expect(await textField()).toHaveAccessibleDescription(help.tell.tooShort)
@@ -272,7 +273,7 @@ describe('Signaler un bug (§ 10.1)', () => {
     await tell(user, 'La liste ne se coche pas')
     await send(user)
     expect(await screen.findByText(help.sent.stamp)).toBeVisible()
-    expect(screen.getByText(help.sent.title)).toBeVisible()
+    expect(screen.getByText(plain(help.sent.title))).toBeVisible()
     expect(screen.getByText(help.sent.text)).toBeVisible()
     await verifieAxe(container)
     await user.click(screen.getByRole('link', { name: help.sent.back }))
@@ -455,7 +456,7 @@ describe('l’image (§ 10.1)', () => {
     await user.upload(imageInput()!, new File([PNG], 'capture.png', { type: 'image/png' }))
     await send(user)
     expect(await screen.findByText(help.sent.stamp)).toBeVisible()
-    expect(screen.getByText(help.sent.withoutImage)).toBeVisible()
+    expect(screen.getByText(plain(help.sent.withoutImage))).toBeVisible()
   })
 })
 
@@ -581,7 +582,7 @@ describe('Mes signalements (§ 10.2)', () => {
     api()
     monte('/reglages/aide')
     expect(await screen.findByText(help.mine.empty.title)).toBeVisible()
-    expect(screen.getByText(help.mine.empty.text)).toBeVisible()
+    expect(screen.getByText(plain(help.mine.empty.text))).toBeVisible()
     expect(screen.queryByRole('list', { name: help.mine.title })).toBeNull()
   })
 
@@ -737,7 +738,7 @@ describe('le détail d’un signalement (§ 10.2)', () => {
     api()
     detail(report(3, { state, text: null, messages: [word(1, 'owner', 'Ce n’est pas un bug : le minuteur suit la recette.')] }))
     monte(`/reglages/aide/${reportId(3)}`)
-    expect(await screen.findByText(help.detail.final)).toBeVisible()
+    expect(await screen.findByText(plain(help.detail.final))).toBeVisible()
     expect(screen.getByText('Ce n’est pas un bug : le minuteur suit la recette.')).toBeVisible()
     expect(within(await ticket()).getByText(help.detail.textErased)).toBeVisible()
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -806,7 +807,7 @@ describe('le détail d’un signalement (§ 10.2)', () => {
     const user = userEvent.setup()
     monte(`/reglages/aide/${reportId(2)}`)
     await addWord(user, 'Encore ce matin')
-    expect(await screen.findByText(help.detail.refused.closed)).toBeVisible()
+    expect(await screen.findByText(plain(help.detail.refused.closed))).toBeVisible()
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
   })
 

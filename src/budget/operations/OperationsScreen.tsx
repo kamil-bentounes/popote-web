@@ -18,7 +18,7 @@ import { Sun } from '../../ui/Sun'
 import { useMouvementReduit } from '../../ui/useMouvementReduit'
 import { AdvanceLine } from '../advances/AdvanceLine'
 import { StrongPhrase } from '../StrongPhrase'
-import { bubblePhrase, toSay, understood, type Said } from './labels'
+import { bubblePhrase, isEmpty, toSay, understood, type Said } from './labels'
 import { OperationRow } from './OperationRow'
 import { useLabelWrites } from './useLabelWrites'
 import { useValidation } from './useValidation'
@@ -38,8 +38,9 @@ export function OperationsScreen() {
   const navigate = useNavigate()
   const reduced = useMouvementReduit()
   const { data: list } = useToSort()
-  // Une panne de l'état du budget ne prend pas l'écran : elle ne cache que « en attente chez ta banque » et les validées.
-  const { data: budget } = useQuery(budgetOptions)
+  // Une panne de l'état du budget ne prend pas l'écran : elle ne cache que « en attente chez ta banque », les validées, et que le
+  // compte joint n'est pas branché.
+  const { data: budget, isPending: budgetPending } = useQuery(budgetOptions)
   const [said, setSaid] = useState<Said>({ kind: 'look' })
   // La liste validée, gardée le temps de la fête : la relecture qui suit la viderait sous les coches.
   const [celebrated, setCelebrated] = useState<OperationList | null>(null)
@@ -87,6 +88,9 @@ export function OperationsScreen() {
   const count = household.length + personal.length
   const remaining = list ? toSay(list) : 0
   const pendingAtBank = budget?.to_sort.pending_at_bank ?? 0
+  const jointConnected = budget?.bank.state !== 'none'
+  // Une liste vide se dit d'après le compte joint : la bulle attend son état plutôt que d'annoncer une phrase puis une autre.
+  const reading = list === undefined || (isEmpty(list) && budgetPending)
 
   return (
     <Screen className="relative min-h-dvh overflow-clip">
@@ -111,7 +115,7 @@ export function OperationsScreen() {
       <div className="relative z-10 flex min-h-30 items-center gap-2 px-4 pt-2">
         <Pot etat="repos" className="size-24 shrink-0" />
         <Bubble ref={bubbleRef} tabIndex={-1} announce className="min-w-0 flex-auto text-texte">
-          {list === undefined ? texts.loading : <StrongPhrase phrase={bubblePhrase(list, said)} />}
+          {reading ? texts.loading : <StrongPhrase phrase={bubblePhrase(list, said, jointConnected)} />}
         </Bubble>
       </div>
       <div className="relative z-10 flex flex-col gap-2.75 px-4 pt-3 pb-6">
@@ -129,6 +133,11 @@ export function OperationsScreen() {
               </section>
             )}
           </>
+        )}
+        {list && isEmpty(list) && !jointConnected && (
+          <Link to="/budget/banque" className="lien self-start">
+            {texts.connectJoint}
+          </Link>
         )}
         {list && pendingAtBank > 0 && <p className="text-pastille texte-doux">{texts.pendingAtBank(pendingAtBank)}</p>}
         {list && (

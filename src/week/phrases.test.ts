@@ -29,7 +29,7 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
   it('1. avec un remplacement, Popote le propose pour le premier repas perdu, s’il est dans la semaine lue (§ 6.1)', () => {
     const replacement = { dish_id: 'l', short_name: 'lasagnes', portion_id: 'p9', portion_version: 1 }
     const bubble = { kind: 'part_taken' as const, taker_first_name: 'Léa', dish_short_name: 'gratin', lost_meals: [lunch(1), dinner(2)], ids: ['n1', 'n2'], replacement }
-    expect(said(bubble).text).toBe('Léa a mangé 2 parts prévues pour toi. Je te mets une part de lasagnes demain midi ?')
+    expect(said(bubble).text).toBe('Léa a mangé 2 parts prévues pour toi. Je te mets une part de lasagnes demain midi\u202f?')
     expect(said({ ...bubble, lost_meals: [dinner(9)] }).text).toBe('Léa a mangé ta part de gratin. Ton repas de mardi 24 soir est à remplir.')
   })
 
@@ -40,10 +40,10 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
   })
 
   it('2. des parts neuves : « votre semaine » à deux, « ta semaine » seul, et le singulier', () => {
-    expect(said({ kind: 'fresh_portions', count: 6 })).toEqual({ strong: '6 parts toutes fraîches !', text: '6 parts toutes fraîches ! Je les place dans votre semaine ?' })
-    expect(said({ kind: 'fresh_portions', count: 1 }).text).toBe('Une part toute fraîche ! Je la place dans votre semaine ?')
+    expect(said({ kind: 'fresh_portions', count: 6 })).toEqual({ strong: '6 parts toutes fraîches\u202f!', text: '6 parts toutes fraîches\u202f! Je les place dans votre semaine\u202f?' })
+    expect(said({ kind: 'fresh_portions', count: 1 }).text).toBe('Une part toute fraîche\u202f! Je la place dans votre semaine\u202f?')
     expect(said({ kind: 'fresh_portions', count: 6 }, { people: [{ person_id: SAM, first_name: 'Sam', color_slot: 1 }] }).text).toBe(
-      '6 parts toutes fraîches ! Je les place dans ta semaine ?',
+      '6 parts toutes fraîches\u202f! Je les place dans ta semaine\u202f?',
     )
   })
 
@@ -64,27 +64,27 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
 
   it('4. des repas pas notés : hier, un autre jour, ou depuis le plus ancien', () => {
     const bubble = { kind: 'uncaught_meals' as const, count: 2, oldest_day: day(-1), newest_day: day(-1) }
-    expect(said(bubble)).toEqual({ strong: 'Hier, 2 repas pas notés.', text: 'Hier, 2 repas pas notés. On les rattrape ?' })
-    expect(said({ ...bubble, count: 1, oldest_day: day(-3), newest_day: day(-3) }).text).toBe('Jeudi, 1 repas pas noté. On le rattrape ?')
-    expect(said({ ...bubble, count: 5, oldest_day: day(-4), newest_day: day(-1) }).text).toBe('Depuis mercredi, 5 repas pas notés. On les rattrape ?')
-    expect(said({ ...bubble, count: 1, oldest_day: day(0), newest_day: day(0) }).text).toBe('Aujourd’hui, 1 repas pas noté. On le rattrape ?')
+    expect(said(bubble)).toEqual({ strong: 'Hier, 2 repas pas notés.', text: 'Hier, 2 repas pas notés. On les rattrape\u202f?' })
+    expect(said({ ...bubble, count: 1, oldest_day: day(-3), newest_day: day(-3) }).text).toBe('Jeudi, 1 repas pas noté. On le rattrape\u202f?')
+    expect(said({ ...bubble, count: 5, oldest_day: day(-4), newest_day: day(-1) }).text).toBe('Depuis mercredi, 5 repas pas notés. On les rattrape\u202f?')
+    expect(said({ ...bubble, count: 1, oldest_day: day(0), newest_day: day(0) }).text).toBe('Aujourd’hui, 1 repas pas noté. On le rattrape\u202f?')
   })
 
   it('4. au-delà de six jours, le nom du jour seul serait ambigu : il porte son numéro', () => {
-    expect(said({ kind: 'uncaught_meals', count: 3, oldest_day: day(-7), newest_day: day(-2) }).text).toBe('Depuis dimanche 8, 3 repas pas notés. On les rattrape ?')
+    expect(said({ kind: 'uncaught_meals', count: 3, oldest_day: day(-7), newest_day: day(-2) }).text).toBe('Depuis dimanche 8, 3 repas pas notés. On les rattrape\u202f?')
   })
 
   it('5. un repas à remplir d’ici demain soir, après le prochain repas prévu', () => {
     const bubble = { kind: 'empty_meal_ahead' as const, empty: lunch(1), next_planned: { ...dinner(0), plan: portion('lasagnes') } }
-    expect(said(bubble)).toEqual({ strong: 'Ce soir : lasagnes.', text: 'Ce soir : lasagnes. Et demain midi, tu manges où ?' })
-    expect(said({ ...bubble, next_planned: { ...lunch(1), plan: other('Resto') }, empty: dinner(1) }).text).toBe('Demain midi : Resto. Et demain soir, tu manges où ?')
-    expect(said({ ...bubble, next_planned: null, empty: dinner(0) })).toEqual({ strong: 'Ce soir, tu manges où ?', text: 'Ce soir, tu manges où ?' })
+    expect(said(bubble)).toEqual({ strong: 'Ce soir\u202f: lasagnes.', text: 'Ce soir\u202f: lasagnes. Et demain midi, tu manges où\u202f?' })
+    expect(said({ ...bubble, next_planned: { ...lunch(1), plan: other('Resto') }, empty: dinner(1) }).text).toBe('Demain midi\u202f: Resto. Et demain soir, tu manges où\u202f?')
+    expect(said({ ...bubble, next_planned: null, empty: dinner(0) })).toEqual({ strong: 'Ce soir, tu manges où\u202f?', text: 'Ce soir, tu manges où\u202f?' })
   })
 
   it('6. rien à faire : le prochain repas et jusqu’où c’est prévu', () => {
     const bubble = { kind: 'all_set' as const, next: { ...dinner(0), plan: portion('lasagnes') }, covered_until: dinner(4) }
-    expect(said(bubble)).toEqual({ strong: 'Ce soir : lasagnes.', text: 'Ce soir : lasagnes. C’est prévu jusqu’à jeudi soir.' })
-    expect(said({ ...bubble, covered_until: null }).text).toBe('Ce soir : lasagnes.')
+    expect(said(bubble)).toEqual({ strong: 'Ce soir\u202f: lasagnes.', text: 'Ce soir\u202f: lasagnes. C’est prévu jusqu’à jeudi soir.' })
+    expect(said({ ...bubble, covered_until: null }).text).toBe('Ce soir\u202f: lasagnes.')
     // « pas là » toute la semaine : rien de prévu à manger, mais tout est couvert
     expect(said({ ...bubble, next: null })).toEqual({ strong: 'C’est prévu jusqu’à jeudi soir.', text: 'C’est prévu jusqu’à jeudi soir.' })
     expect(said({ ...bubble, next: null, covered_until: null })).toEqual({ strong: 'Rien à faire pour l’instant.', text: 'Rien à faire pour l’instant.' })

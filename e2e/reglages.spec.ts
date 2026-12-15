@@ -236,6 +236,22 @@ test('à 320 px, aucune carte ne déborde : les noms et les lignes d’état pas
   const coupees = await cartes(page).locator('.carte-reglage-etat').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
   expect(coupees).toEqual([])
   expect(await chevauchent(cartes(page))).toEqual([])
+  // Un nom plus large que la carte (« Notifications ») se coupe là où le navigateur met un trait d'union, jamais au milieu d'une syllabe sans trait.
+  const coupesSansTrait = await cartes(page).evaluateAll((liens) =>
+    liens.flatMap((lien) => {
+      const nom = [...lien.childNodes].find((noeud) => noeud.nodeType === Node.TEXT_NODE && noeud.textContent!.trim() !== '')!
+      if (getComputedStyle(lien).hyphens === 'auto') return []
+      return [...nom.textContent!.matchAll(/\S+/g)]
+        .filter((mot) => {
+          const etendue = document.createRange()
+          etendue.setStart(nom, mot.index)
+          etendue.setEnd(nom, mot.index + mot[0].length)
+          return new Set([...etendue.getClientRects()].filter((boite) => boite.width > 0).map((boite) => Math.round(boite.top))).size > 1
+        })
+        .map((mot) => mot[0])
+    }),
+  )
+  expect(coupesSansTrait).toEqual([])
 })
 
 test('notre foyer : un prénom de 30 lettres passe à la ligne, et les deux avatars restent dans la carte', async ({ page }) => {
@@ -515,7 +531,7 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
   await photographie(page, 'popote.png', { fullPage: true })
 
   await voix.getByRole('button', { name: 'Écouter' }).click()
-  expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam !'])
+  expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam\u202f!'])
 })
 
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {

@@ -29,7 +29,7 @@ const GRATIN = '00000000-0000-4000-8000-0000000000d1'
 const CURRY = '00000000-0000-4000-8000-0000000000d2'
 const CHILI = '00000000-0000-4000-8000-0000000000d3'
 const part = (index: number) => `00000000-0000-4000-8000-0000000000e${index}`
-const TONIGHT_ROW = 'dimanche 15, soir : rien de prévu'
+const TONIGHT_ROW = 'dimanche 15, soir\u202f: rien de prévu'
 
 const planned = (offset: number, personId: string, meal: 'lunch' | 'dinner' = 'dinner') => ({ day: day(offset), meal, person_id: personId, slot_version: 1 })
 const FORBIDDEN = { eat: false, freeze: 'no' as const, take_out: false, discard: true, correct: false, remove: true, ate_expired: false }
@@ -155,19 +155,19 @@ async function recap(user: User, sheet: HTMLElement) {
   await waitFor(() => expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeEnabled())
   await waitFor(() => expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).not.toHaveAttribute('aria-busy'))
   await tap(user, sheet, texts.eatMore.done)
-  return plain((await within(sheet).findByText(texts.eatMore.recap([], 0, 0).strong)).parentElement!.textContent)
+  return plain((await within(sheet).findByText(plain(texts.eatMore.recap([], 0, 0).strong))).parentElement!.textContent)
 }
 
 describe('Manger autre chose en plus (§ 6.1)', () => {
   it('s’offre dans la feuille de mon repas de ce soir, pas pour un autre jour ni pour la ligne de Léa seule', async () => {
     eatMoreApi({ before: week({ meals: { 0: { dinner: [{ people: [LEA], state: 'away' }] } } }) })
-    const { user, sheet } = await opens('dimanche 15, soir : pas là, pour Léa')
+    const { user, sheet } = await opens('dimanche 15, soir\u202f: pas là, pour Léa')
     expect(within(sheet).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
     // Échap, que jsdom ne joue pas : le dialogue reçoit son `cancel`.
     fireEvent(sheet, new Event('cancel', { cancelable: true }))
     await closed()
 
-    await user.click(screen.getByRole('button', { name: 'lundi 16, soir : rien de prévu' }))
+    await user.click(screen.getByRole('button', { name: 'lundi 16, soir\u202f: rien de prévu' }))
     const tomorrow = await screen.findByRole('dialog', { name: 'Demain soir' })
     expect(within(tomorrow).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
   })
@@ -180,7 +180,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(dishes(texts.eatMore.fridge)).toEqual(['gratin à manger aujourd’hui, 3 parts − 0 +', 'chili encore 4 jours, 1 part − 0 +'])
     expect(dishes(texts.eatMore.freezer)).toEqual(['curry à décongeler, 1 part − 0 +', 'chili à décongeler, 1 part − 0 +'])
     expect(within(sheet).getByRole('heading', { level: 4, name: texts.eatMore.otherThing })).toBeVisible()
-    expect(within(sheet).getByText(todayTexts.soon.listening)).toBeVisible()
+    expect(within(sheet).getByText(plain(todayTexts.soon.listening))).toBeVisible()
     expect(title(sheet)).toHaveFocus()
     expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeDisabled()
     expect(await verifieAxe(sheet)).toEqual([])
@@ -288,7 +288,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     await recap(user, sheet)
     await tap(user, sheet, texts.eatMore.note)
 
-    const question = await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de chili demain midi ?' })
+    const question = await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de chili demain midi\u202f?' })
     await waitFor(() => expect(question).toHaveFocus())
     await tap(user, sheet, texts.eatMore.yes)
 
@@ -313,7 +313,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     await recap(user, sheet)
     await tap(user, sheet, texts.eatMore.note)
 
-    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de lasagnes demain midi ?' })
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de lasagnes demain midi\u202f?' })
     await tap(user, sheet, texts.eatMore.yes)
 
     await closed()
@@ -335,10 +335,10 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     await add(user, sheet, texts.eatMore.fridge, 'gratin')
     await recap(user, sheet)
     await tap(user, sheet, texts.eatMore.note)
-    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de chili demain midi ?' })
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de chili demain midi\u202f?' })
     await tap(user, sheet, texts.eatMore.yes)
 
-    expect(await within(sheet).findByRole('heading', { level: 3, name: /^Je te mets une part de gratin .* soir \?$/ })).toBeVisible()
+    expect(await within(sheet).findByRole('heading', { level: 3, name: /^Je te mets une part de gratin .* soir\s\?$/ })).toBeVisible()
     expect(within(sheet).getByText('Pas possible pour ce repas.')).toBeVisible()
     expect(api.changes).toHaveLength(1)
     await tap(user, sheet, texts.eatMore.later)
