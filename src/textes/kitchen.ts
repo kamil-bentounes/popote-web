@@ -290,7 +290,7 @@ export const kitchen = {
     changeSplit: 'Changer le partage',
     changeCount: 'Changer le nombre',
     /** Le nom du bouton : avec deux recettes, deux « Changer le partage » se distinguent par leur plat. */
-    changeOf: (label: string, title: string) => `${label} de « ${title} »`,
+    changeOf: (label: string, title: string) => `${label} de ${quoted(title)}`,
     splitTitle: (title: string) => `${title}\u202f: combien pour chacun\u202f?`,
     countTitle: (title: string) => `${title}\u202f: combien de barquettes\u202f?`,
     fewer: (name: string) => `Une de moins pour ${name}`,
