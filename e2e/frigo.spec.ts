@@ -276,8 +276,9 @@ test('hors ligne et sans service worker, « Voir la semaine » dont le code n’
   await context.setOffline(false)
   await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
   expect(chargements).toBe(1)
-  // Les morceaux refusés hors ligne : la console les signale, et rien d'autre.
-  expect(problemes.splice(0).filter((probleme) => !/ERR_INTERNET_DISCONNECTED|dynamically imported module|erreur de route/.test(probleme))).toEqual([])
+  // Les morceaux refusés hors ligne : la console les signale, et rien d'autre (Chromium, puis WebKit, chacun à sa façon).
+  const refused = /ERR_INTERNET_DISCONNECTED|dynamically imported module|WebKit encountered an internal error|Importing a module script failed|erreur de route/
+  expect(problemes.splice(0).filter((probleme) => !refused.test(probleme))).toEqual([])
 })
 
 test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo vide au-dessus de l’étagère', async ({ page }, testInfo) => {
