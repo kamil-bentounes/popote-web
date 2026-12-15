@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { kitchen as texts } from '../textes/kitchen'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
+import { focusLost } from '../ui/focus'
 import { Bell } from '../ui/icones'
 import { variantesCloche, variantesSecousse } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
@@ -87,7 +88,7 @@ export function KitchenAlarms({ timers, serverNow, readAt, titleOf, onOut, onPlu
       if (!element.open) return
       // `close()` rend le focus à ce qui l'avait avant `showModal()` : rien, pour une alarme déjà là à l'ouverture de la page.
       element.close()
-      if (document.activeElement === null || document.activeElement === document.body) leftWithoutFocus()
+      if (focusLost()) leftWithoutFocus()
       return
     }
     if (!element.open) element.showModal()
