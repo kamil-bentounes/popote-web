@@ -356,6 +356,10 @@ export const today = {
         kcal: (food: string, per: string) => `Calories ${per} ${of(food)}`,
         protein: (food: string, per: string) => `Protéines ${per} ${of(food)}, en g`,
         portion: (food: string, per: string) => `Grammes ${per} ${of(food)}`,
+        /** Au frigo (spec Semaine et Frigo § 11.3), le produit n'a pas encore de nom : la personne garde ou corrige celui qui est lu. */
+        name: 'Nom du produit',
+        nameMissing: 'Écris son nom.',
+        thisProduct: 'ce produit',
         save: 'Enregistrer',
         unreadable: { strong: 'Je n’arrive pas à lire cette étiquette.' } satisfies Phrase,
         tooMany: { strong: 'Trois photos au plus', after: '\u202f: le devant et le dos du même produit.' } satisfies Phrase,

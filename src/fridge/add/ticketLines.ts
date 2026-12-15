@@ -71,6 +71,15 @@ export const blankLine = (): NewLine => ({
   alreadyThere: false,
 })
 
+/** Le produit appris sur son étiquette (§ 11.3) : connu, il reste à dire combien il y en a ; rien n'est coché d'avance. */
+export const labelLine = (name: string, unit: string | null): NewLine => ({
+  ...blankLine(),
+  checked: false,
+  name,
+  unit: unit ?? '',
+  known: true,
+})
+
 /** « Un plat tout prêt » : des parts à nommer, aux valeurs lues sur l'étiquette tant que la personne ne les dit pas estimées. */
 export const readyDishLine = (): NewLine => ({ ...blankLine(), asDish: true, dish: { kcalPerPart: '', proteinPerPart: '', estimated: false } })
 
