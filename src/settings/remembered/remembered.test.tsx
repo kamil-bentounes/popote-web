@@ -41,8 +41,8 @@ const OIGNON = { id: 'a2', genre: 'unit_weight', scope: 'household', food_id: 'f
 const DUREES = { id: 'd1', genre: 'step_duration', scope: 'household', observations: 3 } as const
 // Les rayons arrivent par leur code ; `rayon_futur`, un rayon que l'API aurait ajouté depuis cette version de l'écran.
 const MARCHE = { id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['chilled', 'rayon_futur', 'produce'] } as const
-// Le mot arrive sous sa forme comparable, sans accent ni majuscule.
-const CREME = { id: 'w1', genre: 'ingredient_word', scope: 'household', term: 'creme', food_id: 'f-3', food_name: 'Crème liquide 30 %' } as const
+// Le mot arrive tel que le foyer l'a écrit (`word`), à côté de sa forme comparable (`term`).
+const CREME = { id: 'w1', genre: 'ingredient_word', scope: 'household', term: 'creme', word: 'Crème', food_id: 'f-3', food_name: 'Crème liquide 30 %' } as const
 const TOUT: readonly Chose[] = [POT, OIGNON, DUREES, MARCHE]
 // Ce que rend l'API, dans son ordre d'affichage.
 const GENRES: readonly Genre[] = ['unit_weight', 'ingredient_word', 'step_duration', 'aisle_order']
@@ -209,14 +209,14 @@ describe('« Ce que j’ai retenu », la page', () => {
     const { envois } = api({ choses: [...TOUT, CREME] })
     monte()
     await titre()
-    expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, 'creme, c’est Crème liquide 30 %', textes.stepDurations, LIGNE_MARCHE])
+    expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, 'Crème, c’est Crème liquide 30 %', textes.stepDurations, LIGNE_MARCHE])
     expect(within(deVous()).getAllByRole('heading', { level: 3 }).map((titreDeGenre) => titreDeGenre.textContent)).toEqual([
       textes.genres.unit_weight,
       'Les mots des recettes',
       textes.genres.aisle_order,
     ])
     expect(screen.queryByRole('button', { name: 'Tout oublier\u202f: Les mots des recettes' })).toBeNull()
-    await userEvent.click(croix('creme, c’est Crème liquide 30 %'))
+    await userEvent.click(croix('Crème, c’est Crème liquide 30 %'))
     await waitFor(() => expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, textes.stepDurations, LIGNE_MARCHE]))
     expect(envois).toEqual([
       { methode: 'POST', url: '/api/v1/me/forgettings', body: { id: expect.stringMatching(UUID), genre: 'ingredient_word', item_id: 'w1' }, key: expect.stringMatching(/^".+"$/) },
