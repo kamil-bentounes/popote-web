@@ -141,6 +141,8 @@ export const fridge = {
     /** Proposé : le repas où noter les parts (celui d'« Aujourd'hui », ou les repas pas notés) n'a pas pu se lire. */
     unreadMeals: 'Je n’ai pas pu lire tes repas.',
     keep: (count: number) => `Non, je ${isOne(count) ? 'la' : 'les'} ressortirai`,
+    /** Proposé : la part sortie pour un membre sans prénom ; à moi ou à l'autre, c'est la question du rattrapage (§ 4.6). */
+    placeUnnamed: (when: string) => `Je la mets ${when}\u202f?`,
     done: {
       /** Le mot de « Mangé » sur l'accueil. */
       eat: { strong: 'Bon appétit\u202f!' } satisfies Phrase,

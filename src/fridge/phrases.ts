@@ -1,4 +1,5 @@
 import type { IneligibleReason } from '../api/ressources/catch-up'
+import type { Meal } from '../api/ressources/dish'
 import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
@@ -14,8 +15,18 @@ const eveningOf = (today: string, day: string) => week.moment(offsetFrom(today, 
 
 const INELIGIBLE: Partial<Record<IneligibleReason, string>> = week.catchUp.ineligible
 
+const mealList = new Intl.ListFormat('fr', { type: 'conjunction' })
+
 /** Pourquoi une part refuse son devenir ; une raison sans texte à elle, ou pas de raison, se dit « Pas possible pour cette part. ». */
 export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? INELIGIBLE[reason] : undefined) ?? week.catchUp.ineligible.other
+
+/** Les repas que des parts quittent, chacun une fois, dans l'ordre de la semaine : « mardi soir et jeudi midi ». */
+export function mealsLeft(meals: readonly Meal[], today: string): string {
+  const said = new Map<string, string>()
+  // Le jour, puis le midi avant le soir.
+  for (const { day, meal } of meals) said.set(`${day} ${meal === 'lunch' ? 0 : 1}`, texts.mealOn(formatWeekdayIn(today, day), meal))
+  return mealList.format([...said].sort(([left], [right]) => left.localeCompare(right)).map(([, text]) => text))
+}
 
 /**
  * Le mot de la porte (§ 8) : le plat seul, ou les parts et les plats ; « à jeter » passe avant « à sortir », et prend la place des

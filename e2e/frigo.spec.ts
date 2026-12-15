@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
-import { CURRY, simuleLApi } from './aides/frigo.ts'
+import { CURRY, GESTE, simuleLApi } from './aides/frigo.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -158,6 +158,51 @@ test('sortir deux parts depuis la fiche, au clavier, puis annuler : 44 px et auc
   await expect(fiche.getByRole('status')).toHaveText('Annulé.')
   await expect(parts.first()).toBeFocused()
   await expect(parts.first()).not.toContainText('sortie')
+})
+
+test('sortir une part prévue samedi soir : Popote libère samedi et propose demain midi, « Oui » au clavier la pose (§ 4.6)', async ({ page, browserName }, testInfo) => {
+  const fiche = `/api/v1/dishes/${CURRY.dish.dish_id}`
+  const [premiere, ...autres] = CURRY.portions
+  const samedi = { day: '2026-11-21', meal: 'dinner', person_id: premiere!.for_person_id }
+  const prevue = { ...premiere!, planned_on: { ...samedi, slot_version: 5 } }
+  const sortie = { ...prevue, version: 2, place: 'fridge', state: 'taken_out', due_on: '2026-11-17', planned_on: null, urgency: { code: 'taken_out_today' } }
+  const offre = { day: '2026-11-16', meal: 'lunch', person_id: samedi.person_id, portion_id: prevue.portion_id, slot_version: 3 }
+  await page.route(`**${fiche}`, (route) => route.fulfill({ json: { ...CURRY, portions: [prevue, ...autres] } }))
+  await page.route(`**${fiche}/take-outs`, (route) =>
+    route.fulfill({
+      status: 201,
+      json: { outcome: 'done', gesture_id: GESTE, undo_until: '2026-11-15T19:00:30Z', dish: { ...CURRY, portions: [sortie, ...autres] }, week_patch: {}, released_meals: [samedi], offers: [offre] },
+    }),
+  )
+  await page.route('**/api/v1/meal-changes', (route) => route.fulfill({ status: 201, json: { consequences: [], week_patch: {} } }))
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const dialogue = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await dialogue.getByRole('button', { name: 'Sortir' }).focus()
+  await page.keyboard.press('Enter')
+  await dialogue.getByRole('button', { name: 'Sortir 1 part' }).press('Enter')
+
+  await expect(dialogue.getByRole('status')).toHaveText('Une part sortie ! Je la retire de samedi soir.')
+  await expect(dialogue.getByText('Je te la mets demain midi ?')).toBeFocused()
+  await page.evaluate(() => document.fonts.ready)
+  await expectNoHorizontalScroll(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-sortie-offre.png') })
+
+  const envoi = page.waitForRequest((request) => request.url().endsWith('/meal-changes'))
+  await page.keyboard.press('Tab')
+  await expect(dialogue.getByRole('button', { name: 'Oui' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  const corps = (await envoi).postDataJSON() as object
+  expect(corps).toEqual({
+    id: expect.any(String),
+    day: '2026-11-16',
+    meal: 'lunch',
+    persons: [{ person_id: offre.person_id, slot_version: 3, plan: { kind: 'portion', dish_id: CURRY.dish.dish_id, portion_id: prevue.portion_id } }],
+  })
+  await expect(dialogue.getByRole('status')).toHaveText('Curry demain midi.')
+  await expect(dialogue.getByRole('status')).toBeFocused()
+  await expect(dialogue.getByRole('button', { name: 'Oui' })).toHaveCount(0)
 })
 
 test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et aucune violation axe dans le menu et les jours', async ({ page, browserName }, testInfo) => {
