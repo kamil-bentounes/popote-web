@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
-import { CURRY, simuleLApi } from './aides/frigo.ts'
+import { CURRY, FRIGO, GESTE, simuleLApi } from './aides/frigo.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -160,6 +160,51 @@ test('sortir deux parts depuis la fiche, au clavier, puis annuler : 44 px et auc
   await expect(parts.first()).not.toContainText('sortie')
 })
 
+test('sortir une part prévue samedi soir : Popote libère samedi et propose demain midi, « Oui » au clavier la pose (§ 4.6)', async ({ page, browserName }, testInfo) => {
+  const fiche = `/api/v1/dishes/${CURRY.dish.dish_id}`
+  const [premiere, ...autres] = CURRY.portions
+  const samedi = { day: '2026-11-21', meal: 'dinner', person_id: premiere!.for_person_id }
+  const prevue = { ...premiere!, planned_on: { ...samedi, slot_version: 5 } }
+  const sortie = { ...prevue, version: 2, place: 'fridge', state: 'taken_out', due_on: '2026-11-17', planned_on: null, urgency: { code: 'taken_out_today' } }
+  const offre = { day: '2026-11-16', meal: 'lunch', person_id: samedi.person_id, portion_id: prevue.portion_id, slot_version: 3 }
+  await page.route(`**${fiche}`, (route) => route.fulfill({ json: { ...CURRY, portions: [prevue, ...autres] } }))
+  await page.route(`**${fiche}/take-outs`, (route) =>
+    route.fulfill({
+      status: 201,
+      json: { outcome: 'done', gesture_id: GESTE, undo_until: '2026-11-15T19:00:30Z', dish: { ...CURRY, portions: [sortie, ...autres] }, week_patch: {}, released_meals: [samedi], offers: [offre] },
+    }),
+  )
+  await page.route('**/api/v1/meal-changes', (route) => route.fulfill({ status: 201, json: { consequences: [], week_patch: {} } }))
+  await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
+  const dialogue = page.getByRole('dialog', { name: 'Curry de lentilles' })
+  await dialogue.getByRole('button', { name: 'Sortir' }).focus()
+  await page.keyboard.press('Enter')
+  await dialogue.getByRole('button', { name: 'Sortir 1 part' }).press('Enter')
+
+  await expect(dialogue.getByRole('status')).toHaveText('Une part sortie ! Je la retire de samedi soir.')
+  await expect(dialogue.getByText('Je te la mets demain midi ?')).toBeFocused()
+  await page.evaluate(() => document.fonts.ready)
+  await expectNoHorizontalScroll(page)
+  expect(await tropPetits(page)).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
+  if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('fiche-sortie-offre.png') })
+
+  const envoi = page.waitForRequest((request) => request.url().endsWith('/meal-changes'))
+  await page.keyboard.press('Tab')
+  await expect(dialogue.getByRole('button', { name: 'Oui' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  const corps = (await envoi).postDataJSON() as object
+  expect(corps).toEqual({
+    id: expect.any(String),
+    day: '2026-11-16',
+    meal: 'lunch',
+    persons: [{ person_id: offre.person_id, slot_version: 3, plan: { kind: 'portion', dish_id: CURRY.dish.dish_id, portion_id: prevue.portion_id } }],
+  })
+  await expect(dialogue.getByRole('status')).toHaveText('Curry demain midi.')
+  await expect(dialogue.getByRole('status')).toBeFocused()
+  await expect(dialogue.getByRole('button', { name: 'Oui' })).toHaveCount(0)
+})
+
 test('corriger le jour de cuisson puis retirer une part, au clavier : 44 px et aucune violation axe dans le menu et les jours', async ({ page, browserName }, testInfo) => {
   await page.goto(`/frigo/plat/${CURRY.dish.dish_id}`)
   const fiche = page.getByRole('dialog', { name: 'Curry de lentilles' })
@@ -210,6 +255,53 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(fiche).toBeHidden()
   await expect(page).toHaveURL('/frigo')
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
+})
+
+test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo vide au-dessus de l’étagère', async ({ page }, testInfo) => {
+  const sansPart = {
+    ...FRIGO,
+    door: { ...FRIGO.door, state: 'empty', portions: 0, dishes: 0, to_discard: 0 },
+    bubble: { kind: 'all_fresh' },
+    places: { ...FRIGO.places, fridge: { ...FRIGO.places.fridge, dishes: [] } },
+  }
+  await page.route('**/api/v1/me/fridge', (route) => route.fulfill({ json: sansPart }))
+  await page.goto('/frigo')
+  const frigo = testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tabpanel', { name: 'Frigo' })
+  await expect(frigo.getByRole('button', { name: 'Épinards 800 g' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Aucune part au frais.' })).toBeVisible()
+  await expect(page.getByText('Le frigo est vide.')).toHaveCount(0)
+})
+
+test('la fiche d’un produit, « Fini » puis « Annuler » hors ligne : le bouton parti, le focus va à la phrase « En attente. » et y reste au retour du réseau', async ({
+  page,
+  context,
+}) => {
+  const butter = '00000000-0000-4000-8000-0000000000e3'
+  const finish = '00000000-0000-4000-8000-0000000f1415'
+  const detail = { product_id: butter, version: 1, label: 'Beurre', quantity: null, unit: null, due_on: null, to_check: false, place: 'fridge', freezable: true }
+  await page.route(`**/api/v1/products/${butter}`, (route) => route.fulfill({ json: detail }))
+  await page.route(`**/api/v1/products/${butter}/finishes`, (route) =>
+    route.fulfill({
+      status: 201,
+      json: { outcome: 'done', finish_id: finish, undo_until: '2026-11-15T19:00:30Z', shopping_offer: { product_id: butter, label: 'beurre', food_id: null }, places: FRIGO.places, door: FRIGO.door },
+    }),
+  )
+  await page.route(`**/api/v1/product-finishes/${finish}/cancellations`, (route) => route.fulfill({ json: { product: detail, places: FRIGO.places, door: FRIGO.door } }))
+  await page.goto('/frigo')
+  await page.locator(`[data-product-id="${butter}"]`).click()
+  const sheet = page.getByRole('dialog', { name: 'Beurre' })
+  await sheet.getByRole('button', { name: 'Fini' }).click()
+  const undo = sheet.getByRole('button', { name: 'Annuler' })
+  await expect(undo).toBeVisible()
+
+  await context.setOffline(true)
+  await undo.click()
+  const phrase = sheet.getByRole('status')
+  await expect(phrase).toHaveText('En attente.')
+  await expect(phrase).toBeFocused()
+  await context.setOffline(false)
+  await expect(phrase).toHaveText(/^Annulé\./)
+  await expect(phrase).toBeFocused()
 })
 
 test('arrivé par le rappel « À sortir », l’écran le dit à l’API', async ({ page }) => {

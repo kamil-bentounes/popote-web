@@ -189,6 +189,16 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
     expect(routeur.state.location.pathname).toBe(`/cuisiner/session/${openedId(first)}/menu`)
   })
 
+  it.each(['Propose-moi', 'Je choisis'])('un menu ouvert entre-temps, au clavier : « %s » remplacé, le focus va à « Je le reprends »', async (name) => {
+    fakeCooking(server, [session(1)])
+    const { user } = mount('/cuisiner/nouvelle')
+
+    ;(await screen.findByRole('button', { name })).focus()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('link', { name: 'Je le reprends' })).toHaveFocus()
+  })
+
   it('venue de « J’en ouvre un autre » à l’entrée du monde, elle ouvre la session sans reposer la question', async () => {
     const api = fakeCooking(server, [session(1)])
     const { user } = mount('/cuisiner/nouvelle?another=true')

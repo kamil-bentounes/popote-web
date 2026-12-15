@@ -28,6 +28,7 @@ export function Charges({
   countedAt,
   counting,
   onNoted,
+  arrived,
 }: {
   setup: Setup
   writes: DraftWrites
@@ -39,9 +40,11 @@ export function Charges({
   counting: boolean
   /** Un oubli est posé, corrigé (la charge) ou retiré (rien) : Popote dit ce qu'il pèse par mois. */
   onNoted: (charge: string | undefined) => void
+  /** Les revenus viennent d'être notés, ici : leur champ est parti, la première carte prend le focus. */
+  arrived: boolean
 }) {
   const { data: catalog } = useCatalog()
-  // Le focus va au titre d'un thème qu'on vient d'ouvrir, pas à celui de l'arrivée sur l'écran.
+  // Le focus va au titre d'un thème qu'on vient d'ouvrir ou de la carte où mènent les revenus notés, pas à celui d'un brouillon repris là.
   const [firstShown] = useState(shown)
   const [moved, setMoved] = useState(false)
   if (!moved && shown !== firstShown) setMoved(true)
@@ -69,7 +72,7 @@ export function Charges({
       {shown === 'summary' ? (
         <SummaryCheck setup={setup} writes={writes} onChange={() => onShow(1)} />
       ) : shown === 'forgotten' ? (
-        <ForgottenCard catalog={catalog} setup={setup} writes={writes} onNext={() => onShow('summary')} focusHeading={moved} onNoted={onNoted} />
+        <ForgottenCard catalog={catalog} setup={setup} writes={writes} onNext={() => onShow('summary')} focusHeading={moved || arrived} onNoted={onNoted} />
       ) : (
         theme && (
           <ThemeCard
@@ -81,7 +84,7 @@ export function Charges({
             catalog={catalog}
             setup={setup}
             writes={writes}
-            focusHeading={moved}
+            focusHeading={moved || arrived}
           />
         )
       )}

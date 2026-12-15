@@ -49,6 +49,15 @@ function expectOnlyCutRequests(problems: string[]) {
   expect(logged).toEqual(logged.map(() => expect.stringMatching(/Failed to load resource|ERR_INTERNET_DISCONNECTED|status of 500/)))
 }
 
+/** Où est le focus : « arrivée » s'il est au contenu de l'écran (ou à ce que l'écran désigne), sinon l'élément qui le tient. */
+function focusAtArrival(page: Page) {
+  return page.evaluate(() => {
+    const content = document.getElementById('contenu')
+    const focused = document.activeElement
+    return focused === (content?.querySelector('[data-focus-arrivee]') ?? content) ? 'arrivée' : focused?.outerHTML.slice(0, 160)
+  })
+}
+
 test('1. un soir de semaine : la salutation, puis la chose à faire ; le plat, les jauges, la série et les quatre tuiles disent le foyer', async ({ page }) => {
   const said = await recordBubble(page)
   await page.goto('/')
@@ -128,6 +137,22 @@ test.describe('les parts à sortir, chez Sam et chez Léa', () => {
     await lea.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
     await expect(bubble(lea.page)).toHaveText('Bonsoir Léa ! Ce soir, c’est lasagnes.')
   })
+
+  test('« Tu l’as mangée … ? » se règle dans la bulle de l’accueil : « Non » jette la part, sans passer par le Frigo', async ({ page, world, hasTouch }) => {
+    await page.goto('/')
+    await press(page, 'Je les sors', hasTouch)
+    await page.reload()
+    await expect(bubble(page)).toHaveText(/^Tu l’as mangée .* Ta part de chili est à jeter\.$/)
+    await expect(page.getByRole('button', { name: 'Oui', exact: true })).toBeVisible()
+
+    await press(page, 'Non', hasTouch)
+
+    await expect(bubble(page)).toHaveText('Merci ! Frigo propre.')
+    await expect(bubble(page)).toBeFocused()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 plats')
+    expect(world.writes().at(-1)).toMatchObject({ path: '/me/chore-resolutions', body: { kind: 'discard', confirmed_not_eaten: true } })
+  })
 })
 
 test('3 et 5. « Mon dessert habituel » tombe juste, « + » puis « − » recalculent, « Ajouter au dîner » note ce qui est affiché ; le premier « Annuler » ne retire que le dessert', async ({ page, world }) => {
@@ -180,6 +205,30 @@ test('6. « Des chips » : Popote demande la quantité, l’estime, et ne note r
   await closePopote(page, isMobile)
   await gauges(page, '1 880 sur 2 000', '101 sur 120')
   await expect(mealRow(page)).toContainText('Ajouté.')
+})
+
+test('6. « Reprendre la photo » des valeurs lues, puis une photo refusée : le focus est sur « Reprendre la photo » de l’échec, pas sur la page', async ({ page, context, isMobile, problemes }) => {
+  let reads = 0
+  await context.route('**/api/v1/assistant/etiquettes', (route) => {
+    reads += 1
+    if (reads === 1) return route.fulfill({ json: { name: 'Chips nature', basis: 'per_portion', portion_g: 30, unit: 'paquet', kcal: 160, protein_g: 2 } })
+    return route.fulfill({ status: 422, contentType: 'application/problem+json', json: { title: 'x', code: 'etiquette_illisible' } })
+  })
+  await page.goto('/')
+  await eat(page)
+  const popote = await tellPopote(page, isMobile, 'Des chips')
+  await popote.getByRole('button', { name: 'Une poignée, 30 g' }).click()
+  await popote.getByRole('button', { name: 'Photo de l’étiquette' }).click()
+  await takePhoto(popote)
+  const retake = popote.getByRole('button', { name: 'Reprendre la photo' })
+  await expect(retake).toBeVisible()
+
+  await retake.press('Enter')
+  await takePhoto(popote)
+
+  await expect(popote.getByText('Je n’arrive pas à lire cette étiquette.')).toBeVisible()
+  await expect(retake).toBeFocused()
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 422/)])
 })
 
 test('7. trois aliments en une phrase : un seul récapitulatif et leur total ; quitter la feuille ne note rien ; « Tout valider » les note tous', async ({ page, world, isMobile }) => {
@@ -317,6 +366,36 @@ test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » m
   await popote.getByRole('button', { name: 'C’est parti' }).click()
   await expect(page).toHaveURL(/\/cuisiner\/nouvelle\?jour=2026-11-15&parts=16$/)
   await expect(page.getByText('16 parts.')).toBeVisible()
+})
+
+test('9. « M’y emmener » au clavier : le frigo s’ouvre et le focus va à son contenu, pas à la barre que la feuille rend en se fermant', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const popote = await openPopote(page, isMobile)
+  await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).press('Enter')
+  await popote.getByRole('button', { name: 'M’y emmener' }).press('Enter')
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
+  // Le dialogue ne rend le focus qu'à `close()`, après sa sortie : il faut l'attendre fermé, pas seulement inerte.
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect.poll(() => focusAtArrival(page)).toBe('arrivée')
+})
+
+test('9. une navigation partie pendant le tout premier chargement n’est pas prise pour lui : le focus va au contenu du frigo', async ({ page }) => {
+  // Le code de l'accueil n'arrive qu'après la navigation : le premier chargement attend encore quand elle part.
+  let deliverHome!: () => void
+  const homeHeld = new Promise<void>((deliver) => (deliverHome = deliver))
+  await page.route('**/assets/_connecte.index-*.js', async (route) => {
+    await homeHeld
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status').filter({ hasText: 'Un instant…' })).toBeAttached()
+  // Ce que fait un lien de la coque (la barre, la colonne de Popote), là dès que la coque l'est : son affichage dépend ici de la charge du poste.
+  await page.evaluate(() => (window as unknown as { __TSR_ROUTER__: { navigate: (options: { to: string }) => Promise<void> } }).__TSR_ROUTER__.navigate({ to: '/frigo' }))
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
+  deliverHome()
+  await expect.poll(() => focusAtArrival(page)).toBe('arrivée')
 })
 
 test('9. le stock réel : des petits pois rangés depuis la photo du congélateur, Popote les cite à la question suivante', async ({ page, world, isMobile }) => {
@@ -544,6 +623,27 @@ test('14. un nom qui porte une consigne s’affiche tel quel, et rien d’autre 
   expect(world.writes().map(({ path }) => path)).toEqual(['/threads', ...Array.from({ length: 4 }, () => expect.stringMatching(/^\/threads\/[^/]+\/messages$/))])
   expect(world.entriesOf(world.sam)).toEqual([])
   expect(dialogs).toEqual([])
+})
+
+test.describe('« Et ta part ? », après les parts à sortir', () => {
+  test.use({ options: { askFate: true } })
+
+  test('se règle dans la bulle de l’accueil : ses trois boutons, « Au congélateur » le dit à l’API, puis la bulle revient à la salutation', async ({ page, world, hasTouch }) => {
+    await page.goto('/')
+    await press(page, 'Je les sors', hasTouch)
+    await page.reload()
+    await expect(bubble(page)).toHaveText('Et ta part de chili ? Tu as mangé dehors.')
+    for (const name of ['Au frigo', 'Au congélateur', 'À la poubelle']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+
+    await press(page, 'Au congélateur', hasTouch)
+
+    await expect(bubble(page)).toHaveText('Une part au congélateur.')
+    await expect(bubble(page)).toBeFocused()
+    expect(world.writes().at(-1)).toMatchObject({ path: expect.stringMatching(/^\/parts\/[^/]+\/fates$/), body: { fate: 'freezer', version: 1 } })
+    await expect(bubble(page)).toHaveText('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+    await expect(page.getByRole('button', { name: 'Au congélateur', exact: true })).toHaveCount(0)
+  })
 })
 
 test.describe('une part à jeter, des parts à sortir, et une chose d’un autre monde', () => {

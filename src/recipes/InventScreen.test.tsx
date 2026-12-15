@@ -130,7 +130,11 @@ interface Invention {
  * ouvre un brouillon « Gratin n », n à partir de 1 ; chaque ajustement rend la réponse suivante de `adjustments` (`200`, la crème
  * changée en skyr, quand il n'en reste plus).
  */
-function fakeApi({ inventions = [], adjustments = [] }: { inventions?: (() => Response)[]; adjustments?: (() => Response)[] } = {}) {
+function fakeApi({
+  inventions = [],
+  adjustments = [],
+  toBuy = [CREAM, GRUYERE],
+}: { inventions?: (() => Response)[]; adjustments?: (() => Response)[]; toBuy?: { id: string; name: string }[] } = {}) {
   const invented_: Invention[] = []
   const adjusted: { draft: string; ifMatch: string | null; body: { id: string; phrase: string } }[] = []
   const drafts = new Map<string, ReadyDraft>()
@@ -141,7 +145,7 @@ function fakeApi({ inventions = [], adjustments = [] }: { inventions?: (() => Re
       const answer = inventions.shift()
       if (answer !== undefined) return answer()
       if (!drafts.has(invention.id)) drafts.set(invention.id, invented(invention.id, `Gratin ${drafts.size + 1}`))
-      return HttpResponse.json({ draft_id: invention.id, to_buy: [CREAM, GRUYERE], allergy_notice: 'unknown' }, { status: 201 })
+      return HttpResponse.json({ draft_id: invention.id, to_buy: toBuy, allergy_notice: 'unknown' }, { status: 201 })
     }),
     http.get(`${API}/recipe-drafts/:id`, ({ params }) => {
       const draft = drafts.get(String(params.id))
@@ -368,6 +372,24 @@ describe('La recette inventée', () => {
     expect(within(lineOf('400 g d’épinards')).queryByText('à acheter')).not.toBeInTheDocument()
     expect(screen.getByText('Je ne connais pas tes allergies : cette recette n’en tient pas compte.')).toBeVisible()
     expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('nomme ce qu’il manque sans les précisions de la table des aliments, une fois chacun : on compte ce qu’il faut acheter', async () => {
+    fakeApi({
+      toBuy: [
+        { id: 'c1', name: 'Courgette, pulpe et peau, crue' },
+        { id: 'c2', name: 'Tofu fumé, préemballé' },
+        { id: 'c3', name: 'Crème de lait, 30% MG, épaisse, rayon frais' },
+        { id: 'c4', name: 'Oeuf, cru' },
+        { id: 'c5', name: 'Comté' },
+        { id: 'c6', name: 'Crème de lait, 15 à 20% MG, légère, épaisse, rayon frais' },
+      ],
+    })
+    const { user } = await opens()
+    await invent(user, WISH, 'Libre')
+    await screen.findByRole('article', { name: 'Le récapitulatif' })
+
+    expect(read(bubble())).toBe('Gratin 1. Il te manque : courgette, tofu fumé, crème de lait, oeuf et comté.')
   })
 
   it('ajuste en une phrase la version lue : les lignes changées s’éclairent, ce qu’il faut acheter suit', async () => {

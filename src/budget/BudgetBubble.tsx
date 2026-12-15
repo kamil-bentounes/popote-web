@@ -191,17 +191,15 @@ function WriteLine({ writes, failure }: { writes: BudgetWrites; failure: Failure
   // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
   const line = writes.pending ? null : failure
   const status = line?.status
+  // Un seul bouton, de « Vérifier » à « Réessayer » en passant par la relecture : le même nœud garde le focus du geste.
+  const retrying = status === 'uncertain' || status === 'refused'
+  const verifying = status === 'unverified' || status === 'checking'
   return (
     <div data-write-line className="flex flex-wrap items-center gap-x-2">
       <output className="text-note">{writes.pending ? texts.write.pending : line && lineText(line)}</output>
-      {line && (status === 'uncertain' || status === 'refused') && (
-        <Button variant="jaune" size="petit" onClick={() => writes.retry(line)}>
-          {texts.write.retry}
-        </Button>
-      )}
-      {line && status === 'unverified' && (
-        <Button variant="jaune" size="petit" onClick={() => writes.verify(line)}>
-          {texts.write.verify}
+      {line && (retrying || verifying) && (
+        <Button variant="jaune" size="petit" busy={status === 'checking'} onClick={() => (retrying ? writes.retry(line) : writes.verify(line))}>
+          {retrying ? texts.write.retry : texts.write.verify}
         </Button>
       )}
     </div>

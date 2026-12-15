@@ -1,5 +1,5 @@
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTarget } from '../api/ressources/cooking'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { phraseDErreur } from '../etats/phrase-erreur'
@@ -47,8 +47,16 @@ export function NewSessionScreen() {
   // Le dernier chemin demandé : un menu déjà ouvert se reprend par lui.
   const [proposing, setProposing] = useState(false)
   const otherField = useRef<HTMLInputElement>(null)
+  const resume = useRef<HTMLAnchorElement>(null)
   const target = choice === 'other' ? readTarget(typed) : choice
   const said = saying(creation.outcome, target)
+
+  // « Propose-moi » ou « Je choisis », touché, laisse place à la question du menu déjà ouvert : le focus perdu avec lui va à
+  // « Je le reprends » ; posé ailleurs entre-temps, il y reste.
+  const menuOpen = creation.outcome?.kind === 'menu_open'
+  useEffect(() => {
+    if (menuOpen && (document.activeElement === null || document.activeElement === document.body)) resume.current?.focus()
+  }, [menuOpen])
 
   const pick = (next: number | 'other') => {
     setChoice(next)
@@ -107,9 +115,12 @@ export function NewSessionScreen() {
         <Bubble announce className={classes('text-texte', said === null && 'sr-seul')}>
           {said}
         </Bubble>
+        {/* Une clé par bouton : celui qu'on a touché ne devient pas « J'en ouvre un autre » sous le doigt, sous le focus. */}
         {creation.outcome?.kind === 'menu_open' ? (
           <>
             <Link
+              key="resume"
+              ref={resume}
               to="/cuisiner/session/$id/menu"
               params={{ id: creation.outcome.id }}
               search={proposing ? { propose: true } : {}}
@@ -117,16 +128,16 @@ export function NewSessionScreen() {
             >
               {texts.menuOpen.resume}
             </Link>
-            <Button variant="blanc" busy={creation.busy} onClick={() => open(false, proposing)}>
+            <Button key="another" variant="blanc" busy={creation.busy} onClick={() => open(false, proposing)}>
               {texts.menuOpen.another}
             </Button>
           </>
         ) : (
           <>
-            <Button variant="blanc" busy={creation.busy} onClick={() => open(!another, true)}>
+            <Button key="propose" variant="blanc" busy={creation.busy} onClick={() => open(!another, true)}>
               {texts.target.propose}
             </Button>
-            <Button busy={creation.busy} onClick={() => open(!another, false)}>
+            <Button key="choose" busy={creation.busy} onClick={() => open(!another, false)}>
               {texts.target.choose}
             </Button>
           </>

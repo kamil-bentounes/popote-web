@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { catchUpOptions } from '../../api/ressources/catch-up'
+import { catchUpOptions, type MealOffer } from '../../api/ressources/catch-up'
 import type { Correction, DishDetail, DishPortion, GestureRequest, Meal } from '../../api/ressources/dish'
 import type { MembreDuFoyer } from '../../api/ressources/foyer'
 import { useMoi } from '../../api/ressources/moi'
 import { todayOptions } from '../../api/ressources/today'
 import { fridge } from '../../textes/fridge'
+import { week } from '../../textes/week'
 import { classes } from '../../ui/classes'
 import { formatWeekdayIn, formatWeekdayNumber, shiftDay } from '../../week/days'
+import { momentIn } from '../../week/meal/phrases'
+import { mealsLeft } from '../phrases'
 import {
   allows,
   buttonOf,
@@ -25,18 +28,6 @@ const GESTURES = ['eat', 'take_out', 'freeze', 'discard', 'ate_expired'] as cons
 const EARLIER_DAYS = 6
 /** À jeter depuis 7 jours ou plus, une part n'a plus de repas où se noter : « Je l'ai mangée » la retire (§ 9). */
 const NOTABLE_DAYS = 7
-const mealList = new Intl.ListFormat('fr', { type: 'conjunction' })
-
-/** Les repas que ces parts quittent, chacun une fois, dans l'ordre de la semaine : « mardi soir et jeudi midi ». */
-function mealsOf(portions: readonly DishPortion[], today: string): string {
-  const meals = new Map<string, string>()
-  for (const { planned_on } of portions) {
-    if (planned_on === null) continue
-    // Le jour, puis le midi avant le soir.
-    meals.set(`${planned_on.day} ${planned_on.meal === 'lunch' ? 0 : 1}`, fridge.mealOn(formatWeekdayIn(today, planned_on.day), planned_on.meal))
-  }
-  return mealList.format([...meals].sort(([left], [right]) => left.localeCompare(right)).map(([, meal]) => meal))
-}
 
 /**
  * Ce que « Corriger quoi ? » offre (§ 9) : le jour de cuisson d'un plat cuisiné (un plat acheté n'en a pas), pour qui dans un foyer
@@ -120,6 +111,9 @@ export function DishGestures({ detail, members, today, choice, writing, land }: 
           )}
         </div>
       )}
+      {writing.offer !== null && (
+        <PlaceOffer key={writing.offer.portion_id} offer={writing.offer} shortName={dish.short_name} members={members} today={today} writing={writing} />
+      )}
       {choice.choice?.gesture === 'ate_expired' ? (
         <AteIt today={today} choice={choice} writing={writing} land={land} />
       ) : choice.choice !== null ? (
@@ -162,6 +156,36 @@ export function DishGestures({ detail, members, today, choice, writing, land }: 
   )
 }
 
+interface PlaceOfferProps {
+  offer: MealOffer
+  shortName: string
+  members: readonly MembreDuFoyer[]
+  today: string
+  writing: DishGestureState
+}
+
+/** « Sortie ! Je te la mets demain midi ? » (§ 4.6) : la part sortie sans repas se pose sur le repas vide proposé, ou reste libre. */
+function PlaceOffer({ offer, shortName, members, today, writing }: PlaceOfferProps) {
+  const when = momentIn(today, offer.day, offer.meal)
+  const member = members.find(({ id }) => id === offer.person_id)
+  const question = member?.is_me ? week.catchUp.offer(when, null) : member?.first_name ? week.catchUp.offer(when, member.first_name) : texts.placeUnnamed(when)
+  return (
+    <div className="flex flex-col gap-3">
+      <p data-landing="question" tabIndex={-1} className="font-extrabold">
+        {question}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" className="bouton bouton--jaune" aria-busy={writing.busy} onClick={() => writing.place(week.meal.moved(shortName, when, null))}>
+          {week.catchUp.yes}
+        </button>
+        <button type="button" className="bouton bouton--blanc" aria-busy={writing.busy} onClick={writing.decline}>
+          {week.catchUp.no}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** « Retour » : une étape en arrière, le focus sur le bouton qui avait ouvert celle-ci. */
 function BackButton({ choice, land, to }: { choice: GestureChoice; land: (landing: Landing) => void; to: GestureButton }) {
   return (
@@ -200,8 +224,8 @@ function HowMany({ opening, detail, members, today, choice, writing, land }: How
   const shown = useQuery({ ...todayOptions, enabled: eating })
   const target: Meal | null = shown.data === undefined ? null : { day: shown.data.day, meal: shown.data.meal }
   // Les parts mangées au repas même où elles étaient prévues ne le quittent pas.
-  const planned = choice.chosenPortions.filter((portion) => portion.planned_on !== null && !(target !== null && isMeal(portion.planned_on, target)))
-  const meals = mealsOf(planned, today)
+  const planned = choice.chosenPortions.flatMap(({ planned_on }) => (planned_on === null || (target !== null && isMeal(planned_on, target)) ? [] : [planned_on]))
+  const meals = mealsLeft(planned, today)
   const request = (releasePlanned: boolean): GestureRequest | null => {
     const parts = choice.chosen
     if (parts === undefined) return null

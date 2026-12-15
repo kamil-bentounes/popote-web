@@ -420,7 +420,10 @@ const rankOf = (recipeIdentifier: string) => RECIPES.find((recipe) => recipeId(r
  * prises, ou chez soi, devient prête ; « J'ai fini » la rend prête quand rien de ce qui compte ne la retient plus. Le remplaçant
  * proposé dit si le foyer a donné ses allergies (`allergiesKnown`).
  */
-export function shopping(api: ReturnType<typeof household>, { allergiesKnown = true } = {}) {
+export function shopping(
+  api: ReturnType<typeof household>,
+  { allergiesKnown = true, atHomeRefusal = null }: { allergiesKnown?: boolean; atHomeRefusal?: string | null } = {},
+) {
   const foods = FOODS.map((food) => ({ ...food }))
   const fates = new Map<string, LineFate>()
   let lastCheck: { aisle: Aisle; checked_at: string; person_id: string } | null = null
@@ -478,7 +481,8 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       added_by: {},
       counts: { done: inAisles.filter(({ line }) => line.state === 'checked').length, total: inAisles.length },
       estimate_cents: 4800,
-      last_aisle_of_other: lastCheck?.person_id === person.id ? null : lastCheck,
+      // Comme l'API : le rayon de l'autre, à moins d'un quart d'heure à l'heure du serveur.
+      last_aisle_of_other: lastCheck !== null && lastCheck.person_id !== person.id && Date.now() - Date.parse(lastCheck.checked_at) < 15 * 60_000 ? lastCheck : null,
     }
   }
 
@@ -563,9 +567,18 @@ export function shopping(api: ReturnType<typeof household>, { allergiesKnown = t
       foods.splice(foods.indexOf(found.food), 1, { ...found.food, ...substitute })
       return fresh({ outcome: 'replaced', line_key: substitute.key, ready_sessions: readySessions() })
     }),
+    http.put(`${API}/shopping-lines/:key/aisle`, async ({ request, params }) => {
+      const found = seen(request, String(params.key))
+      if (found instanceof Response) return found
+      const { aisle } = (await request.json()) as { aisle: Aisle }
+      found.food.aisle = aisle
+      settle(found.food.key, {})
+      return fresh({ outcome: 'moved', shopping_list: listFor(whoSent(request)) })
+    }),
     http.put(`${API}/shopping-lines/:key/at-home`, ({ request, params }) => {
       const found = seen(request, String(params.key))
       if (found instanceof Response) return found
+      if (atHomeRefusal !== null) return problem(409, atHomeRefusal, { shopping_list: listFor(whoSent(request)) })
       settle(found.food.key, { place: 'at_home' })
       return fresh({ outcome: 'at_home', ready_sessions: readySessions(), shopping_list: listFor(whoSent(request)) })
     }),

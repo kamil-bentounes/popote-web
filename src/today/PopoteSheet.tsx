@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
-import { Fragment, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import type { Block, Segment, Thread, ThreadMessage } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
@@ -13,6 +13,7 @@ import type { EtatMarmite } from '../ui/etatsMarmite'
 import { Croix } from '../ui/icones'
 import { variantesEntree, variantesPoint } from '../ui/mouvement'
 import { Pot } from '../ui/Pot'
+import { focusArrival } from '../ui/focusArrival'
 import { Sheet } from '../ui/Sheet'
 import { useMouvementReduit } from '../ui/useMouvementReduit'
 import { blockOf, type Back } from './assistant-view'
@@ -68,12 +69,29 @@ export function PopoteSheet({
   const end = useFollowThread(view)
   const microphone = useRef<HTMLButtonElement>(null)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  // Un bloc qui emmène ailleurs ferme la feuille pendant la navigation : le dialogue rendrait le focus à la barre après que la coque
+  // l'a donné au nouvel écran. La feuille fermée le rend donc à l'écran d'arrivée.
+  const went = useRef(false)
+  const go = () => {
+    went.current = true
+    onClose()
+  }
+  // Rouverte avant la fin de sa sortie, la feuille ne finit pas de se fermer : la prochaine fermeture n'emmène nulle part.
+  useEffect(() => {
+    if (open) went.current = false
+  }, [open])
+  const closed = () => {
+    afterClose?.()
+    if (!went.current) return
+    went.current = false
+    focusArrival()
+  }
   return (
     <>
       <Sheet
         open={open}
         onClose={onClose}
-        afterClose={afterClose}
+        afterClose={closed}
         // Ouvrir la feuille, c'est vouloir parler : le focus va au champ ; Popote au repos, le champ fermé ne le prend pas et il reste à la croix.
         initialFocus={field}
         title={view.resting ? words.resting.title : heading.title}
@@ -90,7 +108,7 @@ export function PopoteSheet({
           </PopoteHeading>
         )}
       >
-        <PopoteThread view={view} onGo={onClose} focusField={() => field.current?.focus()} className="py-4">
+        <PopoteThread view={view} onGo={go} focusField={() => field.current?.focus()} className="py-4">
           {children}
         </PopoteThread>
         {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}

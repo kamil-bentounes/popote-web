@@ -4,7 +4,7 @@ import { client } from '../client'
 import { depuisReponse, ErreurApi } from '../erreurs'
 import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
-import type { IneligibleReason } from './catch-up'
+import type { IneligibleReason, MealOffer } from './catch-up'
 
 /*
  * La fiche d'un plat (S8) : le plat et ses parts vivantes, les plus pressées d'abord, chacune avec son jeton et ses gestes permis ; les
@@ -16,6 +16,7 @@ export type DishPortion = components['schemas']['DishPortion']
 export type ChosenPortion = components['schemas']['SelectedPortion']
 export type GestureCancelled = components['schemas']['popote_api__schemas__plats__GestureCancelled']
 export type PortionFateAnswer = components['schemas']['PortionFateAnswer']
+export type ReleasedMeal = components['schemas']['ReleasedMeal']
 type Problem = components['schemas']['ProblemeDuGeste']
 
 /** Les gestes de la fiche (§ 9, § 10) : « En manger une », sortir, congeler, jeter, « Je l'ai mangée », corriger et retirer (« Il y en a moins »). */
@@ -53,11 +54,15 @@ export type GestureRequest = { parts: readonly ChosenPortion[] } & (
  */
 export type GestureWrite = GestureRequest & { id: string; dishId: string }
 
-/** Ce qu'un geste fait rend : la fiche relue (nulle si le plat n'a plus de part), son identifiant s'il s'annule, et les repas qu'il a vidés. */
+/**
+ * Ce qu'un geste fait rend : la fiche relue (nulle si le plat n'a plus de part), son identifiant s'il s'annule, les repas qu'il a vidés,
+ * et, pour une sortie, un repas vide de demain où poser chaque part sortie sans repas.
+ */
 export interface GestureDone {
   gestureId: string | null
   dish: DishDetail | null
-  releasedMeals: number
+  releasedMeals: readonly ReleasedMeal[]
+  offers: readonly MealOffer[]
 }
 
 export const dishKey = (dishId: string) => ['dish', dishId] as const
@@ -124,11 +129,11 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
   const parts = [...write.parts]
   if (write.gesture === 'correct') {
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/corrections', { params, body: { parts, ...write.correction } }).then(refusalOf))
-    return { gestureId: null, dish: done.dish, releasedMeals: 0 }
+    return { gestureId: null, dish: done.dish, releasedMeals: [], offers: [] }
   }
   const removal = async (reason: 'fewer' | 'ate_it'): Promise<GestureDone> => {
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/removals', { params, body: { parts, reason } }).then(refusalOf))
-    return { gestureId: null, dish: done.dish, releasedMeals: done.released_meals.length }
+    return { gestureId: null, dish: done.dish, releasedMeals: done.released_meals, offers: [] }
   }
   if (write.gesture === 'remove') return removal('fewer')
   const body = { id: write.id, parts }
@@ -139,18 +144,18 @@ export async function writeGesture(write: GestureWrite, key: CleIdempotence): Pr
     // Un autre plat prévu à ce repas redevient libre (§ 9) ; seules les parts à jeter demandent `expired_ok`.
     const eating = { ...body, day, meal, part_fate: 'fridge' as const, expired_ok: write.gesture === 'ate_expired' }
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/eatings', { params, body: eating }).then(refusalOf))
-    return { gestureId: null, dish: done.dish, releasedMeals: done.lost_meals.length }
+    return { gestureId: null, dish: done.dish, releasedMeals: done.lost_meals, offers: [] }
   }
   if (write.gesture === 'take_out') {
     const done = await lit(client.POST('/api/v1/dishes/{dish_id}/take-outs', { params, body }).then(refusalOf))
-    return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: 0 }
+    return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: done.released_meals, offers: done.offers }
   }
   const done = await lit(
     write.gesture === 'discard'
       ? client.POST('/api/v1/dishes/{dish_id}/discards', { params, body }).then(refusalOf)
       : client.POST('/api/v1/dishes/{dish_id}/freezings', { params, body: { ...body, release_planned: write.releasePlanned } }).then(refusalOf),
   )
-  return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: done.released_meals.length }
+  return { gestureId: done.gesture_id, dish: done.dish, releasedMeals: done.released_meals, offers: [] }
 }
 
 /** « Annuler » un geste par son identifiant ; rejouée, la même réponse. */

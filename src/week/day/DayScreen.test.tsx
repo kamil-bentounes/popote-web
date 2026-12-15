@@ -13,7 +13,7 @@ import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
-import { refusal } from '../../test/meals'
+import { refusal, weekPatchOf } from '../../test/meals'
 import { todayState } from '../../test/today'
 import { DESKTOP, setViewport } from '../../test/viewport'
 import { API, ME, mountWeek, plain, popoteApi } from '../../test/week-screen'
@@ -114,6 +114,8 @@ const restored = (askDiscarded: boolean): LineRemoved => ({
 })
 
 type Sent = { key: string | null; ifMatch?: string | null; url: string; body: unknown }
+/** Ce que change `PATCH /meal-lines/{id}` : la quantité, ou les vraies valeurs. */
+type LineChange = { quantity?: NonNullable<DayLine['quantity']>; values?: { kcal: number; protein_g: number } }
 
 /**
  * Le détail d'un jour côté serveur : `days` rend le jour de chaque membre, une réponse par lecture (la dernière ensuite) ; `change` et
@@ -122,7 +124,7 @@ type Sent = { key: string | null; ifMatch?: string | null; url: string; body: un
 function dayApi(
   options: {
     days?: Record<string, (Day | (() => Response | Promise<Response>))[]>
-    change?: (body: { quantity: NonNullable<DayLine['quantity']> }) => Response
+    change?: (body: LineChange) => Response
     remove?: () => Response
     cards?: readonly CatchUpCard[]
   } = {},
@@ -143,11 +145,11 @@ function dayApi(
       return typeof reply === 'function' ? reply() : HttpResponse.json(reply)
     }),
     http.patch(`${API}/meal-lines/:lineId`, async ({ request }) => {
-      const body = (await request.json()) as { quantity: NonNullable<DayLine['quantity']> }
+      const body = (await request.json()) as LineChange
       sent.push({ key: request.headers.get('Idempotency-Key'), ifMatch: request.headers.get('If-Match'), url: request.url, body })
       if (options.change) return options.change(body)
       const changed: LineChanged = {
-        line: noted(APPLE, { label: `pomme, ${body.quantity.amount} g`, quantity: body.quantity, kcal: 104 }),
+        line: noted(APPLE, { label: `pomme, ${body.quantity!.amount} g`, quantity: body.quantity!, kcal: 104 }),
         gauges: { energy_kcal: 1876, protein_g: 97, goal: { energy_kcal: 2400, protein_g: 160 } },
         patch,
       }
@@ -601,8 +603,10 @@ describe('La feuille d’une ligne', () => {
 })
 
 describe('Ce que le jour offre encore', () => {
-  it('« estimé » demande les vraies valeurs : « Je les donne » dit « Bientôt » dans la même feuille', async () => {
-    dayApi()
+  it('« estimé » puis « Je les donne » : les vraies valeurs partent sur la version lue ; la ligne n’est plus estimée, le focus revient à son bloc', async () => {
+    const api = dayApi({
+      change: () => HttpResponse.json({ line: noted(APPLE, { kcal: 95, protein_g: 0.5, estimated: false }), gauges: dayRead().gauges!, patch } satisfies LineChanged),
+    })
     const { user } = await opens()
 
     await user.click(screen.getByRole('button', { name: texts.day.estimated }))
@@ -610,12 +614,73 @@ describe('Ce que le jour offre encore', () => {
     expect(within(sheet).getByText(plain(texts.day.estimate.question))).toBeVisible()
     await tap(user, sheet, texts.day.estimate.give)
 
-    // « Bientôt » vient dans la même feuille : en la fermant, le navigateur rend le focus au « estimé » qui l'a ouverte.
-    expect(await within(sheet).findByText(plain(todayTexts.soon.listening))).toBeVisible()
-    expect(within(sheet).getByRole('heading', { level: 3, name: todayTexts.soon.title })).toHaveFocus()
-    await tap(user, sheet, todayTexts.soon.close)
+    expect(within(sheet).getByRole('heading', { level: 3, name: texts.day.estimate.values })).toHaveFocus()
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.kcal }), '95')
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.protein }), '0,5')
+    await tap(user, sheet, texts.day.line.save)
+
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.queryByRole('dialog', { name: todayTexts.soon.title })).toBeNull()
+    expect(api.sent).toEqual([{ key: expect.any(String), ifMatch: '"v3"', url: `${API}/meal-lines/${APPLE.line_id}`, body: { values: { kcal: 95, protein_g: 0.5 } } }])
+    expect(estCleIdempotence(api.sent[0]!.key)).toBe(true)
+    expect(screen.queryByRole('button', { name: texts.day.estimated })).toBeNull()
+    expect(plain(lineButton('pomme').textContent)).toContain('95 kcal')
+    expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.rest })).toHaveFocus()
+  })
+
+  it('« Je les donne » : des valeurs hors bornes se disent sur leur champ, le premier prend le focus, rien ne part', async () => {
+    const api = dayApi()
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: texts.day.estimated }))
+    const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
+    await tap(user, sheet, texts.day.estimate.give)
+
+    const kcal = within(sheet).getByRole('textbox', { name: texts.day.estimate.kcal })
+    const protein = within(sheet).getByRole('textbox', { name: texts.day.estimate.protein })
+    await user.type(kcal, '95,5')
+    await user.type(protein, '501')
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(kcal).toHaveAccessibleDescription(texts.day.estimate.kcalInvalid)
+    expect(protein).toHaveAccessibleDescription(texts.day.estimate.proteinInvalid)
+    expect(kcal).toHaveFocus()
+    expect(api.sent).toEqual([])
+  })
+
+  it('« Je les donne » sur une ligne changée ailleurs (412) : la raison est dite, et le second envoi part sur la version à jour', async () => {
+    let calls = 0
+    const api = dayApi({
+      change: () =>
+        ++calls === 1
+          ? refusal(412, 'ligne_perimee', { current: noted(APPLE, { line_version: 4 }) })
+          : HttpResponse.json({ line: noted(APPLE, { line_version: 5, kcal: 95, estimated: false }), gauges: dayRead().gauges!, patch } satisfies LineChanged),
+    })
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: texts.day.estimated }))
+    const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
+    await tap(user, sheet, texts.day.estimate.give)
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.kcal }), '95')
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.protein }), '1')
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.day.stale.strong)).toBeVisible()
+    await tap(user, sheet, texts.day.line.save)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.sent.map(({ ifMatch }) => ifMatch)).toEqual(['"v3"', '"v4"'])
+  })
+
+  it('« Je les donne » refusé (409 valeurs_connues) : la raison est dite dans la feuille, rien n’est écrit', async () => {
+    dayApi({ change: () => refusal(409, 'valeurs_connues') })
+    const { user } = await opens()
+    await user.click(screen.getByRole('button', { name: texts.day.estimated }))
+    const sheet = await screen.findByRole('dialog', { name: texts.day.estimate.title })
+    await tap(user, sheet, texts.day.estimate.give)
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.kcal }), '95')
+    await user.type(within(sheet).getByRole('textbox', { name: texts.day.estimate.protein }), '1')
+    await tap(user, sheet, texts.day.line.save)
+
+    expect(await within(sheet).findByText(texts.day.refusals.valeurs_connues.strong)).toBeVisible()
+    expect(gaugeNames()).toEqual(GAUGES_BEFORE)
   })
 
   it('« Noter ce repas » ouvre la carte de ce repas seulement', async () => {
@@ -627,6 +692,32 @@ describe('Ce que le jour offre encore', () => {
 
     const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
     expect(plain((await within(sheet).findByRole('heading', { level: 3 })).textContent)).toBe('Hier soir : tu as mangé quoi ?')
+  })
+
+  it.each([['« Fermer »'], ['Échap']])('le repas noté, « Noter ce repas » n’est plus là : fermée par %s, la feuille rend le focus au titre du bloc', async (how) => {
+    const card: CatchUpCard = { day: YESTERDAY, meal: 'dinner', slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null }
+    const dinnerNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: { meal: slot({ state: 'nothing_eaten' }), lines: [] } } })
+    dayApi({ days: { [SAM]: [dayRead(), dinnerNoted] } })
+    let answered = false
+    serveur.use(
+      http.get(`${API}/me/catch-up`, () => HttpResponse.json({ meals: answered ? [] : [card] })),
+      http.post(`${API}/catch-up-answers`, () => {
+        answered = true
+        return HttpResponse.json({ outcome: 'done', day_complete: false, release_offer: null, week_patch: weekPatchOf(week()) }, { status: 201 })
+      }),
+    )
+    const { user } = await opens()
+
+    await user.click(within(block('Soir')).getByRole('button', { name: texts.day.noteMeal }))
+    const sheet = await screen.findByRole('dialog', { name: texts.catchUp.title })
+    await user.click(await within(sheet).findByRole('button', { name: texts.catchUp.nothing }))
+    await within(sheet).findByText(plain(texts.catchUp.done))
+    await waitFor(() => expect(within(block('Soir')).queryByRole('button', { name: texts.day.noteMeal })).toBeNull())
+    // jsdom n'émet pas `cancel` sur Échap : c'est l'événement que le navigateur envoie au dialogue.
+    if (how === 'Échap') fireEvent(sheet, new Event('cancel', { cancelable: true }))
+    else await user.click(within(sheet).getByRole('button', { name: texts.catchUp.close }))
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.dinner })).toHaveFocus())
   })
 
   it('« + Ajouter » sous un repas ouvre la saisie d’« Aujourd’hui », visée sur ce repas de ce jour ; le jour se relit à sa fermeture', async () => {
@@ -645,18 +736,34 @@ describe('Ce que le jour offre encore', () => {
     await waitFor(() => expect(api.reads.length).toBeGreaterThan(before))
   })
 
-  it('« + Ajouter » hors des repas, ou pour l’autre, dit « Bientôt » : Popote ne les vise pas encore', async () => {
-    dayApi({ days: { [SAM]: [dayRead()], [LEA]: [dayRead({ person_id: LEA })] } })
+  it('« + Ajouter » sous le reste de la journée vise ce bloc, sans part prévue', async () => {
+    dayApi()
+    const popote = popoteApi(serveur)
     const { user } = await opens()
 
     await user.click(within(block(texts.day.blocks.rest)).getByRole('button', { name: texts.day.add }))
-    const soon = await screen.findByRole('dialog', { name: todayTexts.soon.title })
-    await tap(user, soon, todayTexts.soon.close)
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const saying = await screen.findByRole('dialog', { name: todayTexts.other.title })
+    expect(saying).toHaveTextContent(plain(texts.catchUp.sayLine(texts.restMoment(-1, 'samedi'))))
+    await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Une pomme{Enter}')
+    await waitFor(() => expect(popote.turns).toEqual([{ text: 'Une pomme', target: { day: YESTERDAY, meal: 'rest', portion_id: null } }]))
+  })
+
+  it('« Ajouter pour Léa » vise son repas et sa part prévue, à son nom', async () => {
+    const leaLunch = { meal: slot({ person_id: LEA, state: 'planned', plan: portion('lasagnes') }), lines: [] }
+    dayApi({ days: { [SAM]: [dayRead()], [LEA]: [dayRead({ person_id: LEA, blocks: { ...dayRead().blocks, lunch: leaLunch } })] } })
+    const popote = popoteApi(serveur)
+    const { user } = await opens()
 
     await user.click(screen.getByRole('button', { name: 'Léa' }))
     await user.click(within(await screen.findByRole('region', { name: 'Midi' })).getByRole('button', { name: texts.day.addFor('Léa') }))
-    expect(await screen.findByRole('dialog', { name: todayTexts.soon.title })).toBeVisible()
+
+    const saying = await screen.findByRole('dialog', { name: todayTexts.other.title })
+    expect(saying).toHaveTextContent(plain(texts.catchUp.sayLine('hier midi', 'Léa')))
+    await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Une salade{Enter}')
+    await waitFor(() =>
+      expect(popote.turns).toEqual([{ text: 'Une salade', target: { day: YESTERDAY, meal: 'lunch', portion_id: PLANNED_PART, person_id: LEA } }]),
+    )
   })
 
   it('« + Manger autre chose en plus » note une part sur ce repas d’hier, puis le jour se relit', async () => {

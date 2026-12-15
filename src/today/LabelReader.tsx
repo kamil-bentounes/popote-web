@@ -11,6 +11,7 @@ import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { focusOnMount } from '../ui/focusOnMount'
 import { fitPhoto } from './label-photo'
 import { NumberField } from './NumberField'
 
@@ -46,6 +47,8 @@ export function LabelReader({ food, asksValues, paused, onSay, onLearned }: Labe
   const queryClient = useQueryClient()
   const picker = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>({ kind: 'idle' })
+  // Reprises depuis les valeurs lues : leur « Reprendre la photo » part avec elles, le focus va au bouton qui le remplace.
+  const [retaken, setRetaken] = useState(false)
 
   const reading = useMutation<LabelReading, Error, File[]>({
     mutationFn: async (photos) => {
@@ -72,6 +75,7 @@ export function LabelReader({ food, asksValues, paused, onSay, onLearned }: Labe
     // Vidé, le même fichier choisi de nouveau se relit.
     event.target.value = ''
     if (photos.length === 0) return
+    setRetaken(stage.kind === 'read')
     if (photos.length > MAX_PHOTOS) {
       setStage({ kind: 'failed', phrase: words.tooMany })
       return
@@ -95,7 +99,7 @@ export function LabelReader({ food, asksValues, paused, onSay, onLearned }: Labe
             {stage.kind === 'failed' && <StrongPhrase phrase={stage.phrase} />}
           </output>
           <span className="flex flex-wrap gap-2">
-            <Button size="petit" variant="blanc" busy={busy} pause={paused} onClick={choose}>
+            <Button ref={retaken ? focusOnMount : undefined} size="petit" variant="blanc" busy={busy} pause={paused} onClick={choose}>
               {stage.kind === 'failed' ? words.retake : words.take}
             </Button>
             {(asksValues || stage.kind === 'failed') && (

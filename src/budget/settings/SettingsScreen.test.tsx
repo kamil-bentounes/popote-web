@@ -237,13 +237,15 @@ describe('Une proposition ouverte', () => {
     return { ...setup, places: [seat({ ...setup.places[0], income: euros(280_000) }), setup.places[1]!] }
   }
 
-  it('« Retirer ma proposition » la retire, avec une clé : le dernier budget accepté revient, et le revenu se change à nouveau', async () => {
+  it('« Retirer ma proposition » la retire, avec une clé : le dernier budget accepté revient, le focus sur la liste, et le revenu se change à nouveau', async () => {
     const { api, user, container } = await opens({ setup: proposed(), current: mine() })
     expect(settingText('Revenus')).toContain('En attente de Léa')
     await verifieAxe(container)
     await user.click(within(note()).getByRole('button', { name: 'Retirer ma proposition' }))
     await waitFor(noNote)
     expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${PROPOSAL}/withdrawals`, ifMatch: null, key: KEY, body: null }])
+    // Le bouton part avec la note : le focus va à la liste, que le retrait a changée.
+    expect(list()).toHaveFocus()
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
     expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toBeInTheDocument()
   })
@@ -375,6 +377,7 @@ describe('Les avances (§ 12)', () => {
     expect(await within(advances).findByText('Je n’arrive pas à relire les avances.')).toBeInTheDocument()
     await user.click(within(advances).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+    expect(setting('Avances')).toHaveFocus()
   })
 
   it('s’ouvrent sur chaque avance répétée, de l’un ou de l’autre ; seul son payeur peut l’arrêter', async () => {
@@ -503,6 +506,7 @@ describe('Les avances (§ 12)', () => {
     await user.click(await within(await screen.findByRole('listitem', { name: 'Avances' }, { timeout: 4000 })).findByRole('button', { name: 'Avances' }))
     await user.click(await within(setting('Avances')).findByRole('button', { name: 'Réessayer' }, { timeout: 4000 }))
     expect(await within(setting('Avances')).findByRole('list', { name: 'Les avances répétées' })).toBeInTheDocument()
+    expect(setting('Avances')).toHaveFocus()
   })
 })
 
@@ -802,6 +806,7 @@ describe('Le reste du mois', () => {
     expect(await within(await screen.findByRole('listitem', { name: 'Le reste du mois' }, { timeout: 4000 })).findByText('Je n’arrive pas à relire le reste du mois.')).toBeInTheDocument()
     await user.click(within(leftover()).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('On vous le demande chaque mois.'))
+    expect(leftover()).toHaveFocus()
   })
 })
 
@@ -920,6 +925,21 @@ describe('Ce que j’ai retenu', () => {
     expect(api.sent.map((sent) => sent.path)).toEqual([`/budget/label-rules/${RULES[0]!.id}`])
   })
 
+  it('sans réponse et la relecture en panne : « Vérifier » relit, et la règle toujours là, « Réessayer » prend sa place sous le focus', async () => {
+    const { user } = await opens({ labelRules: RULES.slice(0, 2) })
+    const rules = await show(user)
+    const reading = { down: true }
+    serveur.use(
+      http.delete(`${API}/budget/label-rules/:id`, () => HttpResponse.error()),
+      http.get(`${API}/budget/label-rules`, () => (reading.down ? HttpResponse.error() : undefined)),
+    )
+    await user.click(within(rules).getByRole('button', { name: 'Retirer «\u202fedf\u202f»' }))
+    expect(await within(setting('Ce que j’ai retenu')).findByText('Pas sûr que ce soit noté.')).toBeInTheDocument()
+    reading.down = false
+    await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Vérifier' }))
+    expect(await within(setting('Ce que j’ai retenu')).findByRole('button', { name: 'Réessayer' })).toHaveFocus()
+  })
+
   it('au-delà d’une page, dit « Plus de 100 » et lit la suite sur demande', async () => {
     const many = Array.from({ length: 101 }, (_, index) => labelRule({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, pattern: `libelle ${index}` }))
     const { user } = await opens({ labelRules: many })
@@ -939,5 +959,7 @@ describe('Ce que j’ai retenu', () => {
     expect(await within(await screen.findByRole('listitem', { name: 'Ce que j’ai retenu' }, { timeout: 4000 })).findByText('Je n’arrive pas à les relire.')).toBeInTheDocument()
     await user.click(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Réessayer' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    // « Réessayer » part avec la panne : le focus va à la ligne relue.
+    expect(setting('Ce que j’ai retenu')).toHaveFocus()
   })
 })

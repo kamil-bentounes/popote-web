@@ -21,7 +21,8 @@ const lineStart = (id: string) => {
 /** Une photo du frigo, d'un ticket de caisse ou d'une étiquette : ses lignes, que Popote a pu inventer, se comptent et s'enlèvent. */
 const readOnPhoto = (origin: TicketOrigin) => origin === 'photo' || origin === 'label'
 
-const amount = (quantity: number | null, unit: string | null) => [quantity === null ? null : number.format(quantity), unit].filter(Boolean).join('\u00a0')
+const amount = (quantity: number | null, unit: string | null) =>
+  [quantity === null ? null : number.format(quantity), quantity === null || unit === null ? unit : fridge.unit(quantity, unit)].filter(Boolean).join('\u00a0')
 
 /** Ce qu'il reste d'un produit changé, tel qu'écrit : « fini », « Combien ? » ou la quantité et son unité. */
 function leftText(line: ChangeLine) {
@@ -155,7 +156,14 @@ export function Ticket({ add }: { add: AddSheetState }) {
           {fromPhoto ? texts.ticket.addProducts(checkedCount) : texts.ticket.store}
         </Button>
         {!editing && (
-          <Button variant="blanc" className="flex-1" onClick={add.edit}>
+          <Button
+            variant="blanc"
+            className="flex-1"
+            onClick={() => {
+              nextFocus.current = 0
+              add.edit()
+            }}
+          >
             {texts.ticket.edit}
           </Button>
         )}

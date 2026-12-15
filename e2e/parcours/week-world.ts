@@ -33,6 +33,7 @@ const PEOPLE: Schemas['Member'][] = [
   { person_id: LEA, first_name: 'Léa', color_slot: 2 },
 ]
 const HOUSEHOLD = { id: 'f1', name: 'Foyer de Sam et Léa' }
+const THREAD = '00000000-0000-4000-8000-0000000000f1'
 const ME: Record<string, object> = { [SAM]: { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: HOUSEHOLD }, [LEA]: { id: LEA, email: 'lea@exemple.fr', display_name: 'Léa', household: HOUSEHOLD } }
 
 export const DISHES = {
@@ -95,6 +96,9 @@ export interface WeekWorldOptions {
   serverNow: string
 }
 
+/** Ce que change `PATCH /meal-lines/{id}` : la quantité (ici en grammes), ou les vraies valeurs. */
+type LineChange = { quantity?: { amount: number }; values?: Schemas['LineValues'] }
+
 export class WeekWorld {
   readonly today: string
   readonly serverNow: string
@@ -120,6 +124,8 @@ export class WeekWorld {
   /** Les identifiants des réponses déjà reçues à « Et ta part ? » : le même renvoyé ne refait rien. */
   private readonly fateAnswers = new Set<string>()
   private fillMeals: Schemas['FillMeals'] | null = null
+  /** Le fil du jour de chacun, une fois Popote ouverte : l'écran le relit après chaque tour, il garde la phrase et la réponse. */
+  private readonly threads = new Map<string, Schemas['ThreadMessage'][]>()
 
   constructor({ today, serverNow }: WeekWorldOptions) {
     this.today = today
@@ -573,14 +579,21 @@ export class WeekWorld {
     }
   }
 
-  /** Changer la quantité d'une ligne (§ 6) : ses valeurs suivent au prorata, comme celles du jour. */
-  private changeLine(lineId: string, ifMatch: string | null, amount: number) {
+  /**
+   * Changer une ligne (§ 6) : sa quantité, dont les valeurs suivent au prorata, comme celles du jour ; ou ses vraies valeurs (« estimé »
+   * → « Je les donne »), qui ne sont plus estimées.
+   */
+  private changeLine(lineId: string, ifMatch: string | null, { quantity, values }: LineChange) {
     const entry = this.lines.get(lineId)
     if (entry === undefined) return problem(404, 'introuvable')
     const { line } = entry
     if (ifMatch !== `"v${line.line_version}"`) return problem(412, 'version_perimee')
-    const ratio = amount / line.quantity!.amount
-    entry.line = { ...line, quantity: { amount, unit: 'g' }, kcal: Math.round(line.kcal * ratio), protein_g: Math.round(line.protein_g * ratio * 10) / 10, line_version: line.line_version! + 1 }
+    const line_version = line.line_version! + 1
+    if (values !== undefined) entry.line = { ...line, ...values, estimated: false, line_version }
+    else {
+      const ratio = quantity!.amount / line.quantity!.amount
+      entry.line = { ...line, quantity: { amount: quantity!.amount, unit: 'g' }, kcal: Math.round(line.kcal * ratio), protein_g: Math.round(line.protein_g * ratio * 10) / 10, line_version }
+    }
     const changed: components['schemas']['LineChanged'] = {
       line: { ...entry.line, entry_id: entry.line.entry_id!, line_version: entry.line.line_version! },
       gauges: this.gauges(entry.day, entry.person),
@@ -789,7 +802,7 @@ export class WeekWorld {
     if (path === '/catch-up-answers' && method === 'POST') return route.fulfill({ status: 201, json: this.answerCatchUp(body() as Schemas['CatchUpAnswer'], person) })
     if (day !== undefined) return route.fulfill({ json: this.dayOf(day, url.searchParams.get('person_id') ?? person) })
     if (line !== undefined && method === 'PATCH') {
-      return route.fulfill(this.changeLine(line, await request.headerValue('If-Match'), (body() as { quantity: { amount: number } }).quantity.amount))
+      return route.fulfill(this.changeLine(line, await request.headerValue('If-Match'), body() as LineChange))
     }
     if (path === '/me/review') return route.fulfill({ json: this.review(url.searchParams.get('person_id') ?? person) })
     if (dish !== undefined) return route.fulfill({ json: this.dishSheet(dish) })
@@ -823,8 +836,32 @@ export class WeekWorld {
       return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), chore: this.askFate(person), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
     }
     if (path === '/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    // Popote écoute sans rien écrire : ce qu'on lui dit se lit dans `sent`.
+    const thread = this.threads.get(person)
+    if (path === '/threads' && method === 'GET') return route.fulfill({ json: this.threadList(thread) })
+    if (path === '/threads' && method === 'POST') {
+      this.threads.set(person, [])
+      return route.fulfill({ status: 201, json: { id: THREAD } })
+    }
+    if (path === `/threads/${THREAD}` && method === 'GET' && thread !== undefined) {
+      const read: Schemas['Thread'] = { id: THREAD, messages: thread, pending_block: null, last_block: null, last_turn: { state: 'finished', issue: null } }
+      return route.fulfill({ json: read })
+    }
+    if (path === `/threads/${THREAD}/messages` && method === 'POST' && thread !== undefined) {
+      const { turn_id, text } = body() as Schemas['TurnRequest']
+      const reply: Schemas['TurnReply'] = { turn_id, segments: [{ t: 'txt', v: 'C’est noté.' }], action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null }
+      const said = { at: this.serverNow, block_ref: null, action: null }
+      thread.push({ ...said, role: 'person', segments: [{ t: 'txt', v: text }], turn_id: null }, { ...said, role: 'assistant', segments: reply.segments, turn_id })
+      return route.fulfill({ json: reply })
+    }
     if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill(problem(404, 'introuvable'))
+  }
+
+  /** La liste des fils (`?limit=1`) : le fil du jour, s'il est ouvert. */
+  private threadList(thread: Schemas['ThreadMessage'][] | undefined): Schemas['Page_ThreadSummary_'] {
+    const summary: Schemas['ThreadSummary'] = { id: THREAD, last_activity_at: this.serverNow, expires_at: `${this.day(1)}T03:00:00Z`, has_pending_block: false }
+    return { items: thread === undefined ? [] : [summary], next_cursor: null }
   }
 
   /**

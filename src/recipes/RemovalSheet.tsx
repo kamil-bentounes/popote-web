@@ -16,7 +16,7 @@ interface RemovalSheetProps {
 
 /**
  * Confirmer « Supprimer » : ça ne se défait pas. Refusé, la feuille dit pourquoi et propose ce qui reste possible (« Plus jamais »
- * pour une recette déjà cuisinée) ; une panne laisse redemander.
+ * pour une recette déjà cuisinée ; rien pour une recette au menu, qui se supprime une fois retirée) ; une panne laisse redemander.
  */
 export function RemovalSheet({ open, close, outcome, busy, remove, never }: RemovalSheetProps) {
   const refused = outcome?.kind === 'cooked' || outcome?.kind === 'catalogue'
@@ -40,7 +40,8 @@ export function RemovalSheet({ open, close, outcome, busy, remove, never }: Remo
             {texts.never}
           </Button>
         ) : (
-          outcome?.kind !== 'stale' && (
+          outcome?.kind !== 'stale' &&
+          outcome?.kind !== 'onMenu' && (
             <Button variant="danger" busy={busy} onClick={remove}>
               {texts.removal.confirm}
             </Button>

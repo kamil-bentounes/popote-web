@@ -1,5 +1,5 @@
 import { Link, Navigate } from '@tanstack/react-router'
-import { useId } from 'react'
+import { useId, useRef, type Ref } from 'react'
 import { useProposal, type CurrentProposal } from '../../api/ressources/budget-proposals'
 import { useSetup, type Setup } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
@@ -32,6 +32,7 @@ import { ShareSetting } from './ShareSetting'
 export function SettingsScreen() {
   const { data: setup } = useSetup()
   const { data: current } = useProposal()
+  const list = useRef<HTMLUListElement>(null)
   if (setup?.state === 'drafting') return <Navigate to="/budget/poser" replace />
   const partner = setup?.places.find((place) => !place.is_me)?.display_name ?? budget.partnerWithoutName
   return (
@@ -56,8 +57,8 @@ export function SettingsScreen() {
             <div aria-hidden="true" className="squelette h-48" />
           ) : (
             <>
-              {setup.state !== 'paused' && <ProposalNote setup={setup} current={current} partner={partner} />}
-              <Settings setup={setup} current={current} partner={partner} />
+              {setup.state !== 'paused' && <ProposalNote setup={setup} current={current} partner={partner} onWithdrawn={() => list.current?.focus()} />}
+              <Settings ref={list} setup={setup} current={current} partner={partner} />
             </>
           )}
         </div>
@@ -66,7 +67,7 @@ export function SettingsScreen() {
   )
 }
 
-function Settings({ setup, current, partner }: { setup: Setup; current: CurrentProposal; partner: string }) {
+function Settings({ setup, current, partner, ref }: { setup: Setup; current: CurrentProposal; partner: string; ref: Ref<HTMLUListElement> }) {
   // Une seule proposition à la fois (§ 12.1) : tant qu'elle attend, ce qui touche aux virements ne se change pas. En pause (§ 11.5),
   // rien n'est à poser à un seul : les deux le reposeront au retour d'un membre.
   const waiting =
@@ -75,7 +76,7 @@ function Settings({ setup, current, partner }: { setup: Setup; current: CurrentP
     <>
       <BankCard />
       <Block className="px-3.5 py-0.5">
-        <ul aria-label={texts.list} className="flex flex-col divide-y-[length:var(--trait-fin)] divide-filet">
+        <ul ref={ref} tabIndex={-1} aria-label={texts.list} className="flex flex-col divide-y-[length:var(--trait-fin)] divide-filet focus-visible:outline-none">
           <PersonalAccountsSetting />
           <LeftoverSetting partner={partner} paused={setup.state === 'paused'} />
           <ShareSetting setup={setup} waiting={waiting} />

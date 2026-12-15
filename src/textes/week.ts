@@ -27,6 +27,11 @@ function moment(offset: number, weekday: string, meal: Meal): string {
   return `${offset === 0 ? 'ce' : dayWord(offset, weekday)} ${MEAL[meal]}`
 }
 
+/** « hier, le reste de la journée » : ce qui se mange hors des repas d'un jour, dans une phrase (proposé). */
+function restMoment(offset: number, weekday: string): string {
+  return `${dayWord(offset, weekday)}, le reste de la journée`
+}
+
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** « de gratin », « d’omelette » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). */
@@ -56,6 +61,7 @@ export const week = {
   meals: { lunch: 'Midi', dinner: 'Soir' },
   dayWord,
   moment,
+  restMoment,
   capitalized,
 
   slot: {
@@ -285,8 +291,9 @@ export const week = {
     eaten: 'Oui, mangé',
     otherThing: 'Autre chose',
     sayIt: 'Je le dis',
-    /** Proposé : la ligne de « Qu'as-tu mangé ? » ouverte sur un repas passé, sous le titre d'« Aujourd'hui ». */
-    sayLine: (when: string) => `${capitalized(when)}\u202f: dis-le-moi, je le note.`,
+    /** Proposé : la ligne de « Qu'as-tu mangé ? » ouverte sur un repas passé, sous le titre d'« Aujourd'hui » ; pour l'autre, à son nom. */
+    sayLine: (when: string, name: string | null = null) =>
+      `${capitalized(when)}${name === null ? '' : `, pour ${name}`}\u202f: dis-le-moi, je le note.`,
     nothing: 'Rien',
     forgot: 'Je ne sais plus',
     skipDay: 'Je ne note pas ce jour',
@@ -373,12 +380,19 @@ export const week = {
       ligne_non_modifiable: { strong: 'Cette ligne ne se change pas.' },
       saisie_non_derniere: { strong: 'Seule la dernière saisie du repas se retire.' },
       part_plus_disponible: { strong: 'Cette part n’est plus là.' },
+      valeurs_connues: { strong: 'Popote connaît déjà les valeurs de cet aliment.' },
     } satisfies Record<string, Phrase>,
     estimate: {
       title: 'C’est une estimation.',
       question: 'Tu as les vraies valeurs\u202f?',
       fine: 'Non, ça ira',
       give: 'Je les donne',
+      /** Proposé : « Je les donne » ouvre ce formulaire dans la même feuille ; les champs et leurs erreurs sont ceux du frigo. */
+      values: 'Les vraies valeurs',
+      kcal: 'Calories (kcal)',
+      protein: 'Protéines (g)',
+      kcalInvalid: 'De 0 à 5 000 kcal, sans virgule.',
+      proteinInvalid: 'De 0 à 500 g.',
     },
   },
 

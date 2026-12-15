@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { banksOptions, type BankProposal } from '../../api/ressources/budget-bank'
 import { phraseDErreur } from '../../etats/phrase-erreur'
 import { budgetBank as texts } from '../../textes/budget-bank'
@@ -49,6 +49,23 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
   // Une panne passagère se réessaie ; une banque que le serveur n'a pas encore branchée, non : chercher ne servirait à rien non plus.
   const failure = banks.isError && items.length === 0 ? phraseDErreur(banks.error) : null
   const closed = failure !== null && !failure.rejouable
+  const list = useRef<HTMLUListElement>(null)
+  // « Toutes les banques », le dernier « Plus de banques » et « Réessayer » partent avec leur geste : la liste relue, le focus va à
+  // la banque de cette place plutôt que de tomber sur la page. Un geste qui reste (une page de plus, une panne de plus) le garde.
+  // L'effet suit la réponse (les banques, ou la panne) : la lecture peut aller et revenir sans qu'un rendu la voie en cours.
+  const focusAt = useRef<number | null>(null)
+  useEffect(() => {
+    const index = focusAt.current
+    if (index === null || banks.isFetching) return
+    focusAt.current = null
+    if (document.activeElement !== document.body) return
+    const buttons = list.current?.querySelectorAll('button')
+    if (buttons !== undefined) buttons[Math.min(index, buttons.length - 1)]?.focus()
+  }, [banks.data, banks.error, banks.isFetching])
+  const focusAfter = (index: number, gesture: () => void) => () => {
+    focusAt.current = index
+    gesture()
+  }
   return (
     <>
       {!closed && (
@@ -62,10 +79,10 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
             <p role="alert" className="text-texte">
               {failure.rejouable ? texts.unavailable : failure.phrase}
             </p>
-            {failure.rejouable && <LinkButton onClick={() => void banks.refetch()}>{texts.retry}</LinkButton>}
+            {failure.rejouable && <LinkButton onClick={focusAfter(0, () => void banks.refetch())}>{texts.retry}</LinkButton>}
           </div>
         ) : items.length === 0 ? null : (
-          <ul aria-label={labels.listName}>
+          <ul ref={list} aria-label={labels.listName}>
             {items.map((bank) => (
               <li key={`${bank.country}-${bank.name}`} className="border-t-[2.5px] border-filet first:border-t-0">
                 <button type="button" onClick={() => onPick(bank)} className="flex min-h-12 w-full items-center gap-3 py-2 text-left text-libelle titre">
@@ -79,7 +96,7 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
           </ul>
         )}
         {common && !banks.isError && (
-          <button type="button" onClick={() => setAll(true)} className="flex min-h-12 w-full items-center gap-3 border-t-[2.5px] border-filet py-2 text-left text-libelle titre">
+          <button type="button" onClick={focusAfter(0, () => setAll(true))} className="flex min-h-12 w-full items-center gap-3 border-t-[2.5px] border-filet py-2 text-left text-libelle titre">
             <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-lilas-pale text-pastille">
               …
             </span>
@@ -87,7 +104,7 @@ export function BankList({ group, labels, onPick }: { group: string | null; labe
           </button>
         )}
         {!common && banks.hasNextPage && (
-          <LinkButton className="my-1.5" onClick={() => void banks.fetchNextPage()} aria-busy={banks.isFetchingNextPage || undefined}>
+          <LinkButton className="my-1.5" onClick={focusAfter(items.length, () => void banks.fetchNextPage())} aria-busy={banks.isFetchingNextPage || undefined}>
             {texts.bank.more}
           </LinkButton>
         )}

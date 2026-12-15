@@ -32,7 +32,11 @@ export function PersonalAccountsSetting() {
     write.start(connection)
   }
   if (state === undefined) {
-    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+    return (
+      <SettingRow ref={row} name={texts.name}>
+        {isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} focusAfter={row} />}
+      </SettingRow>
+    )
   }
   const mine = connections?.items.filter((connection) => connection.account_use === 'personal' && connection.can_manage && isInPlace(connection)) ?? []
   const { personal } = state

@@ -4,6 +4,7 @@ import { receipt as texts } from '../textes/receipt'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { useFocusFirstInvalid } from '../ui/useFocusFirstInvalid'
 
 /** Les 80 caractères d'un libellé, que l'API compte après avoir resserré ses espaces. */
 const LABEL_MAX = 80
@@ -31,14 +32,24 @@ interface ReceiptLineSheetProps {
   onClose: () => void
   onChange: (line: ReceiptLine) => void
   onRemove: () => void
+  /** Après la fermeture, quand le navigateur a rendu le focus : la ligne touchée a pu partir avec la correction. */
+  afterClose: () => void
 }
 
 /** Corriger une ligne lue (§ 13) : ce qui est écrit et son prix ; ou la retirer, si ce n'est pas un achat. */
-export function ReceiptLineSheet({ line, open, onClose, onChange, onRemove }: ReceiptLineSheetProps) {
+export function ReceiptLineSheet({ line, open, onClose, onChange, onRemove, afterClose }: ReceiptLineSheetProps) {
   // Chaque ouverture repart de la ligne telle qu'elle est lue.
   const [opening, setOpening] = useState(0)
   return (
-    <Sheet open={open} onClose={onClose} afterClose={() => setOpening((count) => count + 1)} title={texts.sheet.title}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      afterClose={() => {
+        setOpening((count) => count + 1)
+        afterClose()
+      }}
+      title={texts.sheet.title}
+    >
       {line !== null && <LineForm key={opening} line={line} onChange={onChange} onRemove={onRemove} />}
     </Sheet>
   )
@@ -48,6 +59,7 @@ function LineForm({ line, onChange, onRemove }: Pick<ReceiptLineSheetProps, 'onC
   const [label, setLabel] = useState(line.label)
   const [price, setPrice] = useState(typedPrice(line.price_cents))
   const [errors, setErrors] = useState<{ label?: string; price?: string }>({})
+  const { form, refused } = useFocusFirstInvalid<HTMLFormElement>()
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -55,12 +67,12 @@ function LineForm({ line, onChange, onRemove }: Pick<ReceiptLineSheetProps, 'onC
     const cents = centsOf(price)
     const found = { label: said === '' ? texts.sheet.noLabel : undefined, price: cents === undefined ? texts.sheet.badPrice : undefined }
     setErrors(found)
-    if (found.label !== undefined || cents === undefined) return
+    if (found.label !== undefined || cents === undefined) return refused()
     onChange({ label: said, quantity: line.quantity, unit: line.unit, price_cents: cents })
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-3">
       <Field
         label={texts.sheet.label}
         autoComplete="off"

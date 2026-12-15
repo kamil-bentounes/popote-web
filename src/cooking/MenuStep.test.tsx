@@ -165,6 +165,36 @@ describe('le menu « Je choisis » (/cuisiner/session/:id/menu)', () => {
     ])
   })
 
+  it('« Une part de moins » qui retire une recette pose le focus sur la ligne suivante, sinon la précédente, sinon le compteur', async () => {
+    fakeCooking(server, [menuOf(retained(1, 1), retained(2, 1), retained(5, 1))], { recipes: RECIPES })
+    const { user } = mount(MENU)
+    const fewer = (rank: number) => screen.getByRole('button', { name: `Une part de moins pour «\u00a0Recette ${rank}\u00a0»` })
+
+    await user.click(await screen.findByRole('button', { name: 'Une part de moins pour «\u00a0Recette 2\u00a0»' }))
+    await screen.findByText('2 / 10 parts')
+    expect(fewer(5)).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    await screen.findByText('1 / 10 parts')
+    expect(fewer(1)).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('0 / 10 parts')).toHaveFocus()
+  })
+
+  it('« + » devenu « Retenue » pose le focus sur la pastille ; un focus posé ailleurs entre-temps n’est pas déplacé', async () => {
+    fakeCooking(server, [menuOf()], { recipes: RECIPES })
+    const { user } = mount(MENU)
+
+    await user.click(await screen.findByRole('button', { name: 'Ajouter «\u00a0Recette 1\u00a0» au menu' }))
+    expect(await within(tile(1)).findByText('Retenue · 4 parts')).toHaveFocus()
+
+    await user.click(add(2))
+    toShopping().focus()
+    await within(tile(2)).findByText('Retenue · 2 parts')
+    expect(toShopping()).toHaveFocus()
+  })
+
   it('à 20 parts, « + » ne va pas plus loin ; au-delà de 3 fois la recette, Popote prévient', async () => {
     fakeCooking(server, [menuOf(retained(1, 20), retained(2, 6, 2))], { recipes: RECIPES })
     mount(MENU)

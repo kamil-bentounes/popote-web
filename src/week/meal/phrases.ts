@@ -32,6 +32,9 @@ export interface MoveNames {
 /** « mardi », « demain » : le jour dans une phrase. */
 const dayIn = (today: string, day: string) => texts.dayWord(offsetFrom(today, day), formatWeekdayIn(today, day))
 
+/** « hier, le reste de la journée » : le bloc hors des repas d'un jour, dans une phrase. */
+export const restIn = (today: string, day: string) => texts.restMoment(offsetFrom(today, day), formatWeekdayIn(today, day))
+
 /** « mardi soir », « ce soir » : un repas dans une phrase ; sa feuille en porte le titre, avec une majuscule. */
 export const momentIn = (today: string, day: string, meal: WeekMeal['meal']) => texts.moment(offsetFrom(today, day), formatWeekdayIn(today, day), meal)
 

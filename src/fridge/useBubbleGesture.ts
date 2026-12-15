@@ -111,6 +111,8 @@ export function useBubbleGesture(land: () => void) {
   const [said, setSaid] = useState<Said | null>(null)
   const [offer, setOffer] = useState<BubbleOffer | null>(null)
   const [uncertain, setUncertain] = useState<Sent | null>(null)
+  // L'instant du dernier appui : l'accueil donne la parole à ce qu'on a touché en dernier (§ 4.2).
+  const [since, setSince] = useState<number | null>(null)
 
   useEffect(() => {
     if (said === null) return
@@ -150,6 +152,7 @@ export function useBubbleGesture(land: () => void) {
   const start = (sent: Sent) => {
     if (sending.current) return
     sending.current = true
+    setSince(performance.now())
     mutation.mutate(sent, { onSettled: () => void (sending.current = false) })
   }
 
@@ -164,6 +167,7 @@ export function useBubbleGesture(land: () => void) {
     /** Hors ligne, l'écriture attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
     pending: mutation.isPaused && !online,
     busy,
+    since,
     send: (write: BubbleWrite) => start({ write, key: nouvelleCle() }),
     cancel: () => {
       const undo = said?.undo
@@ -175,6 +179,7 @@ export function useBubbleGesture(land: () => void) {
     },
     /** « Non » à « Je te la mets demain midi ? » : la part reste libre, rien n'est écrit. */
     decline: () => {
+      setSince(performance.now())
       setOffer(null)
       land()
     },

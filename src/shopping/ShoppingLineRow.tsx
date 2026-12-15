@@ -24,6 +24,7 @@ interface ShoppingLineRowProps {
   onNotFound: () => void
   onRemove: () => void
   boxRef: Ref<HTMLButtonElement>
+  moreRef: Ref<HTMLButtonElement>
 }
 
 /**
@@ -76,7 +77,7 @@ function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
  * bouton `role="checkbox"` : elle ne change qu'avec la réponse de l'API. Toute ligne se coche de ce qu'elle montre à acheter : une
  * ligne déjà prise dont le besoin a monté, de son reste ; un article ajouté sans quantité, de rien (0381).
  */
-export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onNotFound, onRemove, boxRef }: ShoppingLineRowProps) {
+export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, onNotFound, onRemove, boxRef, moreRef }: ShoppingLineRowProps) {
   const id = useId()
   const checked = line.state === 'checked'
   // Une ligne prise n'est plus à trouver.
@@ -150,7 +151,7 @@ export function ShoppingLineRow({ line, progress, checkedBy, onToggle, onMore, o
             )}
           </p>
         </div>
-        <button type="button" aria-label={texts.line.more(line.name)} onClick={onMore} className="lien grid size-11.5 shrink-0 place-items-center p-0">
+        <button ref={moreRef} type="button" aria-label={texts.line.more(line.name)} onClick={onMore} className="lien grid size-11.5 shrink-0 place-items-center p-0">
           <Points className="size-6" />
         </button>
       </div>

@@ -774,7 +774,7 @@ describe('l’écran « À ranger »', () => {
           }),
         )
         await choose(user, 'CB BURGER EXPRESS 2341', 'Fast-food à emporter')
-        await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Je vérifie…'), { timeout: 10_000 })
+        await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Je vérifie… Vérifier'), { timeout: 10_000 })
         expect(api.sent).toHaveLength(3)
         expect(new Set(api.sent.map((sent) => sent.key)).size).toBe(1)
         answer()
@@ -805,7 +805,7 @@ describe('l’écran « À ranger »', () => {
         })
       })
 
-      it('la relecture échoue aussi : « Vérifier » relit sans rien écrire', { timeout: 15_000 }, async () => {
+      it('la relecture échoue aussi : « Vérifier » relit sans rien écrire, et « Réessayer » prend sa place sous le focus', { timeout: 15_000 }, async () => {
         const { api, user } = await opens()
         silent(api)
         const reading = { down: true }
@@ -819,6 +819,8 @@ describe('l’écran « À ranger »', () => {
           }),
         )
         await waitFor(() => expect(writeLine('CB BURGER EXPRESS 2341')).toBe('Pas sûr que ce soit noté. Réessayer'))
+        // « Réessayer » prend la place de « Vérifier » : le focus ne retombe pas sur la page.
+        expect(within(row('CB BURGER EXPRESS 2341')).getByRole('button', { name: 'Réessayer' })).toHaveFocus()
         expect(api.sent).toHaveLength(3)
       })
     })

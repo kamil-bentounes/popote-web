@@ -31,6 +31,11 @@
      quatre lignes de bulle, en rem pour grandir avec le texte. */
   html:has(.bulle-collee) { scroll-padding-top: 9rem; }
 
+  /* De même en descendant : ce qui prend le focus s'arrête au-dessus de la barre fixe « Parle-moi, ou écris » (80 px avec son
+     écart). Safari ne fait pas défiler un champ focalisé mais son curseur, la ligne de texte au milieu du champ de 58 px : la
+     marge garde aussi la moitié basse du champ hors de la barre. */
+  html:has(.barre-popote) { scroll-padding-bottom: calc(var(--spacing) * 28 + env(safe-area-inset-bottom)); }
+
   /* Un conteneur qu'on focalise par programme n'est pas un contrôle : pas d'anneau. */
   main[tabindex="-1"]:focus { outline: none; }
 

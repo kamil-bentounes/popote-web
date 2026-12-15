@@ -1,4 +1,5 @@
 import type { IneligibleReason } from '../api/ressources/catch-up'
+import type { Meal } from '../api/ressources/dish'
 import type { Door, FridgeBubble, FridgeDish, FridgeView, Product, Urgency } from '../api/ressources/fridge'
 import type { Phrase } from '../textes/budget'
 import { fridge as texts } from '../textes/fridge'
@@ -14,8 +15,18 @@ const eveningOf = (today: string, day: string) => week.moment(offsetFrom(today, 
 
 const INELIGIBLE: Partial<Record<IneligibleReason, string>> = week.catchUp.ineligible
 
+const mealList = new Intl.ListFormat('fr', { type: 'conjunction' })
+
 /** Pourquoi une part refuse son devenir ; une raison sans texte à elle, ou pas de raison, se dit « Pas possible pour cette part. ». */
 export const ineligibleText = (reason?: IneligibleReason | null) => (reason ? INELIGIBLE[reason] : undefined) ?? week.catchUp.ineligible.other
+
+/** Les repas que des parts quittent, chacun une fois, dans l'ordre de la semaine : « mardi soir et jeudi midi ». */
+export function mealsLeft(meals: readonly Meal[], today: string): string {
+  const said = new Map<string, string>()
+  // Le jour, puis le midi avant le soir.
+  for (const { day, meal } of meals) said.set(`${day} ${meal === 'lunch' ? 0 : 1}`, texts.mealOn(formatWeekdayIn(today, day), meal))
+  return mealList.format([...said].sort(([left], [right]) => left.localeCompare(right)).map(([, text]) => text))
+}
 
 /**
  * Le mot de la porte (§ 8) : le plat seul, ou les parts et les plats ; « à jeter » passe avant « à sortir », et prend la place des
@@ -72,10 +83,11 @@ export function dishTags(dish: FridgeDish, today: string): DishTag[] {
   return tags
 }
 
-/** « Épinards 800 g » : l'unité ne se sépare jamais de son nombre. */
+/** « Épinards 800 g », « Skyr 4 pots » : l'unité, accordée, ne se sépare jamais de son nombre. */
 export function productText(product: Product): string {
   if (product.quantity === null) return product.label
-  const quantity = [quantityFormat.format(product.quantity), product.unit].filter((part) => part !== null).join('\u00a0')
+  const unit = product.unit === null ? null : texts.unit(product.quantity, product.unit)
+  const quantity = [quantityFormat.format(product.quantity), unit].filter((part) => part !== null).join('\u00a0')
   return `${product.label} ${quantity}`
 }
 
@@ -118,7 +130,7 @@ export function bubblePhrase(view: FridgeView): Phrase {
       return texts.bubble.eatToday(bubble.portion_ids.length, bubble.dish_short_name)
     case 'all_fresh':
     case 'nothing_to_take_out':
-      return texts.bubble.allFresh(view.door.portions, bubble.kind === 'nothing_to_take_out')
+      return texts.bubble.allFresh(view.door.portions, view.places.fridge.products.length > 0, bubble.kind === 'nothing_to_take_out')
   }
 }
 
