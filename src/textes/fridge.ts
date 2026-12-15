@@ -1,8 +1,8 @@
 // Les phrases du frigo (spec du monde Semaine et Frigo, § 4.3 et § 8), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { pluralOf } from './today'
-import { of, ofDish } from './week'
+import { ofDish, pluralOf } from './today'
+import { of } from './week'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'

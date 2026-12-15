@@ -1,7 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { inSentence, pluralOf } from './today'
+import { ofDish, pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -34,10 +34,8 @@ function restMoment(offset: number, weekday: string): string {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish`. */
+/** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish` (today.ts). */
 export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
-/** « de gratin de courgettes » : le nom d'un plat dans une phrase, sans sa majuscule ; un sigle la garde. */
-export const ofDish = (dish: string) => of(inSentence(dish))
 
 export const week = {
   heading: 'Semaine',

@@ -17,14 +17,14 @@ const single = (count: number) => plurals.select(count) === 'one'
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
 
 /** « lasagnes », « soupe de potiron » : le nom d'un plat ou d'un aliment au milieu d'une phrase, sans sa majuscule ; un sigle la garde. */
-export const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
+const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
 /** « de granola », « d’ananas » : le nom d'un aliment dans une phrase. */
 const of = (name: string) => {
   const lower = inSentence(name)
   return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
 }
-/** « de lasagnes », « d’omelette » : un plat, élidé comme dans la Semaine, jamais devant un « h », souvent aspiré (« de hachis »). */
-const ofDishName = (dish: string) => {
+/** « de lasagnes », « d’omelette » : un plat dans une phrase, ici comme dans la Semaine ; jamais élidé devant un « h », souvent aspiré (« de hachis »). */
+export const ofDish = (dish: string) => {
   const lower = inSentence(dish)
   return /^[aeiouyàâäéèêëîïôöùûüœ]/i.test(lower) ? `d’${lower}` : `de ${lower}`
 }
@@ -120,7 +120,7 @@ export const today = {
     energyOver: (kcal: number): Phrase => ({ strong: 'C’est noté.', after: ` ${number.format(kcal)} kcal de trop, rien de grave.` }),
     enjoy: (left?: { portions: number; dish: string }): Phrase => ({
       strong: 'Bon appétit\u202f!',
-      after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} ${ofDishName(left.dish)}.`,
+      after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} ${ofDish(left.dish)}.`,
     }),
   },
 
@@ -129,7 +129,7 @@ export const today = {
    * écrit par l'écran à partir des jours de P1 ; une part à jeter se dit comme dans la bulle du Frigo.
    */
   chore: {
-    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} ${ofDishName(dish)} pour ${when}.` }),
+    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} ${ofDish(dish)} pour ${when}.` }),
     /** « ce soir », « demain midi », « jeudi soir », « jeudi 26 midi » */
     moment: (meal: Meal) => moment[meal],
     tomorrow: (meal: Meal) => `demain ${meal === 'lunch' ? 'midi' : 'soir'}`,
@@ -208,7 +208,7 @@ export const today = {
     fridge: {
       name: 'Frigo',
       portions: (portions: number) => counted(portions, 'part', 'parts'),
-      ofDish: (portions: number, dish: string) => `${counted(portions, 'part', 'parts')} ${ofDishName(dish)}`,
+      ofDish: (portions: number, dish: string) => `${counted(portions, 'part', 'parts')} ${ofDish(dish)}`,
       dishes: (portions: number, dishes: number) => `${counted(portions, 'part', 'parts')}, ${counted(dishes, 'plat', 'plats')}`,
       toTakeOut: (stock: string, count: number) => `${stock}, ${number.format(count)} à sortir`,
       toDiscard: (stock: string, count: number) => `${stock}, ${number.format(count)} à jeter`,
