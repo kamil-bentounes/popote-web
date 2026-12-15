@@ -235,6 +235,44 @@ describe('le focus à la navigation', () => {
     await screen.findByRole('heading', { name: 'Chargé' })
     expect(contenu()).toHaveFocus()
   })
+
+  describe('pendant le tout premier chargement', () => {
+    // Une arrivée lente : l'écran d'attente est là, son chargement n'est pas fini quand l'utilisateur part ailleurs.
+    const arriveeLente = () => {
+      let finDuChargement!: () => void
+      const attente = new Promise<void>((fin) => (finDuChargement = fin))
+      const fabrique = (racine: AnyRoute) => createRoute({
+        getParentRoute: () => racine,
+        path: '/lent',
+        loader: () => attente,
+        errorComponent: ErreurRoute,
+        component: () => <h1>Chargé</h1>,
+      })
+      return { fabrique, finDuChargement: () => finDuChargement() }
+    }
+
+    it('passe à #contenu quand une navigation part vers un autre chemin : elle n’est pas le premier chargement', async () => {
+      const { fabrique, finDuChargement } = arriveeLente()
+      const { history, routeur } = monteAvec([fabrique], '/lent')
+      await screen.findByText(etats.chargement)
+      await act(async () => history.push('/ailleurs'))
+      await screen.findByRole('heading', { name: 'Page introuvable' })
+      expect(routeur.state.resolvedLocation?.pathname).toBe('/ailleurs')
+      await waitFor(() => expect(contenu()).toHaveFocus())
+      await act(async () => finDuChargement())
+    })
+
+    it('ne se déplace pas quand la navigation ne change que la recherche', async () => {
+      const { fabrique, finDuChargement } = arriveeLente()
+      const { history, routeur } = monteAvec([fabrique], '/lent')
+      await screen.findByText(etats.chargement)
+      await act(async () => history.push('/lent?vue=liste'))
+      await act(async () => finDuChargement())
+      await screen.findByRole('heading', { name: 'Chargé' })
+      expect(routeur.state.resolvedLocation?.searchStr).toBe('?vue=liste')
+      expect(contenu()).not.toHaveFocus()
+    })
+  })
 })
 
 describe('une route inconnue', () => {

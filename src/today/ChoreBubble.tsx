@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type Ref } from 'react'
 import { isResolvable, isSessionChore, type ResolvableChore, type SessionChore, type Today } from '../api/ressources/today'
+import { AskActions, GestureActions, type CatchUpTarget } from '../fridge/BubbleActions'
+import { gesturePhrase } from '../fridge/phrases'
+import type { BubbleGesture } from '../fridge/useBubbleGesture'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
 import type { useChore } from './useChore'
@@ -15,8 +18,22 @@ const choreKey = (chore: ResolvableChore) => `${chore.kind}:${chore.portion_ids.
 const choreLabel = (chore: ResolvableChore) => (chore.kind === 'discard' ? texts.chore.discardButton : texts.chore.takeOutButton(chore.portion_ids.length))
 const choreVariant = (chore: ResolvableChore) => (chore.kind === 'discard' ? 'blanc' : 'jaune')
 
-/** Le bouton sous la phrase : celui de la chose (« Jeté », « Je les sors », « Réessayer »…), l'« Annuler » d'un « Jeté », ou le lien d'une attente. */
-export function ChoreAction({ state, chores, arrived, ref }: { state: Today; chores: Chores; arrived: boolean; ref: Ref<HTMLButtonElement> }) {
+type ChoreActionProps = {
+  state: Today
+  chores: Chores
+  /** Les réponses aux questions, celles de la bulle du Frigo (§ 8). */
+  gesture: BubbleGesture
+  onCatchUp: (target: CatchUpTarget) => void
+  arrived: boolean
+  ref: Ref<HTMLButtonElement>
+}
+
+/**
+ * Le bouton sous la phrase : celui de la chose (« Jeté », « Je les sors », « Réessayer »…), l'« Annuler » d'un « Jeté », le lien d'une
+ * attente, ou les réponses à une question (« Oui », « Non », « Au frigo »…) et leur suite tant que Popote en parle.
+ */
+export function ChoreAction({ state, chores, gesture, onCatchUp, arrived, ref }: ChoreActionProps) {
+  if (gesturePhrase(gesture, state.day) !== null) return <GestureActions today={state.day} gesture={gesture} />
   const { step, chore: touched } = chores
   const shown = state.chore
   const idle =
@@ -27,7 +44,7 @@ export function ChoreAction({ state, chores, arrived, ref }: { state: Today; cho
     ) : isSessionChore(shown) ? (
       <SessionLink chore={shown} />
     ) : (
-      <FridgeLink />
+      <AskActions key={`${shown.kind}:${shown.portion_ids.join(',')}`} question={shown} gesture={gesture} onCatchUp={onCatchUp} />
     )
   if (step === null || touched === null) return arrived ? idle : null
   const undoing = chores.write === 'undo'
@@ -95,15 +112,6 @@ function SessionLink({ chore }: { chore: SessionChore }) {
   return (
     <Link to="/cuisiner/session/$id" params={{ id: chore.session_id }} className="bouton bouton--petit mt-2 w-full">
       {chore.kind === 'to_store' ? texts.chore.store : texts.chore.resume}
-    </Link>
-  )
-}
-
-/** « Tu l'as mangée ? » et « Et ta part ? » se règlent dans la bulle du Frigo, qui pose la même question avec ses boutons (§ 8) : la bulle y mène. */
-function FridgeLink() {
-  return (
-    <Link to="/frigo" className="bouton bouton--petit mt-2 w-full">
-      {texts.chore.answerInFridge}
     </Link>
   )
 }

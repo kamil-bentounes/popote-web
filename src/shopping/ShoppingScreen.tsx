@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useMoi } from '../api/ressources/moi'
-import { useShoppingList, type Aisle, type ShoppingLine, type ShoppingList } from '../api/ressources/shopping'
+import { useShoppingList, type Aisle, type RecipeToRemove, type ShoppingLine, type ShoppingList } from '../api/ressources/shopping'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { useEnLigne } from '../etats/reseau'
 import type { Phrase } from '../textes/budget'
@@ -10,6 +10,7 @@ import { shopping as texts } from '../textes/shopping'
 import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
+import { anySheetOpen, focusLost } from '../ui/focus'
 import { Ground } from '../ui/Ground'
 import { Camera, Fleche } from '../ui/icones'
 import { Pot } from '../ui/Pot'
@@ -45,6 +46,8 @@ function outcomePhrase(outcome: ShoppingOutcome): Phrase {
       return texts.bubble.finished(outcome.left)
     case 'substitute_refused':
       return texts.bubble.substituteRefused
+    case 'not_for_a_recipe':
+      return texts.bubble.notForARecipe
     case 'unsure':
       return texts.bubble.unsure
     case 'refused':
@@ -95,6 +98,9 @@ function listPhrase(list: ShoppingList): Phrase {
   return texts.bubble.summary(list.counts.total, list.estimate_cents === null ? null : writtenEstimate(list.estimate_cents))
 }
 
+/** Une recette prévue dans plusieurs sessions se nomme une fois ; « Oui » la retire de chacune. */
+const titlesOf = (recipes: RecipeToRemove[]) => [...new Map(recipes.map(({ recipe_id, title }) => [recipe_id, title])).values()]
+
 /**
  * La liste de courses du foyer (spec du monde Cuisiner, § 9) : les rayons dans l'ordre du magasin, une case par ligne, et « Déjà chez
  * toi ». La liste est celle de l'API, relue souvent : ce que l'autre coche apparaît sans rien faire.
@@ -107,6 +113,7 @@ export function ShoppingScreen() {
   // La case à qui donner le focus quand elle arrivera dans un rayon : celle d'un ingrédient que le placard n'a plus.
   const focusOnArrival = useRef<string | null>(null)
   const boxes = useRef(new Map<string, HTMLButtonElement>())
+  const moreButtons = useRef(new Map<string, HTMLButtonElement>())
   const addButton = useRef<HTMLButtonElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const [confetti, setConfetti] = useState({ count: 0, origin: { x: 0, y: 0 } })
@@ -117,11 +124,14 @@ export function ShoppingScreen() {
     if (from === undefined || within === undefined) return
     setConfetti(({ count }) => ({ count: count + 1, origin: { x: from.left - within.left + from.width / 2, y: from.top - within.top + from.height / 2 } }))
   }
-  // La ligne qu'on retire, ou que ses recettes retiennent : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article ».
+  // La ligne qu'on retire, ou que ses recettes retiennent : quand elle quitte la liste, le focus qu'elle avait va à « Ajouter un article » ;
+  // le geste refusé, ou la question des recettes laissée sans réponse, la ligne reste et son « … » le reprend.
   const removing = useRef<string | null>(null)
   // « Pas trouvé » : la ligne qui suit chaque ligne en cours, puis, la réponse arrivée, la case à qui rendre le focus (§ 19).
   const nextAfter = useRef(new Map<string, string | null>())
   const refocus = useRef<{ from: string; to: string; next: string | null } | null>(null)
+  // « Changer de rayon » : la ligne remonte dans son nouveau rayon, sans le « … » qui avait le focus ; celui de la ligne arrivée le reprend.
+  const moving = useRef<{ lineKey: string; aisle: Aisle } | null>(null)
   const writes = useShoppingWrites({
     me: me.id,
     onTakenOut: (lineKey) => (focusOnArrival.current = lineKey),
@@ -172,14 +182,13 @@ export function ShoppingScreen() {
 
   // Une feuille encore ouverte, même en train de redescendre, garde la main : la page derrière elle refuse le focus, et son corps inerte
   // l'a déjà laissé tomber sur `body`. Il sera rendu à sa fermeture (`afterClose`), peut-être à un « … » disparu.
-  const sheetOpen = () => document.querySelector('dialog[open]') !== null
   const focusAfterRemoval = () => {
     const removed = removing.current
-    if (removed === null || list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed))) return
-    if (sheetOpen()) return
-    const focused = document.activeElement
+    if (removed === null || anySheetOpen()) return
+    const stayed = list?.aisles.some((aisle) => aisle.lines.some((line) => line.line_key === removed)) === true
+    if (stayed && (writes.progressOf(removed, true) !== null || writes.changingMenu)) return
     removing.current = null
-    if (focused === null || focused === document.body || focused.closest('dialog') !== null) addButton.current?.focus()
+    if (focusLost()) (stayed ? moreButtons.current.get(removed) : addButton.current)?.focus()
   }
   useEffect(focusAfterRemoval)
 
@@ -187,19 +196,28 @@ export function ShoppingScreen() {
   // La ligne changée garde le focus ; partie (« On fait sans »), il va à la suivante de son rayon, ou à « Ajouter un article ».
   const focusAfterNotFound = () => {
     const target = refocus.current
-    if (target === null || sheetOpen()) return
-    const focused = document.activeElement
+    if (target === null || anySheetOpen()) return
     refocus.current = null
-    const lost = focused === null || focused === document.body || focused.closest('dialog') !== null
-    if (!lost && !boxes.current.get(target.from)?.closest('li')?.contains(focused)) return
+    if (!focusLost() && !boxes.current.get(target.from)?.closest('li')?.contains(document.activeElement)) return
     const box = focusable(target.to) ?? focusable(target.next) ?? addButton.current
     box?.focus()
   }
   useEffect(focusAfterNotFound)
 
+  const focusAfterMove = () => {
+    const moved = moving.current
+    if (moved === null || anySheetOpen()) return
+    const arrived = list?.aisles.some(({ aisle, lines }) => aisle === moved.aisle && lines.some((line) => line.line_key === moved.lineKey))
+    if (arrived !== true) return
+    moving.current = null
+    if (focusLost()) moreButtons.current.get(moved.lineKey)?.focus()
+  }
+  useEffect(focusAfterMove)
+
   const afterSheet = () => {
     focusAfterRemoval()
     focusAfterNotFound()
+    focusAfterMove()
   }
 
   const focusArrived = () => {
@@ -207,6 +225,11 @@ export function ShoppingScreen() {
     if (box === undefined) return
     focusOnArrival.current = null
     box.focus()
+  }
+
+  const moreRef = (lineKey: string) => (button: HTMLButtonElement | null) => {
+    if (button === null) moreButtons.current.delete(lineKey)
+    else moreButtons.current.set(lineKey, button)
   }
 
   const boxRef = (lineKey: string) => (box: HTMLButtonElement | null) => {
@@ -284,6 +307,7 @@ export function ShoppingScreen() {
                     onNotFound={() => askNotFound({ line, next: lines[index + 1]?.line_key ?? null })}
                     onRemove={() => writes.remove(line)}
                     boxRef={boxRef(line.line_key)}
+                    moreRef={moreRef(line.line_key)}
                   />
                 ))}
               </AisleSection>
@@ -348,7 +372,10 @@ export function ShoppingScreen() {
             removing.current = opened.line.line_key
             writes.remove(opened.line)
           }}
-          onMove={(aisle) => writes.move(opened.line, aisle)}
+          onMove={(aisle) => {
+            moving.current = { lineKey: opened.line.line_key, aisle }
+            writes.move(opened.line, aisle)
+          }}
           onRecurring={(recurring) => writes.setRecurring(opened.line, recurring)}
         />
       )}
@@ -381,7 +408,7 @@ export function ShoppingScreen() {
             afterSheet()
             void menuChange.current.then(() => ask(writes.stillBlocking(questions)))
           }}
-          title={texts.removeRecipe.title(needed.line.name, needed.recipes.map((recipe) => recipe.title))}
+          title={texts.removeRecipe.title(needed.line.name, titlesOf(needed.recipes))}
         >
           <p className="text-texte">{texts.removeRecipe.question}</p>
           <div className="mt-5 flex flex-col gap-3">

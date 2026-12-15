@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type Ref } from 'react'
 import { ErreurApi, ErreurReseau, estRefus } from '../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../api/idempotence'
 import { optionsEcriture } from '../api/reprises'
@@ -25,6 +25,7 @@ import { Bubble } from '../ui/Bubble'
 import { Button } from '../ui/Button'
 import { Confetti } from '../ui/Confetti'
 import type { EtatMarmite } from '../ui/etatsMarmite'
+import { anySheetOpen, focusLost } from '../ui/focus'
 import { Fleche } from '../ui/icones'
 import { PhotoTooHeavy, PhotoUnreadable, shrinkPhoto } from '../ui/photo'
 import { Pot } from '../ui/Pot'
@@ -90,6 +91,10 @@ export function ReceiptScreen() {
   // « Enregistrer » redonné après un échec garde sa clé tant que la version enregistrée est la même.
   const saving = useRef<{ version: number; key: CleIdempotence } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const bubble = useRef<HTMLParagraphElement>(null)
+  const ticketLines = useRef<HTMLUListElement>(null)
+  // Un geste dont la suite retire le bouton touché (la photo, « Réessayer », la ligne retirée) : le focus ne doit pas tomber sur la page.
+  const regainFocus = useRef(false)
   const recapId = useId()
 
   const draftId = reached.kind === 'read' ? reached.draftId : null
@@ -103,7 +108,10 @@ export function ReceiptScreen() {
 
   const reading = useMutation<ReceiptDraft, Error, Blob>({
     mutationFn: readReceipt,
-    onMutate: () => setReached({ kind: 'reading' }),
+    onMutate: () => {
+      regainFocus.current = true
+      setReached({ kind: 'reading' })
+    },
     onSuccess: (read) => {
       queryClient.setQueryData(receiptDraftOptions(read.id).queryKey, read)
       setReached({ kind: 'read', draftId: read.id })
@@ -120,6 +128,7 @@ export function ReceiptScreen() {
 
   /** Un refus d'écriture : périmée, la version est relue ; disparu, le brouillon fait reprendre la photo. */
   const refused = (id: string, error: Error) => {
+    regainFocus.current = true
     if (estRefus(error, 404, 'brouillon_introuvable')) {
       queryClient.removeQueries({ queryKey: receiptDraftOptions(id).queryKey })
       setReached({ kind: 'photo' })
@@ -139,7 +148,10 @@ export function ReceiptScreen() {
       changeReceiptLines(variables.id, variables.version, variables.lines, variables.cle),
     ),
     onMutate: () => setNotice(null),
-    onSuccess: written,
+    onSuccess: (changed) => {
+      regainFocus.current = true
+      written(changed)
+    },
     onError: (error, { id }) => refused(id, error),
   })
 
@@ -178,6 +190,19 @@ export function ReceiptScreen() {
       setPreparing(false)
     }
   }
+
+  /**
+   * Le focus perdu va à la dernière ligne du ticket, celle qui précédait la ligne retirée (les lignes se suivent par leur rang : c'est la
+   * dernière qui part), sinon à la phrase de Popote, qui dit la suite. Une feuille ouverte le rendra en se fermant (`afterClose`).
+   */
+  const focusAfterGesture = () => {
+    if (!regainFocus.current || anySheetOpen()) return
+    regainFocus.current = false
+    if (!focusLost()) return
+    const target = ticketLines.current?.querySelector<HTMLElement>('li:last-child button') ?? bubble.current
+    target?.focus()
+  }
+  useEffect(focusAfterGesture)
 
   const busy = change.isPending || save.isPending
   const saved = draft !== undefined && draft.receipt_id !== null
@@ -222,16 +247,17 @@ export function ReceiptScreen() {
           <Link to="/courses" aria-label={texts.back} className={BACK}>
             <Fleche className="size-5 rotate-180 text-encre" />
           </Link>
-          <h1 className="pastille h-11 bg-papier px-3.25 text-texte shadow-dur-petit">{texts.heading}</h1>
+          <h1 className="pastille h-11 bg-papier px-3.25 text-texte text-encre shadow-dur-petit">{texts.heading}</h1>
         </header>
         <div className="flex min-h-30 items-center gap-2">
           <Pot etat={pot} className="size-24 shrink-0" />
-          <Bubble announce id={recapId} className="min-w-0 flex-auto text-texte">
+          <Bubble ref={bubble} announce tabIndex={-1} id={recapId} className="min-w-0 flex-auto text-texte">
             {typeof phrase === 'string' ? phrase : <StrongPhrase phrase={phrase} />}
           </Bubble>
         </div>
         {draft !== undefined && stage.kind === 'read' && (
           <Ticket
+            linesRef={ticketLines}
             draft={draft}
             list={list}
             locked={saved}
@@ -284,6 +310,7 @@ export function ReceiptScreen() {
           onClose={() => setSheetOpen(false)}
           onChange={(line) => correct(editing, line)}
           onRemove={() => remove(editing)}
+          afterClose={focusAfterGesture}
         />
       )}
     </div>
@@ -291,6 +318,7 @@ export function ReceiptScreen() {
 }
 
 interface TicketProps {
+  linesRef: Ref<HTMLUListElement>
   draft: ReceiptDraft
   list: ShoppingList | undefined
   /** Enregistré : les lignes ne se touchent plus. */
@@ -300,14 +328,15 @@ interface TicketProps {
 }
 
 /** Le ticket tel qu'il est lu, sur son papier : reconnu en menthe, à vérifier en rose (§ 13). */
-function Ticket({ draft, list, locked, busy, onPick }: TicketProps) {
+function Ticket({ linesRef, draft, list, locked, busy, onPick }: TicketProps) {
   const storeId = useId()
   return (
-    <section aria-labelledby={storeId} className="rounded-moyen bg-papier p-4 text-texte shadow-dur">
+    // L'écran de nuit écrit en blanc : le ticket, sur son papier, pose son encre (comme l'en-tête et la bulle).
+    <section aria-labelledby={storeId} className="rounded-moyen bg-papier p-4 text-texte text-encre shadow-dur">
       <h2 id={storeId} className="titre">
         {draft.store ?? texts.heading}
       </h2>
-      <ul aria-label={texts.label} className="mt-3 flex flex-col gap-1">
+      <ul ref={linesRef} aria-label={texts.label} className="mt-3 flex flex-col gap-1">
         {draft.lines.map((line, index) => (
           <li key={index}>
             <TicketLine line={line} onTheList={nameOnTheList(list, line.line_key)} locked={locked} busy={busy} onPick={() => onPick(index)} />
@@ -334,37 +363,51 @@ interface TicketLineProps {
 function TicketLine({ line, onTheList, locked, busy, onPick }: TicketLineProps) {
   const detailsId = useId()
   const tone = line.needs_check ? 'bg-rose-pale' : recognized(line) ? 'bg-menthe-pale' : undefined
+  const price = line.price_cents === null ? texts.noPrice : formatAmount(line.price_cents)
   // Reconnue, la ligne n'est que teintée sur le papier, comme dans la maquette : les mots sont là pour qui ne voit pas la teinte.
+  const details = [
+    ...(!line.needs_check && recognized(line) ? [texts.recognized] : []),
+    ...(onTheList === undefined ? [] : [texts.onTheList(onTheList)]),
+  ].join(', ')
   const content = (
     <>
+      {/* Les espaces ne comptent pas entre les blocs d'un flex ; ils séparent les mots pour qui lit le texte de la ligne. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="break-words">{line.label}</span>
-        <span id={detailsId} className="flex items-center gap-1">
-          {line.needs_check ? (
-            <Badge tone="rose">{texts.toCheck}</Badge>
-          ) : (
-            recognized(line) && <span className="sr-seul">{texts.recognized}</span>
-          )}
-          {onTheList !== undefined && <span className="sr-seul">{texts.onTheList(onTheList)}</span>}
-        </span>
-      </span>
-      <span className="shrink-0 tabular-nums">{line.price_cents === null ? texts.noPrice : formatAmount(line.price_cents)}</span>
+        <span className="break-words">{line.label}</span>{' '}
+        {line.needs_check && <Badge tone="rose">{texts.toCheck}</Badge>}
+      </span>{' '}
+      <span className="shrink-0 tabular-nums">{price}</span>
     </>
   )
+  // Hors du bouton, que son nom ne dise que ce qui se voit (WCAG 2.5.3) : axe compte pour visible le texte caché d'un bouton.
+  const described = details !== '' && (
+    <span id={detailsId} className="sr-seul">
+      {details}
+    </span>
+  )
   const layout = `flex min-h-11 w-full items-center justify-between gap-3 rounded-petit px-2 py-1 text-left ${tone ?? ''}`
-  if (locked) return <div className={layout}>{content}</div>
+  if (locked)
+    return (
+      <div className={layout}>
+        {content}
+        {described}
+      </div>
+    )
   return (
-    <button
-      type="button"
-      aria-label={texts.correct(line.label)}
-      aria-describedby={detailsId}
-      aria-disabled={busy || undefined}
-      className={layout}
-      onClick={() => {
-        if (!busy) onPick()
-      }}
-    >
-      {content}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={texts.correct(line.label, line.needs_check, price)}
+        aria-describedby={details === '' ? undefined : detailsId}
+        aria-disabled={busy || undefined}
+        className={layout}
+        onClick={() => {
+          if (!busy) onPick()
+        }}
+      >
+        {content}
+      </button>
+      {described}
+    </>
   )
 }
