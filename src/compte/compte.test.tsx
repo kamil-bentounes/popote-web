@@ -874,6 +874,35 @@ describe('télécharger mes données', () => {
     await screen.findByText(textes.donneesTelechargees)
     expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 2), 'refusée', ...LECTURE_COMPLETE.slice(2)])
     expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.donnees).toEqual([REPAS(1), REPAS(2), REPAS(3)])
+    // La preuve a servi : le bloc s'en va, rien ne dit de recommencer.
+    expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
+    expect(screen.queryByText(textes.preuveDemandee)).toBeNull()
+  })
+
+  it('prouvée, puis une panne : l’alerte le dit, le bloc de la preuve s’en va', async () => {
+    apiDuCompte()
+    navigateurAvecCles()
+    apiDeLExport()
+    let refusee = false
+    serveur.use(
+      http.get(`${API}/me/export/compte`, () => {
+        if (refusee) return refuse(500, 'erreur_interne')
+        refusee = true
+        return reauthentificationRequise()
+      }),
+      ...preuveAcceptee(),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+    await user.click(await waitFor(() => prouve()))
+    await screen.findByRole('button', { name: textes.cEstBienToi })
+
+    await user.click(telecharger())
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.serveur)
+    expect(screen.queryByRole('button', { name: textes.cEstBienToi })).toBeNull()
+    expect(screen.queryByText(textes.preuveDemandee)).toBeNull()
   })
 
   it('une panne : l’alerte le dit, rien n’est téléchargé ; un nouvel appui reprend au même curseur', async () => {
