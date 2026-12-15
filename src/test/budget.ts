@@ -6,6 +6,9 @@ import type { Catalog, CatalogPill, Charge, Forgotten, Seat, Setup } from '../ap
 
 export const euros = (cents: number) => ({ amount_cents: cents, currency: 'EUR' as const })
 
+/** La couleur de chaque avatar sous `owner`, dans l'ordre : le jaune, couleur par défaut, n'a pas de classe à lui. */
+export const tonesIn = (owner: ParentNode) => [...owner.querySelectorAll('.avatar')].map((avatar) => /\bavatar--(\w+)\b/.exec(avatar.className)?.[1] ?? 'jaune')
+
 export const SAM_SEAT = '00000000-0000-4000-8000-0000000000b1'
 export const LEA_SEAT = '00000000-0000-4000-8000-0000000000b2'
 
@@ -16,7 +19,7 @@ export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfe
     forecast: false,
     calendar: 'open',
     month: '2026-11',
-    person: { first_name: 'Sam', is_me: true },
+    person: { first_name: 'Sam', is_me: true, color_slot: 1 },
     seat_id: SAM_SEAT,
     amount: euros(69_100),
     state: 'received',
@@ -25,12 +28,13 @@ export function transfer(overrides: Partial<BudgetTransfer> = {}): BudgetTransfe
     announced_source: null,
     received: euros(69_100),
     received_on: '2026-11-02',
+    shortfalls: [],
     ...overrides,
   }
 }
 
 const partnerTransfer = (overrides: Partial<BudgetTransfer> = {}) =>
-  transfer({ id: '00000000-0000-4000-8000-0000000000a2', person: { first_name: 'Léa', is_me: false }, seat_id: LEA_SEAT, amount: euros(37_200), received: euros(37_200), ...overrides })
+  transfer({ id: '00000000-0000-4000-8000-0000000000a2', person: { first_name: 'Léa', is_me: false, color_slot: 2 }, seat_id: LEA_SEAT, amount: euros(37_200), received: euros(37_200), ...overrides })
 
 export const COURSES = '00000000-0000-4000-8000-0000000000c1'
 
@@ -115,10 +119,10 @@ export function bubble(overrides: Partial<Bubble>): Bubble {
 
 
 export function seat(overrides: Partial<Seat> = {}): Seat {
-  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, income: null, income_confirmed: false, income_editable: true, share_accepted: false, ...overrides }
+  return { id: SAM_SEAT, slot: 1, display_name: 'Sam', is_me: true, linked: true, color_slot: 1, income: null, income_confirmed: false, income_editable: true, share_accepted: false, ...overrides }
 }
 
-export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, ...overrides })
+export const partnerSeat = (overrides: Partial<Seat> = {}) => seat({ id: LEA_SEAT, slot: 2, display_name: 'Léa', is_me: false, color_slot: 2, ...overrides })
 
 // Le brouillon tout neuf du foyer de Sam et Léa : deux places, aucun revenu, aucune charge.
 export function setupDraft(overrides: Partial<Setup> = {}): Setup {

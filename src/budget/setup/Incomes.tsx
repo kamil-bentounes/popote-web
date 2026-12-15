@@ -5,6 +5,7 @@ import { budgetSetup as texts } from '../../textes/budget-setup'
 import { Avatar } from '../../ui/Avatar'
 import { Block } from '../../ui/Block'
 import { Field } from '../../ui/Field'
+import { toneAmong } from '../../ui/memberTone'
 import { formatAmount } from '../amount'
 import { parseIncome } from './typedAmount'
 import { STEP } from './useDraftWrites'
@@ -23,6 +24,7 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
   const headingId = useId()
   const me = setup.places.find((place) => place.is_me)
   const other = setup.places.find((place) => !place.is_me)
+  const taken = setup.places.map((place) => place.color_slot)
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <h2 id={headingId} className="sr-seul">
@@ -30,8 +32,8 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
       </h2>
       <Block className="p-0">
         <ul className="grid grid-cols-2 divide-x-[3px] divide-encre">
-          {me && <IncomeField seat={me} writes={writes} />}
-          {other?.display_name ? <IncomeField seat={other} writes={writes} /> : <OtherName writes={writes} />}
+          {me && <IncomeField seat={me} taken={taken} writes={writes} />}
+          {other?.display_name ? <IncomeField seat={other} taken={taken} writes={writes} /> : <OtherName writes={writes} />}
         </ul>
       </Block>
       <WriteLine writes={writes} failure={writes.failureOf(STEP)} pending={writes.pending} />
@@ -39,7 +41,7 @@ export function Incomes({ setup, writes }: { setup: Setup; writes: DraftWrites }
   )
 }
 
-function IncomeField({ seat, writes }: { seat: Seat; writes: DraftWrites }) {
+function IncomeField({ seat, taken, writes }: { seat: Seat; taken: readonly (number | null)[]; writes: DraftWrites }) {
   const name = seat.display_name
   const saved = seat.income?.amount_cents ?? null
   // `null` : le champ montre le revenu du brouillon. Sinon, ce que la personne tape, gardé tant qu'il n'est pas noté.
@@ -68,7 +70,7 @@ function IncomeField({ seat, writes }: { seat: Seat; writes: DraftWrites }) {
 
   return (
     <Column
-      avatar={<Avatar name={name ?? texts.incomes.you} letter={(name ?? texts.incomes.you).charAt(0).toUpperCase()} tone={seat.is_me ? 'jaune' : 'menthe'} className={AVATAR} />}
+      avatar={<Avatar name={name ?? texts.incomes.you} letter={(name ?? texts.incomes.you).charAt(0).toUpperCase()} tone={toneAmong(seat.color_slot, taken)} className={AVATAR} />}
       onSubmit={() => save(true)}
       line={<WriteLine writes={writes} failure={failure} />}
     >

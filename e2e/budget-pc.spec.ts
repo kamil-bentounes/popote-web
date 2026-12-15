@@ -16,6 +16,7 @@ const place = (id: string, slot: number, display_name: string, is_me: boolean) =
   slot,
   display_name,
   is_me,
+  color_slot: slot,
   linked: true,
   income: euros(is_me ? 260_000 : 140_000),
   income_confirmed: true,
@@ -32,19 +33,20 @@ const mise = (state: 'drafting' | 'posed') => ({
   forgotten: [],
   totals: { shared: euros(0), seats: [] },
 })
-const virement = (id: string, first_name: string, is_me: boolean, cents: number) => ({
+const virement = (id: string, first_name: string, is_me: boolean, color_slot: number, cents: number) => ({
   id,
   version: 1,
   forecast: false,
   calendar: 'open',
   month: '2026-11',
-  person: { first_name, is_me },
+  person: { first_name, is_me, color_slot },
   amount: euros(cents),
   state: 'received',
   announced_at: null,
   announced_source: null,
   received: euros(cents),
   received_on: '2026-11-02',
+  shortfalls: [],
 })
 const poste = (id: string, label: string, spent: number, planned: number) => ({ charge_id: id, label, spent: euros(spent), planned: euros(planned), over_by: null })
 
@@ -76,7 +78,7 @@ const ETAT = {
     read_at: '2026-11-13T20:00:00Z',
     read_state: 'fresh',
   },
-  transfers: [virement('00000000-0000-4000-8000-0000000000a1', 'Sam', true, 69_100), virement('00000000-0000-4000-8000-0000000000a2', 'Léa', false, 37_200)],
+  transfers: [virement('00000000-0000-4000-8000-0000000000a1', 'Sam', true, 1, 69_100), virement('00000000-0000-4000-8000-0000000000a2', 'Léa', false, 2, 37_200)],
   next_transfers: [],
   transfers_focus: 'current',
   calendar: { state: 'open', prepared_on: '2026-10-29', next_prepare_on: '2026-11-29' },
@@ -167,6 +169,18 @@ const REGLAGES = {
   shared_charges: { count: 0, monthly: euros(0) },
 }
 
+const FOYER = {
+  id: 'f1',
+  name: 'Foyer de Sam et Léa',
+  custom_name: null,
+  name_version: 1,
+  seats: 2,
+  members: [
+    { id: 'p1', first_name: 'Sam', role: 'owner', is_me: true, color_slot: 1 },
+    { id: 'p2', first_name: 'Léa', role: 'member', is_me: false, color_slot: 2 },
+  ],
+}
+
 const BANQUES = { items: [{ name: 'La Banque Postale', country: 'FR', group: null, entities_count: 1 }], next: null }
 
 async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') {
@@ -174,6 +188,7 @@ async function simuleLApi(context: BrowserContext, setup: 'drafting' | 'posed') 
     const reponses: Record<string, unknown> = {
       ...QUIET_POPOTE,
       '/api/v1/me': MOI,
+      '/api/v1/household': FOYER,
       '/api/v1/me/budget': ETAT,
       '/api/v1/budget/setup': mise(setup),
       '/api/v1/budget/catalog': { themes: [] },

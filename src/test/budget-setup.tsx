@@ -118,7 +118,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
     http.post(`${API}/budget/seats`, async ({ request }) => {
       await note(request)
       const { id, display_name } = (await request.json()) as { id: string; display_name: string }
-      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] }
+      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, color_slot: null, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] }
       return HttpResponse.json({ id, slot: 2, display_name, linked: false }, { status: 201 })
     }),
     http.post(`${API}/budget/charges`, async ({ request }) => {

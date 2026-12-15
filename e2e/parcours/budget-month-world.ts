@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext, Request } from '@playwright/test'
 import { QUIET_POPOTE } from '../aides/popote.ts'
-import { describe, euros, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
+import { describe, euros, householdOf, problem, serveApi, settingsOf, type Answer, type Person, type Reply, type Schemas, type SeenRequest } from './budget-api.ts'
 import { CATALOG } from './budget-world.ts'
 
 /*
@@ -300,6 +300,7 @@ export class MonthWorld {
     const [, blockId] = /^\/threads\/[^/]+\/blocks\/([^/]+)\/validations$/.exec(path) ?? []
 
     if (route === 'GET /me') return { status: 200, json: describe(me, this.people) }
+    if (route === 'GET /household') return { status: 200, json: householdOf(me, this.people) }
     if (route === 'GET /threads')
       return { status: 200, json: { items: this.threads.map(summaryOf), next_cursor: null } satisfies Schemas['Page_ThreadSummary_'] }
     if (route === 'POST /threads') return this.openThread()
@@ -1058,6 +1059,7 @@ export class MonthWorld {
         display_name: firstName,
         is_me: seatId === me.seatId,
         linked: true,
+        color_slot: index + 1,
         income: null,
         income_confirmed: true,
         income_editable: seatId === me.seatId,
@@ -1138,7 +1140,7 @@ export class MonthWorld {
       forecast: false,
       calendar: 'open',
       month,
-      person: { first_name: person.firstName, is_me: false },
+      person: { first_name: person.firstName, is_me: false, color_slot: this.people.indexOf(person) + 1 },
       seat_id: person.seatId,
       amount: euros(cents),
       state: receivedOn === null ? 'to_pay' : 'received',
@@ -1147,6 +1149,7 @@ export class MonthWorld {
       announced_source: null,
       received: euros(receivedOn === null ? 0 : cents),
       received_on: receivedOn,
+      shortfalls: [],
     }
   }
 

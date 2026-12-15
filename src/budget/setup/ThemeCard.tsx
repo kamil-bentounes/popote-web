@@ -6,6 +6,7 @@ import { Avatar } from '../../ui/Avatar'
 import { Button } from '../../ui/Button'
 import { classes } from '../../ui/classes'
 import { Coche } from '../../ui/icones'
+import { toneAmong } from '../../ui/memberTone'
 import { formatAmount } from '../amount'
 import { ChargeLine, type Opened } from './ChargeLine'
 import { checkedOf, type Pill } from './pills'
@@ -188,6 +189,7 @@ function CheckedPill({
 }) {
   const amount = formatAmount(charge.monthly.amount_cents)
   const { whose, seats } = whoseOf(charge, setup)
+  const taken = setup.places.map((place) => place.color_slot)
   return (
     <button
       type="button"
@@ -210,7 +212,7 @@ function CheckedPill({
               key={seat.id}
               name={name}
               letter={name.charAt(0).toUpperCase()}
-              tone={seat.is_me ? 'jaune' : 'menthe'}
+              tone={toneAmong(seat.color_slot, taken)}
               className="size-5.5 rounded-[8px] border-2 text-[0.72rem] shadow-none not-first:-ml-1.5"
             />
           )
