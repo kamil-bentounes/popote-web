@@ -257,6 +257,25 @@ test.describe('Popote parle', () => {
     expect(dictated()).toBe(2)
     expect(world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43, estimated: true })])
   })
+
+  test('sans modèle de dictée admis, Popote invite à écrire au lieu de faire réessayer', async ({ page, browserName, problemes }) => {
+    test.skip(browserName === 'webkit', 'le micro simulé passe par getUserMedia, qui fait tomber le WebKit sans écran')
+    const voice = await fakeVoice(page)
+    await page.route('**/api/v1/assistant/transcriptions', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, code: 'pas_encore_possible', title: 'Pas encore possible' } }),
+    )
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Parler', exact: true }).click()
+    const mode = page.getByRole('dialog', { name: 'Mode vocal' })
+    await expect.poll(voice.listening).toBe(true)
+    await voice.talk()
+    await expect(mode).toContainText('Écris-moi, je ne t’entends pas pour le moment.')
+    await expect(mode.getByRole('button', { name: 'Réessayer' })).toHaveCount(0)
+    await mode.getByRole('button', { name: 'Écrire', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Mode vocal' })).toBeHidden()
+    // Le navigateur journalise le refus voulu, une fois : un second essai serait un « Réessayer » déguisé.
+    expect(problemes.splice(0)).toEqual(['console : Failed to load resource: the server responded with a status of 503 (Service Unavailable)'])
+  })
 })
 
 test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo, même la page rechargée ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
