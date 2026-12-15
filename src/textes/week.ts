@@ -440,7 +440,7 @@ export const week = {
     states: {
       inGoals: (name: string | null) => `complet, dans ${name === null ? 'tes' : 'ses'} objectifs`,
       outOfGoals: (name: string | null) => `complet, hors de ${name === null ? 'tes' : 'ses'} objectifs`,
-      complete: 'complet',
+      complete: 'complet, sans objectif',
       incomplete: 'incomplet',
       marked: 'incomplet, je ne note pas',
     },

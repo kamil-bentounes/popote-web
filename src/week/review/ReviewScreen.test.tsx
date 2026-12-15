@@ -193,7 +193,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
   })
 
-  it('« objectif variable » quand l’objectif a changé dans la période ; un jour sans objectif ce jour-là sort du « sur N »', async () => {
+  it('« objectif variable » quand l’objectif a changé dans la période ; un jour sans objectif ce jour-là sort du « sur N » et se dit « complet, sans objectif »', async () => {
     const days = SEVEN_DAYS.map((one, index) => (index < 2 ? { ...one, goal: null, in_goals: null } : one))
     reviewApi({
       [`${SAM}:last_7_days`]: reviewRead({ days, in_goals: { days: 1, out_of: 4 }, averages: { energy_kcal: 2280, protein_g: 152, goal: null, variable_goal: true } }),
@@ -203,7 +203,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Énergie : 2 280 par jour, objectif variable')).toBeVisible()
     expect(screen.getByText((_, element) => element?.tagName === 'P' && plain(element.textContent) === 'Protéines : 152 g par jour, objectif variable')).toBeVisible()
     expect(screen.getByText('1 jour dans tes objectifs sur 4 jours complets.')).toBeVisible()
-    expect(rows()[0]).toEqual(['dimanche 8 novembre', '2 300 kcal', '162 g', 'complet'])
+    expect(rows()[0]).toEqual(['dimanche 8 novembre', '2 300 kcal', '162 g', 'complet, sans objectif'])
     expect(screen.queryByRole('link', { name: todayTexts.journey.setGoals })).toBeNull()
   })
 

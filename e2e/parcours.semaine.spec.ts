@@ -741,14 +741,14 @@ test.describe('lundi 16, 8 h', () => {
 
     await expect(page.getByText('4 jours dans tes objectifs sur 5 jours complets.')).toBeVisible()
     await expect(page.getByText(/^Énergie\s: 2\s310 par jour, objectif variable$/)).toBeVisible()
-    await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet')
-    await expect(reviewState(page, 'mardi 10 novembre')).toHaveText('complet')
+    await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet, sans objectif')
+    await expect(reviewState(page, 'mardi 10 novembre')).toHaveText('complet, sans objectif')
     await expect(reviewState(page, 'mercredi 11 novembre')).toHaveText('complet, hors de tes objectifs')
     await expect(reviewState(page, 'jeudi 12 novembre')).toHaveText('complet, dans tes objectifs')
     await accessible(page)
   })
 
-  test('les 4 semaines : un jour complet sans objectif a son signe neutre, que la légende dit « complet », sans le juger', async ({ page, world }) => {
+  test('les 4 semaines : un jour complet sans objectif a son signe neutre, que la légende dit « complet, sans objectif », sans le juger', async ({ page, world }) => {
     const goal = { energy_kcal: 2400, protein_g: 160 }
     world.reviews.set(SAM, {
       period: 'last_28_days',
@@ -766,12 +766,12 @@ test.describe('lundi 16, 8 h', () => {
     await expect(page.getByRole('list', { name: 'Légende' }).getByRole('listitem')).toHaveText([
       '✓ complet, dans tes objectifs',
       '• complet, hors de tes objectifs',
-      '○ complet',
+      '○ complet, sans objectif',
       '? incomplet',
     ])
     await expect(page.getByText('○', { exact: true })).toHaveCount(2)
     await expect(page.getByText('•', { exact: true })).toHaveCount(1)
-    await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet')
+    await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet, sans objectif')
     await accessible(page)
   })
 })
