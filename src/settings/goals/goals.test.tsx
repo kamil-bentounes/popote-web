@@ -213,7 +213,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
     expect(apercus).toEqual([])
   })
 
-  it('« Enregistrer » demande d’abord ; « Non » n’écrit rien, rend la bulle et le focus à « Enregistrer »', async () => {
+  it('« Enregistrer » demande d’abord, et le focus va à « Oui » ; « Non » n’écrit rien, rend la bulle et le focus à « Enregistrer »', async () => {
     const { envois } = api()
     const user = userEvent.setup()
     monte()
@@ -221,6 +221,7 @@ describe('/reglages/objectifs : les deux jauges et leur enregistrement (Q2a)', (
 
     await user.click(bouton(textes.save))
     expect(bulle()).toBe('2 200 kcal et 160 g, à partir de demain ? Les jours passés gardent l’ancien objectif.')
+    expect(document.activeElement).toBe(bouton(textes.confirm.yes))
     await user.click(bouton(textes.confirm.no))
     expect(bulle()).toBe('Tes objectifs. Rien d’autre à suivre : l’énergie et les protéines.')
     expect(screen.queryByRole('button', { name: textes.confirm.yes })).not.toBeInTheDocument()
