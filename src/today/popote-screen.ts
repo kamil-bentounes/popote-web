@@ -11,6 +11,8 @@ const SCREENS: Record<ScreenId, true> = {
   '/': true,
   '/semaine': true,
   '/frigo': true,
+  '/courses': true,
+  '/recettes': true,
   '/cuisiner': true,
   '/cuisiner/nouvelle': true,
   '/budget': true,

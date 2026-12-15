@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { simuleLesRepas } from './aides/semaine.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -15,7 +15,6 @@ async function tropPetits(page: Page) {
   )
 }
 
-const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const sansMouvement = (page: Page) => page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 const sansViolation = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
@@ -58,7 +57,7 @@ test('changer un repas : sa feuille, un autre plat, un seul envoi ; Popote dit q
   await feuille.getByRole('button', { name: 'Un autre plat' }).click()
   const curry = feuille.getByRole('button', { name: /^Curry .*, à sortir demain soir, 4 parts$/ })
   await expect(curry).toBeVisible()
-  expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   await sansViolation(page)
   await capture('repas-plats.png')
@@ -102,7 +101,7 @@ test('déplacer un repas au clavier : « Déplacer », Échap rend la ligne, « 
   await expect(cibles).toHaveCount(12)
   await sansMouvement(page)
   expect(await tropPetits(page)).toEqual([])
-  expect(await pasDeDebordement(page), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   await sansViolation(page)
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('repas-deplacer.png'), fullPage: true })
   await page.keyboard.press('Escape')

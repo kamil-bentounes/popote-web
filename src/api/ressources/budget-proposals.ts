@@ -24,6 +24,14 @@ export const expectedProposalOptions = (expected: string) => queryOptions({ quer
 
 export const useProposal = () => useQuery({ ...proposalOptions, throwOnError: (_error, query) => query.state.data === undefined })
 
+/** « Compris » : l'auteur a lu le refus de sa proposition, que sa bulle ne dit plus. Rejoué avec la même clé, rien ne change. */
+export const postAcknowledgement = (proposalId: string, key: CleIdempotence) =>
+  lit(
+    client.POST('/api/v1/budget/proposals/{proposition_id}/acknowledgements', {
+      params: { path: { proposition_id: proposalId }, header: { 'Idempotency-Key': key } },
+    }),
+  )
+
 /** « Retirer ma proposition » : le plan revient au dernier budget accepté. Rejouée avec la même clé, rien ne change. */
 export const postWithdrawal = (proposalId: string, key: CleIdempotence) =>
   lit(

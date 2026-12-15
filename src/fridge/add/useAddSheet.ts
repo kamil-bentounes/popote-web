@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErreurApi, ErreurReseau, estRefus } from '../../api/erreurs'
 import { nouvelleCle, type CleIdempotence } from '../../api/idempotence'
+import { readLabel } from '../../api/ressources/assistant'
 import { fridgeKey, fridgeOptions, type Arrival, type FridgeView } from '../../api/ressources/fridge'
 import {
   readStockPhoto,
@@ -19,17 +20,18 @@ import { reessaie } from '../../api/reprises'
 import { useEnLigne } from '../../etats/reseau'
 import type { Phrase } from '../../textes/budget'
 import { fridge } from '../../textes/fridge'
+import type { LearnedFood } from '../../today/LabelReader'
 import { parisDay } from '../../week/days'
 import { PhotoTooHeavy, PhotoUnreadable, shrinkPhoto } from './photo'
-import { blankLine, errorsOf, itemOf, linesOf, photoLinesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
+import { blankLine, errorsOf, itemOf, labelLine, linesOf, photoLinesOf, readyDishLine, rebase, type ChangeLine, type NewLine, type TicketLine } from './ticketLines'
 
 const texts = fridge.add
 const list = new Intl.ListFormat('fr', { type: 'conjunction' })
 
-export type Step = 'tiles' | 'say' | 'photo' | 'ticket' | 'done'
+export type Step = 'tiles' | 'say' | 'photo' | 'label' | 'ticket' | 'done'
 
-/** D'où vient le ticket : une phrase que Popote a comprise, une photo qu'elle a lue, ou la main de la personne. */
-export type TicketOrigin = 'said' | 'photo' | 'hand'
+/** D'où vient le ticket : une phrase que Popote a comprise, une photo qu'elle a lue, une étiquette, ou la main de la personne. */
+export type TicketOrigin = 'said' | 'photo' | 'label' | 'hand'
 
 /** Pourquoi Popote n'a rien vu sur la photo ; chacun a son texte et sa sortie (§ 11 et § 11.2). */
 export type PhotoFailure = 'unreadable' | 'tooHeavy' | 'quota' | 'notYet' | 'unavailable'
@@ -121,6 +123,11 @@ export function useAddSheet(arrival: Arrival) {
     },
   })
 
+  // L'étiquette se lit comme la photo : chaque photo réduite à chaque envoi, rien d'écrit avant « Garder » (§ 11.3).
+  const labelling = useMutation({
+    mutationFn: async (files: File[]) => readLabel(await Promise.all(files.map((file) => shrinkPhoto(file)))),
+  })
+
   // Ce que l'API a relu prend la place du frigo lu ; la semaine (des parts sont peut-être arrivées) et le frigo sont à relire.
   const showPlaces = (places: StockPlaces, door?: StockBatchDone['door']) => {
     queryClient.setQueriesData<FridgeView>({ queryKey: fridgeKey }, (view) => view && { ...view, places, door: door ?? view.door })
@@ -163,9 +170,9 @@ export function useAddSheet(arrival: Arrival) {
     })
   }
 
-  const writeOne = (line: NewLine) => {
+  const writeOne = (line: NewLine, from: Extract<TicketOrigin, 'label' | 'hand'>) => {
     setLines([line])
-    setOrigin('hand')
+    setOrigin(from)
     setTruncated(false)
     setEditing(true)
     setShowErrors(false)
@@ -215,8 +222,12 @@ export function useAddSheet(arrival: Arrival) {
     looking: looking.isPending,
     photoFailure:
       looking.data?.understood === false || looking.data?.items.length === 0 ? ('unreadable' as const) : looking.error === null ? null : photoFailureOf(looking.error),
+    labelling: labelling.isPending,
+    /** Les valeurs lues sur l'étiquette, à relire avant « Garder ». */
+    labelRead: labelling.data ?? null,
+    labelFailure: labelling.error === null ? null : photoFailureOf(labelling.error),
     /** Hors ligne, l'envoi attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
-    pending: (storing.isPaused || reading.isPaused || looking.isPaused) && !online,
+    pending: (storing.isPaused || reading.isPaused || looking.isPaused || labelling.isPaused) && !online,
     say: () => {
       reading.reset()
       setStep('say')
@@ -235,10 +246,23 @@ export function useAddSheet(arrival: Arrival) {
     lookAgain: () => {
       if (looking.variables !== undefined && !looking.isPending) looking.mutate(looking.variables)
     },
+    label: () => {
+      labelling.reset()
+      setStep('label')
+    },
+    readLabel: (files: File[]) => {
+      if (!labelling.isPending) labelling.mutate(files)
+    },
+    /** « Réessayer » quand Popote ne répond pas : les mêmes photos. */
+    readLabelAgain: () => {
+      if (labelling.variables !== undefined && !labelling.isPending) labelling.mutate(labelling.variables)
+    },
+    /** « Garder » a appris le produit : le ticket demande combien il y en a. */
+    keep: ({ name, unit }: Pick<LearnedFood, 'name' | 'unit'>) => writeOne(labelLine(name, unit ?? null), 'label'),
     /** « À la main » : un ticket d'une ligne vide, à écrire. */
-    byHand: () => writeOne(blankLine()),
+    byHand: () => writeOne(blankLine(), 'hand'),
     /** « Un plat tout prêt » (§ 11.3) : un ticket d'une ligne de parts, à écrire. */
-    readyDish: () => writeOne(readyDishLine()),
+    readyDish: () => writeOne(readyDishLine(), 'hand'),
     back: () => setStep('tiles'),
     edit: () => setEditing(true),
     change: (id: string, patch: Partial<NewLine> | Partial<ChangeLine>) =>

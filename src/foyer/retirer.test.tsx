@@ -115,11 +115,11 @@ describe('/foyer/retirer/:id : ce qui change pour elle, la preuve, puis le maint
     const { container, routeur, user } = monte(ADRESSE)
     await titreDuRetrait()
     await waitFor(() => expect(document.title).toBe(navigation.titreRetirer))
-    expect(screen.getByText(textes.elleEstDeconnectee)).toBeInTheDocument()
+    expect(screen.getByText(textes.sessionsFermees)).toBeInTheDocument()
     expect(container.querySelector('.avatar')).toHaveTextContent('L')
     expect(effets().map((ligne) => [ligne.querySelector('b')?.textContent, ligne.textContent])).toEqual([
-      [textes.elleNeVoitPlus[1], expect.stringContaining(lu(textes.elleNeVoitPlus))],
-      [textes.elleGarde30Jours[1], expect.stringContaining(lu(textes.elleGarde30Jours))],
+      [textes.neVoitPlus('Léa')[1], expect.stringContaining(lu(textes.neVoitPlus('Léa')))],
+      [textes.garde30Jours('Léa')[1], expect.stringContaining(lu(textes.garde30Jours('Léa')))],
       [textes.tuGardesTout[1], expect.stringContaining(lu(textes.tuGardesTout))],
       [textes.sesChargesPerso[1], expect.stringContaining(lu(textes.sesChargesPerso))],
     ])
@@ -180,7 +180,7 @@ describe('/foyer/retirer/:id : ce qui change pour elle, la preuve, puis le maint
     await prouve(user)
     await confirme(maintenir())
     await waitFor(() => expect(vu.retraits).toHaveLength(1))
-    const enCours = screen.getByRole('button', { name: textes.estRetiree('Léa') })
+    const enCours = screen.getByRole('button', { name: textes.retraitFait })
     expect(enCours).toHaveAttribute('aria-disabled', 'true')
     await confirme(enCours)
     await titre()

@@ -72,12 +72,16 @@ const RICOTTA = '00000000-0000-4000-b000-000000000001'
  * Le dressage et le rangement de la session `id`, à ranger : les plats `dishes`, d'office 6 barquettes de lasagnes et 4 de curry. Peser
  * un plat change le poids de ses barquettes (un poids hors de la moitié au double de l'estimation se confirme d'abord) ; « Tout ranger »
  * range toutes les barquettes et retire la ricotta du placard, une fois : rejoué, d'un téléphone ou de l'autre, il rend les mêmes barquettes. `loseFirstAnswer` : le
- * premier rangement se fait, mais sa réponse se perd en route.
+ * premier rangement se fait, mais sa réponse se perd en route. `proposals` : les cuissons que l'API propose d'allonger, au bilan.
  */
 export function dressingAndStoring(
   api: ReturnType<typeof household>,
   id: string,
-  { dishes = EXAMPLE_DISHES, loseFirstAnswer = false }: { dishes?: Dish[]; loseFirstAnswer?: boolean } = {},
+  {
+    dishes = EXAMPLE_DISHES,
+    loseFirstAnswer = false,
+    proposals = [],
+  }: { dishes?: Dish[]; loseFirstAnswer?: boolean; proposals?: Schemas['DurationProposal'][] } = {},
 ) {
   let dressing: Dressing = { version: 1, recipes: dishes.map(dressed).map(shared) }
   let stored: string[] | null = null
@@ -103,7 +107,7 @@ export function dressingAndStoring(
     others: [],
     others_todo: [],
     timers: [],
-    finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals: [] },
+    finished: { real_min: 112, planned_min: 105, delta_min: 7, proposals },
     forced_finish: null,
     server_now: new Date().toISOString(),
     sync_token: null,

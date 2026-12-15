@@ -2,6 +2,7 @@
 
 | Doc | Contenu |
 |---|---|
+| [`ETAT.md`](ETAT.md) | Où en est chaque monde, ce que les revues ont trouvé, ce qui attend Kamil |
 | [`front.md`](front.md) | Où est quoi, et comment ajouter une route, une ressource, un composant, un état |
 | [`conventions.md`](conventions.md) | Les règles de code du front |
 | [`exploitation-front.md`](exploitation-front.md) | Le déploiement de l'essai, son retour arrière, la PWA et ses mises à jour, le suivi des erreurs (Sentry) |

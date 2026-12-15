@@ -95,6 +95,7 @@ const invented = (id: string, title: string, version = 1): ReadyDraft => ({
   questions: [],
   missing: [],
   parts: [],
+  without_steps: false,
 })
 
 /** « Sans crème » : la crème devient du skyr, dans sa ligne et dans l'étape qui la cite. */

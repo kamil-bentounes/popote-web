@@ -40,7 +40,7 @@ export function PageQuitter() {
           <Effet sens="perd" ligne={textes.tuNeVoisPlus} />
           <Effet sens="change" ligne={textes.tonCompteReste} />
           <Effet sens="reste" ligne={textes.autreGardeTout(autre, moi.role === 'owner')} />
-          <Effet sens="change" ligne={textes.ellePaie} />
+          <Effet sens="change" ligne={textes.autrePaieTout(autre)} />
         </>
       }
       maintiens={textes.maintiensPourQuitter}

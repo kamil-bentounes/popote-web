@@ -10,6 +10,8 @@ describe('screenOf', () => {
     ['/budget/banque/perso', '/budget/banque/perso'],
     ['/foyer/retirer/3f0c', '/foyer/retirer/$id'],
     ['/reglages/foyer', '/reglages/foyer'],
+    ['/courses', '/courses'],
+    ['/recettes', '/recettes'],
   ])('%s est l’écran %s', (pathname, screen) => {
     expect(screenOf(pathname)).toBe(screen)
   })
@@ -20,7 +22,9 @@ describe('screenOf', () => {
     ['/budget/banque/inconnu', '/budget/banque'],
     ['/reglages/cuisine/retenu', '/reglages/cuisine'],
     ['/reglages/aide', '/'],
-    ['/recettes/12', '/'],
+    ['/courses/ticket', '/courses'],
+    ['/recettes/12', '/recettes'],
+    ['/recettes/brouillon/12', '/recettes'],
   ])('%s, inconnu de l’API, se ramène à l’écran qui le contient : %s', (pathname, screen) => {
     expect(screenOf(pathname)).toBe(screen)
   })
@@ -35,6 +39,8 @@ describe('destinationOf', () => {
 
   it('ouvre un écran de la liste, ses `$nom` remplis et échappés', () => {
     expect(destinationOf(go('/budget/point'), 'accueil')).toBe('/budget/point')
+    expect(destinationOf(go('/courses'), 'accueil')).toBe('/courses')
+    expect(destinationOf(go('/recettes'), 'accueil')).toBe('/recettes')
     expect(destinationOf(go('/foyer/retirer/$id', { id: 'm2' }), 'accueil')).toBe('/foyer/retirer/m2')
     expect(destinationOf(go('/foyer/retirer/$id', { id: '../../compte/supprimer' }), 'accueil')).toBe('/foyer/retirer/..%2F..%2Fcompte%2Fsupprimer')
     expect(destinationOf(go('/foyer/retirer/$id', { id: 7 }), 'accueil')).toBe('/foyer/retirer/7')

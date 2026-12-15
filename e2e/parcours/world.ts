@@ -85,6 +85,7 @@ interface Reply {
 }
 
 const problem = (status: number, code: string, extra: object = {}): Reply => ({ status, json: { title: code, code, ...extra } })
+const apiPath = (url: URL) => url.pathname.replace(/^\/api\/v1/, '')
 const now = () => new Date().toISOString()
 const sixDigits = () => String(randomInt(1_000_000)).padStart(6, '0')
 
@@ -95,6 +96,10 @@ export class World {
   private readonly invitations: Invitation[] = []
   private readonly codeRequests: CodeRequest[] = []
   private readonly sessions: Session[] = []
+  /** Les sessions ouvertes quand leur compte a été supprimé : elles rendent `401 compte_supprime` (0606 de l'API). */
+  private readonly deletedAccountSessions = new Set<string>()
+  /** Les routes (« DELETE /me ») dont la prochaine réponse se perd : l'API agit, le navigateur n'en reçoit rien. */
+  private readonly lostReplies = new Set<string>()
   private wrongCodes = 0
   private readonly origin: string
   private readonly resendAfterSeconds: number
@@ -120,6 +125,11 @@ export class World {
   /** Une session déjà ouverte : le navigateur entre sans passer par la porte. */
   signIn(device: Device, personId: string) {
     device.sessionId = this.openSession(device, personId)
+  }
+
+  /** La prochaine réponse de `route` (« DELETE /me ») se perd en chemin : l'API l'a traitée, la connexion tombe avant la réponse. */
+  loseNextReply(route: string) {
+    this.lostReplies.add(route)
   }
 
   /** Les sessions de la personne ont échu : à sa prochaine requête, chacun de ses navigateurs revient à la porte. */
@@ -149,6 +159,7 @@ export class World {
     await context.route('**/api/**', async (route) => {
       const request = route.request()
       const reply = this.answer(device, request)
+      if (this.lostReplies.delete(`${request.method()} ${apiPath(new URL(request.url()))}`)) return route.abort('connectionreset')
       await route.fulfill({
         status: reply.status,
         headers: reply.headers,
@@ -160,7 +171,7 @@ export class World {
 
   private answer(device: Device, request: Request): Reply {
     const url = new URL(request.url())
-    const path = url.pathname.replace(/^\/api\/v1/, '')
+    const path = apiPath(url)
     const route = `${request.method()} ${path}`
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
     switch (route) {
@@ -181,7 +192,7 @@ export class World {
     }
 
     const me = this.sessionPerson(device)
-    if (me === undefined) return problem(401, 'non_authentifie')
+    if (me === undefined) return problem(401, device.sessionId !== null && this.deletedAccountSessions.has(device.sessionId) ? 'compte_supprime' : 'non_authentifie')
     switch (route) {
       case 'GET /me':
         return { status: 200, json: this.describe(me) }
@@ -540,6 +551,7 @@ export class World {
     const other = this.otherMember(me)
     if (other !== undefined) other.role = 'owner'
     else if (me.householdId !== null) this.households.delete(me.householdId)
+    for (const session of this.sessions) if (session.personId === me.id) this.deletedAccountSessions.add(session.id)
     this.closeSessions((session) => session.personId === me.id)
     this.people.splice(this.people.indexOf(me), 1)
     return { status: 204 }

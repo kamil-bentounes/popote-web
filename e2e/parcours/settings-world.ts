@@ -715,8 +715,8 @@ export class SettingsWorld {
     const answer = FIXED_ANSWERS[text] ?? ANY_OTHER_ANSWER
     const block = answer.goals ? this.goalsBlock(me, answer.goals) : null
     const at = new Date().toISOString()
-    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
-    thread.messages.push({ role: 'assistant', at, segments: answer.segments, block_ref: block && { id: block.id, version: block.version } })
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null, turn_id: null })
+    thread.messages.push({ role: 'assistant', at, segments: answer.segments, block_ref: block && { id: block.id, version: block.version }, action: answer.action ?? null, turn_id: String(body.turn_id) })
     if (block) Object.assign(thread, { pending_block: block, last_block: block })
     thread.last_turn = { state: 'finished', issue: null }
     const reply: Schemas['TurnReply'] = {

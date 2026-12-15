@@ -17,6 +17,11 @@ describe('SessionExpiree', () => {
     expect(screen.getByRole('status')).toHaveTextContent(session.fermee)
   })
 
+  it('dit « Ce compte a été supprimé. » quand la réponse de la suppression s’est perdue', () => {
+    render(<SessionExpiree raison="supprime" />)
+    expect(screen.getByRole('status')).toHaveTextContent('Ce compte a été supprimé.')
+  })
+
   it('rend la région vide au rendu serveur, avant tout effet', async () => {
     const { renderToString } = await import('react-dom/server')
     expect(renderToString(<SessionExpiree />)).toMatch(/<output[^>]*><\/output>/)

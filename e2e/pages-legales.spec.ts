@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -23,7 +23,7 @@ for (const { adresse, titre } of [
     await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
     const axe = await new AxeBuilder({ page }).withTags(BALISES).analyze()
     expect(axe.violations.map((violation) => violation.id)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+    await expectNoHorizontalScroll(page)
     expect(appels).toEqual([])
   })
 }

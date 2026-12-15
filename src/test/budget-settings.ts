@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import type { BudgetState } from '../api/ressources/budget'
+import type { AdvanceEntry } from '../api/ressources/budget-advances'
 import type { BankConnection } from '../api/ressources/budget-bank'
 import type { CurrentLeftover } from '../api/ressources/budget-leftover'
 import type { LabelRule } from '../api/ressources/budget-label-rules'
@@ -115,11 +116,28 @@ export function labelRule(overrides: Partial<LabelRule> = {}): LabelRule {
  * `bank` : la banque du foyer et l'état du budget (`fakeBank`). `leftover` : le reste du mois ; changer sa règle est une proposition à
  * l'autre, qui attend tant qu'une autre sur le reste ou sur sa règle attend (`409 proposition_en_cours`) ; la même, rejouée, rend `200`.
  */
+/** La dernière avance d'une série répétée (`GET /budget/advances?recurring=true`) : l'électricité, que Sam avance chaque mois. */
+export function recurringAdvance(overrides: Partial<AdvanceEntry> = {}): AdvanceEntry {
+  return {
+    id: '00000000-0000-4000-8000-0000000000a5',
+    version: 3,
+    kind: 'advance',
+    label: 'Électricité',
+    amount: euros(6_000),
+    payer: { first_name: 'Sam', is_me: true },
+    incurred_on: '2026-11-05',
+    state: 'confirmed',
+    can_cancel: false,
+    recurring: true,
+    ...overrides,
+  }
+}
+
 /**
- * Le résumé des réglages que rend `GET /budget/settings`, tiré du plan : `recurringAdvanceCharges`, par place, les charges à deux
- * qu'elle paie chaque mois par une avance répétée (aucune par défaut).
+ * Le résumé des réglages que rend `GET /budget/settings`, tiré du plan : par place, les charges à deux qu'elle paie chaque mois par
+ * une avance répétée, une par avance de `recurringAdvances` dont elle est le payeur (aucune par défaut).
  */
-export function budgetSettings(setup: Setup, recurringAdvanceCharges: Readonly<Record<string, number>> = {}): BudgetSettings {
+export function budgetSettings(setup: Setup, recurringAdvances: readonly AdvanceEntry[] = []): BudgetSettings {
   const counted = (charges: Charge[]) => ({ count: charges.length, monthly: euros(charges.reduce((sum, item) => sum + item.monthly.amount_cents, 0)) })
   return {
     bank: null,
@@ -136,7 +154,7 @@ export function budgetSettings(setup: Setup, recurringAdvanceCharges: Readonly<R
       income: place.income,
       income_editable: place.is_me,
       personal_charges: counted(setup.charges.filter((item) => item.scope === 'seat' && item.owner_seat_id === place.id)),
-      recurring_advance_charges: recurringAdvanceCharges[place.id] ?? 0,
+      recurring_advance_charges: recurringAdvances.filter((advance) => advance.payer.is_me === place.is_me).length,
       share_bps: null,
     })),
     share_rule: setup.share_rule,
@@ -153,7 +171,7 @@ export function fakeSettings(
     labelRules = [] as LabelRule[],
     bank = {} as Parameters<typeof fakeBank>[1],
     leftover = currentLeftover(),
-    recurringAdvanceCharges = {} as Readonly<Record<string, number>>,
+    recurringAdvances = [] as AdvanceEntry[],
   } = {},
 ) {
   const api = {
@@ -161,6 +179,7 @@ export function fakeSettings(
     current: structuredClone(current),
     labelRules: structuredClone(labelRules),
     leftover: structuredClone(leftover),
+    recurringAdvances: structuredClone(recurringAdvances),
     sent: [] as Sent[],
   }
   // Le dernier budget accepté par les deux : le plan, sans ce que change la proposition ouverte (un revenu ou la règle).
@@ -285,7 +304,22 @@ export function fakeSettings(
       return new HttpResponse(null, { status: 204 })
     }),
     http.get(`${API}/budget/leftovers/current`, () => HttpResponse.json(api.leftover)),
-    http.get(`${API}/budget/settings`, () => HttpResponse.json(budgetSettings(api.setup, recurringAdvanceCharges))),
+    http.get(`${API}/budget/settings`, () => HttpResponse.json(budgetSettings(api.setup, api.recurringAdvances))),
+    http.get(`${API}/budget/advances`, ({ request }) =>
+      HttpResponse.json({ advances: new URL(request.url).searchParams.get('recurring') === 'true' ? api.recurringAdvances : [] }),
+    ),
+    // Comme l'API : seul le payeur arrête la série, sous la version qu'il a lue ; arrêtée, elle quitte la liste des répétées.
+    http.patch(`${API}/budget/advances/:id`, async ({ request, params }) => {
+      await note(request)
+      const advance = api.recurringAdvances.find((candidate) => candidate.id === params.id)
+      if (advance === undefined) return problem(404, 'avance_introuvable')
+      if (!advance.payer.is_me) return problem(403, 'reserve_au_payeur')
+      if (request.headers.get('If-Match') !== `"v${advance.version}"`) return problem(412, 'precondition_echouee')
+      const { recurring } = (await request.json()) as { recurring: boolean }
+      const written = { ...advance, recurring, version: advance.version + 1 }
+      api.recurringAdvances = recurring ? api.recurringAdvances.map((candidate) => (candidate.id === advance.id ? written : candidate)) : api.recurringAdvances.filter((candidate) => candidate.id !== advance.id)
+      return HttpResponse.json(written)
+    }),
     http.post(`${API}/budget/settings/leftover-rule-proposals`, async ({ request }) => {
       await note(request)
       const { rule } = (await request.json()) as { rule: CurrentLeftover['rule'] }
@@ -340,6 +374,12 @@ export function fakeSettings(
     },
     set labelRules(labelRules: LabelRule[]) {
       api.labelRules = labelRules
+    },
+    get recurringAdvances() {
+      return api.recurringAdvances
+    },
+    set recurringAdvances(recurringAdvances: AdvanceEntry[]) {
+      api.recurringAdvances = recurringAdvances
     },
     sent: api.sent,
   }

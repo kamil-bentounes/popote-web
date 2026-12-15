@@ -334,8 +334,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Les avances et dépenses à la main du mois
-         * @description Celles qui comptent dans le mois courant, confirmées ou à confirmer (jamais une annulée), la plus récente d'abord, 50 au plus. `can_cancel` dit si la personne peut l'annuler : elle l'a payée ou l'a dite, et le point du mois n'est pas validé. Rien d'un autre foyer. `403 aucun_foyer` sans foyer.
+         * Les avances et dépenses à la main du mois, ou les avances répétées
+         * @description Celles qui comptent dans le mois courant, confirmées ou à confirmer (jamais une annulée), la plus récente d'abord, 50 au plus. `can_cancel` dit si la personne peut l'annuler : elle l'a payée ou l'a dite, et le point du mois n'est pas validé. Avec `recurring=true` : les avances répétées de chacun (ligne « Avances » des réglages), la dernière de chaque série, de quelque mois qu'elle soit ; son payeur l'arrête par `PATCH /budget/advances/{id}` sous sa `version`, et toute la série s'arrête. Rien d'un autre foyer. `403 aucun_foyer` sans foyer.
          */
         get: operations["list_budget_advances"];
         put?: never;
@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * Les banques à brancher
-         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas, `503 banque_non_configuree` si elle n'est pas configurée.
+         * @description Les banques du prestataire, un groupe en une entrée (`entities_count` caisses) ; `?group=` liste ses caisses. Les banques les plus courantes viennent d'abord, puis les autres par ordre alphabétique. `query` cherche sans accent ni casse. La liste est gardée 24 heures côté API. `503 banque_indisponible` si la banque ne répond pas, `503 banque_non_configuree` si elle n'est pas configurée.
          */
         get: operations["list_banks"];
         put?: never;
@@ -1025,6 +1025,26 @@ export interface paths {
         get: operations["get_budget_current_proposal"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budget/proposals/{proposition_id}/acknowledgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dire qu'on a lu le refus de sa proposition
+         * @description L'auteur d'une proposition refusée la lit dans sa bulle (`proposal_refused`, « Léa a dit non ») jusqu'à ce geste. Seul l'auteur le fait (`403 seul_l_auteur_lit_le_refus`), sur une proposition refusée seulement (`409 proposition_pas_refusee`). Rejoué : `200`.
+         */
+        post: operations["create_budget_proposal_acknowledgement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1818,7 +1838,7 @@ export interface paths {
         put?: never;
         /**
          * Demander le plan
-         * @description Pendant les courses ou une fois la session prête : met en file le calcul du plan des entrées actuelles (menu, équipage) et rend `202` avec le travail et son adresse (`Location`), à relire jusqu'à `done`. Une demande pendant qu'un calcul des mêmes entrées est en file ou en cours rend ce travail-là. Si le plan courant répond déjà aux entrées : `200` avec sa version, sans calcul. `409 session_etat_incompatible` (avec `state`) hors des courses et de la session prête ; `409 entrees_perimees` si le menu ou l'équipage change pendant la demande ; `409 identifiant_pris` pour un `job_id` qui désigne un autre travail. Un menu qu'aucun calcul ne planifierait est refusé sans travail, dans cet ordre : `409 recette_introuvable` (avec les `recipe_ids` qui n'existent plus), `422 plan_trop_gros` (avec `max_steps`), `409 appareil_manquant` (avec `appliance` et `recipe_ids`), `422 appareil_trop_petit` (avec `appliance`, `needed`, `places`), `422 dependance_en_boucle` (avec `recipe_id` et les `steps` du plan en boucle), puis `422 durees_manquantes` (avec `steps`, `{recipe_id, rank}` des étapes sans durée).
+         * @description Pendant les courses ou une fois la session prête : met en file le calcul du plan des entrées actuelles (menu, équipage) et rend `202` avec le travail et son adresse (`Location`), à relire jusqu'à `done`. Sans équipage posé, la demande pose d'abord celui que montre `GET …/crew`. Une demande pendant qu'un calcul des mêmes entrées est en file ou en cours rend ce travail-là. Si le plan courant répond déjà aux entrées : `200` avec sa version, sans calcul. `409 session_etat_incompatible` (avec `state`) hors des courses et de la session prête ; `409 entrees_perimees` si le menu ou l'équipage change pendant la demande ; `409 identifiant_pris` pour un `job_id` qui désigne un autre travail. Un menu qu'aucun calcul ne planifierait est refusé sans travail, dans cet ordre : `409 recette_introuvable` (avec les `recipe_ids` qui n'existent plus), `422 plan_trop_gros` (avec `max_steps`), `409 appareil_manquant` (avec `appliance` et `recipe_ids`), `422 appareil_trop_petit` (avec `appliance`, `needed`, `places`), `422 dependance_en_boucle` (avec `recipe_id` et les `steps` du plan en boucle), puis `422 durees_manquantes` (avec `steps`, `{recipe_id, rank}` des étapes sans durée).
          */
         post: operations["request_cooking_plan"];
         delete?: never;
@@ -2306,7 +2326,7 @@ export interface paths {
         put?: never;
         /**
          * Sortir des parts du congélateur
-         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien. Le même `id` renvoyé ne refait rien (`200`, `already_done`) ; « Annuler » le désigne jusqu'à `undo_until`. La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. Les parts passent au frigo, à manger d'ici demain ; chaque part sans repas reçoit un repas vide de demain à proposer (`offers`). `part_non_eligible` : `not_frozen`, `take_out_too_late`, `to_discard`, `eaten`, `discarded`.
+         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien. Le même `id` renvoyé ne refait rien (`200`, `already_done`) ; « Annuler » le désigne jusqu'à `undo_until`. La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. Les parts passent au frigo, à manger d'ici demain ; un repas prévu plus tard les lâche (`released_meals`). Chaque part sans repas reçoit un repas vide de demain à proposer (`offers`). `part_non_eligible` : `not_frozen`, `take_out_too_late`, `to_discard`, `eaten`, `discarded`.
          */
         post: operations["take_out_portions"];
         delete?: never;
@@ -2324,7 +2344,7 @@ export interface paths {
         };
         /**
          * Chercher un aliment du référentiel
-         * @description Chaque mot tapé est un début de mot, et tous doivent se trouver ; accents, ligatures et casse ne comptent pas. Le nom qui commence par la recherche d'abord, puis le plus court. Des mots vides seuls (« de la ») ne trouvent rien. Gardé une heure par le navigateur (`private, max-age=3600`).
+         * @description Chaque mot tapé est un début de mot ; accents, ligatures et casse ne comptent pas. Les noms qui ont le plus de mots tapés d'abord ; à égalité, le nom qui commence par la recherche en mot entier, puis par un début de mot, puis le plus court. Avant eux, les aliments (trois au plus) que la lecture d'une recette rattacherait sans demander pour ce nom : « crème fraîche » trouve d'abord la crème de lait, « oeufs » l'oeuf cru. Des mots vides seuls (« de la ») ne trouvent rien. Gardé une heure par le navigateur (`private, max-age=3600`).
          */
         get: operations["search_food_references"];
         put?: never;
@@ -4684,7 +4704,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter un article à la liste
-         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list` ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé, même sous une autre clé d'idempotence, il n'ajoute rien de plus.
+         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list`, comme un article qu'un menu demande encore sous ce nom, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé, même sous une autre clé d'idempotence, il n'ajoute rien de plus.
          */
         post: operations["add_shopping_item"];
         delete?: never;
@@ -5322,12 +5342,12 @@ export interface components {
         AddedLine: {
             /**
              * Line Key
-             * @description La ligne de l'article : `label:<nom sans accent ni ponctuation>`.
+             * @description La ligne de l'article : `label:<nom sans accent ni ponctuation>`, ou celle de l'aliment que le menu demande (`food:<aliment>`).
              */
             line_key: string;
             /**
              * Outcome
-             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout ») ; rien n'a changé.
+             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout »), ou un menu le demande encore sous ce nom (« courgettes » : « Courgette ») ; rien n'a changé.
              * @enum {string}
              */
             outcome: "added" | "already_on_list";
@@ -6023,7 +6043,7 @@ export interface components {
         };
         /**
          * AvanceDuMois
-         * @description Une ligne de « Les dernières opérations » : une avance ou une dépense à la main, pas encore annulée.
+         * @description Une avance ou une dépense à la main, pas encore annulée : du mois, ou la dernière de sa série.
          */
         AvanceDuMois: {
             amount: components["schemas"]["Montant"];
@@ -6057,6 +6077,11 @@ export interface components {
             /** @description La personne de la place qui a payé. */
             payer: components["schemas"]["PersonneNommee"];
             /**
+             * Recurring
+             * @description Vrai : elle se recopie chaque mois, jusqu'à ce que son payeur l'arrête.
+             */
+            recurring: boolean;
+            /**
              * State
              * @description `pending_confirmation` : dite pour l'autre, rien ne change avant son « C'est ça ».
              * @enum {string}
@@ -6069,7 +6094,7 @@ export interface components {
         AvancesDuMois: {
             /**
              * Advances
-             * @description Celles qui comptent dans le mois courant, la plus récente d'abord ; 50 au plus.
+             * @description Celles qui comptent dans le mois courant, ou la dernière de chaque série répétée ; la plus récente d'abord, 50 au plus.
              */
             advances: components["schemas"]["AvanceDuMois"][];
         };
@@ -6294,6 +6319,11 @@ export interface components {
             /** Other Already Paid */
             other_already_paid: boolean;
             /**
+             * Proposal Id
+             * @description Pour `proposal_refused` : la proposition refusée, détaillée dans `last_answered` de `GET /budget/proposals/current` ; `POST /budget/proposals/{id}/acknowledgements` la dit lue.
+             */
+            proposal_id: string | null;
+            /**
              * Since
              * @description Pour `transfer_due` : le virement est préparé (dès le 29) ou attendu (dès le 1er).
              */
@@ -6302,7 +6332,7 @@ export interface components {
              * Situation
              * @enum {string}
              */
-            situation: "bank_access_expiring" | "bank_access_stopped" | "share_to_confirm" | "plan_change_to_answer" | "paused" | "month_review" | "transfer_due" | "transfer_announced" | "transfer_received_other_pending" | "to_sort" | "bank_unreachable" | "all_sorted";
+            situation: "bank_access_expiring" | "bank_access_stopped" | "share_to_confirm" | "plan_change_to_answer" | "proposal_refused" | "paused" | "month_review" | "transfer_due" | "transfer_announced" | "transfer_received_other_pending" | "to_sort" | "bank_unreachable" | "all_sorted";
         };
         /** Calendrier */
         Calendrier: {
@@ -6405,7 +6435,7 @@ export interface components {
         };
         /** CardIngredient */
         CardIngredient: {
-            /** @description L'aliment reconnu ; nul sinon. */
+            /** @description L'aliment reconnu sûrement ; nul sinon. */
             food: components["schemas"]["IngredientFood"] | null;
             /**
              * Quantity
@@ -6439,7 +6469,7 @@ export interface components {
             advanced: components["schemas"]["Montant"];
             /**
              * Next Month
-             * @description Le mois du virement dont elles se retirent ; nul si toutes se font rembourser.
+             * @description Le mois du virement dont elles se retirent ; nul si toutes se font rembourser, et en pause, où aucun virement ne se calcule.
              */
             next_month: string | null;
             /** @description Ce virement, avances retirées ; nul sans mois. */
@@ -7563,7 +7593,7 @@ export interface components {
         ConfirmFoodQuestion: {
             /**
              * Choices
-             * @description Les aliments les plus proches ; « Autre » : une recherche.
+             * @description L'aliment de la ligne, puis les plus proches lus ; « Autre » : une recherche.
              */
             choices: components["schemas"]["IngredientFood"][];
             /** Id */
@@ -8698,7 +8728,7 @@ export interface components {
             name: string;
             /**
              * Portion Id
-             * @description La part prévue ou mangée ; nul pour « autre chose ».
+             * @description La part prévue ou mangée ; nul pour autre chose qu'un plat du stock.
              */
             portion_id: string | null;
             /** Short Name */
@@ -9254,7 +9284,10 @@ export interface components {
              */
             working_recipe_id: string;
         };
-        /** EatToday */
+        /**
+         * EatToday
+         * @description « Je la mange ce soir » : jamais quand le repas du moment de l'appelant est déjà noté.
+         */
         EatToday: {
             /**
              * Dish Id
@@ -9685,7 +9718,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -10865,7 +10898,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -11129,6 +11162,42 @@ export interface components {
              */
             food_id: string;
             /** Term */
+            term: string;
+        };
+        /**
+         * IngredientWord
+         * @description « La crème, c'est celle-ci » : l'aliment que le foyer a choisi pour un mot de ses recettes.
+         */
+        IngredientWord: {
+            /**
+             * Food Id
+             * Format: uuid
+             */
+            food_id: string;
+            /**
+             * Food Name
+             * @description Le nom du produit, tel que le foyer l'a écrit.
+             */
+            food_name: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            genre: "ingredient_word";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "household" | "person";
+            /**
+             * Term
+             * @description Le mot, sous sa forme comparable (sans accent ni majuscule).
+             */
             term: string;
         };
         /**
@@ -11554,7 +11623,7 @@ export interface components {
         };
         /**
          * LastAisleOfOther
-         * @description Où est l'autre : le rayon de la dernière ligne cochée par une autre personne que soi.
+         * @description Où est l'autre : le rayon où était la dernière ligne cochée par une autre personne que soi.
          */
         LastAisleOfOther: {
             /**
@@ -11819,7 +11888,7 @@ export interface components {
         LinePurpose: {
             /**
              * Manual
-             * @description Une ligne ajoutée à la main, ou gardée par « Je repasserai ».
+             * @description Un article ajouté à la main (`label:<nom>`), même gardé par « Je repasserai » ; faux pour ce qu'un menu a demandé.
              */
             manual: boolean;
             /**
@@ -12329,7 +12398,7 @@ export interface components {
             other_ate_planned: components["schemas"]["OtherMember"] | null;
             /**
              * State
-             * @description Lu sur la case de la personne, jamais sur une saisie. `away` : « pas là » ; `other_planned` : autre chose de prévu, comme « Resto ».
+             * @description Lu sur la case de la personne et la saisie qui l'a remplie. `eaten` : le plat prévu ; `other_noted` : autre chose, dont un plat du stock noté à la place du plat prévu ou sans rien de prévu (`dish` porte sa part). `away` : « pas là » ; `other_planned` : autre chose de prévu, comme « Resto ».
              * @enum {string}
              */
             state: "planned" | "eaten" | "other_noted" | "nothing_planned" | "away" | "other_planned";
@@ -12633,7 +12702,7 @@ export interface components {
             exclude_foods: string[];
             /**
              * Max Minutes
-             * @description Chaque recette proposée tient dans ce temps.
+             * @description Chaque recette proposée est prête dans ce temps, en tout.
              */
             max_minutes?: number | null;
             /**
@@ -12656,7 +12725,7 @@ export interface components {
             exclude_foods: string[];
             /**
              * Max Minutes
-             * @description Chaque recette proposée tient dans ce temps.
+             * @description Chaque recette proposée est prête dans ce temps, en tout.
              */
             max_minutes: number | null;
             /**
@@ -12871,7 +12940,7 @@ export interface components {
             level: "normal" | "reduced";
             /**
              * Where
-             * @description Où il tourne (« États-Unis », « n'importe quel pays »).
+             * @description Où il tourne (« États-Unis », « n’importe quel pays »).
              */
             where: string;
         };
@@ -14414,7 +14483,7 @@ export interface components {
         PersonalContent: "profile" | "email_address" | "settings" | "food_preferences" | "noted_meals" | "habits" | "goal_changes" | "bug_reports" | "sent_reminders" | "emails" | "sign_in_sessions" | "passkeys" | "security_events" | "departure" | "assistant" | "photos";
         /**
          * PersonalFact
-         * @description Un fait que l'assistant a retenu de la personne seule (« N'aime pas : Champignon de Paris »).
+         * @description Un fait que l'assistant a retenu de la personne seule (« N'aime pas : champignon de Paris »).
          */
         PersonalFact: {
             /** Category */
@@ -14436,7 +14505,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -16349,7 +16418,7 @@ export interface components {
         Progress: {
             /**
              * Done
-             * @description Les étapes faites ou passées.
+             * @description Les étapes faites ; une étape passée reste à finir.
              */
             done: number;
             /**
@@ -16512,7 +16581,7 @@ export interface components {
         };
         /** PropositionCourante */
         PropositionCourante: {
-            /** @description La dernière réponse (« Léa a dit non ») ou le dernier retrait. */
+            /** @description La dernière réponse (« Léa a dit non ») ou le dernier retrait, depuis que le budget en cours est validé ; nulle en pause et au brouillon. */
             last_answered: components["schemas"]["Proposition"] | null;
             /** @description La proposition de budget ouverte. */
             proposal: components["schemas"]["Proposition"] | null;
@@ -16686,7 +16755,7 @@ export interface components {
         };
         /**
          * QuickReason
-         * @description « Prête en N min ».
+         * @description « Prête en N min » : son temps en tout, du premier geste à la fin de la dernière étape.
          */
         QuickReason: {
             /**
@@ -16850,13 +16919,18 @@ export interface components {
             /** Title */
             title: string | null;
             values: components["schemas"]["ServingValues"] | null;
-            /** @description `no_servings` aussi tant que les parts sont supposées : elles ne sont pas encore sûres. */
+            /** @description `no_servings` aussi tant que les parts sont supposées : elles ne sont pas encore sûres. Nul avec `values` : rien à peser encore (aucun ingrédient, ou des assaisonnements seuls). */
             values_unknown: components["schemas"]["ValuesUnknown"] | null;
             /**
              * Version
              * @description L'`If-Match` d'une écriture : `"v<version>"`.
              */
             version: number;
+            /**
+             * Without Steps
+             * @description Des ingrédients mais aucune étape : « Et les étapes ? », sans empêcher de la garder ; une recette sans étape n'entre dans aucun plan. Faux sans ingrédient : `missing` le dit déjà.
+             */
+            without_steps: boolean;
         };
         /**
          * ReauthentificationParCle
@@ -16987,7 +17061,9 @@ export interface components {
         };
         /**
          * RecapLine
-         * @description `food_id` : l'aliment du foyer d'une ligne `foyer`, que la validation écrit comme tel.
+         * @description `food_id` : l'aliment du foyer d'une ligne `foyer`, que la validation écrit comme tel. `packaged` : un
+         *     produit vendu avec son étiquette, dont la photo rendrait la ligne exacte ; faux quand l'estimation le dit
+         *     d'un fruit, d'un plat maison ou servi.
          */
         RecapLine: {
             /** Already Noted */
@@ -17008,6 +17084,11 @@ export interface components {
              * @enum {string}
              */
             mark: "compris" | "estime" | "a_preciser";
+            /**
+             * Packaged
+             * @default true
+             */
+            packaged: boolean;
             /** Protein G */
             protein_g: number | null;
             quantity: components["schemas"]["RecapQuantity"] | null;
@@ -17198,7 +17279,7 @@ export interface components {
         RecipeItem: {
             /**
              * Active Min
-             * @description Le temps actif, en minutes ; nul s'il est inconnu.
+             * @description Le temps « pour toi » de la fiche, en minutes ; nul si on ne sait pas.
              */
             active_min: number | null;
             /**
@@ -17305,6 +17386,7 @@ export interface components {
             /** Title */
             title: string | null;
             values: components["schemas"]["ServingValues"] | null;
+            /** @description Nul avec `values` : rien à peser (aucun ingrédient, ou des assaisonnements seuls). */
             values_unknown: components["schemas"]["ValuesUnknown"] | null;
             /** Version */
             version: number;
@@ -17493,7 +17575,7 @@ export interface components {
         RegleDePartage: {
             /**
              * Available
-             * @description Faux pour `income` quand les deux revenus valent 0.
+             * @description Faux pour `income` quand les deux revenus valent 0, et pour toutes en pause : rien ne se pose à un seul.
              */
             available: boolean;
             /** Parts */
@@ -17611,7 +17693,7 @@ export interface components {
              * Genre
              * @enum {string}
              */
-            genre: "unit_weight" | "step_duration" | "aisle_order" | "household_fact" | "fact" | "habit";
+            genre: "unit_weight" | "ingredient_word" | "step_duration" | "aisle_order" | "household_fact" | "fact" | "habit";
             /**
              * Scope
              * @description À qui il a été appris : `household`, tout le foyer le lit et l'oublie ; `person`, la personne seule.
@@ -17655,7 +17737,7 @@ export interface components {
          */
         RememberedPage: {
             /** Items */
-            items: (components["schemas"]["popote_api__schemas__remembered__UnitWeight"] | components["schemas"]["StepDurations"] | components["schemas"]["AisleOrder"] | components["schemas"]["HouseholdFact"] | components["schemas"]["PersonalFact"] | components["schemas"]["RememberedHabit"])[];
+            items: (components["schemas"]["popote_api__schemas__remembered__UnitWeight"] | components["schemas"]["IngredientWord"] | components["schemas"]["StepDurations"] | components["schemas"]["AisleOrder"] | components["schemas"]["HouseholdFact"] | components["schemas"]["PersonalFact"] | components["schemas"]["RememberedHabit"])[];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -18287,7 +18369,7 @@ export interface components {
          * ScreenId
          * @enum {string}
          */
-        ScreenId: "/" | "/semaine" | "/frigo" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/foyer" | "/reglages/cuisine" | "/reglages/aide/bug";
+        ScreenId: "/" | "/semaine" | "/frigo" | "/courses" | "/recettes" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/foyer" | "/reglages/cuisine" | "/reglages/aide/bug";
         /** ScreenOffer */
         ScreenOffer: {
             /** @description Le chemin de l'écran dans le front ; `$nom` : rempli par `params`. */
@@ -18946,7 +19028,7 @@ export interface components {
         };
         /** SheetIngredient */
         SheetIngredient: {
-            /** @description L'aliment reconnu ; nul si la ligne ne l'est pas. */
+            /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
             food: components["schemas"]["IngredientFood"] | null;
             /**
              * Quantity
@@ -19031,7 +19113,10 @@ export interface components {
              * @description `food:<aliment>` ou `label:<nom>` : ce que vise un geste sur la ligne.
              */
             line_key: string;
-            /** Name */
+            /**
+             * Name
+             * @description Un aliment, sous son nom courant (« Courgette ») ; sous son nom entier si un autre aliment de la liste a le même. Une ligne de recette à confirmer, sous le nom que la recette écrit, sans sa quantité (« Colin »). Un article ajouté, tel qu'il a été dit.
+             */
             name: string;
             /** Needs */
             needs: components["schemas"]["SessionNeed"][];
@@ -19094,6 +19179,7 @@ export interface components {
              * @description Ce que coûteront les articles à acheter, d'après les derniers prix du foyer (moins de 12 mois) ; nulle dès qu'un article alimentaire n'a pas de prix.
              */
             estimate_cents: number | null;
+            /** @description Le rayon de la dernière coche d'une autre personne, si elle a moins d'un quart d'heure à l'heure du serveur ; nul sinon. L'écran n'a pas d'heure à comparer. */
             last_aisle_of_other: components["schemas"]["LastAisleOfOther"] | null;
         };
         /** ShoppingOffer */
@@ -20011,7 +20097,10 @@ export interface components {
              */
             day: string;
         };
-        /** TakeOutDone */
+        /**
+         * TakeOutDone
+         * @description `released_meals` : les repas prévus à la nouvelle date de la part, ou après, ne la portent plus.
+         */
         TakeOutDone: {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
@@ -20031,6 +20120,11 @@ export interface components {
              * @enum {string}
              */
             outcome: "done" | "already_done";
+            /**
+             * Released Meals
+             * @description Les repas prévus que le geste a vidés ; vide pour `already_done` (dit au premier envoi).
+             */
+            released_meals: components["schemas"]["ReleasedMeal"][];
             /**
              * Undo Until
              * Format: date-time
@@ -20204,6 +20298,11 @@ export interface components {
         /** ThreadMessage */
         ThreadMessage: {
             /**
+             * Action
+             * @description Le bouton de la réponse, comme au tour.
+             */
+            action: (components["schemas"]["GoAction"] | components["schemas"]["AskAction"]) | null;
+            /**
              * At
              * Format: date-time
              */
@@ -20217,6 +20316,11 @@ export interface components {
             role: "person" | "assistant";
             /** Segments */
             segments: components["schemas"]["popote_api__schemas__assistant__Segment"][];
+            /**
+             * Turn Id
+             * @description Le tour dont le message est la réponse : celui que « Ce n'est pas ça » envoie (`POST /assistant/retours`). Nul pour un message de la personne, pour la conclusion d'un bloc, qui n'est pas un tour, et pour une réponse gardée avant ce champ.
+             */
+            turn_id: string | null;
         };
         /** ThreadSummary */
         ThreadSummary: {
@@ -21349,7 +21453,7 @@ export interface components {
         };
         /**
          * UnitWeight
-         * @description « Un pot de yaourt, c'est 125 g » : le poids d'une pièce ou d'un contenant, appris des pesées.
+         * @description « Un pot de yaourt, c'est 125 g » : le poids d'une pièce ou d'un contenant, pesé ou dit.
          */
         popote_api__schemas__remembered__UnitWeight: {
             /**
@@ -23703,7 +23807,9 @@ export interface operations {
     };
     list_budget_advances: {
         parameters: {
-            query?: never;
+            query?: {
+                recurring?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23747,6 +23853,17 @@ export interface operations {
             };
             /** @description Introuvable */
             404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -29011,6 +29128,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemePlanPerime"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -29318,6 +29446,178 @@ export interface operations {
             };
             /** @description Introuvable */
             404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    create_budget_proposal_acknowledgement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                proposition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Déjà lu. */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropositionRepondue"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropositionRepondue"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
                     "X-Request-Id"?: string;
@@ -30533,6 +30833,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemePlanPerime"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -31195,6 +31506,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemePlanPerime"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -36768,6 +37090,17 @@ export interface operations {
                     "application/json": components["schemas"]["CookingSession"];
                 };
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -40656,7 +40989,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HouseholdFood"];
+                    "application/json": components["schemas"]["EditableFood"];
                 };
             };
             /** @description Requête mal formée */
@@ -58137,6 +58470,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -59748,6 +60092,17 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Pas de session */
             401: {
                 headers: {
@@ -60954,6 +61309,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StaleLine"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Données invalides */
             422: {
                 headers: {
@@ -61113,6 +61479,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -61294,6 +61671,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StaleLine"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -61471,6 +61859,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -61652,6 +62051,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -61837,6 +62247,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StaleLine"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -62007,6 +62428,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -62188,6 +62620,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Corps trop gros */
@@ -62373,6 +62816,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["StaleLine"];
                 };
             };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Corps trop gros */
             413: {
                 headers: {
@@ -62545,6 +62999,17 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["StaleLine"];
+                };
+            };
+            /** @description Précondition échouée */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Données invalides */

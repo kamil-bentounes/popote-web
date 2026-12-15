@@ -92,11 +92,25 @@ describe('phraseDErreur, ce qu’on propose à la personne', () => {
     expect(aide).toBeNull()
   })
 
+  it.each([502, 503, 504])('une %i sans code (le relais, ou une API qui se refuse) se réessaie', (status) => {
+    expect(phraseDErreur(api({ status }))).toMatchObject({ rejouable: true, aide: etats.aide })
+  })
+
   it('un conflit se répare en relisant : réessayer, avec une aide qui le dit', () => {
     const { rejouable, aide } = phraseDErreur(api({ status: 409, type: `${BASE}conflit` }))
     expect(rejouable).toBe(true)
     expect(aide).toBe(problemes.get('conflit')!.aide)
     expect(aide).not.toBe(etats.aide)
+  })
+
+  it.each([
+    [404, 'signalement_introuvable', 'introuvable'],
+    [410, 'lien_perime', 'introuvable'],
+    [403, 'pas_dans_ton_foyer', 'interdit'],
+    [400, 'corps_refuse', 'requete_mal_formee'],
+    [422, 'champ_refuse', 'donnees_invalides'],
+  ])('un %i au code hors du catalogue (« %s ») garde le sens de son statut : la phrase de « %s », sans réessayer', (status, code, connu) => {
+    expect(phraseDErreur(api({ status, type: `${BASE}${code}` }))).toEqual(problemes.get(connu))
   })
 
   it('ce qu’on ne connaît pas se réessaie, avec l’aide commune', () => {

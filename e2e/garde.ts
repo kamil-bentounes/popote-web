@@ -78,4 +78,13 @@ export async function capture(page: Page, info: TestInfo, name: string, { fullPa
   await page.screenshot({ path: info.outputPath(name), fullPage })
 }
 
+/**
+ * Rien ne déborde de la largeur posée de la fenêtre. Pas `innerWidth` : un téléphone (`isMobile`) élargit sa fenêtre de mise en page à
+ * ce qui déborde, et `innerWidth` le suit, si bien qu'une page trop large y passait.
+ */
+export async function expectNoHorizontalScroll(page: Page, message = 'aucun défilement horizontal') {
+  const { width } = page.viewportSize()!
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), message).toBeLessThanOrEqual(width)
+}
+
 export { expect }

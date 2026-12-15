@@ -39,7 +39,7 @@ export const BUDGET: Schemas['EtatDuBudget'] = {
   partner: { joined: true, first_name: 'Léa' },
   my_share: { state: 'accepted', amount: euros(69_100) },
   pending_for_me: { proposal: null, advances_to_confirm: [] },
-  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null },
+  bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null },
   to_finish: {
     mode: 'finish',
     state: 'ok',
@@ -442,8 +442,8 @@ export class TodayWorld {
       conversation.block = this.recap(said.lines, randomUUID(), 1, 'pending')
     }
     conversation.messages.push(
-      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null },
-      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 } },
+      { role: 'person', at: SERVER_NOW, segments: [{ t: 'txt', v: request.text }], block_ref: null, action: null, turn_id: null },
+      { role: 'assistant', at: SERVER_NOW, segments: said.segments, block_ref: said.lines === null ? null : { id: conversation.block!.id, version: 1 }, action: said.action, turn_id: request.turn_id },
     )
     const reply: Schemas['TurnReply'] = {
       turn_id: request.turn_id,

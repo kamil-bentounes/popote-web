@@ -10,6 +10,7 @@ import { dureeLisible } from '../etats/duree-lisible'
 import type { Phrase } from '../textes/budget'
 import { today as texts } from '../textes/today'
 import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { fitPhoto } from './label-photo'
 import { NumberField } from './NumberField'
 
@@ -86,7 +87,7 @@ export function LabelReader({ food, asksValues, paused, onSay, onLearned }: Labe
     <div className="mt-1.5 flex flex-col gap-2">
       <input ref={picker} type="file" accept={PHOTO_TYPES} multiple tabIndex={-1} aria-hidden className="sr-seul" onChange={picked} />
       {stage.kind === 'read' ? (
-        <ReadValues key={JSON.stringify(stage.reading)} food={food} reading={stage.reading} paused={paused} onRetake={choose} onLearned={onLearned} />
+        <ReadValues key={JSON.stringify(stage.reading)} food={food} reading={stage.reading} paused={paused} saveText={words.save} onRetake={choose} onLearned={onLearned} />
       ) : (
         <>
           <output className="block empty:hidden">
@@ -128,33 +129,51 @@ const shown = (value: number | null) => (value === null ? '' : String(value))
 const tenth = (text: string) => Math.round(Number(text) * 10) / 10
 
 /** Le produit tel que l'API l'apprend, sans son identifiant : deux envois du même contenu sont le même produit. */
-type Learned = Omit<NewFood, 'id'>
+export type LearnedFood = Omit<NewFood, 'id'>
 
-function ReadValues({ food, reading, paused, onRetake, onLearned }: { food: string; reading: LabelReading; paused: boolean; onRetake: () => void; onLearned: () => void }) {
+interface ReadValuesProps {
+  /** Le nom sous lequel le produit s'apprend ; `null` : la personne l'écrit, à partir du nom lu, qui n'est qu'une donnée. */
+  food: string | null
+  reading: LabelReading
+  /** Un autre envoi est en cours (le récapitulatif écrit) : rien ne part en même temps. */
+  paused: boolean
+  /** Le bouton qui apprend le produit : « Enregistrer » dans un récapitulatif, « Garder » au frigo. */
+  saveText: string
+  onRetake: () => void
+  onLearned: (food: LearnedFood) => void
+}
+
+/** Les valeurs lues sur l'étiquette, à relire et corriger ; le bouton apprend le produit au foyer, une seule fois par contenu. */
+export function ReadValues({ food, reading, paused, saveText, onRetake, onLearned }: ReadValuesProps) {
   const queryClient = useQueryClient()
+  const [name, setName] = useState(reading.name ?? '')
+  const [nameMissing, setNameMissing] = useState(false)
   const [draft, setDraft] = useState<Draft>({ kcal: shown(reading.kcal), protein: shown(reading.protein_g), portion: shown(reading.portion_g) })
   const [notice, setNotice] = useState<Phrase | null>(null)
   const attempt = useRef<{ content: string; food: NewFood; cle: CleIdempotence } | null>(null)
   const first = useRef<HTMLInputElement>(null)
+  const nameField = useRef<HTMLInputElement>(null)
+  // Le nom qui s'écrit ne renomme pas les champs à chaque lettre : ils disent « ce produit ».
+  const labelled = food ?? words.thisProduct
   const per = words.per(reading.basis, reading.unit)
   const perPortion = words.per('per_portion', reading.unit)
   // Le poids d'une portion se dit pour des valeurs par portion ; imprimé à côté de valeurs aux 100 g, il compte l'aliment à l'unité.
   const weighed = reading.basis === 'per_portion' || reading.portion_g !== null
 
-  useEffect(() => first.current?.focus(), [])
+  useEffect(() => (food === null ? nameField : first).current?.focus(), [food])
 
-  const learned = () => {
+  const learned = (content: LearnedFood) => {
     void queryClient.invalidateQueries({ queryKey: foodsOptions.queryKey })
-    onLearned()
+    onLearned(content)
   }
 
   const learning = useMutation({
     ...optionsEcriture(learnFood),
     retryDelay: delaiDeReprise,
-    onSuccess: learned,
-    onError: (error) => {
-      // Appris entre-temps sous ce nom, par l'autre membre : le serveur recompose la ligne avec le produit du foyer.
-      if (estRefus(error, 409, 'aliment_existe')) learned()
+    onSuccess: (_, { food: content }) => learned(content),
+    onError: (error, { food: content }) => {
+      // Appris entre-temps sous ce nom, par l'autre membre : le produit du foyer est celui-là.
+      if (estRefus(error, 409, 'aliment_existe')) learned(content)
       else setNotice(error instanceof ErreurApi && error.status === 422 ? words.implausible : words.failed)
     },
   })
@@ -162,9 +181,15 @@ function ReadValues({ food, reading, paused, onRetake, onLearned }: { food: stri
   function save(event: FormEvent) {
     event.preventDefault()
     if (learning.isPending) return
+    const learnedName = food ?? name.trim()
+    setNameMissing(learnedName === '')
+    if (learnedName === '') {
+      nameField.current?.focus()
+      return
+    }
     const portion = weighed && draft.portion !== '' ? tenth(draft.portion) : null
-    const content: Learned = {
-      name: food,
+    const content: LearnedFood = {
+      name: learnedName,
       basis: reading.basis,
       kcal: tenth(draft.kcal),
       protein_g: tenth(draft.protein),
@@ -186,17 +211,28 @@ function ReadValues({ food, reading, paused, onRetake, onLearned }: { food: stri
       <span>
         <StrongPhrase phrase={words.read(reading.kcal, reading.protein_g, per)} />
       </span>
+      {food === null && (
+        <Field
+          ref={nameField}
+          label={words.name}
+          autoComplete="off"
+          maxLength={80}
+          value={name}
+          erreur={nameMissing ? words.nameMissing : undefined}
+          onChange={(event) => setName(event.target.value)}
+        />
+      )}
       <span className="flex flex-wrap items-center gap-2">
-        <NumberField ref={first} label={words.kcal(food, per)} unit="kcal" value={draft.kcal} min="0" required onChange={(kcal) => update({ kcal })} />
-        <NumberField label={words.protein(food, per)} unit="g prot." value={draft.protein} min="0" required onChange={(protein) => update({ protein })} />
+        <NumberField ref={first} label={words.kcal(labelled, per)} unit="kcal" value={draft.kcal} min="0" required onChange={(kcal) => update({ kcal })} />
+        <NumberField label={words.protein(labelled, per)} unit="g prot." value={draft.protein} min="0" required onChange={(protein) => update({ protein })} />
         {weighed && (
-          <NumberField label={words.portion(food, perPortion)} unit="g" value={draft.portion} min="1" max="5000" required={reading.basis === 'per_portion'} onChange={(portion) => update({ portion })} />
+          <NumberField label={words.portion(labelled, perPortion)} unit="g" value={draft.portion} min="1" max="5000" required={reading.basis === 'per_portion'} onChange={(portion) => update({ portion })} />
         )}
       </span>
       <output className="block empty:hidden">{notice !== null && <StrongPhrase phrase={notice} />}</output>
       <span className="flex flex-wrap gap-2">
         <Button type="submit" size="petit" busy={learning.isPending} pause={paused}>
-          {words.save}
+          {saveText}
         </Button>
         <Button size="petit" variant="blanc" pause={paused || learning.isPending} onClick={onRetake}>
           {words.retake}

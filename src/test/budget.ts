@@ -44,7 +44,7 @@ export function budgetState(overrides: Partial<BudgetState> = {}): BudgetState {
     partner: { joined: true, first_name: 'Léa' },
     my_share: { state: 'accepted', amount: euros(69_100) },
     pending_for_me: { proposal: null, advances_to_confirm: [] },
-    bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null },
+    bubble: { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null },
     to_finish: {
       mode: 'finish',
       state: 'ok',
@@ -110,7 +110,7 @@ export function budgetState(overrides: Partial<BudgetState> = {}): BudgetState {
 export type Bubble = NonNullable<BudgetState['bubble']>
 
 export function bubble(overrides: Partial<Bubble>): Bubble {
-  return { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, ...overrides }
+  return { situation: 'all_sorted', amount: null, count: null, days: null, other_already_paid: false, months: null, month: null, late: false, since: null, proposal_id: null, ...overrides }
 }
 
 

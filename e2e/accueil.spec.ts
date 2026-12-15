@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Route } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
@@ -56,7 +56,7 @@ test('à 390 × 844, l’accueil tient sans défiler : les jauges et les quatre 
     expect(box.y + box.height, String(name)).toBeLessThanOrEqual(barTop)
   }
   expect(await page.evaluate(() => scrollY), 'rien n’a défilé').toBe(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
 

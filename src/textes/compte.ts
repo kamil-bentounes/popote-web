@@ -53,9 +53,9 @@ export const compte = {
   retirerLEmpreinte: (nom: string) => `Retirer ${nom}`,
   utilisee: (quand: string) => `utilisée ${quand}`,
   pasEncoreUtilisee: 'pas encore utilisée',
-  estRetiree: (nom: string) => `${nom} est retirée.`,
+  estRetiree: (nom: string) => `Empreinte retirée : ${nom}.`,
   empreinteAjoutee: 'L’empreinte est ajoutée.',
-  estRenommee: (nom: string) => `Elle s’appelle maintenant ${nom}.`,
+  estRenommee: (nom: string) => `L’empreinte s’appelle maintenant ${nom}.`,
   nomDeLEmpreinte: 'Son nom',
   nomInvalide: 'Entre 1 et 40 caractères.',
   enregistrer: 'Enregistrer',
@@ -81,7 +81,7 @@ export const compte = {
     devientResponsable
       ? ([`${autre ?? 'L’autre personne'} `, 'devient responsable', ' du foyer, et paie les charges communes encore à régler en entier.'] as const)
       : ([`${autre ?? 'L’autre personne'} paie les charges communes `, 'encore à régler', ' en entier.'] as const),
-  elleEstPrevenue: ['Elle est ', 'prévenue par mail', '.'],
+  autreRecoitUnMail: (autre: string | null) => [`${autre ?? 'L’autre personne'} `, 'reçoit un mail', '.'] as const,
   // Seule dans le foyer. La ligne de l'invitation ne vient que si une invitation attend vraiment. À confirmer.
   leFoyerDisparait: ['Le foyer entier ', 'disparaît', ' : frigo, recettes, budget.'],
   lInvitationSEteint: ['L’invitation en attente ', 's’éteint', '.'],
@@ -101,7 +101,7 @@ export const compte = {
   quitterPopote: 'Quitter Popote',
   tuPars: 'Tu pars ?',
   dansLesDeuxCas: (autre: string | null) => `Dans les deux cas, ${autre ?? 'l’autre personne'} garde le foyer, le frigo et les recettes.`,
-  seuleDansLeFoyer: 'Tu es seule dans le foyer : il disparaît avec toi.',
+  seuleDansLeFoyer: 'Personne d’autre dans le foyer : il disparaît avec toi.',
   quitterLeFoyer: 'Quitter le foyer',
   quitterLeFoyerDetail: 'Ton compte reste 30 jours, le temps de télécharger tes données ou de rejoindre un autre foyer. Puis il s’efface.',
   supprimerMonCompteDetail: 'Tout ce qui est à toi disparaît tout de suite. Pas de retour possible.',
@@ -111,7 +111,7 @@ export const compte = {
   // La spec écrit pour la personne responsable : si c'est l'autre, elle l'est déjà, et « en devient responsable » tombe. À confirmer.
   autreGardeTout: (autre: string | null, devientResponsable: boolean) =>
     [`${autre ?? 'L’autre personne'} `, 'garde', devientResponsable ? ' tout le foyer et en devient responsable.' : ' tout le foyer.'] as const,
-  ellePaie: ['Elle paie en entier les charges communes ', 'encore à régler', '.'],
+  autrePaieTout: (autre: string | null) => [`${autre ?? 'L’autre personne'} paie en entier les charges communes `, 'encore à régler', '.'] as const,
   maintiensPourQuitter: 'Maintiens pour quitter',
   tuAsQuitteLeFoyer: 'Tu as quitté le foyer',
   tuNEsPlusDansLeFoyer: 'Tu n’es plus dans le foyer',

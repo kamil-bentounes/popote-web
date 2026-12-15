@@ -70,6 +70,24 @@ describe('la bulle de l’écran Budget (spec § 6)', () => {
     expect(text(state)).toBe('[Léa propose un changement.]')
   })
 
+  describe('le refus de ma proposition, que je lis dans ma bulle (§ 12.1)', () => {
+    const refusedState = budgetState({ bubble: bubble({ situation: 'proposal_refused', proposal_id: proposal().id }), partner: { joined: true, first_name: 'Léa' } })
+    const refused = (changes: ProposedChange[]) => {
+      const phrase = bubblePhrase(refusedState, 'Sam', undefined, proposal({ state: 'refused', answered_at: '2026-11-14T08:00:00Z', changes }))
+      return phrase && plain(`${phrase.before ?? ''}[${phrase.strong}]${phrase.after ?? ''}`)
+    }
+
+    it('dit qui a dit non, même avant de savoir à quoi', () => {
+      expect(text(refusedState)).toBe('[Léa a dit non].')
+    })
+
+    it('dit ce que la proposition changeait : une charge, ou mon revenu', () => {
+      const electricity = (cents: number) => chargeJson(charge({ amount: euros(cents) }))
+      expect(refused([{ type: 'charge_changed', charge_id: charge().id, before: electricity(6_000), after: electricity(6_500) }])).toBe('[Léa a dit non] pour la charge « Électricité » à 65 €.')
+      expect(refused([{ type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 }])).toBe('[Léa a dit non] pour ton revenu à 2 800 €.')
+    })
+  })
+
   describe('ce que change la proposition de l’autre, lue en entier (§ 10 et § 12.1)', () => {
     // Léa lit la proposition de Sam : « toi », c'est elle.
     const proposedBySam = (kind: 'plan' | 'review' | 'leftover_rule' = 'plan') =>

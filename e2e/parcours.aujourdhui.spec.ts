@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
+import { expectNoHorizontalScroll } from './garde.ts'
 import { bubble, capture, closePopote, expect, fakeVoice, mealRow, openPopote, recordBubble, spaced, tellPopote, test, tile } from './parcours/today-journey.ts'
 import { FORBIDDEN, INJECTED_FOOD, MEAL_SENTENCE } from './parcours/today-popote.ts'
 
@@ -258,10 +259,15 @@ test.describe('Popote parle', () => {
   })
 })
 
-test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
+test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » mène au frigo, même la page rechargée ; « Je veux cuisiner dimanche » mène à « Nouvelle session », pour dimanche et 16 parts', async ({ page, isMobile }) => {
   await page.goto('/')
   let popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).click()
+  await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
+  await expect(popote.getByRole('button', { name: 'M’y emmener' })).toBeVisible()
+  // Le fil relu garde le bouton de sa dernière réponse.
+  await page.reload()
+  popote = await openPopote(page, isMobile)
   await expect(popote).toContainText('14 parts de chili, bonnes jusqu’au 10 février. Rien d’autre.')
   await popote.getByRole('button', { name: 'M’y emmener' }).click()
   await expect(page).toHaveURL(/\/frigo$/)
@@ -569,6 +575,6 @@ test('à 320 px, au clavier et sans mouvement : la chose d’abord, « Mangé »
   await expect(eatButton).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(mealRow(page).getByText('Mangé !')).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 })

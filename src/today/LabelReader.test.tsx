@@ -29,6 +29,7 @@ const line = (id: string, more: Partial<MealRecapLine>): MealRecapLine => ({
   food_id: null,
   question: null,
   already_noted: false,
+  packaged: true,
   ...more,
 })
 const YAOURT = line('c1', {})
@@ -136,6 +137,17 @@ describe('la photo de l’étiquette (H6c ; spec § 5.4, § 5.6, § 8)', () => {
     expect(picker()).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp')
     expect(picker()).toHaveProperty('multiple', true)
     expect(sent.photos).toEqual([])
+  })
+
+  it('un fruit, un plat maison ou servi n’a pas d’étiquette à photographier ; sans valeurs, « Les dire » reste', async () => {
+    routes()
+    const pomme = line('c4', { mark: 'estime', label: 'Pomme', kcal: 80, protein_g: 0, source: 'modele', packaged: false })
+    const lasagnes = line('c5', { ...GRANOLA, id: '00000000-0000-4000-8000-0000000000c5', label: 'Lasagnes d’essai', packaged: false })
+    const { user } = mount(recapBlock([pomme, lasagnes]))
+    expect(screen.queryByRole('button', { name: label.take })).toBeNull()
+    expect(within(lineOf('Pomme')).queryByRole('button', { name: label.say })).toBeNull()
+    await user.click(within(lineOf('Lasagnes')).getByRole('button', { name: label.say }))
+    expect(field(words.edit.kcal('Lasagnes d’essai'))).toHaveFocus()
   })
 
   it('les valeurs lues s’affichent, « lu sur l’étiquette », et restent modifiables', async () => {
