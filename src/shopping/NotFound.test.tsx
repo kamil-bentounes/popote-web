@@ -301,6 +301,21 @@ describe('« J’ai fini » (§ 9.5)', () => {
     expect(bubbleText()).not.toBe('Cette ligne vient de changer. Regarde, et réessaie.')
   })
 
+  it('« Je repasserai », puis « Non, j’en ai » à la dernière question : le focus revient à « J’ai fini », qui les a posées', async () => {
+    const onions = { ...ONIONS, needs: [need(1)] }
+    fakeShopping(server, shoppingList({ produce: [SPINACH, onions, MILK] }), { matters: ['food:epinards', 'food:oignons'] })
+    fakeCooking(server, [session(1, { state: 'shopping', recipes: [retained(1, 'Lasagnes'), retained(2, 'Curry')] })])
+    const { user } = await opens()
+    await user.click(finish())
+    await user.click(within(await screen.findByRole('dialog', { name: 'Il en reste 3.' })).getByRole('button', { name: 'Je repasserai' }))
+
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sans épinards, pas de lasagnes.' })).getByRole('button', { name: 'Non, j’en ai' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Sans oignons, pas de curry.' })).getByRole('button', { name: 'Non, j’en ai' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await waitFor(() => expect(finish()).toHaveFocus())
+  })
+
   it('deux sessions en courses : « J’ai fini » vaut pour chacune, sous sa clé', async () => {
     const shop = fakeShopping(server, shoppingList({ produce: [MILK, ONIONS] }))
     const { user } = await opens()

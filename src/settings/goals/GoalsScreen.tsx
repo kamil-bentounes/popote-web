@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { autreMembre, foyerOptions } from '../../api/ressources/foyer'
 import { goalPreviewOptions, myGoalsOptions, type MyGoals, type PerMeal } from '../../api/ressources/goals'
 import { phraseDErreur } from '../../etats/phrase-erreur'
@@ -42,6 +42,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
   const column = useRef<HTMLDivElement>(null)
   const save = useRef<HTMLDivElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
+  const yesButton = useRef<HTMLButtonElement>(null)
   const helpChip = useRef<HTMLButtonElement>(null)
   const energyHandle = useRef<HTMLInputElement>(null)
   const proteinHandle = useRef<HTMLInputElement>(null)
@@ -51,8 +52,10 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
 
   const { step } = change
   const refusedGoal = step?.name === 'out-of-bounds' ? step.goal : null
-  // « Oui » disparaît avec la question : le focus va au titre après « Réglé ! », à la poignée que le serveur a refusée.
+  // La question paraît en haut, loin d'« Enregistrer » : le focus va à « Oui ». « Oui » disparaît avec elle : le focus va au titre
+  // après « Réglé ! », à la poignée que le serveur a refusée.
   useEffect(() => {
+    if (step?.name === 'asking') yesButton.current?.focus()
     if (step?.name === 'done') heading.current?.focus()
   }, [step?.name])
   useEffect(() => {
@@ -110,6 +113,7 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
               goals={goals}
               step={step}
               change={change}
+              yesButton={yesButton}
               onNo={() => {
                 change.dismiss()
                 saveButton.current?.focus()
@@ -203,7 +207,19 @@ export function GoalsScreen({ inHousehold }: { inHousehold: boolean }) {
  * Ce que dit la marmite : l'invitation, la question d'« Enregistrer » et ses deux réponses, puis « Réglé ! ». Le texte est dans une région
  * `status` montée avec l'écran, pour que chaque changement s'annonce.
  */
-function GoalsBubble({ goals, step, change, onNo }: { goals: MyGoals; step: GoalChangeStep | null; change: ReturnType<typeof useGoalChange>; onNo: () => void }) {
+function GoalsBubble({
+  goals,
+  step,
+  change,
+  yesButton,
+  onNo,
+}: {
+  goals: MyGoals
+  step: GoalChangeStep | null
+  change: ReturnType<typeof useGoalChange>
+  yesButton: Ref<HTMLButtonElement>
+  onNo: () => void
+}) {
   const asking = step !== null && (step.name === 'asking' || step.name === 'sending' || step.name === 'pending' || step.name === 'failed')
   return (
     <div className="bulle min-w-0 flex-auto text-texte">
@@ -228,7 +244,7 @@ function GoalsBubble({ goals, step, change, onNo }: { goals: MyGoals; step: Goal
       )}
       {asking && (
         <span className="mt-2.5 flex gap-2.5">
-          <Button variant="principal" size="petit" className="flex-1" busy={step.name === 'sending' || step.name === 'pending'} onClick={change.confirm}>
+          <Button ref={yesButton} variant="principal" size="petit" className="flex-1" busy={step.name === 'sending' || step.name === 'pending'} onClick={change.confirm}>
             {texts.confirm.yes}
           </Button>
           {step.name === 'pending' ? (

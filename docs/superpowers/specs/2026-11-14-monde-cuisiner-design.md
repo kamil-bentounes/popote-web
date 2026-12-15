@@ -764,7 +764,8 @@ qui l'a ajouté.
   téléphones montrent le même.
 - **À zéro, il sonne** : plein écran jaune, la marmite secoue une cloche, « **Dring !** Sors les lasagnes du
   four. », avec « Sorti » et « + 5 min » ; un son, et une vibration là où l'appareil le permet. « Sorti » finit
-  l'étape et son geste de sortie ; « + 5 min » relance le minuteur (§ 4.5).
+  l'étape et son geste de sortie ; « + 5 min » relance le minuteur (§ 4.5). Un repos (sans appareil) ou un
+  préchauffage finit son étape à zéro : son alarme n'a que « Sorti », rien ne reste à rallonger.
 - Il sonne sur **tous** les téléphones de la session ; un seul « Sorti » l'arrête partout. Si l'appli n'est pas à
   l'écran, une notification part (§ 16) à **chaque cuisinier qui a un compte**, avec un retard possible d'une
   minute (le serveur la prépare à la minute suivante) : l'écran d'alarme, lui, sonne à l'heure. Une notification
@@ -1102,7 +1103,8 @@ la partie concernée.
 - En cuisine, chaque nouvelle carte est annoncée dans une région `status` (« À toi : émince 3 oignons, environ 4
   minutes ») ; l'alarme est une région `alert`, annoncée **une fois** quand elle apparaît ; ses rappels chaque
   minute sonnent et clignotent sans être ré-annoncés (une annonce de plus au bout de 10 minutes : « Les lasagnes
-  attendent depuis 12 min »). À l'apparition de l'alarme, le focus va sur « Sorti ». « Le plan a changé. » et « En
+  attendent depuis 12 min »). À l'apparition de l'alarme, le focus va sur « Sorti » ; à son départ, il revient
+  où il était, ou sur la carte si l'alarme était là à l'ouverture de la page. « Le plan a changé. » et « En
   attente. » sont annoncés dans la région `status`. Le bouton « Fait » fait au moins 64 px de haut.
 - « En attente », « Le plan a changé », l'alarme, un article coché ou « à reprendre » ne se distinguent jamais par
   la couleur seule : une icône et un mot l'accompagnent. « Annuler » (10 secondes) a son équivalent sans limite de

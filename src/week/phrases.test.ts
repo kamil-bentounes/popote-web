@@ -19,6 +19,7 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     expect(said(bubble)).toEqual({ strong: 'Léa a mangé ta part de gratin.', text: 'Léa a mangé ta part de gratin. Ton repas de ce soir est à remplir.' })
     expect(said({ ...bubble, lost_meals: [lunch(1)] }).text).toBe('Léa a mangé ta part de gratin. Ton repas de demain midi est à remplir.')
     expect(said({ ...bubble, lost_meals: [dinner(3)] }).text).toBe('Léa a mangé ta part de gratin. Ton repas de mercredi soir est à remplir.')
+    expect(said({ ...bubble, dish_short_name: 'Gratin de courgettes' }).strong).toBe('Léa a mangé ta part de gratin de courgettes.')
   })
 
   it('1. plusieurs parts mangées se disent ensemble', () => {
@@ -57,7 +58,7 @@ describe('la bulle de la semaine (§ 5), au mot près', () => {
     const taken = { kind: 'part_taken' as const, taker_first_name: 'Léa', dish_short_name: 'omelette', lost_meals: [], ids: ['n1'], replacement: null }
     expect(said(taken).text).toBe('Léa a mangé ta part d’omelette.')
     const unplaced = { kind: 'unplaced_portions' as const, dish_id: 'd1', dish_short_name: 'Œufs mimosa', count: 2, due_on: day(4), freezable: 'no' as const }
-    expect(said(unplaced).strong).toBe('2 parts d’Œufs mimosa')
+    expect(said(unplaced).strong).toBe('2 parts d’œufs mimosa')
     expect(said({ ...unplaced, dish_short_name: 'hachis' }).strong).toBe('2 parts de hachis')
     expect([texts.partOf('Anaïs'), texts.partOf('Léa')]).toEqual(['part d’Anaïs', 'part de Léa'])
   })
