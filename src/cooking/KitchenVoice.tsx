@@ -104,6 +104,7 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
         return null
       case 'undo':
         if (gestures.lastDone === null) return texts.voice.nothingToUndo
+        if (!gestures.undoable) return texts.notices.tooLate
         gestures.undo()
         return null
       case 'timer': {

@@ -377,16 +377,14 @@ test('31. « Annuler » à temps arrête le minuteur lancé ; une fois l’étap
   await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
   await done(lea.page)
   await expect(cardSaying(lea.page, STEPS.spices.text)).toBeVisible()
-  await (await moreActions(page)).getByRole('button', { name: 'Annuler le dernier Fait' }).click()
-  await expect(bubbleSaying(page, 'Trop tard')).toHaveText('Trop tard pour annuler : la suite est déjà donnée.')
-  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
+  // L'écran de Sam se relit toutes les 3 s : la cuisine relue ne compte plus son « Fait » parmi ceux qui s'annulent.
   await expect((await moreActions(page)).getByRole('button', { name: 'Annuler le dernier Fait' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
+  await expect(cardSaying(page, STEPS.parmesan.text)).toBeVisible()
   await lea.context.close()
   expect(lea.problems).toEqual([])
   expect(unexpected).toEqual([])
-  // Le navigateur journalise lui-même le `409 annulation_impossible` : c'est le seul message admis.
-  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+  expect(problemes.splice(0)).toEqual([])
 })
 
 test('32. le plan refait pendant que Sam regardait l’ancien : son « Fait » sur une étape qui n’est plus la sienne n’écrit rien, et sa nouvelle carte s’affiche', async ({

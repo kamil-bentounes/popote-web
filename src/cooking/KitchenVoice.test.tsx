@@ -313,6 +313,20 @@ describe('maintenir pour parler', () => {
     expect(api.cancellations).toEqual([api.gestures[0]?.key])
   })
 
+  it('« annule » quand l’étape qui attendait le « Fait » est déjà donnée : « Trop tard… », sans rien envoyer', async () => {
+    const { api, talk } = open({
+      screens: { me: kitchen({ current: card('c1') }) },
+      onGesture: (_, change) => change('me', { current: card('c2', { text: 'Rince le riz.' }), undoable_dones: [] }),
+    })
+    await talk('c’est fait')
+    await gesture('Rince le riz.')
+
+    await talk('Popote, annule')
+
+    await expect.poll(said).toBe('Trop tard pour annuler : la suite est déjà donnée.')
+    expect(api.cancellations).toEqual([])
+  })
+
   it('aucune phrase n’arrête la session, ne retire ni ne supprime : rien ne part, et la bulle dit les phrases comprises', async () => {
     const { api, talk } = open({ screens: { me: kitchen({ current: card('c1') }) } })
     for (const heard of ['Popote, arrête la session', 'supprime la recette', 'termine quand même']) {
