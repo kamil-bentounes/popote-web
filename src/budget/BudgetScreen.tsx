@@ -1,12 +1,15 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useBudget, type BudgetState } from '../api/ressources/budget'
+import { foyerOptions } from '../api/ressources/foyer'
 import { useMoi } from '../api/ressources/moi'
 import { budget as texts, type Phrase } from '../textes/budget'
 import { Avatar } from '../ui/Avatar'
 import { Block } from '../ui/Block'
 import { Enter } from '../ui/Enter'
 import { Fleche, Roue } from '../ui/icones'
+import { memberTone } from '../ui/memberTone'
 import { Ground } from '../ui/Ground'
 import { Pot } from '../ui/Pot'
 import { Screen } from '../ui/Screen'
@@ -34,6 +37,8 @@ import { useRefusedProposal } from './useRefusedProposal'
  */
 export function BudgetScreen() {
   const { data: me } = useMoi()
+  // La couleur choisie dans « Notre foyer » change l'avatar partout (spec « Foyer et réglages », § 8) ; avant la lecture, celle par défaut.
+  const myColorSlot = useQuery(foyerOptions).data?.members.find((member) => member.is_me)?.color_slot
   const { data: state, isFetching: stateRereading } = useBudget()
   // Le retour de « Tout valider » (§ 8) : la bulle le fête et le focus va au bloc du haut, qui dit ce que le rangement a changé. Le
   // drapeau se prend à l'arrivée et s'efface de l'historique : revenir plus tard par « Précédent » n'est plus ce retour-là.
@@ -83,6 +88,7 @@ export function BudgetScreen() {
           <Avatar
             name={myName ?? texts.you}
             letter={(myName ?? me.email ?? texts.you).charAt(0).toUpperCase()}
+            tone={myColorSlot === undefined ? undefined : memberTone(myColorSlot)}
             className="size-11.5 shrink-0 rounded-petit text-bouton"
           />
         </header>

@@ -13,10 +13,11 @@ import { creeRouteur } from '../router'
 import { etats } from '../textes/etats'
 import { today } from '../textes/today'
 import { verifieAxe } from '../test/axe'
-import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, setupDraft, transfer } from '../test/budget'
+import { bubble, budgetState, euros, LEA_SEAT, SAM_SEAT, setupDraft, tonesIn, transfer } from '../test/budget'
 import { reading } from '../test/budget-bank'
 import { energy, leaTransfer, martin, pharmacy } from '../test/budget-operations'
 import { currentLeftover, jointConnection, proposal } from '../test/budget-settings'
+import { foyerDe, LEA as LEA_MEMBER, SAM as SAM_MEMBER } from '../test/foyer'
 import { todayState } from '../test/today'
 import { DESKTOP, setViewport } from '../test/viewport'
 import { MotionProvider } from '../ui/MotionProvider'
@@ -28,7 +29,13 @@ const LEA = { id: 'p2', email: 'lea@exemple.fr', display_name: 'Léa', household
 
 const serveur = setupServer()
 beforeAll(() => serveur.listen({ onUnhandledFrame: 'error' }))
-beforeEach(() => serveur.use(http.get(`${API}/me`, () => HttpResponse.json(SAM)), http.get(`${API}/me/today`, () => HttpResponse.json(todayState()))))
+beforeEach(() =>
+  serveur.use(
+    http.get(`${API}/me`, () => HttpResponse.json(SAM)),
+    http.get(`${API}/me/today`, () => HttpResponse.json(todayState())),
+    http.get(`${API}/household`, () => HttpResponse.json(foyerDe(SAM_MEMBER, LEA_MEMBER))),
+  ),
+)
 afterEach(() => serveur.resetHandlers())
 afterAll(() => serveur.close())
 
@@ -132,8 +139,8 @@ describe('l’écran Budget', () => {
     await shows(
       budgetState({
         transfers: [
-          { ...sam[1]!, person: { first_name: 'Léa', is_me: true } },
-          { ...sam[0]!, person: { first_name: 'Sam', is_me: false } },
+          { ...sam[1]!, person: { first_name: 'Léa', is_me: true, color_slot: 2 } },
+          { ...sam[0]!, person: { first_name: 'Sam', is_me: false, color_slot: 1 } },
         ],
       }),
     )
@@ -141,6 +148,22 @@ describe('l’écran Budget', () => {
     expect(transfers).toEqual(['LTon virement372 €Reçu le 2', 'SSam691 €Reçu le 2'])
     expect(plain(topBlock().textContent)).toContain('Sur le compte : 379,30 €')
     expect(plain(section('Les postes').textContent)).toContain('Courses325 / 500 €')
+  })
+
+  it('chaque avatar a la couleur choisie dans « Notre foyer », le mien en haut compris', async () => {
+    serveur.use(http.get(`${API}/household`, () => HttpResponse.json(foyerDe({ ...SAM_MEMBER, color_slot: 2 }, { ...LEA_MEMBER, color_slot: 1 }))))
+    const [mine, hers] = budgetState().transfers
+    const { container } = await shows(
+      budgetState({ transfers: [{ ...mine!, person: { ...mine!.person, color_slot: 2 } }, { ...hers!, person: { ...hers!.person, color_slot: 1 } }] }),
+    )
+    expect(tonesIn(section('Les virements'))).toEqual(['menthe', 'jaune'])
+    await waitFor(() => expect(tonesIn(container.querySelector('header')!)).toEqual(['menthe']))
+  })
+
+  it('une place encore sans personne prend la première couleur libre, celle qu’elle aura en arrivant', async () => {
+    const [mine, hers] = budgetState().transfers
+    await shows(budgetState({ transfers: [{ ...mine!, person: { ...mine!.person, color_slot: 2 } }, { ...hers!, person: { ...hers!.person, color_slot: null } }] }))
+    expect(tonesIn(section('Les virements'))).toEqual(['menthe', 'jaune'])
   })
 
   it('dit un poste dépassé par un texte, pas seulement par la couleur', async () => {
@@ -253,6 +276,30 @@ describe('l’écran Budget', () => {
     expect(bubbleText()).toBe('Décembre se prépare : ton virement est prêt, 691 € à verser sur le compte joint avant le 1er.')
     const transfers = within(section('Les virements')).getAllByRole('listitem').map((item) => plain(item.textContent))
     expect(transfers).toEqual(['STon virement de décembre691 €À verser', 'LLéa, décembre372 €À verser'])
+  })
+
+  it('dit, une fois par charge, ce qu’une charge posée en cours de cycle ajoute aux virements du mois montré', async () => {
+    const base = budgetState()
+    const gifts = { charge_id: '00000000-0000-4000-8000-0000000000e9', label: 'Cadeaux', amount: euros(55_000) }
+    const insurance = { charge_id: '00000000-0000-4000-8000-0000000000ea', label: 'Assurance auto', amount: euros(12_050) }
+    await shows(
+      budgetState({
+        today: '2026-11-29',
+        transfers_focus: 'next',
+        bubble: bubble({ situation: 'transfer_due', amount: euros(69_100), month: '2026-12', since: 'prepared' }),
+        transfers: base.transfers.map((current) => ({ ...current, shortfalls: [insurance] })),
+        next_transfers: base.next_transfers.map((next) => ({ ...next, forecast: false, calendar: 'open' as const, shortfalls: [gifts] })),
+      }),
+    )
+    const transfers = section('Les virements')
+    expect(within(transfers).getAllByRole('listitem').map((item) => plain(item.textContent))).toEqual(['STon virement de décembre691 €À verser', 'LLéa, décembre372 €À verser'])
+    expect(plain(transfers.textContent).match(/Cadeaux : il manque 550 € pour décembre, ajoutés à vos virements\./g)).toHaveLength(1)
+    expect(plain(transfers.textContent)).not.toContain('Assurance auto')
+  })
+
+  it('sans manque d’échéance, les virements ne disent que leurs montants', async () => {
+    await shows(budgetState())
+    expect(plain(section('Les virements').textContent)).toBe('Les virementsSTon virement691 €Reçu le 2LLéa372 €Reçu le 2')
   })
 
   it('le 1er : « Nouveau mois »', async () => {

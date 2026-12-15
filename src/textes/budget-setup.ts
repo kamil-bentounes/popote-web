@@ -62,6 +62,12 @@ export const budgetSetup = {
       theirs: (other: string, percent: number, mine: number | null) => ` ${other} y laisserait ${percent} % de son salaire${mine === null ? '' : `, toi ${mine} %`}.`,
     },
     custom: { strong: 'À vous de voir.', after: ' Dis-moi les deux parts.' },
+    // Proposées : « Autre » qui fait verser plus que son salaire à quelqu'un (plus de 100 %) ; Popote le dit sans l'interdire.
+    overSalary: {
+      mine: (percent: number): Phrase => ({ strong: 'Plus que ton salaire.', after: ` Tu y laisserais ${percent} %. C’est voulu\u202f?` }),
+      theirs: (other: string, percent: number): Phrase => ({ strong: `Plus que le salaire de ${other}.`, after: ` ${other} y laisserait ${percent} %. C’est voulu\u202f?` }),
+      both: (mine: number, other: string, theirs: number): Phrase => ({ strong: 'Plus que vos deux salaires.', after: ` Toi ${mine} %, ${other} ${theirs} %. C’est voulu\u202f?` }),
+    },
     // Proposées : « Selon les revenus » quand un revenu vaut 0 (§ 5.4, « Popote le dit avant de valider »).
     allOnMe: (other: string): Phrase => ({ strong: 'Tout sur toi.', after: ` Sans revenu, ${other} ne verse rien.` }),
     allOnOther: (other: string): Phrase => ({ strong: `Tout sur ${other}.`, after: ' Sans revenu, tu ne verses rien.' }),
@@ -163,6 +169,9 @@ export const budgetSetup = {
     confirm: 'C’est bon',
     incomplete: 'Il manque quelque chose au budget\u202f: reviens sur les revenus ou les charges.',
     seeBudget: 'Voir le budget',
+    // L'étape Banque après la pose (§ 5.5).
+    connectBank: 'Brancher le compte joint',
+    later: 'Plus tard',
   },
 
   /** La ligne ouverte sous les pastilles : le montant, la périodicité, l'échéance, puis à qui. */

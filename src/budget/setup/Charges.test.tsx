@@ -6,7 +6,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Setup } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
-import { catalog, charge, chargesDraft, euros, LEA_SEAT, SAM_SEAT } from '../../test/budget'
+import { catalog, charge, chargesDraft, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, tonesIn } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, SAM, type Sent } from '../../test/budget-setup'
 
 // La deuxième étape de « Poser le budget » (spec du monde Budget, § 5.2) : les sept thèmes, leurs pastilles, la ligne ouverte et les
@@ -245,6 +245,11 @@ describe('« Poser le budget » : les charges, un thème à la fois', () => {
     await waitFor(() => expect(api.draft.charges).toHaveLength(1))
     expect(totals()).toBe('À deux, par mois 0 € À toi, par mois 0 €')
     expect(charges(api)[0]?.body).toMatchObject({ scope: 'seat', owner_seat_id: LEA_SEAT })
+  })
+
+  it('les initiales d’une pastille cochée ont la couleur de chacun au foyer ; une place encore sans personne, la première libre', async () => {
+    await opens(chargesDraft({ places: [seat({ income: euros(260_000), color_slot: 4 }), partnerSeat({ income: euros(140_000), color_slot: null })], charges: [charge()] }))
+    expect(tonesIn(pill('Électricité 60 €, à deux, cochée'))).toEqual(['rose', 'jaune'])
   })
 
   it('le nom accessible d’une pastille cochée dit le montant, à qui, et qu’elle est cochée', async () => {

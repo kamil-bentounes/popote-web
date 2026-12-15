@@ -164,6 +164,24 @@ describe('/foyer : le suivi relu', () => {
     await verifieAxe(container)
   })
 
+  it('l’arrivée relevée, le focus sur le prénom de l’invitée : il y reste, la place devenue la sienne (clavier, lecteur d’écran)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })
+    monte()
+    await titre()
+    // Là où l'envoi de l'invitation l'a posé.
+    const prenom = within(places()[1]!).getByText('Léa')
+    act(() => prenom.focus())
+    releve.invitations = [invitation({ status: 'accepted', email: null })]
+    releve.foyer = foyerDe(SAM, LEA)
+    await avance(30_000)
+    await waitFor(() => expect(screen.getByText(textes.auComplet)).toBeInTheDocument())
+    expect(within(places()[1]!).getByText('Léa')).toBe(prenom)
+    expect(prenom).toHaveFocus()
+    // Un élément qui perd son `tabindex` perd le focus au navigateur : il tombe sur `body`.
+    expect(prenom).toHaveAttribute('tabindex', '-1')
+  })
+
   it('l’arrivée relevée avant la relecture du foyer : la place est déjà la sienne, jamais « Inviter »', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const releve = apiDuFoyer({ invitations: [invitation({ status: 'opened' })] })

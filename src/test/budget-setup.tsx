@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { SetupServer } from 'msw/node'
 import { StrictMode } from 'react'
+import type { BankConnection } from '../api/ressources/budget-bank'
 import type { Charge, ChargeChange, ChargeSaid, Setup, ShareOptions, ShareRule } from '../api/ressources/budget-setup'
 import { creeQueryClient } from '../api/query-client'
 import { creeRouteur } from '../router'
@@ -58,7 +59,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
   // Les oublis du brouillon de départ sont la liste fréquente : l'API n'y rend jamais une charge posée.
   const frequent = initial.forgotten
   const unsaid = (charges: Charge[]) => frequent.filter((forgotten) => !charges.some((charge) => charge.code === forgotten.code))
-  const api = { draft: { ...structuredClone(initial), forgotten: unsaid(initial.charges), totals: totals(initial) }, sent: [] as Sent[] }
+  const api = { draft: { ...structuredClone(initial), forgotten: unsaid(initial.charges), totals: totals(initial) }, sent: [] as Sent[], connections: [] as BankConnection[] }
   const note = async (request: Request) => {
     const url = new URL(request.url)
     const text = await request.clone().text()
@@ -73,6 +74,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
   serveur.use(
     http.get(`${API}/budget/setup`, () => HttpResponse.json(api.draft)),
     http.get(`${API}/budget/catalog`, () => HttpResponse.json(catalog())),
+    http.get(`${API}/budget/bank-connections`, () => HttpResponse.json({ items: api.connections, next_cursor: null })),
     http.put(`${API}/budget/seats/:seatId/income`, async ({ request, params }) => {
       await note(request)
       if (request.headers.get('If-Match') !== `"v${api.draft.plan_version}"`) return stale()
@@ -116,7 +118,7 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
     http.post(`${API}/budget/seats`, async ({ request }) => {
       await note(request)
       const { id, display_name } = (await request.json()) as { id: string; display_name: string }
-      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] }
+      api.draft = { ...api.draft, places: [...api.draft.places, { id, slot: 2, display_name, is_me: false, linked: false, color_slot: null, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] }
       return HttpResponse.json({ id, slot: 2, display_name, linked: false }, { status: 201 })
     }),
     http.post(`${API}/budget/charges`, async ({ request }) => {
@@ -162,6 +164,8 @@ export function fakeDraft(serveur: SetupServer, initial: Setup = setupDraft()) {
       api.draft = { ...draft, totals: totals(draft) }
     },
     sent: api.sent,
+    // Les accès à la banque du foyer : `GET /budget/bank-connections` rend cette liste, qu'un test remplit.
+    connections: api.connections,
   }
 }
 

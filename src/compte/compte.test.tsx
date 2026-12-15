@@ -13,7 +13,9 @@ import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
 import { cleConnueIci, oublieLaCle } from '../entrer/empreinte'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
+import { dureeLisible } from '../etats/duree-lisible'
 import { erreurs } from '../textes/erreurs'
+import { limite } from '../textes/limite'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
 import { keptKitchen } from '../test/kitchen'
@@ -929,5 +931,70 @@ describe('télécharger mes données', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 3), 'en panne', ...LECTURE_COMPLETE.slice(3)])
     expect(fichiers).toHaveLength(1)
+  })
+
+  it('une section vide à l’index ne se lit pas : elle est dans le fichier, vide', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    const vide = { name: 'cook_pause', count: 0, href: '/api/v1/me/export/cook_pause' }
+    serveur.use(
+      http.get(`${API}/me/export`, ({ request }) => (lectures.push(new URL(request.url).pathname), HttpResponse.json({ ...INDEX, sections: [...INDEX.sections, vide] }))),
+    )
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+
+    await screen.findByText(textes.donneesTelechargees)
+    expect(lectures).toEqual(LECTURE_COMPLETE)
+    expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.cook_pause).toEqual([])
+  })
+
+  /** La page `compte` refusée pour trop de demandes, `fois` fois de suite, une seconde à attendre. Le relevé garde l'instant de chaque refus. */
+  function limiteLaPageCompte(lectures: string[], fois: number) {
+    const instants: number[] = []
+    serveur.use(
+      http.get(`${API}/me/export/compte`, () => {
+        if (fois-- <= 0) return
+        lectures.push('limitée')
+        instants.push(Date.now())
+        return HttpResponse.json({ title: 'x', code: 'trop_de_requetes' }, { status: 429, headers: { ...PROBLEME, 'Retry-After': '1' } })
+      }),
+    )
+    return instants
+  }
+
+  it('une page refusée pour trop de demandes se redemande seule, le délai de l’API écoulé : le fichier est complet, sans alerte', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    const instants = limiteLaPageCompte(lectures, 1)
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+
+    await screen.findByText(textes.donneesTelechargees, undefined, { timeout: 3000 })
+    expect(Date.now() - instants[0]!).toBeGreaterThanOrEqual(1000)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 3), 'limitée', ...LECTURE_COMPLETE.slice(3)])
+    expect(JSON.parse(await fichiers[0]!.contenu.text()).sections.compte).toEqual([{ email: 'sam@exemple.fr' }])
+  })
+
+  it('refusée deux fois de suite pour trop de demandes, la lecture s’arrête et l’alerte dit quand réessayer', async () => {
+    apiDuCompte()
+    const lectures = apiDeLExport()
+    const fichiers = surveilleLesTelechargements()
+    const instants = limiteLaPageCompte(lectures, 2)
+    const user = userEvent.setup()
+    monte()
+    await titre()
+    await user.click(telecharger())
+
+    expect(await screen.findByRole('alert', undefined, { timeout: 3000 })).toHaveTextContent(limite.enUnePhrase(dureeLisible(1)))
+    expect(instants[1]! - instants[0]!).toBeGreaterThanOrEqual(1000)
+    expect(lectures).toEqual([...LECTURE_COMPLETE.slice(0, 3), 'limitée', 'limitée'])
+    expect(fichiers).toEqual([])
   })
 })
