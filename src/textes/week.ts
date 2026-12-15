@@ -192,6 +192,8 @@ export const week = {
     otherDish: 'Un autre plat',
     otherThing: 'Autre chose',
     away: 'Je ne mange pas là',
+    /** Proposé : le même choix sur la ligne d'un autre, « Léa ne mange pas là ». */
+    awayFor: (firstNames: readonly string[]) => `${list.format(firstNames)} ${firstNames.length === 1 ? 'ne mange' : 'ne mangent'} pas là`,
     forWhom: 'Pour qui\u202f?',
     both: 'Vous deux',
     clear: 'Vider',

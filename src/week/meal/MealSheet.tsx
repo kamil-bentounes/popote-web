@@ -28,9 +28,9 @@ const samePlan = (card: MealCard): GuestPlan => (card.kind === 'portion' ? { kin
 
 /**
  * La feuille d'un repas (§ 5.2), au nom du moment (« Mardi soir ») : ce qui y est prévu, puis « Un autre plat », « Autre chose », « Je ne
- * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée ;
- * « Déplacer » ferme la feuille pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis, « + Manger autre chose en plus »
- * (§ 6.1) : les jours passés se notent depuis leur détail.
+ * mange pas là », « Vider », « Déplacer » et « Pour qui ? ». Chaque choix écrit aussitôt, pour les convives de la ligne touchée (« Je ne
+ * mange pas là » : pour moi seul) ; « Déplacer » ferme la feuille pour qu'on touche le repas visé. Ce soir ou ce midi, si j'en suis,
+ * « + Manger autre chose en plus » (§ 6.1) : les jours passés se notent depuis leur détail.
  */
 export function MealSheet({ week, change }: { week: Week; change: MealChangeState }) {
   const { target } = change
@@ -51,6 +51,12 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
   const { meal, entry } = target
   const write = (persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => change.change(week, persons, dishNames)
   const all = (plan: GuestPlan) => write(guests(meal, entry.personIds, plan))
+  // « Je ne mange pas là » ne parle que de moi : sur une ligne à deux, l'autre garde son repas. Sur la ligne d'un autre, le bouton
+  // le nomme.
+  const mine = entry.personIds.includes(week.me)
+  const awayIds = mine ? [week.me] : entry.personIds
+  const awayNames = week.people.filter((person) => awayIds.includes(person.person_id)).map((person) => person.first_name)
+  const awayText = mine ? texts.meal.away : texts.meal.awayFor(awayNames)
   const back = () => {
     setLeft(view)
     setView('choices')
@@ -96,8 +102,8 @@ function MealChoices({ week, target, change }: { week: Week; target: MealTarget;
         <Button ref={focusIfLeft('other')} variant="blanc" onClick={() => setView('other')}>
           {texts.meal.otherThing}
         </Button>
-        <Button variant="blanc" busy={change.busy} onClick={() => all({ kind: 'away' })}>
-          {texts.meal.away}
+        <Button variant="blanc" busy={change.busy} onClick={() => write(guests(meal, awayIds, { kind: 'away' }))}>
+          {awayText}
         </Button>
         {(entry.kind === 'dish' || entry.kind === 'away') && (
           <Button variant="blanc" busy={change.busy} onClick={() => all({ kind: 'empty' })}>
