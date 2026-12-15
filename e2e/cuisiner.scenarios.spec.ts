@@ -1,11 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
+import { http } from 'msw'
 import {
+  API,
   connect,
   household,
   LEA,
   loosely,
   menuItem,
   menus,
+  problem,
   proposal,
   recipeId,
   retained,
@@ -56,6 +59,21 @@ test('1. « Nouvelle session » ouvre la session à « Combien de parts ? »', a
   await expect(page).toHaveURL('/cuisiner/nouvelle')
   await expect(page.getByRole('group', { name: 'Combien de parts ?' })).toBeVisible()
   await expect(page.getByRole('button', { name: '10', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(unexpected).toEqual([])
+})
+
+test('« Combien de parts ? » au clavier, un menu déjà ouvert : « Propose-moi » ou « Je choisis » remplacé, le focus va à « Je le reprends »', async ({ page, problemes }) => {
+  const unexpected: string[] = []
+  const menuOpen = http.post(`${API}/cooking-sessions`, () => problem(409, 'session_au_menu_existe', { id: sessionId(1) }))
+  await connect(page, SAM, [menuOpen, ...household([session(1)]).handlers], unexpected)
+
+  for (const name of ['Propose-moi', 'Je choisis']) {
+    await page.goto('/cuisiner/nouvelle')
+    await page.getByRole('button', { name }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('link', { name: 'Je le reprends' }), name).toBeFocused()
+  }
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/), expect.stringMatching(/status of 409/)])
   expect(unexpected).toEqual([])
 })
 
