@@ -373,6 +373,8 @@ export const week = {
     discardedNo: 'Non, je l’ai encore',
     /** Proposé. */
     thrown: { strong: 'Jetée.' } satisfies Phrase,
+    /** Proposé : le « rien » d'un repas ne se retire pas, le repas a changé ailleurs ; le jour se relit. */
+    mealStale: { strong: 'Ce repas a changé entre-temps.', after: ' Le voici à jour.' } satisfies Phrase,
     /** Proposé : la ligne a changé ailleurs ; la feuille montre la ligne à jour. */
     stale: { strong: 'Cette ligne a changé entre-temps.', after: ' La voici à jour.' } satisfies Phrase,
     /** Proposé : les refus d'une ligne. */

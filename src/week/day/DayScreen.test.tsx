@@ -74,6 +74,12 @@ const slot = (overrides: Partial<Slot> = {}): Slot => ({
   skipped: false,
   ...overrides,
 })
+type MealBlock = Day['blocks']['lunch']
+const mealBlock = (overrides: Partial<Slot> = {}, lines: DayLine[] = [], nothingEntry: MealBlock['nothing_entry'] = null): MealBlock => ({
+  meal: slot(overrides),
+  lines,
+  nothing_entry: nothingEntry,
+})
 
 /** Hier, pour Sam : les lasagnes au midi, un soir pas noté, un yaourt et une pomme estimée hors des repas. */
 function dayRead(overrides: Partial<Day> = {}): Day {
@@ -86,8 +92,8 @@ function dayRead(overrides: Partial<Day> = {}): Day {
     marked: false,
     gauges: { energy_kcal: 1850, protein_g: 96, goal: { energy_kcal: 2400, protein_g: 160 } },
     blocks: {
-      lunch: { meal: slot({ state: 'eaten' }), lines: [PORTION_LINE] },
-      dinner: { meal: slot({ needs_noting: true }), lines: [] },
+      lunch: mealBlock({ state: 'eaten' }, [PORTION_LINE]),
+      dinner: mealBlock({ needs_noting: true }),
       rest: { lines: [YOGURT, APPLE] },
     },
     server_now: '2026-11-15T19:00:00Z',
@@ -198,6 +204,21 @@ function eatMoreApi() {
   return entries
 }
 
+const NOTHING = '00000000-0000-4000-8000-0000000000a9'
+
+/** L'annulation d'une saisie (`POST /me/meal-entries/{id}/cancellations`) : par défaut faite ; les envois reçus, dans l'ordre. */
+function nothingCancellationApi(reply?: () => Response) {
+  const sent: Sent[] = []
+  serveur.use(
+    http.post(`${API}/me/meal-entries/:entryId/cancellations`, async ({ request, params }) => {
+      sent.push({ key: request.headers.get('Idempotency-Key'), url: request.url, body: await request.json() })
+      const entry = { id: String(params.entryId), version: 3, cancelled: true, day: YESTERDAY, kind: 'nothing', meal: 'dinner' }
+      return reply?.() ?? HttpResponse.json({ entry, patch, restored_planned: false })
+    }),
+  )
+  return sent
+}
+
 type User = ReturnType<typeof userEvent.setup>
 
 async function opens(at = YESTERDAY, title = 'Samedi 14 novembre') {
@@ -212,7 +233,7 @@ const block = (name: string) => screen.getByRole('region', { name })
 const gaugeNames = () => screen.queryAllByRole('progressbar').map((gauge) => plain(gauge.getAttribute('aria-label')))
 const lineButton = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) })
 /** Le jour relu après le retrait de la part du midi. */
-const withoutLunch = dayRead({ blocks: { ...dayRead().blocks, lunch: { meal: slot(), lines: [] } } })
+const withoutLunch = dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock() } })
 const GAUGES_BEFORE = ['Énergie : 1 850 sur 2 400 kcal', 'Protéines : 96 sur 160 g']
 
 async function openLine(user: User, label: string) {
@@ -322,7 +343,7 @@ describe('Le détail d’un jour (§ 6)', () => {
 
   it('un jour à venir n’a pas de jauges : ses repas prévus, et « Prévoir ce repas » sur un repas vide', async () => {
     const tomorrow = day(1)
-    const empty = { lunch: { meal: slot(), lines: [] }, dinner: { meal: slot(), lines: [] }, rest: { lines: [] } }
+    const empty = { lunch: mealBlock(), dinner: mealBlock(), rest: { lines: [] } }
     dayApi({ days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: empty })] } })
     await opens(tomorrow, 'Lundi 16 novembre')
 
@@ -335,8 +356,8 @@ describe('Le détail d’un jour (§ 6)', () => {
   it('un repas prévu et pas encore noté dit ce qui est prévu, à venir comme aujourd’hui', async () => {
     const tomorrow = day(1)
     const planned = {
-      lunch: { meal: slot({ state: 'planned', plan: portion('chili') }), lines: [] },
-      dinner: { meal: slot({ state: 'planned', plan: other('Resto') }), lines: [] },
+      lunch: mealBlock({ state: 'planned', plan: portion('chili') }),
+      dinner: mealBlock({ state: 'planned', plan: other('Resto') }),
       rest: { lines: [] },
     }
     dayApi({ days: { [SAM]: [dayRead({ day: tomorrow, future: true, gauges: null, blocks: planned })] } })
@@ -696,7 +717,7 @@ describe('Ce que le jour offre encore', () => {
 
   it.each([['« Fermer »'], ['Échap']])('le repas noté, « Noter ce repas » n’est plus là : fermée par %s, la feuille rend le focus au titre du bloc', async (how) => {
     const card: CatchUpCard = { day: YESTERDAY, meal: 'dinner', slot_version: 1, kind: 'empty', dish: null, portion: null, other_label: null }
-    const dinnerNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: { meal: slot({ state: 'nothing_eaten' }), lines: [] } } })
+    const dinnerNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'nothing_eaten' }) } })
     dayApi({ days: { [SAM]: [dayRead(), dinnerNoted] } })
     let answered = false
     serveur.use(
@@ -720,8 +741,53 @@ describe('Ce que le jour offre encore', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.dinner })).toHaveFocus())
   })
 
+  it('un repas noté « rien » le dit, avec sa coche ; « Retirer » annule cette note à sa version, le jour se relit et le focus va au bloc', async () => {
+    const nothingNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'nothing_eaten' }, [], { id: NOTHING, version: 2 }) } })
+    const api = dayApi({ days: { [SAM]: [nothingNoted, dayRead()] } })
+    const cancellations = nothingCancellationApi()
+    const { user } = await opens()
+    const dinner = block(texts.day.blocks.dinner)
+    expect(within(dinner).getByText(texts.slot.nothing_eaten)).toBeVisible()
+    expect(within(dinner).queryByText(texts.day.nothing)).toBeNull()
+
+    await user.click(within(dinner).getByRole('button', { name: texts.day.line.remove }))
+
+    expect(await screen.findByText(plain(texts.day.removed(texts.slot.nothing_eaten).strong))).toBeVisible()
+    const [sent] = cancellations as [Sent]
+    expect(sent.url).toBe(`${API}/me/meal-entries/${NOTHING}/cancellations`)
+    expect(sent.body).toEqual({ entry_version: 2 })
+    expect(estCleIdempotence(sent.key)).toBe(true)
+    await waitFor(() => expect(within(block(texts.day.blocks.dinner)).queryByText(texts.slot.nothing_eaten)).toBeNull())
+    expect(api.reads).toHaveLength(2)
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: texts.day.blocks.dinner })).toHaveFocus())
+  })
+
+  it('un « rien » qui ne se retire plus (noté par l’ancienne appli, ou suivi d’une autre saisie) se lit, sans « Retirer »', async () => {
+    dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'nothing_eaten' }) } })] } })
+    await opens()
+
+    const dinner = block(texts.day.blocks.dinner)
+    expect(within(dinner).getByText(texts.slot.nothing_eaten)).toBeVisible()
+    expect(within(dinner).queryByRole('button', { name: texts.day.line.remove })).toBeNull()
+  })
+
+  it.each([
+    ['n’est plus la dernière saisie du repas', 'saisie_non_derniere', texts.day.refusals.saisie_non_derniere.strong],
+    ['a changé ailleurs', 'saisie_perimee', texts.day.mealStale.strong],
+  ])('« Retirer » un « rien » qui %s (409 %s) : la raison est dite, le jour se relit', async (_, code, said) => {
+    const nothingNoted = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'nothing_eaten' }, [], { id: NOTHING, version: 1 }) } })
+    const api = dayApi({ days: { [SAM]: [nothingNoted, dayRead()] } })
+    nothingCancellationApi(() => refusal(409, code, { today: patch }))
+    const { user } = await opens()
+
+    await user.click(within(block(texts.day.blocks.dinner)).getByRole('button', { name: texts.day.line.remove }))
+
+    expect(await screen.findByText(said)).toBeVisible()
+    await waitFor(() => expect(api.reads).toHaveLength(2))
+  })
+
   it('« + Ajouter » sous un repas ouvre la saisie d’« Aujourd’hui », visée sur ce repas de ce jour ; le jour se relit à sa fermeture', async () => {
-    const api = dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: { meal: slot({ state: 'eaten', plan: portion('lasagnes') }), lines: [PORTION_LINE] } } })] } })
+    const api = dayApi({ days: { [SAM]: [dayRead({ blocks: { ...dayRead().blocks, lunch: mealBlock({ state: 'eaten', plan: portion('lasagnes') }, [PORTION_LINE]) } })] } })
     const popote = popoteApi(serveur)
     const { user } = await opens()
 
@@ -750,7 +816,7 @@ describe('Ce que le jour offre encore', () => {
   })
 
   it('« Ajouter pour Léa » vise son repas et sa part prévue, à son nom', async () => {
-    const leaLunch = { meal: slot({ person_id: LEA, state: 'planned', plan: portion('lasagnes') }), lines: [] }
+    const leaLunch = mealBlock({ person_id: LEA, state: 'planned', plan: portion('lasagnes') })
     dayApi({ days: { [SAM]: [dayRead()], [LEA]: [dayRead({ person_id: LEA, blocks: { ...dayRead().blocks, lunch: leaLunch } })] } })
     const popote = popoteApi(serveur)
     const { user } = await opens()
@@ -787,7 +853,7 @@ describe('Ce que le jour offre encore', () => {
   })
 
   it('« + Manger autre chose en plus » : à chacun de mes repas notables, sauf ceux où je n’étais pas là, et pas pour l’autre', async () => {
-    const away = dayRead({ blocks: { ...dayRead().blocks, dinner: { meal: slot({ state: 'away', needs_noting: true }), lines: [] } } })
+    const away = dayRead({ blocks: { ...dayRead().blocks, dinner: mealBlock({ state: 'away', needs_noting: true }) } })
     dayApi({ days: { [SAM]: [away], [LEA]: [dayRead({ person_id: LEA })] } })
     const { user } = await opens()
     expect(within(block('Midi')).getByRole('button', { name: texts.eatMore.open })).toBeVisible()

@@ -313,7 +313,7 @@ describe('La semaine en chiffres (§ 7)', () => {
       complete: false,
       marked: false,
       gauges: null,
-      blocks: { lunch: { meal: slot, lines: [] }, dinner: { meal: slot, lines: [] }, rest: { lines: [] } },
+      blocks: { lunch: { meal: slot, lines: [], nothing_entry: null }, dinner: { meal: slot, lines: [], nothing_entry: null }, rest: { lines: [] } },
       server_now: '2026-11-15T19:00:00Z',
     }
     let marks = 0

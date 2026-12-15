@@ -4704,7 +4704,7 @@ export interface paths {
         put?: never;
         /**
          * Ajouter un article à la liste
-         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter rend `200` `already_on_list`, comme un article qu'un menu demande encore sous ce nom, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé avec le même nom et la même quantité, même sous une autre clé d'idempotence, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
+         * @description L'article devient une ligne à acheter, dans le rayon deviné de son nom : un nom courant prend son nom de liste (« sopalin » : « Essuie-tout », en entretien), sinon le rayon d'un aliment du même nom, sinon « Autre ». Le nom est gardé tel qu'il est dit, espaces resserrés. `201` `added` ; un article déjà à acheter, ajouté à la main ou demandé par un menu, rend `200` `already_on_list`, au singulier comme au pluriel (« courgettes » : la ligne « Courgette ») ; un article pris ou retiré revient à acheter, avec cette quantité. `id` identifie le geste : renvoyé avec le même nom et la même quantité, même sous une autre clé d'idempotence, il n'ajoute rien de plus ; avec un autre contenu, `409 identifiant_deja_utilise`.
          */
         post: operations["add_shopping_item"];
         delete?: never;
@@ -5347,7 +5347,7 @@ export interface components {
             line_key: string;
             /**
              * Outcome
-             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout »), ou un menu le demande encore sous ce nom (« courgettes » : « Courgette ») ; rien n'a changé.
+             * @description `already_on_list` : l'article était déjà à acheter, sous ce nom ou un autre qui donne la même ligne (« sopalin » et « Essuie-tout »), au singulier comme au pluriel, qu'un menu le demande (« courgettes » : « Courgette ») ou qu'il ait été ajouté à la main ; rien n'a changé.
              * @enum {string}
              */
             outcome: "added" | "already_on_list";
@@ -12098,6 +12098,8 @@ export interface components {
              */
             lines: components["schemas"]["DayLine"][];
             meal: components["schemas"]["MealSlot"];
+            /** @description Le repas noté « rien », quand c'est sa dernière saisie et que le jour se change encore ; nulle sinon, et pour un « rien » de l'ancienne appli. */
+            nothing_entry: components["schemas"]["NothingEntry"] | null;
         };
         /** MealChange */
         MealChange: {
@@ -13691,6 +13693,22 @@ export interface components {
              * @enum {string}
              */
             situation: "nothing";
+        };
+        /**
+         * NothingEntry
+         * @description La saisie « rien mangé » d'un repas : `POST /me/meal-entries/{entry_id}/cancellations` la retire.
+         */
+        NothingEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Version
+             * @description À rendre comme `entry_version`.
+             */
+            version: number;
         };
         /** NotificationsCard */
         NotificationsCard: {

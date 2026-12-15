@@ -566,7 +566,7 @@ export class WeekWorld {
   private dayOf(day: string, person: string): Day {
     const editable = day >= this.day(-7)
     const shown = (line: DayLine) => (editable ? line : { ...line, editable: false })
-    const block = (meal: Meal) => ({ meal: this.shownSlot(day, meal, person), lines: this.linesOf(day, person, meal).map(shown) })
+    const block = (meal: Meal) => ({ meal: this.shownSlot(day, meal, person), lines: this.linesOf(day, person, meal).map(shown), nothing_entry: null })
     const complete = (['lunch', 'dinner'] as const).every((meal) => NOTED.includes(this.slot(day, meal, person).state))
     return {
       person_id: person,
