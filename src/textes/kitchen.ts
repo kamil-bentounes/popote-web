@@ -268,6 +268,8 @@ export const kitchen = {
     share: (name: string, weights: string) => `${name}\u202f: ${weights}`,
     same: (count: number, weight: string) => (count > 1 ? `${count} × ${weight}` : weight),
     byGoals: 'selon vos objectifs',
+    /** Proposé : personne du foyer n'a d'objectifs, les poids sont égaux. */
+    equalShares: 'parts égales',
     estimated: 'estimé',
     weighed: 'pesé',
     valuesUnknown: 'Valeurs inconnues\u202f: parts égales.',

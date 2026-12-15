@@ -6,12 +6,13 @@ import { LEA_ID, SAM_ID } from './foyer'
 
 // Le dressage simulé comme l'API le tient : une version, son `ETag` et la `304` quand rien n'a bougé ; `If-Match` vérifié (`412`) ;
 // le poids d'un plat pesé hors de la moitié au double de l'estimation à confirmer. Les barquettes d'une recette se partagent à égalité,
-// la première de reste à la première personne, et chaque barquette prend sa part du poids selon l'appétit de sa personne : la somme des
-// poids fait toujours celui du plat.
+// la première de reste à la première personne, et chaque barquette prend sa part du poids selon l'appétit de sa personne quand les poids
+// suivent des objectifs (`by_goals`), à parts égales sinon : la somme des poids fait toujours celui du plat.
 
 /** Les membres du foyer simulé, dans son ordre. */
 const HOUSEHOLD = [SAM_ID, LEA_ID]
 
+// Comme l'API : des valeurs inconnues ne suivent aucun objectif.
 export const recipe = (recipe_id: string, overrides: Partial<DressedRecipe> = {}): DressedRecipe => ({
   recipe_id,
   title: 'Lasagnes',
@@ -21,6 +22,7 @@ export const recipe = (recipe_id: string, overrides: Partial<DressedRecipe> = {}
   shares: [],
   split: null,
   values_unknown: false,
+  by_goals: overrides.values_unknown !== true,
   diagnosis: null,
   complement: null,
   ...overrides,
@@ -47,7 +49,7 @@ export function fakeDressing(
     const people = household.map((person, rank) => ({
       person,
       count: countOf(from, rank),
-      appetite: from.values_unknown ? 1 : (appetite[person] ?? 1),
+      appetite: from.by_goals ? (appetite[person] ?? 1) : 1,
     }))
     const total = people.reduce((sum, { count, appetite: each }) => sum + count * each, 0)
     const shares = people.map(({ person, count, appetite: each }) => ({

@@ -83,6 +83,14 @@ describe('Dresser (§ 12.1)', () => {
     expect(lasagnes.textContent).not.toContain('selon vos objectifs')
   })
 
+  it('personne n’a d’objectifs : la carte dit « parts égales », jamais « selon vos objectifs »', async () => {
+    open([recipe(LASAGNES, { by_goals: false, estimated_g: 1200 })])
+
+    const lasagnes = await card('Lasagnes · 4 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 2 × 300 g · Léa : 2 × 300 g · parts égales · estimé'))).toBeInTheDocument()
+    expect(lasagnes.textContent).not.toContain('selon vos objectifs')
+  })
+
   it('le complément de l’appelant : une information, rien n’est créé', async () => {
     const { api } = open([recipe(LASAGNES, { complement: { food: 'skyr', grams: 100 } })])
 
