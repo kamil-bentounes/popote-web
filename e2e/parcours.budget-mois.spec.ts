@@ -1,14 +1,16 @@
 import type { Page } from '@playwright/test'
 import { bubble, capture, expect, monthTest as test, spaced } from './parcours/budget-journey.ts'
+import { THREE_CHARGES_SENTENCE } from './parcours/budget-month-world.ts'
+import { closePopote, openPopote, tellPopote } from './parcours/today-journey.ts'
 
 /*
- * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9, 10, 14, 15, 18, 19, 21, 23, 25, 26, 28 à 31 et
+ * Les scénarios au clic du mois (spec du monde Budget, § 19, critères 9 à 11, 14, 15, 18, 19, 21, 23, 25, 26, 28 à 31 et
  * 37 à 39), sur l'API simulée de `budget-month-world.ts`.
  * Ce que seule l'API tient est vérifié dans popote-api : le rappel du 29 et son texte sans montant (9, 16), le jour de préparation
  * d'un mois sans 29 (9), ce que Popote refuse de faire à la place de la personne (15), au départ de Léa la coupure de ses accès
  * bancaires et l'effacement de leurs opérations (21), ce que débrancher efface (26, 28), le rapprochement sûr d'un débit du perso
- * (29), la règle apprise sur un compte perso qui ne vaut que pour les comptes perso de son titulaire (37). Le critère 11 attend la
- * validation d'un bloc d'argent dit à Popote, que le contrat n'a pas encore.
+ * (29), la règle apprise sur un compte perso qui ne vaut que pour les comptes perso de son titulaire (37), ce que le modèle tire
+ * d'une avance dite à Popote et la somme que la validation de son bloc note (11) ; ici, Popote ne comprend que la phrase du critère 11.
  */
 
 /** La phrase de la bulle de l'écran Budget, sans ses boutons. */
@@ -60,6 +62,57 @@ test.describe('le virement du mois', () => {
     // Le rappel ne porte que le virement visé : aucun montant ne part de l'écran.
     expect(world.writesTo('/budget/transfers').at(-1)).toEqual({ method: 'POST', path: expect.stringMatching(/reminders$/), body: {} })
     await capture(page, '25-virement-rappel')
+  })
+})
+
+test.describe('trois charges payées du compte de Sam', () => {
+  test.use({
+    month: {
+      day: 29,
+      fixed: [
+        { label: 'Internet', cents: 3_000 },
+        { label: 'Assurance habitation', cents: 2_500 },
+      ],
+    },
+  })
+
+  test('11. Sam dit à Popote trois charges payées de son compte : le récapitulatif les liste avec leur total, rien n’est noté avant « Valider », puis son virement de décembre baisse du total', async ({
+    page,
+    world,
+    isMobile,
+  }) => {
+    await page.goto('/budget')
+    const mine = transferRow(page, 'Ton virement de décembre')
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €À verser'))
+
+    const popote = await tellPopote(page, isMobile, THREE_CHARGES_SENTENCE)
+    await expect(
+      popote.getByText(
+        spaced(
+          'Trois charges à deux, payées par toi : Électricité 60 €, Internet 30 €, Assurance habitation 25 €. Le compte joint te doit 115 €. Je les retire de ton virement de décembre : 576 € au lieu de 691 €.',
+        ),
+      ),
+    ).toBeVisible()
+    const validations = () =>
+      world
+        .writesTo('/threads')
+        .filter(({ path }) => path.endsWith('/validations'))
+        .map(({ body }) => body)
+    expect(validations()).toEqual([])
+    await closePopote(page, isMobile)
+    await page.reload()
+    await expect(mine).toHaveText(exactly('STon virement de décembre691 €À verser'))
+    await expect(page.getByText(/Tu as avancé/)).toHaveCount(0)
+
+    const reopened = await openPopote(page, isMobile)
+    await reopened.getByRole('button', { name: 'Valider', exact: true }).click()
+    await expect(reopened.getByText(spaced('C\'est noté. Le compte joint te doit 115 €, retirés de ton virement de décembre : tu verses 576 €.'))).toBeVisible()
+    expect(validations()).toEqual([{ action: 'valider', version: 1 }])
+    // L'avance est notée par la validation du bloc, non par l'écran Budget.
+    expect(world.writesTo('/budget')).toEqual([])
+    await closePopote(page, isMobile)
+    await expect(mine).toHaveText(exactly('STon virement de décembre576 €À verser'))
+    await expect(page.getByText(spaced('Tu as avancé 115 €. Décembre : 576 € à verser.'))).toBeVisible()
   })
 })
 

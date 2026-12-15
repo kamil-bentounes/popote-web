@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { expect, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, test } from './garde.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -87,7 +87,7 @@ async function verifieLaPage(page: Page) {
   await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
     elements
       .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))

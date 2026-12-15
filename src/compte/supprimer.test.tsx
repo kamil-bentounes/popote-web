@@ -267,6 +267,24 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(maintenir()).not.toHaveAttribute('aria-disabled')
   })
 
+  it('la réponse du premier essai perdue, le second rend `401 compte_supprime` : ni alerte ni adieu, le geste reste en cours (la porte le dira)', async () => {
+    let essais = 0
+    const vu = apiDeLaSuppression({ suppression: () => (++essais === 1 ? HttpResponse.error() : refuse(401, 'compte_supprime')) })
+    const user = userEvent.setup()
+    const { routeur } = monte()
+    await titre()
+    await prouve(user)
+    await confirme(maintenir())
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
+
+    await confirme(maintenir())
+    await waitFor(() => expect(vu.suppressions).toBe(2))
+    await new Promise((fin) => setTimeout(fin, 50))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: textes.supprime })).toHaveAttribute('aria-disabled', 'true')
+    expect(routeur.state.location.pathname).toBe('/compte/supprimer')
+  })
+
   it('« Finalement, je reste » ramène à « Mon compte », sans rien demander', async () => {
     const vu = apiDeLaSuppression()
     const user = userEvent.setup()

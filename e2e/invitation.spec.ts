@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { expect, surveille, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, surveille, test } from './garde.ts'
 import { NO_GOALS } from './aides/objectifs.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
@@ -77,7 +77,7 @@ test('le lien du mail : le jeton quitte l’adresse ; le prénom corrigé part, 
   await expect(page.getByRole('heading', { name: 'Salut Léa !', level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/\/invitation$/)
   await pose(page)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
 
   await page.getByLabel('Ton prénom (tu peux le corriger)').fill('Léa-Rose')
   await page.getByRole('button', { name: 'Rejoindre le foyer' }).click()
@@ -148,7 +148,7 @@ test('le lien échu : « Demander un nouveau lien » envoie le jeton, puis « De
   await page.goto(`/invitation#${JETON}`)
   await expect(page.getByRole('heading', { name: 'Ce lien a expiré', level: 1 })).toBeVisible()
   await verifieLaPage(page, 'Ce lien a expiré')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
 
   await page.getByRole('button', { name: 'Demander un nouveau lien' }).click()
   await expect(page.getByText('Demande envoyée à Sam')).toBeFocused()

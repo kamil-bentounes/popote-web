@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { cheminSur } from '../api/chemin-sur'
 import { evenements, type Emetteur } from '../api/evenements'
 import { routesProtegees } from '../api/routes-protegees'
+import { raisonDuCode } from './raison-du-retour'
 import type { creeRouteur } from '../router'
 
 const PROTEGEES: ReadonlySet<string> = new Set(routesProtegees)
@@ -13,9 +14,10 @@ interface Options {
 }
 
 /**
- * La session a expiré, ou a été fermée ailleurs (`session_fermee`) : une `401` sur une route qui exige une session (celles du
- * `security` du contrat, `routes-protegees.ts`, sans liste écrite à la main) alors que cette page avait une session. Le flux vide le
- * cache (plus aucune donnée privée en mémoire), puis mène à « Entrer » avec la raison (`expiree` ou `fermee`) et la page à retrouver,
+ * La session a expiré, a été fermée ailleurs (`session_fermee`) ou son compte supprimé (`compte_supprime`) : une `401` sur une route
+ * qui exige une session (celles du `security` du contrat, `routes-protegees.ts`, sans liste écrite à la main) alors que cette page
+ * avait une session. Le flux vide le cache (plus aucune donnée privée en mémoire), puis mène à « Entrer » avec la raison (`expiree`,
+ * `fermee` ou `supprime`) et la page à retrouver,
  * UNE seule fois même si plusieurs requêtes reçoivent leur `401` ensemble. Ne s'y fie pas : une `401` sur `POST /api/v1/sessions`
  * (identifiants refusés) est l'affaire du formulaire ; une page qui n'a jamais eu de session n'est pas « expirée » (la garde renvoie à
  * « Entrer », et ne dit « déconnecté » que sur `session_fermee`) : « avait une session » veut dire qu'une route protégée a répondu avec
@@ -27,7 +29,7 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
   const arreteLesReponses = emetteur.sur('requete:fin', ({ methode, chemin, issue, statut }) => {
     if (issue === 'reponse' && statut !== undefined && statut < 300 && PROTEGEES.has(`${methode} ${chemin}`)) avaitUneSession = true
   })
-  const arreteLes401 = emetteur.sur('non-authentifie', ({ methode, chemin, fermee }) => {
+  const arreteLes401 = emetteur.sur('non-authentifie', ({ methode, chemin, code }) => {
     const route = `${methode} ${chemin}`
     if (enCours || !PROTEGEES.has(route) || !avaitUneSession) return
     const { pathname, searchStr } = routeur.state.location
@@ -35,12 +37,14 @@ export function suitLaSession({ queryClient, routeur, emetteur = evenements }: O
     if (pathname === '/entrer' || pathname.startsWith('/entrer/')) return
     enCours = true
     avaitUneSession = false
-    // Le chemin et la requête de la page où l'on était, jamais l'adresse entière ni le fragment ; `cheminSur` refuse le reste.
-    const retour = cheminSur(pathname + searchStr)
+    const raison = raisonDuCode(code) ?? 'expiree'
+    // Le chemin et la requête de la page où l'on était, jamais l'adresse entière ni le fragment ; `cheminSur` refuse le reste. Un
+    // compte supprimé n'a plus de page à retrouver.
+    const retour = raison === 'supprime' ? undefined : cheminSur(pathname + searchStr)
     queryClient.clear()
     void (async () => {
       try {
-        await routeur.navigate({ to: '/entrer', search: { raison: fermee ? 'fermee' : 'expiree', retour } })
+        await routeur.navigate({ to: '/entrer', search: { raison, retour } })
       } finally {
         enCours = false
       }
