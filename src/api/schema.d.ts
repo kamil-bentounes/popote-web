@@ -4419,7 +4419,7 @@ export interface paths {
         get: operations["get_recipe_draft"];
         /**
          * Écrire un brouillon de recette
-         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Rend la nouvelle version ; le brouillon se relit par `GET`.
+         * @description Le brouillon entier : lignes et étapes dans leur ordre ; ce qui n'y est plus est retiré. Sans `If-Match`, ouvre un brouillon écrit à la main (« L'écrire moi-même ») : `201`, aucun quota, aucun modèle ; `428` si cet identifiant est déjà à toi. Avec `If-Match: "v<version>"`, corrige le brouillon lu : version périmée `412` ; brouillon gardé `409 brouillon_garde` ; lecture en cours ou échouée `409 brouillon_non_lu`. Une ligne neuve ou réécrite sans `food_id` se reconnaît comme une ligne lue ; sans `quantity` ni `unit`, elle prend la quantité que son texte écrit. Rend la nouvelle version ; le brouillon se relit par `GET`.
          */
         put: operations["put_recipe_draft"];
         post?: never;
@@ -6405,7 +6405,7 @@ export interface components {
         };
         /** CardIngredient */
         CardIngredient: {
-            /** @description L'aliment reconnu ; nul sinon. */
+            /** @description L'aliment reconnu sûrement ; nul sinon. */
             food: components["schemas"]["IngredientFood"] | null;
             /**
              * Quantity
@@ -6439,7 +6439,7 @@ export interface components {
             advanced: components["schemas"]["Montant"];
             /**
              * Next Month
-             * @description Le mois du virement dont elles se retirent ; nul si toutes se font rembourser.
+             * @description Le mois du virement dont elles se retirent ; nul si toutes se font rembourser, et en pause, où aucun virement ne se calcule.
              */
             next_month: string | null;
             /** @description Ce virement, avances retirées ; nul sans mois. */
@@ -7563,7 +7563,7 @@ export interface components {
         ConfirmFoodQuestion: {
             /**
              * Choices
-             * @description Les aliments les plus proches ; « Autre » : une recherche.
+             * @description L'aliment de la ligne, puis les plus proches lus ; « Autre » : une recherche.
              */
             choices: components["schemas"]["IngredientFood"][];
             /** Id */
@@ -9685,7 +9685,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -10865,7 +10865,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -12871,7 +12871,7 @@ export interface components {
             level: "normal" | "reduced";
             /**
              * Where
-             * @description Où il tourne (« États-Unis », « n'importe quel pays »).
+             * @description Où il tourne (« États-Unis », « n’importe quel pays »).
              */
             where: string;
         };
@@ -14414,7 +14414,7 @@ export interface components {
         PersonalContent: "profile" | "email_address" | "settings" | "food_preferences" | "noted_meals" | "habits" | "goal_changes" | "bug_reports" | "sent_reminders" | "emails" | "sign_in_sessions" | "passkeys" | "security_events" | "departure" | "assistant" | "photos";
         /**
          * PersonalFact
-         * @description Un fait que l'assistant a retenu de la personne seule (« N'aime pas : Champignon de Paris »).
+         * @description Un fait que l'assistant a retenu de la personne seule (« N'aime pas : champignon de Paris »).
          */
         PersonalFact: {
             /** Category */
@@ -14436,7 +14436,7 @@ export interface components {
             id: string;
             /**
              * Label
-             * @description Le fait dit par le serveur (« N'aime pas : Champignon de Paris »).
+             * @description Le fait dit par le serveur (« N'aime pas : champignon de Paris »).
              */
             label: string;
             /**
@@ -16540,7 +16540,7 @@ export interface components {
         };
         /** PropositionCourante */
         PropositionCourante: {
-            /** @description La dernière réponse (« Léa a dit non ») ou le dernier retrait. */
+            /** @description La dernière réponse (« Léa a dit non ») ou le dernier retrait, depuis que le budget en cours est validé ; nulle en pause et au brouillon. */
             last_answered: components["schemas"]["Proposition"] | null;
             /** @description La proposition de budget ouverte. */
             proposal: components["schemas"]["Proposition"] | null;
@@ -16878,7 +16878,7 @@ export interface components {
             /** Title */
             title: string | null;
             values: components["schemas"]["ServingValues"] | null;
-            /** @description `no_servings` aussi tant que les parts sont supposées : elles ne sont pas encore sûres. */
+            /** @description `no_servings` aussi tant que les parts sont supposées : elles ne sont pas encore sûres. Nul avec `values` : rien à peser encore (aucun ingrédient, ou des assaisonnements seuls). */
             values_unknown: components["schemas"]["ValuesUnknown"] | null;
             /**
              * Version
@@ -17015,7 +17015,9 @@ export interface components {
         };
         /**
          * RecapLine
-         * @description `food_id` : l'aliment du foyer d'une ligne `foyer`, que la validation écrit comme tel.
+         * @description `food_id` : l'aliment du foyer d'une ligne `foyer`, que la validation écrit comme tel. `packaged` : un
+         *     produit vendu avec son étiquette, dont la photo rendrait la ligne exacte ; faux quand l'estimation le dit
+         *     d'un fruit, d'un plat maison ou servi.
          */
         RecapLine: {
             /** Already Noted */
@@ -17036,6 +17038,11 @@ export interface components {
              * @enum {string}
              */
             mark: "compris" | "estime" | "a_preciser";
+            /**
+             * Packaged
+             * @default true
+             */
+            packaged: boolean;
             /** Protein G */
             protein_g: number | null;
             quantity: components["schemas"]["RecapQuantity"] | null;
@@ -17226,7 +17233,7 @@ export interface components {
         RecipeItem: {
             /**
              * Active Min
-             * @description Le temps actif, en minutes ; nul s'il est inconnu.
+             * @description Le temps « pour toi » de la fiche, en minutes ; nul si on ne sait pas.
              */
             active_min: number | null;
             /**
@@ -17333,6 +17340,7 @@ export interface components {
             /** Title */
             title: string | null;
             values: components["schemas"]["ServingValues"] | null;
+            /** @description Nul avec `values` : rien à peser (aucun ingrédient, ou des assaisonnements seuls). */
             values_unknown: components["schemas"]["ValuesUnknown"] | null;
             /** Version */
             version: number;
@@ -17521,7 +17529,7 @@ export interface components {
         RegleDePartage: {
             /**
              * Available
-             * @description Faux pour `income` quand les deux revenus valent 0.
+             * @description Faux pour `income` quand les deux revenus valent 0, et pour toutes en pause : rien ne se pose à un seul.
              */
             available: boolean;
             /** Parts */
@@ -18298,7 +18306,7 @@ export interface components {
          * ScreenId
          * @enum {string}
          */
-        ScreenId: "/" | "/semaine" | "/frigo" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/foyer" | "/reglages/cuisine" | "/reglages/aide/bug";
+        ScreenId: "/" | "/semaine" | "/frigo" | "/courses" | "/recettes" | "/cuisiner" | "/cuisiner/nouvelle" | "/budget" | "/budget/operations" | "/budget/point" | "/budget/poser" | "/budget/reglages" | "/budget/banque" | "/budget/banque/perso" | "/budget/banque/renouveler" | "/budget/banque/reprendre" | "/compte" | "/compte/supprimer" | "/compte/partir" | "/compte/quitter" | "/foyer" | "/foyer/retirer/$id" | "/reglages/objectifs" | "/reglages/notifications" | "/reglages/foyer" | "/reglages/cuisine" | "/reglages/aide/bug";
         /** ScreenOffer */
         ScreenOffer: {
             /** @description Le chemin de l'écran dans le front ; `$nom` : rempli par `params`. */
@@ -18957,7 +18965,7 @@ export interface components {
         };
         /** SheetIngredient */
         SheetIngredient: {
-            /** @description L'aliment reconnu ; nul si la ligne ne l'est pas. */
+            /** @description L'aliment reconnu sûrement ; nul sinon, la ligne à confirmer (`to_confirm`) comprise. */
             food: components["schemas"]["IngredientFood"] | null;
             /**
              * Quantity
@@ -20214,6 +20222,11 @@ export interface components {
         };
         /** ThreadMessage */
         ThreadMessage: {
+            /**
+             * Action
+             * @description Le bouton de la réponse, comme au tour.
+             */
+            action: (components["schemas"]["GoAction"] | components["schemas"]["AskAction"]) | null;
             /**
              * At
              * Format: date-time

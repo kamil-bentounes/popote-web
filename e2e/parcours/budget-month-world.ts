@@ -609,8 +609,8 @@ export class MonthWorld {
     const block = text === THREE_CHARGES_SENTENCE ? this.advanceBlock(me) : null
     const segments = block?.content.summary ?? NOT_UNDERSTOOD
     const at = new Date().toISOString()
-    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null })
-    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version } })
+    thread.messages.push({ role: 'person', at, segments: [{ t: 'txt', v: text }], block_ref: null, action: null })
+    thread.messages.push({ role: 'assistant', at, segments, block_ref: block && { id: block.id, version: block.version }, action: null })
     if (block) Object.assign(thread, { pending_block: block, last_block: block })
     thread.last_turn = { state: 'finished', issue: null }
     const reply: Schemas['TurnReply'] = {
@@ -698,6 +698,7 @@ export class MonthWorld {
         { t: 'txt', v: ` Le compte joint te doit ${written(totalOf(advance))}, retirés de ton virement de décembre : tu verses ${written(paid)}.` },
       ],
       block_ref: null,
+      action: null,
     })
     Object.assign(thread, { pending_block: null, last_block: { ...block, state: 'validated' } })
     return {

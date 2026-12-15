@@ -60,9 +60,10 @@ const PLANNED_DISH: RecapLine = {
   source: 'plat_prevu',
   food_id: null,
   already_noted: false,
+  packaged: false,
 }
 // Ses calories dites, ses protéines estimées : un yaourt que la table de référence ne connaît pas.
-const YOGURT: RecapLine = { id: 'yaourt', mark: 'estime', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false }
+const YOGURT: RecapLine = { id: 'yaourt', mark: 'estime', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false, packaged: true }
 
 const euros = (cents: number): Schemas['Montant'] => ({ amount_cents: cents, currency: 'EUR' })
 // Les phrases que l'API écrit d'après le Budget (`popote-api`, `ia/gabarits_argent.py`), une espace insécable avant l'euro.
@@ -368,12 +369,13 @@ export async function routeFakeApi(context: BrowserContext, script: FakeScript):
         if (proposed !== null) block = proposed
         lastActivityAt = new Date().toISOString()
         messages.push(
-          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null },
+          { role: 'person', at: lastActivityAt, segments: [{ t: 'txt', v: text }], block_ref: null, action: null },
           {
             role: 'assistant',
             at: lastActivityAt,
             segments: script.disagrees ? [{ t: 'txt', v: 'Autre chose.' }] : reply,
             block_ref: proposed === null ? null : { id: proposed.id, version: proposed.version },
+            action: script.actions[text] ?? null,
           },
         )
         const served: Pick<Schemas['TurnReply'], 'mode' | 'served_by' | 'reduced_reason' | 'remaining_today'> =

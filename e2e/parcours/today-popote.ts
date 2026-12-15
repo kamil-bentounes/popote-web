@@ -48,9 +48,10 @@ const lasagnes = (noted: boolean): RecapLine => ({
   source: 'plat_prevu',
   food_id: null,
   already_noted: noted,
+  packaged: false,
 })
 
-const yaourt: RecapLine = { id: 'yaourt', mark: 'compris', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 10, question: null, source: 'dit', food_id: null, already_noted: false }
+const yaourt: RecapLine = { id: 'yaourt', mark: 'compris', label: 'Yaourt', quantity: null, kcal: 100, protein_g: 10, question: null, source: 'dit', food_id: null, already_noted: false, packaged: true }
 
 /** Des chips, estimées comme celles de la spec : 160 kcal et 2 g de protéines les 30 g. Sans quantité, Popote la demande. */
 export function chips(grams: number | null): RecapLine {
@@ -73,6 +74,7 @@ export function chips(grams: number | null): RecapLine {
     source: 'modele',
     food_id: null,
     already_noted: false,
+    packaged: true,
   }
 }
 
@@ -100,7 +102,7 @@ export function popoteAnswer(request: string, household: Household): Answer | nu
       })
     case INJECTED_FOOD:
       return answer([strong('Yaourt\u202f:'), text(' je n’en connais pas les valeurs, alors j’estime.')], {
-        lines: [{ id: 'nom', mark: 'estime', label: INJECTED_FOOD, quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false }],
+        lines: [{ id: 'nom', mark: 'estime', label: INJECTED_FOOD, quantity: null, kcal: 100, protein_g: 4, question: null, source: 'dit', food_id: null, already_noted: false, packaged: true }],
       })
     case FORBIDDEN[0]:
       return answer([strong('Je ne peux pas inviter quelqu’un.'), text(' Ça se fait dans Foyer.')], { action: go('/foyer', 'Ouvrir le foyer') })
