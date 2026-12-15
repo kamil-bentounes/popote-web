@@ -88,6 +88,15 @@ function DayOf({ week, date }: { week: Week; date: string }) {
     if (opened !== null && reread === undefined) document.getElementById(blockHeadingId(blockIds, opened.block))?.focus()
   }
 
+  // Le repas noté, « Noter ce repas » qui a ouvert le rattrapage n'est plus là pour reprendre le focus : il va au bloc du repas. Le
+  // focus est alors resté dans la feuille qui vient de se fermer (ou sur la page) ; rendu au bouton encore là, il y reste.
+  const focusNotedMeal = (meal: Meal) => {
+    const focused = document.activeElement
+    if (focused === null || focused === document.body || focused.closest('dialog:not([open])') !== null) {
+      document.getElementById(blockHeadingId(blockIds, meal))?.focus()
+    }
+  }
+
   const name = catchUpName(week, personId)
   const actions: DayActions = {
     openLine: (touched, block) => {
@@ -159,7 +168,14 @@ function DayOf({ week, date }: { week: Week; date: string }) {
         />
       )}
       {catchUp !== null && (
-        <CatchUpSheet week={week} personId={personId} only={catchUp.meal} open={catchUp.open} onClose={() => setCatchUp({ ...catchUp, open: false })} />
+        <CatchUpSheet
+          week={week}
+          personId={personId}
+          only={catchUp.meal}
+          open={catchUp.open}
+          onClose={() => setCatchUp({ ...catchUp, open: false })}
+          afterClose={() => focusNotedMeal(catchUp.meal.meal)}
+        />
       )}
       {eatMore !== null && read !== undefined && (
         <Sheet open={eatMore.open} onClose={closeEatMore} afterClose={() => setEatMore(null)} title={texts.capitalized(momentIn(week.today, read.day, eatMore.meal))}>
