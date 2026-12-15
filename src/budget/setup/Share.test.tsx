@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Setup, ShareOptions } from '../../api/ressources/budget-setup'
 import { verifieAxe } from '../../test/axe'
+import { connection } from '../../test/budget-bank'
 import { budgetState, charge, chargesDraft, euros, forgottenList, LEA_SEAT, partnerSeat, SAM_SEAT, seat } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, SAM, shareOptions, type Sent } from '../../test/budget-setup'
 
@@ -30,6 +31,7 @@ const parts = () => within(card()).getAllByRole('listitem').map((item) => plain(
 const sum = () => plain(within(card()).getByText(/^=/).textContent)
 const slider = (name: string) => within(card()).getByRole('slider', { name }) as HTMLInputElement
 const confirm = () => within(card()).getByRole('button', { name: 'C’est bon' })
+const steps = () => within(screen.getByRole('list', { name: 'Les étapes' })).getAllByRole('listitem').map((item) => plain(item.textContent))
 const shareWrites = (api: { sent: Sent[] }) => api.sent.filter((sent) => sent.path === '/budget/share' || sent.path === '/budget/plan-validations')
 // Les demandes de calcul reçues par l'API, par leur `custom_bps` (absent : `null`).
 function asked() {
@@ -107,7 +109,7 @@ describe('« Poser le budget » : le partage', () => {
     expect(api.sent).toEqual([])
   })
 
-  it('« C’est bon » choisit la règle puis pose le budget, une seule fois même touché deux fois : Popote dit ce que chacun verse, le focus sur « Voir le budget »', async () => {
+  it('« C’est bon » choisit la règle puis pose le budget, une seule fois même touché deux fois : Popote dit ce que chacun verse, puis l’étape Banque', async () => {
     const { api, user } = await opens()
     await computed()
     await user.dblClick(confirm())
@@ -118,9 +120,25 @@ describe('« Poser le budget » : le partage', () => {
     ])
     expect(parts()).toEqual(['Sam verse 696 € 27 % de son salaire', 'Léa verse 375 € 27 % de son salaire, à confirmer'])
     expect(within(card()).queryAllByRole('radio')).toEqual([])
-    expect(within(card()).getByRole('link', { name: 'Voir le budget' }).getAttribute('href')).toBe('/budget')
+    // Spec § 5.5 : après le partage, la banque ; « Plus tard » laisse le budget marcher à la main.
+    const connect = await within(card()).findByRole('link', { name: 'Brancher le compte joint' })
+    expect(connect.getAttribute('href')).toBe('/budget/banque')
+    expect(within(card()).getByRole('link', { name: 'Plus tard' }).getAttribute('href')).toBe('/budget')
+    expect(within(card()).queryByRole('link', { name: 'Voir le budget' })).toBeNull()
+    expect(steps()).toEqual(['Revenus, faite', 'Charges, faite', 'Partage, faite', 'Banque, en cours'])
     // « C'est bon » part avec la pose : le focus passe à ce qui le remplace.
-    expect(within(card()).getByRole('link', { name: 'Voir le budget' })).toHaveFocus()
+    await waitFor(() => expect(connect).toHaveFocus())
+  })
+
+  it('posé quand le compte joint est déjà branché (un budget reposé après une pause) : seulement « Voir le budget »', async () => {
+    const { api, user } = await opens()
+    api.connections.push(connection({ state: 'connected', read_state: 'ok' }))
+    await computed()
+    await user.click(confirm())
+    const seeBudget = await within(card()).findByRole('link', { name: 'Voir le budget' })
+    expect(seeBudget.getAttribute('href')).toBe('/budget')
+    expect(within(card()).queryByRole('link', { name: 'Brancher le compte joint' })).toBeNull()
+    await waitFor(() => expect(seeBudget).toHaveFocus())
   })
 
   it('un budget déjà posé ne se repose pas : « Poser le budget » mène à l’écran Budget', async () => {
@@ -192,6 +210,28 @@ describe('« Poser le budget » : le partage', () => {
     await user.click(confirm())
     await waitFor(() => expect(bubbleText()).toBe('C’est réglé ! Chaque mois : toi 803 €, Léa 268 €.'))
     expect(shareWrites(api)[0]?.body).toEqual({ rule: 'custom', custom_bps: 7500 })
+  })
+
+  it('« Autre » : une part qui dépasse un salaire, Popote le dit, sans retenir « C’est bon »', async () => {
+    const { user } = await opens(shareDraft({ places: incomes(80_000, 50_000) }))
+    await user.click(radio('Autre'))
+    await computed()
+    expect(parts()).toEqual(['Sam verse 535 € 67 % de son salaire', 'Léa verse 535 € 107 % de son salaire'])
+    expect(bubbleText()).toBe('Plus que le salaire de Léa. Léa y laisserait 107 %. C’est voulu ?')
+    expect(confirm()).not.toHaveAttribute('aria-disabled')
+    fireEvent.change(slider('Ta part'), { target: { value: '100' } })
+    await computed()
+    expect(bubbleText()).toBe('Plus que ton salaire. Tu y laisserais 134 %. C’est voulu ?')
+    fireEvent.change(slider('Ta part'), { target: { value: '70' } })
+    await computed()
+    expect(bubbleText()).toBe('À vous de voir. Dis-moi les deux parts.')
+  })
+
+  it('« Autre » : les deux parts au-delà des deux salaires, Popote le dit d’une phrase', async () => {
+    const { user } = await opens(shareDraft({ places: incomes(50_000, 50_000) }))
+    await user.click(radio('Autre'))
+    await computed()
+    expect(bubbleText()).toBe('Plus que vos deux salaires. Toi 107 %, Léa 107 %. C’est voulu ?')
   })
 
   it('« Autre », vu par Léa (deuxième place) : la part envoyée reste celle de Sam, la première', async () => {
@@ -350,7 +390,7 @@ describe('« Poser le budget » : le partage', () => {
     await computed()
     expect(await verifieAxe(container)).toEqual([])
     await user.click(confirm())
-    await waitFor(() => expect(within(card()).queryByRole('link', { name: 'Voir le budget' })).not.toBeNull())
+    await within(card()).findByRole('link', { name: 'Brancher le compte joint' })
     expect(await verifieAxe(container)).toEqual([])
   })
 })
