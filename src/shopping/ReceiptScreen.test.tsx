@@ -68,6 +68,8 @@ function words(element: Element) {
   return plain(parts.join(' '))
 }
 const ticketLines = () => within(ticket()).getAllByRole('listitem').map(words)
+/** La ligne du ticket à corriger, par son texte ; son nom dit ensuite ce qu'elle montre d'autre. */
+const lineButton = (label: string) => within(ticket()).getByRole('button', { name: (name) => name.startsWith(`Corriger ${label}, `) })
 
 async function opens() {
   const mounted = mount('/courses/ticket')
@@ -116,13 +118,18 @@ describe('la lecture (§ 13)', () => {
     expect(received.photos).toEqual([{ type: 'image/jpeg', content: SHRUNK }])
     expect(bubbleText()).toBe('4 lignes reconnues. Une à vérifier.')
     expect(ticketLines()).toEqual([
-      'CHOU-FLEUR 1KG reconnue sur la liste : Chou-fleur 2,49 €',
-      'CUISSE POULET 800G reconnue sur la liste : Cuisses de poulet 6,90 €',
-      'EMMENTAL 200G reconnue 1,35 €',
-      'LASAGNES 500G reconnue sur la liste : Feuilles de lasagne 1,89 €',
+      'CHOU-FLEUR 1KG 2,49 € reconnue, sur la liste : Chou-fleur',
+      'CUISSE POULET 800G 6,90 € reconnue, sur la liste : Cuisses de poulet',
+      'EMMENTAL 200G 1,35 € reconnue',
+      'LASAGNES 500G 1,89 € reconnue, sur la liste : Feuilles de lasagne',
       'EPIN.SURG 600G à vérifier 2,95 €',
       'BEURRE DEMI-SEL sans prix',
     ])
+    expect(lineButton('CHOU-FLEUR 1KG')).toHaveAccessibleName(/^Corriger CHOU-FLEUR 1KG, 2,49\s€$/)
+    expect(lineButton('CHOU-FLEUR 1KG')).toHaveAccessibleDescription('reconnue, sur la liste : Chou-fleur')
+    expect(lineButton('EPIN.SURG 600G')).toHaveAccessibleName(/^Corriger EPIN.SURG 600G, à vérifier, 2,95\s€$/)
+    expect(lineButton('BEURRE DEMI-SEL')).toHaveAccessibleName('Corriger BEURRE DEMI-SEL, sans prix')
+    expect(lineButton('BEURRE DEMI-SEL')).not.toHaveAttribute('aria-describedby')
     expect(words(screen.getByText(texts.total).parentElement!)).toBe('Total 61,80 €')
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Supermarché du Centre')
     expect(screen.queryByText(texts.totalOff)).toBeNull()
@@ -197,7 +204,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     const received = setUp()
     const { user } = await opens()
     await reads(user)
-    await user.click(screen.getByRole('button', { name: texts.correct('EPIN.SURG 600G') }))
+    await user.click(lineButton('EPIN.SURG 600G'))
     expect(field(texts.sheet.label)).toHaveValue('EPIN.SURG 600G')
     expect(field(texts.sheet.price)).toHaveValue('2,95')
 
@@ -215,7 +222,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.submit }))
 
     await waitFor(() => expect(bubbleText()).toBe('5 lignes reconnues.'))
-    expect(ticketLines()[4]).toBe('ÉPINARDS SURGELÉS 600G reconnue 2,59 €')
+    expect(ticketLines()[4]).toBe('ÉPINARDS SURGELÉS 600G 2,59 € reconnue')
     expect(received.writes).toEqual([
       {
         method: 'PATCH',
@@ -232,18 +239,18 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     const { user } = await opens()
     await reads(user)
 
-    await user.click(screen.getByRole('button', { name: texts.correct('EMMENTAL 200G') }))
+    await user.click(lineButton('EMMENTAL 200G'))
     await user.clear(field(texts.sheet.price))
     await user.type(field(texts.sheet.price), '-0,50')
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.submit }))
-    await waitFor(() => expect(ticketLines()[2]).toBe('EMMENTAL 200G reconnue -0,50 €'))
+    await waitFor(() => expect(ticketLines()[2]).toBe('EMMENTAL 200G -0,50 € reconnue'))
 
-    await user.click(screen.getByRole('button', { name: texts.correct('CHOU-FLEUR 1KG') }))
+    await user.click(lineButton('CHOU-FLEUR 1KG'))
     await user.clear(field(texts.sheet.price))
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.submit }))
-    await waitFor(() => expect(ticketLines()[0]).toBe('CHOU-FLEUR 1KG reconnue sur la liste : Chou-fleur sans prix'))
+    await waitFor(() => expect(ticketLines()[0]).toBe('CHOU-FLEUR 1KG sans prix reconnue, sur la liste : Chou-fleur'))
 
-    await user.click(screen.getByRole('button', { name: texts.correct('BEURRE DEMI-SEL') }))
+    await user.click(lineButton('BEURRE DEMI-SEL'))
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.remove }))
     await waitFor(() => expect(ticketLines()).toHaveLength(5))
 
@@ -276,11 +283,11 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await reads(user)
     received.changeElsewhere({ lines: [receiptLine('CHOU-FLEUR 1KG', 259, known('a1', 'food:chou-fleur'))] })
 
-    await user.click(screen.getByRole('button', { name: texts.correct('EMMENTAL 200G') }))
+    await user.click(lineButton('EMMENTAL 200G'))
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.remove }))
 
     expect(await screen.findByText(texts.changed)).toBeVisible()
-    await waitFor(() => expect(ticketLines()).toEqual(['CHOU-FLEUR 1KG reconnue sur la liste : Chou-fleur 2,59 €']))
+    await waitFor(() => expect(ticketLines()).toEqual(['CHOU-FLEUR 1KG 2,59 € reconnue, sur la liste : Chou-fleur']))
   })
 
   it('enregistré ailleurs entre-temps : la correction est refusée, et le ticket relu ne se corrige plus', async () => {
@@ -289,7 +296,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await reads(user)
     received.changeElsewhere({ receipt_id: '00000000-0000-4000-a000-000000000009' })
 
-    await user.click(screen.getByRole('button', { name: texts.correct('EMMENTAL 200G') }))
+    await user.click(lineButton('EMMENTAL 200G'))
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.remove }))
 
     expect(await screen.findByRole('button', { name: texts.saved })).toHaveAttribute('aria-disabled', 'true')

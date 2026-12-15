@@ -5,6 +5,7 @@ import { dayLimitReached } from './cooking'
 // ne formate rien. Proposé : la spec ne donne que le bouton, « à vérifier », « Enregistrer » ; le reste (la consigne de la photo,
 // le décompte de la lecture, sa correction, ses refus et la fin) vient du prototype ou manque, et est demandé au propriétaire.
 
+const toCheck = 'à vérifier'
 const lines = (count: number) => (count === 1 ? '1 ligne reconnue.' : `${count} lignes reconnues.`)
 
 export const receipt = {
@@ -21,13 +22,14 @@ export const receipt = {
   }),
   label: 'Les lignes du ticket',
   recognized: 'reconnue',
-  toCheck: 'à vérifier',
+  toCheck,
   /** L'article de la liste que Popote rapproche de la ligne. */
   onTheList: (name: string) => `sur la liste : ${name}`,
   noPrice: 'sans prix',
   total: 'Total',
   totalOff: 'Le total ne tombe pas juste : à vérifier.',
-  correct: (label: string) => `Corriger « ${label} »`,
+  /** Le nom d'une ligne du ticket : le geste, puis tout ce qu'elle montre (WCAG 2.5.3). */
+  correct: (label: string, needsCheck: boolean, price: string) => `Corriger ${[label, ...(needsCheck ? [toCheck] : []), price].join(', ')}`,
   sheet: {
     title: 'Corriger la ligne',
     label: 'Ce qui est écrit',

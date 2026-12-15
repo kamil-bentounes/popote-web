@@ -363,37 +363,51 @@ interface TicketLineProps {
 function TicketLine({ line, onTheList, locked, busy, onPick }: TicketLineProps) {
   const detailsId = useId()
   const tone = line.needs_check ? 'bg-rose-pale' : recognized(line) ? 'bg-menthe-pale' : undefined
+  const price = line.price_cents === null ? texts.noPrice : formatAmount(line.price_cents)
   // Reconnue, la ligne n'est que teintée sur le papier, comme dans la maquette : les mots sont là pour qui ne voit pas la teinte.
+  const details = [
+    ...(!line.needs_check && recognized(line) ? [texts.recognized] : []),
+    ...(onTheList === undefined ? [] : [texts.onTheList(onTheList)]),
+  ].join(', ')
   const content = (
     <>
+      {/* Les espaces ne comptent pas entre les blocs d'un flex ; ils séparent les mots pour qui lit le texte de la ligne. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="break-words">{line.label}</span>
-        <span id={detailsId} className="flex items-center gap-1">
-          {line.needs_check ? (
-            <Badge tone="rose">{texts.toCheck}</Badge>
-          ) : (
-            recognized(line) && <span className="sr-seul">{texts.recognized}</span>
-          )}
-          {onTheList !== undefined && <span className="sr-seul">{texts.onTheList(onTheList)}</span>}
-        </span>
-      </span>
-      <span className="shrink-0 tabular-nums">{line.price_cents === null ? texts.noPrice : formatAmount(line.price_cents)}</span>
+        <span className="break-words">{line.label}</span>{' '}
+        {line.needs_check && <Badge tone="rose">{texts.toCheck}</Badge>}
+      </span>{' '}
+      <span className="shrink-0 tabular-nums">{price}</span>
     </>
   )
+  // Hors du bouton, que son nom ne dise que ce qui se voit (WCAG 2.5.3) : axe compte pour visible le texte caché d'un bouton.
+  const described = details !== '' && (
+    <span id={detailsId} className="sr-seul">
+      {details}
+    </span>
+  )
   const layout = `flex min-h-11 w-full items-center justify-between gap-3 rounded-petit px-2 py-1 text-left ${tone ?? ''}`
-  if (locked) return <div className={layout}>{content}</div>
+  if (locked)
+    return (
+      <div className={layout}>
+        {content}
+        {described}
+      </div>
+    )
   return (
-    <button
-      type="button"
-      aria-label={texts.correct(line.label)}
-      aria-describedby={detailsId}
-      aria-disabled={busy || undefined}
-      className={layout}
-      onClick={() => {
-        if (!busy) onPick()
-      }}
-    >
-      {content}
-    </button>
+    <>
+      <button
+        type="button"
+        aria-label={texts.correct(line.label, line.needs_check, price)}
+        aria-describedby={details === '' ? undefined : detailsId}
+        aria-disabled={busy || undefined}
+        className={layout}
+        onClick={() => {
+          if (!busy) onPick()
+        }}
+      >
+        {content}
+      </button>
+      {described}
+    </>
   )
 }

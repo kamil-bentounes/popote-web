@@ -90,7 +90,7 @@ const ticketLines = (page: Page) => page.getByRole('list', { name: 'Les lignes d
 
 /** La feuille ouverte au clavier sur une ligne du ticket. */
 async function correct(page: Page, label: string) {
-  await page.getByRole('button', { name: `Corriger « ${label} »` }).press('Enter')
+  await page.getByRole('button', { name: `Corriger ${label},` }).press('Enter')
   return page.getByRole('dialog', { name: 'Corriger la ligne' })
 }
 
@@ -114,6 +114,19 @@ test('le ticket lu se lit sur la nuit : l’en-tête, le magasin, le total et le
     expect(rapport(ink, ground), `${await text.textContent()} : ${ink} sur ${ground}`).toBeGreaterThanOrEqual(4.5)
   }
   expect((await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()).violations).toEqual([])
+  expect(unexpected).toEqual([])
+})
+
+test('chaque ligne du ticket se nomme par tout ce qu’elle montre : son texte, « à vérifier » et son prix', async ({ page }) => {
+  const unexpected = await openShopping(page)
+  await page.goto('/courses/ticket')
+  await takeReceiptPhoto(page)
+  await expect(ticketLines(page)).toHaveCount(3)
+
+  const names = [/^Corriger ESSAI NOIX 200G, 4,15\s€$/, /^Corriger ESSAI POMMES, à vérifier, 2,50\s€$/, /^Corriger REMISE, -3\s€$/]
+  for (const [index, name] of names.entries()) await expect(ticketLines(page).nth(index)).toHaveAccessibleName(name)
+  const axe = await new AxeBuilder({ page }).include('ul[aria-label="Les lignes du ticket"]').withRules(['label-content-name-mismatch']).analyze()
+  expect(axe.violations).toEqual([])
   expect(unexpected).toEqual([])
 })
 
@@ -143,7 +156,7 @@ test('« Retirer la ligne » au clavier : le focus va à la ligne qui la précè
   await sheet.getByRole('button', { name: 'Retirer la ligne' }).press('Enter')
   await expect(ticketLines(page)).toHaveCount(2)
   await expect(sheet).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Corriger « ESSAI POMMES »' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Corriger ESSAI POMMES,' })).toBeFocused()
   expect(unexpected).toEqual([])
 })
 
