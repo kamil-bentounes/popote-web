@@ -158,7 +158,7 @@ export const budget = {
     toConfirm: 'À confirmer',
     waitingFor: (partner: string) => `En attente ${of(partner)}`,
     // Proposé : la spec (§ 4, « Gardé pour plus tard ») dit que Popote le dit, sans l'écrire.
-    shortfall: (label: string, amount: string, month: string) => `${label} : il manque ${amount} pour ${month}, ajoutés à vos virements.`,
+    shortfall: (label: string, amount: string, month: string) => `${label}\u202f: il manque ${amount} pour ${month}, ajoutés à vos virements.`,
   },
 
   posts: {
