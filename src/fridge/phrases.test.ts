@@ -159,6 +159,14 @@ describe('une étiquette de produit (§ 8)', () => {
     expect(productText(product('Œufs', { quantity: 6 }))).toBe('Œufs 6')
     expect(productText(product('Huile d’olive'))).toBe('Huile d’olive')
   })
+
+  it('accorde une unité d’un mot à sa quantité, jamais un symbole ni une unité de plusieurs mots', () => {
+    expect(productText(product('Skyr', { quantity: 4, unit: 'pot' }))).toBe('Skyr 4\u00a0pots')
+    expect(productText(product('Skyr', { quantity: 1.5, unit: 'pot' }))).toBe('Skyr 1,5\u00a0pot')
+    expect(productText(product('Noix', { quantity: 2, unit: 'noix' }))).toBe('Noix 2\u00a0noix')
+    expect(productText(product('Lait', { quantity: 2, unit: 'L' }))).toBe('Lait 2\u00a0L')
+    expect(productText(product('Sucre', { quantity: 3, unit: 'c. à s.' }))).toBe('Sucre 3\u00a0c. à s.')
+  })
 })
 
 describe('les mots du monde (§ 4.1)', () => {

@@ -1,6 +1,7 @@
 // Les phrases du frigo (spec du monde Semaine et Frigo, § 4.3 et § 8), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
+import { pluralOf } from './today'
 import { of } from './week'
 
 const plurals = new Intl.PluralRules('fr')
@@ -9,6 +10,8 @@ const parts = (count: number) => `${count} ${isOne(count) ? 'part' : 'parts'}`
 /** « Une part », « 2 parts » : en tête d'une phrase de la bulle, une part s'écrit en lettres. */
 const partsInWords = (count: number) => (count === 1 ? 'Une part' : `${count} parts`)
 const days = (count: number) => `${count} ${isOne(count) ? 'jour' : 'jours'}`
+/** Les symboles de mesure, qui ne prennent jamais de « s ». */
+const SYMBOLS = new Set(['g', 'kg', 'mg', 'l', 'dl', 'cl', 'ml'])
 
 export type Place = 'fridge' | 'freezer' | 'pantry'
 
@@ -27,6 +30,8 @@ export const fridge = {
   /** Ce que dit la porte, pour un lecteur d'écran : la porte dessinée est muette (proposé). */
   doorSays: (word: string) => `Sur la porte\u202f: ${word}`,
   seeWeek: 'Voir la semaine',
+  /** « 4 pots », « 1,5 pot », « 200 g » : une unité d'un mot s'accorde à sa quantité ; un symbole, ou une unité de plusieurs mots, non. */
+  unit: (amount: number, unit: string) => (isOne(amount) || SYMBOLS.has(unit.toLowerCase()) || !/^\p{L}+$/u.test(unit) ? unit : pluralOf(unit)),
   toCheck: 'à vérifier',
 
   door: {
@@ -141,6 +146,8 @@ export const fridge = {
     /** Proposé : le repas où noter les parts (celui d'« Aujourd'hui », ou les repas pas notés) n'a pas pu se lire. */
     unreadMeals: 'Je n’ai pas pu lire tes repas.',
     keep: (count: number) => `Non, je ${isOne(count) ? 'la' : 'les'} ressortirai`,
+    /** Proposé : la part sortie pour un membre sans prénom ; à moi ou à l'autre, c'est la question du rattrapage (§ 4.6). */
+    placeUnnamed: (when: string) => `Je la mets ${when}\u202f?`,
     done: {
       /** Le mot de « Mangé » sur l'accueil. */
       eat: { strong: 'Bon appétit\u202f!' } satisfies Phrase,

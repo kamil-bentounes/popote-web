@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { expect, expectNoHorizontalScroll, test } from './garde.ts'
+import { NO_GOALS } from './aides/objectifs.ts'
 import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -406,6 +407,8 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
     { id: 'u1', genre: 'unit_weight', scope: 'household', food_id: 'a3', food_name: 'Yaourt nature', unit: 'pot', grams: 125, kind: 'container', in_use: false },
     { id: 'u2', genre: 'unit_weight', scope: 'household', food_id: 'a4', food_name: 'Oignon', unit: 'pièce', grams: 110, kind: 'piece', in_use: false },
   ]
+  // Le mot d'une recette se lit tel que le foyer l'a écrit (`word`), pas sous sa forme comparable (`term`).
+  const MOTS = [{ id: 'w1', genre: 'ingredient_word', scope: 'household', term: 'creme', word: 'Crème', food_id: 'a5', food_name: 'Crème liquide 30 %' }]
   // L'API rend les rayons par leur code, comme sur la liste de courses.
   const RAYONS = [{ id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['chilled', 'dry_savory'] }]
   let oublie: string | null = null
@@ -414,12 +417,14 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
     const { pathname } = new URL(route.request().url())
     const poids = POIDS.filter(({ id }) => id !== oublie)
     if (pathname.endsWith('/unit_weight')) return route.fulfill({ json: { items: poids, next_cursor: null } })
+    if (pathname.endsWith('/ingredient_word')) return route.fulfill({ json: { items: MOTS, next_cursor: null } })
     if (pathname.endsWith('/aisle_order')) return route.fulfill({ json: { items: RAYONS, next_cursor: null } })
     const genres = [
       { genre: 'unit_weight', scope: 'household', count: poids.length, can_forget_all: false },
+      { genre: 'ingredient_word', scope: 'household', count: 1, can_forget_all: false },
       { genre: 'aisle_order', scope: 'household', count: 1, can_forget_all: true },
     ]
-    return route.fulfill({ json: { total: poids.length + 1, genres } })
+    return route.fulfill({ json: { total: poids.length + 2, genres } })
   })
   await page.route('**/api/v1/me/forgettings**', (route) => {
     if (route.request().method() === 'DELETE') {
@@ -432,11 +437,16 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
   })
   await page.goto('/reglages/cuisine')
   const resume = page.getByRole('region', { name: 'Ce que j’ai retenu' })
-  await expect(resume).toContainText('3 choses')
+  await expect(resume).toContainText('4 choses')
   await resume.getByRole('link', { name: 'Voir ce que j’ai retenu' }).click()
   await expect(page.getByRole('heading', { name: 'Ce que j’ai retenu', level: 1 })).toBeVisible()
   const deVous = page.getByRole('region', { name: 'De vous' })
-  await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie salée'])
+  await expect(deVous.getByRole('listitem')).toHaveText([
+    'Yaourt nature : 1 pot, c’est 125 g',
+    'Oignon : 1 pièce, c’est 110 g',
+    'Crème, c’est Crème liquide 30 %',
+    'Le marché : Frais, puis Épicerie salée',
+  ])
   await verifieLaPage(page)
   await photographie(page, 'retenu.png', { fullPage: true })
 
@@ -532,6 +542,37 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
 
   await voix.getByRole('button', { name: 'Écouter' }).click()
   expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam\u202f!'])
+})
+
+test('les objectifs d’un membre, à une adresse tapée qui ne nomme personne : la page introuvable, sans rien demander à l’API', async ({ page }) => {
+  await simuleLApi(page)
+  const demandes: string[] = []
+  page.on('request', (requete) => {
+    const { pathname } = new URL(requete.url())
+    if (pathname.startsWith('/api/v1/household/members/')) demandes.push(pathname)
+  })
+  await page.goto('/reglages/objectifs/pas-un-id')
+  await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible()
+  expect(demandes).toEqual([])
+})
+
+test('ses propres objectifs, à l’adresse de ceux d’un membre (un lien reçu de l’autre) : « Mes objectifs », qui se règlent', async ({ page }) => {
+  await simuleLApi(page)
+  const samId = '00000000-0000-4000-8000-00000000000a'
+  await page.route('**/api/v1/household', (route) =>
+    route.fulfill({ json: { ...FOYER, members: FOYER.members.map((membre) => (membre.is_me ? { ...membre, id: samId } : membre)) } }),
+  )
+  await page.route('**/api/v1/me/goals', (route) => route.fulfill({ json: NO_GOALS }))
+  const demandes: string[] = []
+  page.on('request', (requete) => {
+    const { pathname } = new URL(requete.url())
+    if (pathname.startsWith('/api/v1/household/members/')) demandes.push(pathname)
+  })
+  await page.goto(`/reglages/objectifs/${samId}`)
+  await expect(page.getByRole('heading', { name: 'Mes objectifs', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/objectifs$/)
+  await expect(page.getByRole('slider').first()).toBeVisible()
+  expect(demandes).toEqual([])
 })
 
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {

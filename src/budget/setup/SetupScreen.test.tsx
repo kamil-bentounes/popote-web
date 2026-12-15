@@ -149,14 +149,42 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull()
   })
 
-  it('Léa a changé le brouillon entre-temps : l’écriture est refusée, l’écran le recharge et Popote le dit', async () => {
+  it('Léa note son revenu pendant que Sam tape le sien : celui de Sam repart sur la version rendue, les deux sont notés', async () => {
     const { api, user } = await opens()
-    api.draft = { ...api.draft, plan_version: 7, places: api.draft.places.map((place) => (place.is_me ? place : { ...place, income: euros(150_000) })) }
+    api.draft = { ...api.draft, plan_version: 7, places: api.draft.places.map((place) => (place.is_me ? place : { ...place, income: euros(180_050) })) }
+    await user.type(income('Sam'), '2100{Enter}')
+    await waitFor(() => expect(stepNamed('Charges').getAttribute('aria-current')).toBe('step'))
+    expect(api.sent.map(({ method, path, ifMatch, body }) => [method, path, ifMatch, body])).toEqual([
+      ['PUT', `/budget/seats/${SAM_SEAT}/income`, '"v3"', { amount: euros(210_000) }],
+      ['PUT', `/budget/seats/${SAM_SEAT}/income`, '"v7"', { amount: euros(210_000) }],
+      ['PATCH', '/budget/plan', '"v8"', { step: 'charges', theme: 1 }],
+    ])
+    expect(api.draft.places.map((place) => place.income?.amount_cents)).toEqual([210_000, 180_050])
+    expect(bubbleText()).toBe('Noté ! Les charges, maintenant : un thème à la fois.')
+  })
+
+  it('Léa a posé le budget pendant que Sam tapait son revenu : le revenu ne repart pas, sur un budget posé ce serait une proposition', async () => {
+    const { api, user } = await opens(setupDraft({ places: [seat({ income: euros(260_000) }), partnerSeat({ income: euros(140_000) })] }))
+    api.draft = { ...api.draft, plan_version: 7, state: 'posed', share_rule: 'income' }
+    await user.click(income('Sam'))
+    await user.clear(income('Sam'))
+    await user.type(income('Sam'), '2700{Enter}')
+    // Relu posé, l'écran mène au Budget : un revenu rejoué partirait avant, ou juste après.
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Poser le budget' })).toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(api.sent.map(({ method, ifMatch }) => [method, ifMatch])).toEqual([['PUT', '"v3"']])
+  })
+
+  it('Léa a corrigé le revenu de Sam entre-temps : l’écriture est refusée, l’écran le recharge et Popote le dit', async () => {
+    const { api, user } = await opens()
+    api.draft = { ...api.draft, plan_version: 7, places: api.draft.places.map((place) => (place.is_me ? { ...place, income: euros(250_000) } : { ...place, income: euros(150_000) })) }
     await user.type(income('Sam'), '2600{Enter}')
     await waitFor(() => expect(bubbleText()).toBe('Léa vient de changer le budget. Je te montre.'))
     expect(plain((income('Léa') as HTMLInputElement).value)).toBe('1 500 €')
-    expect((income('Sam') as HTMLInputElement).value).toBe('')
+    expect(plain((income('Sam') as HTMLInputElement).value)).toBe('2 500 €')
     expect(quiet()).toBe('')
+    expect(api.sent).toHaveLength(1)
+    await user.clear(income('Sam'))
     await user.type(income('Sam'), '2600{Enter}')
     await waitFor(() => expect(api.sent.filter((sent) => sent.method === 'PUT').map((sent) => sent.ifMatch)).toEqual(['"v3"', '"v7"']))
   })

@@ -199,10 +199,12 @@ describe('la chose à faire', () => {
       { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'nothing_eaten', freeze: 'yes', freeze_refusal: null },
       'Et ta part de lasagnes ? Tu n’as rien mangé.',
     ],
-  ])('une chose dont les boutons ne sont pas encore sur l’accueil (%s) : sa phrase seule, sans bouton', async (_case, chore, phrase) => {
-    await opens([{ chore, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
+  ])('une chose dont les boutons sont dans la bulle du Frigo (%s) : sa phrase, et un lien qui y mène, sans rien écrire', async (_case, chore, phrase) => {
+    const { api } = await opens([{ chore, fridge: fridge({ state: 'to_discard', to_discard: 1 }) }], { reduced: true })
     expect(bubbleText()).toBe(phrase)
+    expect(within(bubbleBox()).getByRole('link', { name: 'Répondre au Frigo' })).toHaveAttribute('href', '/frigo')
     expect(bubbleButtons()).toEqual([])
+    expect(api.posts).toEqual([])
   })
 
   it('en mouvement réduit, la chose vient tout de suite', async () => {

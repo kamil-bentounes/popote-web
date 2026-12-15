@@ -427,7 +427,7 @@ export class FridgeWorld {
       else for (const portion of portions) this.change(portion, { place: 'freezer', taken_out_on: null, due_on: this.day(90), planned_on: body.release_planned ? null : portion.planned_on })
     })
     const done = { outcome: 'done', gesture_id: id, undo_until: new Date(Date.parse(this.serverNow) + 30_000).toISOString(), dish: this.detail(dishId), week_patch: {} }
-    return { status: 201, json: gesture === 'take_out' ? { ...done, offers: [] } : { ...done, released_meals: released } }
+    return { status: 201, json: gesture === 'take_out' ? { ...done, released_meals: released, offers: [] } : { ...done, released_meals: released } }
   }
 
   private discard(portions: readonly Portion[]) {
