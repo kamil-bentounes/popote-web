@@ -201,6 +201,7 @@ export function PopoteThread({
   const last = thread?.messages.at(-1)
   // Le bouton de la dernière réponse, gardé au fil comme au tour : le prochain envoi l'efface.
   const action = exchange === null && last?.role === 'assistant' ? last.action : null
+  const keys = messageKeys(thread?.messages ?? [])
   return (
     <div role="log" aria-busy={threadLoading} className={classes('flex flex-col gap-2.5', className)}>
       {thread?.messages.map((message, index) => {
@@ -208,9 +209,7 @@ export function PopoteThread({
         const phrase = shown?.kind.phrase?.(shown.block.content)
         const segments = phrase === undefined ? message.segments : withoutBlockPhrase(message.segments, phrase)
         return (
-          // L'index est la clé : le tour qui entre dans le fil garde ses nœuds, et le `log` ne le réannonce pas.
-          // oxlint-disable-next-line react/no-array-index-key -- les messages d'un fil ne bougent jamais, ils s'ajoutent à la fin
-          <Fragment key={index}>
+          <Fragment key={keys[index]}>
             {segments.length > 0 && <Bubble from={message.role === 'person' ? 'person' : 'popote'} segments={segments} />}
             {shown !== null && (
               <Bubble from="popote">
@@ -246,6 +245,21 @@ export function PopoteThread({
       {end !== undefined && <div ref={end} />}
     </div>
   )
+}
+
+/**
+ * La clé de chaque message : son heure, qui parle, ce qu'il dit et son bloc, puis son rang parmi ses pareils. Le fil relu n'en garde
+ * que les derniers : celui qui entre fait sortir le premier, et une clé par rang changerait le nœud de chacun (le bloc qui a le focus
+ * serait démonté, le focus perdu). Un message qui reste garde ses nœuds, et le `log` ne le réannonce pas.
+ */
+function messageKeys(messages: ThreadMessage[]): string[] {
+  const seen = new Map<string, number>()
+  return messages.map(({ at, role, segments, block_ref }) => {
+    const identity = JSON.stringify([at, role, segments, block_ref])
+    const rank = seen.get(identity) ?? 0
+    seen.set(identity, rank + 1)
+    return `${identity}#${rank}`
+  })
 }
 
 /**

@@ -206,6 +206,25 @@ test('7. trois aliments en une phrase : un seul récapitulatif et leur total ; q
   await expect(tile(page, 'Frigo')).toHaveAccessibleName('Frigo : 17 parts, 2 à sortir')
 })
 
+test.describe('un fil déjà plein', () => {
+  test.use({ options: { earlierExchanges: 5 } })
+
+  test('7. « Tout valider » à la touche Entrée : la conclusion fait sortir le premier message du fil, le focus reste sur le récapitulatif', async ({ page, world, isMobile }) => {
+    await page.goto('/')
+    const popote = await tellPopote(page, isMobile, MEAL_SENTENCE)
+    const recap = popote.locator('[data-block]')
+    await expect(recap).toContainText('En tout : + 740 kcal, + 43 g prot.')
+    await expect(popote.getByText('Question 1', { exact: true })).toBeVisible()
+
+    await popote.getByRole('button', { name: 'Tout valider' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(popote.getByRole('log')).toContainText('Tout est noté.')
+    await expect(popote.getByText('Question 1', { exact: true })).toHaveCount(0)
+    await expect(recap).toBeFocused()
+    expect(world.entriesOf(world.sam)).toEqual([expect.objectContaining({ kind: 'meal', energy: 740, protein: 43 })])
+  })
+})
+
 test('7. les lasagnes déjà notées ne le sont pas deux fois', async ({ page, world, isMobile }) => {
   await page.goto('/')
   await eat(page)
