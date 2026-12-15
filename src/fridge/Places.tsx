@@ -205,7 +205,7 @@ const PLANKS =
 
 // Trois colonnes d'étiquettes au plus, chacune assez large pour « 5 tranches » : c'est la largeur du placard qui compte, et non
 // celle de l'écran (sur PC, le placard n'est qu'une des trois colonnes du frigo).
-const PANTRY_COLUMNS = 'grid-cols-[repeat(auto-fill,minmax(max(min(8rem,100%),calc((100%_-_1.5rem)/3)),1fr))]'
+const PANTRY_COLUMNS = 'grid-cols-[repeat(auto-fill,minmax(max(min(7rem,100%),calc((100%_-_1.5rem)/3)),1fr))]'
 
 /** Le placard (capture 36) : des planches de bois clair, une étiquette par produit, penchées tour à tour. */
 export function PantryShelves({ products, onOpenProduct }: { products: readonly Product[]; onOpenProduct: (product: Product) => void }) {
