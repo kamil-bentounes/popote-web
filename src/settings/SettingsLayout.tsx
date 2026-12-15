@@ -21,23 +21,26 @@ export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
       : atKnowledge
         ? { to: '/reglages/popote', label: textes.popote.knowledge.back }
       : { to: '/reglages', label: textes.back }
+  // Les sujets en colonne (`sujets-en-colonne:`) se décident aussi sur la place que laisse Popote, d'où le conteneur.
   return (
-    <div className="mx-auto min-[900px]:grid min-[900px]:max-w-300 min-[900px]:grid-cols-[300px_minmax(0,1fr)] min-[900px]:gap-7 min-[900px]:px-7 min-[900px]:pt-6">
-      <div className="hidden min-[900px]:block">
-        <SettingsTopics inHousehold={inHousehold} compact />
-      </div>
-      <div className="min-w-0">
-        <div className="px-4.5 pt-4 min-[900px]:px-0 min-[900px]:pt-0">
-          <Link
-            to={back.to}
-            activeOptions={{ exact: true }}
-            aria-label={back.label}
-            className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]"
-          >
-            <Retour />
-          </Link>
+    <div className="@container">
+      <div className="mx-auto sujets-en-colonne:grid sujets-en-colonne:max-w-300 sujets-en-colonne:grid-cols-[300px_minmax(0,1fr)] sujets-en-colonne:gap-7 sujets-en-colonne:px-7 sujets-en-colonne:pt-6">
+        <div className="hidden sujets-en-colonne:block">
+          <SettingsTopics inHousehold={inHousehold} compact />
         </div>
-        <Outlet />
+        <div className="min-w-0">
+          <div className="px-4.5 pt-4 sujets-en-colonne:px-0 sujets-en-colonne:pt-0">
+            <Link
+              to={back.to}
+              activeOptions={{ exact: true }}
+              aria-label={back.label}
+              className="bouton bouton--blanc bouton--petit size-11.5 p-0 text-[22px]"
+            >
+              <Retour />
+            </Link>
+          </div>
+          <Outlet />
+        </div>
       </div>
     </div>
   )
