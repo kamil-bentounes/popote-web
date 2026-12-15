@@ -285,8 +285,9 @@ export const week = {
     eaten: 'Oui, mangé',
     otherThing: 'Autre chose',
     sayIt: 'Je le dis',
-    /** Proposé : la ligne de « Qu'as-tu mangé ? » ouverte sur un repas passé, sous le titre d'« Aujourd'hui ». */
-    sayLine: (when: string) => `${capitalized(when)}\u202f: dis-le-moi, je le note.`,
+    /** Proposé : la ligne de « Qu'as-tu mangé ? » ouverte sur un repas passé, sous le titre d'« Aujourd'hui » ; pour l'autre, à son nom. */
+    sayLine: (when: string, name: string | null = null) =>
+      `${capitalized(when)}${name === null ? '' : `, pour ${name}`}\u202f: dis-le-moi, je le note.`,
     nothing: 'Rien',
     forgot: 'Je ne sais plus',
     skipDay: 'Je ne note pas ce jour',

@@ -85,33 +85,30 @@ function CatchUpCards({ week, personId, only, onClose }: { week: Week; personId:
             {texts.catchUp.close}
           </Button>
         </>
-      ) : step.kind === 'soon' ? (
-        <>
-          <p>{todayTexts.soon.listening}</p>
-          <Button variant="blanc" onClick={singleTap(catchUp.back)}>
-            {texts.catchUp.back}
-          </Button>
-        </>
       ) : step.kind === 'nothing' ? (
         <Nothing week={week} catchUp={catchUp} card={card} step={step} />
       ) : (
         <Question week={week} catchUp={catchUp} card={card} />
       )}
       <WriteLine change={catchUp} />
-      {card !== null && <SayIt week={week} card={card} open={step.kind === 'saying'} onClose={() => void catchUp.saidIt()} />}
+      {card !== null && <SayIt week={week} personId={personId} card={card} open={step.kind === 'saying'} onClose={() => void catchUp.saidIt()} />}
     </div>
   )
 }
 
-/** « Autre chose », « Je le dis » : la saisie d'« Aujourd'hui » (§ 5.5), visée sur le repas de la carte et la part qui y était prévue. */
-function SayIt({ week, card, open, onClose }: { week: Week; card: CatchUpCard; open: boolean; onClose: () => void }) {
+/**
+ * « Autre chose », « Je le dis » : la saisie d'« Aujourd'hui » (§ 5.5), visée sur le repas de la carte, la part qui y était prévue et
+ * le membre du foyer dont ce sont les repas.
+ */
+function SayIt({ week, personId, card, open, onClose }: { week: Week; personId: string; card: CatchUpCard; open: boolean; onClose: () => void }) {
+  const target = { day: card.day, meal: card.meal, portion_id: card.portion?.portion_id ?? null }
   return (
     <PopoteSheet
       open={open}
       onClose={onClose}
-      heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, card.day, card.meal)) }}
+      heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, card.day, card.meal), catchUpName(week, personId)) }}
       shortcuts={null}
-      target={{ day: card.day, meal: card.meal, portion_id: card.portion?.portion_id ?? null }}
+      target={personId === week.me ? target : { ...target, person_id: personId }}
     />
   )
 }

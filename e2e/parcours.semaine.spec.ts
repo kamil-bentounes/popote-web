@@ -554,6 +554,29 @@ test.describe('dimanche 15, 17 h 30, la suite', () => {
 test.describe('mercredi 18, midi, la suite', () => {
   test.use({ at: MERCREDI_MIDI })
 
+  test('70. Sam rattrape le repas d’hier midi de Léa : « Autre chose » le dit à Popote, au nom de Léa, sur sa part prévue', async ({ page, world }) => {
+    const [curry] = world.stock('curry', 1, 'fridge', world.day(1))
+    world.plan(world.day(-1), 'lunch', 'curry', [LEA])
+    world.noteThePast()
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    await page.getByRole('group', { name: 'La journée de' }).getByRole('button', { name: 'Léa' }).click()
+    await page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: 'Noter ce repas' }).click()
+
+    const sheet = page.getByRole('dialog', { name: 'Les repas de Léa' })
+    await expect(sheet.getByRole('heading', { name: 'Hier midi : Léa avait prévu une part de curry : mangée ?' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Autre chose' }).click()
+    const saying = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await expect(saying).toContainText('Hier midi, pour Léa : dis-le-moi, je le note.')
+    await accessible(page)
+    await saying.getByRole('textbox').fill('Une salade niçoise')
+    await saying.getByRole('textbox').press('Enter')
+
+    await expect(saying).toContainText('C’est noté.')
+    expect(world.sent.filter(({ path }) => path.endsWith('/messages')).map(({ body }) => body)).toEqual([
+      expect.objectContaining({ text: 'Une salade niçoise', target: { day: world.day(-1), meal: 'lunch', portion_id: curry, person_id: LEA } }),
+    ])
+  })
+
   test('31. mardi midi et soir « pas là » et un yaourt : mardi est incomplet ; « tu n’étais pas là : tu as mangé quoi ? », « Rien » deux fois, et il est complet', async ({
     page,
     world,

@@ -33,6 +33,7 @@ const PEOPLE: Schemas['Member'][] = [
   { person_id: LEA, first_name: 'Léa', color_slot: 2 },
 ]
 const HOUSEHOLD = { id: 'f1', name: 'Foyer de Sam et Léa' }
+const THREAD = '00000000-0000-4000-8000-0000000000f1'
 const ME: Record<string, object> = { [SAM]: { id: SAM, email: 'sam@exemple.fr', display_name: 'Sam', household: HOUSEHOLD }, [LEA]: { id: LEA, email: 'lea@exemple.fr', display_name: 'Léa', household: HOUSEHOLD } }
 
 export const DISHES = {
@@ -823,6 +824,13 @@ export class WeekWorld {
       return route.fulfill({ json: { ...AUJOURDHUI, day: this.today, valid_until: this.validUntil(), chore: this.askFate(person), worlds: { ...AUJOURDHUI.worlds, fridge: FRIGO.door } } })
     }
     if (path === '/cooking/state') return route.fulfill({ json: { bubble: { situation: 'nothing' }, ringing: [], sessions: [] } })
+    // Popote écoute sans rien écrire : ce qu'on lui dit se lit dans `sent`.
+    if (path === '/threads' && method === 'POST') return route.fulfill({ status: 201, json: { id: THREAD } })
+    if (path === `/threads/${THREAD}/messages` && method === 'POST') {
+      const { turn_id } = body() as Schemas['TurnRequest']
+      const reply: Schemas['TurnReply'] = { turn_id, segments: [{ t: 'txt', v: 'C’est noté.' }], action: null, mode: 'normal', back_at: null, reduced_reason: null, remaining_today: null, served_by: null }
+      return route.fulfill({ json: reply })
+    }
     if (url.pathname in QUIET_POPOTE) return route.fulfill({ json: QUIET_POPOTE[url.pathname] })
     return route.fulfill(problem(404, 'introuvable'))
   }
