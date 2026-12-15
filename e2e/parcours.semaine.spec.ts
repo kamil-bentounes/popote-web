@@ -554,6 +554,76 @@ test.describe('dimanche 15, 17 h 30, la suite', () => {
 test.describe('mercredi 18, midi, la suite', () => {
   test.use({ at: MERCREDI_MIDI })
 
+  test('70. Sam rattrape le repas d’hier midi de Léa : « Autre chose » le dit à Popote, au nom de Léa, sur sa part prévue', async ({ page, world }) => {
+    const [curry] = world.stock('curry', 1, 'fridge', world.day(1))
+    world.plan(world.day(-1), 'lunch', 'curry', [LEA])
+    world.noteThePast()
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    await page.getByRole('group', { name: 'La journée de' }).getByRole('button', { name: 'Léa' }).click()
+    await page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: 'Noter ce repas' }).click()
+
+    const sheet = page.getByRole('dialog', { name: 'Les repas de Léa' })
+    await expect(sheet.getByRole('heading', { name: 'Hier midi : Léa avait prévu une part de curry : mangée ?' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Autre chose' }).click()
+    const saying = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await expect(saying).toContainText('Hier midi, pour Léa : dis-le-moi, je le note.')
+    await accessible(page)
+    await saying.getByRole('textbox').fill('Une salade niçoise')
+    await saying.getByRole('textbox').press('Enter')
+
+    await expect(saying).toContainText('C’est noté.')
+    expect(world.sent.filter(({ path }) => path.endsWith('/messages')).map(({ body }) => body)).toEqual([
+      expect.objectContaining({ text: 'Une salade niçoise', target: { day: world.day(-1), meal: 'lunch', portion_id: curry, person_id: LEA } }),
+    ])
+  })
+
+  test('71. Sam donne les vraies valeurs de sa part de tarte estimée, puis ajoute à Popote une pomme dans le reste de sa journée d’hier', async ({ page, world }) => {
+    world.noteThePast()
+    const TART = '00000000-0000-4000-8000-0000000000c1'
+    world.note(world.day(-1), SAM, 'rest', {
+      kind: 'free',
+      provenance: 'estimate',
+      estimated: true,
+      entry_id: TART,
+      editable: true,
+      line_id: TART,
+      label: 'part de tarte',
+      quantity: null,
+      kcal: 300,
+      protein_g: 5,
+      line_version: 1,
+    })
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    const rest = page.getByRole('region', { name: 'Le reste de la journée' })
+
+    await rest.getByRole('button', { name: 'estimé' }).click()
+    const estimate = page.getByRole('dialog', { name: 'C’est une estimation.' })
+    await estimate.getByRole('button', { name: 'Je les donne' }).click()
+    await expect(estimate.getByRole('heading', { name: 'Les vraies valeurs' })).toBeFocused()
+    await accessible(page)
+    await estimate.getByRole('textbox', { name: 'Calories (kcal)' }).fill('280')
+    await estimate.getByRole('textbox', { name: 'Protéines (g)' }).fill('4,5')
+    await estimate.getByRole('button', { name: 'Enregistrer' }).click()
+
+    await expect(estimate).toBeHidden()
+    await expect(rest.getByRole('heading', { name: 'Le reste de la journée' })).toBeFocused()
+    await expect(rest).toContainText('280 kcal')
+    await expect(rest.getByText('estimé')).toHaveCount(0)
+    await expect(page.getByRole('progressbar', { name: /^Énergie : 280 sur/ })).toBeVisible()
+    expect(world.sent.at(-1)).toEqual({ path: `/meal-lines/${TART}`, key: expect.any(String), ifMatch: '"v1"', body: { values: { kcal: 280, protein_g: 4.5 } } })
+
+    await rest.getByRole('button', { name: '+ Ajouter' }).click()
+    const saying = page.getByRole('dialog', { name: 'Qu’as-tu mangé ?' })
+    await expect(saying).toContainText('Hier, le reste de la journée : dis-le-moi, je le note.')
+    await saying.getByRole('textbox').fill('Une pomme')
+    await saying.getByRole('textbox').press('Enter')
+
+    await expect(saying).toContainText('C’est noté.')
+    expect(world.sent.filter(({ path }) => path.endsWith('/messages')).map(({ body }) => body)).toEqual([
+      expect.objectContaining({ text: 'Une pomme', target: { day: world.day(-1), meal: 'rest', portion_id: null } }),
+    ])
+  })
+
   test('31. mardi midi et soir « pas là » et un yaourt : mardi est incomplet ; « tu n’étais pas là : tu as mangé quoi ? », « Rien » deux fois, et il est complet', async ({
     page,
     world,

@@ -12,7 +12,9 @@ import {
   type Day,
   type DayGauges,
   type DayLine,
+  type LineEdit,
   type LineQuantity,
+  type LineValues,
   type RestoredPortion,
 } from '../../api/ressources/day'
 import { dishKey, writeGesture } from '../../api/ressources/dish'
@@ -30,7 +32,7 @@ export type EditableLine = DayLine & { line_version: number }
 
 /** Les écritures du détail d'un jour. Chacune garde sa clé d'un essai à l'autre ; « Jeter » garde aussi l'identifiant de son geste. */
 type DayWrite =
-  | { kind: 'change'; line: EditableLine; quantity: LineQuantity; key: CleIdempotence }
+  | { kind: 'change'; line: EditableLine; edit: LineEdit; key: CleIdempotence }
   | { kind: 'remove'; line: EditableLine; key: CleIdempotence }
   | { kind: 'discard'; portion: RestoredPortion; id: string; key: CleIdempotence }
   | { kind: 'skip'; day: string; key: CleIdempotence }
@@ -70,9 +72,10 @@ function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
 }
 
 /**
- * Changer et retirer les lignes d'un jour, jeter la part revenue, ne pas noter le jour (§ 6). Une écriture à la fois, même sous un
- * double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ; un retrait ôte la ligne et relit le jour. Ce que l'écriture
- * touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la feuille de la ligne quand il n'y a plus rien à y dire.
+ * Changer (la quantité ou les vraies valeurs) et retirer les lignes d'un jour, jeter la part revenue, ne pas noter le jour (§ 6). Une
+ * écriture à la fois, même sous un double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ; un retrait ôte la
+ * ligne et relit le jour. Ce que l'écriture touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la feuille de la ligne
+ * (ou de son estimation) quand il n'y a plus rien à y dire.
  */
 export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () => void }) {
   const queryClient = useQueryClient()
@@ -152,7 +155,9 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
     /** Hors ligne, l'écriture attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
     pending: mutation.isPaused && !online,
     busy: mutation.isPending,
-    change: (line: EditableLine, quantity: LineQuantity) => start({ kind: 'change', line, quantity, key: nouvelleCle() }),
+    change: (line: EditableLine, quantity: LineQuantity) => start({ kind: 'change', line, edit: { quantity }, key: nouvelleCle() }),
+    /** « estimé » → « Je les donne » : les vraies valeurs d'une ligne libre, qui n'est plus estimée. */
+    giveValues: (line: EditableLine, values: LineValues) => start({ kind: 'change', line, edit: { values }, key: nouvelleCle() }),
     remove: (line: EditableLine) => start({ kind: 'remove', line, key: nouvelleCle() }),
     /** « Oui » à « Tu l'as jetée ? » : la part revenue, à la version que le retrait a rendue. */
     discardPortion: () => {
@@ -182,7 +187,7 @@ export function useDayWrites({ dayKey, close }: { dayKey: QueryKey; close: () =>
 async function send(write: DayWrite) {
   switch (write.kind) {
     case 'change': {
-      const { line, gauges } = await changeLine(write.line, write.quantity, write.key)
+      const { line, gauges } = await changeLine(write.line, write.edit, write.key)
       return { kind: 'changed' as const, line, gauges }
     }
     case 'remove': {

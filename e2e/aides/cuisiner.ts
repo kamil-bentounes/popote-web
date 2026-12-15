@@ -481,7 +481,8 @@ export function shopping(
       added_by: {},
       counts: { done: inAisles.filter(({ line }) => line.state === 'checked').length, total: inAisles.length },
       estimate_cents: 4800,
-      last_aisle_of_other: lastCheck?.person_id === person.id ? null : lastCheck,
+      // Comme l'API : le rayon de l'autre, à moins d'un quart d'heure à l'heure du serveur.
+      last_aisle_of_other: lastCheck !== null && lastCheck.person_id !== person.id && Date.now() - Date.parse(lastCheck.checked_at) < 15 * 60_000 ? lastCheck : null,
     }
   }
 

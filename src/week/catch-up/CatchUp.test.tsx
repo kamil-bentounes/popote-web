@@ -393,19 +393,23 @@ describe('Rattraper les repas pas notés (§ 5.3)', () => {
     expect(await question(sheet)).toBe('Vendredi soir : tu avais prévu une part de lasagnes : mangée ?')
   })
 
-  it('« Rattraper pour Léa » : « Autre chose » ne se dit pas encore pour elle', async () => {
-    catchUpApi({ cards: [card()] })
+  it('« Rattraper pour Léa » : « Autre chose » ouvre la saisie visée sur son repas et sa part, au nom de Léa', async () => {
+    const api = catchUpApi({ cards: [card()] })
+    const popote = popoteApi(serveur)
     const user = userEvent.setup()
     mountWeek()
     await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
-    await user.click(screen.getByRole('button', { name: texts.more }))
+    await user.click(await screen.findByRole('button', { name: texts.more }))
     await user.click(await screen.findByRole('button', { name: 'Rattraper pour Léa' }))
     const sheet = await screen.findByRole('dialog', { name: 'Les repas de Léa' })
     expect(await question(sheet)).toBe('Vendredi soir : Léa avait prévu une part de lasagnes : mangée ?')
 
     await tap(user, sheet, texts.catchUp.otherThing)
-    expect(within(sheet).getByText(plain(todayTexts.soon.listening))).toBeVisible()
-    expect(screen.queryByRole('dialog', { name: todayTexts.other.title })).toBeNull()
+    const saying = await screen.findByRole('dialog', { name: todayTexts.other.title })
+    expect(saying).toHaveTextContent(plain(texts.catchUp.sayLine('vendredi soir', 'Léa')))
+    await user.type(within(saying).getByRole('textbox', { name: todayTexts.popote.request }), 'Une pizza{Enter}')
+    await waitFor(() => expect(popote.turns).toEqual([{ text: 'Une pizza', target: { day: day(-2), meal: 'dinner', portion_id: PART, person_id: LEA } }]))
+    expect(api.sent).toEqual([])
   })
 
   it('« Rattraper pour Léa » : ses cartes et sa part, sans « Je ne note pas ce jour »', async () => {

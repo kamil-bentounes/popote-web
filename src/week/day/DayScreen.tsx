@@ -7,7 +7,6 @@ import { weekOptions, type Week } from '../../api/ressources/week'
 import { StrongPhrase } from '../../budget/StrongPhrase'
 import { JourneyView } from '../../today/Journey'
 import { PopoteSheet } from '../../today/PopoteSheet'
-import { SoonSheet } from '../../today/SoonSheet'
 import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { Button } from '../../ui/Button'
@@ -18,11 +17,11 @@ import { CatchUpSheet } from '../catch-up/CatchUpSheet'
 import { catchUpName, type CatchUpMeal } from '../catch-up/useCatchUp'
 import { formatLongDay } from '../days'
 import { EatMore } from '../eat-more/EatMore'
-import { momentIn } from '../meal/phrases'
+import { momentIn, restIn } from '../meal/phrases'
 import { WriteLine } from '../meal/WriteLine'
 import { planName } from '../phrases'
-import { StepHeading } from '../StepHeading'
 import { PersonToggle } from '../Toggle'
+import { EstimateSheet } from './EstimateSheet'
 import { isEditable, LineSheet } from './LineSheet'
 import { useDayWrites, type DayWrites, type EditableLine } from './useDayWrites'
 
@@ -73,19 +72,30 @@ function DayOf({ week, date }: { week: Week; date: string }) {
   // La ligne ouverte se relit dans le jour à chaque écriture ; retirée, la feuille garde celle qu'on a touchée pour finir sa question.
   const [opened, setOpened] = useState<{ line: EditableLine; block: Block } | null>(null)
   const [lineOpen, setLineOpen] = useState(false)
-  // « estimé » : la question, puis « Bientôt » dans la même feuille, qui rend ainsi le focus au « estimé » touché.
-  const [estimate, setEstimate] = useState<{ open: boolean; soon: boolean }>({ open: false, soon: false })
-  const [soonOpen, setSoonOpen] = useState(false)
-  const [saying, setSaying] = useState<{ meal: Meal; open: boolean } | null>(null)
+  // Fermée, la feuille de l'estimation repart de sa question.
+  const [estimate, setEstimate] = useState<{ line: EditableLine; block: Block; open: boolean } | null>(null)
+  const [saying, setSaying] = useState<{ block: Block; open: boolean } | null>(null)
   const [catchUp, setCatchUp] = useState<{ meal: CatchUpMeal; open: boolean } | null>(null)
   // Fermée, la feuille « Manger en plus » ne garde rien : rouverte, elle relit le frigo et repart de zéro.
   const [eatMore, setEatMore] = useState<{ meal: Meal; open: boolean } | null>(null)
-  const writes = useDayWrites({ dayKey: options.queryKey, close: () => setLineOpen(false) })
-  const reread = read === undefined || opened === null ? undefined : linesOf(read).find((line) => line.line_id === opened.line.line_id)
-  const line = reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : (opened?.line ?? null)
+  const closeEstimate = () => setEstimate((current) => current && { ...current, open: false })
+  const writes = useDayWrites({
+    dayKey: options.queryKey,
+    close: () => {
+      setLineOpen(false)
+      closeEstimate()
+    },
+  })
+  const openedLine = opened === null ? null : rereadOf(read, opened.line)
+  const focusBlock = (block: Block) => document.getElementById(blockHeadingId(blockIds, block))?.focus()
   // La ligne retirée n'est plus là pour reprendre le focus : il va au bloc qui la portait.
   const focusRemovedBlock = () => {
-    if (opened !== null && reread === undefined) document.getElementById(blockHeadingId(blockIds, opened.block))?.focus()
+    if (opened !== null && openedLine?.reread === undefined) focusBlock(opened.block)
+  }
+  // Ses vraies valeurs données, la ligne n'a plus son « estimé » pour reprendre le focus : il va au bloc qui la porte.
+  const afterEstimate = () => {
+    if (estimate !== null && rereadOf(read, estimate.line).reread?.estimated !== true) focusBlock(estimate.block)
+    setEstimate(null)
   }
 
   // Le repas noté, « Noter ce repas » qui a ouvert le rattrapage n'est plus là pour reprendre le focus : il va au bloc du repas. Le
@@ -104,13 +114,14 @@ function DayOf({ week, date }: { week: Week; date: string }) {
       setOpened({ line: touched, block })
       setLineOpen(true)
     },
-    openEstimate: () => setEstimate({ open: true, soon: false }),
-    // Popote ne vise qu'un repas, et le mien : le reste de la journée et celle de l'autre attendent encore.
-    add: (block) => (name === null && block !== 'rest' ? setSaying({ meal: block, open: true }) : setSoonOpen(true)),
+    openEstimate: (touched, block) => {
+      writes.forget()
+      setEstimate({ line: touched, block, open: true })
+    },
+    add: (block) => setSaying({ block, open: true }),
     catchUp: (meal) => setCatchUp({ meal, open: true }),
     eatMore: (meal) => setEatMore({ meal, open: true }),
   }
-  const closeEstimate = () => setEstimate((current) => ({ ...current, open: false }))
   const closeEatMore = () => setEatMore((current) => current && { ...current, open: false })
   const closeSaying = () => {
     setSaying((current) => current && { ...current, open: false })
@@ -133,38 +144,25 @@ function DayOf({ week, date }: { week: Week; date: string }) {
       ) : (
         <DayView read={read} week={week} name={name} blockIds={blockIds} writes={writes} actions={actions} lineOpen={lineOpen} />
       )}
-      {line !== null && <LineSheet line={line} writes={writes} open={lineOpen} onClose={() => setLineOpen(false)} afterClose={focusRemovedBlock} />}
-      <Sheet open={estimate.open} onClose={closeEstimate} title={texts.day.estimate.title}>
-        {estimate.soon ? (
-          <div className="mt-3 flex flex-col gap-3">
-            <StepHeading id="soon">{todayTexts.soon.title}</StepHeading>
-            <p>{todayTexts.soon.listening}</p>
-            <Button className="self-start" onClick={closeEstimate}>
-              {todayTexts.soon.close}
-            </Button>
-          </div>
-        ) : (
-          <>
-            <p className="mt-3">{texts.day.estimate.question}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="blanc" onClick={closeEstimate}>
-                {texts.day.estimate.fine}
-              </Button>
-              <Button variant="jaune" onClick={() => setEstimate({ open: true, soon: true })}>
-                {texts.day.estimate.give}
-              </Button>
-            </div>
-          </>
-        )}
-      </Sheet>
-      <SoonSheet open={soonOpen} onClose={() => setSoonOpen(false)} />
+      {openedLine !== null && <LineSheet line={openedLine.line} writes={writes} open={lineOpen} onClose={() => setLineOpen(false)} afterClose={focusRemovedBlock} />}
+      {estimate !== null && (
+        <EstimateSheet line={rereadOf(read, estimate.line).line} writes={writes} open={estimate.open} onClose={closeEstimate} afterClose={afterEstimate} />
+      )}
       {saying !== null && read !== undefined && (
         <PopoteSheet
           open={saying.open}
           onClose={closeSaying}
-          heading={{ title: todayTexts.other.title, line: texts.catchUp.sayLine(momentIn(week.today, read.day, saying.meal)) }}
+          heading={{
+            title: todayTexts.other.title,
+            line: texts.catchUp.sayLine(saying.block === 'rest' ? restIn(week.today, read.day) : momentIn(week.today, read.day, saying.block), name),
+          }}
           shortcuts={null}
-          target={{ day: read.day, meal: saying.meal, portion_id: plannedPortion(read.blocks[saying.meal].meal) }}
+          target={{
+            day: read.day,
+            meal: saying.block,
+            portion_id: saying.block === 'rest' ? null : plannedPortion(read.blocks[saying.block].meal),
+            ...(personId === week.me ? {} : { person_id: personId }),
+          }}
         />
       )}
       {catchUp !== null && (
@@ -195,13 +193,19 @@ function DayOf({ week, date }: { week: Week; date: string }) {
 
 interface DayActions {
   openLine: (line: EditableLine, block: Block) => void
-  openEstimate: () => void
+  openEstimate: (line: EditableLine, block: Block) => void
   add: (block: Block) => void
   catchUp: (meal: CatchUpMeal) => void
   eatMore: (meal: Meal) => void
 }
 
 const linesOf = (read: Day): DayLine[] => [...read.blocks.lunch.lines, ...read.blocks.dinner.lines, ...read.blocks.rest.lines]
+
+/** La ligne touchée, relue dans le jour à chaque écriture (`reread`, absente une fois retirée) ; à sa dernière version connue (`line`). */
+function rereadOf(read: Day | undefined, touched: EditableLine) {
+  const reread = read === undefined ? undefined : linesOf(read).find((line) => line.line_id === touched.line_id)
+  return { reread, line: reread !== undefined && reread.line_version !== null ? { ...reread, line_version: reread.line_version } : touched }
+}
 
 const blockHeadingId = (blockIds: string, block: Block) => `${blockIds}-${block}`
 
@@ -359,8 +363,8 @@ function LineRow({ line, block, writable, actions }: { line: DayLine; block: Blo
       {line.estimated && (
         <>
           {' '}
-          {writable ? (
-            <button type="button" className="lien min-h-11 shrink-0 text-note" onClick={actions.openEstimate}>
+          {isEditable(line, writable) ? (
+            <button type="button" className="lien min-h-11 shrink-0 text-note" onClick={() => actions.openEstimate(line, block)}>
               {texts.day.estimated}
             </button>
           ) : (
