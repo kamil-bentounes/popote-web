@@ -81,6 +81,8 @@ export const budgetSetup = {
   incomes: {
     name: 'Les revenus',
     earns: (name: string) => `${name} gagne`,
+    /** Proposé : sous le revenu de l'autre que l'API ne laisse pas dire (seul l'auteur du brouillon le dit, tant que l'autre ne l'a pas confirmé). */
+    theirsToSay: (name: string) => `C’est à ${name} de le dire.`,
     /** Sa propre place sans prénom : le compte n'en a pas encore. */
     youEarn: 'Tu gagnes',
     you: 'Toi',

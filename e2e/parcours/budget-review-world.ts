@@ -474,6 +474,7 @@ export class ReviewWorld {
         linked: true,
         income: euros(INCOMES[index]!),
         income_confirmed: true,
+        income_editable: seatId === me.seatId,
         share_accepted: true,
       })),
       forgotten: [],

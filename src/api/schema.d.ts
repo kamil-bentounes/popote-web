@@ -12454,7 +12454,7 @@ export interface components {
         MealSlot: {
             /**
              * Needs Noting
-             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté, fini après l'arrivée de la personne au foyer.
+             * @description Un repas passé ces 7 jours, prévu, vide ou « pas là », pas noté, fini après l'arrivée de la personne au foyer, d'un jour qu'elle n'a pas marqué « je ne note pas ce jour ».
              */
             needs_noting: boolean;
             /**
@@ -14662,6 +14662,11 @@ export interface components {
             income: components["schemas"]["Montant"] | null;
             /** Income Confirmed */
             income_confirmed: boolean;
+            /**
+             * Income Editable
+             * @description L'appelant peut changer ce revenu : le sien, ou, s'il a ouvert le brouillon, celui de l'autre tant que l'autre ne l'a pas confirmé (sinon `revenu_de_l_autre`).
+             */
+            income_editable: boolean;
             /** Is Me */
             is_me: boolean;
             /**

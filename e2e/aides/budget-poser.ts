@@ -16,6 +16,7 @@ const place = (id: string, slot: number, display_name: string, is_me: boolean, c
   linked: is_me,
   income: euros(cents),
   income_confirmed: false,
+  income_editable: true,
   share_accepted: false,
 })
 const pastille = (code: string, label: string, period = 'month', credit_code: string | null = null) => ({ code, label, period, nature: 'fixed', also_in: [], credit_code })

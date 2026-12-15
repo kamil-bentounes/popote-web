@@ -209,12 +209,13 @@ async function send(write: DraftWrite, setup: Setup): Promise<Written> {
     }
     case 'seat': {
       // L'API peut rendre une place vide déjà là (après un départ) plutôt que d'en créer une : c'est son identifiant qui compte.
+      // Qui nomme l'autre est seul au foyer, donc l'auteur du brouillon (l'API le donne à qui reste) : ce revenu, c'est à lui de le dire.
       const { id, slot, display_name, linked } = await postSeat(write.id, write.name, write.key)
       return {
         patch: (draft) =>
           draft.places.some((place) => place.id === id)
             ? { ...draft, places: draft.places.map((place) => (place.id === id ? { ...place, display_name, linked } : place)) }
-            : { ...draft, places: [...draft.places, { id, slot, display_name, linked, is_me: false, income: null, income_confirmed: false, share_accepted: false }] },
+            : { ...draft, places: [...draft.places, { id, slot, display_name, linked, is_me: false, income: null, income_confirmed: false, income_editable: true, share_accepted: false }] },
       }
     }
     case 'charge': {
