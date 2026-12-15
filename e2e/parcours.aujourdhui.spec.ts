@@ -49,6 +49,15 @@ function expectOnlyCutRequests(problems: string[]) {
   expect(logged).toEqual(logged.map(() => expect.stringMatching(/Failed to load resource|ERR_INTERNET_DISCONNECTED|status of 500/)))
 }
 
+/** Où est le focus : « arrivée » s'il est au contenu de l'écran (ou à ce que l'écran désigne), sinon l'élément qui le tient. */
+function focusAtArrival(page: Page) {
+  return page.evaluate(() => {
+    const content = document.getElementById('contenu')
+    const focused = document.activeElement
+    return focused === (content?.querySelector('[data-focus-arrivee]') ?? content) ? 'arrivée' : focused?.outerHTML.slice(0, 160)
+  })
+}
+
 test('1. un soir de semaine : la salutation, puis la chose à faire ; le plat, les jauges, la série et les quatre tuiles disent le foyer', async ({ page }) => {
   const said = await recordBubble(page)
   await page.goto('/')
@@ -361,8 +370,6 @@ test('9. « Reste quoi au congélateur ? » cite le stock, « M’y emmener » m
 
 test('9. « M’y emmener » au clavier : le frigo s’ouvre et le focus va à son contenu, pas à la barre que la feuille rend en se fermant', async ({ page, isMobile }) => {
   await page.goto('/')
-  // Une navigation partie pendant le premier chargement est prise pour lui, et la coque ne déplace pas le focus : c'est un autre défaut.
-  await expect.poll(() => page.evaluate(() => (window as { __TSR_ROUTER__?: { state: { status: string } } }).__TSR_ROUTER__?.state.status)).toBe('idle')
   const popote = await openPopote(page, isMobile)
   await popote.getByRole('button', { name: spaced('Reste quoi au congélateur ?') }).press('Enter')
   await popote.getByRole('button', { name: 'M’y emmener' }).press('Enter')
@@ -370,15 +377,25 @@ test('9. « M’y emmener » au clavier : le frigo s’ouvre et le focus va à s
   await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
   // Le dialogue ne rend le focus qu'à `close()`, après sa sortie : il faut l'attendre fermé, pas seulement inerte.
   await expect(page.locator('dialog[open]')).toHaveCount(0)
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const content = document.getElementById('contenu')
-        const focused = document.activeElement
-        return focused === (content?.querySelector('[data-focus-arrivee]') ?? content) ? 'arrivée' : focused?.outerHTML.slice(0, 160)
-      }),
-    )
-    .toBe('arrivée')
+  await expect.poll(() => focusAtArrival(page)).toBe('arrivée')
+})
+
+test('9. une navigation partie pendant le tout premier chargement n’est pas prise pour lui : le focus va au contenu du frigo', async ({ page }) => {
+  // Le code de l'accueil n'arrive qu'après la navigation : le premier chargement attend encore quand elle part.
+  let deliverHome!: () => void
+  const homeHeld = new Promise<void>((deliver) => (deliverHome = deliver))
+  await page.route('**/assets/_connecte.index-*.js', async (route) => {
+    await homeHeld
+    await route.continue()
+  })
+  await page.goto('/')
+  await expect(page.getByRole('status').filter({ hasText: 'Un instant…' })).toBeAttached()
+  // Ce que fait un lien de la coque (la barre, la colonne de Popote), là dès que la coque l'est : son affichage dépend ici de la charge du poste.
+  await page.evaluate(() => (window as unknown as { __TSR_ROUTER__: { navigate: (options: { to: string }) => Promise<void> } }).__TSR_ROUTER__.navigate({ to: '/frigo' }))
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Frigo' })).toBeVisible()
+  deliverHome()
+  await expect.poll(() => focusAtArrival(page)).toBe('arrivée')
 })
 
 test('9. le stock réel : des petits pois rangés depuis la photo du congélateur, Popote les cite à la question suivante', async ({ page, world, isMobile }) => {
