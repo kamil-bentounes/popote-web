@@ -170,6 +170,8 @@ export interface TodayOptions {
   toDiscard?: boolean
   /** Une part de chili prévue hier soir, que Sam n'a pas notée : la chose qui vient après les parts à jeter et à sortir. */
   askEaten?: boolean
+  /** Une part de chili prévue hier midi, que Sam n'a pas mangée : « Et ta part ? », la chose qui vient en dernier. */
+  askFate?: boolean
   /** Popote a atteint sa limite du jour. */
   resting?: boolean
   /** « Popote parle » : elle dit ses réponses à voix haute. */
@@ -196,6 +198,9 @@ export class TodayWorld {
   /** Les parts jetées, par « Jeté », le temps de l'annuler. */
   private readonly discards = new Map<string, Portion[]>()
   private readonly askEaten: Portion | null
+  private readonly askFate: Portion | null
+  /** Ce que Sam a répondu à « Et ta part ? ». */
+  private fate: Schemas['PortionFateAnswer']['fate'] | null = null
   private readonly conversations = new Map<string, Conversation>()
   private readonly options: TodayOptions
 
@@ -207,6 +212,7 @@ export class TodayWorld {
     this.discardable = options.toDiscard ? portions('chili', 1) : []
     const chili = portions('chili', 12)
     this.askEaten = options.askEaten ? chili[0]! : null
+    this.askFate = options.askFate ? chili[1]! : null
     this.stock = [samPart, leaPart, ...lasagnes, ...this.toTakeOut, ...chili, ...this.discardable].filter((portion) => portion !== undefined)
     // Un soir sans rien de prévu, Sam n'a encore rien noté de la journée, et sa série est retombée.
     const samBefore = planned ? { energy: 1240, protein: 68 } : { energy: 0, protein: 0 }
@@ -302,12 +308,14 @@ export class TodayWorld {
   private write(me: Person, path: string, body: Record<string, unknown>): Reply {
     const [, entryId] = /^\/me\/meal-entries\/([^/]+)\/cancellations$/.exec(path) ?? []
     const [, resolutionId] = /^\/me\/chore-resolutions\/([^/]+)\/cancellations$/.exec(path) ?? []
+    const [, fatePortionId] = /^\/parts\/([^/]+)\/fates$/.exec(path) ?? []
     const [, threadId] = /^\/threads\/([^/]+)\/messages$/.exec(path) ?? []
     const [, blockThreadId, blockId, blockGesture] = /^\/threads\/([^/]+)\/blocks\/([^/]+)\/(validations|modifications)$/.exec(path) ?? []
     if (path === '/me/meal-entries') return this.note(me, body as Schemas['NewMealEntry'])
     if (entryId !== undefined) return this.cancel(me, entryId, body as Schemas['EntryCancellation'])
     if (path === '/me/chore-resolutions') return this.resolve(me, body as Schemas['ChoreResolution'])
     if (resolutionId !== undefined) return this.undoDiscard(me, resolutionId)
+    if (fatePortionId !== undefined) return this.answerFate(fatePortionId, body as Schemas['PortionFateAnswer'])
     if (path === '/threads') return this.startThread(me)
     if (threadId !== undefined) return this.turn(me, threadId, body as Schemas['TurnRequest'])
     if (blockGesture === 'validations') return this.validate(me, blockThreadId!, blockId!, body as Schemas['BlockValidation'])
@@ -380,14 +388,16 @@ export class TodayWorld {
   }
 
   /** « Jeté » ou « Je les sors » : les parts encore à régler le sont ; celles que l'autre a déjà réglées sont sautées. */
-  private resolve(me: Person, { kind, portion_ids: ids }: Schemas['ChoreResolution']): Reply {
+  private resolve(me: Person, { kind, portion_ids: ids, confirmed_not_eaten: notEaten }: Schemas['ChoreResolution']): Reply {
     let resolved = 0
     let resolutionId: string | null = null
     if (kind === 'take_out') {
       resolved = this.takenOut ? 0 : this.toTakeOut.filter(({ id }) => ids.includes(id)).length
       this.takenOut ||= resolved > 0
     } else {
-      const thrown = this.toDiscard().filter(({ id }) => ids.includes(id))
+      // Une part qui attend « Tu l'as mangée ? » n'est jetée qu'avec `confirmed_not_eaten`, comme le fait l'API.
+      const unanswered = notEaten && this.askEaten !== null && this.stock.includes(this.askEaten) ? [this.askEaten] : []
+      const thrown = [...this.toDiscard(), ...unanswered].filter(({ id }) => ids.includes(id))
       for (const { id } of thrown) this.take(id)
       resolved = thrown.length
       if (resolved > 0) {
@@ -403,6 +413,23 @@ export class TodayWorld {
       patch: { ...this.chorePatch(me), outcome: resolved === 0 ? 'already_done' : resolved < ids.length ? 'partly_done' : 'done' },
     }
     return { status: 201, json }
+  }
+
+  /** « Et ta part ? » : la part reste au frigo, va au congélateur ou à la poubelle ; la même réponse rejouée ne change plus rien. */
+  private answerFate(portionId: string, { fate }: Schemas['PortionFateAnswer']): Reply {
+    if (this.askFate?.id !== portionId) return problem(404, 'part_introuvable')
+    const outcome = this.fate === null ? 'done' : 'already_done'
+    if (this.fate === null) {
+      this.fate = fate
+      if (fate === 'trash') this.take(portionId)
+    }
+    const bubble: Schemas['AllSet'] = { kind: 'all_set', next: null, covered_until: null }
+    const json: Schemas['PortionFateDone'] = {
+      outcome,
+      offer: null,
+      week_patch: { today: TODAY, server_now: SERVER_NOW, valid_until: `${TODAY}T23:00:00Z`, people: [], days: [], bubble },
+    }
+    return { status: 200, json }
   }
 
   private undoDiscard(me: Person, resolutionId: string): Reply {
@@ -666,7 +693,7 @@ export class TodayWorld {
     if (!this.takenOut && this.toTakeOut.length > 0) {
       return { kind: 'take_out', dish_id: CHILI_ID, dish_short_name: 'chili', portion_ids: this.toTakeOut.map(({ id }) => id), for: { day: TOMORROW, meal: 'lunch' } }
     }
-    if (this.askEaten !== null && me === this.people[0]) {
+    if (this.askEaten !== null && this.stock.includes(this.askEaten) && me === this.people[0]) {
       return {
         kind: 'ask_eaten',
         dish_id: CHILI_ID,
@@ -675,6 +702,20 @@ export class TodayWorld {
         meal: { day: '2026-11-12', meal: 'dinner' },
         person_id: me.id,
         slot_version: 1,
+      }
+    }
+    if (this.askFate !== null && this.fate === null && me === this.people[0]) {
+      return {
+        kind: 'ask_fate',
+        dish_id: CHILI_ID,
+        dish_short_name: 'chili',
+        portion_ids: [this.askFate.id],
+        portion_version: 1,
+        meal: { day: '2026-11-12', meal: 'lunch' },
+        person_id: me.id,
+        noted: 'eaten_other',
+        freeze: 'yes',
+        freeze_refusal: null,
       }
     }
     return null
