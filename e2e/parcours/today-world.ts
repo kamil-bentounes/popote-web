@@ -746,6 +746,7 @@ export class TodayWorld {
     const shown = (id: string, shortName: string, portions: number, urgency: Schemas['FridgeDish']['urgency'], extra: Partial<Schemas['FridgeDish']> = {}) => ({
       dish_id: id,
       image_id: null,
+      cooked_on: '2026-11-10',
       portions,
       short_name: shortName,
       take_out: null,

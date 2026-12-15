@@ -481,6 +481,8 @@ export const week = {
     unread: 'Je n’ai pas pu lire le frigo.',
     /** Proposé. */
     empty: 'Rien au frigo ni au congélateur.',
+    /** Proposé : sur un repas passé, ce qui est au frigo a été cuisiné après lui. */
+    allCookedAfter: 'Rien au frigo ni au congélateur qui soit d’avant ce repas.',
     /** Proposé : les deux boutons du compteur d'un plat. */
     more: (dish: string) => `Une part ${ofDish(dish)} en plus`,
     less: (dish: string) => `Une part ${ofDish(dish)} en moins`,

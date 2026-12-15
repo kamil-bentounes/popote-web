@@ -30,6 +30,7 @@ export function dish(short_name: string, overrides: Partial<FridgeDish> = {}): F
   return {
     dish_id: id('d'),
     image_id: null,
+    cooked_on: '2026-11-15',
     portions: 4,
     short_name,
     take_out: null,
@@ -77,6 +78,7 @@ export function dishPortion(overrides: Partial<DishPortion> = {}): DishPortion {
     portion_id: id('f'),
     version: 1,
     for_person_id: SAM,
+    cooked_on: '2026-11-15',
     grams: 324,
     kcal: 480,
     protein_g: 28,

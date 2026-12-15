@@ -105,9 +105,12 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   const [said, setSaid] = useState<Phrase | null>(null)
   const [failure, setFailure] = useState<EatMoreFailure | null>(null)
 
-  const onShelves = fridge.data === undefined ? [] : (['fridge', 'freezer'] as const).flatMap((place) =>
+  // Une part ne se mange pas avant sa cuisson : sur un repas passé, celles cuites après ne se proposent pas (le serveur les refuse).
+  const cookedAfter = (cookedOn: string | null) => cookedOn !== null && cookedOn > target.day
+  const stocked = fridge.data === undefined ? [] : (['fridge', 'freezer'] as const).flatMap((place) =>
     fridge.data.places[place].dishes.filter((dish) => dish.portions > 0).map((dish) => ({ place, dish, key: `${place} ${dish.dish_id}` })),
   )
+  const onShelves = stocked.filter(({ dish }) => !cookedAfter(dish.cooked_on))
   const wanted = [...new Set(onShelves.filter(({ key }) => (counts.get(key) ?? 0) > 0).map(({ dish }) => dish.dish_id))]
   const details = useQueries({ queries: wanted.map((dishId) => dishOptions(dishId)) })
   const selections = useQueries({
@@ -126,7 +129,9 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
     const portions = new Map(detail.portions.map((portion) => [portion.portion_id, portion]))
     return selection.portions.flatMap(({ portion_id, version }) => {
       const portion = portions.get(portion_id)
-      return portion !== undefined && portion.place === place && portion.allowed.eat && !thisMeal(portion) ? [{ dish: detail.dish, place, portion, version }] : []
+      return portion !== undefined && portion.place === place && portion.allowed.eat && !thisMeal(portion) && !cookedAfter(portion.cooked_on)
+        ? [{ dish: detail.dish, place, portion, version }]
+        : []
     })
   }
 
@@ -232,6 +237,8 @@ export function useEatMore({ target, onDone }: { target: EatMoreTarget; onDone: 
   return {
     fridge,
     shelves: counted,
+    /** Le frigo a des parts, toutes cuites après le repas visé. */
+    allCookedAfter: onShelves.length === 0 && stocked.length > 0,
     step,
     /** Ce que Popote dit de la dernière écriture : `null`, rien. */
     said,

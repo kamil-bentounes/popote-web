@@ -8753,6 +8753,11 @@ export interface components {
         DishPortion: {
             allowed: components["schemas"]["Allowed"];
             /**
+             * Cooked On
+             * @description Son jour de cuisson ; nul s'il n'est pas connu. Aucun repas d'avant ne la prend.
+             */
+            cooked_on: string | null;
+            /**
              * Due On
              * Format: date
              */
@@ -10391,6 +10396,11 @@ export interface components {
         };
         /** FridgeDish */
         FridgeDish: {
+            /**
+             * Cooked On
+             * @description Le jour de cuisson de sa plus ancienne part dans ce lieu ; nul s'il n'est pas connu.
+             */
+            cooked_on: string | null;
             /**
              * Dish Id
              * Format: uuid
@@ -14604,6 +14614,21 @@ export interface components {
              */
             version: number;
         };
+        /** PersonneDuVirement */
+        PersonneDuVirement: {
+            /**
+             * Color Slot
+             * @description Sa couleur dans le foyer ; nulle pour une place sans personne.
+             */
+            color_slot: number | null;
+            /**
+             * First Name
+             * @description Le prénom ; nul si la place n'a jamais été nommée.
+             */
+            first_name: string | null;
+            /** Is Me */
+            is_me: boolean;
+        };
         /** PersonneNommee */
         PersonneNommee: {
             /**
@@ -14677,6 +14702,11 @@ export interface components {
         };
         /** Place */
         Place: {
+            /**
+             * Color Slot
+             * @description La couleur de sa personne dans le foyer ; nulle pour une place sans personne.
+             */
+            color_slot: number | null;
             /**
              * Display Name
              * @description Le prénom ; nul si la place est vide après un départ.
@@ -21184,7 +21214,7 @@ export interface components {
              * @description Un mois civil, `YYYY-MM`.
              */
             month: string;
-            person: components["schemas"]["PersonneNommee"];
+            person: components["schemas"]["PersonneDuVirement"];
             received: components["schemas"]["Montant"];
             /** Received On */
             received_on: string | null;
@@ -21194,6 +21224,11 @@ export interface components {
              * @description La place du virement : « le mien » l'envoie à `transfer-attributions`.
              */
             seat_id: string;
+            /**
+             * Shortfalls
+             * @description Ce que les charges posées en cours de cycle ajoutent aux virements de ce mois, selon le partage : le manque entier de chaque charge, déjà compté dans `amount`.
+             */
+            shortfalls: components["schemas"]["ManqueDEcheance"][];
             /**
              * State
              * @enum {string}
