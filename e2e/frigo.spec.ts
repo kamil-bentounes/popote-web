@@ -374,7 +374,7 @@ test('une étiquette : deux photos réduites, sans EXIF ni lieu ; « Garder » a
   await expect(sheet.getByRole('checkbox', { name: 'Ranger Skyr nature' })).not.toBeChecked()
   await expect(sheet.getByRole('button', { name: 'Ajouter 0 produit' })).toBeDisabled()
   await page.evaluate(() => document.fonts.ready)
-  expect(await pasDeDebordement(page)).toBe(true)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath('une-etiquette.png'), fullPage: true })
