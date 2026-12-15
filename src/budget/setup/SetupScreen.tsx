@@ -104,6 +104,7 @@ export function SetupScreen() {
               countedAt={dataUpdatedAt}
               counting={isFetching}
               onNoted={(charge) => setForgottenNoted(charge ?? null)}
+              arrived={justArrived}
             />
           ) : celebrating ? (
             <Validated setup={setup} onDone={() => setCelebrated(true)} />

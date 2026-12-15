@@ -66,9 +66,10 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
     ])
     expect(bubbleText()).toBe('Noté ! Les charges, maintenant : un thème à la fois.')
     expect(plain(stepNamed('Revenus').textContent)).toBe('Revenus, faite')
-    // Les revenus notés laissent la place au premier thème des charges.
+    // Les revenus notés laissent la place au premier thème des charges, qui prend le focus du champ parti avec eux.
     expect(await screen.findByRole('heading', { level: 2, name: 'Logement' })).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Les revenus' })).toBeNull()
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Logement' })).toHaveFocus())
   })
 
   it('montre les revenus déjà dits et n’écrit pas un revenu inchangé', async () => {
@@ -242,6 +243,19 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
       await user.click(screen.getByRole('button', { name: 'Vérifier' }))
       await waitFor(() => expect(writeLine('Sam')).toBe(''))
       expect(api.sent).toHaveLength(writes)
+    })
+
+    it('« Vérifier » ne trouve pas la saisie : « Réessayer » prend sa place, sous le focus', async () => {
+      const { api, user } = await opens()
+      silent(api)
+      const reading = { down: true }
+      serveur.use(http.get(`${API}/budget/setup`, () => (reading.down ? HttpResponse.error() : undefined)))
+      await user.type(income('Sam'), '2600{Enter}')
+      await waitFor(() => expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.'))
+      reading.down = false
+      await user.click(screen.getByRole('button', { name: 'Vérifier' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Réessayer' })).toHaveFocus())
+      expect(writeLine('Sam')).toBe('Pas sûr que ce soit noté.')
     })
   })
 

@@ -79,7 +79,7 @@ async function goesToPromises(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('brancher le compte joint : le départ', () => {
-  it('demande la banque du compte joint : les plus courantes, puis toutes', async () => {
+  it('demande la banque du compte joint : les plus courantes, puis toutes, le focus sur la première', async () => {
     await opens()
     expect(document.title).toBe('Brancher le compte joint · Popote')
     expect(screen.getByRole('heading', { level: 1, name: 'Brancher le compte joint' })).toBeTruthy()
@@ -92,6 +92,8 @@ describe('brancher le compte joint : le départ', () => {
     await screen.findByRole('button', { name: 'Boursorama' })
     expect(searches.at(-1)?.get('limit')).toBe('100')
     expect(screen.queryByRole('button', { name: 'Toutes les banques' })).toBeNull()
+    // « Toutes les banques » part avec son geste : le focus ne tombe pas sur la page.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crédit Mutuel' })).toHaveFocus())
   })
 
   it('cherche une banque, et dit quand il n’en trouve aucune', async () => {
@@ -109,7 +111,7 @@ describe('brancher le compte joint : le départ', () => {
     expect(document.querySelectorAll('#contenu [role="status"], #contenu output')).toHaveLength(1)
   })
 
-  it('« Plus de banques » ajoute la page suivante que l’API rend', async () => {
+  it('« Plus de banques » ajoute la page suivante que l’API rend ; la dernière, le focus va à sa première banque', async () => {
     const user = userEvent.setup()
     serveur.use(
       http.get(`${API}/budget/banks`, ({ request }) => {
@@ -128,9 +130,10 @@ describe('brancher le compte joint : le départ', () => {
     expect(banks()).toEqual(['CMCrédit Mutuel', 'BPBanque Populaire', 'CECaisse d’Épargne', 'LBLa Banque Postale', 'BBoursorama'])
     expect(searches.at(-1)?.get('cursor')).toBe('page-2')
     expect(screen.queryByRole('button', { name: 'Plus de banques' })).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Boursorama' })).toHaveFocus())
   })
 
-  it('la liste des banques ne répond pas : le dit, et « Réessayer » la relit', async () => {
+  it('la liste des banques ne répond pas : le dit, et « Réessayer » la relit, le focus sur la première banque', async () => {
     const user = userEvent.setup()
     let down = true
     serveur.use(http.get(`${API}/budget/banks`, () => (down ? problem(503, 'banque_indisponible') : HttpResponse.json({ items: COMMON_BANKS, next_cursor: null }))))
@@ -140,6 +143,7 @@ describe('brancher le compte joint : le départ', () => {
     await user.click(screen.getByRole('button', { name: 'Réessayer' }))
     await screen.findByRole('button', { name: 'Crédit Mutuel' })
     expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crédit Mutuel' })).toHaveFocus())
   })
 
   it.each([

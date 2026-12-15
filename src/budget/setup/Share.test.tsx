@@ -107,7 +107,7 @@ describe('« Poser le budget » : le partage', () => {
     expect(api.sent).toEqual([])
   })
 
-  it('« C’est bon » choisit la règle puis pose le budget, une seule fois même touché deux fois : Popote dit ce que chacun verse', async () => {
+  it('« C’est bon » choisit la règle puis pose le budget, une seule fois même touché deux fois : Popote dit ce que chacun verse, le focus sur « Voir le budget »', async () => {
     const { api, user } = await opens()
     await computed()
     await user.dblClick(confirm())
@@ -119,6 +119,8 @@ describe('« Poser le budget » : le partage', () => {
     expect(parts()).toEqual(['Sam verse 696 € 27 % de son salaire', 'Léa verse 375 € 27 % de son salaire, à confirmer'])
     expect(within(card()).queryAllByRole('radio')).toEqual([])
     expect(within(card()).getByRole('link', { name: 'Voir le budget' }).getAttribute('href')).toBe('/budget')
+    // « C'est bon » part avec la pose : le focus passe à ce qui le remplace.
+    expect(within(card()).getByRole('link', { name: 'Voir le budget' })).toHaveFocus()
   })
 
   it('un budget déjà posé ne se repose pas : « Poser le budget » mène à l’écran Budget', async () => {

@@ -31,6 +31,10 @@
      quatre lignes de bulle, en rem pour grandir avec le texte. */
   html:has(.bulle-collee) { scroll-padding-top: 9rem; }
 
+  /* De même en descendant : ce qui prend le focus s'arrête au-dessus de la barre fixe « Parle-moi, ou écris », à la place que les
+     écrans lui réservent sous leur contenu (`POPOTE_CLEARANCE`). */
+  html:has(.barre-popote) { scroll-padding-bottom: calc(var(--spacing) * 24 + env(safe-area-inset-bottom)); }
+
   /* Un conteneur qu'on focalise par programme n'est pas un contrôle : pas d'anneau. */
   main[tabindex="-1"]:focus { outline: none; }
 

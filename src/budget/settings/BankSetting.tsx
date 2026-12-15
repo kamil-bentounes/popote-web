@@ -31,7 +31,7 @@ export function BankSetting() {
   const { data: connections } = useQuery(bankConnectionsOptions)
   const summary = useRef<HTMLParagraphElement>(null)
   const write = useDisconnect(summary)
-  if (state === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} /> : null
+  if (state === undefined) return isError ? <ReadFailure text={texts.failed} onRetry={() => void refetch()} focusAfter={summary} /> : null
   const joint = connections?.items.find((connection) => connection.account_use === 'joint' && connection.can_manage && isInPlace(connection))
   return (
     <>

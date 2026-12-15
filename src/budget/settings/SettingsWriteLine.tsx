@@ -20,17 +20,15 @@ export function SettingsWriteLine<Send>({ write, onRetry }: { write: SettingsWri
   // Hors ligne, l'attente du réseau passe avant tout le reste : rejouer n'y changerait rien.
   const shown = write.pending ? null : write.failure
   const status = shown?.status
+  // Un seul bouton, de « Vérifier » à « Réessayer » en passant par la relecture : le même nœud garde le focus du geste.
+  const retrying = status === 'uncertain' || status === 'refused'
+  const verifying = status === 'unverified' || status === 'checking'
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
       <output className="text-note">{write.pending ? texts.pending : status && LINE_TEXTS[status]}</output>
-      {shown && (status === 'uncertain' || status === 'refused') && (
-        <Button variant="jaune" size="petit" onClick={() => onRetry(shown.send)}>
-          {texts.retry}
-        </Button>
-      )}
-      {status === 'unverified' && (
-        <Button variant="jaune" size="petit" onClick={write.verify}>
-          {texts.verify}
+      {shown && (retrying || verifying) && (
+        <Button variant="jaune" size="petit" busy={status === 'checking'} onClick={() => (retrying ? onRetry(shown.send) : write.verify())}>
+          {retrying ? texts.retry : texts.verify}
         </Button>
       )}
     </div>

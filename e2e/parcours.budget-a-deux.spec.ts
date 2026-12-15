@@ -187,3 +187,24 @@ test.describe('la part de Léa à confirmer', () => {
     expect(world.writesTo('/budget/advances')).toEqual([{ method: 'POST', path: expect.stringMatching(/confirmations$/), body: {} }])
   })
 })
+
+test('sur un iPhone 14 (390×664), la charge ouverte dans les réglages garde son champ focalisé au-dessus de la barre « Parle-moi »', async ({ page }, info) => {
+  test.skip(info.project.name === 'pc', 'un petit téléphone')
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openSettings(page)
+  await setting(page, 'Charges à deux').getByRole('button', { name: 'Charges à deux' }).click()
+  await checkedPill(page, 'Internet 30 €, à deux, cochée').click()
+  const field = page.getByRole('textbox', { name: 'Combien ?' })
+  await expect(field).toBeFocused()
+  // Dans un foyer aux nombreuses charges, le champ s'ouvre au bas de l'écran, sous la barre fixe (capture du second passage) : il y
+  // est mis, puis focalisé comme l'écran le fait à l'ouverture.
+  await field.evaluate((element) => {
+    element.blur()
+    window.scrollBy(0, element.getBoundingClientRect().bottom - (window.innerHeight - 10))
+  })
+  await field.focus()
+  await expect(field).toBeInViewport({ ratio: 1 })
+  const bar = await page.getByRole('button', { name: 'Parle-moi, ou écris' }).locator('..').boundingBox()
+  const box = await field.boundingBox()
+  expect(box!.y + box!.height, 'le bas du champ « Combien ? », au-dessus du haut de la barre').toBeLessThanOrEqual(bar!.y)
+})

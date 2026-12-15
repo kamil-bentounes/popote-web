@@ -55,7 +55,11 @@ export function LeftoverSetting({ partner, paused }: { partner: string; paused: 
     },
   })
   if (current === undefined) {
-    return <SettingRow name={texts.name}>{isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} />}</SettingRow>
+    return (
+      <SettingRow ref={row} name={texts.name}>
+        {isError && <ReadFailure text={texts.failed} onRetry={() => void refetch()} focusAfter={row} />}
+      </SettingRow>
+    )
   }
 
   const { rule, rule_proposal: ruleProposal } = current
