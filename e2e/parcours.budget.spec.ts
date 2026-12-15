@@ -357,7 +357,7 @@ test.describe('brancher le compte joint', () => {
     problemes,
   }) => {
     const back = await goToBank(page, 'J’accepte')
-    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received$/)
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received&usage=joint&geste=new$/)
     await expect(page.getByRole('radio')).toHaveCount(2)
     await expect(page.getByRole('radio', { name: 'Finit par 4821' })).not.toBeChecked()
     await expect(page.getByRole('radio', { name: 'Finit par 0937' })).not.toBeChecked()
@@ -393,7 +393,7 @@ test.describe('brancher le compte joint', () => {
 
   test('8. revenu après un refus, rien n’est branché', async ({ page, world }) => {
     await goToBank(page, 'Je refuse')
-    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=refused$/)
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=refused&usage=joint&geste=new$/)
     await expect(bubble(page)).toHaveText('Tu as dit non à ta banque. Rien n’est branché.')
     expect(world.bankConnections()).toEqual([])
     expect(world.writesTo('/budget/bank-connections')).toEqual([])
@@ -409,7 +409,7 @@ test.describe('brancher un compte perso', () => {
     world,
   }) => {
     await goToBank(page, 'J’accepte', 'personal')
-    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received$/)
+    await expect(page).toHaveURL(/\/budget\/banque\/retour\?issue=received&usage=personal&geste=new$/)
     await expect(page.getByRole('checkbox')).toHaveCount(2)
     await expect(page.getByRole('checkbox', { name: 'Finit par 5310' })).not.toBeChecked()
     await expect(page.getByRole('checkbox', { name: 'Finit par 2264' })).not.toBeChecked()

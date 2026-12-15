@@ -390,7 +390,8 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
     { id: 'u1', genre: 'unit_weight', scope: 'household', food_id: 'a3', food_name: 'Yaourt nature', unit: 'pot', grams: 125, kind: 'container', in_use: false },
     { id: 'u2', genre: 'unit_weight', scope: 'household', food_id: 'a4', food_name: 'Oignon', unit: 'pièce', grams: 110, kind: 'piece', in_use: false },
   ]
-  const RAYONS = [{ id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['Frais', 'Épicerie'] }]
+  // L'API rend les rayons par leur code, comme sur la liste de courses.
+  const RAYONS = [{ id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['chilled', 'dry_savory'] }]
   let oublie: string | null = null
   // Ce que l'API rendrait : la croix retire la chose, « Annuler » la remet.
   await page.route('**/api/v1/me/remembered**', (route) => {
@@ -419,7 +420,7 @@ test('ce que j’ai retenu : « Voir » depuis la cuisine, une croix oublie, « 
   await resume.getByRole('link', { name: 'Voir ce que j’ai retenu' }).click()
   await expect(page.getByRole('heading', { name: 'Ce que j’ai retenu', level: 1 })).toBeVisible()
   const deVous = page.getByRole('region', { name: 'De vous' })
-  await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie'])
+  await expect(deVous.getByRole('listitem')).toHaveText(['Yaourt nature : 1 pot, c’est 125 g', 'Oignon : 1 pièce, c’est 110 g', 'Le marché : Frais, puis Épicerie salée'])
   await verifieLaPage(page)
   await photographie(page, 'retenu.png', { fullPage: true })
 

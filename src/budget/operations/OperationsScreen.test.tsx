@@ -1375,6 +1375,7 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     incurred_on: '2026-11-10',
     state: 'confirmed',
     can_cancel: true,
+    recurring: false,
     ...overrides,
   })
   const latest = () => screen.findByRole('region', { name: 'Les dernières opérations' })
