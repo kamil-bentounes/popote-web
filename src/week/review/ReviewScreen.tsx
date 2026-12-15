@@ -34,7 +34,7 @@ export function ReviewScreen() {
         <Link to="/semaine" activeOptions={{ exact: true }} aria-label={texts.backToWeek} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
           <Fleche className="size-5 rotate-180" />
         </Link>
-        <h1 className="pastille h-11.5 bg-papier px-4 text-bouton font-extrabold shadow-dur-petit">{name === null ? texts.review.title : texts.review.titleFor(name)}</h1>
+        <h1 className="pastille min-h-11.5 min-w-0 bg-papier px-4 text-bouton font-extrabold whitespace-normal wrap-break-word shadow-dur-petit">{name === null ? texts.review.title : texts.review.titleFor(name)}</h1>
       </header>
       {week === undefined ? (
         <p className="text-note">{texts.review.loading}</p>

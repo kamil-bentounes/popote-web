@@ -490,6 +490,48 @@ for (const [screen, pathIn] of WEEK_SCREENS) {
   })
 }
 
+/** De combien, en px, le texte d'un élément sort de la boîte qui doit le tenir (son plus proche ancêtre `box`) ou de l'écran ; 0 s'il y tient. */
+const spill = (text: Locator, box: string) =>
+  text.evaluate((element, selector) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const inner = range.getBoundingClientRect()
+    const outer = element.closest(selector)!.getBoundingClientRect()
+    return Math.round(Math.max(0, inner.right - Math.min(outer.right, document.documentElement.clientWidth), inner.bottom - outer.bottom))
+  }, box)
+
+test('un « autre chose » d’un seul mot de 60 lettres, le plafond de l’API, se coupe dans sa carte de la semaine et dans le bloc Soir de son jour', async ({ page, world }) => {
+  const word = 'x'.repeat(60)
+  referenceWeek(world)
+  world.planOther(world.day(1), 'dinner', word)
+  await page.goto('/semaine')
+  const card = meals(page).getByText(word, { exact: true })
+  await expect(card).toBeVisible()
+  await settle(page)
+  expect(await spill(card, '[aria-hidden="true"]'), 'le nom reste dans sa carte').toBe(0)
+  await expectNoHorizontalScroll(page)
+
+  await page.goto(`/semaine/jour/${world.day(1)}`)
+  const planned = page.getByText(`Prévu\u202f: ${word}`)
+  await expect(planned).toBeVisible()
+  await settle(page)
+  expect(await spill(planned, 'section'), 'le plat prévu reste dans son bloc').toBe(0)
+  await expectNoHorizontalScroll(page)
+})
+
+test('le bilan d’un membre au prénom de 30 signes, le plafond du compte : le titre passe à la ligne dans sa pastille et dans l’écran', async ({ page, world }) => {
+  const name = 'Marie-Charlotte de Montmorency'
+  world.people.find(({ person_id }) => person_id === LEA)!.first_name = name
+  world.noteThePast()
+  await page.goto('/semaine/bilan')
+  await page.getByRole('group', { name: 'Le bilan de' }).getByRole('button', { name }).click()
+  const title = page.getByRole('heading', { level: 1, name: `La semaine de ${name}` })
+  await expect(title).toBeVisible()
+  await settle(page)
+  expect(await spill(title, 'h1'), 'le titre reste dans sa pastille').toBe(0)
+  await expectNoHorizontalScroll(page)
+})
+
 test('au mouvement réduit, la semaine prête se pose sans confettis ni tampon qui tourne', async ({ page, world }) => {
   referenceWeek(world)
   world.fresh = 6
