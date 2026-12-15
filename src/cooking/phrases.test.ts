@@ -40,6 +40,11 @@ describe('la bulle de l’entrée du monde (§ 5)', () => {
     expect(said({ situation: 'menu', session_id: ID, servings: 9, target: 10 }).text).toBe('Il manque 1 part au menu.')
   })
 
+  it('aucune étape faite, ou une seule : au singulier', () => {
+    expect(said({ situation: 'cooking', session_id: ID, done: 0, total: 6 }).text).toBe('On est en cuisine. 0 étape sur 6.')
+    expect(said({ situation: 'cooking', session_id: ID, done: 1, total: 6 }).text).toBe('On est en cuisine. 1 étape sur 6.')
+  })
+
   it('une pause dont le début n’est pas noté ne dit pas d’heure ; une heure pile se dit sans minutes', () => {
     expect(said({ situation: 'paused', session_id: ID, since: null }).text).toBe('En pause. On reprend ?')
     expect(said({ situation: 'paused', session_id: ID, since: '2026-11-15T08:00:00Z' }).text).toBe('En pause depuis 9 h. On reprend ?')
