@@ -6,6 +6,7 @@ import { isKnownGenre, rememberedGenreOptions, rememberedOptions, type Remembere
 import { useAnnonce } from '../../etats/useAnnonce'
 import { composants } from '../../textes/composants'
 import { settings } from '../../textes/settings'
+import { shopping } from '../../textes/shopping'
 import { ABOVE_POPOTE } from '../../today/popote-clearance'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
@@ -19,13 +20,20 @@ import { lineKey, useForgetting, type ForgetRequest, type Line } from './useForg
 
 const textes = settings.remembered
 
+// L'API rend les rayons par leur code. Un rayon qu'elle aurait ajouté depuis cette version de l'écran n'a pas de nom ici : il est tu
+// plutôt que dit par son code.
+const AISLE_NAMES: ReadonlyMap<string, string> = new Map(Object.entries(shopping.aisles))
+
 // Les choses retenues sont écrites par le foyer (un nom de produit, un magasin) : du texte, jamais du HTML.
 function lineOf(item: RememberedItem): string {
   switch (item.genre) {
     case 'unit_weight':
       return textes.unitWeight(item.food_name, item.unit, item.grams)
     case 'aisle_order':
-      return textes.aisleOrder(item.store_name, item.aisles)
+      return textes.aisleOrder(
+        item.store_name,
+        item.aisles.flatMap((aisle) => AISLE_NAMES.get(aisle) ?? []),
+      )
     case 'step_duration':
       return textes.stepDurations
   }
