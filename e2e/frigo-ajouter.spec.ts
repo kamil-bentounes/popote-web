@@ -108,6 +108,8 @@ for (const { tile, path, start } of [
 
     await sheet.getByRole('button', { name: 'Réessayer' }).press('Enter')
     await expect.poll(() => calls).toBe(2)
+    // Le navigateur consigne le second 503 après que l'application l'a reçu : sans cette attente, la lecture ci-dessous passe devant.
+    await expect.poll(() => problemes.length).toBe(2)
     await expect(said).toBeVisible()
     await expect(sheet.getByRole('button', { name: start })).toBeFocused()
     expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 503/), expect.stringMatching(/status of 503/)])
