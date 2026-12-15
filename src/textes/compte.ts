@@ -107,6 +107,8 @@ export const compte = {
   supprimerMonCompteDetail: 'Tout ce qui est à toi disparaît tout de suite. Pas de retour possible.',
   telechargerDAbord: 'Télécharger mes données d’abord',
   tuNeVoisPlus: ['Tu ', 'ne vois plus', ' le frigo, les recettes ni le budget.'],
+  // Le départ efface le profil, donc les objectifs et les repas notés ; un retour efface aussi la copie du départ.
+  tesObjectifsEtRepas: ['Tes objectifs et tes repas notés ', 'disparaissent', ', même si tu reviens.'],
   tonCompteReste: ['Ton compte reste ', '30 jours', ', puis s’efface.'],
   // La spec écrit pour la personne responsable : si c'est l'autre, elle l'est déjà, et « en devient responsable » tombe. À confirmer.
   autreGardeTout: (autre: string | null, devientResponsable: boolean) =>

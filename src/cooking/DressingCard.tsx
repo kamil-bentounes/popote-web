@@ -44,6 +44,8 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
   const [round, setRound] = useState(0)
   const weighButton = useRef<HTMLButtonElement>(null)
   const { containers, diagnosis, complement } = recipe
+  const title = recipe.title ?? recipeTexts.untitled
+  const change = members.length > 1 ? texts.changeSplit : texts.changeCount
 
   const nameOf = (personId: string) => {
     const member = members.find((candidate) => candidate.id === personId)
@@ -57,7 +59,7 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
   return (
     <Block as="section" aria-labelledby={heading} className="flex flex-col gap-3 px-5 py-4 text-texte">
       <h2 id={heading} className="titre text-titre-s">
-        {texts.card(recipe.title ?? recipeTexts.untitled, containers)}
+        {texts.card(title, containers)}
       </h2>
       <p>{shares.length > 0 ? [...shares, ...labels].join(' · ') : texts.toWeigh}</p>
       {recipe.values_unknown && <p>{texts.valuesUnknown}</p>}
@@ -102,12 +104,13 @@ export function DressingCard({ id, recipe, members, changing, onChange, onEvent 
             size="petit"
             variant="blanc"
             busy={changing}
+            aria-label={texts.changeOf(change, title)}
             onClick={() => {
               setRound(round + 1)
               setSplitting(true)
             }}
           >
-            {members.length > 1 ? texts.changeSplit : texts.changeCount}
+            {change}
           </Button>
         )}
       </div>
