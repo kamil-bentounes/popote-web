@@ -6,14 +6,15 @@ import type { CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
 /**
- * Le détail d'un jour (S5) : ses trois blocs et ses jauges, pour moi ou l'autre membre du foyer ; changer la quantité d'une ligne, la
- * retirer.
+ * Le détail d'un jour (S5) : ses trois blocs et ses jauges, pour moi ou l'autre membre du foyer ; changer la quantité d'une ligne ou
+ * donner ses vraies valeurs, la retirer.
  */
 
 export type Day = components['schemas']['Day']
 export type DayLine = components['schemas']['DayLine']
 export type DayGauges = components['schemas']['DayGauges']
 export type LineQuantity = NonNullable<DayLine['quantity']>
+export type LineValues = components['schemas']['LineValues']
 export type LineChanged = components['schemas']['LineChanged']
 export type LineRemoved = components['schemas']['LineRemoved']
 export type RestoredPortion = NonNullable<LineRemoved['restored_portion']>
@@ -40,7 +41,7 @@ export class StaleLine extends ErreurApi {
   }
 }
 
-const REFUSALS = ['ligne_non_modifiable', 'saisie_non_derniere', 'part_plus_disponible', 'cible_impossible'] as const
+const REFUSALS = ['ligne_non_modifiable', 'saisie_non_derniere', 'part_plus_disponible', 'valeurs_connues', 'cible_impossible'] as const
 export type LineRefusal = (typeof REFUSALS)[number]
 
 const isRefusal = (code: unknown): code is LineRefusal => REFUSALS.includes(code as LineRefusal)
@@ -74,13 +75,16 @@ function refusalOf<Data>(result: Result<Data>): Result<Data> {
 
 const ifMatch = (version: number) => `"v${version}"`
 
-/** Change la quantité d'une ligne, à sa version lue ; rejouée sous la même clé, la même réponse. */
-export const changeLine = (line: { line_id: string; line_version: number }, quantity: LineQuantity, key: CleIdempotence) =>
+/** Ce qui change d'une ligne : sa quantité, ou ses vraies valeurs (« estimé » → « Je les donne »). */
+export type LineEdit = { quantity: LineQuantity } | { values: LineValues }
+
+/** Change une ligne, à sa version lue ; rejouée sous la même clé, la même réponse. */
+export const changeLine = (line: { line_id: string; line_version: number }, edit: LineEdit, key: CleIdempotence) =>
   lit(
     client
       .PATCH('/api/v1/meal-lines/{line_id}', {
         params: { path: { line_id: line.line_id }, header: { 'If-Match': ifMatch(line.line_version), 'Idempotency-Key': key } },
-        body: { quantity },
+        body: edit,
       })
       .then(refusalOf),
   )
