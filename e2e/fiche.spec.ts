@@ -250,6 +250,30 @@ test('la fiche : photo, temps, valeurs, ingrédients et étapes ; les parts, le 
   await expect(feuille).toHaveCount(0)
 })
 
+test('« Supprimer » une recette jamais cuisinée mais au menu : la feuille dit de la retirer du menu, ni « déjà cuisinée » ni « Plus jamais »', async ({
+  page,
+  context,
+  problemes,
+}) => {
+  await simuleLApi(context)
+  await context.route(`**/api/v1/recipes/${ID}`, (route) =>
+    route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 409, contentType: PROBLEME, json: { title: 'Refus', status: 409, code: 'recette_au_menu' } })
+      : route.fallback(),
+  )
+  await page.goto(`/recettes/${ID}`)
+  await page.getByRole('button', { name: 'Supprimer' }).click()
+  const feuille = page.getByRole('dialog', { name: 'Supprimer cette recette ?' })
+  await feuille.getByRole('button', { name: 'Supprimer' }).click()
+  await expect(feuille.getByText('Elle est au menu : retire-la du menu, puis supprime-la.')).toBeVisible()
+  await expect(feuille.getByText(/déjà été cuisinée/)).toHaveCount(0)
+  await expect(feuille.getByRole('button')).toHaveText(['Fermer'])
+  expect(problemes.splice(0)).toEqual([expect.stringMatching(/status of 409/)])
+  await feuille.getByRole('button', { name: 'Fermer' }).click()
+  await expect(feuille).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/recettes/${ID}$`))
+})
+
 test('une recette inventée, sans photo ni parts : le bandeau, le carré, la raison des valeurs, pas de barre des parts', async ({
   page,
   context,

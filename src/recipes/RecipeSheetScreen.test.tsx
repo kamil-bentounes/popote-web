@@ -516,6 +516,23 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(writes).toEqual([{ method: 'PUT', ifMatch: '"v0"', key: KEY, body: { kind: 'never' } }])
   })
 
+  it('au menu d’une session, jamais cuisinée : la feuille dit de la retirer du menu, sans proposer « Plus jamais »', async () => {
+    const { writes } = fakeApi()
+    serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(409, 'recette_au_menu')))
+    const { user, routeur } = await opens()
+    await user.click(button('Supprimer'))
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
+    expect(await within(dialog).findByText(/^Elle est au menu\s: retire-la du menu, puis supprime-la\.$/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/déjà été cuisinée/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Plus jamais' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Supprimer' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
+    expect(writes).toEqual([])
+  })
+
   it('une recette changée entre-temps n’est pas supprimée : la fiche se relit', async () => {
     const { reads } = fakeApi()
     serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(412, 'precondition_echouee')))

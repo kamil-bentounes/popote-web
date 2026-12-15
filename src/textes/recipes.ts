@@ -126,6 +126,8 @@ export const recipeSheet = {
     keep: 'Garder',
     close: 'Fermer',
     cooked: 'Elle a déjà été cuisinée\u202f: elle ne se supprime plus. «\u00a0Plus jamais\u00a0» la retire de la liste.',
+    // Proposée : la spec dit seulement « jamais cuisinée » (§ 7.2).
+    onMenu: 'Elle est au menu\u202f: retire-la du menu, puis supprime-la.',
     catalogue: 'Une recette du catalogue ne se supprime pas. «\u00a0Plus jamais\u00a0» la retire de la liste.',
     stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
   },

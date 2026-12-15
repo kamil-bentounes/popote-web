@@ -68,10 +68,11 @@ export function usePreference(id: string) {
 }
 
 /**
- * Pourquoi l'API n'a pas supprimé : déjà cuisinée (`409`) ou du catalogue (`403`), « Plus jamais » la retire de la liste ; changée
- * depuis sa lecture (`412`), la fiche se relit ; une panne, on peut redemander.
+ * Pourquoi l'API n'a pas supprimé : déjà cuisinée (`409`) ou du catalogue (`403`), « Plus jamais » la retire de la liste ; au menu
+ * d'une session pas encore cuisinée (`409 recette_au_menu`), elle se supprime une fois retirée du menu ; changée depuis sa lecture
+ * (`412`), la fiche se relit ; une panne, on peut redemander.
  */
-export type RemovalOutcome = { kind: 'cooked' | 'catalogue' | 'stale' } | { kind: 'failed'; error: Error }
+export type RemovalOutcome = { kind: 'cooked' | 'onMenu' | 'catalogue' | 'stale' } | { kind: 'failed'; error: Error }
 
 /**
  * Supprimer une recette du foyer, à la version lue. Une fois faite, la liste est marquée à relire AVANT `onRemoved` (qui y revient) :
@@ -101,8 +102,9 @@ export function useRemoval(id: string, onRemoved: () => Promise<void>) {
     onSuccess: removed,
     onError: async (error) => {
       const status = error instanceof ErreurApi ? error.status : undefined
+      const code = error instanceof ErreurApi ? error.code : undefined
       if (status === 404) return removed()
-      if (status === 409) return setOutcome({ kind: 'cooked' })
+      if (status === 409) return setOutcome({ kind: code === 'recette_au_menu' ? 'onMenu' : 'cooked' })
       if (status === 403) return setOutcome({ kind: 'catalogue' })
       if (status === 412) {
         setOutcome({ kind: 'stale' })
