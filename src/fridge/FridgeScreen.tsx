@@ -1,8 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { useFridge, type Arrival, type FridgeView, type Product } from '../api/ressources/fridge'
-import { weekOptions } from '../api/ressources/week'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { fridge as texts, type Place } from '../textes/fridge'
 import { Bubble } from '../ui/Bubble'
@@ -13,9 +11,8 @@ import { Screen } from '../ui/Screen'
 import { Sun } from '../ui/Sun'
 import { useWideScreen } from '../ui/useWideScreen'
 import { classes } from '../ui/classes'
-import { CatchUpSheet } from '../week/catch-up/CatchUpSheet'
 import { parisDay } from '../week/days'
-import { BubbleActions, type CatchUpTarget } from './BubbleActions'
+import { BubbleActions, BubbleCatchUp, type CatchUpTarget } from './BubbleActions'
 import { Door } from './Door'
 import { bubblePhrase, doorWord, gesturePhrase } from './phrases'
 import { FreezerDrawer, FridgeShelves, PantryShelves, type DishOpening } from './Places'
@@ -134,7 +131,7 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
           />
         )}
         {catchUp !== null && (
-          <FridgeCatchUp
+          <BubbleCatchUp
             target={catchUp.target}
             open={catchUp.open}
             onClose={() => setCatchUp({ ...catchUp, open: false })}
@@ -153,13 +150,6 @@ export function FridgeScreen({ arrival }: { arrival: Arrival }) {
       </div>
     </Screen>
   )
-}
-
-/** Le rattrapage d'un repas, ouvert par la bulle : il attend la semaine, d'où il dit les repas et le nom du membre. */
-function FridgeCatchUp({ target, open, onClose, afterClose }: { target: CatchUpTarget; open: boolean; onClose: () => void; afterClose: () => void }) {
-  const { data: week } = useQuery(weekOptions)
-  if (week === undefined) return null
-  return <CatchUpSheet week={week} personId={target.personId} only={target.meal} open={open} onClose={onClose} afterClose={afterClose} />
 }
 
 function PlaceContent({ place, view, opening }: { place: Place; view: FridgeView; opening: DishOpening }) {

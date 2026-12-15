@@ -294,7 +294,7 @@ test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en co
   await expect(page.getByRole('heading', { name: 'Réglages', level: 1 })).toBeVisible()
 })
 
-test('de 899 à 900 px : le sujet ouvert reste le même, et la colonne des sujets n’apparaît qu’à 900 px', async ({ page }) => {
+test('de 899 à 900 px, puis jusqu’à 1440 px : le sujet ouvert reste le même, et la colonne des sujets n’apparaît qu’avec la place', async ({ page }) => {
   await simuleLApi(page)
   await page.setViewportSize({ width: 899, height: 800 })
   await page.goto('/reglages/cuisine')
@@ -304,6 +304,12 @@ test('de 899 à 900 px : le sujet ouvert reste le même, et la colonne des sujet
   await expect(sujets).toBeHidden()
 
   await page.setViewportSize({ width: 900, height: 800 })
+  await expect(page.getByRole('region', { name: 'Popote' })).toBeVisible()
+  await expect(sujets).toBeHidden()
+  await expect(titre).toBeVisible()
+  await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+
+  await page.setViewportSize({ width: 1440, height: 800 })
   await expect(sujets).toBeVisible()
   await expect(sujets.getByRole('link', { name: 'La cuisine' })).toHaveAttribute('aria-current', 'page')
   await expect(titre).toBeVisible()
@@ -314,6 +320,27 @@ test('de 899 à 900 px : le sujet ouvert reste le même, et la colonne des sujet
   await expect(sujets).toBeHidden()
   await expect(titre).toBeVisible()
   await expect(page).toHaveURL(/\/reglages\/cuisine$/)
+})
+
+test('de 900 à 1440 px, à côté de Popote, un sujet garde au moins 320 px : son titre tient, et les sujets ne le serrent pas', async ({ page }) => {
+  await simuleLApi(page)
+  await page.goto('/reglages/notifications')
+  const titre = page.getByRole('heading', { name: 'Notifications', level: 1 })
+  await expect(titre).toBeVisible()
+  const sujets = page.getByRole('navigation', { name: 'Réglages' })
+  for (const largeur of [900, 960, 1024, 1100, 1200, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 800 })
+    await pose(page)
+    const { clientWidth, scrollWidth } = await titre.evaluate((element) => ({ clientWidth: element.clientWidth, scrollWidth: element.scrollWidth }))
+    expect(clientWidth, `à ${largeur} px`).toBeGreaterThanOrEqual(320)
+    expect(scrollWidth, `à ${largeur} px`).toBeLessThanOrEqual(clientWidth)
+    if (await sujets.isVisible()) {
+      const colonne = (await sujets.boundingBox())!
+      expect(colonne.x + colonne.width, `à ${largeur} px`).toBeLessThan((await titre.boundingBox())!.x)
+    }
+  }
+  await expect(sujets).toBeVisible()
+  await verifieLaPage(page)
 })
 
 test('la cuisine : les pastilles des appareils, « … » règle le four, le complément ; le focus revient à ce qui a ouvert la feuille', async ({ page }) => {

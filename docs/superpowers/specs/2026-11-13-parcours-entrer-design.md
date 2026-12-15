@@ -256,8 +256,8 @@ le parcours en attend ; en cas d'écart de texte, la fondation gagne.
 | Pas de réseau, ou délai dépassé | marmite inquiète, « Je n'arrive pas à joindre la cuisine. », « Vérifie ta connexion, puis réessaie. », bouton « Réessayer » |
 | `429` | le message de l'écran concerné, toujours avec le temps restant tiré de `Retry-After` |
 | `5xx` | « Quelque chose a cassé de mon côté. Réessaie dans un instant. », bouton « Réessayer » ; l'identifiant de trace est affiché en petit |
-| Session expirée (`401`) | retour à `/entrer` avec la bulle « Ta session est finie. Entre à nouveau. », puis retour à l'adresse d'où l'on vient |
-| Session fermée ailleurs | même chose, bulle « Cet appareil a été déconnecté. » |
+| Session expirée (`401`) | retour à `/entrer` avec la bulle « Ta session a expiré. Reconnecte-toi pour continuer. » (la phrase de la fondation, F21), puis retour à l'adresse d'où l'on vient |
+| Session fermée ailleurs | même chose, bulle « Cet appareil a été déconnecté. Reconnecte-toi pour continuer. » |
 
 Une route du foyer qui répond `403 aucun_foyer` conduit à `/sans-foyer`.
 Les erreurs de l'API arrivent au format RFC 9457 ; l'écran choisit son texte d'après `type`, jamais d'après `detail`.
