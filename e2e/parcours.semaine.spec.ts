@@ -588,6 +588,29 @@ test.describe('mercredi 18, midi, la suite', () => {
     await expect(page.getByRole('button', { name: 'Je ne note pas ce jour' })).toHaveCount(0)
   })
 
+  test('le détail d’un jour au clavier : un repas noté par son rattrapage, la feuille fermée par « Fermer » ou Échap rend le focus au titre de ce repas', async ({
+    page,
+    world,
+  }) => {
+    world.away(world.day(-1), 'lunch', SAM)
+    world.away(world.day(-1), 'dinner', SAM)
+    world.noteThePast()
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    const sheet = page.getByRole('dialog', { name: 'Les repas pas notés' })
+
+    await page.getByRole('button', { name: 'Dire ce que tu as mangé' }).first().click()
+    await sheet.getByRole('button', { name: 'Rien' }).click()
+    await expect(page.getByRole('button', { name: 'Dire ce que tu as mangé' })).toHaveCount(1)
+    await sheet.getByRole('button', { name: 'Fermer' }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'Midi' })).toBeFocused()
+
+    await page.getByRole('button', { name: 'Dire ce que tu as mangé' }).click()
+    await sheet.getByRole('button', { name: 'Rien' }).click()
+    await expect(page.getByRole('button', { name: 'Dire ce que tu as mangé' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('heading', { level: 2, name: 'Soir' })).toBeFocused()
+  })
+
   test('34. 153 g de protéines sur 160 : la jauge du jour dit « encore 7 g »', async ({ page, world }) => {
     world.noteThePast()
     world.note(world.day(-1), SAM, 'lunch', food('00000000-0000-4000-8000-0000000000c1', 'poulet rôti', 500, 1300, 153))
