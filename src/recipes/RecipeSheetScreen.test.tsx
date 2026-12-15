@@ -10,6 +10,8 @@ import type { ReadyDraft } from '../api/ressources/recipe-drafts'
 import type { Preference, RecipeItem, RecipeSheet } from '../api/ressources/recipes'
 import { creeRouteur } from '../router'
 import { verifieAxe } from '../test/axe'
+import { fakeCooking, householdRecipe, session, sessionId } from '../test/cooking'
+import { plain } from '../test/plain'
 import { MotionProvider } from '../ui/MotionProvider'
 
 // La fiche d'une recette sur le VRAI arbre de routes et le vrai client : seule l'API est simulée, par une fausse API qui met la
@@ -315,7 +317,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(reads).toEqual([null, '5'])
     expect(routeur.state.location.search).toEqual({ servings: 5 })
     expect(read(summary()[2]!)).toBe('pour 5 parts')
-    expect(button(/Ajouter : 5 parts/)).toBeDisabled()
+    expect(button('Ajouter\u202f: 5 parts')).toBeInTheDocument()
 
     await user.click(button('Une part de moins'))
     await user.click(button('Une part de moins'))
@@ -471,13 +473,6 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     expect(screen.getByText('Quelqu’un l’a changé entre-temps : voici ce qui est posé.')).toBeInTheDocument()
   })
 
-  it('« Ajouter » attend son écran : grisé, avec « Bientôt »', async () => {
-    fakeApi()
-    await opens()
-    expect(button(/Ajouter : 4 parts/)).toBeDisabled()
-    expect(screen.getByText('Bientôt')).toBeInTheDocument()
-  })
-
   it('une recette du catalogue ne se supprime pas', async () => {
     fakeApi({ ...BASQUAISE, provenance: 'catalogue' })
     await opens()
@@ -490,7 +485,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     serveur.use(http.get(`${API}/recipes`, () => HttpResponse.json({ items: [], next_cursor: null })))
     const { user, routeur } = await opens()
     await user.click(button('Supprimer'))
-    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
     expect(writes).toEqual([])
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
@@ -501,7 +496,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     const { writes } = fakeApi()
     const { user } = await opens()
     await user.click(button('Supprimer'))
-    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
     await user.click(within(dialog).getByRole('button', { name: 'Garder' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(writes).toEqual([])
@@ -512,7 +507,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(409, 'recette_deja_cuisinee')))
     const { user, routeur } = await opens()
     await user.click(button('Supprimer'))
-    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
     expect(await within(dialog).findByText(/Elle a déjà été cuisinée/)).toBeInTheDocument()
     expect(routeur.state.location.pathname).toBe(`/recettes/${ID}`)
@@ -526,7 +521,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     serveur.use(http.delete(`${API}/recipes/${ID}`, () => problem(412, 'precondition_echouee')))
     const { user } = await opens()
     await user.click(button('Supprimer'))
-    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
     expect(await within(dialog).findByText(/Elle a changé entre-temps/)).toBeInTheDocument()
     await waitFor(() => expect(reads).toEqual([null, null]))
@@ -540,7 +535,7 @@ describe('La fiche d’une recette (/recettes/:id)', () => {
     )
     const { user, routeur } = await opens()
     await user.click(button('Supprimer'))
-    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette ?' })
+    const dialog = await screen.findByRole('dialog', { name: 'Supprimer cette recette\u202f?' })
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }))
     await waitFor(() => expect(routeur.state.location.pathname).toBe('/recettes'))
   })
@@ -588,6 +583,125 @@ function corrections(reply: (id: string) => Response = (id) => HttpResponse.json
   )
   return sent
 }
+
+describe('« Ajouter : N parts » retient la recette au menu (§ 7.2)', () => {
+  // La basquaise, connue de la fausse cuisine pour être retenue ; la fiche, elle, se lit à la fausse API des recettes.
+  const withCooking = (sessions: Parameters<typeof fakeCooking>[1]) => {
+    const cooking = fakeCooking(serveur, sessions, { recipes: [{ item: { ...householdRecipe(1).item, id: ID }, servings: 4 }] })
+    fakeApi()
+    return cooking
+  }
+  const THURSDAY = session(1, { day: '2026-11-19' })
+  const SATURDAY = session(2, { day: '2026-11-21', target_servings: 6 })
+
+  it('dans la session au menu, aux parts choisies ; Popote le dit et mène au menu', async () => {
+    const cooking = withCooking([THURSDAY, session(3, { state: 'shopping' })])
+    const { user } = await opens()
+    expect(screen.queryByText('Bientôt')).not.toBeInTheDocument()
+    await user.click(button('Une part de plus'))
+    await user.click(await screen.findByRole('button', { name: 'Ajouter\u202f: 5 parts' }))
+    expect(await screen.findByText(plain('C’est au menu : Session de jeudi.'))).toBeInTheDocument()
+    expect(cooking.writes).toEqual([
+      { method: 'POST', path: `recipes/${sessionId(1)}`, key: KEY, body: { recipe_id: ID, servings: 5 } },
+    ])
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
+  })
+
+  it('sans menu ouvert, rien ne part : Popote propose d’en ouvrir un', async () => {
+    const cooking = withCooking([session(3, { state: 'shopping' })])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText('Aucun menu n’est ouvert.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ouvrir un menu' })).toHaveAttribute('href', '/cuisiner/nouvelle')
+    expect(cooking.writes).toEqual([])
+  })
+
+  it('deux menus ouverts : la personne choisit le sien, dans l’ordre de l’API', async () => {
+    const cooking = withCooking([THURSDAY, SATURDAY])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    const sheet = await screen.findByRole('dialog', { name: 'Dans quel menu\u202f?' })
+    const choices = within(sheet).getAllByRole('button', { name: /^Session/ })
+    expect(choices.map((choice) => read(choice))).toEqual(['Session de jeudi 10 parts', 'Session de samedi 6 parts'])
+    expect(cooking.writes).toEqual([])
+
+    await user.click(choices[1]!)
+    expect(await screen.findByText(plain('C’est au menu : Session de samedi.'))).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(cooking.writes).toEqual([
+      { method: 'POST', path: `recipes/${sessionId(2)}`, key: KEY, body: { recipe_id: ID, servings: 4 } },
+    ])
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(2)}/menu`)
+  })
+
+  it('déjà au menu : Popote le dit, et mène au menu où elle est', async () => {
+    const retained = { recipe_id: ID, title: BASQUAISE.title ?? '', image_id: null, servings: 4, recipe_servings: 4 }
+    withCooking([{ ...THURSDAY, recipes: [retained] }])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('Elle est déjà au menu : Session de jeudi.'))).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voir le menu' })).toHaveAttribute('href', `/cuisiner/session/${sessionId(1)}/menu`)
+  })
+
+  it('un menu plein le dit', async () => {
+    const full = Array.from({ length: 8 }, (_, rank) => ({
+      recipe_id: `00000000-0000-4000-9000-1000000000${String(rank).padStart(2, '0')}`,
+      title: `Recette ${rank}`,
+      image_id: null,
+      servings: 1,
+      recipe_servings: 1,
+    }))
+    withCooking([{ ...THURSDAY, recipes: full }])
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText('8 recettes au plus dans une session.')).toBeInTheDocument()
+  })
+
+  it('un menu passé aux courses sur l’autre téléphone : Popote le dit, et un nouvel appui relit les menus ouverts', async () => {
+    const cooking = withCooking([THURSDAY])
+    serveur.use(
+      http.post(
+        `${API}/cooking-sessions/:id/recipes`,
+        () => {
+          cooking.change(sessionId(1), { state: 'shopping' })
+          return problem(409, 'session_etat_incompatible')
+        },
+        { once: true },
+      ),
+    )
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText('Ce menu n’est plus ouvert.')).toBeInTheDocument()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText('Aucun menu n’est ouvert.')).toBeInTheDocument()
+  })
+
+  it('deux appuis rapides n’écrivent qu’une fois', async () => {
+    const cooking = withCooking([THURSDAY])
+    await opens()
+    fireEvent.click(button('Ajouter\u202f: 4 parts'))
+    fireEvent.click(button('Ajouter\u202f: 4 parts'))
+    await screen.findByText(plain('C’est au menu : Session de jeudi.'))
+    expect(cooking.writes).toHaveLength(1)
+  })
+
+  it('un envoi repris après une panne de l’amont garde sa clé : la recette n’est retenue qu’une fois', async () => {
+    const cooking = withCooking([THURSDAY])
+    const failed: (string | null)[] = []
+    serveur.use(
+      http.post(`${API}/cooking-sessions/:id/recipes`, ({ request }) => {
+        if (failed.length > 0) return undefined
+        failed.push(request.headers.get('Idempotency-Key'))
+        return problem(503, 'indisponible')
+      }),
+    )
+    const { user } = await opens()
+    await user.click(button('Ajouter\u202f: 4 parts'))
+    expect(await screen.findByText(plain('C’est au menu : Session de jeudi.'), {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(cooking.writes).toHaveLength(1)
+    expect(cooking.writes[0]?.key).toBe(failed[0])
+  })
+})
 
 describe('« Corriger » depuis la fiche', () => {
   it('ouvre la correction sur la version lue, sous un identifiant tiré par l’écran, et mène à son brouillon ; « Retour » revient à la fiche', async () => {

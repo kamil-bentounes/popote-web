@@ -21,7 +21,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const openedId = (write?: { body?: unknown }) => (write?.body as { id?: string } | undefined)?.id
 const pill = (name: string) => screen.getByRole('button', { name })
 const choose = () => screen.getByRole('button', { name: 'Je choisis' })
-const other = () => screen.getByRole('textbox', { name: 'Combien de parts, de 1 à 40 ?' })
+const other = () => screen.getByRole('textbox', { name: 'Combien de parts, de 1 à 40\u202f?' })
 
 describe('combien de parts (/cuisiner/nouvelle)', () => {
   it('demande les parts, 10 d’avance, et dit ce que Popote propose', async () => {
@@ -30,7 +30,7 @@ describe('combien de parts (/cuisiner/nouvelle)', () => {
 
     expect(await screen.findByText('On cuisine quoi ?')).toBeVisible()
     await waitFor(() => expect(document.title).toBe('Nouvelle session · Popote'))
-    expect(screen.getByRole('group', { name: 'Combien de parts ?' })).toBeVisible()
+    expect(screen.getByRole('group', { name: 'Combien de parts\u202f?' })).toBeVisible()
     for (const count of ['6', '8', '12', '14', 'Autre']) expect(pill(count)).toHaveAttribute('aria-pressed', 'false')
     expect(pill('10')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('10 parts.').parentElement).toHaveTextContent('10 parts. Je te propose un menu, ou tu choisis ?')

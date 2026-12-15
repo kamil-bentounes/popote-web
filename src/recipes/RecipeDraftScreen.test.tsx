@@ -595,7 +595,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
 
     await user.click(pill('Autre'))
     const field = within(question()).getByRole('textbox', {
-      name: 'Combien de grammes ?',
+      name: 'Combien de grammes\u202f?',
     })
     for (const wrong of ['0', '5001', 'beaucoup', '']) {
       await user.clear(field)
@@ -626,7 +626,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     const { unmount } = mount()
     await screen.findByRole('heading', { level: 1 })
     expect(read(question().querySelector('p'))).toBe('« courgette » : une pièce, c’est combien ?')
-    expect(within(question()).getByRole('textbox', { name: 'Combien de grammes ?' })).toBeInTheDocument()
+    expect(within(question()).getByRole('textbox', { name: 'Combien de grammes\u202f?' })).toBeInTheDocument()
     unmount()
 
     fakeApi({
@@ -637,7 +637,7 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     const { user } = mount()
     await screen.findByRole('heading', { level: 1 })
     await user.click(pill('Autre'))
-    await user.type(within(question()).getByRole('textbox', { name: 'Combien de parts ?' }), '2,5{Enter}')
+    await user.type(within(question()).getByRole('textbox', { name: 'Combien de parts\u202f?' }), '2,5{Enter}')
 
     expect(await within(question()).findByRole('alert')).toHaveTextContent('Entre 1 et 20 parts.')
     expect(sent).toEqual([])
@@ -656,10 +656,10 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await screen.findByRole('heading', { level: 1 })
 
     await user.click(pill('Autre'))
-    await user.type(within(question()).getByRole('textbox', { name: 'Quelle quantité ?' }), '3')
+    await user.type(within(question()).getByRole('textbox', { name: 'Quelle quantité\u202f?' }), '3')
     await user.type(
       within(question()).getByRole('textbox', {
-        name: 'Quelle unité ? (facultatif)',
+        name: 'Quelle unité\u202f? (facultatif)',
       }),
       '   ',
     )
@@ -1174,7 +1174,7 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await screen.findByRole('heading', { level: 1 })
 
     await user.click(lineButton('800 g de courgettes'))
-    expect(editor()).toHaveAccessibleName('Corriger « 800 g de courgettes »')
+    expect(editor()).toHaveAccessibleName('Corriger «\u00a0800 g de courgettes\u00a0»')
     expect(field('La ligne')).toHaveValue('800 g de courgettes')
     expect(field('Quantité (facultatif)')).toHaveValue('800')
     expect(field('Unité (facultatif)')).toHaveValue('g')
@@ -1477,11 +1477,11 @@ describe('Tout se corrige : les lignes, les étapes, leur ordre', () => {
     await screen.findByRole('heading', { level: 1 })
 
     await user.click(within(ticket()).getByRole('button', { name: 'Pour 4 parts' }))
-    await user.clear(field('Combien de parts ?'))
-    await user.type(field('Combien de parts ?'), '21{Enter}')
+    await user.clear(field('Combien de parts\u202f?'))
+    await user.type(field('Combien de parts\u202f?'), '21{Enter}')
     expect(within(editor()).getByRole('alert')).toHaveTextContent('Entre 1 et 20 parts.')
-    await user.clear(field('Combien de parts ?'))
-    await user.type(field('Combien de parts ?'), '6{Enter}')
+    await user.clear(field('Combien de parts\u202f?'))
+    await user.type(field('Combien de parts\u202f?'), '6{Enter}')
 
     await waitFor(() => expect(within(ticket()).getByRole('button', { name: 'Pour 6 parts' })).toHaveFocus())
     expect(sent.map(({ body }) => body)).toEqual([{ ...AS_SENT, servings: 6 }])

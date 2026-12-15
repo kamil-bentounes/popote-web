@@ -1,19 +1,23 @@
 import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { isTooMany, SERVINGS_MAX, SERVINGS_MIN, useRecipeSheet, type PreferenceKind, type RecipeSheet } from '../api/ressources/recipes'
+import { MenuOutcomePhrase } from '../cooking/MenuOutcomePhrase'
+import { sessionName } from '../cooking/phrases'
 import { phraseDErreur } from '../etats/phrase-erreur'
+import { cooking } from '../textes/cooking'
 import { recipes, recipeSheet as texts } from '../textes/recipes'
-import { SoonMark } from '../today/SoonMark'
-import { ABOVE_POPOTE, LEFT_OF_POPOTE } from '../today/popote-clearance'
+import { ABOVE_POPOTE } from '../today/popote-clearance'
 import { Button } from '../ui/Button'
 import { classes } from '../ui/classes'
 import { Heart, Minus, Never, Plus, Retour } from '../ui/icones'
 import { Screen } from '../ui/Screen'
+import { Sheet } from '../ui/Sheet'
 import { Sun } from '../ui/Sun'
 import { Appliances, InventedBand, Summary, Values } from './RecipeFacts'
 import { Ingredients, Steps } from './RecipeLines'
 import { RecipePicture } from './RecipePicture'
 import { RemovalSheet } from './RemovalSheet'
+import { useMenuAddition, type MenuAdditionOutcome } from './useMenuAddition'
 import { useCorrection, usePreference, useRemoval, type CorrectionOutcome, type PreferenceOutcome } from './useRecipeWrites'
 
 const route = getRouteApi('/_connecte/recettes/$id')
@@ -60,8 +64,8 @@ export function RecipeSheetScreen() {
   return (
     <Screen className="relative min-h-dvh overflow-clip">
       <Sun variant="ciel" />
-      {/* Le bas réserve la barre des parts ; la coque réserve « Parle-moi » dessous. */}
-      <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-4 px-4 pt-4 pb-32">
+      {/* La barre des parts, collante, prend sa place à la fin de la fiche ; la coque réserve « Parle-moi » dessous. */}
+      <div className="relative z-10 mx-auto flex w-full max-w-300 flex-col gap-4 px-4 pt-4 pb-4">
         <header>
           <BackLink />
         </header>
@@ -188,7 +192,7 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
       </section>
 
       {sheet.servings !== null && sheet.recipe_servings !== null && (
-        <ServingsBar servings={sheet.servings} recipeServings={sheet.recipe_servings} />
+        <ServingsBar recipeId={sheet.id} servings={sheet.servings} recipeServings={sheet.recipe_servings} busy={busy} />
       )}
 
       <RemovalSheet
@@ -203,9 +207,44 @@ function Loaded({ sheet, busy }: { sheet: RecipeSheet; busy: boolean }) {
   )
 }
 
-/** Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent pas dans l'adresse. */
-function ServingsBar({ servings, recipeServings }: { servings: number; recipeServings: number }) {
+/** Ce que Popote dit après « Ajouter » : où est la recette, ou pourquoi elle n'y est pas, avec le lien qui y mène. */
+function AdditionPhrase({ outcome }: { outcome: MenuAdditionOutcome }) {
+  switch (outcome.kind) {
+    case 'added':
+    case 'already':
+      return (
+        <>
+          {texts.toMenu[outcome.kind](sessionName(outcome.session))}{' '}
+          <Link to="/cuisiner/session/$id/menu" params={{ id: outcome.session.id }} className="lien">
+            {texts.toMenu.see}
+          </Link>
+        </>
+      )
+    case 'no_menu':
+      return (
+        <>
+          {texts.toMenu.noMenu}{' '}
+          <Link to="/cuisiner/nouvelle" className="lien">
+            {texts.toMenu.open}
+          </Link>
+        </>
+      )
+    // Le menu a quitté son étape, ou la session n'est plus : un nouvel appui relit les menus ouverts.
+    case 'stale':
+    case 'too_late':
+      return texts.toMenu.closed
+    default:
+      return <MenuOutcomePhrase outcome={outcome} />
+  }
+}
+
+/**
+ * Les parts, en bas de l'écran au-dessus de « Parle-moi » : − et + relisent la fiche à l'échelle ; les parts de la recette ne s'écrivent
+ * pas dans l'adresse. « Ajouter » retient la recette aux parts montrées : il attend que la fiche relue les montre (`busy`).
+ */
+function ServingsBar({ recipeId, servings, recipeServings, busy }: { recipeId: string; servings: number; recipeServings: number; busy: boolean }) {
   const navigate = route.useNavigate()
+  const addition = useMenuAddition(recipeId)
   const change = (step: number) =>
     navigate({
       search: (previous) => {
@@ -215,9 +254,10 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
       replace: true,
     })
 
+  // Collante plutôt que fixe : plus haute d'un avertissement ou d'une phrase de Popote, elle ne couvre jamais le bas de la fiche.
   return (
-    <div className={`fixed inset-x-0 z-20 px-3 ${ABOVE_POPOTE} ${LEFT_OF_POPOTE}`}>
-      <div className="bloc mx-auto flex max-w-300 flex-col gap-1 p-3">
+    <div className={`sticky z-20 ${ABOVE_POPOTE}`}>
+      <div className="bloc flex flex-col gap-1 p-3">
         <div className="flex items-center gap-3">
           <fieldset className="flex shrink-0 items-center gap-2">
             <legend className="sr-seul">{texts.servingsLabel}</legend>
@@ -242,12 +282,25 @@ function ServingsBar({ servings, recipeServings }: { servings: number; recipeSer
               <Plus className="size-5" />
             </Button>
           </fieldset>
-          <Button disabled className="relative min-w-0 flex-auto">
-            {texts.add(servings)} <SoonMark />
+          <Button className="min-w-0 flex-auto" busy={addition.busy} pause={busy} onClick={() => addition.add(servings)}>
+            {texts.add(servings)}
           </Button>
         </div>
         <output className="block text-note font-extrabold">{isTooMany(servings, recipeServings) ? texts.tooMany : ''}</output>
+        {/* Toujours montée, vide tant que rien n'est dit : une région annoncée doit exister avant son texte. */}
+        <output className="block text-note">{addition.outcome !== null && <AdditionPhrase outcome={addition.outcome} />}</output>
       </div>
+      <Sheet open={addition.choice !== null} onClose={addition.dismiss} title={texts.toMenu.which}>
+        <ul className="flex flex-col gap-3">
+          {addition.choice?.menus.map((session) => (
+            <li key={session.id}>
+              <Button variant="blanc" className="w-full justify-between" onClick={() => addition.choose(session)}>
+                <span>{sessionName(session)}</span> <span className="text-note">{cooking.servings(session.target_servings)}</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
     </div>
   )
 }
