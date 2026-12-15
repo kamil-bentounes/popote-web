@@ -38,7 +38,8 @@ interface Chose {
 const POT = { id: 'a1', genre: 'unit_weight', scope: 'household', food_id: 'f-1', food_name: '<b>Yaourt</b> nature', unit: 'pot', grams: 125, kind: 'container', in_use: false } as const
 const OIGNON = { id: 'a2', genre: 'unit_weight', scope: 'household', food_id: 'f-2', food_name: 'Oignon', unit: 'pièce', grams: 110.5, kind: 'piece', in_use: true } as const
 const DUREES = { id: 'd1', genre: 'step_duration', scope: 'household', observations: 3 } as const
-const MARCHE = { id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['Frais', 'Épicerie'] } as const
+// Les rayons arrivent par leur code ; `rayon_futur`, un rayon que l'API aurait ajouté depuis cette version de l'écran.
+const MARCHE = { id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['chilled', 'rayon_futur', 'produce'] } as const
 const TOUT: readonly Chose[] = [POT, OIGNON, DUREES, MARCHE]
 // Ce que rend l'API, dans son ordre d'affichage.
 const GENRES: readonly Genre[] = ['unit_weight', 'step_duration', 'aisle_order']
@@ -136,7 +137,7 @@ const lignes = () =>
     .map((ligne) => ligne.firstChild?.textContent)
 const LIGNE_POT = textes.unitWeight('<b>Yaourt</b> nature', 'pot', 125)
 const LIGNE_OIGNON = textes.unitWeight('Oignon', 'pièce', 110.5)
-const LIGNE_MARCHE = textes.aisleOrder('Le marché', ['Frais', 'Épicerie'])
+const LIGNE_MARCHE = 'Le marché : Frais, puis Fruits et légumes'
 const croix = (ligne: string) => screen.getByRole('button', { name: textes.forget(ligne) })
 const annonce = (phrase: string) => waitFor(() => expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(phrase))
 const OUBLIE = `${textes.forgotten.strong} ${textes.forgotten.after}`
@@ -179,7 +180,7 @@ describe('« Ce que j’ai retenu » sur « La cuisine »', () => {
 })
 
 describe('« Ce que j’ai retenu », la page', () => {
-  it('montre ce que rend l’API, genre par genre et dans son ordre, le HTML d’un nom comme du texte, et passe axe', async () => {
+  it('montre ce que rend l’API, genre par genre et dans son ordre, les rayons par leur nom, le HTML d’un nom comme du texte, et passe axe', async () => {
     api()
     const { container } = monte()
     expect(await titre()).toBeVisible()
