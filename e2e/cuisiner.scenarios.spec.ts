@@ -152,6 +152,37 @@ test('4. une fiche écrite pour 4, à 6 parts : les quantités par 1,5 ; retenue
   expect(unexpected).toEqual([])
 })
 
+test('le menu au clavier : le focus ne tombe jamais sur la page quand « Une part de moins » retire une recette, ni quand « + » la retient', async ({
+  page,
+}) => {
+  const unexpected: string[] = []
+  const api = household([session(1, { recipes: [retained(1, 1), retained(2, 1), retained(5, 1)], retained_servings: 3 })])
+  await connect(page, SAM, api.handlers, unexpected)
+  await page.goto(`/cuisiner/session/${sessionId(1)}/menu`)
+  const fewer = (rank: number) => page.getByRole('button', { name: `Une part de moins pour « ${titleOf(rank)} »` })
+  const onMenu = page.getByRole('list', { name: 'Au menu' }).getByRole('listitem')
+  await expect(onMenu).toHaveCount(3)
+
+  await fewer(2).focus()
+  await page.keyboard.press('Enter')
+  await expect(onMenu).toHaveCount(2)
+  await expect(fewer(5)).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(onMenu).toHaveCount(1)
+  await expect(fewer(1)).toBeFocused()
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('0 / 10 parts')).toBeFocused()
+
+  await page.getByRole('button', { name: `Ajouter « ${titleOf(1)} » au menu` }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('article').filter({ has: page.getByRole('link', { name: titleOf(1) }) }).getByText('Retenue · 4 parts')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: titleOf(2) })).toBeFocused()
+  expect(unexpected).toEqual([])
+})
+
 const aisle = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 
 test('8. un menu validé : la liste existe sans autre geste, le placard dans « Déjà chez toi » ; retirer une recette retire ses articles pas encore pris', async ({
@@ -580,6 +611,26 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
   expect(weighed).toHaveLength(6)
   expect(weighed).not.toEqual(estimated)
   expect(sum(weighed)).toBe(1180)
+  expect(unexpected).toEqual([])
+})
+
+test('le partage au clavier : « Une de moins pour Sam » jusqu’à zéro garde le focus, et ne descend pas plus bas', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  await dressingCard(page, 1).getByRole('button', { name: 'Changer le partage' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Combien pour chacun\u202f?' })
+  const fewer = sheet.getByRole('button', { name: 'Une de moins pour Sam' })
+  await fewer.focus()
+  for (let pressed = 0; pressed < 6; pressed += 1) await page.keyboard.press('Enter')
+  await expect(fewer).toBeFocused()
+  await expect(fewer).toHaveAttribute('aria-disabled', 'true')
+  const total = await sheet.getByRole('status').textContent()
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('status')).toHaveText(total!)
+  await expect(fewer).toBeFocused()
   expect(unexpected).toEqual([])
 })
 

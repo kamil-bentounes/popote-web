@@ -38,6 +38,8 @@ export const shopping = {
     /** § 9.2 : « Léa vient de la changer. » ; proposé quand la liste ne dit pas qui (un menu l'a changée). */
     changedBy: (name: string): Phrase => ({ strong: `${name} vient de la changer.` }),
     changed: { strong: 'Cette ligne vient de changer.', after: ' Regarde, et réessaie.' } satisfies Phrase,
+    /** Proposé : « Non, j'en ai » sur une ligne qu'entre-temps plus aucune recette ne demande (`409 pas_une_recette`). */
+    notForARecipe: { strong: 'Plus aucune recette ne demande cette ligne.', after: ' Retire-la si tu n’en veux plus.' } satisfies Phrase,
     /** § 9.2 dit « Le riz est déjà utilisé : je ne retire que 0 g. » ; la liste ne donne pas l'article du nom (question posée). */
     used: (removed: string, name: string): Phrase => ({ strong: 'Déjà utilisé.', after: ` Je ne retire que ${removed} ${ofName(name)}.` }),
     /** Proposé, sur le modèle de « Pas sûr que ce soit noté. » d'« Aujourd'hui ». */

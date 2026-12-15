@@ -257,6 +257,21 @@ test('la fiche d’un plat ouverte par son adresse se ferme sur le frigo', async
   await expect(testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tab', { name: 'Frigo', selected: true })).toBeVisible()
 })
 
+test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo vide au-dessus de l’étagère', async ({ page }, testInfo) => {
+  const sansPart = {
+    ...FRIGO,
+    door: { ...FRIGO.door, state: 'empty', portions: 0, dishes: 0, to_discard: 0 },
+    bubble: { kind: 'all_fresh' },
+    places: { ...FRIGO.places, fridge: { ...FRIGO.places.fridge, dishes: [] } },
+  }
+  await page.route('**/api/v1/me/fridge', (route) => route.fulfill({ json: sansPart }))
+  await page.goto('/frigo')
+  const frigo = testInfo.project.name === 'pc' ? page.getByRole('region', { name: 'Frigo' }) : page.getByRole('tabpanel', { name: 'Frigo' })
+  await expect(frigo.getByRole('button', { name: 'Épinards 800 g' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Aucune part au frais.' })).toBeVisible()
+  await expect(page.getByText('Le frigo est vide.')).toHaveCount(0)
+})
+
 test('la fiche d’un produit, « Fini » puis « Annuler » hors ligne : le bouton parti, le focus va à la phrase « En attente. » et y reste au retour du réseau', async ({
   page,
   context,
