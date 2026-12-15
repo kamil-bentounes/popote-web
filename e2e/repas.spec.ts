@@ -77,6 +77,43 @@ test('changer un repas : sa feuille, un autre plat, un seul envoi ; Popote dit q
   await capture('repas-change.png')
 })
 
+/** La feuille de mardi soir, ouverte au clavier depuis sa ligne. */
+async function ouvreMardiSoir(page: Page) {
+  await page.goto('/semaine')
+  await page.getByRole('region', { name: 'Les repas' }).getByRole('button', { name: /^mardi 17, soir : Gratin, pour Sam et Léa/ }).press('Enter')
+  return page.getByRole('dialog', { name: 'Mardi soir' })
+}
+
+test('la feuille d’un repas au clavier : « Un autre plat » et « Autre chose » posent le focus sur « Retour », qui le rend au bouton touché', async ({ page, context }) => {
+  await simuleLesRepas(context)
+  const feuille = await ouvreMardiSoir(page)
+  const retour = feuille.getByRole('button', { name: 'Retour' })
+
+  for (const nom of ['Un autre plat', 'Autre chose']) {
+    const choix = feuille.getByRole('button', { name: nom, exact: true })
+    await choix.press('Enter')
+    await expect(retour).toBeFocused()
+    await retour.press('Enter')
+    await expect(choix).toBeFocused()
+  }
+})
+
+test('« Un autre plat » quand les plats ne se lisent pas : le focus est sur « Retour », au-dessus de la phrase qui le dit', async ({ page, context, problemes }) => {
+  await simuleLesRepas(context)
+  await context.route('**/api/v1/meal-choices**', (route) =>
+    route.fulfill({ status: 503, contentType: 'application/problem+json', json: { title: 'x', code: 'service_indisponible' } }),
+  )
+  const feuille = await ouvreMardiSoir(page)
+
+  await feuille.getByRole('button', { name: 'Un autre plat' }).press('Enter')
+  await expect(feuille.getByText('Je n’ai pas pu lire les plats.')).toBeVisible()
+  await expect(feuille.getByRole('button', { name: 'Retour' })).toBeFocused()
+  // Une lecture et ses reprises : rien d'autre que ces 503 dans la console.
+  const echecs = problemes.splice(0)
+  expect(echecs.length).toBeGreaterThan(0)
+  expect(echecs).toEqual(echecs.map(() => expect.stringMatching(/status of 503/)))
+})
+
 test('déplacer un repas au clavier : « Déplacer », Échap rend la ligne, « Mettre ici » pose la carte ; Popote le dit', async ({ page, context, browserName }, testInfo) => {
   const envois = await simuleLesRepas(context)
   await page.goto('/semaine')

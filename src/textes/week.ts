@@ -425,7 +425,7 @@ export const week = {
     marked: 'je ne note pas',
     /** Les signes des points des 4 semaines, chacun avec son état. */
     legend: 'Légende',
-    signs: { inGoals: '✓', outOfGoals: '•', incomplete: '?' },
+    signs: { inGoals: '✓', outOfGoals: '•', complete: '○', incomplete: '?' },
     /** L'équivalent des colonnes pour un lecteur d'écran. */
     table: {
       caption: (period: 'last_7_days' | 'last_28_days') => (period === 'last_7_days' ? 'Les 7 derniers jours, jusqu’à hier' : 'Les 4 dernières semaines, jusqu’à hier'),

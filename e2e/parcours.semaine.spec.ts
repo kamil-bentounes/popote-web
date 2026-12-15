@@ -673,6 +673,23 @@ test.describe('mercredi 18, midi, la suite', () => {
     await expect(bubble(page)).not.toContainText('pas noté')
   })
 
+  test('« Autre chose » au clavier pour le repas de Léa : le focus va à la phrase qui le remplace, et « Retour » le rend à la question', async ({ page, world }) => {
+    world.stock('lasagnes', 1, 'fridge', world.day(1))
+    world.plan(world.day(-1), 'lunch', 'lasagnes', [LEA])
+    await page.goto(`/semaine/jour/${world.day(-1)}`)
+    await page.getByRole('group', { name: 'La journée de' }).getByRole('button', { name: 'Léa' }).click()
+    await page.getByRole('region', { name: 'Midi' }).getByRole('button', { name: 'Noter ce repas' }).press('Enter')
+    const sheet = page.getByRole('dialog', { name: 'Les repas de Léa' })
+
+    await sheet.getByRole('button', { name: 'Autre chose' }).press('Enter')
+    await expect(sheet.getByText(/^Popote apprend à t’écouter\s: ce sera là très vite\.$/)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(sheet.getByRole('button', { name: 'Retour' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(sheet.getByRole('heading', { name: /^Hier midi/ })).toBeFocused()
+    await accessible(page)
+  })
+
   test('55. Sam lit le bilan et les jauges de Léa, avec son objectif, sans pouvoir le changer', async ({ page, world }) => {
     world.goals.set(LEA, { energy_kcal: 2000, protein_g: 120 })
     world.noteThePast()
@@ -747,6 +764,33 @@ test.describe('lundi 16, 8 h', () => {
     await expect(reviewState(page, 'jeudi 12 novembre')).toHaveText('complet, dans tes objectifs')
     await accessible(page)
   })
+
+  test('les 4 semaines : un jour complet sans objectif a son signe neutre, que la légende dit « complet », sans le juger', async ({ page, world }) => {
+    const goal = { energy_kcal: 2400, protein_g: 160 }
+    world.reviews.set(SAM, {
+      period: 'last_28_days',
+      days: Array.from({ length: 28 }, (_, index) => {
+        const offset = index - 28
+        const free = offset === -7 || offset === -6
+        return { day: world.day(offset), complete: true, marked: false, energy_kcal: 2300, protein_g: 162, goal: free ? null : goal, in_goals: free ? null : offset !== -5 }
+      }),
+      complete_days: 28,
+      in_goals: { days: 25, out_of: 26 },
+    })
+    await page.goto('/semaine/bilan')
+    await page.getByRole('group', { name: 'La période' }).getByRole('button', { name: '4 semaines' }).click()
+
+    await expect(page.getByRole('list', { name: 'Légende' }).getByRole('listitem')).toHaveText([
+      '✓ complet, dans tes objectifs',
+      '• complet, hors de tes objectifs',
+      '○ complet',
+      '? incomplet',
+    ])
+    await expect(page.getByText('○', { exact: true })).toHaveCount(2)
+    await expect(page.getByText('•', { exact: true })).toHaveCount(1)
+    await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet')
+    await accessible(page)
+  })
 })
 
 /** « Manger en plus » ouvert depuis un bloc du jour : la feuille, nommée par son repas (« Ce soir »), une fois le frigo lu. */
@@ -797,6 +841,20 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     await expect(page.getByRole('region', { name: 'Soir' }).getByRole('button', { name: /^gratin/ })).toHaveCount(2)
     await page.goto('/frigo')
     await expect(page.getByRole('link', { name: /^gratin, 2 parts/ })).toBeVisible()
+  })
+
+  test('au clavier, « Retour » de « Manger autre chose en plus » rend le focus au bouton qui l’avait ouvert', async ({ page, world }) => {
+    world.stock('gratin', 4, 'fridge', world.day(3))
+    world.plan(world.day(0), 'dinner', 'gratin', [SAM])
+    await page.goto('/semaine')
+    await meals(page).getByRole('button', { name: /^dimanche 15, soir : gratin, pour Sam/ }).press('Enter')
+    const sheet = page.getByRole('dialog', { name: 'Ce soir' })
+    const eatMore = sheet.getByRole('button', { name: '+ Manger autre chose en plus' })
+
+    await eatMore.press('Enter')
+    await sheet.getByRole('button', { name: 'Retour' }).press('Enter')
+
+    await expect(eatMore).toBeFocused()
   })
 
   test('67. une part bonne et une « à jeter » : le compteur s’arrête à une, rien ne s’écrit avant « Noter », la ligne dit ses valeurs', async ({ page, world }) => {
