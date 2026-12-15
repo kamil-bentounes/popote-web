@@ -11,13 +11,14 @@ const sample = (name: string) => {
   writeFileSync(path, '')
   return path
 }
-const SAMPLES = { dictation: sample('dic-p21.wav'), label: sample('eti-001.jpg'), receipt: sample('tic-001.png') }
+const SAMPLES = { dictation: sample('dic-p21.wav'), expense: sample('depense-marche.wav'), label: sample('eti-001.jpg'), receipt: sample('tic-001.png') }
 
 const READY = {
   POPOTE_E2E_IA: '1',
   POPOTE_E2E_IA_URL: 'https://essai.popote.example',
   POPOTE_E2E_IA_EMAIL: 'sam@exemple.fr',
   POPOTE_E2E_IA_DICTEE: SAMPLES.dictation,
+  POPOTE_E2E_IA_DICTEE_DEPENSE: SAMPLES.expense,
   POPOTE_E2E_IA_ETIQUETTE: SAMPLES.label,
   POPOTE_E2E_IA_TICKET: SAMPLES.receipt,
 }
@@ -40,6 +41,8 @@ describe('le réglage de la passe sur l’essai', () => {
     ['POPOTE_E2E_IA_DICTEE', undefined],
     ['POPOTE_E2E_IA_DICTEE', join(folder, 'absent.wav')],
     ['POPOTE_E2E_IA_DICTEE', SAMPLES.label],
+    ['POPOTE_E2E_IA_DICTEE_DEPENSE', undefined],
+    ['POPOTE_E2E_IA_DICTEE_DEPENSE', SAMPLES.receipt],
     ['POPOTE_E2E_IA_ETIQUETTE', undefined],
     ['POPOTE_E2E_IA_ETIQUETTE', SAMPLES.dictation],
     ['POPOTE_E2E_IA_TICKET', join(folder, 'absent.png')],

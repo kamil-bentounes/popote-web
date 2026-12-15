@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 import { BROUILLON, LEA, PROBLEME, SAM, charge, euros, simuleLApi } from './aides/budget-poser.ts'
 
@@ -12,10 +12,6 @@ const AUX_CREDITS = {
   theme: 2,
   charges: [...BROUILLON.charges, charge('00000000-0000-4000-8000-0000000000c1', 'car_loan', 'Crédit auto', 'shared', null, 25_000, 3)],
   totals: { ...BROUILLON.totals, shared: euros(34_000) },
-}
-
-async function pasDeDebordement(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
 }
 
 // Les boutons radio sont cachés sous leur étiquette, qui est la cible : c'est elle qu'on mesure.
@@ -41,21 +37,21 @@ test('les charges d’un thème : pastilles et ligne ouverte tiennent dans l’�
   await expect(carte.getByRole('button', { name: /^Électricité 60\s€\s?, à deux, cochée$/ })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
   // « Loyer ou crédit » demande lequel, avant tout.
   await carte.getByRole('button', { name: 'Loyer ou crédit' }).click()
   await expect(carte.getByRole('group', { name: 'Loyer, ou crédit ?' })).toBeVisible()
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 
   // La ligne la plus haute : par trimestre, avec ses douze mois.
   await carte.getByRole('button', { name: 'Copropriété' }).click()
   await expect(carte.getByRole('group', { name: 'Elle tombe quand, la prochaine fois ?' })).toBeVisible()
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
@@ -70,7 +66,7 @@ test('une charge déjà dite ailleurs : la pastille en pointillés fait 44 px, s
   await expect(carte.getByRole('button', { name: 'Rien d’autre' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 })
@@ -141,7 +137,7 @@ test('« Autre » au clavier : les flèches font bouger les deux curseurs liés,
   await expect(confirm).not.toHaveAttribute('aria-disabled')
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(await tropPetits(page)).toEqual([])
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
 

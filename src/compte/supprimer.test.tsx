@@ -121,7 +121,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
       ['perd', textes.tesCharges],
       ['reste', textes.autreGarde('Léa')],
       ['change', textes.autrePaie('Léa', true)],
-      ['change', textes.elleEstPrevenue],
+      ['change', textes.autreRecoitUnMail('Léa')],
     ]
     expect(effets().map((ligne) => ligne.textContent)).toEqual(dites(...lignes))
     expect(effets().map((ligne) => ligne.querySelector('b')?.textContent)).toEqual(lignes.map(([, [, gras]]) => gras))
@@ -138,7 +138,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(effets().map((ligne) => ligne.textContent)).toEqual(
       dites(['perd', textes.tesDonnees], ['perd', textes.tesCharges], ['reste', textes.autreGarde(null)], ['change', textes.autrePaie(null, false)], [
         'change',
-        textes.elleEstPrevenue,
+        textes.autreRecoitUnMail(null),
       ]),
     )
     expect(effets()[2]).toHaveTextContent('L’autre personne garde le frigo')
@@ -265,6 +265,24 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
     expect(routeur.state.location.pathname).toBe('/compte/supprimer')
     expect(maintenir()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('la réponse du premier essai perdue, le second rend `401 compte_supprime` : ni alerte ni adieu, le geste reste en cours (la porte le dira)', async () => {
+    let essais = 0
+    const vu = apiDeLaSuppression({ suppression: () => (++essais === 1 ? HttpResponse.error() : refuse(401, 'compte_supprime')) })
+    const user = userEvent.setup()
+    const { routeur } = monte()
+    await titre()
+    await prouve(user)
+    await confirme(maintenir())
+    expect(await screen.findByRole('alert')).toHaveTextContent(erreurs.reseau)
+
+    await confirme(maintenir())
+    await waitFor(() => expect(vu.suppressions).toBe(2))
+    await new Promise((fin) => setTimeout(fin, 50))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: textes.supprime })).toHaveAttribute('aria-disabled', 'true')
+    expect(routeur.state.location.pathname).toBe('/compte/supprimer')
   })
 
   it('« Finalement, je reste » ramène à « Mon compte », sans rien demander', async () => {

@@ -12,10 +12,15 @@ export type ProposedChange = components['schemas']['ChangementPropose']
  * La proposition de budget ouverte et la dernière réponse (B11) : ce qui change, par qui, et les virements qu'elle donnerait. Sous
  * `['budget']` : une écriture du budget relit l'état, le plan et la proposition d'un même geste.
  */
-export const proposalOptions = queryOptions({
-  queryKey: ['budget', 'proposal'],
-  queryFn: ({ signal }) => lit(client.GET('/api/v1/budget/proposals/current', { signal })),
-})
+const readCurrent = ({ signal }: { signal: AbortSignal }) => lit(client.GET('/api/v1/budget/proposals/current', { signal }))
+
+export const proposalOptions = queryOptions({ queryKey: ['budget', 'proposal'], queryFn: readCurrent })
+
+/**
+ * La même lecture, pour la proposition qu'attend la bulle (`expected`, de B1) : une autre attendue relit, plutôt que de rendre la
+ * lecture d'avant. Sous `['budget', 'proposal']` : ce qui relit la proposition la relit aussi.
+ */
+export const expectedProposalOptions = (expected: string) => queryOptions({ queryKey: ['budget', 'proposal', expected], queryFn: readCurrent })
 
 export const useProposal = () => useQuery({ ...proposalOptions, throwOnError: (_error, query) => query.state.data === undefined })
 

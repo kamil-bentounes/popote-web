@@ -109,13 +109,13 @@ test.describe('à deux', () => {
     await sheet.getByRole('textbox', { name: 'Son e-mail' }).fill(LEA)
     await capture(page, '08-inviter')
     await sheet.getByRole('button', { name: 'Envoyer l’invitation' }).click()
-    await expect(page.getByText('Léa est invitée. Je te préviens quand elle arrive.')).toBeVisible()
+    await expect(page.getByText('Invitation envoyée à Léa. Je te préviens à son arrivée.')).toBeVisible()
     await capture(page, '09-invitation-lancee')
 
     await second.page.goto(world.lastMail(LEA, 'invitation').link!)
     await expect(second.page.getByRole('heading', { name: 'Salut Léa !', level: 1 })).toBeVisible()
     await page.clock.fastForward(30_000)
-    await expect(page.getByRole('status').filter({ hasText: 'Elle a ouvert le lien !' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Léa a ouvert le lien !' })).toBeVisible()
     await capture(page, '10-suivi')
 
     await second.page.getByRole('button', { name: 'Rejoindre le foyer' }).click()

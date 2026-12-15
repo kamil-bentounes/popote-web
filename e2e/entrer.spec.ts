@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { BrowserContext, Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import type { BrowserContext } from '@playwright/test'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { AUJOURDHUI } from './aides/aujourdhui.ts'
 import { CONTROLES } from './banc.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
@@ -39,10 +39,6 @@ async function simuleLApi(context: BrowserContext) {
   return envoyes
 }
 
-async function pasDeDebordement(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
-}
-
 // Le service worker de l'appli ferait passer les appels de l'API hors de `context.route` (WebKit, en CI) : ces essais ne le jouent pas (`pwa.spec.ts` le fait).
 test.use({ serviceWorkers: 'block' })
 
@@ -58,7 +54,7 @@ test('la porte : la marque, l’adresse et « Continuer » ; au téléphone l’
   await expect(page.getByRole('button', { name: 'Continuer' })).toBeVisible()
   // Les éléments arrivent en grandissant : on mesure une fois posés.
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   const [boiteTitre, boiteChamp] = [await titre.boundingBox(), await champ.boundingBox()]
   if (info.project.name === 'pc') {
     // Deux moitiés : la marque à gauche, le champ à droite, et la colonne du champ fait 340 px.
@@ -95,7 +91,7 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   await page.getByLabel('Ton e-mail').fill('sam@exemple.fr')
   await page.getByRole('button', { name: 'Continuer' }).click()
   await page.getByRole('heading', { name: 'Regarde tes mails' }).waitFor()
-  await pasDeDebordement(page)
+  await expectNoHorizontalScroll(page)
   expect(page.url()).not.toMatch(/sam|exemple|8f0f3a52/)
 
   const code = page.getByLabel('Code à 6 chiffres')

@@ -183,16 +183,18 @@ export function useEaten(state: Today | undefined) {
     },
     /**
      * « Annuler » sur une écriture en attente : elle quitte la file, et rien ne part au retour du réseau. Déjà repartie (le réseau
-     * est revenu pendant l'appui), elle n'est plus suspendue : elle suit son cours, et la saisie notée s'annule ensuite.
+     * est revenu pendant l'appui), elle n'est plus suspendue : elle suit son cours, et la saisie notée s'annule ensuite. Vrai si elle
+     * est retirée.
      */
-    withdraw() {
+    withdraw(): boolean {
       const cache = queryClient.getMutationCache()
       const waiting = cache.findAll({ mutationKey: MEAL_ENTRY, predicate: (queued) => queued.state.isPaused && queued.state.variables === current?.attempt })
-      if (waiting.length === 0) return
+      if (waiting.length === 0) return false
       waiting.forEach((queued) => cache.remove(queued))
       mutation.reset()
       busy.current = false
       setOutcome(null)
+      return true
     },
     dismiss() {
       setOutcome(null)

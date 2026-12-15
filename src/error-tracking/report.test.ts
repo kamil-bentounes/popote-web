@@ -115,6 +115,7 @@ describe('le signalement des erreurs du navigateur', () => {
   it.each<[string, (page: Page) => unknown]>([
     ['un refus de l’API (4xx)', ({ ErreurApi }) => new ErreurApi({ status: 404, title: 'x' })],
     ['une limite de débit', ({ TropDeDemandes }) => new TropDeDemandes({ status: 429, title: 'x', retryApresS: 10 })],
+    ['un refus voulu de l’API (503)', ({ ErreurApi }) => new ErreurApi({ status: 503, title: 'x', code: 'service_indisponible' })],
     ['une coupure du réseau', ({ ErreurReseau }) => new ErreurReseau('coupure', { cause: new TypeError('Failed to fetch') })],
     ['un morceau de code introuvable', () => new TypeError('Failed to fetch dynamically imported module: /assets/a.js')],
     ['une requête annulée', () => new DOMException('aborted', 'AbortError')],
@@ -142,6 +143,51 @@ describe('le signalement des erreurs du navigateur', () => {
 
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
     expect(send.mock.calls.map(([error]) => (error as Error).stack)).toEqual([errorAt(1).stack, errorAt(2).stack, errorAt(1).stack])
+  })
+
+  it('une panne de la passerelle (502, 504) n’est envoyée qu’une fois par session et par route, rechargements compris', async () => {
+    serve()
+    let route = '/invitation'
+    let page = await freshPage()
+    page.startErrorTracking(new EventTarget() as Window, () => route)
+    page.trackError(new page.ErreurApi({ status: 502, title: 'x' }), { mechanism: 'error-screen' })
+    page.trackError(new page.ErreurApi({ status: 504, title: 'x' }), { mechanism: 'error-screen' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+
+    page = await freshPage()
+    page.startErrorTracking(new EventTarget() as Window, () => route)
+    page.trackError(new page.ErreurApi({ status: 502, title: 'x' }), { mechanism: 'error-screen' })
+    route = '/recettes/$recipeId'
+    page.trackError(new page.ErreurApi({ status: 504, title: 'x' }), { mechanism: 'error-screen' })
+
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(send.mock.calls.map(([error, report]) => [(error as InstanceType<typeof page.ErreurApi>).status, report.route])).toEqual([
+      [502, '/invitation'],
+      [504, '/recettes/$recipeId'],
+    ])
+    expect(Object.entries(sessionStorage)).toEqual(
+      expect.arrayContaining([['popote.pannes-de-passerelle-signalees', JSON.stringify(['/invitation', '/recettes/$recipeId'])]]),
+    )
+  })
+
+  it('sans stockage de session, une panne de la passerelle n’est envoyée qu’une fois par route dans la page', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
+    })
+    serve()
+    const { trackError, startErrorTracking, ErreurApi } = await freshPage()
+    startErrorTracking(new EventTarget() as Window, () => '/invitation')
+
+    trackError(new ErreurApi({ status: 502, title: 'x' }), { mechanism: 'error-screen' })
+    trackError(new ErreurApi({ status: 502, title: 'x' }), { mechanism: 'onunhandledrejection' })
+
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('au plus cinq erreurs par session, même après un rechargement', async () => {

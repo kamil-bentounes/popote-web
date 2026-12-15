@@ -15,6 +15,8 @@ type Schemas = components['schemas']
 export interface Samples {
   /** Un clip WAV du jeu `dictee` qui dit un repas. */
   dictation: string
+  /** Un clip WAV qui dit la dépense du scénario 8 (`EXPENSE_SENTENCE`). */
+  expense: string
   /** Une photo du jeu `etiquette`. */
   label: string
   /** Une photo du jeu `ticket`. */
@@ -154,7 +156,7 @@ const shown = (value: number | null) => (value === null ? '' : String(value))
  * `--use-file-for-fake-audio-capture` qu'au lancement du navigateur, que le banc partage avec toutes ses pages : le clip passe donc
  * par `getUserMedia`, juste avant l'écoute de l'appli. À poser avant `page.goto`.
  */
-async function playInMicrophone(page: Page, clip: Buffer) {
+export async function playInMicrophone(page: Page, clip: Buffer) {
   await page.addInitScript((base64) => {
     // Une page d'erreur du navigateur (serveur injoignable) n'a pas de micro : rien à remplacer.
     if (navigator.mediaDevices === undefined) return
@@ -177,7 +179,7 @@ async function playInMicrophone(page: Page, clip: Buffer) {
 }
 
 /** Un clip fabriqué : une voix (des harmoniques au rythme des syllabes), puis le silence qui finit la phrase. */
-async function fakeClip(): Promise<Buffer> {
+export async function fakeClip(): Promise<Buffer> {
   const voice = Float32Array.from({ length: WAV_RATE * 1.2 }, (_, index) => {
     const time = index / WAV_RATE
     const syllables = 0.5 + 0.5 * Math.sin(2 * Math.PI * 4 * time)

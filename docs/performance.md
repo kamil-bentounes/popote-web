@@ -15,11 +15,11 @@ Les rapports sont l'artefact `lighthouse` (7 jours).
 | Plus grand affichage (LCP) | ≤ 2 500 ms | 818 ; 798 ; 808 ms | |
 | Décalage de mise en page (CLS) | ≤ 0,1 | 0 ; 0 ; 0 | |
 | Temps de blocage (TBT) | ≤ 200 ms | 104 ; 35 ; 33 ms | le premier essai est le plus lent (le cache est froid) |
-| JavaScript | ≤ 210 000 octets | 182 741 ; 182 736 ; 182 736 (le 11/12/2026) | mesure + 15 % ; relevé au parcours « Entrer » (E5), voir plus bas |
+| JavaScript | ≤ 216 400 octets | 210 073 ; 210 066 ; 210 066 (le 15/12/2026) | mesure + 3 % ; relevé au parcours « Entrer » (E5), puis le 15/12, voir plus bas |
 | CSS | ≤ 19 400 octets | 16 903 ; 16 903 ; 16 903 (le 14/12/2026, courses, M6) | mesure + 15 % (arrondi) ; relevé au parcours « Entrer » (E5), au monde Budget, au frigo (N6), aux réglages (Q1), puis aux courses (M6), voir plus bas |
 | Polices | ≤ 81 000 octets | 70 180 | mesure + 15 % |
 | Images | ≤ 0 octet | 0 | `/entrer` n'a aucune image : la première qui arrive relève ce budget, dans sa PR |
-| Total | ≤ 319 400 octets | 310 038 ; 310 038 ; 310 038 (le 14/12/2026, ajouter une recette, M5a) | mesure + 3 % ; relevé à l'ajout d'une recette (M5a), voir plus bas |
+| Total | ≤ 328 500 octets | 318 914 ; 318 907 ; 318 907 (le 15/12/2026) | mesure + 3 % ; relevé à l'ajout d'une recette (M5a), puis le 15/12, voir plus bas |
 | Requêtes tierces | = 0 | 0 | |
 
 Les poids sont ceux que Lighthouse compte sous `wrangler dev` (sans compression : en ligne, le relais et Cloudflare compressent, les tailles de transfert
@@ -76,6 +76,15 @@ deux règles : 16 903, 3 de trop. Une troisième, `.ring`, ne servait à rien : 
 frigo, la cuisine, le Budget) portent `/entrer` à 309 679 octets ; l'ajout d'une recette y ajoute ses deux routes (leur définition, le chargeur du
 récapitulatif, leurs titres et leurs pages d'aide) : 310 038, 38 de trop. Ce qui était évitable l'a été : les écritures du brouillon et leur client
 à 95 s sont dans un module que seul l'écran d'ajout tire (`recipe-readings.ts`), et le schéma provisoire est retiré : le contrat épinglé porte ces routes.
+
+**JavaScript et total, relevés le 15/12/2026 (`main` après #709, #681 et #723)** : 210 000 → 216 400 et 319 400 → 328 500 octets. Aucun écran
+neuf : ce sont les correctifs du démarrage qui portent `/entrer` à 210 066 octets de JavaScript, 66 de trop. Du 14 au 15/12, le morceau
+`demarrage` compressé est passé de 184 528 à 184 838 octets : les règles de Sentry (#709, un 503 tu, un 502 ou un 504 dit une fois par route : +154)
+et « Ce compte a été supprimé. » (#723 : +113). Les deux servent au démarrage. Le total suit, à 493 octets de son seuil. Les deux budgets
+sont relevés à la mesure plus 3 %, comme le total au 14/12 : une marge de 15 % laisserait passer 30 ko sans que personne ne le voie.
+Ce qui reste à gagner est un chantier à part, pas une retouche de seuil. Ce sont les ressources de l'API que les chargeurs des routes tirent dans le
+démarrage (`src/api/ressources/*`, la file de la cuisine comprise), et les en-têtes du relais qui accompagnent chacun des dix petits morceaux
+de `/entrer` (de 75 à 625 octets chacun, plus de 700 octets d’en-têtes par requête).
 
 ## Le lancer en local
 

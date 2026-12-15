@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { BrowserContext, Page } from '@playwright/test'
-import { capture, expect, test } from './garde.ts'
+import { capture, expect, expectNoHorizontalScroll, test } from './garde.ts'
 import { CONTROLES } from './banc.ts'
 import { QUIET_POPOTE } from './aides/popote.ts'
 
@@ -119,7 +119,7 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   )
   expect(photosHorsDuLien).toBe(0)
   expect(await tropPetits(page)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'liste.png')
 

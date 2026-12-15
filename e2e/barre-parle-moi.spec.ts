@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect } from './garde.ts'
+import { test, expect, expectNoHorizontalScroll } from './garde.ts'
 import { attendLeRepos } from './banc.ts'
 import { simuleLApi } from './aides/budget-poser.ts'
 import { NO_GOALS } from './aides/objectifs.ts'
@@ -43,7 +43,7 @@ for (const viewport of [
 
     const { barTop, contentBottom } = await bottomOfContentAndTopOfBar(page)
     expect(contentBottom).toBeLessThanOrEqual(barTop)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+    await expectNoHorizontalScroll(page)
     for (const name of ['Parle-moi, ou écris', 'Parler']) {
       const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!
       expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44)
@@ -83,6 +83,23 @@ test('sur un téléphone, au clavier, la barre et le micro viennent après le co
   await page.keyboard.press('Escape')
   await expect(voice).toBeHidden()
   await expect(microphone).toBeFocused()
+})
+
+test('au clavier, « Parle-moi, ou écris » ouvre « Dis-moi » le focus sur « Ta demande » ; Échap le rend à la barre', async ({ page }) => {
+  // La barre n'existe que sur un téléphone : le PC a la colonne de Popote à sa place.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/budget/poser')
+  await expect(page.getByRole('region', { name: 'Logement' })).toBeVisible()
+  const bar = page.getByRole('button', { name: 'Parle-moi, ou écris' })
+  await bar.focus()
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'Dis-moi' })
+  await expect(sheet).toBeVisible()
+  // Le champ se monte avant `showModal()` : son focus de montage ne compte pas, le dialogue le donnerait à la croix.
+  await expect(sheet.getByRole('textbox', { name: 'Ta demande' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(bar).toBeFocused()
 })
 
 test('la barre n’est pas sur « /bienvenue »', async ({ page }) => {

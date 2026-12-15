@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
-import { expect, test } from './garde.ts'
+import { expect, expectNoHorizontalScroll, test } from './garde.ts'
 import { isClearOfPopote, QUIET_POPOTE } from './aides/popote.ts'
 
 const BALISES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -149,7 +149,7 @@ async function verifieLaPage(page: Page) {
   await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun défilement horizontal').toBe(true)
+  await expectNoHorizontalScroll(page)
   const tropPetits = await page.locator(CONTROLES).evaluateAll((elements) =>
     elements
       .map((element) => ({ nom: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? element.tagName, boite: element.getBoundingClientRect() }))
@@ -236,6 +236,23 @@ test('à 320 px, aucune carte ne déborde : les noms et les lignes d’état pas
   const coupees = await cartes(page).locator('.carte-reglage-etat').evaluateAll((lignes) => lignes.filter((ligne) => ligne.scrollWidth > ligne.clientWidth).map((ligne) => ligne.textContent))
   expect(coupees).toEqual([])
   expect(await chevauchent(cartes(page))).toEqual([])
+})
+
+test('notre foyer : un prénom de 30 lettres passe à la ligne, et les deux avatars restent dans la carte', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await simuleLApi(page)
+  const membres = [{ ...FOYER.members[0], first_name: 'Wolfeschlegelsteinhausenberger' }, FOYER.members[1]]
+  await page.route('**/api/v1/household', (route) => route.fulfill({ json: { ...FOYER, members: membres } }))
+  await page.goto('/reglages/foyer')
+  const avatars = page.getByRole('button', { name: /^Changer la couleur/ })
+  await expect(avatars).toHaveCount(2)
+  const carte = (await page.locator('.bloc', { has: avatars.first() }).boundingBox())!
+  for (const avatar of await avatars.all()) {
+    const boite = (await avatar.boundingBox())!
+    expect(boite.x, 'à droite du bord gauche de la carte').toBeGreaterThanOrEqual(carte.x)
+    expect(boite.x + boite.width, 'à gauche du bord droit de la carte').toBeLessThanOrEqual(carte.x + carte.width)
+  }
+  await verifieLaPage(page)
 })
 
 test('un sujet : le retour aux réglages ; sur un grand écran, les sujets en colonne à gauche, le sien en couleur', async ({ page }, info) => {

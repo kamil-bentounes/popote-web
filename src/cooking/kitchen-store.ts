@@ -3,8 +3,8 @@ import type { CardAhead, CardIngredient, CurrentCard, Kitchen, KitchenTimer, Oth
 /*
  * Ce que l'écran de cuisine garde sur l'appareil (spec du monde Cuisiner, § 19 ; K-C14), pour qu'un onglet rechargé ou un téléphone
  * verrouillé sans réseau ne perde rien : dans IndexedDB, sous la clé (foyer, personne, session), le temps de la session seulement. Les
- * étapes (texte, durées), les minuteurs et les gestes pas encore envoyés ; jamais un prénom, un objectif, une valeur de nutrition ni un
- * montant. Rien d'autre de l'appli ne s'écrit dans le navigateur (`architecture.test.ts`).
+ * étapes (texte, durées), les minuteurs, les gestes pas encore envoyés et la clé du dernier « Fait » ; jamais un prénom, un objectif, une
+ * valeur de nutrition ni un montant. Rien d'autre de l'appli ne s'écrit dans le navigateur (`architecture.test.ts`).
  */
 
 const DATABASE = 'popote-cuisine'
@@ -19,6 +19,12 @@ export interface Owner {
   person: string
 }
 
+/** Un « Fait » écrit : « Annuler le dernier Fait » rejoue sa clé, sans limite de temps, et l'API dit s'il peut encore l'être. */
+export interface LastDone {
+  gestureKey: string
+  cookId: string | null
+}
+
 export interface KeptKitchen extends Owner {
   session: string
   /** L'écran de la personne à sa dernière lecture, réduit à la liste blanche (`whitelisted`). */
@@ -27,6 +33,8 @@ export interface KeptKitchen extends Owner {
   readOn: number
   /** Les gestes pas encore envoyés, dans l'ordre des appuis. L'écran les fait d'identifiants, de clés et de durées : rien à filtrer. */
   pending: PendingGesture[]
+  /** Le dernier « Fait » écrit, pour qu'un rechargement ne le rende pas inannulable ; absent d'une cuisine gardée par une version d'avant. */
+  lastDone?: LastDone | null
   /** L'heure de l'appareil à la dernière écriture. */
   savedOn: number
 }

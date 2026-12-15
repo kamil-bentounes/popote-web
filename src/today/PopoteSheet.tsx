@@ -45,6 +45,7 @@ const words = texts.popote
 export function PopoteSheet({
   open,
   onClose,
+  afterClose,
   heading = { title: words.title, line: words.line },
   shortcuts,
   target,
@@ -52,6 +53,8 @@ export function PopoteSheet({
 }: {
   open: boolean
   onClose: () => void
+  /** La feuille a fini de se fermer, le focus rendu à ce qui l'a ouverte (voir `Sheet`). */
+  afterClose?: () => void
   heading?: { title: string; line: string }
   shortcuts?: ReactNode
   target?: Target
@@ -64,6 +67,9 @@ export function PopoteSheet({
     <Sheet
       open={open}
       onClose={onClose}
+      afterClose={afterClose}
+      // Ouvrir la feuille, c'est vouloir parler : le focus va au champ ; Popote au repos, le champ fermé ne le prend pas et il reste à la croix.
+      initialFocus={field}
       title={view.resting ? words.resting.title : heading.title}
       header={(title) => (
         <PopoteHeading view={view} title={title} line={heading.line}>
@@ -82,8 +88,7 @@ export function PopoteSheet({
         {children}
       </PopoteThread>
       {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
-      {/* Ouvrir la feuille, c'est vouloir parler : le dialogue donne le focus au champ (sinon à la croix, quand Popote se repose). */}
-      <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} focusOnOpen className="sticky bottom-0 mt-3 bg-papier pt-2" />
+      <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} className="sticky bottom-0 mt-3 bg-papier pt-2" />
       {/* Le bout du fil est après le champ, collé en bas de la feuille : au-dessus, il cacherait la dernière bulle. */}
       <div ref={end} />
     </Sheet>
@@ -293,21 +298,18 @@ function ReplyAction({ action, onGo }: { action: NonNullable<ThreadMessage['acti
 }
 
 /**
- * Le champ de la demande, vidé une fois la demande partie. `focusOnOpen` : il prend le focus du dialogue qui l'ouvre. `children` se
- * pose à côté du champ (le micro de la colonne).
+ * Le champ de la demande, vidé une fois la demande partie. `children` se pose à côté du champ (le micro de la colonne).
  */
 export function RequestForm({
   ref,
   disabled,
   onSend,
-  focusOnOpen = false,
   className,
   children,
 }: {
   ref?: Ref<HTMLInputElement>
   disabled: boolean
   onSend: (text: string) => boolean
-  focusOnOpen?: boolean
   className?: string
   children?: ReactNode
 }) {
@@ -330,8 +332,6 @@ export function RequestForm({
           autoComplete="off"
           enterKeyHint="send"
           disabled={disabled}
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- le focus initial d'un dialogue modal, posé par `showModal()`
-          autoFocus={focusOnOpen && !disabled}
         />
       </div>
       {children}

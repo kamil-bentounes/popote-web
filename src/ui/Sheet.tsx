@@ -1,5 +1,5 @@
 import * as m from 'motion/react-m'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { classes } from './classes'
 import { dureeSortieFeuille, variantesFeuille } from './mouvement'
 import { useMouvementReduit } from './useMouvementReduit'
@@ -17,6 +17,11 @@ export interface SheetProps {
    * navigateur. C'est là qu'un parent pose le focus ailleurs que sur l'élément qui l'a ouverte (disparu, par exemple).
    */
   afterClose?: () => void
+  /**
+   * Ce qui prend le focus à l'ouverture, à la place du premier focalisable que choisit le navigateur. `autoFocus` n'y suffit pas : React
+   * ne pose pas l'attribut, il appelle `focus()` au montage, avant `showModal()`, dans un dialogue encore fermé.
+   */
+  initialFocus?: RefObject<HTMLElement | null>
   /** Le titre, et le nom du dialogue pour un lecteur d'écran. */
   title: string
   /** Un en-tête autour du titre (la marmite, une ligne, la croix de Popote) : il reçoit le titre, qui reste le nom du dialogue. */
@@ -36,7 +41,7 @@ type Phase = 'fermee' | 'ouverte' | 'sortie'
  * La fermeture suit un minuteur de la durée du glissement (testable à l'horloge simulée), non la fin de l'animation. Fermée, elle ne garde
  * pas son contenu : une saisie repart à neuf à chaque ouverture.
  */
-export function Sheet({ open, onClose, afterClose, title, header = (heading) => heading, children, className, side = false }: SheetProps) {
+export function Sheet({ open, onClose, afterClose, initialFocus, title, header = (heading) => heading, children, className, side = false }: SheetProps) {
   const reduit = useMouvementReduit()
   const identifiantTitre = useId()
   const dialogue = useRef<HTMLDialogElement>(null)
@@ -53,6 +58,7 @@ export function Sheet({ open, onClose, afterClose, title, header = (heading) => 
   const fermeParNous = useRef(false)
   const previens = useEffectEvent(() => onClose())
   const previensFermee = useEffectEvent(() => afterClose?.())
+  const focaliseAuDebut = useEffectEvent(() => initialFocus?.current?.focus())
   if (typeof title !== 'string' || title.trim() === '') throw new RangeError('Sheet : `title` est vide')
 
   // Dérivé du prop pendant le rendu (comme `Pot`) : un effet ajouterait un rendu où la feuille est ouverte sans son contenu.
@@ -66,7 +72,10 @@ export function Sheet({ open, onClose, afterClose, title, header = (heading) => 
     if (phase !== 'ouverte') return
     // Une feuille rouverte en pleine sortie n'est plus « demandée » par la personne : sa prochaine fermeture dira qui la veut.
     demandee.current = false
-    if (dialogue.current && !dialogue.current.open) dialogue.current.showModal()
+    if (dialogue.current && !dialogue.current.open) {
+      dialogue.current.showModal()
+      focaliseAuDebut()
+    }
     // oxlint-disable-next-line react/set-state-in-effect -- attendre que le dialogue soit affiché (`showModal`, un effet de bord du DOM) avant de lancer le mouvement
     setAffichee(true)
   }, [phase])

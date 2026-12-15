@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CurrentProposal } from '../../api/ressources/budget-proposals'
+import type { CurrentProposal, ProposedChange } from '../../api/ressources/budget-proposals'
 import { verifieAxe } from '../../test/axe'
-import { euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
+import { charge, euros, LEA_SEAT, partnerSeat, SAM_SEAT, seat, setupDraft } from '../../test/budget'
 import { API, bubbleText, fakeDraft, mount, plain, problem, SAM } from '../../test/budget-setup'
-import { currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, RULE_PROPOSAL } from '../../test/budget-settings'
+import { chargeJson, currentLeftover, fakeSettings, labelRule, leftoverQuestion, posedSetup, proposal, PROPOSAL, RULE_PROPOSAL } from '../../test/budget-settings'
 
 // Les réglages du budget (spec du monde Budget, § 12 et § 12.1) sur le vrai arbre de routes : seul le réseau est simulé, par un faux
 // plan qui tient ses versions et ses propositions comme l'API.
@@ -26,6 +26,10 @@ const KEY = expect.stringMatching(/^"[0-9a-f-]{36}"$/)
 const list = () => screen.getByRole('list', { name: 'Les réglages' })
 const setting = (name: string) => within(list()).getByRole('listitem', { name })
 const settingText = (name: string) => plain(setting(name).textContent)
+/** Le bouton d'une ligne, nommé par son titre : il l'ouvre. */
+const rowButton = (name: string) => within(setting(name)).getByRole('button', { name })
+/** Ce que dit une ligne sous son titre : la description de son bouton, les espaces insécables lissées. */
+const rowSummary = (name: string) => plain(document.getElementById(rowButton(name).getAttribute('aria-describedby') ?? '')?.textContent ?? null)
 const incomeField = () => within(setting('Revenus')).getByLabelText('Ton revenu net par mois')
 const note = () => screen.getByRole('region', { name: 'La proposition' })
 const noNote = () => expect(screen.queryByRole('region', { name: 'La proposition' })).not.toBeInTheDocument()
@@ -42,7 +46,7 @@ async function opens(options: Parameters<typeof fakeSettings>[1] = {}) {
 }
 
 async function proposes(user: ReturnType<typeof userEvent.setup>, typed: string) {
-  await user.click(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' }))
+  await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
   await user.clear(incomeField())
   await user.type(incomeField(), typed)
   await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
@@ -54,26 +58,57 @@ describe('Les réglages du budget', () => {
     expect(document.title).toBe('Réglages du budget · Popote')
     expect(screen.getByRole('heading', { level: 1, name: 'Réglages du budget' })).toBeInTheDocument()
     expect(bubbleText()).toBe('Réglages du budget. Tout ce qu’on a posé ensemble est ici. Tu changes ce que tu veux.')
-    expect(within(list()).getAllByRole('listitem').map((item) => within(item).getByRole('heading').textContent)).toEqual([
-      'Banque',
+    expect(within(screen.getByRole('region', { name: 'Banque' })).getByRole('heading', { level: 2, name: 'Banque' })).toBeInTheDocument()
+    const names = [
       'Comptes perso',
       'Le reste du mois',
       'Partage',
       'Revenus',
       'Charges à deux',
       'Charges perso',
+      'Avances',
       'Ce que j’ai retenu',
       'Mémoire',
-    ])
-    await waitFor(() => expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %'))
+    ]
+    expect(within(list()).getAllByRole('listitem')).toEqual(names.map((name) => setting(name)))
+    for (const name of names) expect(within(setting(name)).getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    await waitFor(() => expect(settingText('Partage')).toContain('Selon les revenus : Sam 65 %, Léa 35 %'))
     expect(settingText('Le reste du mois')).toContain('On vous le demande chaque mois.')
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
     expect(settingText('Charges à deux')).toContain('3 charges, 1 070 € par mois')
     expect(settingText('Charges perso')).toContain('Les charges de chacun')
+    await waitFor(() => expect(settingText('Avances')).toContain('Aucune charge payée par avance chaque mois.'))
     expect(settingText('Mémoire')).toContain('Je garde vos opérations 1 an, puis seulement les totaux de chaque mois.')
     noNote()
     expect(screen.getByRole('link', { name: 'Retour au budget' })).toHaveAttribute('href', '/budget')
     await verifieAxe(container)
+  })
+
+  it('se lisent en liste compacte (capture 49) : la banque garde sa carte, chaque ligne dit son titre et son résumé et s’ouvre par son titre', async () => {
+    const { user, container } = await opens({ labelRules: [labelRule()] })
+    expect(screen.getByRole('region', { name: 'Banque' }).compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Changer/ })).not.toBeInTheDocument()
+    const share = rowButton('Partage')
+    await waitFor(() => expect(share).toHaveAccessibleDescription('Selon les revenus : Sam 65 %, Léa 35 %'))
+    expect(rowSummary('Revenus')).toBe('2 600 € et 1 400 € nets par mois')
+    expect(rowSummary('Charges à deux')).toBe('3 charges, 1 070 € par mois')
+    expect(rowButton('Charges perso')).toHaveAccessibleDescription('Les charges de chacun')
+    expect(await within(setting('Le reste du mois')).findByRole('button', { name: 'Le reste du mois' })).toHaveAccessibleDescription('On vous le demande chaque mois.')
+    expect(await within(setting('Ce que j’ai retenu')).findByRole('button', { name: 'Ce que j’ai retenu' })).toHaveAccessibleDescription('1 libellé appris')
+    for (const name of ['Comptes perso', 'Le reste du mois', 'Partage', 'Revenus', 'Charges à deux', 'Charges perso', 'Ce que j’ai retenu']) {
+      expect(rowButton(name)).toHaveAttribute('aria-expanded', 'false')
+    }
+    // Avances et Mémoire disent seulement : rien ne s'y ouvre (arrêter une avance attend l'API).
+    for (const name of ['Avances', 'Mémoire']) expect(within(setting(name)).queryByRole('button')).not.toBeInTheDocument()
+    await user.click(share)
+    expect(share).toHaveAttribute('aria-expanded', 'true')
+    expect(document.getElementById(share.getAttribute('aria-controls') ?? '')).toContainElement(within(setting('Partage')).getByRole('radio', { name: 'Selon les revenus' }))
+    await verifieAxe(container)
+    await user.click(share)
+    expect(share).toHaveAttribute('aria-expanded', 'false')
+    expect(share).not.toHaveAttribute('aria-controls')
+    expect(within(setting('Partage')).queryByRole('radio')).not.toBeInTheDocument()
+    expect(share).toHaveFocus()
   })
 
   it('disent une charge à deux au singulier, aucune quand il n’y en a pas, et un revenu seul', async () => {
@@ -103,7 +138,7 @@ describe('Changer son revenu', () => {
     // Tant que Léa n'a pas répondu, ce qui touche aux virements attend : une seule proposition à la fois.
     expect(settingText('Revenus')).toContain('En attente de Léa')
     expect(settingText('Revenus')).toContain('2 800 € et 1 400 € nets par mois')
-    expect(within(setting('Revenus')).queryByRole('button', { name: 'Changer le mien' })).not.toBeInTheDocument()
+    expect(within(setting('Revenus')).queryByRole('button', { name: 'Revenus' })).not.toBeInTheDocument()
     await verifieAxe(container)
   })
 
@@ -119,24 +154,24 @@ describe('Changer son revenu', () => {
     await proposes(user, '2 800')
     await waitFor(() => expect(settingText('Revenus')).toContain('2 800 € et 1 400 € nets par mois'))
     noNote()
-    expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toBeInTheDocument()
+    expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toBeInTheDocument()
     expect(incomeWrites(api)).toHaveLength(1)
   })
 
-  it('refuse un montant illisible sans rien envoyer, et « Annuler » rend la ligne telle quelle, le focus sur « Changer le mien »', async () => {
+  it('refuse un montant illisible sans rien envoyer, et « Annuler » rend la ligne telle quelle, le focus sur la ligne', async () => {
     const { api, user } = await opens()
     await proposes(user, 'beaucoup')
     expect(incomeField()).toHaveAccessibleDescription('Un montant de 0 à 99 999 €.')
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'Annuler' }))
     expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
-    expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toHaveFocus()
+    expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toHaveFocus()
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
     expect(incomeWrites(api)).toEqual([])
   })
 
   it('ouvre le champ sur le revenu posé, et n’envoie rien s’il ne change pas', async () => {
     const { api, user } = await opens()
-    await user.click(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' }))
+    await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
     expect(plain((incomeField() as HTMLInputElement).value)).toBe('2 600 €')
     expect(incomeField()).toHaveFocus()
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
@@ -210,7 +245,12 @@ describe('Une proposition ouverte', () => {
     await waitFor(noNote)
     expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${PROPOSAL}/withdrawals`, ifMatch: null, key: KEY, body: null }])
     expect(settingText('Revenus')).toContain('2 600 € et 1 400 € nets par mois')
-    expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toBeInTheDocument()
+    expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toBeInTheDocument()
+  })
+
+  it('dit le mois où elle vaudrait, élidé : « à partir d’octobre »', async () => {
+    await opens({ setup: proposed(), current: { proposal: proposal({ effective_month: '2026-10-01' }), last_answered: null } })
+    expect(plain(note().textContent)).toContain('C’est proposé à Léa. Si c’est d’accord, à partir d’octobre : toi 714 €, Léa 357 €.')
   })
 
   it('le retrait sans réponse, même repris : la proposition relue attend encore, « Réessayer » renvoie la même clé', async () => {
@@ -253,7 +293,7 @@ describe('La dernière réponse', () => {
   it('« Léa a dit non » : l’auteur le lit, avec ce qu’il proposait ; le revenu se change à nouveau', async () => {
     await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', answered_at: '2026-11-13T10:00:00Z', new_transfers: [] }) } })
     expect(plain(note().textContent)).toBe('Léa a dit non pour ton revenu à 2 800 €.')
-    expect(within(setting('Revenus')).getByRole('button', { name: 'Changer le mien' })).toBeInTheDocument()
+    expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toBeInTheDocument()
   })
 
   it('un refus de la règle de partage : « Léa a dit non pour le partage « Moitié-moitié ». »', async () => {
@@ -262,8 +302,26 @@ describe('La dernière réponse', () => {
     expect(plain(note().textContent)).toBe('Léa a dit non pour le partage « Moitié-moitié ».')
   })
 
-  it('un refus d’un autre changement : seulement « Léa a dit non. »', async () => {
-    const changes = [{ type: 'charge_changed' as const, charge_id: '00000000-0000-4000-8000-0000000000e2', before_cents: 6_000, after_cents: 6_500 }]
+  const netflix = chargeJson(charge({ label: 'Netflix', amount: euros(1_349) }))
+  it.each<[string, ProposedChange, string]>([
+    [
+      'une charge changée : son nom et son nouveau montant (§ 12.1)',
+      { type: 'charge_changed', before: chargeJson(charge({ amount: euros(6_317) })), after: chargeJson(charge({ amount: euros(6_500) })) },
+      'Léa a dit non pour la charge « Électricité » à 65 €.',
+    ],
+    ['une charge ajoutée', { type: 'charge_added', charge: netflix }, 'Léa a dit non pour la nouvelle charge « Netflix ».'],
+    ['une charge retirée', { type: 'charge_removed', charge: netflix }, 'Léa a dit non pour retirer « Netflix ».'],
+    ['un « Verser plus »', { type: 'shortfall', month: '2027-02', amount_cents: 24_000, shares: [] }, 'Léa a dit non pour les 240 € de plus de février.'],
+  ])('un refus : %s', async (_case, change, said) => {
+    await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes: [change], new_transfers: [] }) } })
+    expect(plain(note().textContent)).toBe(said)
+  })
+
+  it('un refus de plusieurs changements : seulement « Léa a dit non. »', async () => {
+    const changes: ProposedChange[] = [
+      { type: 'charge_added', charge: netflix },
+      { type: 'income', seat_id: SAM_SEAT, before_cents: 260_000, after_cents: 280_000 },
+    ]
     await opens({ current: { proposal: null, last_answered: proposal({ state: 'refused', changes, new_transfers: [] }) } })
     expect(plain(note().textContent)).toBe('Léa a dit non.')
   })
@@ -277,9 +335,55 @@ describe('La dernière réponse', () => {
   })
 })
 
+describe('Les avances (§ 12)', () => {
+  it('disent les charges à deux que chacun paie par une avance répétée, les siennes d’abord, au singulier pour une', async () => {
+    const { container } = await opens({ recurringAdvanceCharges: { [SAM_SEAT]: 3, [LEA_SEAT]: 1 } })
+    await waitFor(() => expect(settingText('Avances')).toContain('3 charges payées par Sam, chaque mois'))
+    expect(settingText('Avances')).toContain('1 charge payée par Léa, chaque mois')
+    expect(settingText('Avances').indexOf('Sam')).toBeLessThan(settingText('Avances').indexOf('Léa'))
+    await verifieAxe(container)
+  })
+
+  it('taisent la place qui n’en paie aucune, et nomment « L’autre » une place partie', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false })] }
+    await opens({ setup: paused, recurringAdvanceCharges: { [LEA_SEAT]: 2 } })
+    await waitFor(() => expect(settingText('Avances')).toContain('2 charges payées par L’autre, chaque mois'))
+    expect(settingText('Avances')).not.toContain('Sam')
+  })
+
+  it('la lecture en panne le dit, et « Réessayer » relit', async () => {
+    fakeSettings(serveur, { recurringAdvanceCharges: { [SAM_SEAT]: 1 } })
+    serveur.use(http.get(`${API}/budget/settings`, () => problem(503, 'indisponible'), { once: true }))
+    const user = userEvent.setup()
+    mount({ at: '/budget/reglages' })
+    const advances = await screen.findByRole('listitem', { name: 'Avances' }, { timeout: 4000 })
+    expect(await within(advances).findByText('Je n’arrive pas à relire les avances.')).toBeInTheDocument()
+    await user.click(within(advances).getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(settingText('Avances')).toContain('1 charge payée par Sam, chaque mois'))
+  })
+})
+
+describe('Le budget en pause (§ 11.5)', () => {
+  it('après le départ de Léa : ni son refus, ni rien à poser à un seul, et ses charges perso se changent encore', async () => {
+    const setup = posedSetup()
+    const paused = { ...setup, state: 'paused' as const, places: [setup.places[0]!, partnerSeat({ display_name: null, linked: false, income: null })] }
+    const { container } = await opens({ setup: paused, current: { proposal: null, last_answered: proposal({ state: 'refused', answered_at: '2026-11-13T10:00:00Z', new_transfers: [] }) } })
+    expect(bubbleText()).toBe('Le budget est en pause. Il reprend quand vous serez deux.')
+    noNote()
+    for (const name of ['Le reste du mois', 'Partage', 'Revenus', 'Charges à deux']) {
+      await waitFor(() => expect(settingText(name)).toContain('En pause, jusqu’à ce que vous soyez deux.'))
+      expect(within(setting(name)).queryByRole('button')).not.toBeInTheDocument()
+    }
+    expect(settingText('Partage')).not.toContain('%')
+    expect(within(setting('Charges perso')).getByRole('button', { name: 'Charges perso' })).toBeInTheDocument()
+    await verifieAxe(container)
+  })
+})
+
 describe('Le partage', () => {
   const change = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(within(setting('Partage')).getByRole('button', { name: 'Changer' }))
+    await user.click(within(setting('Partage')).getByRole('button', { name: 'Partage' }))
     return within(setting('Partage')).getByRole('group', { name: 'Comment partager ?' })
   }
   const confirm = (user: ReturnType<typeof userEvent.setup>) => user.click(within(setting('Partage')).getByRole('button', { name: 'C’est bon' }))
@@ -287,7 +391,7 @@ describe('Le partage', () => {
 
   it('dit la règle, chaque part en pour cent du compte joint, la sienne d’abord ; « Autre » sans parts lues, son seul nom', async () => {
     const { unmount } = await opens({ setup: posedSetup({ share_rule: 'half' }) })
-    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     unmount()
     await opens({ setup: posedSetup({ share_rule: 'custom' }) })
     expect(await within(setting('Partage')).findByText('Autre')).toBeInTheDocument()
@@ -304,7 +408,7 @@ describe('Le partage', () => {
     await waitFor(() => expect(plain(note().textContent)).toContain('C’est proposé à Léa. Si c’est d’accord, à partir de décembre : toi 535 €, Léa 535 €.'))
     expect(shareWrites(api)).toEqual([{ method: 'PUT', path: '/budget/share', ifMatch: '"v7"', key: null, body: { rule: 'half' } }])
     expect(settingText('Partage')).toContain('En attente de Léa')
-    expect(within(setting('Partage')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+    expect(within(setting('Partage')).queryByRole('button', { name: 'Partage' })).not.toBeInTheDocument()
   })
 
   it('« Autre » part avec la part de la première place, en points de base', async () => {
@@ -316,16 +420,16 @@ describe('Le partage', () => {
     await waitFor(() => expect(shareWrites(api)).toEqual([expect.objectContaining({ body: { rule: 'custom', custom_bps: 6000 } })]))
   })
 
-  it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur « Changer »', async () => {
+  it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur elle', async () => {
     const { api, user } = await opens()
     await change(user)
     await waitFor(() => expect(parts()).toContain('Sam verse 696 €'))
     await confirm(user)
-    await waitFor(() => expect(within(setting('Partage')).getByRole('button', { name: 'Changer' })).toHaveFocus())
+    await waitFor(() => expect(within(setting('Partage')).getByRole('button', { name: 'Partage' })).toHaveFocus())
     await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
     await user.click(within(setting('Partage')).getByRole('button', { name: 'Annuler' }))
-    expect(within(setting('Partage')).getByRole('button', { name: 'Changer' })).toHaveFocus()
-    expect(settingText('Partage')).toContain('Selon les revenus : toi 65 %, Léa 35 %')
+    expect(within(setting('Partage')).getByRole('button', { name: 'Partage' })).toHaveFocus()
+    expect(settingText('Partage')).toContain('Selon les revenus : Sam 65 %, Léa 35 %')
     expect(shareWrites(api)).toEqual([])
   })
 
@@ -335,14 +439,14 @@ describe('Le partage', () => {
     await user.click(within(await change(user)).getByRole('radio', { name: 'Moitié-moitié' }))
     await waitFor(() => expect(parts()).toContain('Sam verse 535 €'))
     await confirm(user)
-    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : toi 50 %, Léa 50 %'))
+    await waitFor(() => expect(settingText('Partage')).toContain('Moitié-moitié : Sam 50 %, Léa 50 %'))
     noNote()
   })
 
   it('attend tant qu’une proposition est ouverte', async () => {
     await opens({ current: { proposal: proposal(), last_answered: null } })
     expect(settingText('Partage')).toContain('En attente de Léa')
-    expect(within(setting('Partage')).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+    expect(within(setting('Partage')).queryByRole('button', { name: 'Partage' })).not.toBeInTheDocument()
   })
 
   it('sans réponse, relit le plan : la règle y est, à une version plus récente, c’est donc proposé, sans second envoi', async () => {
@@ -396,7 +500,7 @@ describe('Le reste du mois', () => {
   const theirsRule = { id: RULE_PROPOSAL, rule: 'deduct' as const, proposer: { first_name: 'Léa', is_me: false } }
 
   async function choose(user: ReturnType<typeof userEvent.setup>, answer: string) {
-    await user.click(await within(leftover()).findByRole('button', { name: 'Changer' }))
+    await user.click(await within(leftover()).findByRole('button', { name: 'Le reste du mois' }))
     await user.click(within(choices()).getByRole('radio', { name: answer }))
   }
 
@@ -414,7 +518,7 @@ describe('Le reste du mois', () => {
 
   it('se change en proposition à l’autre, avec une clé : l’écran dit ce qui est proposé, à partir du point suivant', async () => {
     const { api, user, container } = await opens()
-    await user.click(await within(leftover()).findByRole('button', { name: 'Changer' }))
+    await user.click(await within(leftover()).findByRole('button', { name: 'Le reste du mois' }))
     expect(within(choices()).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
       'Le reprendre',
       'Le garder en coussin',
@@ -429,8 +533,8 @@ describe('Le reste du mois', () => {
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('C’est proposé à Léa. À partir du prochain point : « Le garder en coussin ».'))
     expect(leftoverWrites(api)).toEqual([{ method: 'POST', path: '/budget/settings/leftover-rule-proposals', ifMatch: null, key: KEY, body: { rule: 'cushion' } }])
     expect(settingText('Le reste du mois')).toContain('On vous le demande chaque mois.')
-    expect(within(leftover()).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
-    expect(leftover().querySelector('[tabindex="-1"]')).toHaveFocus()
+    expect(within(leftover()).queryByRole('button', { name: 'Le reste du mois' })).not.toBeInTheDocument()
+    expect(leftover()).toHaveFocus()
     await verifieAxe(container)
   })
 
@@ -442,14 +546,14 @@ describe('Le reste du mois', () => {
     expect(leftoverWrites(api)).toHaveLength(1)
   })
 
-  it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur « Changer »', async () => {
+  it('n’envoie rien quand la règle ne change pas, et « Annuler » rend la ligne, le focus sur elle', async () => {
     const { api, user } = await opens({ leftover: currentLeftover({ rule: 'take' }) })
     await choose(user, 'Le reprendre')
     await user.click(within(leftover()).getByRole('button', { name: 'Proposer' }))
-    expect(within(leftover()).getByRole('button', { name: 'Changer' })).toHaveFocus()
+    expect(within(leftover()).getByRole('button', { name: 'Le reste du mois' })).toHaveFocus()
     await choose(user, 'Le déduire')
     await user.click(within(leftover()).getByRole('button', { name: 'Annuler' }))
-    expect(within(leftover()).getByRole('button', { name: 'Changer' })).toHaveFocus()
+    expect(within(leftover()).getByRole('button', { name: 'Le reste du mois' })).toHaveFocus()
     expect(settingText('Le reste du mois')).toContain('Toujours : le reprendre.')
     expect(api.sent).toEqual([])
   })
@@ -458,17 +562,17 @@ describe('Le reste du mois', () => {
     const { api, user } = await opens({ leftover: currentLeftover({ rule_proposal: mine }) })
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('C’est proposé à Léa. À partir du prochain point : « Le garder en coussin ».'))
     await user.click(within(leftover()).getByRole('button', { name: 'Retirer ma proposition' }))
-    expect(await within(leftover()).findByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    expect(await within(leftover()).findByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
     expect(api.sent).toEqual([{ method: 'POST', path: `/budget/proposals/${RULE_PROPOSAL}/withdrawals`, ifMatch: null, key: KEY, body: null }])
     expect(settingText('Le reste du mois')).not.toContain('C’est proposé')
-    expect(leftover().querySelector('[tabindex="-1"]')).toHaveFocus()
+    expect(leftover()).toHaveFocus()
   })
 
   it('celle de Léa : l’écran la dit et mène à l’écran Budget pour répondre ; la règle ne se change pas', async () => {
     const { container } = await opens({ leftover: currentLeftover({ rule_proposal: theirsRule }) })
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('Léa propose « Le déduire ».'))
     expect(within(leftover()).getByRole('link', { name: 'Voir' })).toHaveAttribute('href', '/budget')
-    expect(within(leftover()).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+    expect(within(leftover()).queryByRole('button', { name: 'Le reste du mois' })).not.toBeInTheDocument()
     expect(within(leftover()).queryByRole('button', { name: 'Retirer ma proposition' })).not.toBeInTheDocument()
     await verifieAxe(container)
   })
@@ -476,27 +580,27 @@ describe('Le reste du mois', () => {
   it('attend tant que le reste d’un mois attend une réponse, la sienne ou celle de l’autre ; une proposition de budget ne la bloque pas', async () => {
     const { unmount } = await opens({ leftover: currentLeftover({ leftover: leftoverQuestion() }) })
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('En attente de Léa'))
-    expect(within(leftover()).queryByRole('button', { name: 'Changer' })).not.toBeInTheDocument()
+    expect(within(leftover()).queryByRole('button', { name: 'Le reste du mois' })).not.toBeInTheDocument()
     unmount()
     const again = await opens({ leftover: currentLeftover({ leftover: leftoverQuestion({ proposer: { first_name: 'Léa', is_me: false } }) }) })
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('En attente de ta réponse'))
     again.unmount()
     await opens({ current: { proposal: proposal(), last_answered: null }, leftover: currentLeftover({ leftover: leftoverQuestion({ state: 'to_decide', proposal_id: null, proposer: null }) }) })
-    expect(await within(leftover()).findByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    expect(await within(leftover()).findByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
   })
 
-  it('une proposition relue pendant le choix le referme pour de bon : retirée ensuite, la ligne revient à « Changer »', async () => {
+  it('une proposition relue pendant le choix le referme pour de bon : retirée ensuite, la ligne s’ouvre à nouveau', async () => {
     const { api, user } = await opens({ labelRules: [labelRule(), labelRule({ id: '00000000-0000-4000-8000-0000000000f2', pattern: 'gaz' })] })
     await choose(user, 'Le déduire')
     const learned = () => setting('Ce que j’ai retenu')
-    await user.click(within(learned()).getByRole('button', { name: 'Voir' }))
+    await user.click(within(learned()).getByRole('button', { name: 'Ce que j’ai retenu' }))
     // Retirer un libellé relit tout le budget, le reste du mois compris.
     api.leftover = currentLeftover({ rule_proposal: theirsRule })
     await user.click(within(learned()).getByRole('button', { name: 'Retirer « edf »' }))
     await waitFor(() => expect(settingText('Le reste du mois')).toContain('Léa propose « Le déduire ».'))
     api.leftover = currentLeftover()
     await user.click(within(learned()).getByRole('button', { name: 'Retirer « gaz »' }))
-    expect(await within(leftover()).findByRole('button', { name: 'Changer' })).toBeInTheDocument()
+    expect(await within(leftover()).findByRole('button', { name: 'Le reste du mois' })).toBeInTheDocument()
     expect(within(leftover()).queryByRole('group')).not.toBeInTheDocument()
     expect(leftoverWrites(api)).toEqual([])
   })
@@ -571,14 +675,14 @@ describe('Ce que j’ai retenu', () => {
   ]
   const learned = () => within(setting('Ce que j’ai retenu')).getByRole('list', { name: 'Les libellés appris' })
   const show = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(await within(setting('Ce que j’ai retenu')).findByRole('button', { name: 'Voir' }))
+    await user.click(await within(setting('Ce que j’ai retenu')).findByRole('button', { name: 'Ce que j’ai retenu' }))
     return learned()
   }
 
   it('compte les libellés appris : aucun, un, plusieurs', async () => {
     const { unmount } = await opens()
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('Aucun libellé appris.'))
-    expect(within(setting('Ce que j’ai retenu')).queryByRole('button', { name: 'Voir' })).not.toBeInTheDocument()
+    expect(within(setting('Ce que j’ai retenu')).queryByRole('button', { name: 'Ce que j’ai retenu' })).not.toBeInTheDocument()
     unmount()
     const once = await opens({ labelRules: RULES.slice(0, 1) })
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
@@ -599,16 +703,16 @@ describe('Ce que j’ai retenu', () => {
       '« divers » : Autre',
       '« pharmacie » : Pas prévu',
     ])
-    expect(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Masquer' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Ce que j’ai retenu' })).toHaveAttribute('aria-expanded', 'true')
     await verifieAxe(container)
   })
 
-  it('en retire un : il part de la liste et du compte, et le focus va au compte', async () => {
+  it('en retire un : il part de la liste et du compte, et le focus va à la ligne, qui dit le compte', async () => {
     const { api, user } = await opens({ labelRules: RULES.slice(0, 2) })
     await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
     await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
     expect(within(learned()).getAllByRole('listitem')).toHaveLength(1)
-    expect(within(setting('Ce que j’ai retenu')).getByText('1 libellé appris')).toHaveFocus()
+    expect(setting('Ce que j’ai retenu')).toHaveFocus()
     expect(api.sent).toEqual([{ method: 'DELETE', path: `/budget/label-rules/${RULES[0]!.id}`, ifMatch: null, key: null, body: null }])
   })
 
@@ -640,11 +744,20 @@ describe('Ce que j’ai retenu', () => {
     expect(lost).toBe(3)
   })
 
-  it('le dernier retiré, la liste se referme et le focus reste au compte', async () => {
-    const { user } = await opens({ labelRules: RULES.slice(0, 1) })
+  it('le dernier retiré, la ligne se referme, le focus sur elle ; un libellé appris ensuite ne la rouvre pas seul', async () => {
+    const { api, user } = await opens({ labelRules: RULES.slice(0, 1) })
     await user.click(within(await show(user)).getByRole('button', { name: 'Retirer « edf »' }))
-    await waitFor(() => expect(within(setting('Ce que j’ai retenu')).getByText('Aucun libellé appris.')).toHaveFocus())
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('Aucun libellé appris.'))
+    expect(setting('Ce que j’ai retenu')).toHaveFocus()
     expect(within(setting('Ce que j’ai retenu')).queryByRole('list')).not.toBeInTheDocument()
+    expect(within(setting('Ce que j’ai retenu')).queryByRole('button')).not.toBeInTheDocument()
+    // Proposer une règle du reste relit tout le budget, ce que le classement a retenu compris.
+    api.labelRules = RULES.slice(1, 2)
+    await user.click(await within(setting('Le reste du mois')).findByRole('button', { name: 'Le reste du mois' }))
+    await user.click(within(setting('Le reste du mois')).getByRole('radio', { name: 'Le déduire' }))
+    await user.click(within(setting('Le reste du mois')).getByRole('button', { name: 'Proposer' }))
+    await waitFor(() => expect(settingText('Ce que j’ai retenu')).toContain('1 libellé appris'))
+    expect(within(setting('Ce que j’ai retenu')).getByRole('button', { name: 'Ce que j’ai retenu' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('sans réponse et toujours là : « Pas sûr que ce soit noté. », puis « Réessayer » la retire', async () => {

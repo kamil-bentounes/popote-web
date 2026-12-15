@@ -154,6 +154,20 @@ describe('unsubscribeThisDevice', () => {
 
     await expect(unsubscribeThisDevice()).resolves.toBeUndefined()
   })
+  it('ne lève pas quand le navigateur refuse de lire son service worker (navigation privée, service worker interdit)', async () => {
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration: () => Promise.reject(new TypeError('Failed to get a ServiceWorkerRegistration')) } })
+
+    await expect(currentSubscription()).resolves.toBeNull()
+    await expect(unsubscribeThisDevice()).resolves.toBeUndefined()
+  })
+
+  it('ne lève pas quand le navigateur refuse de lire son abonnement', async () => {
+    const getSubscription = () => Promise.reject(new DOMException('refusé', 'InvalidStateError'))
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription } }) } })
+
+    await expect(currentSubscription()).resolves.toBeNull()
+  })
+
   it('ne lève pas dans un onglet de Safari d’iPhone, dont le service worker n’a pas de pushManager', async () => {
     vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({}) } })
 

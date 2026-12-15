@@ -5,7 +5,7 @@ export interface SwitchProps {
   /** Ce que l'interrupteur règle (« Frigo ») : son nom, que le libellé posé à sa gauche porte. */
   label: string
   /** Une précision sous le libellé (« Le curry a froid. »), lue après l'état. */
-  description?: string
+  description?: ReactNode
   checked: boolean
   /**
    * L'écriture est partie, sans réponse encore : l'interrupteur garde son état, dit « En attente. » et offre « Annuler ». Il reste au
