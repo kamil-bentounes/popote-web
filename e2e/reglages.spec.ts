@@ -534,6 +534,18 @@ test('Popote et moi : « Popote parle » bascule à la réponse de l’API, « �
   expect(await page.evaluate(() => (window as unknown as { dites: string[] }).dites)).toEqual(['fr-FR Bonjour Sam\u202f!'])
 })
 
+test('les objectifs d’un membre, à une adresse tapée qui ne nomme personne : la page introuvable, sans rien demander à l’API', async ({ page }) => {
+  await simuleLApi(page)
+  const demandes: string[] = []
+  page.on('request', (requete) => {
+    const { pathname } = new URL(requete.url())
+    if (pathname.startsWith('/api/v1/household/members/')) demandes.push(pathname)
+  })
+  await page.goto('/reglages/objectifs/pas-un-id')
+  await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible()
+  expect(demandes).toEqual([])
+})
+
 test('sans foyer : « Notifications » et « Aide et bugs » seulement, et « Mes données » s’ouvre', async ({ page }) => {
   await simuleLApi(page, { ...SAM, household: null })
   await page.goto('/reglages')
