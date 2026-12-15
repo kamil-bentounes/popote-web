@@ -590,7 +590,7 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
   await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
   await page.goto(storingOf(sessionId(1)))
   const lasagna = dressingCard(page, 1)
-  await expect(lasagna.getByRole('heading', { level: 3 })).toHaveText(`${titleOf(1)} · 6 barquettes`)
+  await expect(lasagna.getByRole('heading', { level: 2 })).toHaveText(`${titleOf(1)} · 6 barquettes`)
   await expect(lasagna.getByRole('paragraph').first()).toContainText('estimé')
   const estimated = await containerWeights(lasagna)
   expect(estimated).toHaveLength(6)

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ComponentType, type FormEvent, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ComponentType, type FormEvent, type Ref, type RefObject } from 'react'
 import type { Arrival } from '../../api/ressources/fridge'
 import type { PhotoKind } from '../../api/ressources/stock'
 import { Choices } from '../../budget/setup/Choices'
@@ -44,6 +44,15 @@ export function AddSheet({ arrival, onLeave }: { arrival: Arrival; onLeave: () =
       </button>
     </Sheet>
   )
+}
+
+/**
+ * « Réessayer » disparaît avec l'échec qu'il répare : le focus passe d'abord au bouton qui lit, occupé pendant la nouvelle lecture, d'où la
+ * phrase qui suit se lit.
+ */
+function retryFrom(reader: RefObject<HTMLButtonElement | null>, retry: () => void) {
+  reader.current?.focus()
+  retry()
 }
 
 /** Une étape qui se quitte par « Retour » : sa tuile reprend le focus. */
@@ -92,6 +101,7 @@ function Tiles({ add, left }: { add: AddSheetState; left: LeftStep | null }) {
 function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
   const fieldId = useId()
   const field = useRef<HTMLTextAreaElement>(null)
+  const send = useRef<HTMLButtonElement>(null)
   const [text, setText] = useState('')
   useEffect(() => field.current?.focus(), [])
   const submit = (event: FormEvent) => {
@@ -109,7 +119,7 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
         <small id={`${fieldId}-aide`}>{texts.say.hint}</small>
       </div>
       <p className="text-note">{today.soon.listening}</p>
-      <Button type="submit" busy={add.reading}>
+      <Button ref={send} type="submit" busy={add.reading} disabled={text.trim() === ''}>
         {texts.say.send}
       </Button>
       <Said phrase={sayFailure(add)} />
@@ -119,7 +129,7 @@ function Say({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
             {texts.tiles.hand}
           </Button>
           {add.readFailure === 'unavailable' && (
-            <Button variant="jaune" className="flex-1" onClick={() => add.read(text)}>
+            <Button variant="jaune" className="flex-1" onClick={() => retryFrom(send, () => add.read(text))}>
               {write.retry}
             </Button>
           )}
@@ -167,6 +177,7 @@ function photoSaid(add: AddSheetState, kind: PhotoKind) {
  */
 function Photo({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
   const input = useRef<HTMLInputElement>(null)
+  const shoot = useRef<HTMLButtonElement>(null)
   const kinds = useRef<HTMLDivElement>(null)
   useEffect(() => kinds.current?.querySelector<HTMLInputElement>('input:checked')?.focus(), [])
   const choiceName = useId()
@@ -196,7 +207,7 @@ function Photo({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
         />
       </div>
       <p className="text-note">{texts.photo.provider}</p>
-      <Button busy={add.looking} onClick={() => input.current?.click()}>
+      <Button ref={shoot} busy={add.looking} onClick={() => input.current?.click()}>
         {failure === 'unreadable' || failure === 'tooHeavy' ? texts.photo.retake : texts.photo.take}
       </Button>
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={take} />
@@ -207,7 +218,7 @@ function Photo({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
             {texts.tiles.hand}
           </Button>
           {failure === 'unavailable' && (
-            <Button variant="jaune" className="flex-1" onClick={add.lookAgain}>
+            <Button variant="jaune" className="flex-1" onClick={() => retryFrom(shoot, add.lookAgain)}>
               {write.retry}
             </Button>
           )}
@@ -278,7 +289,7 @@ function Label({ add, onBack }: { add: AddSheetState; onBack: () => void }) {
                 {texts.tiles.hand}
               </Button>
               {failure === 'unavailable' && (
-                <Button variant="jaune" className="flex-1" onClick={add.readLabelAgain}>
+                <Button variant="jaune" className="flex-1" onClick={() => retryFrom(take, add.readLabelAgain)}>
                   {write.retry}
                 </Button>
               )}

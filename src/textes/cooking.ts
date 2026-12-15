@@ -13,10 +13,10 @@ const trays = (count: number) => counted(count, 'barquette', 'barquettes')
 const items = (count: number) => counted(count, 'article', 'articles')
 
 /** Le foyer n'a pas dit ses allergies (§ 4.7) : au menu proposé comme au remplaçant d'un article. */
-export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies :', after: ' vérifie les ingrédients.' }
+export const allergiesUnknown: Phrase = { strong: 'Je ne connais pas tes allergies\u202f:', after: ' vérifie les ingrédients.' }
 
 /** Le plafond du jour de Popote (§ 4.7, `limite_assistant`), à ne pas confondre avec le quota du mois d'une lecture ou d'une invention. */
-export const dayLimitReached = { strong: 'Popote a atteint sa limite du jour :', after: ' elle repart demain.' } as const satisfies Phrase
+export const dayLimitReached = { strong: 'Popote a atteint sa limite du jour\u202f:', after: ' elle repart demain.' } as const satisfies Phrase
 
 // Proposé : la spec ne nomme que la soupe et le plat au four.
 const DISH_TYPES: Readonly<Record<DishType, string>> = {
@@ -49,16 +49,16 @@ export const cooking = {
   /** La bulle (§ 5) : une seule chose à faire, dans l'ordre de priorité de l'API. */
   bubble: {
     /** La spec dit « Sors les lasagnes du four. » : l'état du monde ne nomme ni la recette ni le geste (question posée). */
-    ringing: { strong: 'Dring !', after: ' Un minuteur sonne.' },
+    ringing: { strong: 'Dring\u202f!', after: ' Un minuteur sonne.' },
     cooking: (done: number, total: number): Phrase => ({ strong: 'On est en cuisine.', after: ` ${done} étapes sur ${total}.` }),
-    toStore: (count: number): Phrase => ({ strong: 'C’est cuit !', after: ` ${trays(count)} à ranger.` }),
-    paused: (since: string | null): Phrase => ({ strong: 'En pause', after: since === null ? '. On reprend ?' : ` depuis ${since}. On reprend ?` }),
+    toStore: (count: number): Phrase => ({ strong: 'C’est cuit\u202f!', after: ` ${trays(count)} à ranger.` }),
+    paused: (since: string | null): Phrase => ({ strong: 'En pause', after: since === null ? '. On reprend\u202f?' : ` depuis ${since}. On reprend\u202f?` }),
     ready: { strong: 'Tout est là.', after: ' On cuisine quand tu veux.' },
     shopping: (count: number): Phrase => ({ strong: items(count), after: ' à prendre.' }),
     missing: (count: number): Phrase => ({ strong: `Il manque ${parts(count)}`, after: ' au menu.' }),
     /** Proposé : le menu fait déjà ses parts, il reste à le valider. */
     full: (count: number): Phrase => ({ strong: parts(count), after: ' au menu.' }),
-    nothing: { strong: 'On cuisine quoi ?' },
+    nothing: { strong: 'On cuisine quoi\u202f?' },
   },
   action: {
     see: 'Voir',
@@ -86,7 +86,7 @@ export const cooking = {
   newSession: 'Nouvelle session',
   menuOpen: {
     title: 'Tu as déjà un menu en cours.',
-    question: 'Je le reprends, ou j’en ouvre un autre ?',
+    question: 'Je le reprends, ou j’en ouvre un autre\u202f?',
     resume: 'Je le reprends',
     another: 'J’en ouvre un autre',
   },
@@ -97,18 +97,18 @@ export const cooking = {
 
   /** Le « … » d'une carte, avant la cuisine. */
   actions: {
-    when: 'C’est pour quand ?',
+    when: 'C’est pour quand\u202f?',
     cancel: 'Annuler la session',
     close: 'Fermer',
   },
   cancellation: {
-    title: 'Annuler la session ?',
+    title: 'Annuler la session\u202f?',
     warning: 'Ce que tu as déjà acheté reste au placard.',
     /** Proposé : le bouton qui annule, et celui qui garde la session. */
     confirm: 'Oui, l’annuler',
     keep: 'La garder',
     /** Proposé : la cuisine a commencé entre-temps. */
-    tooLate: 'La cuisine a commencé : elle ne s’annule plus.',
+    tooLate: 'La cuisine a commencé\u202f: elle ne s’annule plus.',
   },
   /** « C'est pour quand ? » : proposé, la spec n'en dit que le nom. */
   day: {
@@ -116,8 +116,8 @@ export const cooking = {
     save: 'C’est noté',
     clear: 'Sans jour',
     past: 'Ce jour est déjà passé.',
-    stale: 'Elle a changé entre-temps : voici ce qui est posé.',
-    tooLate: 'La cuisine a commencé : son jour ne change plus.',
+    stale: 'Elle a changé entre-temps\u202f: voici ce qui est posé.',
+    tooLate: 'La cuisine a commencé\u202f: son jour ne change plus.',
   },
 
   /** Le haut d'une session (§ 3). */
@@ -132,15 +132,15 @@ export const cooking = {
 
   /** « Combien de parts ? » (§ 6.1). */
   target: {
-    ask: { strong: 'On cuisine quoi ?', after: ' Combien de parts ?' },
-    label: 'Combien de parts ?',
+    ask: { strong: 'On cuisine quoi\u202f?', after: ' Combien de parts\u202f?' },
+    label: 'Combien de parts\u202f?',
     other: 'Autre',
     /** Proposé : le champ de « Autre », et ce qu'il refuse. */
-    otherLabel: 'Combien de parts, de 1 à 40 ?',
+    otherLabel: 'Combien de parts, de 1 à 40\u202f?',
     outOfBounds: 'Entre 1 et 40 parts.',
     /** Proposé : le jour dit à Popote est passé quand la session s'ouvre. */
-    pastDay: 'Ce jour est déjà passé : touche encore, je l’ouvre sans jour.',
-    chosen: (count: number): Phrase => ({ strong: `${parts(count)}.`, after: ' Je te propose un menu, ou tu choisis ?' }),
+    pastDay: 'Ce jour est déjà passé\u202f: touche encore, je l’ouvre sans jour.',
+    chosen: (count: number): Phrase => ({ strong: `${parts(count)}.`, after: ' Je te propose un menu, ou tu choisis\u202f?' }),
     propose: 'Propose-moi',
     choose: 'Je choisis',
   },
@@ -149,26 +149,26 @@ export const cooking = {
   menu: {
     counter: (retained: number, target: number) => `${retained} / ${parts(target)}`,
     under: (missing: number): Phrase => ({ strong: 'Choisis ce qui te fait envie.', after: ` Il manque ${parts(missing)}.` }),
-    reached: (target: number): Phrase => ({ strong: `${target} sur ${target} !`, after: ' On passe aux courses ?' }),
+    reached: (target: number): Phrase => ({ strong: `${target} sur ${target}\u202f!`, after: ' On passe aux courses\u202f?' }),
     /** Proposé : au-dessus de la cible, la spec ne veut pas d'alerte. */
-    over: (retained: number): Phrase => ({ strong: `${parts(retained)}.`, after: ' On passe aux courses ?' }),
+    over: (retained: number): Phrase => ({ strong: `${parts(retained)}.`, after: ' On passe aux courses\u202f?' }),
     toShopping: 'On passe aux courses',
     /** Sous la cible, « On passe aux courses » reste possible : Popote le dit d'abord (§ 6.3). */
-    goAnyway: (missing: number): Phrase => ({ strong: `Il manque ${parts(missing)}.`, after: ' J’en propose, ou on y va comme ça ?' }),
+    goAnyway: (missing: number): Phrase => ({ strong: `Il manque ${parts(missing)}.`, after: ' J’en propose, ou on y va comme ça\u202f?' }),
     /** Proposé : la liste des recettes retenues, et ce qui les change. */
     retained: 'Au menu',
     servings: (count: number) => parts(count),
-    add: (title: string) => `Ajouter « ${title} » au menu`,
-    fewer: (title: string) => `Une part de moins pour « ${title} »`,
-    more: (title: string) => `Une part de plus pour « ${title} »`,
+    add: (title: string) => `Ajouter «\u00a0${title}\u00a0» au menu`,
+    fewer: (title: string) => `Une part de moins pour «\u00a0${title}\u00a0»`,
+    more: (title: string) => `Une part de plus pour «\u00a0${title}\u00a0»`,
     retainedMark: (count: number) => `Retenue · ${parts(count)}`,
     tooMany: { strong: 'C’est plus de 3 fois la recette.', after: ' Il faudra plusieurs plats.' },
     /** Proposé, sauf la question des parts (§ 4.3) : ce que Popote dit d'un refus. */
-    noServings: { strong: 'Pour combien de parts est-elle écrite ?', after: ' Elle ne le dit pas : je ne peux pas encore la retenir.' },
-    never: 'Tu l’as marquée « Plus jamais » : elle reste hors du menu.',
+    noServings: { strong: 'Pour combien de parts est-elle écrite\u202f?', after: ' Elle ne le dit pas\u202f: je ne peux pas encore la retenir.' },
+    never: 'Tu l’as marquée «\u00a0Plus jamais\u00a0»\u202f: elle reste hors du menu.',
     tooManyRecipes: (max: number) => `${max} recettes au plus dans une session.`,
-    stale: 'Le menu a changé entre-temps : voici ce qui est posé.',
-    tooLate: 'La cuisine a commencé : le menu ne change plus.',
+    stale: 'Le menu a changé entre-temps\u202f: voici ce qui est posé.',
+    tooLate: 'La cuisine a commencé\u202f: le menu ne change plus.',
     /** Sous la cible : Popote propose le menu, ou de compléter celui qui est choisi (§ 6.1, § 6.3). */
     propose: 'Propose-moi',
     complete: 'J’en propose',
@@ -177,9 +177,9 @@ export const cooking = {
   /** Le menu que Popote propose (§ 6.2). */
   proposal: {
     loading: 'Je regarde ton frigo, vos objectifs, ce que vous avez aimé…',
-    here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va ?' : ' Ça te va ?' }),
+    here: (allFreeze: boolean): Phrase => ({ strong: 'Voilà un menu.', after: allFreeze ? ' Tout se congèle. Ça te va\u202f?' : ' Ça te va\u202f?' }),
     /** Proposé : la spec ne dit que la limite de 30 parts ; l'API rend les parts du menu quand la cible ne se fait pas. */
-    reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)} :`, after: ' je n’ai pas de quoi en faire plus. Ça te va ?' }),
+    reducedTo: (count: number): Phrase => ({ strong: `Je m’arrête à ${parts(count)}\u202f:`, after: ' je n’ai pas de quoi en faire plus. Ça te va\u202f?' }),
     allergiesUnknown,
     /** Proposé : la liste des cartes et le résumé, nommés pour un lecteur d'écran. */
     list: 'Le menu proposé',
@@ -193,7 +193,7 @@ export const cooking = {
      * genre.
      */
     reason: {
-      withStock: (food: string) => `Avec ce qui reste : ${food}`,
+      withStock: (food: string) => `Avec ce qui reste\u202f: ${food}`,
       protein: (grams: string) => `${grams} de protéines par part`,
       neverTried: (duration: string) => `Jamais essayée, ${duration} pour toi`,
       liked: 'Vous avez aimé',
@@ -201,15 +201,15 @@ export const cooking = {
       freezesWell: 'Se congèle bien',
     },
     change: 'Changer',
-    changeLabel: (title: string) => `Changer « ${title} »`,
+    changeLabel: (title: string) => `Changer «\u00a0${title}\u00a0»`,
     fine: 'Ça me va',
     another: 'Autre menu',
     choose: 'Je choisis',
     stamp: 'Menu validé',
-    validated: { strong: 'Menu validé !', after: ' Je prépare la liste de courses.' },
+    validated: { strong: 'Menu validé\u202f!', after: ' Je prépare la liste de courses.' },
     /** Proposé : ce que Popote dit au bout du classement, d'un menu périmé, de la dernière carte qu'on retire, ou sans rien à proposer. */
     noMore: 'Je n’ai pas d’autre menu à te proposer.',
-    stale: 'Le menu a changé entre-temps : en voici un à jour.',
+    stale: 'Le menu a changé entre-temps\u202f: en voici un à jour.',
     lastCard: 'Je garde au moins une recette au menu.',
     nothing: { strong: 'Je n’ai pas de menu à te proposer.', after: ' Choisis tes recettes.' },
     /**
@@ -223,16 +223,16 @@ export const cooking = {
         ...(appliance === null ? [] : [`avec ${applianceName(appliance).the}`]),
         ...(duration === null ? [] : [`en ${duration} au plus`]),
       ]
-      return { strong: `${capitalized(listed(said))} : compris.` }
+      return { strong: `${capitalized(listed(said))}\u202f: compris.` }
     },
-    notUnderstood: 'Je n’ai pas compris ce que tu veux changer. Dis-le autrement ?',
+    notUnderstood: 'Je n’ai pas compris ce que tu veux changer. Dis-le autrement\u202f?',
     /** Proposé : la phrase en cours de lecture, et ce que dit Popote quand elle écarte trop d'aliments ou ne peut pas la lire. */
     reading: 'Je lis ta phrase…',
-    tooMany: 'Ça fait trop d’aliments à écarter d’un coup. Dis-en moins ?',
+    tooMany: 'Ça fait trop d’aliments à écarter d’un coup. Dis-en moins\u202f?',
     unreadable: 'Je n’arrive pas à lire ta phrase pour l’instant. Réessaie dans un moment.',
     /** Proposé : la feuille qu'ouvre la barre « Parle-moi, ou écris », et l'écoute qui n'a rien donné, où écrire reste possible. */
     say: {
-      title: 'Que veux-tu changer ?',
+      title: 'Que veux-tu changer\u202f?',
       phrase: 'Ta phrase',
       example: 'Pas de soupe, plutôt un plat au four',
       empty: 'Écris ce que tu veux changer.',

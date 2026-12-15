@@ -8,7 +8,7 @@ const isOne = (count: number) => plurals.select(count) === 'one'
 const counted = (count: number, one: string, many: string) => `${count} ${isOne(count) ? one : many}`
 
 /** Un titre de recette dans une phrase. Proposé : les guillemets le détachent, quel que soit son genre ou son nombre. */
-const quoted = (title: string) => `« ${title} »`
+const quoted = (title: string) => `«\u00a0${title}\u00a0»`
 
 /** « a », « a et b », « a, b et c ». */
 export function listed(all: readonly string[]): string {
@@ -57,8 +57,8 @@ const brickRank = (number: number) => `${number}.`
 const together = (cooks: number) => (cooks === 2 ? 'à deux' : `à ${cooks}`)
 
 export const plan = {
-  who: { strong: 'Qui cuisine ?' } satisfies Phrase,
-  withWhat: 'Avec quoi ?',
+  who: { strong: 'Qui cuisine\u202f?' } satisfies Phrase,
+  withWhat: 'Avec quoi\u202f?',
   cooks: 'Les cuisiniers',
   /** Proposé : un membre du foyer sans prénom, toi ou l'autre. */
   me: 'Moi',
@@ -79,7 +79,7 @@ export const plan = {
     return places > 1 || unit !== undefined ? `${name} · ${placesOf(code, places)}` : name
   },
   /** Proposé : le « … » d'un appareil et sa feuille (§ 10.1, « son bouton … change le nombre »). */
-  placesOf: (code: string) => `Les places : ${applianceName(code).name.toLocaleLowerCase('fr')}`,
+  placesOf: (code: string) => `Les places\u202f: ${applianceName(code).name.toLocaleLowerCase('fr')}`,
   places: {
     title: (code: string) => applianceName(code).name,
     count: (code: string, places: number) => placesOf(code, places),
@@ -95,7 +95,7 @@ export const plan = {
   refusal: {
     missingAppliance: (code: string, titles: readonly string[]): Phrase => ({
       strong: `Sans ${applianceName(code).name.toLocaleLowerCase('fr')}, pas de ${quotedList(titles)}.`,
-      after: ` Je rallume ${applianceName(code).the}, ou je les enlève ?`,
+      after: ` Je rallume ${applianceName(code).the}, ou je les enlève\u202f?`,
     }),
     turnOn: (code: string) => `Je rallume ${applianceName(code).the}`,
     removeThem: 'Je les enlève',
@@ -131,45 +131,45 @@ export const plan = {
   /** Proposé : le calcul n'a pas abouti (trop long, abandonné). */
   failed: { strong: 'Je n’ai pas réussi à préparer le plan.', after: ' Réessaie.' } satisfies Phrase,
   /** Proposé : le menu ou l'équipage a changé pendant la demande, ou depuis la lecture. */
-  stale: 'Le menu ou les cuisiniers viennent de changer : voici ce qui est posé.',
+  stale: 'Le menu ou les cuisiniers viennent de changer\u202f: voici ce qui est posé.',
   /** Proposé : une personne cochée n'est plus du foyer. */
-  cookLeft: 'Une personne cochée n’est plus du foyer : voici qui reste.',
+  cookLeft: 'Une personne cochée n’est plus du foyer\u202f: voici qui reste.',
   /** Proposé : un équipage que l'API refuse (un prénom blanc, une personne deux fois). */
-  invalid: 'Ces cuisiniers ne vont pas : un prénom manque, ou quelqu’un est là deux fois.',
+  invalid: 'Ces cuisiniers ne vont pas\u202f: un prénom manque, ou quelqu’un est là deux fois.',
 
   /**
    * Ce que le plan montre (§ 10.2) : « **1 h 50 à deux**, au lieu de 3 h 05 l'une après l'autre. », « **Seul : 2 h 35**. » ; la
    * comparaison, si l'API la donne.
    */
   headline: (duration: string, cooks: number, sequential: string | null): Phrase => ({
-    strong: cooks === 1 ? `Seul : ${duration}` : `${duration} ${together(cooks)}`,
+    strong: cooks === 1 ? `Seul\u202f: ${duration}` : `${duration} ${together(cooks)}`,
     after: sequential === null ? '.' : `, au lieu de ${sequential} l’une après l’autre.`,
   }),
-  finish: (time: string): Phrase => ({ before: 'Si on commence maintenant : fini à ', strong: time, after: '.' }),
+  finish: (time: string): Phrase => ({ before: 'Si on commence maintenant\u202f: fini à ', strong: time, after: '.' }),
 
   /** Proposé : ce que le plan a gagné (§ 10.2) ; l'API donne des codes et des identifiants, pas l'aliment d'une fusion. */
   gained: {
     label: 'Ce que le plan a gagné',
     merged: (gesture: string, titles: readonly string[]) => `${quoted(capitalized(gesture))}, une seule fois pour ${quotedList(titles)}.`,
-    ovenChain: (titles: readonly string[]) => `Le four enchaîne : ${titles.map(quoted).join(', puis ')}.`,
+    ovenChain: (titles: readonly string[]) => `Le four enchaîne\u202f: ${titles.map(quoted).join(', puis ')}.`,
     duringCooking: (cooking: string, working: string) => `Pendant que ${quoted(cooking)} cuit, on prépare ${quoted(working)}.`,
     /** « 52 min de gestes pour toi, 49 pour Léa. » : la première durée écrite en entier, les suivantes en minutes nues sous l'heure. */
     sharedWork: (shares: readonly { duration: string; who: string }[]) =>
       `${shares.map(({ duration, who }, rank) => `${duration}${rank === 0 ? ' de gestes' : ''} pour ${who}`).join(', ')}.`,
     you: 'toi',
-    longestFirst: (title: string) => `On commence par ${quoted(title)} : c’est le plus long.`,
+    longestFirst: (title: string) => `On commence par ${quoted(title)}\u202f: c’est le plus long.`,
   },
   /** Le goulot (§ 10.2) : « **Le four te ralentit.** Avec 3 plats à la fois : 12 min de moins. » */
   bottleneck: (code: string, places: number, gain: string): Phrase => {
     const { the, plural } = applianceName(code)
     return {
       strong: `${capitalized(the)} ${plural ? 'te ralentissent' : 'te ralentit'}.`,
-      after: ` Avec ${placesOf(code, places)} à la fois : ${gain} de moins.`,
+      after: ` Avec ${placesOf(code, places)} à la fois\u202f: ${gain} de moins.`,
     }
   },
   /** Aucun plan (§ 10.3) ; proposé : la phrase de la spec nomme les deux étapes, que l'API ne rend pas. */
   noPlan: (alone: boolean): Phrase => ({
-    strong: alone ? 'Je n’y arrive pas seul :' : 'Je n’y arrive pas :',
+    strong: alone ? 'Je n’y arrive pas seul\u202f:' : 'Je n’y arrive pas\u202f:',
     after: ' deux étapes enchaînées tombent en même temps.',
   }),
   /** Proposé : la recherche n'a pas trouvé de plan, sans prouver qu'il n'y en a pas. */
@@ -191,7 +191,7 @@ export const plan = {
       exit_take_out: 'Sortir',
       exit_turn_off: 'Couper le feu',
     },
-    name: (added: string | null, titles: readonly string[]) => [added, titles.join(' + ')].filter((part) => part !== null && part !== '').join(' : '),
+    name: (added: string | null, titles: readonly string[]) => [added, titles.join(' + ')].filter((part) => part !== null && part !== '').join('\u202f: '),
     rank: brickRank,
     numbered: (number: number, name: string) => `${brickRank(number)} ${name}`,
     nature: { hands: 'tes gestes', watch: 'à surveiller', alone: 'sans toi' },
@@ -202,7 +202,7 @@ export const plan = {
     capitalized,
   },
 
-  start: 'C’est parti !',
+  start: 'C’est parti\u202f!',
   /** Proposé : « C'est parti ! » refusé parce qu'une autre session du foyer est en cuisine. */
   elsewhere: 'Une autre session est déjà en cuisine.',
   goThere: 'Y aller',

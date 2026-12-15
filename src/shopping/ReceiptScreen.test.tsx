@@ -123,9 +123,9 @@ describe('la lecture (§ 13)', () => {
       'EPIN.SURG 600G à vérifier 2,95 €',
       'BEURRE DEMI-SEL sans prix',
     ])
-    expect(words(screen.getByText(texts.total).parentElement!)).toBe('Total 61,80 €')
+    expect(words(screen.getByText(plain(texts.total)).parentElement!)).toBe('Total 61,80 €')
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Supermarché du Centre')
-    expect(screen.queryByText(texts.totalOff)).toBeNull()
+    expect(screen.queryByText(plain(texts.totalOff))).toBeNull()
     expect(await verifieAxe(container)).toEqual([])
   })
 
@@ -133,7 +133,7 @@ describe('la lecture (§ 13)', () => {
     setUp([receiptDraft(READ.lines, { needs_check: true })])
     const { user } = await opens()
     await reads(user)
-    expect(screen.getByText(texts.totalOff)).toBeVisible()
+    expect(screen.getByText(plain(texts.totalOff))).toBeVisible()
   })
 
   it('un ticket déjà enregistré, relu de la même photo : il le dit, et ne se corrige plus', async () => {
@@ -205,8 +205,8 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await user.clear(field(texts.sheet.price))
     await user.type(field(texts.sheet.price), '2,599')
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.submit }))
-    expect(within(sheet()).getByText(texts.sheet.noLabel)).toBeVisible()
-    expect(within(sheet()).getByText(texts.sheet.badPrice)).toBeVisible()
+    expect(within(sheet()).getByText(plain(texts.sheet.noLabel))).toBeVisible()
+    expect(within(sheet()).getByText(plain(texts.sheet.badPrice))).toBeVisible()
     expect(received.writes).toEqual([])
 
     await user.type(field(texts.sheet.label), 'ÉPINARDS SURGELÉS 600G')
@@ -279,7 +279,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     await user.click(screen.getByRole('button', { name: texts.correct('EMMENTAL 200G') }))
     await user.click(within(sheet()).getByRole('button', { name: texts.sheet.remove }))
 
-    expect(await screen.findByText(texts.changed)).toBeVisible()
+    expect(await screen.findByText(plain(texts.changed))).toBeVisible()
     await waitFor(() => expect(ticketLines()).toEqual(['CHOU-FLEUR 1KG reconnue sur la liste : Chou-fleur 2,59 €']))
   })
 
@@ -305,7 +305,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     received.expire()
     await user.click(screen.getByRole('button', { name: texts.save }))
 
-    expect(await screen.findByText(texts.gone)).toBeVisible()
+    expect(await screen.findByText(plain(texts.gone))).toBeVisible()
     expect(screen.getByRole('button', { name: texts.takeButton })).toBeVisible()
   })
 
@@ -316,7 +316,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     received.failNextWrite(() => problem(404, 'brouillon_introuvable'))
     await user.click(screen.getByRole('button', { name: texts.save }))
 
-    expect(await screen.findByText(texts.gone)).toBeVisible()
+    expect(await screen.findByText(plain(texts.gone))).toBeVisible()
     expect(screen.getByRole('button', { name: texts.takeButton })).toBeVisible()
     expect(screen.queryByRole('list', { name: texts.label })).toBeNull()
   })
@@ -328,7 +328,7 @@ describe('corriger, puis « Enregistrer » (§ 13)', () => {
     received.failNextWrite(() => problem(422, 'requete_invalide'))
     await user.click(screen.getByRole('button', { name: texts.save }))
 
-    expect(await screen.findByText(texts.failed)).toBeVisible()
+    expect(await screen.findByText(plain(texts.failed))).toBeVisible()
     await user.click(screen.getByRole('button', { name: texts.save }))
     await waitFor(() => expect(screen.getByRole('button', { name: texts.saved })).toBeVisible())
     expect(received.writes).toHaveLength(2)

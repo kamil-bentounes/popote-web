@@ -23,9 +23,9 @@ const TITRES = [
   'Quiche lorraine',
 ]
 
-const recette = (rang: number) => ({
+const recette = (rang: number, titres = TITRES) => ({
   id: `00000000-0000-4000-8000-${String(rang + 1).padStart(12, '0')}`,
-  title: TITRES[rang],
+  title: titres[rang],
   // Une sur deux a sa photo : les deux vignettes se côtoient dans la grille.
   image_id: rang % 2 === 0 ? `00000000-0000-4000-8000-${String(rang + 1).padStart(8, '0')}aaaa` : null,
   active_min: [15, 70, 25, 40][rang % 4],
@@ -40,7 +40,7 @@ const recette = (rang: number) => ({
 const PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><defs><linearGradient id="g" x2="1" y2="1">
 <stop offset="0" stop-color="#e9a23b"/><stop offset="1" stop-color="#b5452a"/></linearGradient></defs><rect width="4" height="3" fill="url(#g)"/></svg>`
 
-async function simuleLApi(context: BrowserContext) {
+async function simuleLApi(context: BrowserContext, titres = TITRES) {
   const lectures: string[] = []
   await context.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -49,7 +49,7 @@ async function simuleLApi(context: BrowserContext) {
     if (url.pathname === '/api/v1/recipes') {
       lectures.push(url.search)
       const debut = Number(url.searchParams.get('cursor') ?? 0)
-      const toutes = url.searchParams.get('q') === 'zzz' ? [] : TITRES.map((_, rang) => recette(rang))
+      const toutes = url.searchParams.get('q') === 'zzz' ? [] : titres.map((_, rang) => recette(rang, titres))
       const items = toutes.slice(debut, debut + 10)
       return route.fulfill({ json: { items, next_cursor: debut + 10 < toutes.length ? String(debut + 10) : null } })
     }
@@ -134,6 +134,35 @@ test('la liste : dix vignettes, photos et carrés, filtres et page suivante ; 44
   await pose(page)
   expect((await new AxeBuilder({ page }).withTags(BALISES).analyze()).violations).toEqual([])
   await capture(page, info, 'filtre.png')
+})
+
+test('un mot plus large que sa vignette se coupe là où le navigateur met un trait d’union, jamais au milieu d’une syllabe sans trait', async ({
+  page,
+  context,
+}, info) => {
+  await simuleLApi(context, ['Gratin hyperprotéiné façon brandade', 'Bœuf sauce worcestershire', 'Gâteau anticonstitutionnellement moelleux'])
+  await page.goto('/recettes')
+  const liste = page.getByRole('list', { name: 'Les recettes' })
+  await expect(liste.getByRole('listitem')).toHaveCount(3)
+  await pose(page)
+  const coupesSansTrait = await liste.getByRole('heading').evaluateAll((titres) =>
+    titres.flatMap((titre) => {
+      const marcheur = document.createTreeWalker(titre, NodeFilter.SHOW_TEXT)
+      const coupes: string[] = []
+      for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
+        if (getComputedStyle(noeud.parentElement!).hyphens === 'auto') continue
+        for (const mot of (noeud.textContent ?? '').matchAll(/\S+/g)) {
+          const etendue = document.createRange()
+          etendue.setStart(noeud, mot.index)
+          etendue.setEnd(noeud, mot.index + mot[0].length)
+          if (new Set([...etendue.getClientRects()].filter((boite) => boite.width > 0).map((boite) => Math.round(boite.top))).size > 1) coupes.push(mot[0])
+        }
+      }
+      return coupes
+    }),
+  )
+  expect(coupesSansTrait).toEqual([])
+  await capture(page, info, 'titres-longs.png')
 })
 
 test('rien ne correspond : Popote le dit dans sa bulle, et la page passe axe', async ({ page, context }, info) => {
