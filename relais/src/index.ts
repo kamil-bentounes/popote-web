@@ -164,6 +164,11 @@ async function relaie(request: Request, url: URL, env: Env): Promise<Response> {
     console.error('relais : RELAY_SECRET absent de la configuration')
     return amontIndisponible()
   }
+  // La prod n'a pas son adresse dans `wrangler.jsonc` : un déploiement qui ne la pose pas la laisse absente.
+  if (!env.API_ORIGIN) {
+    console.error('relais : API_ORIGIN absente de la configuration')
+    return amontIndisponible()
+  }
   // Le chemin déjà normalisé par `URL` (`..` résolus) est posé sur l'origine configurée : la cible ne
   // peut sortir ni de l'hôte ni du préfixe /api/.
   const cible = new URL(env.API_ORIGIN)

@@ -16,7 +16,8 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
 
 Le passage en prêt (`ready_for_review`) rejoue toute la CI sur le même commit ; un envoi sur une PR prête la joue aussi. Un run dépassé
-d'une même PR est annulé (`concurrency`), jamais un run de `main`.
+d'une même PR est annulé (`concurrency`), jamais un run de `main`. La prod ne se déploie jamais sur un envoi : `deploie-prod.yml`, lancé à la
+main, n'accepte qu'un commit de `main` dont `resultat` est vert (`docs/exploitation-front.md`, « La mise en prod »).
 
 **Un brouillon ne doit jamais passer pour vérifié.** Un job sauté compte comme réussi pour la règle de branche : sur un brouillon, les jobs de la
 CI complète sont donc sautés sous un **autre nom**. GitHub n'évalue pas le `name:` d'un job sauté : le contrôle porte le texte de
