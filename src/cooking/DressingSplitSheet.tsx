@@ -20,7 +20,8 @@ interface DressingSplitSheetProps {
 
 /**
  * « 3 pour moi, 1 pour Léa » (§ 12.1) : les barquettes de chacun, dont la somme fait celles de la recette. Seule dans son foyer, une
- * personne n'y règle que leur nombre : tout est pour elle. « Parts égales » garde le nombre et rend le partage à l'API.
+ * personne n'y règle que leur nombre : tout est pour elle. « Parts égales » garde le nombre et rend le partage à l'API. À sa borne, un
+ * bouton attend sans quitter le focus.
  */
 export function DressingSplitSheet({ open, onClose, recipe, members, onChange }: DressingSplitSheetProps) {
   const [counts, setCounts] = useState(() => startingCounts(recipe, members))
@@ -40,7 +41,7 @@ export function DressingSplitSheet({ open, onClose, recipe, members, onChange }:
               variant="blanc"
               className="w-11.5 px-0"
               aria-label={texts.fewer(memberName(member))}
-              disabled={counts[rank] === 0 || total === 1}
+              pause={counts[rank] === 0 || total === 1}
               onClick={() => add(rank, -1)}
             >
               <Minus className="size-5" />
@@ -51,7 +52,7 @@ export function DressingSplitSheet({ open, onClose, recipe, members, onChange }:
               variant="blanc"
               className="w-11.5 px-0"
               aria-label={texts.more(memberName(member))}
-              disabled={total === CONTAINERS_MAX}
+              pause={total === CONTAINERS_MAX}
               onClick={() => add(rank, 1)}
             >
               <Plus className="size-5" />

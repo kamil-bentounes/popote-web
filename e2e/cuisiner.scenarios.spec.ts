@@ -583,6 +583,26 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
   expect(unexpected).toEqual([])
 })
 
+test('le partage au clavier : « Une de moins pour Sam » jusqu’à zéro garde le focus, et ne descend pas plus bas', async ({ page }) => {
+  const unexpected: string[] = []
+  const api = toStore()
+  const end = dressingAndStoring(api, sessionId(1))
+  await connect(page, SAM, [...api.handlers, ...end.handlers], unexpected)
+  await page.goto(storingOf(sessionId(1)))
+  await dressingCard(page, 1).getByRole('button', { name: 'Changer le partage' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Combien pour chacun\u202f?' })
+  const fewer = sheet.getByRole('button', { name: 'Une de moins pour Sam' })
+  await fewer.focus()
+  for (let pressed = 0; pressed < 6; pressed += 1) await page.keyboard.press('Enter')
+  await expect(fewer).toBeFocused()
+  await expect(fewer).toHaveAttribute('aria-disabled', 'true')
+  const total = await sheet.getByRole('status').textContent()
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByRole('status')).toHaveText(total!)
+  await expect(fewer).toBeFocused()
+  expect(unexpected).toEqual([])
+})
+
 test('20. Sam touche « Tout ranger » deux fois, et la première réponse se perd : 10 barquettes existent, pas 20 ; le placard a baissé une seule fois', async ({
   page,
   problemes,
