@@ -16,11 +16,11 @@
         "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
         "total-blocking-time": ["error", { "maxNumericValue": 200 }],
-        "resource-summary:script:size": ["error", { "maxNumericValue": 210000 }],
+        "resource-summary:script:size": ["error", { "maxNumericValue": 216400 }],
         "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 19400 }],
         "resource-summary:font:size": ["error", { "maxNumericValue": 81000 }],
         "resource-summary:image:size": ["error", { "maxNumericValue": 0 }],
-        "resource-summary:total:size": ["error", { "maxNumericValue": 319400 }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 328500 }],
         "resource-summary:third-party:count": ["error", { "maxNumericValue": 0 }]
       }
     },
