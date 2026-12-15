@@ -1302,7 +1302,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « C'est fait »
-         * @description Seule la personne de la place annonce son virement (`404 virement_introuvable` pour celui de l'autre). Refusée tant que sa part n'est pas acceptée (`409 part_a_confirmer`), si le virement est déjà reçu (`409 virement_recu`) ou si `transfer_version` n'est plus la sienne (`409 virement_perime`). Rejouée : `200`, `outcome: already_done`, rien de plus n'est écrit.
+         * @description Seule la personne de la place annonce son virement (`404 virement_introuvable` pour celui de l'autre). Reçu en partie, il annonce ce qui manque. Refusée tant que sa part n'est pas acceptée (`409 part_a_confirmer`), si le virement est reçu en entier (`409 virement_recu`) ou si `transfer_version` n'est plus la sienne (`409 virement_perime`). Rejouée : `200`, `outcome: already_done`, rien de plus n'est écrit.
          */
         post: operations["create_budget_transfer_declaration"];
         delete?: never;
@@ -1342,7 +1342,7 @@ export interface paths {
         put?: never;
         /**
          * Dire « Pas encore fait »
-         * @description Revient en arrière tant que rien n'est reçu : `409 virement_recu` sinon. Mêmes refus que « C'est fait » ; rejouée sur un virement qui n'est pas annoncé : `200`, `outcome: already_done`.
+         * @description Revient en arrière tant que le virement n'est pas reçu en entier : `409 virement_recu` sinon. Mêmes refus que « C'est fait » ; rejouée sur un virement qui n'est pas annoncé : `200`, `outcome: already_done`.
          */
         post: operations["create_budget_transfer_retraction"];
         delete?: never;
@@ -6302,6 +6302,7 @@ export interface components {
         };
         /** Bulle */
         Bulle: {
+            /** @description Pour `transfer_due` et `transfer_announced` : ce qui reste à verser ; d'un virement reçu en partie, ce qui manque. */
             amount: components["schemas"]["Montant"] | null;
             /** Count */
             count: number | null;
@@ -20762,7 +20763,10 @@ export interface components {
         };
         /** TuileVirement */
         TuileVirement: {
-            /** Amount Cents */
+            /**
+             * Amount Cents
+             * @description Ce qui reste à verser ; d'un virement reçu en partie, ce qui manque.
+             */
             amount_cents: number;
             /** Late */
             late: boolean;
