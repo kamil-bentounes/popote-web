@@ -154,8 +154,8 @@ const earlier = (count: number): Schemas['ThreadMessage'][] =>
   Array.from({ length: count }, (_, index) => {
     const at = `${TODAY}T17:${String(index).padStart(2, '0')}:00Z`
     return [
-      { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: `Question ${index + 1}` }], block_ref: null, action: null },
-      { role: 'assistant' as const, at, segments: [{ t: 'txt' as const, v: `Réponse ${index + 1}` }], block_ref: null, action: null },
+      { role: 'person' as const, at, segments: [{ t: 'txt' as const, v: `Question ${index + 1}` }], block_ref: null, action: null, turn_id: null },
+      { role: 'assistant' as const, at, segments: [{ t: 'txt' as const, v: `Réponse ${index + 1}` }], block_ref: null, action: null, turn_id: null },
     ]
   }).flat()
 const problem = (status: number, code: string, extra: object = {}): Reply => ({ status, json: { title: code, code, status, ...extra } })
@@ -506,7 +506,7 @@ export class TodayWorld {
       cancelled: false,
     })
     conversation.block = this.recap(conversation.lines, block.id, version + 1, 'validated')
-    conversation.messages.push({ role: 'assistant', at: SERVER_NOW, segments: [{ t: 'gras', v: 'Tout est noté.' }], block_ref: null, action: null })
+    conversation.messages.push({ role: 'assistant', at: SERVER_NOW, segments: [{ t: 'gras', v: 'Tout est noté.' }], block_ref: null, action: null, turn_id: null })
     const json: Schemas['BlockValidated'] = { block: conversation.block, meal_entry: this.entryNoted(me, id, 'done'), advance: null }
     return { status: 200, json }
   }
