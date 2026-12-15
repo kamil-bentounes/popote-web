@@ -4171,8 +4171,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Changer la quantité d'une ligne notée
-         * @description Une ligne d'une saisie, pour moi ou pour l'autre membre du foyer, jusqu'à 7 jours en arrière : en grammes, ou dans l'unité de la ligne aux grammes du jour où elle a été notée. Ses valeurs suivent ses grammes (corriger l'aliment depuis ne change pas le repas), et le stock la différence. `If-Match: "v<line_version>"` ; version périmée : `412` avec la ligne à jour (`current`). Une part ou une ligne sans quantité : `409 ligne_non_modifiable` ; plus de 7 jours : `422 cible_impossible`. La réponse porte la ligne, les jauges du jour et le morceau d'« Aujourd'hui ».
+         * Changer la quantité d'une ligne notée, ou en donner les vraies valeurs
+         * @description Une ligne d'une saisie, pour moi ou pour l'autre membre du foyer, jusqu'à 7 jours en arrière. `quantity` : en grammes, ou dans l'unité de la ligne aux grammes du jour où elle a été notée ; ses valeurs suivent ses grammes (corriger l'aliment depuis ne change pas le repas), et le stock la différence ; une part ou une ligne sans quantité : `409 ligne_non_modifiable`. `values` (« estimé » → « Je les donne ») : les vraies kcal et protéines d'une ligne libre, qui n'est plus estimée ; un aliment connu : `409 valeurs_connues` ; une part : `409 ligne_non_modifiable`. L'un ou les autres. `If-Match: "v<line_version>"` ; version périmée : `412` avec la ligne à jour (`current`). Plus de 7 jours : `422 cible_impossible`. La réponse porte la ligne, les jauges du jour et le morceau d'« Aujourd'hui ».
          */
         patch: operations["update_meal_line"];
         trace?: never;
@@ -4763,7 +4763,7 @@ export interface paths {
         get?: never;
         /**
          * Dire « Non, j'en ai » d'un article qu'une recette demande
-         * @description Au lieu de retirer les recettes qui le demandent : l'article passe dans « Déjà chez toi » pour les sessions que la ligne ne couvre pas encore, sans rien ajouter au placard. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne déjà dans « Déjà chez toi » rend `200` `already_done` quelle que soit la version ; un article qu'aucune recette ne demande : `409 pas_une_recette` ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` ; les deux avec la liste à jour.
+         * @description Au lieu de retirer les recettes qui le demandent : l'article passe dans « Déjà chez toi » pour les sessions que la ligne ne couvre pas encore et celles qui l'ont gardée pour plus tard (« J'ai fini », `keep_them`), sans rien ajouter au placard ; le reste gardé quitte la liste. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Une ligne déjà dans « Déjà chez toi » rend `200` `already_done` quelle que soit la version ; un article qu'aucune recette ne demande : `409 pas_une_recette` ; une version périmée ou une ligne qui n'est plus à acheter : `409 ligne_changee` ; les deux avec la liste à jour.
          */
         put: operations["have_shopping_line_at_home"];
         post?: never;
@@ -4883,7 +4883,7 @@ export interface paths {
         get?: never;
         /**
          * Cocher une ligne de la liste
-         * @description La quantité prise est celle que la personne avait sous les yeux ; l'article entre au placard au lieu que dit son rayon (l'entretien et l'hygiène n'y entrent pas). Une ligne sans quantité se coche d'une prise vide, rien n'entre au placard ; une ligne `partly` se complète de son reste, à sa version : la prise devient la somme. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Recocher de la même quantité rend `200` `already_done` quelle que soit la version ; une autre quantité, une version périmée ou une ligne qui n'est plus sur la liste : `409 ligne_changee` avec la liste à jour.
+         * @description La quantité prise est celle que la personne avait sous les yeux ; l'article entre au placard au lieu que dit son rayon (l'entretien et l'hygiène n'y entrent pas). Une ligne sans quantité se coche d'une prise vide, rien n'entre au placard ; une ligne `partly` se complète de son reste, à sa version : la prise devient la somme. `If-Match: "v<version>"` porte la `version` de la ligne lue sur la liste (`"v0"` : jamais écrite). Recocher de la même quantité rend `200` `already_done` quelle que soit la version ; une autre quantité, une version périmée, une ligne déjà dans « Déjà chez toi » ou qui n'est plus sur la liste : `409 ligne_changee` avec la liste à jour.
          */
         put: operations["check_shopping_line"];
         post?: never;
@@ -5076,7 +5076,7 @@ export interface paths {
         put?: never;
         /**
          * Un tour de l'assistant, en flux
-         * @description Rend `text/event-stream` : `fil` (`turn_id`), `etat` (`pense`, puis `outil` avec les noms des outils lus), `texte` (les segments de la réponse), `limite` (`back_at`) quand l'assistant se repose, puis `fin`, le `TurnReply`. `erreur` (`issue` : `panne`, `delai`, `fil_perdu`) clôt un tour sans réponse ; le tour suivant reprend son message. Un commentaire `: battement` passe toutes les 15 s. Le même `turn_id` avec le même corps rend la réponse gardée en JSON (`200`), sans rappeler de modèle ; avec un autre corps : `422 cle_idempotence_reutilisee`. Un tour en cours sur le fil : `409 fil_occupe`. Un message de plus de 2000 caractères : `422 message_trop_long`. 8 tours par minute et par personne : au-delà, `429 trop_de_requetes`. Toute la chaîne de réponse au repos (`GET /assistant/limite` en `rest`) : `429 limite_assistant`, avec `Retry-After`, `cause` et `back_at`. L'assistant en pause, sans modèle ou sans heure de retour connue : `503 assistant_indisponible`. Un fil d'un autre, d'un autre foyer ou échu : `404 fil_introuvable`.
+         * @description Rend `text/event-stream` : `fil` (`turn_id`), `etat` (`pense`, puis `outil` avec les noms des outils lus), `texte` (les segments de la réponse), `limite` (`back_at`) quand l'assistant se repose, puis `fin`, le `TurnReply`. `erreur` (`issue` : `panne`, `delai`, `fil_perdu`) clôt un tour sans réponse ; le tour suivant reprend son message. Un commentaire `: battement` passe toutes les 15 s. Le même `turn_id` avec le même corps rend la réponse gardée en JSON (`200`), sans rappeler de modèle ; avec un autre corps : `422 cle_idempotence_reutilisee`. Un tour en cours sur le fil : `409 fil_occupe`. Un message de plus de 2000 caractères : `422 message_trop_long`. 8 tours par minute et par personne : au-delà, `429 trop_de_requetes`. Toute la chaîne de réponse au repos (`GET /assistant/limite` en `rest`) : `429 limite_assistant`, avec `Retry-After`, `cause` et `back_at`. L'assistant en pause, sans modèle ou sans heure de retour connue : `503 assistant_indisponible`. Un fil d'un autre, d'un autre foyer ou échu : `404 fil_introuvable` ; une cible pour une personne hors du foyer (`target.person_id`) : `404 introuvable`, sans ouvrir de tour.
          */
         post: operations["send_thread_message"];
         delete?: never;
@@ -6378,7 +6378,7 @@ export interface components {
              * Meal
              * @enum {string}
              */
-            meal: "lunch" | "dinner";
+            meal: "lunch" | "dinner" | "rest";
             /**
              * Version
              * @description La version de la saisie annulée.
@@ -8486,7 +8486,7 @@ export interface components {
             protein_g: number;
             /**
              * Provenance
-             * @description D'où viennent les valeurs : une part, un produit connu, une estimation.
+             * @description D'où viennent les valeurs : une part, un produit connu, une estimation (une ligne libre, que `estimated` dit exacte une fois ses vraies valeurs données).
              * @enum {string}
              */
             provenance: "portion" | "known_food" | "estimate";
@@ -11823,10 +11823,15 @@ export interface components {
              */
             code: "liked";
         };
-        /** LineChange */
+        /**
+         * LineChange
+         * @description La quantité de la ligne, ou ses vraies valeurs : l'une ou les autres, jamais les deux.
+         */
         "LineChange-Input": {
             /** @description En grammes, ou dans l'unité de la ligne (`quantity.unit`) ; 5 kg au plus en tout. */
-            quantity: components["schemas"]["Quantity-Input"];
+            quantity?: components["schemas"]["Quantity-Input"] | null;
+            /** @description « estimé » → « Je les donne » : les vraies valeurs d'une ligne libre, qui n'est plus estimée ; sa quantité reste. */
+            values?: components["schemas"]["LineValues"] | null;
         };
         /** LineChange */
         "LineChange-Output": {
@@ -11986,6 +11991,19 @@ export interface components {
          * @enum {string}
          */
         LineState: "recognized" | "to_confirm" | "how_much" | "seasoning" | "no_quantity" | "not_recognized";
+        /**
+         * LineValues
+         * @description Les vraies valeurs d'une ligne libre, aux bornes de sa saisie (`Free`).
+         */
+        LineValues: {
+            /** Kcal */
+            kcal: number;
+            /**
+             * Protein G
+             * @description En grammes, au dixième.
+             */
+            protein_g: number;
+        };
         /** LinkReading */
         LinkReading: {
             /**
@@ -12177,7 +12195,7 @@ export interface components {
              * Meal
              * @enum {string}
              */
-            meal: "lunch" | "dinner";
+            meal: "lunch" | "dinner" | "rest";
             /**
              * Version
              * @description La version qu'« Annuler » envoie.
@@ -12380,6 +12398,11 @@ export interface components {
             lines: components["schemas"]["RecapLine"][];
             /** Missing */
             missing: number;
+            /**
+             * Person Id
+             * @description L'autre membre du foyer, quand le repas est le sien (le rattrapage pour lui) ; `null` pour le repas de la personne qui parle. Il reste quand le repas change.
+             */
+            person_id?: string | null;
             question: components["schemas"]["Question"] | null;
             target: components["schemas"]["MealTarget"] | null;
             total: components["schemas"]["Total"];
@@ -12448,7 +12471,8 @@ export interface components {
         /**
          * MealTarget
          * @description Un repas : celui que l'écran d'accueil montre, ou celui que la phrase nomme ; jamais celui de
-         *     l'horloge. `portion_id` : le plat prévu de ce repas, nul sans plat prévu.
+         *     l'horloge. `portion_id` : le plat prévu de ce repas, nul sans plat prévu (le reste de la journée n'en a
+         *     jamais).
          */
         MealTarget: {
             /**
@@ -12460,7 +12484,7 @@ export interface components {
              * Meal
              * @enum {string}
              */
-            meal: "lunch" | "dinner";
+            meal: "lunch" | "dinner" | "rest";
             /** Portion Id */
             portion_id: string | null;
         };
@@ -13390,9 +13414,10 @@ export interface components {
             items: (components["schemas"]["PlannedDish"] | components["schemas"]["StockDish"] | components["schemas"]["Food"] | components["schemas"]["Free"] | components["schemas"]["ExtraPortion"])[];
             /**
              * Meal
+             * @description `rest` : le reste de la journée, qui ne prend que des lignes `food` et `free`, sans `part_fate` ; chaque saisie s'y ajoute (`addition`).
              * @enum {string}
              */
-            meal: "lunch" | "dinner";
+            meal: "lunch" | "dinner" | "rest";
             /**
              * Part Fate
              * @description Le devenir de la part prévue qu'on ne mange pas : « Au frigo » (`fridge`, libre, avec une offre de repas vide), « Au congélateur » (`freezer`), « À la poubelle » (`trash`). Pris seulement quand la saisie note le repas sans manger sa part prévue, ignoré sinon ; nul : la part attend sa réponse (`POST /parts/{portion_id}/fates`).
@@ -13629,7 +13654,7 @@ export interface components {
             protein_g: number;
             /**
              * Provenance
-             * @description D'où viennent les valeurs : une part, un produit connu, une estimation.
+             * @description D'où viennent les valeurs : une part, un produit connu, une estimation (une ligne libre, que `estimated` dit exacte une fois ses vraies valeurs données).
              * @enum {string}
              */
             provenance: "portion" | "known_food" | "estimate";
@@ -19119,7 +19144,10 @@ export interface components {
              * @description Un aliment, sous son nom courant (« Courgette ») ; sous son nom entier si un autre aliment de la liste a le même. Une ligne de recette à confirmer, sous le nom que la recette écrit, sans sa quantité (« Colin »). Un article ajouté, tel qu'il a été dit.
              */
             name: string;
-            /** Needs */
+            /**
+             * Needs
+             * @description Les sessions que la ligne retient encore ; une session qu'elle couvre déjà (cochée, au placard, « Je les ai déjà », « Je repasserai ») n'y est plus.
+             */
             needs: components["schemas"]["SessionNeed"][];
             /**
              * Recurring
@@ -20850,9 +20878,15 @@ export interface components {
             day: string;
             /**
              * Meal
+             * @description `rest` : le reste de la journée (le bloc « + Ajouter » du jour), qui n'a jamais de plat prévu.
              * @enum {string}
              */
-            meal: "lunch" | "dinner";
+            meal: "lunch" | "dinner" | "rest";
+            /**
+             * Person Id
+             * @description Le membre du foyer dont l'écran montre le repas (« Rattraper pour Léa ») : le récapitulatif note son repas, avec sa part prévue. Absent ou `null` : le repas de la personne. Hors du foyer : `404 introuvable`, et aucun tour ne s'ouvre.
+             */
+            person_id?: string | null;
             /**
              * Portion Id
              * @description `null` quand aucun plat n'est prévu.
@@ -56075,7 +56109,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description `ligne_non_modifiable`, ou un envoi en cours. */
+            /** @description `ligne_non_modifiable`, `valeurs_connues`, ou un envoi en cours. */
             409: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
