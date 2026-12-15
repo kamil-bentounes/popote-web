@@ -1,7 +1,7 @@
 // Les phrases de l'écran Semaine (spec du monde Semaine et Frigo, § 4.4, § 5 et § 16), au mot près. Les jours arrivent déjà écrits
 // (`src/week/days.ts`) : ce catalogue ne compte aucune date. Les phrases marquées « proposé » manquent à la spec (question posée).
 import type { Phrase } from './budget'
-import { pluralOf } from './today'
+import { inSentence, pluralOf } from './today'
 
 const plurals = new Intl.PluralRules('fr')
 const isOne = (count: number) => plurals.select(count) === 'one'
@@ -34,8 +34,10 @@ function restMoment(offset: number, weekday: string): string {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** « de gratin », « d’omelette » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). */
+/** « de Léa », « d’Anaïs » : l'élision devant une voyelle ; jamais devant un « h », souvent aspiré (« de hachis »). Un plat : `ofDish`. */
 export const of = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(name) ? `d’${name}` : `de ${name}`)
+/** « de gratin de courgettes » : le nom d'un plat dans une phrase, sans sa majuscule ; un sigle la garde. */
+export const ofDish = (dish: string) => of(inSentence(dish))
 
 export const week = {
   heading: 'Semaine',
@@ -100,7 +102,7 @@ export const week = {
      */
     partTaken: (taker: string, count: number, dish: string | null, when: string | null, offer: string | null): Phrase => {
       const after = offer !== null ? ` ${offer}` : count <= 1 && when !== null ? ` Ton repas de ${when} est à remplir.` : ''
-      return count <= 1 ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${of(dish)}`}.`, after } : { strong: `${taker} a mangé ${count} parts prévues pour toi.`, after }
+      return count <= 1 ? { strong: `${taker} a mangé ta part${dish === null ? '' : ` ${ofDish(dish)}`}.`, after } : { strong: `${taker} a mangé ${count} parts prévues pour toi.`, after }
     },
     /** Le bouton de la bulle 1 sans remplacement : la bulle ne dit plus ces parts, l'écran va au repas perdu. */
     look: 'Je regarde',
@@ -113,8 +115,8 @@ export const week = {
     },
     unplacedPortions: (count: number, dish: string, before: string): Phrase =>
       isOne(count)
-        ? { strong: `Une part ${of(dish)}`, after: ` n’est prévue nulle part avant ${before}.` }
-        : { strong: `${count} parts ${of(dish)}`, after: ` ne sont prévues nulle part avant ${before}.` },
+        ? { strong: `Une part ${ofDish(dish)}`, after: ` n’est prévue nulle part avant ${before}.` }
+        : { strong: `${count} parts ${ofDish(dish)}`, after: ` ne sont prévues nulle part avant ${before}.` },
     /** « Hier, 2 repas pas notés. » ; sur plusieurs jours, « Depuis lundi, 4 repas pas notés. » (proposé). */
     uncaughtMeals: (count: number, oldest: string, sameDay: boolean): Phrase => ({
       strong: `${sameDay ? capitalized(oldest) : `Depuis ${oldest}`}, ${count} ${isOne(count) ? 'repas pas noté' : 'repas pas notés'}.`,
@@ -174,13 +176,13 @@ export const week = {
     understood: 'D’accord',
     stamp: 'Semaine prête',
     /** « Je te dirai quand sortir le curry. » : l'article du plat n'est pas connu, la phrase dit « les parts de curry » (proposé). */
-    done: (toTakeOut: string | null): Phrase => ({ strong: 'C’est posé\u202f!', after: toTakeOut === null ? '' : ` Je te dirai quand sortir les parts ${of(toTakeOut)}.` }),
+    done: (toTakeOut: string | null): Phrase => ({ strong: 'C’est posé\u202f!', after: toTakeOut === null ? '' : ` Je te dirai quand sortir les parts ${ofDish(toTakeOut)}.` }),
     /** « Il reste 12 parts de chili au congélateur. » Au frigo et sorties : proposé. */
     leftFree: (count: number, dish: string, place: 'taken_out' | 'fridge' | 'freezer') => {
       const where = { taken_out: isOne(count) ? 'sortie' : 'sorties', fridge: 'au frigo', freezer: 'au congélateur' }[place]
-      return isOne(count) ? `Il reste une part ${of(dish)} ${where}.` : `Il reste ${count} parts ${of(dish)} ${where}.`
+      return isOne(count) ? `Il reste une part ${ofDish(dish)} ${where}.` : `Il reste ${count} parts ${ofDish(dish)} ${where}.`
     },
-    wontLast: (count: number, dish: string) => (isOne(count) ? `Une part ${of(dish)} ne tiendra pas.` : `${count} parts ${of(dish)} ne tiendront pas.`),
+    wontLast: (count: number, dish: string) => (isOne(count) ? `Une part ${ofDish(dish)} ne tiendra pas.` : `${count} parts ${ofDish(dish)} ne tiendront pas.`),
     /** La spec écrit « Le gratin ne se congèle pas. » : l'article du plat n'est pas connu (proposé). */
     notFreezable: 'Ce plat ne se congèle pas.',
   },
@@ -212,15 +214,15 @@ export const week = {
      */
     stays: (who: Who, day: string, dish: string, place: 'fridge' | 'freezer'): Phrase => {
       const where = place === 'fridge' ? 'au frigo' : 'au congélateur'
-      if (who.kind === 'both') return { strong: `Vous ne mangez pas là ${day}\u202f?`, after: ` Vos parts ${of(dish)} restent ${where}.` }
-      if (who.kind === 'me') return { strong: `Tu ne manges pas là ${day}\u202f?`, after: ` Ta part ${of(dish)} reste ${where}.` }
-      return { strong: `${who.firstName} ne mange pas là ${day}\u202f?`, after: ` Sa part ${of(dish)} reste ${where}.` }
+      if (who.kind === 'both') return { strong: `Vous ne mangez pas là ${day}\u202f?`, after: ` Vos parts ${ofDish(dish)} restent ${where}.` }
+      if (who.kind === 'me') return { strong: `Tu ne manges pas là ${day}\u202f?`, after: ` Ta part ${ofDish(dish)} reste ${where}.` }
+      return { strong: `${who.firstName} ne mange pas là ${day}\u202f?`, after: ` Sa part ${ofDish(dish)} reste ${where}.` }
     },
     /** Proposé : « Ta part de gratin redevient libre. » */
     released: (who: Who, dish: string): Phrase => {
-      if (who.kind === 'both') return { strong: `Vos parts ${of(dish)} redeviennent libres.` }
-      if (who.kind === 'me') return { strong: `Ta part ${of(dish)} redevient libre.` }
-      return { strong: `La part ${of(dish)} de ${who.firstName} redevient libre.` }
+      if (who.kind === 'both') return { strong: `Vos parts ${ofDish(dish)} redeviennent libres.` }
+      if (who.kind === 'me') return { strong: `Ta part ${ofDish(dish)} redevient libre.` }
+      return { strong: `La part ${ofDish(dish)} de ${who.firstName} redevient libre.` }
     },
     /** « **Léa vient de changer ce repas.** Regarde, et réessaie. » ; changé de ma main ailleurs, ou par un ancien membre : proposé. */
     changedBy: (firstName: string | null): Phrase => ({
@@ -230,10 +232,10 @@ export const week = {
     /** « **Pas possible pour Léa.** » ; `names` dit « toi » pour moi. */
     notPossibleFor: (names: readonly string[]): Phrase => ({ strong: `Pas possible pour ${list.format(names)}.` }),
     /** « Il n'y a plus de gratin pour Léa. » ; sans le nom du plat : proposé. */
-    noneLeft: (dish: string | null, names: readonly string[]): Phrase => ({ strong: `Il n’y a plus ${dish === null ? 'de part' : of(dish)} pour ${list.format(names)}.` }),
+    noneLeft: (dish: string | null, names: readonly string[]): Phrase => ({ strong: `Il n’y a plus ${dish === null ? 'de part' : ofDish(dish)} pour ${list.format(names)}.` }),
     /** La spec écrit « Trop tard pour les lasagnes : » ; l'article du plat n'est pas connu : « les parts de » (proposé). */
     tooLate: (dish: string | null, before: string): Phrase => ({
-      strong: `Trop tard pour les parts${dish === null ? '' : ` ${of(dish)}`}\u202f:`,
+      strong: `Trop tard pour les parts${dish === null ? '' : ` ${ofDish(dish)}`}\u202f:`,
       after: ` elles sont à manger avant ${before}.`,
     }),
     /** Proposé. */
@@ -274,7 +276,7 @@ export const week = {
     unread: 'Je n’ai pas pu lire les repas.',
     planned: (when: string, name: string | null, dish: string): Phrase => ({
       strong: `${capitalized(when)}\u202f:`,
-      after: ` ${name === null ? 'tu avais' : `${name} avait`} prévu une part ${of(dish)}\u202f: mangée\u202f?`,
+      after: ` ${name === null ? 'tu avais' : `${name} avait`} prévu une part ${ofDish(dish)}\u202f: mangée\u202f?`,
     }),
     /** Proposé : ce qu'on avait écrit pour « Autre chose » se rappelle. */
     plannedOther: (when: string, name: string | null, label: string): Phrase => ({
@@ -302,7 +304,7 @@ export const week = {
     daySkipped: (day: string) => `${capitalized(day)}\u202f: je ne le note pas.`,
     /** Proposé : le récapitulatif de « Rien ». */
     nothingEaten: (when: string) => `${capitalized(when)}\u202f: rien.`,
-    partFate: (dish: string, name: string | null) => (name === null ? `Et ta part ${of(dish)}\u202f?` : `Et la part ${of(dish)} de ${name}\u202f?`),
+    partFate: (dish: string, name: string | null) => (name === null ? `Et ta part ${ofDish(dish)}\u202f?` : `Et la part ${ofDish(dish)} de ${name}\u202f?`),
     fates: { fridge: 'Au frigo', freezer: 'Au congélateur', trash: 'À la poubelle' },
     note: 'Noter',
     back: 'Retour',
@@ -321,7 +323,7 @@ export const week = {
     /** « **Mardi est complet.** » */
     complete: (day: string): Phrase => ({ strong: `${capitalized(day)} est complet.` }),
     /** « Il n'y a plus de lasagnes. » */
-    noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${of(dish)}.` }),
+    noneLeft: (dish: string): Phrase => ({ strong: `Il n’y a plus ${ofDish(dish)}.` }),
     /** Proposé : plus aucune carte. */
     done: 'C’est tout rattrapé\u202f!',
     close: 'Fermer',
@@ -478,12 +480,12 @@ export const week = {
     /** Proposé. */
     empty: 'Rien au frigo ni au congélateur.',
     /** Proposé : les deux boutons du compteur d'un plat. */
-    more: (dish: string) => `Une part ${of(dish)} en plus`,
-    less: (dish: string) => `Une part ${of(dish)} en moins`,
+    more: (dish: string) => `Une part ${ofDish(dish)} en plus`,
+    less: (dish: string) => `Une part ${ofDish(dish)} en moins`,
     /** Proposé : passer au récapitulatif. */
     done: 'C’est tout',
     /** « 2 parts de gratin », « 1 part de curry (à décongeler) » */
-    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${of(dish)}${thaw ? ' (à décongeler)' : ''}`,
+    item: (count: number, dish: string, thaw: boolean) => `${count} ${isOne(count) ? 'part' : 'parts'} ${ofDish(dish)}${thaw ? ' (à décongeler)' : ''}`,
     /** « **Si j'ai bien compris :** 2 parts de gratin et 1 part de curry (à décongeler), ≈ 1 450 kcal, 70 g de protéines. » */
     recap: (items: readonly string[], kcal: number, protein: number): Phrase => ({
       strong: 'Si j’ai bien compris\u202f:',
@@ -494,7 +496,7 @@ export const week = {
     note: 'Noter',
     edit: 'Modifier',
     /** « **Je te mets du gratin ?** », avec le repas visé (proposé). */
-    replace: (dish: string, when: string) => `Je te mets une part ${of(dish)} ${when}\u202f?`,
+    replace: (dish: string, when: string) => `Je te mets une part ${ofDish(dish)} ${when}\u202f?`,
     yes: 'Oui',
     later: 'Je verrai',
     /** Proposé. */

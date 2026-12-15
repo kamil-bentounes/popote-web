@@ -259,6 +259,15 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(await recap(user, sheet)).toBe('Si j’ai bien compris : 2 parts de gratin, ≈ 960 kcal, 56 g de protéines.')
   })
 
+  it('le nom du plat perd sa majuscule au milieu de la phrase : le compteur et le récapitulatif', async () => {
+    eatMoreApi({ fridge: [() => HttpResponse.json(fridgeView({ fridge: { dishes: [dish('Gratin de courgettes', { dish_id: GRATIN, portions: 1 })] } }))] })
+    const { user, sheet } = await eatsMore()
+
+    await user.click(within(sheet).getByRole('button', { name: 'Une part de gratin de courgettes en plus' }))
+
+    expect(await recap(user, sheet)).toMatch(/^Si j’ai bien compris : 1 part de gratin de courgettes, ≈ /)
+  })
+
   it('chaque étagère prend la part de son lieu ; une part prévue pour un de mes repas à venir : « Il t’en manquera une … »', async () => {
     const api = eatMoreApi()
     const { user, sheet } = await eatsMore()
