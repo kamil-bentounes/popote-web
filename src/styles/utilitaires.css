@@ -14,11 +14,11 @@
 }
 
 /*
- * Les sujets des réglages en colonne (spec Foyer et réglages, § 15) : sur PC, et seulement si le cadre des réglages (`@container`)
- * garde, à côté de la colonne des sujets (300 px et ses marges), un sujet de 360 px, la largeur d'un téléphone. Popote prenant 360 px
- * à droite, il y faut une fenêtre de 1 104 px.
+ * Deux colonnes sur PC (le § 15 des specs : les réglages, le menu et le plan d'une session) : à partir de 900 px, et seulement si
+ * le cadre de l'écran (le `@container` le plus proche) tient 46,5 rem : une colonne de 22 rem au plus, ses marges, et à côté la
+ * largeur d'un téléphone (360 px). Popote prenant 360 px à droite, il y faut une fenêtre de 1 104 px ; en dessous, une colonne.
  */
-@custom-variant sujets-en-colonne {
+@custom-variant deux-colonnes {
   @media (width >= 900px) {
     @container (width >= 46.5rem) {
       @slot;

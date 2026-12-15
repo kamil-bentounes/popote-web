@@ -21,15 +21,15 @@ export function SettingsLayout({ inHousehold }: { inHousehold: boolean }) {
       : atKnowledge
         ? { to: '/reglages/popote', label: textes.popote.knowledge.back }
       : { to: '/reglages', label: textes.back }
-  // Les sujets en colonne (`sujets-en-colonne:`) se décident aussi sur la place que laisse Popote, d'où le conteneur.
+  // Les sujets en colonne (`deux-colonnes:`) se décident aussi sur la place que laisse Popote, d'où le conteneur.
   return (
     <div className="@container">
-      <div className="mx-auto sujets-en-colonne:grid sujets-en-colonne:max-w-300 sujets-en-colonne:grid-cols-[300px_minmax(0,1fr)] sujets-en-colonne:gap-7 sujets-en-colonne:px-7 sujets-en-colonne:pt-6">
-        <div className="hidden sujets-en-colonne:block">
+      <div className="mx-auto deux-colonnes:grid deux-colonnes:max-w-300 deux-colonnes:grid-cols-[300px_minmax(0,1fr)] deux-colonnes:gap-7 deux-colonnes:px-7 deux-colonnes:pt-6">
+        <div className="hidden deux-colonnes:block">
           <SettingsTopics inHousehold={inHousehold} compact />
         </div>
         <div className="min-w-0">
-          <div className="px-4.5 pt-4 sujets-en-colonne:px-0 sujets-en-colonne:pt-0">
+          <div className="px-4.5 pt-4 deux-colonnes:px-0 deux-colonnes:pt-0">
             <Link
               to={back.to}
               activeOptions={{ exact: true }}
