@@ -68,9 +68,9 @@ describe('Dresser (§ 12.1)', () => {
 
     const lasagnes = await card('Lasagnes · 4 barquettes')
     expect(within(lasagnes).getByText(phrase('Sam : 4 × 300 g · selon vos objectifs · estimé'))).toBeInTheDocument()
-    expect(within(lasagnes).queryByRole('button', { name: 'Changer le partage' })).not.toBeInTheDocument()
-    await user.click(within(lasagnes).getByRole('button', { name: 'Changer le nombre' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Combien de barquettes\u202f?' })
+    expect(within(lasagnes).queryByRole('button', { name: /^Changer le partage/ })).not.toBeInTheDocument()
+    await user.click(within(lasagnes).getByRole('button', { name: 'Changer le nombre de « Lasagnes »' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien de barquettes\u202f?' })
     expect(within(sheet).queryByRole('button', { name: 'Parts égales' })).not.toBeInTheDocument()
   })
 
@@ -221,8 +221,8 @@ describe('Léger, copieux (§ 12.1)', () => {
 describe('Le partage (§ 12.1)', () => {
   it('« 3 pour moi, 1 pour Léa » : la feuille pose le partage de la recette', async () => {
     const { api, user } = open()
-    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun\u202f?' })
+    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage de « Lasagnes »' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien pour chacun\u202f?' })
 
     await user.click(within(sheet).getByRole('button', { name: 'Une de plus pour Sam' }))
     await user.click(within(sheet).getByRole('button', { name: 'Une de moins pour Léa' }))
@@ -236,10 +236,20 @@ describe('Le partage (§ 12.1)', () => {
     ])
   })
 
+  it('deux recettes : chaque bouton et chaque feuille nomment leur plat', async () => {
+    const { user } = open([LASAGNES_4, CURRY_6])
+    await card('Lasagnes · 4 barquettes')
+
+    await user.click(within(await card('Curry · 6 barquettes')).getByRole('button', { name: 'Changer le partage de « Curry »' }))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Curry\u202f: combien pour chacun\u202f?' })
+    expect(within(sheet).getByRole('status')).toHaveTextContent('6 barquettes en tout.')
+  })
+
   it('le total suit les barquettes de chacun ; « Parts égales » les partage à égalité', async () => {
     const { api, user } = open([recipe(LASAGNES, { split: { [SAM_ID]: 3, [LEA_ID]: 1 } })])
-    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun\u202f?' })
+    await user.click(within(await card('Lasagnes · 4 barquettes')).getByRole('button', { name: 'Changer le partage de « Lasagnes »' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien pour chacun\u202f?' })
 
     await user.click(within(sheet).getByRole('button', { name: 'Une de plus pour Léa' }))
     expect(within(sheet).getByRole('status')).toHaveTextContent('5 barquettes en tout.')
@@ -251,8 +261,8 @@ describe('Le partage (§ 12.1)', () => {
 
   it('jamais moins d’une barquette, ni plus de 40, ni moins de zéro pour quelqu’un', async () => {
     const { user } = open([recipe(LASAGNES, { containers: 1 })])
-    await user.click(within(await card('Lasagnes · 1 barquette')).getByRole('button', { name: 'Changer le partage' }))
-    const sheet = await screen.findByRole('dialog', { name: 'Combien pour chacun\u202f?' })
+    await user.click(within(await card('Lasagnes · 1 barquette')).getByRole('button', { name: 'Changer le partage de « Lasagnes »' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Lasagnes\u202f: combien pour chacun\u202f?' })
 
     await user.click(within(sheet).getByRole('button', { name: 'Une de moins pour Sam' }))
     await user.click(within(sheet).getByRole('button', { name: 'Une de moins pour Léa' }))

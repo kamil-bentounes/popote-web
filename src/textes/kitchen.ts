@@ -289,8 +289,10 @@ export const kitchen = {
     weighedSaid: { strong: 'Pesé\u202f!', after: ' Les poids sont justes maintenant.' } satisfies Phrase,
     changeSplit: 'Changer le partage',
     changeCount: 'Changer le nombre',
-    splitTitle: 'Combien pour chacun\u202f?',
-    countTitle: 'Combien de barquettes\u202f?',
+    /** Le nom du bouton : avec deux recettes, deux « Changer le partage » se distinguent par leur plat. */
+    changeOf: (label: string, title: string) => `${label} de « ${title} »`,
+    splitTitle: (title: string) => `${title}\u202f: combien pour chacun\u202f?`,
+    countTitle: (title: string) => `${title}\u202f: combien de barquettes\u202f?`,
     fewer: (name: string) => `Une de moins pour ${name}`,
     more: (name: string) => `Une de plus pour ${name}`,
     total: (containers: number) => `${countOf(containers)} en tout.`,
