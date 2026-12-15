@@ -305,6 +305,30 @@ describe('le mode vocal', () => {
     expect(await screen.findByRole('dialog', { name: texts.popote.title })).toBeTruthy()
   })
 
+  it('la feuille de la barre a son micro, à côté du champ (§ 6) : « Écrire » rend le champ, la croix rend le focus à ce micro', async () => {
+    assistant()
+    microphone.refused = true
+    const user = userEvent.setup()
+    mountHome({ reduced: true })
+    await user.click(await screen.findByRole('button', { name: texts.talkBar.prompt }))
+    const sheet = await screen.findByRole('dialog', { name: texts.popote.title })
+    const sheetMicrophone = within(sheet).getByRole('button', { name: texts.talkBar.microphone })
+    const sheetField = within(sheet).getByRole('textbox', { name: texts.popote.request })
+    expect(sheetMicrophone.closest('form')).toBe(sheetField.closest('form'))
+
+    await user.click(sheetMicrophone)
+    const voice = await screen.findByRole('dialog', { name: texts.voice.name })
+    await user.click(await within(voice).findByRole('button', { name: texts.voice.write }))
+    expect(screen.queryByRole('dialog', { name: texts.voice.name })).toBeNull()
+    expect(sheet).toBeInTheDocument()
+    expect(sheetField).toHaveFocus()
+
+    await user.click(sheetMicrophone)
+    await user.click(within(await screen.findByRole('dialog', { name: texts.voice.name })).getByRole('button', { name: texts.voice.close }))
+    expect(screen.queryByRole('dialog', { name: texts.voice.name })).toBeNull()
+    expect(sheetMicrophone).toHaveFocus()
+  })
+
   it('une phrase dite part à la dictée, en WAV avec sa clé ; le texte compris s’écrit et part comme un tour ; rien n’est noté', async () => {
     const { transcriptions, turns, validations } = assistant()
     await openVoice()

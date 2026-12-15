@@ -10,7 +10,7 @@ export const etats = {
   retourAccueil: 'Retour à l’accueil',
   introuvableTitre: 'Page introuvable',
   introuvableAide: 'L’adresse demandée n’existe pas.',
-  reference: 'Si ça continue, donne cette référence :',
+  reference: 'Si ça continue, donne cette référence\u202f:',
   /** Ouvre « Signaler un bug » depuis l'écran en panne (spec « Foyer et réglages », § 10.1). */
   signaler: 'Signaler',
 } as const

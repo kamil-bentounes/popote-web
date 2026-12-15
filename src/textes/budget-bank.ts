@@ -20,11 +20,11 @@ export const budgetBank = {
   // Hors spec : le titre et la première question du parcours d'un compte perso (§ 11.6 n'en donne pas).
   personal: {
     heading: 'Brancher un compte perso',
-    bubble: { strong: 'Ton compte perso.', after: ' Il est dans quelle banque ?' } satisfies Phrase,
+    bubble: { strong: 'Ton compte perso.', after: ' Il est dans quelle banque\u202f?' } satisfies Phrase,
   },
 
   bank: {
-    bubble: { strong: 'Le compte joint.', after: ' Il est dans quelle banque ?' },
+    bubble: { strong: 'Le compte joint.', after: ' Il est dans quelle banque\u202f?' },
     stepTitle: 'Ta banque',
     search: 'Cherche ta banque',
     listName: 'Les banques',
@@ -32,16 +32,16 @@ export const budgetBank = {
     more: 'Plus de banques',
     searching: 'Je cherche…',
     // Hors spec : la recherche sans résultat n'y a pas de phrase.
-    none: (query: string) => `Je ne trouve aucune banque pour « ${query} ». Essaie un autre nom.`,
+    none: (query: string) => `Je ne trouve aucune banque pour «\u202f${query}\u202f». Essaie un autre nom.`,
   },
 
   branch: {
-    bubble: { strong: 'Et ta caisse ?', after: ' Celle de ta région.' },
+    bubble: { strong: 'Et ta caisse\u202f?', after: ' Celle de ta région.' },
     stepTitle: 'Ta caisse',
-    note: (bank: string, count: number) => `${bank} a ${count} ${isOne(count) ? 'caisse' : 'caisses'}. Je retiens la tienne : tu ne la choisis qu’une fois.`,
+    note: (bank: string, count: number) => `${bank} a ${count} ${isOne(count) ? 'caisse' : 'caisses'}. Je retiens la tienne\u202f: tu ne la choisis qu’une fois.`,
     search: 'Ta région, ta ville',
     listName: 'Les caisses',
-    none: (query: string) => `Je ne trouve aucune caisse pour « ${query} ». Essaie une autre ville.`,
+    none: (query: string) => `Je ne trouve aucune caisse pour «\u202f${query}\u202f». Essaie une autre ville.`,
   },
 
   // La liste des banques ne répond pas (`503 banque_indisponible`) : hors spec, comme la phrase.
@@ -64,27 +64,27 @@ export const budgetBank = {
   },
 
   promises: {
-    bubble: { before: 'Je t’envoie chez ta banque : ', strong: 'c’est elle qui te demande ton accord.' } satisfies Phrase,
+    bubble: { before: 'Je t’envoie chez ta banque\u202f: ', strong: 'c’est elle qui te demande ton accord.' } satisfies Phrase,
     stepTitle: 'Avant de partir',
     // Le solde d'un compte perso n'est ni demandé ni gardé (§ 11.6) : sa promesse le dit.
     items: (use: AccountUse): Phrase[] => [
       { strong: 'Je lis, c’est tout.', after: ' Je ne peux rien payer, rien virer.' },
-      { strong: 'Matin et soir.', after: ' Et quand tu touches « Actualiser ». Jamais plus de 4 fois par jour sans toi.' },
+      { strong: 'Matin et soir.', after: ' Et quand tu touches «\u202fActualiser\u202f». Jamais plus de 4 fois par jour sans toi.' },
       use === 'joint' ? { strong: 'Date, montant, libellé,', after: ' et le solde du compte. Rien d’autre.' } : { strong: 'Date, montant, libellé.', after: ' Rien d’autre.' },
       { strong: 'Tous les 180 jours', after: ', ta banque te redemande ton accord.' },
     ],
     go: 'Aller chez ma banque',
     // Hors spec : l'API a rendu une adresse qui n'est pas en `https` (ou rien d'exploitable). L'écran n'y va pas.
-    unsafe: 'L’adresse de ta banque n’est pas sûre : je ne t’y envoie pas. Réessaie plus tard.',
+    unsafe: 'L’adresse de ta banque n’est pas sûre\u202f: je ne t’y envoie pas. Réessaie plus tard.',
   },
 
   accounts: {
     bubble: (count: number): Phrase =>
-      count === 1 ? { strong: 'Un compte !', after: ' C’est lui que je regarde ?' } : { strong: `${inWords(count)} comptes !`, after: ' Lequel je regarde ?' },
+      count === 1 ? { strong: 'Un compte\u202f!', after: ' C’est lui que je regarde\u202f?' } : { strong: `${inWords(count)} comptes\u202f!`, after: ' Lequel je regarde\u202f?' },
     stepTitle: 'Le compte joint',
     endsWith: (last4: string) => `Finit par ${last4}`,
     connect: 'Brancher le compte joint',
-    confirm: (partner: string): Phrase => ({ strong: `${partner} verra toutes les opérations de ce compte.`, after: ' C’est bien votre compte joint ?' }),
+    confirm: (partner: string): Phrase => ({ strong: `${partner} verra toutes les opérations de ce compte.`, after: ' C’est bien votre compte joint\u202f?' }),
     yes: 'Oui, c’est lui',
     no: 'Non',
   },
@@ -93,13 +93,13 @@ export const budgetBank = {
   // l'étape, le bouton, et le pluriel de la bulle et de la confirmation.
   personalAccounts: {
     bubble: (count: number): Phrase =>
-      count === 1 ? { strong: 'Un compte !', after: ' C’est lui que je regarde ?' } : { strong: `${inWords(count)} comptes !`, after: ' Lesquels je regarde ?' },
+      count === 1 ? { strong: 'Un compte\u202f!', after: ' C’est lui que je regarde\u202f?' } : { strong: `${inWords(count)} comptes\u202f!`, after: ' Lesquels je regarde\u202f?' },
     stepTitle: 'Tes comptes perso',
     connect: (count: number) => (count > 1 ? 'Brancher ces comptes perso' : 'Brancher ce compte perso'),
     confirm: (partner: string, count: number): Phrase =>
       count > 1
-        ? { strong: `${partner} verra les opérations de ces comptes.`, after: ' Ce sont bien tes comptes perso ?' }
-        : { strong: `${partner} verra les opérations de ce compte.`, after: ' C’est bien ton compte perso ?' },
+        ? { strong: `${partner} verra les opérations de ces comptes.`, after: ' Ce sont bien tes comptes perso\u202f?' }
+        : { strong: `${partner} verra les opérations de ce compte.`, after: ' C’est bien ton compte perso\u202f?' },
     yes: (count: number) => (count > 1 ? 'Oui, ce sont eux' : 'Oui, c’est lui'),
   },
 
@@ -111,25 +111,25 @@ export const budgetBank = {
     check: 'Vérifier',
     notSaved: 'Pas noté.',
     // Le compte a changé entre-temps (`409`) : l'écran relit la liste.
-    stale: 'La liste a changé : je l’ai relue.',
+    stale: 'La liste a changé\u202f: je l’ai relue.',
   },
 
   reading: {
     stepTitle: 'La première lecture',
     // Hors spec pour un compte perso : ses 90 jours sont les siens (§ 8.1).
     progress: (use: AccountUse) => (use === 'joint' ? 'Je lis vos 90 derniers jours…' : 'Je lis tes 90 derniers jours…'),
-    bubble: { strong: 'C’est branché !', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
+    bubble: { strong: 'C’est branché\u202f!', after: ' Je lis ce que ta banque me donne.' } satisfies Phrase,
     read: (count: number) => `${count} ${isOne(count) ? 'opération lue' : 'opérations lues'}`,
     done: (count: number): Phrase => ({ strong: `${count} ${isOne(count) ? 'opération.' : 'opérations.'}`, after: ` Je ${isOne(count) ? 'la range' : 'les range'} ce soir, et tu valides.` }),
     // Hors spec : la lecture n'a rien rendu de neuf ; il n'y a rien à ranger ni à valider.
-    nothingNew: { strong: 'C’est branché !', after: ' Rien de neuf à ranger.' } satisfies Phrase,
+    nothingNew: { strong: 'C’est branché\u202f!', after: ' Rien de neuf à ranger.' } satisfies Phrase,
     // Hors spec : la première lecture n'a pas abouti (banque injoignable, limite, accès perdu).
-    failed: { strong: 'C’est branché.', after: ' Ta banque ne m’a encore rien donné : je relis ce soir.' } satisfies Phrase,
+    failed: { strong: 'C’est branché.', after: ' Ta banque ne m’a encore rien donné\u202f: je relis ce soir.' } satisfies Phrase,
     // Hors spec : la lecture a été lancée ailleurs, ou avant un rechargement ; l'écran n'en connaît pas le nombre.
-    connected: { strong: 'C’est branché !', after: ' Je range ce soir, et tu valides.' } satisfies Phrase,
+    connected: { strong: 'C’est branché\u202f!', after: ' Je range ce soir, et tu valides.' } satisfies Phrase,
     // Hors spec : la ligne sous la bulle quand l'écran ne connaît pas le nombre d'opérations lues.
     connectedLine: (use: AccountUse) => (use === 'joint' ? 'Ton compte joint est branché.' : 'Ton compte perso est branché.'),
-    renewed: (until: string): Phrase => ({ strong: 'C’est reparti !', after: ` Jusqu’au ${until}.` }),
+    renewed: (until: string): Phrase => ({ strong: 'C’est reparti\u202f!', after: ` Jusqu’au ${until}.` }),
     seeBudget: 'Voir mon budget',
   },
 

@@ -6,6 +6,7 @@ import { etatsVisuels } from '../textes/etats-visuels'
 import { foyer as textes } from '../textes/foyer'
 import { verifieAxe } from '../test/axe'
 import { API, apiDuFoyer as apiDuFoyerSur, bulle, foyerDe, guette, invitation, INVITATION_ID, LEA, LIEN_DE_SECOURS, monte as monteLApp, places, refuse, SAM, titre } from '../test/foyer'
+import { plain } from '../test/plain'
 
 // Le suivi de l'invitation (spec « Entrer », § 4.5) : relu toutes les 30 s, et ses trois gestes. Seul le réseau est simulé (`src/test/foyer.tsx`).
 const serveur = setupServer()
@@ -138,7 +139,7 @@ describe('/foyer : le suivi relu', () => {
     const focus = document.activeElement
     releve.invitations = [invitation({ status: 'opened' })]
     await avance(30_000)
-    expect(bulle()).toHaveTextContent(textes.bulleOuverte)
+    expect(bulle()).toHaveTextContent(plain(textes.bulleOuverte))
     expect(bulle()).toHaveAttribute('role', 'status')
     expect(etapes()[1]).toHaveTextContent(`${textes.ouverte}${etatsVisuels.etape.faite}`)
     expect(document.activeElement).toBe(focus)
@@ -157,7 +158,7 @@ describe('/foyer : le suivi relu', () => {
     await waitFor(() => expect(releve.lecturesDuFoyer).toBeGreaterThan(lecturesDuFoyer))
     await waitFor(() => expect(screen.getByText(textes.auComplet)).toBeInTheDocument())
     expect(within(places()[1]!).getByText(textes.dansLeFoyer)).toBeInTheDocument()
-    expect(bulle()).toHaveTextContent(textes.bulleArrivee('Léa'))
+    expect(bulle()).toHaveTextContent(plain(textes.bulleArrivee('Léa')))
     expect(screen.queryByRole('list', { name: textes.suivi })).toBeNull()
     expect(confettis()).toBe(true)
     await verifieAxe(container)
@@ -187,7 +188,7 @@ describe('/foyer : « Renvoyer »', () => {
     await titre()
     const lues = releve.lecturesDesInvitations
     await user.click(renvoyer())
-    await waitFor(() => expect(bulle()).toHaveTextContent(textes.bulleJeLuiEcris))
+    await waitFor(() => expect(bulle()).toHaveTextContent(plain(textes.bulleJeLuiEcris)))
     expect(releve.renvois).toEqual([{ id: INVITATION_ID, cle: expect.stringMatching(/^"[0-9a-f-]{36}"$/) }])
     await waitFor(() => expect(releve.lecturesDesInvitations).toBeGreaterThan(lues))
     await waitFor(() => expect(etapes()[2]).toHaveTextContent(`${textes.arrivee}${etatsVisuels.etape.aVenir}`))

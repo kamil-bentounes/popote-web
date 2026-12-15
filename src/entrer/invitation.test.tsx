@@ -13,6 +13,7 @@ import { invitation as textes } from '../textes/invitation'
 import { legalLinks } from '../textes/legal-links'
 import { navigation } from '../textes/navigation'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { todayState } from '../test/today'
 import { MotionProvider } from '../ui/MotionProvider'
 import { jetonDInvitation, oublieLeJeton } from './jeton-d-invitation'
@@ -158,7 +159,7 @@ describe('le lien du mail', () => {
     await user.type(champDuPrenom(), '  Léonie ')
     await user.click(rejoindre())
     expect(await screen.findByRole('button', { name: textes.teVoila })).toBeInTheDocument()
-    expect(await screen.findByText(textes.teVoila, { selector: 'output' })).toBeInTheDocument()
+    expect(await screen.findByText(plain(textes.teVoila), { selector: 'output' })).toBeInTheDocument()
     expect(releve.acceptations).toEqual([{ token: JETON, first_name: 'Léonie' }])
     expect(await screen.findByRole('heading', { name: textes.bienvenue('Léa'), level: 1 }, { timeout: 4000 })).toBeInTheDocument()
     expect(history.location.pathname).toBe('/bienvenue')
@@ -322,7 +323,7 @@ describe('le lien du mail', () => {
     await user.clear(champDuPrenom())
     await user.type(champDuPrenom(), 'L3a')
     await user.click(rejoindre())
-    expect(await screen.findByRole('alert')).toHaveTextContent(textes.prenomRefuse)
+    expect(await screen.findByRole('alert')).toHaveTextContent(plain(textes.prenomRefuse))
     expect(champDuPrenom()).toHaveAttribute('aria-invalid', 'true')
     expect(champDuPrenom()).toHaveFocus()
     await user.type(champDuPrenom(), 'x')
@@ -484,7 +485,7 @@ describe('le lien échu', () => {
     apiDuLienEchu()
     const { history, container } = monte()
     expect(await screen.findByRole('heading', { name: textes.lienEchuTitre, level: 1 })).toBeInTheDocument()
-    expect(screen.getByText(textes.lienEchuTexte('Sam'))).toBeInTheDocument()
+    expect(screen.getByText(plain(textes.lienEchuTexte('Sam')))).toBeInTheDocument()
     expect(demander()).toBeInTheDocument()
     expect(await verifieAxe(container)).toEqual([])
     await user.click(screen.getByRole('link', { name: textes.dejaUnCompte }))

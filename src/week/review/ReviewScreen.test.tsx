@@ -87,7 +87,7 @@ const rows = () =>
     .getAllByRole('row')
     .slice(1)
     .map((row) => within(row).getAllByRole('cell').map((cell) => plain(cell.textContent)))
-const phraseOf = (strong: string) => plain(screen.getByText(strong).parentElement!.textContent)
+const phraseOf = (strong: string) => plain(screen.getByText(plain(strong)).parentElement!.textContent)
 
 describe('La semaine en chiffres (§ 7)', () => {
   it('se lit : sept colonnes jusqu’à hier, les deux chiffres, les jours dans les objectifs, la série, ce qu’on a jeté, la phrase', async () => {
@@ -165,7 +165,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     reviewApi({ [`${SAM}:last_7_days`]: reviewRead({ phrase: 'bravo_champion' as ReviewPhrase }) })
     await opens()
 
-    for (const phrase of Object.values(texts.review.phrases)) expect(screen.queryByText(phrase.strong)).toBeNull()
+    for (const phrase of Object.values(texts.review.phrases)) expect(screen.queryByText(plain(phrase.strong))).toBeNull()
     expect(screen.queryByText(/bravo_champion/)).toBeNull()
     expect(screen.getByText('12 jours de suite')).toBeVisible()
   })
@@ -184,7 +184,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     })
     await opens()
 
-    expect(screen.getByText(texts.review.phrases.no_complete_day.strong)).toBeVisible()
+    expect(screen.getByText(plain(texts.review.phrases.no_complete_day.strong))).toBeVisible()
     expect(screen.queryByText(/^Énergie :/)).toBeNull()
     expect(screen.queryByText(/objectifs sur/)).toBeNull()
     expect(screen.queryByText(/de suite/)).toBeNull()
@@ -248,7 +248,7 @@ describe('La semaine en chiffres (§ 7)', () => {
     await user.click(screen.getByRole('button', { name: 'Léa' }))
 
     await screen.findByRole('heading', { level: 1, name: texts.review.titleFor('Léa') })
-    expect(phraseOf((await screen.findByText(texts.review.phrases[phrase].strong)).textContent!)).toBe(said)
+    expect(phraseOf((await screen.findByText(plain(texts.review.phrases[phrase].strong))).textContent!)).toBe(said)
   })
 
   it('Léa sans objectifs : ils ne se règlent pas d’ici', async () => {

@@ -73,6 +73,8 @@ describe('l’écran Semaine : les repas (§ 4.4, § 16)', () => {
       'dimanche 15, soir : pas là, pour Léa',
     ])
     expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : Resto, pour Sam', 'lundi 16, midi : rien de prévu, pour Léa', 'lundi 16, soir : rien de prévu'])
+    // Ce qui se lit à l'écran garde l'espace fine insécable devant les deux-points, comme les textes du catalogue.
+    expect(within(dayRegion('Aujourd’hui')).getByText(/pas là$/).textContent).toBe('Soir\u202f: pas là')
     expect(spoken(dayRegion('mar. 17'))).toContain('mardi 17, midi : gratin, pour Sam, part de Léa, sortie')
     expect(spoken(dayRegion('mer. 18'))).toContain('mercredi 18, soir : curry, pour Sam et Léa, à sortir mardi soir')
     expect(spoken(dayRegion('jeu. 19'))).toContain('jeudi 19, soir : curry, pour Sam et Léa, encore congelée')
@@ -152,8 +154,8 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     const everyone = ['lundi 16, midi : Resto, pour Sam', 'lundi 16, midi : pas là, pour Léa', 'lundi 16, soir : Resto, pour Sam', 'lundi 16, soir : rien de prévu, pour Léa']
     expect(spoken(dayRegion('Demain'))).toEqual(everyone)
     // § 5 : plein dès qu'un repas est prévu, même si l'autre n'a rien de prévu.
-    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi : prévu, soir : prévu' })).toBeTruthy()
-    expect(within(strip()).getByRole('button', { name: 'mardi 17, midi : prévu, soir : rien de prévu' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi\u202f: prévu, soir\u202f: prévu' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'mardi 17, midi\u202f: prévu, soir\u202f: rien de prévu' })).toBeTruthy()
     expect(spoken(dayRegion('mar. 17'))).toContain('mardi 17, midi : gratin, pour Léa')
     await userEvent.click(onlyMe)
     expect(onlyMe.getAttribute('aria-pressed')).toBe('true')
@@ -161,7 +163,7 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
     // Seul montré, « pour Sam » et mes initiales n'apprennent plus rien.
     expect(spoken(dayRegion('Demain'))).toEqual(['lundi 16, midi : Resto', 'lundi 16, soir : Resto'])
     expect(within(dayRegion('Demain')).queryAllByRole('img', { hidden: true })).toEqual([])
-    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi : prévu, soir : prévu' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'lundi 16, midi\u202f: prévu, soir\u202f: prévu' })).toBeTruthy()
     await userEvent.click(onlyMe)
     expect(spoken(dayRegion('Demain'))).toEqual(everyone)
   })
@@ -175,12 +177,12 @@ describe('l’écran Semaine : « Moi seulement » et le bandeau (§ 5)', () => 
         },
       }),
     )
-    const today = within(strip()).getByRole('button', { name: 'dimanche 15, midi : noté, soir : prévu' })
+    const today = within(strip()).getByRole('button', { name: 'dimanche 15, midi\u202f: noté, soir\u202f: prévu' })
     expect(today.getAttribute('aria-current')).toBe('date')
     expect(within(strip()).getAllByRole('button')).toHaveLength(14)
     // Un repas noté par l'un, sans rien de prévu pour l'autre, est noté.
-    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi : noté, soir : rien de prévu' })).toBeTruthy()
-    expect(within(strip()).getByRole('button', { name: 'samedi 21, midi : rien de prévu, soir : rien de prévu' }).getAttribute('aria-current')).toBeNull()
+    expect(within(strip()).getByRole('button', { name: 'samedi 14, midi\u202f: noté, soir\u202f: rien de prévu' })).toBeTruthy()
+    expect(within(strip()).getByRole('button', { name: 'samedi 21, midi\u202f: rien de prévu, soir\u202f: rien de prévu' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('montre aujourd’hui et les six jours à venir ; les sept jours d’avant s’ouvrent au-dessus', async () => {

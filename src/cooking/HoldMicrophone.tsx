@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { kitchen as texts } from '../textes/kitchen'
-import { MICROPHONE } from '../today/TalkBar'
+import { MICROPHONE } from '../today/MicrophoneButton'
 import { classes } from '../ui/classes'
 import { Micro } from '../ui/icones'
 

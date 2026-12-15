@@ -401,7 +401,7 @@ test.describe('12. hors ligne, ou sans réponse', () => {
     await expect(mealRow(page)).toContainText('Je vérifie…', { timeout: 6_000 })
     await expect(mealRow(page)).toContainText('Pas sûr que ce soit noté.', { timeout: 10_000 })
     await expect(bubble(page)).toHaveText('Pas sûr que ce soit noté. Je n’arrive pas à joindre la cuisine.')
-    await expect(page.getByText(/Pas noté|Mangé !/)).toHaveCount(0)
+    await expect(page.getByText(/Pas noté|Mangé\s!/)).toHaveCount(0)
     await capture(page, '39-reponse-perdue')
     // Le premier envoi et ses deux reprises, avec la même saisie et la même clé ; le serveur n'en a noté qu'une.
     const sent = world.writes()

@@ -32,7 +32,7 @@ describe('bubblePhrase', () => {
   })
   const empty = operationList({ household: [], personal: [] })
   // Les montants se formatent avec des espaces insécables.
-  const said = (advanced: HouseholdAdvance['advance']) => JSON.parse(JSON.stringify(bubblePhrase(empty, { kind: 'advanced', advance: advanced })).replace(/[\u00a0\u202f]/g, ' ')) as unknown
+  const said = (advanced: HouseholdAdvance['advance']) => JSON.parse(JSON.stringify(bubblePhrase(empty, { kind: 'advanced', advance: advanced }, true)).replace(/[\u00a0\u202f]/g, ' ')) as unknown
 
   it('l’avance notée se dit même quand son opération était la dernière à ranger, avec le virement qu’elle allège', () => {
     expect(said(advance('2026-12'))).toEqual({

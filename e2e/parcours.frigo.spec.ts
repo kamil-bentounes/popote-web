@@ -605,7 +605,7 @@ test.describe('Ajouter (§ 11)', () => {
     await expect(addSheet(page).getByText(/Le fournisseur du modèle, lui, peut garder un contenu signalé jusqu’à 2 ans/)).toBeVisible()
     await takePhoto(page)
     await expect(addSheet(page).getByText('J’en vois 4.')).toBeVisible()
-    await expect(ticket(page).getByRole('listitem').filter({ hasText: 'Pizzas' })).toHaveText(/^deviné : Pizzas \?/)
+    await expect(ticket(page).getByRole('listitem').filter({ hasText: 'Pizzas' })).toHaveText(/^deviné\s: Pizzas\s\?/)
     await expect(addSheet(page).getByRole('checkbox', { name: 'Ranger Pizzas' })).not.toBeChecked()
     await addSheet(page).getByRole('button', { name: 'Enlever Pizzas' }).click()
     await expect(ticket(page).getByRole('listitem')).toHaveCount(3)

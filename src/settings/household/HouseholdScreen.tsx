@@ -9,7 +9,6 @@ import { Avatar } from '../../ui/Avatar'
 import { memberTone } from '../../ui/memberTone'
 import { Bubble } from '../../ui/Bubble'
 import { Button } from '../../ui/Button'
-import { classes } from '../../ui/classes'
 import { Pencil } from '../../ui/icones'
 import { Pot } from '../../ui/Pot'
 import { Screen } from '../../ui/Screen'
@@ -77,7 +76,7 @@ export function HouseholdScreen() {
   })
 
   const waiting = (rename.pending !== undefined && rename.paused) || (color.pending !== undefined && color.paused)
-  const said = waiting ? { after: composants.enAttente } : speech
+  const said: Speech = waiting ? { after: composants.enAttente } : (speech ?? textes.bubble)
   const opened = household.members.find((member) => member.id === palette)
 
   return (
@@ -85,9 +84,9 @@ export function HouseholdScreen() {
       <h1 className="titre text-titre-m">{settings.cards.household}</h1>
       <div className="flex min-h-23 items-center gap-2">
         <Pot etat="repos" className="size-21 shrink-0" />
-        {/* Montée vide, pour que chaque phrase s'annonce ; transparente tant qu'elle n'a rien à dire. */}
-        <Bubble announce data-testid="bulle-foyer" className={classes('min-w-0 flex-auto text-texte', said === undefined && 'opacity-0')}>
-          {said?.strong !== undefined && <strong className="block">{said.strong}</strong>} {said?.after}
+        {/* Montée dès l'ouverture avec la phrase d'accueil, qui ne s'annonce pas : chaque phrase qui la remplace, si. */}
+        <Bubble announce data-testid="bulle-foyer" className="min-w-0 flex-auto text-texte">
+          {said.strong !== undefined && <strong className="block">{said.strong}</strong>} {said.after}
         </Bubble>
       </div>
 

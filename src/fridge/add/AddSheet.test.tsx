@@ -183,7 +183,7 @@ describe('Ajouter (§ 11)', () => {
     mount()
     await say(user)
 
-    await within(sheet()).findByText(texts.add.ticket.understood)
+    await within(sheet()).findByText(plain(texts.add.ticket.understood))
     expect(received.texts).toEqual(['J’ai acheté 2 pizzas surgelées et 4 pots de skyr'])
     expect(ticketLines()).toEqual([
       'Pizzas surgelées Congélateur 2 parts ≈ 850 kcal, 34 g par part estimé',
@@ -227,7 +227,7 @@ describe('Ajouter (§ 11)', () => {
     const user = userEvent.setup()
     mount()
     await say(user, 'blabla')
-    await waitFor(() => expect(statusTexts()).toContain(texts.add.say.notUnderstood))
+    await waitFor(() => expect(statusTexts()).toContain(plain(texts.add.say.notUnderstood)))
     expect(within(sheet()).getByRole('textbox', { name: texts.add.say.label })).toHaveValue('blabla')
     expect(within(sheet()).queryByRole('region')).toBeNull()
   })
@@ -246,7 +246,7 @@ describe('Ajouter (§ 11)', () => {
     expect(button(texts.add.tiles.hand)).toBeEnabled()
 
     await user.click(button(texts.gestures.write.retry))
-    await within(sheet()).findByText(texts.add.ticket.understood)
+    await within(sheet()).findByText(plain(texts.add.ticket.understood))
     expect(received.texts).toEqual(['4 pots de skyr', '4 pots de skyr'])
   })
 
@@ -267,7 +267,7 @@ describe('Ajouter (§ 11)', () => {
     const user = userEvent.setup()
     mount()
     await say(user)
-    await within(sheet()).findByText(texts.add.ticket.understood)
+    await within(sheet()).findByText(plain(texts.add.ticket.understood))
     expect(ticketLines()[0]).toContain(name)
     expect(sheet().querySelector('img')).toBeNull()
     expect(plain(sheet().textContent)).toContain('Trop de choses d’un coup : je n’en garde que 30.')
@@ -505,7 +505,7 @@ describe('Ajouter (§ 11)', () => {
     await say(user)
     await user.dblClick(await within(sheet()).findByRole('button', { name: texts.add.ticket.store }))
 
-    await waitFor(() => expect(statusTexts()).toContain(texts.gestures.write.uncertain))
+    await waitFor(() => expect(statusTexts()).toContain(plain(texts.gestures.write.uncertain)))
     expect(received.batches).toHaveLength(1)
     expect(within(sheet()).queryByRole('button', { name: texts.add.ticket.store })).toBeNull()
     expect(within(ticket()).queryByRole('button', { name: texts.add.ticket.addForgotten })).toBeNull()
@@ -520,10 +520,10 @@ describe('Ajouter (§ 11)', () => {
     const user = userEvent.setup()
     mount()
     await say(user)
-    await within(sheet()).findByText(texts.add.ticket.understood)
+    await within(sheet()).findByText(plain(texts.add.ticket.understood))
     onlineManager.setOnline(false)
     fireEvent.click(button(texts.add.ticket.store))
-    await waitFor(() => expect(statusTexts()).toContain(texts.gestures.write.pending))
+    await waitFor(() => expect(statusTexts()).toContain(plain(texts.gestures.write.pending)))
     expect(received.batches).toEqual([])
     onlineManager.setOnline(true)
     await waitFor(() => expect(received.batches).toHaveLength(1))
@@ -547,12 +547,12 @@ describe('Photo du frigo (§ 11.2)', () => {
     const user = userEvent.setup()
     mount()
     await user.click(await screen.findByRole('button', { name: texts.add.tiles.photo }))
-    expect(within(sheet()).getByText(texts.add.photo.provider)).toBeVisible()
+    expect(within(sheet()).getByText(plain(texts.add.photo.provider))).toBeVisible()
     expect(photoInput()).toHaveAttribute('capture', 'environment')
     expect(photoInput()).not.toHaveAttribute('multiple')
     await user.upload(photoInput(), TAKEN)
 
-    await waitFor(() => expect(statusTexts()).toContain(texts.add.photo.looking))
+    await waitFor(() => expect(statusTexts()).toContain(plain(texts.add.photo.looking)))
     await within(sheet()).findByRole('region', { name: texts.add.ticket.toStore })
     expect(shrinkPhoto).toHaveBeenCalledWith(TAKEN)
     expect(received.photos).toEqual([{ kind: 'fridge', photos: [{ type: 'image/jpeg', content: SHRUNK }] }])
@@ -737,7 +737,7 @@ describe('Le focus d’une étape à l’autre (§ 16)', () => {
     const user = userEvent.setup()
     mount()
     await say(user)
-    expect(await within(sheet()).findByText(texts.add.ticket.understood)).toHaveFocus()
+    expect(await within(sheet()).findByText(plain(texts.add.ticket.understood))).toHaveFocus()
   })
 
   it('une ligne enlevée passe le focus à la suivante, la dernière à la précédente, la seule à l’ajout ; un oubli ajouté, à son nom', async () => {

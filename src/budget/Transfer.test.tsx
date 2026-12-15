@@ -377,7 +377,7 @@ describe('le virement du mois', () => {
       const { api, user, container } = await opens(tied())
       api.after.set('transfer-attributions', same({ state: 'received', received: euros(53_200), received_on: '2026-12-02' }, { state: 'to_pay' }))
       expect(rowTexts()).toEqual(['STon virement532 €1 virement reçu, à départager', 'LLéa532 €1 virement reçu, à départager'])
-      const asked = screen.getByRole('group', { name: /Un virement de 532\s€ est arrivé\. C’est le tien \?/ })
+      const asked = screen.getByRole('group', { name: /Un virement de 532\s€ est arrivé\. C’est le tien\s\?/ })
       expect(await verifieAxe(container)).toEqual([])
       await user.click(within(asked).getByRole('button', { name: 'Oui, c’est le mien' }))
       await waitFor(() => expect(rowTexts()[0]).toBe('STon virement532 €Reçu le 2'))
@@ -404,7 +404,7 @@ describe('le virement du mois', () => {
           { today: '2026-12-02', bubble: bubble({ situation: 'all_sorted' }) },
         ),
       )
-      expect(screen.getByRole('group', { name: /^Un virement de 910\s€ est arrivé\. C’est le tien \?$/ })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: /^Un virement de 910\s€ est arrivé\. C’est le tien\s\?$/ })).toBeInTheDocument()
     })
 
     it('déjà répondu (sur un autre appareil, avant de recharger) : le budget le dit, la question ne se pose plus', async () => {

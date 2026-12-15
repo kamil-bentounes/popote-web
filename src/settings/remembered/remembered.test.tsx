@@ -11,6 +11,7 @@ import { composants } from '../../textes/composants'
 import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const textes = settings.remembered
@@ -263,7 +264,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     monte()
     await titre()
     await userEvent.click(croix(LIGNE_OIGNON))
-    await waitFor(() => expect(screen.queryByText(LIGNE_OIGNON)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(plain(LIGNE_OIGNON))).toBeNull())
     expect(croix(LIGNE_POT)).toHaveFocus()
   })
 
@@ -272,7 +273,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     monte()
     await titre()
     await userEvent.click(croix(LIGNE_MARCHE))
-    await waitFor(() => expect(screen.queryByText(LIGNE_MARCHE)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(plain(LIGNE_MARCHE))).toBeNull())
     expect(screen.getByRole('heading', { name: textes.title, level: 1 })).toHaveFocus()
   })
 
@@ -281,7 +282,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     monte()
     await titre()
     await userEvent.click(croix(LIGNE_POT))
-    await waitFor(() => expect(screen.queryByText(LIGNE_POT)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(plain(LIGNE_POT))).toBeNull())
     await userEvent.click(screen.getByRole('button', { name: composants.annuler }))
     await waitFor(() => expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, textes.stepDurations, LIGNE_MARCHE]))
     const [oubli, annulation] = envois
@@ -303,7 +304,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     act(() => void vi.advanceTimersByTime(200))
     expect(screen.queryByRole('button', { name: composants.annuler })).toBeNull()
     expect(envois.map(({ methode }) => methode)).toEqual(['POST'])
-    expect(screen.queryByText(LIGNE_POT)).toBeNull()
+    expect(screen.queryByText(plain(LIGNE_POT))).toBeNull()
   })
 
   it('« Annuler » qui a le focus quand les 10 secondes passent : le focus va au titre', async () => {
@@ -353,7 +354,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     await titre()
     await userEvent.click(croix(LIGNE_POT))
     await userEvent.click(await screen.findByRole('button', { name: composants.annuler }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(phrase)
+    expect(await screen.findByRole('alert')).toHaveTextContent(plain(phrase))
     expect(screen.queryByRole('button', { name: composants.annuler })).toBeNull()
   })
 
@@ -402,7 +403,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     monte()
     await titre()
     await userEvent.click(screen.getByRole('button', { name: textes.forgetAllOf(textes.genres.aisle_order) }))
-    await waitFor(() => expect(screen.queryByText(LIGNE_MARCHE)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(plain(LIGNE_MARCHE))).toBeNull())
     expect(screen.getByRole('heading', { name: textes.title, level: 1 })).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: composants.annuler }))
     await waitFor(() => expect(croix(LIGNE_MARCHE)).toHaveFocus())
@@ -422,7 +423,7 @@ describe('« Ce que j’ai retenu », la page', () => {
     await titre()
     await userEvent.click(croix(LIGNE_POT))
     expect(await screen.findByRole('alert')).toBeVisible()
-    expect(screen.getByText(LIGNE_POT)).toBeVisible()
+    expect(screen.getByText(plain(LIGNE_POT))).toBeVisible()
     expect(screen.queryByRole('button', { name: composants.annuler })).toBeNull()
   })
 

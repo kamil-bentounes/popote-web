@@ -4,5 +4,5 @@ export const legalLinks = {
   heading: 'Tes données et nos règles',
   privacy: 'Confidentialité',
   terms: 'Conditions d’utilisation',
-  privacyDetails: 'Pourquoi et chez qui : tout sur tes données',
+  privacyDetails: 'Pourquoi et chez qui\u202f: tout sur tes données',
 } as const

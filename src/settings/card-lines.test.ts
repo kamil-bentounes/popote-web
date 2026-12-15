@@ -41,9 +41,17 @@ describe('la ligne d’état de chaque carte (§ 4)', () => {
   })
 
   it('« La cuisine » : les appareils dans l’ordre de « Mes appareils », un code inconnu tel quel après eux, puis le complément tel qu’écrit', () => {
-    const kitchen: SettingsCards['kitchen'] = { state: 'set', appliances: ['air_fryer', 'four', 'grille_pain', 'micro_ondes'], supplement: { name: 'Whey <b>' } }
-    expect(cardLines({ ...ALL_SET, kitchen }).kitchen).toBe('Four, micro-ondes, friteuse à air, grille_pain · Whey <b>')
-    expect(cardLines({ ...ALL_SET, kitchen: { ...kitchen, supplement: null } }).kitchen).toBe('Four, micro-ondes, friteuse à air, grille_pain')
+    const kitchen: SettingsCards['kitchen'] = { state: 'set', appliances: ['air_fryer', 'four', 'grille_pain'], supplement: { name: 'Whey <b>' } }
+    expect(cardLines({ ...ALL_SET, kitchen }).kitchen).toBe('Four, friteuse à air, grille_pain · Whey <b>')
+    expect(cardLines({ ...ALL_SET, kitchen: { ...kitchen, supplement: null } }).kitchen).toBe('Four, friteuse à air, grille_pain')
+  })
+
+  it('« La cuisine » : au-delà de trois appareils, les deux premiers et le compte des autres, pour une ligne d’état courte', () => {
+    const everything = ['robot_cuiseur', 'air_fryer', 'batteur', 'four', 'blender', 'micro_ondes', 'autocuiseur', 'plaques']
+    expect(cardLines({ ...ALL_SET, kitchen: { state: 'set', appliances: everything, supplement: { name: 'skyr' } } }).kitchen).toBe('Four, plaques et 6 autres · skyr')
+    expect(cardLines({ ...ALL_SET, kitchen: { state: 'set', appliances: ['micro_ondes', 'four', 'grille_pain', 'blender'], supplement: null } }).kitchen).toBe(
+      'Four, micro-ondes et 2 autres',
+    )
   })
 
   it('« La cuisine » : « À régler » tant qu’elle n’a jamais été réglée, « Sans appareil » si le foyer n’en a aucun', () => {
@@ -74,7 +82,7 @@ describe('la ligne d’état de chaque carte (§ 4)', () => {
     [2, 0, '2 signalements en cours'],
     [0, 1, '1 bug réparé'],
     [0, 3, '3 bugs réparés'],
-    [1, 1, '1 signalement en cours ; 1 bug réparé'],
+    [1, 1, '1 signalement en cours\u202f; 1 bug réparé'],
   ])('« Aide et bugs » : %i en cours, %i réparé(s) pas vu(s) : « %s »', (open, fixed, line) => {
     expect(cardLines({ ...ALL_SET, help: { open_reports: open, fixed_unseen: fixed } }).help).toBe(line)
   })

@@ -13,8 +13,8 @@ import { PROOF_CODE, TODAY, type SeenRequest } from './parcours/settings-world.t
  */
 
 const TOMORROW = '2026-11-21'
-/** Les espaces des nombres français, et celle avant une unité, sont insécables : les phrases attendues les lisent comme des espaces. */
-const spaced = (text: string) => new RegExp(text.replace(/ (?=\d{3}\b|kcal\b|g\b)/g, '\\s'))
+/** Les espaces des nombres français, celle avant une unité et celle avant « : ; ? ! » sont insécables : les phrases attendues les lisent comme des espaces. */
+const spaced = (text: string) => new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/ (?=\d{3}\b|kcal\b|g\b|\\?[:;?!])/g, '\\s'))
 
 const energyField = (page: Page) => page.getByRole('textbox', { name: /^Énergie/ })
 const proteinField = (page: Page) => page.getByRole('textbox', { name: /^Protéines/ })
@@ -605,7 +605,7 @@ test.describe('Popote et moi', () => {
     await speaks.click()
     await expect(speaks).toBeChecked()
     await page.getByRole('button', { name: 'Écouter' }).click()
-    expect(await page.evaluate(() => (globalThis as unknown as { spoken: string[] }).spoken)).toEqual(['fr-FR Bonjour Sam !'])
+    expect(await page.evaluate(() => (globalThis as unknown as { spoken: string[] }).spoken)).toEqual(['fr-FR Bonjour Sam\u202f!'])
     await page.reload()
     await expect(page.getByRole('switch', { name: 'Popote parle' })).toBeChecked()
 

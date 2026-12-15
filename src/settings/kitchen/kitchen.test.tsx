@@ -11,6 +11,7 @@ import { composants } from '../../textes/composants'
 import { navigation } from '../../textes/navigation'
 import { settings } from '../../textes/settings'
 import { verifieAxe } from '../../test/axe'
+import { plain } from '../../test/plain'
 import { MotionProvider } from '../../ui/MotionProvider'
 
 const textes = settings.kitchen
@@ -179,6 +180,15 @@ describe('/reglages/cuisine : les appareils, le complément et les repas à remp
     expect(within(repas).getByRole('button', { name: textes.meals.dinner })).toHaveAttribute('aria-pressed', 'true')
     expect(within(repas).getByRole('button', { name: textes.meals.lunch })).toHaveAttribute('aria-pressed', 'false')
     await verifieAxe(container)
+  })
+
+  it('la marmite dit à quoi sert la cuisine, comme sur les autres écrans des réglages', async () => {
+    api()
+    monte()
+    await titre()
+
+    const bulle = screen.getByText(textes.bubble.strong).closest('p')
+    expect(plain(bulle?.textContent ?? null)).toBe(`${textes.bubble.strong} ${textes.bubble.after}`)
   })
 
   it('nomme un appareil inconnu du front par son code, et ne compte au-delà d’un que ce qui se compte', async () => {
@@ -743,7 +753,7 @@ describe('/reglages/cuisine : « Nos produits »', () => {
     const { retraits } = retrait(() => new HttpResponse(null, { status: 204 }))
     const { user, dialogue } = await ouvre('Sirop')
     await user.click(within(dialogue).getByRole('button', { name: textes.products.remove }))
-    expect(within(dialogue).getByText(textes.products.confirm.question('Sirop'))).toBeInTheDocument()
+    expect(within(dialogue).getByText(plain(textes.products.confirm.question('Sirop')))).toBeInTheDocument()
     expect(within(dialogue).getByRole('button', { name: textes.products.confirm.keep })).toHaveFocus()
     expect(retraits).toEqual([])
     await user.click(within(dialogue).getByRole('button', { name: textes.products.confirm.keep }))

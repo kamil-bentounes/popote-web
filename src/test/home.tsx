@@ -4,6 +4,9 @@ import { render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { creeRouteur } from '../router'
 import { MotionProvider } from '../ui/MotionProvider'
+import { plain } from './plain'
+
+export { plain }
 
 // L'accueil sur le VRAI arbre de routes et le vrai client : seul le réseau est simulé, par le serveur msw du fichier de test.
 
@@ -23,8 +26,6 @@ export function mountHome({ address = '/', reduced }: { address?: string; reduce
   )
   return { routeur, queryClient, ...rendu }
 }
-
-export const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim()
 
 // La racine a ses propres régions `status` (réseau, annonces) : la bulle est celle qui est dans `.bulle`.
 export const bubble = () => {

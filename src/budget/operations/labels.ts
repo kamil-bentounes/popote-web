@@ -44,6 +44,8 @@ export function labelText(label: Label): string {
   }
 }
 
+export const isEmpty = (list: OperationList) => list.household.length === 0 && list.personal.length === 0
+
 export const toSay = (list: OperationList): number => [...list.household, ...list.personal].filter((one) => one.label === null).length
 
 /**
@@ -63,10 +65,10 @@ export type Said =
 export const understood = ({ retained_rule: rule, operation }: LabelChange): Said | null =>
   rule === null || operation.label === null ? null : { kind: 'understood', pattern: rule.pattern, label: operation.label }
 
-export function bubblePhrase(list: OperationList, said: Said): Phrase {
+export function bubblePhrase(list: OperationList, said: Said, jointConnected: boolean): Phrase {
   // La charge ajoutée ou l'avance notée se dit même si son opération était la dernière à ranger : c'est la réponse au geste qu'on
   // vient de faire.
-  if (said.kind !== 'added' && said.kind !== 'advanced' && list.household.length === 0 && list.personal.length === 0) return texts.bubble.nothing
+  if (said.kind !== 'added' && said.kind !== 'advanced' && isEmpty(list)) return jointConnected ? texts.bubble.nothing : texts.bubble.jointNotConnected
   switch (said.kind) {
     case 'look':
       return texts.bubble.look

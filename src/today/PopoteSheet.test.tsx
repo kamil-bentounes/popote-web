@@ -389,6 +389,7 @@ describe('la feuille de Popote', () => {
       await waitFor(() => expect(bubbles().at(-1)).toBe('popote : J’ai beaucoup parlé aujourd’hui : je ne réponds plus jusqu’à demain matin. Tout le reste de l’appli marche.'))
       expect(within(log()).getByText(texts.popote.resting.tomorrow.strong).tagName).toBe('STRONG')
       expect(field()).toBeDisabled()
+      expect(within(sheet).getByRole('button', { name: texts.talkBar.microphone })).toBeDisabled()
       for (const shortcut of texts.popote.shortcuts) expect(within(sheet).queryByRole('button', { name: shortcut })).toBeNull()
       expect(potState()).toBe('sommeil')
       await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('Popote se repose jusqu’à demain.'))

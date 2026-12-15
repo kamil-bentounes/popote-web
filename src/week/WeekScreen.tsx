@@ -93,7 +93,7 @@ export function WeekScreen() {
       <Sun variant="ciel" />
       <Ground className="top-66" />
       <div className="mx-auto w-full max-w-180 min-[900px]:max-w-300">
-        <header className="relative z-10 flex items-center gap-2 px-4 pt-4">
+        <header className="relative z-10 flex flex-wrap items-center gap-2 px-4 pt-4">
           <Link to="/" aria-label={texts.backToHome} className="lien grid size-11.5 shrink-0 place-items-center rounded-petit border-[length:var(--trait)] border-encre bg-papier p-0 shadow-dur-petit">
             <Fleche className="size-5 rotate-180" />
           </Link>

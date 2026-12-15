@@ -17,6 +17,24 @@ async function tropPetits(page: Page) {
 
 const pasDeDebordement = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
+/** Les mots des cartes de repas coupés d'une ligne à l'autre : chaque mot doit tenir sur une seule ligne. */
+const motsCoupes = (page: Page) =>
+  page.getByRole('region', { name: 'Les repas' }).evaluate((liste) => {
+    const coupes: string[] = []
+    const marcheur = document.createTreeWalker(liste, NodeFilter.SHOW_TEXT)
+    for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
+      if (noeud.parentElement?.closest('[aria-hidden="true"]') === null) continue
+      for (const mot of (noeud.textContent ?? '').matchAll(/\S+/g)) {
+        const etendue = document.createRange()
+        etendue.setStart(noeud, mot.index)
+        etendue.setEnd(noeud, mot.index + mot[0].length)
+        const lignes = new Set([...etendue.getClientRects()].filter((boite) => boite.width > 0).map((boite) => Math.round(boite.top)))
+        if (lignes.size > 1) coupes.push(mot[0])
+      }
+    }
+    return coupes
+  })
+
 test.use({ serviceWorkers: 'block' })
 
 test.beforeEach(async ({ context }) => {
@@ -80,4 +98,38 @@ test('« Aujourd’hui » et « Demain » se posent sur le filet du jour, sans r
     }, mot)
     expect(recouverts, `« ${mot} » couvre`).toEqual([])
   }
+})
+
+for (const largeur of [320, 390, 1440]) {
+  test(`à ${largeur} px, chaque mot des cartes de repas tient sur une ligne : « Lasagnes » passe sous sa vignette plutôt que d’être coupé`, async ({ page }, testInfo) => {
+    test.skip((testInfo.project.name === 'pc') !== (largeur === 1440), 'le PC se mesure à 1440 px, les téléphones à 320 et 390 px')
+    await page.setViewportSize({ width: largeur, height: 844 })
+    await page.goto('/semaine')
+    await expect(page.getByRole('region', { name: 'Les repas' })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+
+    expect(await motsCoupes(page)).toEqual([])
+  })
+}
+
+test('à 320 px, l’en-tête tient en entier : rien n’est rogné au bord, « Le bilan » sur une seule ligne', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto('/semaine')
+  await expect(page.getByRole('heading', { level: 1, name: 'Semaine' })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+
+  const enTete = page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) })
+  const rognes = await enTete.locator('a, button, h1').evaluateAll((elements) =>
+    elements.filter((element) => element.getBoundingClientRect().left < 0 || element.getBoundingClientRect().right > innerWidth).map((element) => element.getAttribute('aria-label') ?? element.textContent),
+  )
+  expect(rognes).toEqual([])
+  const bilan = page.getByRole('link', { name: 'Le bilan' })
+  const lignesDuBilan = await bilan.evaluate((lien) => {
+    const etendue = document.createRange()
+    etendue.selectNodeContents(lien)
+    return new Set([...etendue.getClientRects()].map((boite) => Math.round(boite.top))).size
+  })
+  expect(lignesDuBilan).toBe(1)
 })

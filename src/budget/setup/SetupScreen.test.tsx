@@ -119,9 +119,9 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
 
   it('dans un foyer seul, fait nommer l’autre avant son revenu', async () => {
     const { api, user } = await opens(setupDraft({ places: [seat()] }))
-    const name = screen.getByRole('textbox', { name: 'Et l’autre, son prénom ?' })
+    const name = screen.getByRole('textbox', { name: 'Et l’autre, son prénom\u202f?' })
     await user.type(name, '{Enter}')
-    expect(screen.getByRole('alert').textContent).toBe('Un prénom, en lettres : 30 au plus.')
+    expect(screen.getByRole('alert').textContent).toBe('Un prénom, en lettres\u202f: 30 au plus.')
     await user.type(name, '  Léa {Enter}')
     expect(await screen.findByRole('textbox', { name: 'Léa gagne' })).toBeTruthy()
     expect(api.sent).toEqual([{ method: 'POST', path: '/budget/seats', ifMatch: null, key: expect.stringMatching(/^"[0-9a-f-]{36}"$/), body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), display_name: 'Léa' } }])
@@ -136,7 +136,7 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
         return HttpResponse.json({ id: LEA_SEAT, slot: 2, display_name: 'Léa', linked: false }, { status: 201 })
       }),
     )
-    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom ?' }), 'Léa{Enter}')
+    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom\u202f?' }), 'Léa{Enter}')
     await user.type(await screen.findByRole('textbox', { name: 'Léa gagne' }), '1400{Enter}')
     await waitFor(() => expect(api.sent.at(-1)?.path).toBe(`/budget/seats/${LEA_SEAT}/income`))
   })
@@ -144,8 +144,8 @@ describe('« Poser le budget » : les étapes et les revenus', () => {
   it('un prénom refusé par l’API se dit sous le champ, sans « Réessayer »', async () => {
     const { user } = await opens(setupDraft({ places: [seat()] }))
     serveur.use(http.post(`${API}/budget/seats`, () => HttpResponse.json({ type: 'about:blank', title: 'Refusé', status: 422, detail: 'Ce prénom n’est pas accepté.', instance: 'r2', code: 'prenom_invalide' }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } })))
-    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom ?' }), 'Léa2{Enter}')
-    expect((await screen.findByRole('alert')).textContent).toBe('Un prénom, en lettres : 30 au plus.')
+    await user.type(screen.getByRole('textbox', { name: 'Et l’autre, son prénom\u202f?' }), 'Léa2{Enter}')
+    expect((await screen.findByRole('alert')).textContent).toBe('Un prénom, en lettres\u202f: 30 au plus.')
     expect(screen.queryByRole('button', { name: 'Réessayer' })).toBeNull()
   })
 

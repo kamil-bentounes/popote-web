@@ -9,7 +9,7 @@ import { Switch } from '../ui/Switch'
 // L'ordre de l'écran (spec § 6), quel que soit celui de l'API
 const SUBJECT_ORDER: readonly PushWorld[] = ['fridge', 'week', 'budget', 'household']
 
-const quoted = (examples: readonly string[]) => examples.map((example) => `« ${example} »`).join(' ')
+const quoted = (examples: readonly string[]) => examples.map((example) => `«\u202f${example}\u202f»`).join(' ')
 
 export interface SubjectSetting {
   world: PushWorld

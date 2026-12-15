@@ -1,6 +1,7 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import * as m from 'motion/react-m'
 import { Fragment, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import type { Block, Segment, Thread, TurnReply } from '../api/ressources/assistant'
 import { StrongPhrase } from '../budget/StrongPhrase'
 import { screenCode } from '../settings/help/screen-code'
@@ -18,6 +19,7 @@ import { blockOf, type Back } from './assistant-view'
 import { UnreadableBlock } from './BlockFrame'
 import { ChargesBlock } from './ChargesBlock'
 import { FactBlock } from './FactBlock'
+import { MicrophoneButton } from './MicrophoneButton'
 import { readMoney } from './money'
 import { MoneyBlock } from './MoneyBlock'
 import { NotThat } from './NotThat'
@@ -29,14 +31,15 @@ import { SettingBlock } from './SettingBlock'
 import { useFollowThread } from './useFollowThread'
 import type { Conversation, Target } from './usePopote'
 import { usePopoteView, type PopoteView } from './usePopoteView'
+import { VoiceMode } from './VoiceMode'
 
 const words = texts.popote
 
 /**
  * La feuille de Popote (spec § 6, § 8) : la marmite, un titre et sa ligne, le fil du jour (un `log`) avec ses récapitulatifs et le
- * bouton de la dernière réponse, les raccourcis et le champ. Un récapitulatif à la fin du fil replie les raccourcis. Popote au
- * repos (sa limite atteinte) s'endort : le champ se ferme, le reste de l'appli marche. Sur PC, la barre laisse la place à la
- * colonne (`PopoteColumn`), faite des mêmes morceaux.
+ * bouton de la dernière réponse, les raccourcis, le champ et le micro, qui ouvre le mode vocal par-dessus la feuille. Un
+ * récapitulatif à la fin du fil replie les raccourcis. Popote au repos (sa limite atteinte) s'endort : le champ et le micro se
+ * ferment, le reste de l'appli marche. Sur PC, la barre laisse la place à la colonne (`PopoteColumn`), faite des mêmes morceaux.
  *
  * Chaque ouverture a son titre, sa ligne et ses raccourcis (§ 6) : ceux de la barre par défaut. Des raccourcis donnés restent quand
  * Popote se repose (une habitude se note sans elle) ; `null` les replie. `children` se pose dans le fil, après le fil du jour.
@@ -63,35 +66,55 @@ export function PopoteSheet({
   const view = usePopoteView(open)
   const field = useRef<HTMLInputElement>(null)
   const end = useFollowThread(view)
+  const microphone = useRef<HTMLButtonElement>(null)
+  const [voiceOpen, setVoiceOpen] = useState(false)
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      afterClose={afterClose}
-      // Ouvrir la feuille, c'est vouloir parler : le focus va au champ ; Popote au repos, le champ fermé ne le prend pas et il reste à la croix.
-      initialFocus={field}
-      title={view.resting ? words.resting.title : heading.title}
-      header={(title) => (
-        <PopoteHeading view={view} title={title} line={heading.line}>
-          <button
-            type="button"
-            aria-label={words.close}
-            onClick={onClose}
-            className="ml-auto grid size-11 shrink-0 cursor-pointer place-items-center self-start rounded-petit border-0 bg-transparent p-0 text-encre focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-encre"
-          >
-            <Croix className="size-6.5" />
-          </button>
-        </PopoteHeading>
+    <>
+      <Sheet
+        open={open}
+        onClose={onClose}
+        afterClose={afterClose}
+        // Ouvrir la feuille, c'est vouloir parler : le focus va au champ ; Popote au repos, le champ fermé ne le prend pas et il reste à la croix.
+        initialFocus={field}
+        title={view.resting ? words.resting.title : heading.title}
+        header={(title) => (
+          <PopoteHeading view={view} title={title} line={heading.line}>
+            <button
+              type="button"
+              aria-label={words.close}
+              onClick={onClose}
+              className="ml-auto grid size-11 shrink-0 cursor-pointer place-items-center self-start rounded-petit border-0 bg-transparent p-0 text-encre focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-encre"
+            >
+              <Croix className="size-6.5" />
+            </button>
+          </PopoteHeading>
+        )}
+      >
+        <PopoteThread view={view} onGo={onClose} focusField={() => field.current?.focus()} className="py-4">
+          {children}
+        </PopoteThread>
+        {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
+        <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} className="sticky bottom-0 mt-3 flex items-center gap-2.5 bg-papier pt-2">
+          {/* Le mode vocal parle du repas de l'accueil : une saisie visée sur un autre repas s'écrit. */}
+          {target === undefined && <MicrophoneButton ref={microphone} disabled={view.resting} onClick={() => setVoiceOpen(true)} />}
+        </RequestForm>
+        {/* Le bout du fil est après le champ, collé en bas de la feuille : au-dessus, il cacherait la dernière bulle. */}
+        <div ref={end} />
+      </Sheet>
+      {voiceOpen && (
+        <VoiceMode
+          onClose={() => {
+            setVoiceOpen(false)
+            microphone.current?.focus()
+          }}
+          onWrite={() => {
+            // Le mode vocal est un dialogue modal au-dessus de la feuille : le champ ne prend le focus qu'une fois le dialogue parti.
+            flushSync(() => setVoiceOpen(false))
+            field.current?.focus()
+          }}
+        />
       )}
-    >
-      <PopoteThread view={view} onGo={onClose} focusField={() => field.current?.focus()} className="py-4">
-        {children}
-      </PopoteThread>
-      {shortcuts === undefined ? <BarShortcuts view={view} /> : shortcuts !== null && <Shortcuts>{shortcuts}</Shortcuts>}
-      <RequestForm ref={field} disabled={view.resting} onSend={(text) => view.send(text, { target })} className="sticky bottom-0 mt-3 bg-papier pt-2" />
-      {/* Le bout du fil est après le champ, collé en bas de la feuille : au-dessus, il cacherait la dernière bulle. */}
-      <div ref={end} />
-    </Sheet>
+    </>
   )
 }
 

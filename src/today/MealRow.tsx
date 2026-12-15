@@ -191,7 +191,7 @@ export function MealRowView({
             />
           )}
         </span>
-        <span className="line-clamp-2 text-champ leading-[1.1] font-extrabold">{rowName(state.meal_row)}</span>
+        <span className="line-clamp-2 text-champ leading-[1.1] font-extrabold wrap-break-word hyphens-auto">{rowName(state.meal_row)}</span>
       </div>
       {button && (
         <Button

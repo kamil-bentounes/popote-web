@@ -179,9 +179,9 @@ test('la ligne d’effet dit son sens par la couleur, par la forme du signe et p
   expect(new Set(lignes.map((l) => l.trace)).size, 'trois formes').toBe(3)
   expect(lignes.map((l) => l.taille)).toEqual([[18, 18], [18, 18], [18, 18]])
   expect(lignes.map((l) => l.texte)).toEqual([
-    'Disparaît : Tes objectifs disparaissent.',
-    'Reste : Léa garde le frigo.',
-    'Change : Elle est prévenue.',
+    'Disparaît\u202f: Tes objectifs disparaissent.',
+    'Reste\u202f: Léa garde le frigo.',
+    'Change\u202f: Elle est prévenue.',
   ])
 })
 

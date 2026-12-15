@@ -2,7 +2,7 @@
 // Le code reçu par mail garde celles de l'écran du code (`entrer.ts`) ; les états communs restent ceux de la fondation.
 export const invitation = {
   /** Sans prénom d'invitée (l'API rend `null` pour un prénom qui ne passe plus son filtre) : le salut seul. */
-  salut: (prenom: string | null) => (prenom ? `Salut ${prenom} !` : 'Salut !'),
+  salut: (prenom: string | null) => (prenom ? `Salut ${prenom}\u202f!` : 'Salut\u202f!'),
   tAttend: (hote: string) => `${hote} t’attend en cuisine.`,
   adresseVerifiee: 'Ton adresse est vérifiée',
   parLeLien: 'par le lien que tu viens d’ouvrir',
@@ -10,15 +10,15 @@ export const invitation = {
   ouTuAsRecu: 'celle où tu as reçu l’invitation',
   prenom: 'Ton prénom (tu peux le corriger)',
   // La spec ne donne pas de texte au prénom que l'API refuse (`422`) : celui-ci reprend la règle de l'API. À confirmer.
-  prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes : 30 au plus.',
+  prenomRefuse: 'Des lettres, des espaces, des tirets ou des apostrophes\u202f: 30 au plus.',
   rejoindre: 'Rejoindre le foyer',
   rienDAutre: 'Rien d’autre à taper. Ton compte se crée maintenant.',
-  teVoila: 'Te voilà dans le foyer !',
+  teVoila: 'Te voilà dans le foyer\u202f!',
 
   lienMortTitre: 'Ce lien ne marche plus',
   lienMortTexte: 'Rouvre-le depuis ton mail, ou demande à la personne qui t’a invitée de t’en renvoyer un.',
   lienEchuTitre: 'Ce lien a expiré',
-  lienEchuTexte: (hote: string) => `Il marchait 7 jours. Demande-en un neuf : ${hote} reçoit ta demande et te le renvoie d’un geste.`,
+  lienEchuTexte: (hote: string) => `Il marchait 7 jours. Demande-en un neuf\u202f: ${hote} reçoit ta demande et te le renvoie d’un geste.`,
   demanderUnNouveauLien: 'Demander un nouveau lien',
   demandeEnvoyee: (hote: string) => `Demande envoyée à ${hote}`,
   dejaUnCompte: 'J’ai déjà un compte',
@@ -33,7 +33,7 @@ export const invitation = {
   autreCompteTexte: 'Il a été envoyé à une autre adresse que celle de ton compte.',
   retourAccueil: 'Retour à l’accueil',
 
-  bienvenue: (prenom: string | null) => (prenom ? `Bienvenue, ${prenom} !` : 'Bienvenue !'),
+  bienvenue: (prenom: string | null) => (prenom ? `Bienvenue, ${prenom}\u202f!` : 'Bienvenue\u202f!'),
   /** La phrase des objectifs : le début en gras, coupé par l'écran. */
   objectifsDebut: 'Dis-moi tes objectifs',
   objectifsFin: ' et je pèse tes barquettes pour toi.',

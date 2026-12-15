@@ -157,7 +157,7 @@ test.describe('dimanche 15, 17 h 30', () => {
       ['mercredi 18', 'curry'],
       ['jeudi 19', 'curry'],
     ]) {
-      await expect(meals(page).getByText(new RegExp(`^${day}, soir : ${dish}, pour Sam et Léa`))).toBeVisible()
+      await expect(meals(page).getByText(new RegExp(`^${day}, soir\\s: ${dish}, pour Sam et Léa`))).toBeVisible()
     }
     expect(world.sent.map(({ path }) => path), 'rien d’écrit avant « Ça me va », hors le choix des repas').toEqual(['/me/placement-settings'])
     await accessible(page)
@@ -544,9 +544,9 @@ test.describe('dimanche 15, 17 h 30, la suite', () => {
     await page.goto('/semaine')
 
     await expect(meals(page).getByRole('button', { name: /^lundi 16, midi : Resto, pour Sam et Léa/ })).toBeVisible()
-    await expect(meals(page).getByText(/^lundi 16, soir : pas là/)).toBeVisible()
-    await expect(meals(page).getByText(/^lundi 16, (midi|soir) : rien de prévu/)).toHaveCount(0)
-    await expect(meals(page).getByText(/^dimanche 15, soir : rien de prévu/)).toBeVisible()
+    await expect(meals(page).getByText(/^lundi 16, soir\s: pas là/)).toBeVisible()
+    await expect(meals(page).getByText(/^lundi 16, (midi|soir)\s: rien de prévu/)).toHaveCount(0)
+    await expect(meals(page).getByText(/^dimanche 15, soir\s: rien de prévu/)).toBeVisible()
     await accessible(page)
   })
 })
@@ -683,7 +683,7 @@ test.describe('mercredi 18, midi, la suite', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'La semaine de Léa' })).toBeVisible()
     await expect(page.getByText('4 jours dans ses objectifs sur 6 jours complets.')).toBeVisible()
-    await expect(page.getByText(/^Énergie : 1\s890 par jour, objectif 2\s000$/)).toBeVisible()
+    await expect(page.getByText(/^Énergie\s: 1\s890 par jour, objectif 2\s000$/)).toBeVisible()
     await accessible(page)
 
     await page.goto(`/semaine/jour/${world.day(-1)}`)
@@ -740,7 +740,7 @@ test.describe('lundi 16, 8 h', () => {
     await page.goto('/semaine/bilan')
 
     await expect(page.getByText('4 jours dans tes objectifs sur 5 jours complets.')).toBeVisible()
-    await expect(page.getByText(/^Énergie : 2\s310 par jour, objectif variable$/)).toBeVisible()
+    await expect(page.getByText(/^Énergie\s: 2\s310 par jour, objectif variable$/)).toBeVisible()
     await expect(reviewState(page, 'lundi 9 novembre')).toHaveText('complet')
     await expect(reviewState(page, 'mardi 10 novembre')).toHaveText('complet')
     await expect(reviewState(page, 'mercredi 11 novembre')).toHaveText('complet, hors de tes objectifs')
@@ -843,11 +843,11 @@ test.describe('dimanche 15, 17 h 30, manger en plus', () => {
     await expect(sheet.getByRole('heading', { name: 'Je te mets une part de lasagnes mardi soir ?' })).toBeVisible()
     await sheet.getByRole('button', { name: 'Je verrai' }).click()
     await expect(bubble(page)).toContainText('C’est noté.')
-    await expect(meals(page).getByText(/^mardi 17, soir : rien de prévu/)).toBeVisible()
+    await expect(meals(page).getByText(/^mardi 17, soir\s: rien de prévu/)).toBeVisible()
 
     await lea.page.goto('/semaine')
     await expect(bubble(lea.page)).toContainText('Sam a mangé ta part de gratin. Je te mets une part de lasagnes demain soir ?')
-    await expect(meals(lea.page).getByText(/^lundi 16, soir : rien de prévu/)).toBeVisible()
+    await expect(meals(lea.page).getByText(/^lundi 16, soir\s: rien de prévu/)).toBeVisible()
     await expect(lea.page.getByRole('button', { name: 'Je verrai' })).toBeVisible()
     await accessible(lea.page)
     await lea.page.getByRole('button', { name: 'Oui', exact: true }).click()
@@ -884,7 +884,7 @@ test.describe('mardi 17, midi, manger en plus', () => {
 
     await lea.page.goto('/semaine')
     await expect(bubble(lea.page)).toContainText('Sam a mangé ta part de gratin. Ton repas de ce soir est à remplir.')
-    await expect(meals(lea.page).getByText(/^mardi 17, soir : rien de prévu/)).toBeVisible()
+    await expect(meals(lea.page).getByText(/^mardi 17, soir\s: rien de prévu/)).toBeVisible()
     await accessible(lea.page)
     await lea.page.getByRole('button', { name: 'Je regarde' }).click()
 

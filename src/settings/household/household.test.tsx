@@ -116,6 +116,16 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
     await verifieAxe(container)
   })
 
+  it('avant tout changement, la marmite dit ce qui se règle ici ; la bulle reste la région qui annoncera la suite', async () => {
+    api()
+    monte()
+    await titre()
+
+    expect(bulle()).toBe(`${textes.bubble.strong} ${textes.bubble.after}`)
+    expect(screen.getByTestId('bulle-foyer')).toHaveRole('status')
+    expect(screen.getByTestId('bulle-foyer')).not.toHaveClass('opacity-0')
+  })
+
   it('un nom choisi contenant du HTML est montré tel quel', async () => {
     api({ ...FOYER, custom_name: '<b>Chez nous</b>' })
     monte()
@@ -391,7 +401,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await verifieAxe(container)
 
       await user.click(within(grille).getByRole('button', { name: 'Ciel' }))
-      await waitFor(() => expect(bulle()).toBe(textes.color.done))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
       expect(envois).toEqual([{ url: '/api/v1/household/members/p1/color', body: { color_slot: 3 }, key: expect.stringMatching(/^".+"$/), ifMatch: null }])
       await waitFor(() => expect(couleurDe('Sam')).toBe('ciel'))
       expect(screen.queryByRole('group', { name: textes.color.legend('Sam') })).not.toBeInTheDocument()
@@ -485,7 +495,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       await user.click(bouton('Orange'))
       await waitFor(() => expect(envois).toHaveLength(1))
       libere()
-      await waitFor(() => expect(bulle()).toBe(textes.color.done))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
       expect(envois).toHaveLength(1)
     })
 
@@ -507,7 +517,7 @@ describe('/reglages/foyer : Notre foyer (Q5)', () => {
       expect(await screen.findByRole('alert', {}, APRES_LES_REPRISES)).toHaveTextContent(erreurs.reseau)
       coupe = false
       await user.click(bouton('Rose'))
-      await waitFor(() => expect(bulle()).toBe(textes.color.done))
+      await waitFor(() => expect(bulle()).toBe(plain(textes.color.done)))
       expect(new Set(envois.map((envoi) => envoi.key)).size).toBe(1)
     }, APRES_LES_REPRISES.timeout + 2000)
   })

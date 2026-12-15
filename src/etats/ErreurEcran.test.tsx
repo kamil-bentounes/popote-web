@@ -5,6 +5,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErreurApi, ErreurReseau, TropDeDemandes } from '../api/erreurs'
 import { verifieAxe } from '../test/axe'
+import { plain } from '../test/plain'
 import { erreurs } from '../textes/erreurs'
 import { etats, problemes } from '../textes/etats'
 import { limite } from '../textes/limite'
@@ -39,7 +40,7 @@ describe('ErreurEcran', () => {
     await screen.findByRole('alert')
     const alerte = screen.getByRole('alert')
     expect(alerte).toHaveTextContent(problemes.get('erreur_interne')!.phrase)
-    expect(alerte).toHaveTextContent(`${etats.reference} req_a1b2c3`)
+    expect(alerte).toHaveTextContent(plain(`${etats.reference} req_a1b2c3`))
     expect(document.body).not.toHaveTextContent(/NullPointer|Internal|Service\.java/)
   })
 

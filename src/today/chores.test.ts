@@ -26,9 +26,10 @@ const takeOut = (portions: number, day: string, meal: 'lunch' | 'dinner'): Resol
 
 describe('la chose à faire, dans la bulle (§ 4.2)', () => {
   it.each<[string, Chore, string]>([
-    ['plusieurs parts à jeter', discard(3), '3 parts de chili décongelées depuis le 5 novembre : à jeter.'],
-    ['décongelée le premier du mois', discard(1, '2026-11-01'), 'Une part de chili décongelée depuis le 1er novembre : à jeter.'],
+    ['plusieurs parts à jeter', discard(3), '3 parts de chili décongelées depuis le 5 novembre\u202f: à jeter.'],
+    ['décongelée le premier du mois', discard(1, '2026-11-01'), 'Une part de chili décongelée depuis le 1er novembre\u202f: à jeter.'],
     ['des parts à sortir pour demain midi', takeOut(2, '2026-11-14', 'lunch'), 'Sors 2 parts de chili pour demain midi.'],
+    ['un nom avec sa majuscule, élidé devant une voyelle', { ...takeOut(2, '2026-11-14', 'lunch'), dish_short_name: 'Omelette' }, 'Sors 2 parts d’omelette pour demain midi.'],
     ['une seule, pour demain soir', takeOut(1, '2026-11-14', 'dinner'), 'Sors une part de chili pour demain soir.'],
     ['pour ce soir', takeOut(2, FRIDAY, 'dinner'), 'Sors 2 parts de chili pour ce soir.'],
     ['pour ce midi', takeOut(2, FRIDAY, 'lunch'), 'Sors 2 parts de chili pour ce midi.'],
@@ -43,7 +44,7 @@ describe('la chose à faire, dans la bulle (§ 4.2)', () => {
   })
 
   it('un nom court qui contient du HTML reste du texte', () => {
-    expect(text(chorePhrase({ ...discard(1), dish_short_name: '<b>chili</b>' }, FRIDAY))).toBe('Une part de <b>chili</b> décongelée depuis le 5 novembre : à jeter.')
+    expect(text(chorePhrase({ ...discard(1), dish_short_name: '<b>chili</b>' }, FRIDAY))).toBe('Une part de <b>chili</b> décongelée depuis le 5 novembre\u202f: à jeter.')
   })
 })
 
@@ -51,17 +52,17 @@ const LASAGNES = { dish_id: '00000000-0000-4000-8000-0000000000a1', dish_short_n
 
 describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.4, § 8)', () => {
   it.each<[string, Chore, string]>([
-    ['une part à jeter, périmée', { ...LASAGNES, kind: 'discard', origin: 'fridge', due_on: '2026-11-12', taken_out_on: null }, 'Une part de lasagnes périmée depuis le 12 novembre : à jeter.'],
-    ['une part sortie du congélateur', { ...LASAGNES, kind: 'discard', origin: 'taken_out', due_on: '2026-11-12', taken_out_on: '2026-11-10' }, 'Une part de lasagnes décongelée depuis le 10 novembre : à jeter.'],
+    ['une part à jeter, périmée', { ...LASAGNES, kind: 'discard', origin: 'fridge', due_on: '2026-11-12', taken_out_on: null }, 'Une part de lasagnes périmée depuis le 12 novembre\u202f: à jeter.'],
+    ['une part sortie du congélateur', { ...LASAGNES, kind: 'discard', origin: 'taken_out', due_on: '2026-11-12', taken_out_on: '2026-11-10' }, 'Une part de lasagnes décongelée depuis le 10 novembre\u202f: à jeter.'],
     [
       'une part à jeter encore liée à un repas passé pas noté',
       { ...LASAGNES, kind: 'ask_eaten', meal: { day: '2026-11-11', meal: 'dinner' }, person_id: 'p1', slot_version: 3 },
-      'Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.',
+      'Tu l’as mangée mercredi soir\u202f? Ta part de lasagnes est à jeter.',
     ],
     [
       'une part prévue qu’on n’a pas mangée',
       { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'eaten_other', freeze: 'yes', freeze_refusal: null },
-      'Et ta part de lasagnes ? Tu as mangé dehors.',
+      'Et ta part de lasagnes\u202f? Tu as mangé dehors.',
     ],
   ])('%s', (_case, chore, phrase) => {
     expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
@@ -70,10 +71,10 @@ describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.
 
 describe('la confirmation d’une chose réglée (§ 4.2)', () => {
   it.each<[string, ResolvableChore, number, string]>([
-    ['une part jetée', discard(1), 1, 'Merci ! Frigo propre.'],
-    ['des parts sorties', takeOut(2, '2026-11-14', 'lunch'), 2, '2 parts sorties ! Prêtes pour demain midi.'],
-    ['une seule', takeOut(1, '2026-11-14', 'dinner'), 1, 'Une part sortie ! Prête pour demain soir.'],
-    ['le compte est celui des parts réglées, pas celui de la chose', takeOut(3, FRIDAY, 'dinner'), 2, '2 parts sorties ! Prêtes pour ce soir.'],
+    ['une part jetée', discard(1), 1, 'Merci\u202f! Frigo propre.'],
+    ['des parts sorties', takeOut(2, '2026-11-14', 'lunch'), 2, '2 parts sorties\u202f! Prêtes pour demain midi.'],
+    ['une seule', takeOut(1, '2026-11-14', 'dinner'), 1, 'Une part sortie\u202f! Prête pour demain soir.'],
+    ['le compte est celui des parts réglées, pas celui de la chose', takeOut(3, FRIDAY, 'dinner'), 2, '2 parts sorties\u202f! Prêtes pour ce soir.'],
   ])('%s', (_case, chore, count, phrase) => {
     expect(text(resolvedPhrase(chore, count, FRIDAY))).toBe(phrase)
   })
@@ -83,11 +84,11 @@ describe('l’invitation à cuisiner (§ 4.2)', () => {
   const newSession = (highlight: boolean, suggested_day = '2026-11-15'): Today['worlds']['kitchen'] => ({ state: 'new_session', highlight, suggested_day })
 
   it('plus rien de prévu et aucune session : le jour proposé', () => {
-    expect(text(invitationPhrase(newSession(true), FRIDAY)!)).toBe('On cuisine dimanche ? Touche « Cuisiner », ou dis-le-moi.')
+    expect(text(invitationPhrase(newSession(true), FRIDAY)!)).toBe('On cuisine dimanche\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
   })
 
   it('le jour proposé est aujourd’hui', () => {
-    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY)!)).toBe('On cuisine aujourd’hui ? Touche « Cuisiner », ou dis-le-moi.')
+    expect(text(invitationPhrase(newSession(true, FRIDAY), FRIDAY)!)).toBe('On cuisine aujourd’hui\u202f? Touche «\u202fCuisiner\u202f», ou dis-le-moi.')
   })
 
   it.each<[string, Today['worlds']['kitchen']]>([
@@ -105,13 +106,13 @@ describe('les choses à faire du monde Cuisiner (monde Cuisiner, § 14)', () => 
   const paused = (since: string): Chore => ({ kind: 'paused', session_id: SESSION, since })
 
   it.each<[string, Chore, string]>([
-    ['une session à ranger depuis plus d’une heure', toStore(10), 'À ranger : les 10 barquettes de la session.'],
-    ['une seule barquette', toStore(1), 'À ranger : la barquette de la session.'],
-    ['en pause depuis hier', paused('2026-11-12T10:40:00Z'), 'En pause depuis hier. On reprend, ou on arrête ?'],
-    ['en pause depuis quelques jours : son jour', paused('2026-11-10T08:00:00Z'), 'En pause depuis mardi. On reprend, ou on arrête ?'],
-    ['en pause depuis plus d’une semaine : son jour et sa date', paused('2026-11-03T08:00:00Z'), 'En pause depuis mardi 3. On reprend, ou on arrête ?'],
+    ['une session à ranger depuis plus d’une heure', toStore(10), 'À ranger\u202f: les 10 barquettes de la session.'],
+    ['une seule barquette', toStore(1), 'À ranger\u202f: la barquette de la session.'],
+    ['en pause depuis hier', paused('2026-11-12T10:40:00Z'), 'En pause depuis hier. On reprend, ou on arrête\u202f?'],
+    ['en pause depuis quelques jours : son jour', paused('2026-11-10T08:00:00Z'), 'En pause depuis mardi. On reprend, ou on arrête\u202f?'],
+    ['en pause depuis plus d’une semaine : son jour et sa date', paused('2026-11-03T08:00:00Z'), 'En pause depuis mardi 3. On reprend, ou on arrête\u202f?'],
     // Le jour de la pause est celui de Paris : 0 h 30 le mercredi 11 à Paris, c'est encore mardi en UTC.
-    ['le jour de la pause se lit à l’heure de Paris', paused('2026-11-10T23:30:00Z'), 'En pause depuis mercredi. On reprend, ou on arrête ?'],
+    ['le jour de la pause se lit à l’heure de Paris', paused('2026-11-10T23:30:00Z'), 'En pause depuis mercredi. On reprend, ou on arrête\u202f?'],
   ])('%s', (_case, chore, phrase) => {
     expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)
   })

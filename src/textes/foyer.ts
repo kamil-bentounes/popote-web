@@ -17,11 +17,11 @@ export const foyer = {
   dansLeFoyer: 'Dans le foyer',
   sansPrenom: 'Sans prénom',
 
-  bulleADeux: 'À deux, je pèse les barquettes pour chacun !',
-  bulleJeLuiEcris: 'Je lui écris !',
-  bulleOuverte: 'Elle a ouvert le lien !',
+  bulleADeux: 'À deux, je pèse les barquettes pour chacun\u202f!',
+  bulleJeLuiEcris: 'Je lui écris\u202f!',
+  bulleOuverte: 'Elle a ouvert le lien\u202f!',
   bulleLienCopie: 'Lien copié. Elle devra taper un code reçu par mail.',
-  bulleArrivee: (prenom: string) => `${prenom} est dans le foyer !`,
+  bulleArrivee: (prenom: string) => `${prenom} est dans le foyer\u202f!`,
 
   suivi: 'Suivi de l’invitation',
   mailPartVers: 'Le mail part vers',
@@ -37,13 +37,13 @@ export const foyer = {
   lienACopier: 'Le lien à copier',
   lienPerdu: 'Le lien ne m’est pas revenu. Demande-le encore.',
   annuler: 'Annuler',
-  annulerLInvitation: (prenom: string) => `Annuler l’invitation de ${prenom} ?`,
+  annulerLInvitation: (prenom: string) => `Annuler l’invitation de ${prenom}\u202f?`,
   oui: 'Oui',
   non: 'Non',
   terminee: 'Cette invitation n’est plus en cours.',
   dejaArrivee: 'Elle est déjà dans le foyer.',
 
-  feuilleTitre: 'Qui cuisine avec toi ?',
+  feuilleTitre: 'Qui cuisine avec toi\u202f?',
   sonPrenom: 'Son prénom',
   sonEmail: 'Son e-mail',
   envoyer: 'Envoyer l’invitation',
@@ -55,7 +55,7 @@ export const foyer = {
 
   // Retirer l'autre personne (spec § 4.10, prototype pour « Léa est retirée »).
   retirerDuFoyer: 'Retirer du foyer',
-  retirerDuFoyerTitre: (prenom: string | null) => `Retirer ${prenom ?? 'l’autre personne'} du foyer ?`,
+  retirerDuFoyerTitre: (prenom: string | null) => `Retirer ${prenom ?? 'l’autre personne'} du foyer\u202f?`,
   elleEstDeconnectee: 'Elle est déconnectée tout de suite et prévenue par mail.',
   elleNeVoitPlus: ['Elle ', 'ne voit plus', ' le frigo, les recettes ni le budget.'],
   elleGarde30Jours: ['Elle garde ', '30 jours', ' pour télécharger ce qui est à elle.'],

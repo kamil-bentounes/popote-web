@@ -16,10 +16,17 @@ const single = (count: number) => plurals.select(count) === 'one'
 /** « une part », « 2 parts » : la bulle dit « une » en toutes lettres. */
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
 
-/** « de granola », « d’ananas » : le nom d'un aliment dans une phrase, sans sa majuscule. */
+/** « lasagnes », « soupe de potiron » : le nom d'un plat ou d'un aliment au milieu d'une phrase, sans sa majuscule ; un sigle la garde. */
+const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
+/** « de granola », « d’ananas » : le nom d'un aliment dans une phrase. */
 const of = (name: string) => {
-  const lower = name.charAt(0).toLocaleLowerCase('fr') + name.slice(1)
+  const lower = inSentence(name)
   return /^[aeiouhàâäéèêëîïôöùûü]/i.test(lower) ? `d’${lower}` : `de ${lower}`
+}
+/** « de lasagnes », « d’omelette » : un plat, élidé comme dans la Semaine, jamais devant un « h », souvent aspiré (« de hachis »). */
+const ofDishName = (dish: string) => {
+  const lower = inSentence(dish)
+  return /^[aeiouyàâäéèêëîïôöùûüœ]/i.test(lower) ? `d’${lower}` : `de ${lower}`
 }
 /** Le pluriel d'une unité d'aliment (« pot », « tranche ») ; « s », « x » et « z » ne changent pas. */
 export const pluralOf = (unit: string) => (/[sxz]$/.test(unit) ? unit : `${unit}s`)
@@ -43,7 +50,7 @@ export const today = {
   brand: 'Popote',
   /** § 4.1 : « 1 jour », « 7 jours » ; la série ne se lit pas seule, d'où son nom pour un lecteur d'écran. */
   streak: {
-    label: 'Série : ',
+    label: 'Série\u202f: ',
     days: (days: number) => `${days} ${plurals.select(days) === 'one' ? 'jour' : 'jours'}`,
   },
   settings: 'Réglages',
@@ -51,12 +58,12 @@ export const today = {
   /** § 4.2 : la salutation ; « Bonjour » de 5 h à 18 h, « Bonsoir » ensuite, au moment que dit l'API. */
   greeting: {
     hello: { daytime: 'Bonjour', evening: 'Bonsoir' },
-    planned: (hello: string, name: string, meal: Meal, dish: string): Phrase => ({ strong: `${hello} ${name} !`, after: ` ${capitalized(moment[meal])}, c’est ${dish}.` }),
-    nothingPlanned: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name} !`, after: ` Rien au menu ${moment[meal]}.` }),
+    planned: (hello: string, name: string, meal: Meal, dish: string): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` ${capitalized(moment[meal])}, c’est ${inSentence(dish)}.` }),
+    nothingPlanned: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` Rien au menu ${moment[meal]}.` }),
     /** Proposé : « pas là » est prévu, jamais « rien au menu » (cas 59). */
-    away: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name} !`, after: ` Tu ne manges pas là ${moment[meal]}.` }),
+    away: (hello: string, name: string, meal: Meal): Phrase => ({ strong: `${hello} ${name}\u202f!`, after: ` Tu ne manges pas là ${moment[meal]}.` }),
     otherAte: (hello: string, name: string, meal: Meal, dish: string, other: string): Phrase => ({
-      strong: `${hello} ${name} !`,
+      strong: `${hello} ${name}\u202f!`,
       after: ` ${capitalized(dish)} ${moment[meal]}. ${other} a déjà mangé sa part.`,
     }),
   },
@@ -65,7 +72,7 @@ export const today = {
   mealRow: {
     moment: (meal: Meal) => capitalized(moment[meal]),
     eaten: 'Mangé.',
-    stamp: 'Mangé !',
+    stamp: 'Mangé\u202f!',
     estimated: 'Estimé.',
     noted: 'Noté.',
     added: 'Ajouté.',
@@ -78,7 +85,7 @@ export const today = {
     eat: 'Mangé',
     dessert: '+ Dessert',
     /** Le lien de la petite ligne d'un plat prévu, et le bouton d'un repas sans rien de prévu : tous deux ouvrent « Qu'as-tu mangé ? ». */
-    other: 'Autre chose ?',
+    other: 'Autre chose\u202f?',
     note: 'Noter',
     /** Le bouton pendant l'envoi et pendant la vérification. */
     waiting: '…',
@@ -103,17 +110,17 @@ export const today = {
     refused: { strong: 'Oups, pas noté.', after: ' Réessaie.' } satisfies Phrase,
     mealChanged: { strong: 'Le repas a changé.', after: ' Regarde, et réessaie.' } satisfies Phrase,
     lastPortionTaken: (name: string): Phrase => ({ strong: `${name} vient de prendre la dernière part.` }),
-    other: 'Autre chose ?',
+    other: 'Autre chose\u202f?',
     close: 'Fermer',
     cancelled: undone,
     /** § 4.2 : le refus d'une écriture qui n'est pas une note (« Oups, pas noté. » ne vaut que pour « Mangé »). */
     notCancelled: didNotWork,
-    proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué !', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),
-    proteinReached: { strong: 'Bien joué !', after: ' Objectif protéines atteint.' } satisfies Phrase,
+    proteinLeft: (grams: number): Phrase => ({ strong: 'Bien joué\u202f!', after: ` Encore ${number.format(grams)} g de protéines et l’objectif tombe.` }),
+    proteinReached: { strong: 'Bien joué\u202f!', after: ' Objectif protéines atteint.' } satisfies Phrase,
     energyOver: (kcal: number): Phrase => ({ strong: 'C’est noté.', after: ` ${number.format(kcal)} kcal de trop, rien de grave.` }),
     enjoy: (left?: { portions: number; dish: string }): Phrase => ({
-      strong: 'Bon appétit !',
-      after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} de ${left.dish}.`,
+      strong: 'Bon appétit\u202f!',
+      after: left && ` Il reste ${counted(left.portions, 'part', 'parts')} ${ofDishName(left.dish)}.`,
     }),
   },
 
@@ -122,14 +129,14 @@ export const today = {
    * écrit par l'écran à partir des jours de P1 ; une part à jeter se dit comme dans la bulle du Frigo.
    */
   chore: {
-    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} de ${dish} pour ${when}.` }),
+    takeOut: (count: number, dish: string, when: string): Phrase => ({ strong: '', after: `Sors ${portions(count)} ${ofDishName(dish)} pour ${when}.` }),
     /** « ce soir », « demain midi », « jeudi soir », « jeudi 26 midi » */
     moment: (meal: Meal) => moment[meal],
     tomorrow: (meal: Meal) => `demain ${meal === 'lunch' ? 'midi' : 'soir'}`,
     weekday: (weekday: string, meal: Meal) => `${weekday} ${meal === 'lunch' ? 'midi' : 'soir'}`,
-    discarded: { strong: 'Merci !', after: ' Frigo propre.' } satisfies Phrase,
+    discarded: { strong: 'Merci\u202f!', after: ' Frigo propre.' } satisfies Phrase,
     takenOut: (count: number, when: string): Phrase => ({
-      strong: `${capitalized(portions(count))} ${single(count) ? 'sortie' : 'sorties'} !`,
+      strong: `${capitalized(portions(count))} ${single(count) ? 'sortie' : 'sorties'}\u202f!`,
       after: ` ${single(count) ? 'Prête' : 'Prêtes'} pour ${when}.`,
     }),
     discardButton: 'Jeté',
@@ -151,17 +158,17 @@ export const today = {
     verify: 'Vérifier',
     /** Une session à ranger depuis plus d'une heure (spec du monde Cuisiner, § 14). */
     toStore: (count: number): Phrase => ({
-      strong: 'À ranger :',
+      strong: 'À ranger\u202f:',
       after: single(count) ? ' la barquette de la session.' : ` les ${number.format(count)} barquettes de la session.`,
     }),
     /** Proposé : une session en pause depuis plus de 24 heures (§ 14), avec la question de la cuisine passé ce délai (§ 11) ; « hier », « mardi », « mardi 3 ». */
-    paused: (since: string): Phrase => ({ strong: 'En pause', after: ` depuis ${since}. On reprend, ou on arrête ?` }),
+    paused: (since: string): Phrase => ({ strong: 'En pause', after: ` depuis ${since}. On reprend, ou on arrête\u202f?` }),
     yesterday: 'hier',
     /** Les liens de ces deux choses, ceux de la bulle du monde Cuisiner. */
     store: 'Ranger',
     resume: 'Reprendre',
     /** Plus aucun repas prévu ni session en cours : « On cuisine dimanche ? », « On cuisine aujourd'hui ? ». */
-    invitation: (when: string): Phrase => ({ strong: `On cuisine ${when} ?`, after: ' Touche « Cuisiner », ou dis-le-moi.' }),
+    invitation: (when: string): Phrase => ({ strong: `On cuisine ${when}\u202f?`, after: ' Touche «\u202fCuisiner\u202f», ou dis-le-moi.' }),
     today: 'aujourd’hui',
   },
 
@@ -170,29 +177,30 @@ export const today = {
     energy: {
       name: 'Énergie',
       value: (value: number, goal: number) => `${number.format(value)} / ${number.format(goal)}`,
-      label: (value: number, goal: number) => `Énergie : ${number.format(value)} sur ${number.format(goal)} kcal`,
+      label: (value: number, goal: number) => `Énergie\u202f: ${number.format(value)} sur ${number.format(goal)} kcal`,
     },
     protein: {
       name: 'Protéines',
       value: (value: number, goal: number) => `${number.format(value)} / ${number.format(goal)} g`,
-      label: (value: number, goal: number) => `Protéines : ${number.format(value)} sur ${number.format(goal)} g`,
+      label: (value: number, goal: number) => `Protéines\u202f: ${number.format(value)} sur ${number.format(goal)} g`,
       /** Sous la jauge d'un jour (spec « Semaine et frigo », § 7) : ce qui manque pour atteindre l'objectif. */
       left: (grams: number) => `encore ${number.format(grams)} g`,
     },
-    noGoals: { strong: 'Tes objectifs ?', after: ' Je doserai tes parts pour toi.' } satisfies Phrase,
+    noGoals: { strong: 'Tes objectifs\u202f?', after: ' Je doserai tes parts pour toi.' } satisfies Phrase,
     setGoals: 'Régler',
   },
 
   /** § 4.5 : les quatre tuiles, leur nom et leur phrase d'état ; le nom du lien les reprend tous deux, séparés pour un lecteur d'écran (§ 12). */
   worlds: {
-    separator: ' : ',
+    separator: '\u202f: ',
     week: {
       name: 'Semaine',
       /** Proposé : la spec ne dit que « Demain » et le jour ; le jour même, son nom (« Lundi » un lundi) se lirait lundi prochain. */
       sameDay: (meal: Meal) => capitalized(moment[meal]),
       tomorrow: 'Demain',
       weekday: capitalized,
-      upcoming: (when: string, first: string, second: string | undefined) => (second === undefined ? `${when} : ${first}` : `${when} : ${first}, puis ${second}`),
+      upcoming: (when: string, first: string, second: string | undefined) =>
+        second === undefined ? `${when}\u202f: ${inSentence(first)}` : `${when}\u202f: ${inSentence(first)}, puis ${inSentence(second)}`,
       nothingPlanned: 'Rien de prévu',
       /** Proposé : le mot de la carte de la semaine (« pas là »). */
       away: 'pas là',
@@ -200,7 +208,7 @@ export const today = {
     fridge: {
       name: 'Frigo',
       portions: (portions: number) => counted(portions, 'part', 'parts'),
-      ofDish: (portions: number, dish: string) => `${counted(portions, 'part', 'parts')} de ${dish}`,
+      ofDish: (portions: number, dish: string) => `${counted(portions, 'part', 'parts')} ${ofDishName(dish)}`,
       dishes: (portions: number, dishes: number) => `${counted(portions, 'part', 'parts')}, ${counted(dishes, 'plat', 'plats')}`,
       toTakeOut: (stock: string, count: number) => `${stock}, ${number.format(count)} à sortir`,
       toDiscard: (stock: string, count: number) => `${stock}, ${number.format(count)} à jeter`,
@@ -252,7 +260,7 @@ export const today = {
     /** Les boutons du récapitulatif dans le mode vocal. */
     validate: 'Valider',
     correct: 'Corriger',
-    noted: 'C’est noté !',
+    noted: 'C’est noté\u202f!',
     /** Après « C'est noté ! », dit et écrit : « Tu es à **1 980 kcal** et **111 g** de protéines. » */
     day: (kcal: number, protein: number): { t: 'txt' | 'gras'; v: string }[] => [
       { t: 'txt', v: 'Tu es à ' },
@@ -386,7 +394,7 @@ export const today = {
       /** Le Budget refuse une ligne : aucune n'est posée. Proposées, comme le refus d'une pastille sur l'écran. */
       refused: {
         // « La charge » porte l'accord : le nom dit (« Loyer », « Électricité ») n'a pas de genre connu.
-        exists: (label: string): Phrase => ({ strong: `La charge « ${label} » est déjà dite,`, after: ' à un autre montant : rien n’est noté.' }),
+        exists: (label: string): Phrase => ({ strong: `La charge «\u202f${label}\u202f» est déjà dite,`, after: ' à un autre montant\u202f: rien n’est noté.' }),
         /** Mène à la mise en place du budget, où la charge déjà dite se corrige. */
         correct: 'La corriger dans le budget',
         posed: { strong: 'Le budget est déjà posé.', after: ' Ses charges se changent dans le Budget.' } satisfies Phrase,
@@ -399,13 +407,13 @@ export const today = {
     offer: {
       /** `protein` : ce qui manque, ou `null` quand l'objectif est atteint (la fin de la phrase tombe). */
       left: (kcal: number, protein: number | null): Phrase => ({
-        strong: 'Un dessert ?',
+        strong: 'Un dessert\u202f?',
         after: protein === null ? ` Il te reste ${number.format(kcal)} kcal.` : ` Il te reste ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines.`,
       }),
-      reached: { strong: 'Un dessert ?', after: ' Tu es déjà à ton objectif d’énergie.' } satisfies Phrase,
-      noGoals: { strong: 'Un dessert ?' } satisfies Phrase,
+      reached: { strong: 'Un dessert\u202f?', after: ' Tu es déjà à ton objectif d’énergie.' } satisfies Phrase,
+      noGoals: { strong: 'Un dessert\u202f?' } satisfies Phrase,
     },
-    title: 'Quoi d’autre ?',
+    title: 'Quoi d’autre\u202f?',
     line: 'Une habitude, ou dis-le-moi.',
     /**
      * Proposé, la spec n'en donne qu'un exemple : « **2 pots** de fromage blanc comme d'habitude, et **30 g** de granola au lieu de
@@ -436,19 +444,19 @@ export const today = {
     obsolete: { strong: 'Cette habitude a changé.', after: ' Choisis-en une autre, ou dis-le-moi.' } satisfies Phrase,
     failed: didNotWork,
     /** La bulle, le dessert noté : « Pile 2 000 ! » quand l'énergie tombe exactement sur l'objectif. */
-    exact: (goal: number, meal: Meal): Phrase => ({ strong: `Pile ${number.format(goal)} !`, after: ` Dessert noté avec ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}.` }),
+    exact: (goal: number, meal: Meal): Phrase => ({ strong: `Pile ${number.format(goal)}\u202f!`, after: ` Dessert noté avec ton ${meal === 'lunch' ? 'déjeuner' : 'dîner'}.` }),
     noted: { strong: 'Noté.' } satisfies Phrase,
   },
   /** § 5.5 : la feuille « Qu'as-tu mangé ? », un autre plat du frigo noté à la place du plat prévu. */
   other: {
-    title: 'Qu’as-tu mangé ?',
+    title: 'Qu’as-tu mangé\u202f?',
     line: 'Un plat du frigo, ou dis-le-moi.',
     /** Le nom court d'un plat sur son raccourci et dans la bulle de la personne : « Chili ». */
     dish: capitalized,
     /** Proposé, sur le modèle de l'estimation (« **Kebab-frites :** environ 950 kcal… ») : les valeurs d'un plat du stock sont connues. */
     recap: (dish: string, kcal: number, protein: number, meal: Meal): Phrase => ({
       strong: `${capitalized(dish)}\u202f:`,
-      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${moment[meal]} ?`,
+      after: ` ${number.format(kcal)} kcal et ${number.format(protein)} g de protéines. Je le note pour ${moment[meal]}\u202f?`,
     }),
     note: 'Noter',
     correct: 'Corriger',
@@ -465,7 +473,7 @@ export const today = {
   /** La feuille d'attente de ce qui n'existe pas encore (le rattrapage de la semaine y renvoie la voix). */
   soon: {
     title: 'Bientôt',
-    listening: 'Popote apprend à t’écouter : ce sera là très vite.',
+    listening: 'Popote apprend à t’écouter\u202f: ce sera là très vite.',
     close: 'Fermer',
   },
 } as const

@@ -93,6 +93,7 @@ function fakeApi({
   advances = [] as AdvanceEntry[],
   doublePayments = [] as DoublePayment[],
   pendingAtBank = 1,
+  bank = budgetState().bank,
 } = {}) {
   const api = {
     toSort,
@@ -132,7 +133,7 @@ function fakeApi({
   serveur.use(
     http.get(`${API}/me/budget`, () => {
       api.budgetReads += 1
-      return HttpResponse.json(budgetState({ to_sort: { ...budgetState().to_sort, pending_at_bank: api.pendingAtBank }, double_payments: api.doublePayments }))
+      return HttpResponse.json(budgetState({ to_sort: { ...budgetState().to_sort, pending_at_bank: api.pendingAtBank }, double_payments: api.doublePayments, bank }))
     }),
     http.get(`${API}/budget/operations`, ({ request }) => {
       const query = new URL(request.url).searchParams
@@ -549,10 +550,35 @@ describe('l’écran « À ranger »', () => {
       toSort: operationList({ household: [] }),
       pendingAtBank: 0,
     })
-    expect(bubbleText()).toBe('Tout est rangé.')
+    await waitFor(() => expect(bubbleText()).toBe('Tout est rangé.'))
     expect(within(toSortList()).queryAllByRole('listitem')).toHaveLength(0)
     expect(screen.queryByRole('button', { name: /Tout valider|à dire/ })).toBeNull()
     expect(screen.queryByText(/opérations?$/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Brancher le compte joint' })).toBeNull()
+  })
+
+  it('une liste vide sans compte joint branché : Popote le dit, sans « Tout est rangé. », et mène à le brancher', async () => {
+    await opens({
+      toSort: operationList({ household: [] }),
+      pendingAtBank: 0,
+      bank: { ...budgetState().bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+    })
+
+    await waitFor(() => expect(bubbleText()).toBe('Rien à ranger : le compte joint n’est pas branché.'))
+    expect(screen.getByRole('link', { name: 'Brancher le compte joint' })).toHaveAttribute('href', '/budget/banque')
+    expect(await verifieAxe(document.body)).toEqual([])
+  })
+
+  it('sans compte joint branché, les opérations de mon compte perso se rangent comme d’habitude', async () => {
+    const { api } = await opens({
+      toSort: operationList({ household: [], personal: [pharmacy] }),
+      bank: { ...budgetState().bank, state: 'none', bank_name: null, granted_by: null, valid_until: null, access_days_left: null },
+    })
+
+    await waitFor(() => expect(api.budgetReads).toBeGreaterThan(0))
+    expect(within(screen.getByRole('list', { name: 'Mon compte\u202f: les opérations à ranger' })).getAllByRole('listitem')).toHaveLength(1)
+    expect(bubbleText()).toBe('Regarde si j’ai bon. Touche une étiquette pour la corriger.')
+    expect(screen.queryByRole('link', { name: 'Brancher le compte joint' })).toBeNull()
   })
 
   it('une longue liste : le bouton du bas suit la dernière ligne, dans le flux, sans la couvrir', async () => {
@@ -875,7 +901,7 @@ describe('l’écran « À ranger »', () => {
 })
 
 describe('« Mon compte » dans « À ranger » (§ 8.1)', () => {
-  const myList = () => screen.getByRole('list', { name: 'Mon compte : les opérations à ranger' })
+  const myList = () => screen.getByRole('list', { name: 'Mon compte\u202f: les opérations à ranger' })
 
   it('sans compte perso, rien de « Mon compte » n’apparaît', async () => {
     await opens()
@@ -950,7 +976,7 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
   const myPharmacy = () => operationList({ household: [], personal: [pharmacy] })
   const suggestion = async () => {
     const bankLabel = await screen.findByText('CB PHARMACIE DES QUAIS', {}, { timeout: 4000 })
-    return within(bankLabel.closest('li')!).findByRole('group', { name: /Je l’ajoute à tes charges \?/ })
+    return within(bankLabel.closest('li')!).findByRole('group', { name: /Je l’ajoute à tes charges\s\?/ })
   }
   const inSuggestion = async (name: string) => within(await suggestion()).getByRole('button', { name })
 
@@ -999,7 +1025,7 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     expect((name as HTMLInputElement).value).toBe('Pharmacie')
     await user.clear(name)
     await user.type(name, 'Soins <b>et</b> pharmacie')
-    const amount = within(await suggestion()).getByRole('textbox', { name: 'Combien ?' })
+    const amount = within(await suggestion()).getByRole('textbox', { name: 'Combien\u202f?' })
     expect(plain((amount as HTMLInputElement).value)).toBe('18 €')
     await user.clear(amount)
     await user.type(amount, '120')
@@ -1023,7 +1049,7 @@ describe('« Je l’ajoute à tes charges ? » (§ 8.1)', () => {
     const name = within(block).getByRole('textbox', { name: 'Son nom' })
     expect((name as HTMLInputElement).value).toBe('')
     expect(name.getAttribute('placeholder')).toBe('À nommer')
-    await user.clear(within(block).getByRole('textbox', { name: 'Combien ?' }))
+    await user.clear(within(block).getByRole('textbox', { name: 'Combien\u202f?' }))
     await user.click(within(block).getByRole('button', { name: 'Valider' }))
     expect(within(block).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(['Un nom, d’abord.', 'Un montant de 0,01 à 99 999 €.', 'Le thème, d’abord.'])
     expect(api.sent).toEqual([])
@@ -1127,7 +1153,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
   })
   const asked = async (bankLabel: string) => {
     await screen.findByText(bankLabel, {}, { timeout: 4000 })
-    return within(row(bankLabel)).findByRole('group', { name: /pour le foyer \?|virement vers le compte joint \?/ })
+    return within(row(bankLabel)).findByRole('group', { name: /pour le foyer\s\?|virement vers le compte joint\s\?/ })
   }
   const inAsked = async (bankLabel: string, name: string) => within(await asked(bankLabel)).getByRole('button', { name })
   const toAnswer = (personal: Operation[]) => ({ toSort: operationList({ household: [], personal }) })
@@ -1209,7 +1235,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     const recap = await recapOf('CB CARREFOUR MARKET')
     expect(plain(recap?.textContent)).toBe('Pour le foyer, 41 €. Payé par toi, de ton compte perso. Le compte joint te doit 41 €.')
     expect(document.activeElement).toBe(recap)
-    const choice = within(row('CB CARREFOUR MARKET')).getByRole('group', { name: 'Pour quelle charge ?' })
+    const choice = within(row('CB CARREFOUR MARKET')).getByRole('group', { name: 'Pour quelle charge\u202f?' })
     expect(within(choice).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual(['Courses', 'Électricité'])
 
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Valider' }))
@@ -1229,7 +1255,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
     await user.click(await inAsked('CB CARREFOUR MARKET', 'Oui, pour le foyer'))
     const recap = await recapOf('CB CARREFOUR MARKET')
     await user.click(within(row('CB CARREFOUR MARKET')).getByRole('button', { name: 'Modifier' }))
-    const amount = within(row('CB CARREFOUR MARKET')).getByRole('textbox', { name: 'Pour le foyer, combien ?' })
+    const amount = within(row('CB CARREFOUR MARKET')).getByRole('textbox', { name: 'Pour le foyer, combien\u202f?' })
     expect(document.activeElement).toBe(amount)
     expect(plain((amount as HTMLInputElement).value)).toBe('41 €')
     expect(within(row('CB CARREFOUR MARKET')).queryByRole('button', { name: 'Modifier' })).toBeNull()
@@ -1329,7 +1355,7 @@ describe('les questions du compte perso (§ 7 et § 8.1)', () => {
   it('aucune question pour une opération qui n’en a pas', async () => {
     await opens(toAnswer([{ ...groceries, question: null, label: unplanned }]))
     await screen.findByText('CB CARREFOUR MARKET')
-    expect(within(row('CB CARREFOUR MARKET')).queryByRole('group', { name: /pour le foyer \?/ })).toBeNull()
+    expect(within(row('CB CARREFOUR MARKET')).queryByRole('group', { name: /pour le foyer\s\?/ })).toBeNull()
   })
 })
 
@@ -1436,7 +1462,7 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     expect(plain(line.textContent)).toBe('Avance 102,40 € mardi 10 · Électricité, Internet, Assurance habitation, payée par toi Annuler')
     await verifieAxe(container)
 
-    const cancel = within(line).getByRole('button', { name: 'Annuler : Électricité, Internet, Assurance habitation' })
+    const cancel = within(line).getByRole('button', { name: 'Annuler\u202f: Électricité, Internet, Assurance habitation' })
     await user.click(cancel)
     expect(plain(within(line).getByText('L’annuler ?').parentElement!.textContent)).toBe(
       'L’annuler ? Le poste et ton prochain virement reviennent comme avant.',
@@ -1469,9 +1495,9 @@ describe('les avances dans « À ranger » (§ 9)', () => {
     const { user } = await opens({ advances: [advance(), second] })
     const section = await latest()
     for (const label of [advance().label, second.label]) {
-      await user.click(within(section).getByRole('button', { name: `Annuler : ${label}` }))
+      await user.click(within(section).getByRole('button', { name: `Annuler\u202f: ${label}` }))
       await user.click(within(section).getByRole('button', { name: 'Oui, l’annuler' }))
-      await waitFor(() => expect(within(section).queryByRole('button', { name: `Annuler : ${label}` })).toBeNull())
+      await waitFor(() => expect(within(section).queryByRole('button', { name: `Annuler\u202f: ${label}` })).toBeNull())
       await waitFor(() => expect(document.activeElement).toBe(within(section).getByText('C’est annulé.').closest('[tabindex="-1"]')))
     }
   })

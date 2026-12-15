@@ -71,25 +71,25 @@ describe('les mots de l’urgence (§ 4.3)', () => {
 describe('la bulle du frigo (§ 8), au mot près', () => {
   it('1. des parts à jeter : combien, le plat, depuis quand', () => {
     const discard = { kind: 'discard' as const, ...IDS, dish_short_name: 'lasagnes', due_on: '2026-11-14', origin: 'fridge' as const, taken_out_on: null }
-    expect(said(discard)).toEqual({ strong: 'Une part de lasagnes', text: 'Une part de lasagnes périmée depuis le 14 novembre : à jeter.' })
-    expect(said({ ...discard, portion_ids: portionIds(2) }).text).toBe('2 parts de lasagnes périmées depuis le 14 novembre : à jeter.')
+    expect(said(discard)).toEqual({ strong: 'Une part de lasagnes', text: 'Une part de lasagnes périmée depuis le 14 novembre\u202f: à jeter.' })
+    expect(said({ ...discard, portion_ids: portionIds(2) }).text).toBe('2 parts de lasagnes périmées depuis le 14 novembre\u202f: à jeter.')
     expect(said({ ...discard, origin: 'freezer', due_on: '2026-12-01', dish_short_name: 'omelette' }).text).toBe(
-      'Une part d’omelette périmée depuis le 1er décembre : à jeter.',
+      'Une part d’omelette périmée depuis le 1er décembre\u202f: à jeter.',
     )
   })
 
   it('1. une part sortie du congélateur : décongelée depuis le jour de sa sortie', () => {
     const discard = { kind: 'discard' as const, ...IDS, dish_short_name: 'chili', due_on: '2026-11-07', origin: 'taken_out' as const, taken_out_on: '2026-11-05' }
-    expect(said(discard)).toEqual({ strong: 'Une part de chili', text: 'Une part de chili décongelée depuis le 5 novembre : à jeter.' })
-    expect(said({ ...discard, portion_ids: portionIds(3) }).text).toBe('3 parts de chili décongelées depuis le 5 novembre : à jeter.')
+    expect(said(discard)).toEqual({ strong: 'Une part de chili', text: 'Une part de chili décongelée depuis le 5 novembre\u202f: à jeter.' })
+    expect(said({ ...discard, portion_ids: portionIds(3) }).text).toBe('3 parts de chili décongelées depuis le 5 novembre\u202f: à jeter.')
   })
 
   it('1. une part liée à un repas passé : « Tu l’as mangée » et toujours le nom du jour, même hier', () => {
     const ask = { kind: 'ask_eaten' as const, ...IDS, dish_short_name: 'lasagnes', meal: { day: day(-4), meal: 'dinner' as const }, person_id: SAM, slot_version: 1 }
-    expect(said(ask)).toEqual({ strong: 'Tu l’as mangée mercredi soir ?', text: 'Tu l’as mangée mercredi soir ? Ta part de lasagnes est à jeter.' })
-    expect(said({ ...ask, meal: { day: day(-1), meal: 'lunch' } }).strong).toBe('Tu l’as mangée samedi midi ?')
+    expect(said(ask)).toEqual({ strong: 'Tu l’as mangée mercredi soir\u202f?', text: 'Tu l’as mangée mercredi soir\u202f? Ta part de lasagnes est à jeter.' })
+    expect(said({ ...ask, meal: { day: day(-1), meal: 'lunch' } }).strong).toBe('Tu l’as mangée samedi midi\u202f?')
     expect(said({ ...ask, portion_ids: portionIds(2), dish_short_name: 'omelette' }).text).toBe(
-      'Tu les as mangées mercredi soir ? Tes 2 parts d’omelette sont à jeter.',
+      'Tu les as mangées mercredi soir\u202f? Tes 2 parts d’omelette sont à jeter.',
     )
   })
 
@@ -118,10 +118,10 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
       person_id: SAM,
       portion_version: 1,
     }
-    expect(said({ ...fate, noted: 'eaten_other' })).toEqual({ strong: 'Et ta part de lasagnes ?', text: 'Et ta part de lasagnes ? Tu as mangé dehors.' })
-    expect(said({ ...fate, noted: 'nothing_eaten' }).text).toBe('Et ta part de lasagnes ? Tu n’as rien mangé.')
-    expect(said({ ...fate, noted: null, dish_short_name: 'endives' }).text).toBe('Et ta part d’endives ?')
-    expect(said({ ...fate, noted: null, portion_ids: portionIds(2) }).text).toBe('Et tes 2 parts de lasagnes ?')
+    expect(said({ ...fate, noted: 'eaten_other' })).toEqual({ strong: 'Et ta part de lasagnes\u202f?', text: 'Et ta part de lasagnes\u202f? Tu as mangé dehors.' })
+    expect(said({ ...fate, noted: 'nothing_eaten' }).text).toBe('Et ta part de lasagnes\u202f? Tu n’as rien mangé.')
+    expect(said({ ...fate, noted: null, dish_short_name: 'endives' }).text).toBe('Et ta part d’endives\u202f?')
+    expect(said({ ...fate, noted: null, portion_ids: portionIds(2) }).text).toBe('Et tes 2 parts de lasagnes\u202f?')
   })
 
   it('4. des parts à manger aujourd’hui', () => {
@@ -130,9 +130,9 @@ describe('la bulle du frigo (§ 8), au mot près', () => {
   })
 
   it('5. rien à faire : les parts au frais, et « Rien à sortir. » quand on arrive par le rappel', () => {
-    expect(said({ kind: 'all_fresh' })).toEqual({ strong: '22 parts au frais.', text: '22 parts au frais. Rien à jeter !' })
+    expect(said({ kind: 'all_fresh' })).toEqual({ strong: '22 parts au frais.', text: '22 parts au frais. Rien à jeter\u202f!' })
     expect(said({ kind: 'nothing_to_take_out' }).text).toBe('22 parts au frais. Rien à sortir.')
-    expect(said({ kind: 'all_fresh' }, { door: door({ portions: 1, dishes: 1 }) }).text).toBe('Une part au frais. Rien à jeter !')
+    expect(said({ kind: 'all_fresh' }, { door: door({ portions: 1, dishes: 1 }) }).text).toBe('Une part au frais. Rien à jeter\u202f!')
     expect(said({ kind: 'all_fresh' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide.')
     expect(said({ kind: 'nothing_to_take_out' }, { door: door({ state: 'empty', portions: 0, dishes: 0 }) }).text).toBe('Le frigo est vide. Rien à sortir.')
   })

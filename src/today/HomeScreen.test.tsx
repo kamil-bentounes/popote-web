@@ -104,7 +104,8 @@ describe('l’accueil', () => {
       ['rien n’est prévu', mealRow({ state: 'nothing_planned', dish: null }), 'Bonsoir Sam ! Rien au menu ce soir.'],
       ['rien n’est prévu, le midi', { greeting: 'daytime', meal: 'lunch', ...mealRow({ state: 'nothing_planned', dish: null }) }, 'Bonjour Sam ! Rien au menu ce midi.'],
       // Cas 59 : « Resto » et « pas là » sont prévus, jamais « rien au menu ».
-      ['autre chose est prévu', mealRow({ state: 'other_planned', dish: null, label: 'Resto' }), 'Bonsoir Sam ! Ce soir, c’est Resto.'],
+      ['autre chose est prévu', mealRow({ state: 'other_planned', dish: null, label: 'Resto' }), 'Bonsoir Sam ! Ce soir, c’est resto.'],
+      ['le nom du plat perd sa majuscule au milieu de la phrase', { meal_row: { ...todayState().meal_row, dish: { ...LASAGNES, short_name: 'Lasagnes' } } }, 'Bonsoir Sam ! Ce soir, c’est lasagnes.'],
       ['pas là', mealRow({ state: 'away', dish: null }), 'Bonsoir Sam ! Tu ne manges pas là ce soir.'],
       [
         'l’autre a déjà mangé le plat prévu',
