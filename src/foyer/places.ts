@@ -1,6 +1,6 @@
 import type { Foyer, MembreDuFoyer } from '../api/ressources/foyer'
 import type { Invitation } from '../api/ressources/invitations'
-import { MEMBER_TONES, memberTone, type MemberTone } from '../ui/memberTone'
+import { toneAmong, type MemberTone } from '../ui/memberTone'
 
 /** Une place du foyer, telle que « Notre foyer » la montre. */
 export type Place =
@@ -40,6 +40,5 @@ export const invitationSuivie = (places: readonly Place[]): Invitation | undefin
  */
 export function couleurDeLaPlace(place: Place, foyer: Foyer): MemberTone | undefined {
   if (place.type === 'libre') return undefined
-  if (place.type === 'membre') return memberTone(place.membre.color_slot)
-  return MEMBER_TONES.find((_, rang) => !foyer.members.some((membre) => membre.color_slot === rang + 1)) ?? MEMBER_TONES[0]
+  return toneAmong(place.type === 'membre' ? place.membre.color_slot : null, foyer.members.map((membre) => membre.color_slot))
 }

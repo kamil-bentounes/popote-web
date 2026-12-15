@@ -133,7 +133,7 @@ const due = (mine: Partial<BudgetTransfer> = {}, hers: Partial<BudgetTransfer> =
     bubble: bubble({ situation: 'transfer_due', amount: euros(69_100), month: '2026-12', since: 'month_start' }),
     transfers: [
       transfer({ month: '2026-12', state: 'to_pay', received: euros(0), received_on: null, ...mine }),
-      transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: false }, amount: euros(37_200), state: 'to_pay', received: euros(0), received_on: null, ...hers }),
+      transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: false, color_slot: 2 }, amount: euros(37_200), state: 'to_pay', received: euros(0), received_on: null, ...hers }),
     ],
     month_paid: false,
     ...overrides,
@@ -248,8 +248,8 @@ describe('le virement du mois', () => {
         my_share: { state: 'accepted', amount: euros(37_200) },
         bubble: bubble({ situation: 'transfer_due', amount: euros(37_200), month: '2026-12', since: 'month_start', other_already_paid: true }),
         transfers: [
-          transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: true }, amount: euros(37_200), state: 'to_pay', received: euros(0), received_on: null, ...mine }),
-          transfer({ month: '2026-12', person: { first_name: 'Sam', is_me: false }, received_on: '2026-12-02', ...his }),
+          transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: true, color_slot: 2 }, amount: euros(37_200), state: 'to_pay', received: euros(0), received_on: null, ...mine }),
+          transfer({ month: '2026-12', person: { first_name: 'Sam', is_me: false, color_slot: 1 }, received_on: '2026-12-02', ...his }),
         ],
         month_paid: false,
         ...overrides,
@@ -470,7 +470,7 @@ describe('le virement du mois', () => {
         budgetState({
           today: '2026-12-01',
           month: '2026-12',
-          transfers: [transfer({ month: '2026-12', received_on: '2026-11-30' }), transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: false }, amount: euros(37_200), received: euros(37_200), received_on: '2026-11-30' })],
+          transfers: [transfer({ month: '2026-12', received_on: '2026-11-30' }), transfer({ id: HERS, month: '2026-12', person: { first_name: 'Léa', is_me: false, color_slot: 2 }, amount: euros(37_200), received: euros(37_200), received_on: '2026-11-30' })],
           to_finish: { ...base.to_finish!, mode: 'whole_month', note: 'both_received_covered', amount: euros(106_300), per_day: null, balance: null },
           bubble: bubble({ situation: 'all_sorted' }),
         }),

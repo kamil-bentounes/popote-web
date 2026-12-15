@@ -355,7 +355,7 @@ export class ReviewWorld {
         forecast: false,
         calendar: 'open',
         month: MONTH,
-        person: { first_name: person.firstName, is_me: person === me },
+        person: { first_name: person.firstName, is_me: person === me, color_slot: index + 1 },
         seat_id: person.seatId,
         amount: euros(TRANSFERS[index]!),
         state: 'received',
@@ -364,6 +364,7 @@ export class ReviewWorld {
         announced_source: null,
         received: euros(TRANSFERS[index]!),
         received_on: '2026-11-30',
+        shortfalls: [],
       }))
       .sort((first, second) => Number(second.person.is_me) - Number(first.person.is_me))
     return {
@@ -472,6 +473,7 @@ export class ReviewWorld {
         display_name: firstName,
         is_me: seatId === me.seatId,
         linked: true,
+        color_slot: index + 1,
         income: euros(INCOMES[index]!),
         income_confirmed: true,
         income_editable: seatId === me.seatId,

@@ -323,6 +323,10 @@ export class CoupleWorld {
     return { first_name: person.firstName, is_me: person === me }
   }
 
+  private payerOf(person: Person, me: Person): Schemas['PersonneDuVirement'] {
+    return { ...this.seen(person, me), color_slot: this.people.indexOf(person) + 1 }
+  }
+
   /** Un virement vu par `me` : « à confirmer » tant que sa place n'a pas dit « D'accord ». */
   private transferOf(held: HeldTransfer, me: Person): Transfer {
     const cents = held.cents - (held.month === NEXT_MONTH ? this.advancedBy(held.person) : 0)
@@ -333,7 +337,7 @@ export class CoupleWorld {
       forecast: false,
       calendar: held.month === MONTH ? 'open' : 'prepared',
       month: held.month,
-      person: this.seen(held.person, me),
+      person: this.payerOf(held.person, me),
       seat_id: held.person.seatId,
       amount: euros(cents),
       state,
@@ -342,6 +346,7 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(held.receivedOn === null ? 0 : cents),
       received_on: held.receivedOn,
+      shortfalls: [],
     }
   }
 
@@ -354,7 +359,7 @@ export class CoupleWorld {
       forecast: true,
       calendar: 'forecast',
       month: NEXT_MONTH,
-      person: this.seen(person, me),
+      person: this.payerOf(person, me),
       seat_id: person.seatId,
       amount: euros(shares[index]!),
       state: this.agreed.has(person) ? 'to_pay' : 'to_confirm',
@@ -363,6 +368,7 @@ export class CoupleWorld {
       announced_source: null,
       received: euros(0),
       received_on: null,
+      shortfalls: [],
     }))
   }
 
@@ -546,6 +552,7 @@ export class CoupleWorld {
       display_name: person.firstName,
       is_me: person === me,
       linked: true,
+      color_slot: index + 1,
       income: euros(INCOMES[index]!),
       income_confirmed: this.agreed.has(person),
       // Comme l'API : son propre revenu ; celui de Léa pour Sam, qui a posé le budget, tant qu'elle ne l'a pas confirmé.

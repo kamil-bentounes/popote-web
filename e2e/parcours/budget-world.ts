@@ -501,6 +501,7 @@ export class BudgetWorld {
         display_name: firstName,
         is_me: seatId === me.seatId,
         linked: true,
+        color_slot: index + 1,
         income: income === null ? null : euros(income),
         income_confirmed: this.incomeConfirmed(seatId),
         income_editable: this.canSayIncome(me, seatId),

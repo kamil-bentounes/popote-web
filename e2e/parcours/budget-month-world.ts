@@ -1058,6 +1058,7 @@ export class MonthWorld {
         display_name: firstName,
         is_me: seatId === me.seatId,
         linked: true,
+        color_slot: index + 1,
         income: null,
         income_confirmed: true,
         income_editable: seatId === me.seatId,
@@ -1138,7 +1139,7 @@ export class MonthWorld {
       forecast: false,
       calendar: 'open',
       month,
-      person: { first_name: person.firstName, is_me: false },
+      person: { first_name: person.firstName, is_me: false, color_slot: this.people.indexOf(person) + 1 },
       seat_id: person.seatId,
       amount: euros(cents),
       state: receivedOn === null ? 'to_pay' : 'received',
@@ -1147,6 +1148,7 @@ export class MonthWorld {
       announced_source: null,
       received: euros(receivedOn === null ? 0 : cents),
       received_on: receivedOn,
+      shortfalls: [],
     }
   }
 

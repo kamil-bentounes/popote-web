@@ -5,18 +5,25 @@ import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Block } from '../ui/Block'
 import { Coche } from '../ui/icones'
+import { toneAmong } from '../ui/memberTone'
 import { formatAmount } from './amount'
 import { dayOfMonth, formatMonth } from './calendar'
 import { nameOf } from './phrases'
 
 /**
  * Les deux virements, le mien d'abord (l'API les trie). Dès le jour de préparation, l'API montre ceux du mois suivant
- * (`transfers_focus`) : leur libellé dit alors le mois (« Ton virement de décembre »).
+ * (`transfers_focus`) : leur libellé dit alors le mois (« Ton virement de décembre »). Dessous, ce qu'une charge posée en cours de
+ * cycle leur ajoute, faute de tout son gardé à sa première échéance (spec du monde Budget, § 4, « Gardé pour plus tard »).
  */
 export function Transfers({ state }: { state: BudgetState }) {
   const headingId = useId()
   const list = state.transfers_focus === 'next' ? state.next_transfers : state.transfers
   if (list.length === 0) return null
+  const taken = list.map((transfer) => transfer.person.color_slot)
+  // Chaque virement d'un mois porte les mêmes manques, ceux de la charge entière : ils se disent une fois par mois.
+  const shortfalls = new Map(
+    list.flatMap(({ month, shortfalls }) => shortfalls.map((shortfall) => [`${month} ${shortfall.charge_id}`, { month, ...shortfall }] as const)),
+  )
   return (
     <Block as="section" aria-labelledby={headingId} className="p-0">
       <h2 id={headingId} className="sr-seul">
@@ -24,19 +31,24 @@ export function Transfers({ state }: { state: BudgetState }) {
       </h2>
       <ul className="grid grid-flow-col auto-cols-fr divide-x-[3px] divide-encre">
         {list.map((transfer) => (
-          <TransferRow key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`} transfer={transfer} currentMonth={state.month} />
+          <TransferRow key={transfer.id ?? `${transfer.month}-${transfer.person.is_me ? 'me' : 'partner'}`} transfer={transfer} taken={taken} currentMonth={state.month} />
         ))}
       </ul>
+      {[...shortfalls].map(([key, { month, label, amount }]) => (
+        <p key={key} className="border-t-[3px] border-encre px-2.5 py-2 text-pastille">
+          {texts.transfers.shortfall(label, formatAmount(amount.amount_cents), formatMonth(month))}
+        </p>
+      ))}
     </Block>
   )
 }
 
-function TransferRow({ transfer, currentMonth }: { transfer: BudgetTransfer; currentMonth: string }) {
+function TransferRow({ transfer, taken, currentMonth }: { transfer: BudgetTransfer; taken: readonly (number | null)[]; currentMonth: string }) {
   const name = nameOf(transfer.person)
   return (
     // Le focus y revient après « C'est fait », « Pas encore fait », « Lui rappeler » (spec du monde Budget, § 18).
     <li tabIndex={-1} data-transfer-id={transfer.id ?? undefined} className="flex min-w-0 items-center gap-2 px-2.5 py-2">
-      <Avatar name={name} letter={name.charAt(0)} tone={transfer.person.is_me ? 'jaune' : 'menthe'} className="size-9.5 shrink-0 rounded-[13px] text-champ shadow-none" />
+      <Avatar name={name} letter={name.charAt(0)} tone={toneAmong(transfer.person.color_slot, taken)} className="size-9.5 shrink-0 rounded-[13px] text-champ shadow-none" />
       <div className="min-w-0 flex-auto">
         <p className="text-pastille texte-doux">{label(transfer, name, currentMonth)}</p>
         <p className="titre text-titre-s leading-tight">{formatAmount(transfer.amount.amount_cents)}</p>
