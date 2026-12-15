@@ -282,9 +282,10 @@ export const settings = {
     retry: 'Réessayer',
     household: 'De vous',
     intro: { strong: 'Voilà ce que j’ai appris de vous.', after: 'Retire ce qui est faux.' },
-    genres: { unit_weight: 'Les poids', aisle_order: 'L’ordre des rayons' },
+    genres: { unit_weight: 'Les poids', ingredient_word: 'Les mots des recettes', aisle_order: 'L’ordre des rayons' },
     unitWeight: (food: string, unit: string, grams: number) =>
       `${food}\u202f: 1 ${unit}, c’est ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(grams)} g`,
+    ingredientWord: (term: string, food: string) => `${term}, c’est ${food}`,
     aisleOrder: (store: string, aisles: readonly string[]) => (aisles.length === 0 ? store : `${store}\u202f: ${aisles.join(', puis ')}`),
     stepDurations: 'Vos durées en cuisine',
     forget: (line: string) => `Oublier «\u202f${line}\u202f»`,

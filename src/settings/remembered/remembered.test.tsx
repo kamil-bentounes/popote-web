@@ -30,7 +30,7 @@ const PROBLEME = { 'Content-Type': 'application/problem+json' }
 const SAM = { id: 'p1', email: 'sam@exemple.fr', display_name: 'Sam', household: { id: 'f1', name: 'Sam et Léa' } }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-type Genre = 'unit_weight' | 'step_duration' | 'aisle_order'
+type Genre = 'unit_weight' | 'ingredient_word' | 'step_duration' | 'aisle_order'
 interface Chose {
   id: string
   genre: Genre
@@ -41,10 +41,12 @@ const OIGNON = { id: 'a2', genre: 'unit_weight', scope: 'household', food_id: 'f
 const DUREES = { id: 'd1', genre: 'step_duration', scope: 'household', observations: 3 } as const
 // Les rayons arrivent par leur code ; `rayon_futur`, un rayon que l'API aurait ajouté depuis cette version de l'écran.
 const MARCHE = { id: 'm1', genre: 'aisle_order', scope: 'household', store_name: 'Le marché', aisles: ['chilled', 'rayon_futur', 'produce'] } as const
+// Le mot arrive sous sa forme comparable, sans accent ni majuscule.
+const CREME = { id: 'w1', genre: 'ingredient_word', scope: 'household', term: 'creme', food_id: 'f-3', food_name: 'Crème liquide 30 %' } as const
 const TOUT: readonly Chose[] = [POT, OIGNON, DUREES, MARCHE]
 // Ce que rend l'API, dans son ordre d'affichage.
-const GENRES: readonly Genre[] = ['unit_weight', 'step_duration', 'aisle_order']
-const PEUT_TOUT_OUBLIER: Record<Genre, boolean> = { unit_weight: false, step_duration: true, aisle_order: true }
+const GENRES: readonly Genre[] = ['unit_weight', 'ingredient_word', 'step_duration', 'aisle_order']
+const PEUT_TOUT_OUBLIER: Record<Genre, boolean> = { unit_weight: false, ingredient_word: false, step_duration: true, aisle_order: true }
 
 const probleme = (status: number, code: string) =>
   HttpResponse.json({ type: `https://notre-popote.fr/problemes/${code}`, title: 'Refus', status, detail: '', instance: 'r1', code }, { status, headers: PROBLEME })
@@ -138,7 +140,7 @@ const lignes = () =>
     .map((ligne) => ligne.firstChild?.textContent)
 const LIGNE_POT = textes.unitWeight('<b>Yaourt</b> nature', 'pot', 125)
 const LIGNE_OIGNON = textes.unitWeight('Oignon', 'pièce', 110.5)
-const LIGNE_MARCHE = 'Le marché : Frais, puis Fruits et légumes'
+const LIGNE_MARCHE = 'Le marché\u202f: Frais, puis Fruits et légumes'
 const croix = (ligne: string) => screen.getByRole('button', { name: textes.forget(ligne) })
 const annonce = (phrase: string) => waitFor(() => expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(phrase))
 const OUBLIE = `${textes.forgotten.strong} ${textes.forgotten.after}`
@@ -201,6 +203,24 @@ describe('« Ce que j’ai retenu », la page', () => {
     expect(screen.queryByRole('button', { name: textes.forgetAllOf(textes.genres.unit_weight) })).toBeNull()
     expect(screen.getByRole('button', { name: textes.forgetAllOf(textes.stepDurations) })).toBeVisible()
     expect(screen.queryByRole('button', { name: textes.forget(textes.stepDurations) })).toBeNull()
+  })
+
+  it('l’aliment d’un mot des recettes a sa ligne et sa croix, sans « Tout oublier » que l’API refuse', async () => {
+    const { envois } = api({ choses: [...TOUT, CREME] })
+    monte()
+    await titre()
+    expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, 'creme, c’est Crème liquide 30 %', textes.stepDurations, LIGNE_MARCHE])
+    expect(within(deVous()).getAllByRole('heading', { level: 3 }).map((titreDeGenre) => titreDeGenre.textContent)).toEqual([
+      textes.genres.unit_weight,
+      'Les mots des recettes',
+      textes.genres.aisle_order,
+    ])
+    expect(screen.queryByRole('button', { name: 'Tout oublier\u202f: Les mots des recettes' })).toBeNull()
+    await userEvent.click(croix('creme, c’est Crème liquide 30 %'))
+    await waitFor(() => expect(lignes()).toEqual([LIGNE_POT, LIGNE_OIGNON, textes.stepDurations, LIGNE_MARCHE]))
+    expect(envois).toEqual([
+      { methode: 'POST', url: '/api/v1/me/forgettings', body: { id: expect.stringMatching(UUID), genre: 'ingredient_word', item_id: 'w1' }, key: expect.stringMatching(/^".+"$/) },
+    ])
   })
 
   it('un genre que l’écran ne connaît pas n’est pas montré', async () => {

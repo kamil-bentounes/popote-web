@@ -29,6 +29,9 @@ function lineOf(item: RememberedItem): string {
   switch (item.genre) {
     case 'unit_weight':
       return textes.unitWeight(item.food_name, item.unit, item.grams)
+    // Le mot sous sa forme comparable, la seule que l'API garde : « creme » plutôt que « crème ».
+    case 'ingredient_word':
+      return textes.ingredientWord(item.term, item.food_name)
     case 'aisle_order':
       return textes.aisleOrder(
         item.store_name,
