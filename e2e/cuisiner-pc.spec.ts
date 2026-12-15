@@ -208,10 +208,15 @@ async function simuleLApi(page: Page, state: string) {
   })
 }
 
-/** Une page posée : aucune violation axe, aucun défilement horizontal. */
-async function verifieLaPage(page: Page) {
+/** Les éléments arrivent en grandissant : on mesure une fois posés, sans quoi une vignette encore rapetissée passe pour étroite. */
+async function pose(page: Page) {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
+}
+
+/** Une page posée : aucune violation axe, aucun défilement horizontal. */
+async function verifieLaPage(page: Page) {
+  await pose(page)
   const { violations } = await new AxeBuilder({ page }).withTags(BALISES).analyze()
   expect(violations).toEqual([])
   await expectNoHorizontalScroll(page)
@@ -284,6 +289,7 @@ test('le menu, de 900 à 1440 px à côté de Popote : chaque vignette de recett
   await expect(grille.getByRole('listitem')).toHaveCount(TITRES.length)
   const vignettes = grille.locator('article')
   const pastille = vignettes.filter({ hasText: gratin.title }).getByText(/^Retenue · 5\sparts$/)
+  await pose(page)
   for (const largeur of [900, 960, 1024, 1100, 1200, 1440]) {
     await page.setViewportSize({ width: largeur, height: 900 })
     await expect(popoteColumn(page)).toBeVisible()
@@ -349,6 +355,7 @@ test('le plan, de 900 à 1440 px à côté de Popote : la frise garde la largeur
   await page.goto(`/cuisiner/session/${ID}/plan`)
   const frise = page.getByRole('region', { name: 'La frise' })
   await expect(frise.getByRole('listitem')).toHaveCount(PLAN.plan.steps.length)
+  await pose(page)
   for (const largeur of [900, 960, 1024, 1100, 1200, 1440]) {
     await page.setViewportSize({ width: largeur, height: 900 })
     await expect(popoteColumn(page)).toBeVisible()
