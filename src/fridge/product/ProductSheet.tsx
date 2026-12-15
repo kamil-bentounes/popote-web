@@ -62,6 +62,15 @@ function ProductContent({ sheet }: { sheet: ProductSheetState }) {
     landed.current = landing
     phrase.current?.focus()
   }, [landing])
+  // « Annuler » disparaît sans changer d'étape : touché, son envoi part (hors ligne, il attend) ; ou son délai passe. Le focus perdu
+  // avec lui va à la phrase ; posé ailleurs, il y reste.
+  const { undoable } = sheet
+  const wasUndoable = useRef(undoable)
+  useEffect(() => {
+    const undoGone = wasUndoable.current && !undoable
+    wasUndoable.current = undoable
+    if (undoGone && (document.activeElement === null || document.activeElement === document.body)) phrase.current?.focus()
+  }, [undoable])
 
   const message = sheet.failure === null ? (sheet.pending ? write.pending : (listed ?? sheet.said)) : write[sheet.failure]
   const offered = finished !== null && !answered && !sheet.undoable && !sheet.busy && sheet.failure === null

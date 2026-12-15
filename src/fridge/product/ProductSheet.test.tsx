@@ -345,6 +345,46 @@ describe('La feuille d’un produit (§ 11.4)', () => {
     expect(within(sheet()).queryByText('Plus de café.')).toBeNull()
   })
 
+  it('« Fini » puis « Annuler » hors ligne : le bouton parti, le focus va à la phrase « En attente. », et y reste quand l’annulation passe', async () => {
+    const received = answers()
+    const user = userEvent.setup()
+    await opens(user)
+    await user.click(button(texts.product.finish))
+    const undo = await within(sheet()).findByRole('button', { name: texts.gestures.undo })
+    act(() => onlineManager.setOnline(false))
+    await user.click(undo)
+
+    await waitFor(() => expect(said()).toEqual([texts.gestures.write.pending]))
+    const phrase = within(sheet()).getByRole('status')
+    expect(phrase).toHaveFocus()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(said()).toContain('Annulé. Café est de retour.'))
+    expect(received.cancellations).toEqual([finished().finish_id])
+    expect(phrase).toHaveFocus()
+  })
+
+  it.each([
+    ['« Annuler »', 'va à la phrase', true],
+    ['« Fermer »', 'y reste', false],
+  ])('le focus sur %s quand les 6 secondes d’« Annuler » passent : il %s', async (_, __, onUndo) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      answers()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      await opens(user)
+      await user.click(button(texts.product.finish))
+      const focused = onUndo ? await within(sheet()).findByRole('button', { name: texts.gestures.undo }) : button(texts.product.close)
+      focused.focus()
+      const phrase = within(sheet()).getByRole('status')
+
+      act(() => void vi.advanceTimersByTime(6_100))
+      expect(within(sheet()).queryByRole('button', { name: texts.gestures.undo })).toBeNull()
+      expect(onUndo ? phrase : focused).toHaveFocus()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('« Annuler » trop tard : Popote le dit, et propose la liste de courses', async () => {
     answers({ cancel: () => problem(409, 'annulation_trop_tard') })
     const user = userEvent.setup()

@@ -272,6 +272,38 @@ test('sans part au frigo mais avec ses produits : la bulle ne dit pas le frigo v
   await expect(page.getByText('Le frigo est vide.')).toHaveCount(0)
 })
 
+test('la fiche d’un produit, « Fini » puis « Annuler » hors ligne : le bouton parti, le focus va à la phrase « En attente. » et y reste au retour du réseau', async ({
+  page,
+  context,
+}) => {
+  const butter = '00000000-0000-4000-8000-0000000000e3'
+  const finish = '00000000-0000-4000-8000-0000000f1415'
+  const detail = { product_id: butter, version: 1, label: 'Beurre', quantity: null, unit: null, due_on: null, to_check: false, place: 'fridge', freezable: true }
+  await page.route(`**/api/v1/products/${butter}`, (route) => route.fulfill({ json: detail }))
+  await page.route(`**/api/v1/products/${butter}/finishes`, (route) =>
+    route.fulfill({
+      status: 201,
+      json: { outcome: 'done', finish_id: finish, undo_until: '2026-11-15T19:00:30Z', shopping_offer: { product_id: butter, label: 'beurre', food_id: null }, places: FRIGO.places, door: FRIGO.door },
+    }),
+  )
+  await page.route(`**/api/v1/product-finishes/${finish}/cancellations`, (route) => route.fulfill({ json: { product: detail, places: FRIGO.places, door: FRIGO.door } }))
+  await page.goto('/frigo')
+  await page.locator(`[data-product-id="${butter}"]`).click()
+  const sheet = page.getByRole('dialog', { name: 'Beurre' })
+  await sheet.getByRole('button', { name: 'Fini' }).click()
+  const undo = sheet.getByRole('button', { name: 'Annuler' })
+  await expect(undo).toBeVisible()
+
+  await context.setOffline(true)
+  await undo.click()
+  const phrase = sheet.getByRole('status')
+  await expect(phrase).toHaveText('En attente.')
+  await expect(phrase).toBeFocused()
+  await context.setOffline(false)
+  await expect(phrase).toHaveText(/^Annulé\./)
+  await expect(phrase).toBeFocused()
+})
+
 test('arrivé par le rappel « À sortir », l’écran le dit à l’API', async ({ page }) => {
   const lecture = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/me/fridge')
   await page.goto('/frigo?depuis=rappel-a-sortir')
