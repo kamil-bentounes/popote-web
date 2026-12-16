@@ -275,7 +275,7 @@ function Entry({ entry, meal, proposed = false }: { entry: MealEntry; meal: stri
             large que la carte s'y coupe (`max-w-full`, `min-w-0` : sans eux, le nom garderait la largeur du mot). */}
         <span className="flex max-w-full min-w-0 grow basis-[min-content] flex-col">
           <span className="flex items-center gap-1 leading-tight font-extrabold">
-            <span className="min-w-0">{entry.text}</span>
+            <span className="min-w-0 hyphens-auto">{entry.text}</span>
             {entry.eaten && <Coche className="size-4 shrink-0" />}
           </span>
           {entry.details.map((detail) => (

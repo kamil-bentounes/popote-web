@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
-import { simuleLesRepas } from './aides/semaine.ts'
+import { AUJOURDHUI, SEMAINE, simuleLesRepas } from './aides/semaine.ts'
 import { FRIGO, simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
@@ -183,6 +183,52 @@ test('à 1440 px, le nom d’un jour ouvre son détail en panneau à droite, la 
   await expect(panneau).toHaveCount(0)
   await expect(page).toHaveURL(/\/semaine$/)
   await expect(jour).toBeFocused()
+})
+
+test('à 900 px, un nom de plat trop long pour sa colonne ne se coupe qu’avec un trait d’union', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  const longue = JSON.parse(JSON.stringify(SEMAINE).replaceAll('"Gratin"', '"Gratin dauphinois aux trois fromages et lardons fumés maison"')) as typeof SEMAINE
+  await page.route('**/api/v1/me/week', (route) => route.fulfill({ json: longue }))
+  await page.setViewportSize({ width: 900, height: 900 })
+  await ouvreLaSemaine(page)
+
+  // Le navigateur ne dit pas où il pose un trait d'union : un mot coupé d'une ligne à l'autre doit l'être là où la césure est permise.
+  const coupesSansTrait = await jours(page).evaluate((liste) => {
+    const coupes: string[] = []
+    const marcheur = document.createTreeWalker(liste, NodeFilter.SHOW_TEXT)
+    for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
+      const parent = noeud.parentElement
+      if (parent === null || parent.closest('[aria-hidden="true"]') === null || getComputedStyle(parent).hyphens === 'auto') continue
+      for (const mot of (noeud.textContent ?? '').matchAll(/\S+/g)) {
+        const etendue = document.createRange()
+        etendue.setStart(noeud, mot.index)
+        etendue.setEnd(noeud, mot.index + mot[0].length)
+        if (new Set([...etendue.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size > 1) coupes.push(mot[0])
+      }
+    }
+    return coupes
+  })
+  expect(coupesSansTrait).toEqual([])
+  await expect(repas(page, 'mardi 17', 'soir')).toContainText('dauphinois')
+})
+
+test('à 1440 px, dans le panneau du jour, une ligne au nom fait d’un seul long mot se coupe à sa largeur', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  const nom = 'a'.repeat(61)
+  const lunch = AUJOURDHUI.blocks.lunch
+  const jour = { ...AUJOURDHUI, blocks: { ...AUJOURDHUI.blocks, lunch: { ...lunch, lines: [{ ...lunch.lines[0]!, label: nom }] } } }
+  await page.route('**/api/v1/days/2026-11-15', (route) => route.fulfill({ json: jour }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await ouvreLaSemaine(page)
+
+  await jours(page).getByRole('link', { name: 'Aujourd’hui' }).click()
+  const panneau = page.getByRole('dialog', { name: 'Dimanche 15 novembre' })
+  const ligne = panneau.getByRole('region', { name: 'Midi' }).getByRole('button', { name: new RegExp(`^${nom}`) })
+  await expect(ligne).toBeVisible()
+  expect(await ligne.evaluate((bouton) => bouton.scrollWidth <= bouton.clientWidth)).toBe(true)
+  expect((await boite(ligne)).x + (await boite(ligne)).width).toBeLessThanOrEqual((await boite(panneau)).x + (await boite(panneau)).width)
 })
 
 test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 899 px, ses onglets reviennent', async ({ page, context }, info) => {
