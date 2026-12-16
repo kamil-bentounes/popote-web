@@ -62,7 +62,7 @@ export function fakeDressing(
     return { ...from, shares }
   }
 
-  let dressing: Dressing = { recipes: start.map(dressed), version: 7 }
+  let dressing: Dressing = { recipes: start.map(dressed), stored: null, version: 7 }
   /** Le prénom de l'autre qui a changé le dressage en dernier ; nul quand c'est ce téléphone, ou quand l'API ne le sait pas. */
   let changedBy: string | null = null
   const writes: Write[] = []
@@ -71,6 +71,7 @@ export function fakeDressing(
   const replace = (recipeId: string, change: (found: DressedRecipe) => DressedRecipe, by: string | null = null) => {
     changedBy = by
     dressing = {
+      ...dressing,
       recipes: dressing.recipes.map((each) => (each.recipe_id === recipeId ? dressed(change(each)) : each)),
       version: dressing.version + 1,
     }

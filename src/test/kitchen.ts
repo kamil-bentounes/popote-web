@@ -31,6 +31,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   my_cook_id: MY_COOK,
   my_absent_cook_id: null,
   hands_free: null,
+  appliances_out: [],
   current: null,
   waiting_for: [],
   ahead: [],

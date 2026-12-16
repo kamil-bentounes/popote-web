@@ -85,7 +85,7 @@ export function dressingAndStoring(
     proposals = [],
   }: { dishes?: Dish[]; loseFirstAnswer?: boolean; proposals?: Schemas['DurationProposal'][] } = {},
 ) {
-  let dressing: Dressing = { version: 1, recipes: dishes.map(dressed).map(shared) }
+  let dressing: Dressing = { version: 1, recipes: dishes.map(dressed).map(shared), stored: null }
   let stored: string[] | null = null
   let pantryWithdrawals = 0
   const storages: { idempotencyKey: string | null; key: string }[] = []
@@ -104,6 +104,7 @@ export function dressingAndStoring(
     my_cook_id: null,
     my_absent_cook_id: null,
     hands_free: null,
+    appliances_out: [],
     current: null,
     waiting_for: [],
     ahead: [],
@@ -130,6 +131,7 @@ export function dressingAndStoring(
       const estimate = dressing.recipes.find((recipe) => recipe.recipe_id === recipe_id)!.estimated_g!
       if (!confirm && (grams < estimate / 2 || grams > estimate * 2)) return problem(422, 'poids_hors_bornes', { confirm_required: true })
       dressing = {
+        ...dressing,
         version: dressing.version + 1,
         recipes: dressing.recipes.map((recipe) => (recipe.recipe_id === recipe_id ? shared({ ...recipe, weighed_g: grams }) : recipe)),
       }
