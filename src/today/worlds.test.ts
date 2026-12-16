@@ -85,11 +85,13 @@ describe('la phrase de la tuile Cuisiner (monde Cuisiner, § 14), dans l’ordre
     ['sinon, des repas prévus', { state: 'new_session', highlight: false, suggested_day: '2026-11-15' }, 'Nouvelle session'],
     // La mise en avant reste la règle d'« Aujourd'hui » (§ 4.5) : plus aucun repas prévu, la tuile propose le jour de cuisine.
     ['sinon, plus aucun repas prévu : le jour de cuisine habituel', { state: 'new_session', highlight: true, suggested_day: '2026-11-15' }, 'On cuisine dimanche ?'],
+    // Comme la bulle (§ 4.2) : le jour de cuisine qui tombe aujourd'hui se dit « aujourd'hui », non son nom.
+    ['le jour de cuisine habituel est aujourd’hui', { state: 'new_session', highlight: true, suggested_day: FRIDAY }, 'On cuisine aujourd’hui ?'],
   ])('%s', (_case, kitchen, phrase) => {
-    expect(plain(kitchenPhrase(kitchen))).toBe(phrase)
+    expect(plain(kitchenPhrase(kitchen, FRIDAY))).toBe(phrase)
   })
 
   it('le point d’interrogation ne part jamais seul à la ligne : une espace fine insécable le tient', () => {
-    expect(kitchenPhrase({ state: 'new_session', highlight: true, suggested_day: '2026-11-15' })).toBe('On cuisine dimanche\u202f?')
+    expect(kitchenPhrase({ state: 'new_session', highlight: true, suggested_day: '2026-11-15' }, FRIDAY)).toBe('On cuisine dimanche\u202f?')
   })
 })

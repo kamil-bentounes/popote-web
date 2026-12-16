@@ -51,8 +51,8 @@ const IL_Y_A = (jours: number) => new Date(Date.now() - jours * 86_400_000).toIS
 const ICI: Appareil = { id: 's-ici', browser: 'chrome', os: 'android', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(0), opened_with: 'cle', current: true }
 const PC: Appareil = { id: 's-pc', browser: 'chrome', os: 'windows', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(1), opened_with: 'code', current: false }
 const IPHONE: Appareil = { id: 's-iphone', browser: 'safari', os: 'ios', created_at: IL_Y_A(30), last_seen_at: IL_Y_A(12), opened_with: 'code', current: false }
-const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'] }
-const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'] }
+const CLE_TEL: Empreinte = { id: 'k-tel', name: 'Téléphone de Sam', created_at: IL_Y_A(30), last_used_at: IL_Y_A(1), device_type: 'multi_device', backed_up: true, transports: ['internal'], opened_this_session: false }
+const CLE_PC: Empreinte = { id: 'k-pc', name: 'Clé du 12/11/2026', created_at: IL_Y_A(10), last_used_at: null, device_type: 'single_device', backed_up: false, transports: ['internal'], opened_this_session: false }
 
 const refuse = (statut: number, code: string) => HttpResponse.json({ title: 'x', code }, { status: statut, headers: PROBLEME })
 const ferme = () => new HttpResponse(null, { status: 204 })

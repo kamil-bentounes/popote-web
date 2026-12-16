@@ -16,7 +16,7 @@ import { useEnLigne } from '../../etats/reseau'
 import { today as todayTexts } from '../../textes/today'
 import { week as texts } from '../../textes/week'
 import { isUsable, usualLines, valuesOf } from '../../today/dessert'
-import { stockDishOf } from '../../today/other'
+import { stockDishOf, type StockValues } from '../../today/other'
 import { Bubble, Dots, PopoteSheet } from '../../today/PopoteSheet'
 import { Button } from '../../ui/Button'
 import { focusOnMount } from '../../ui/focusOnMount'
@@ -38,8 +38,7 @@ type Choice = { kind: 'dish'; dish: FridgeDish } | { kind: 'habit'; habit: Habit
 /** Ce que « Noter » écrira, et les valeurs qu'en dit le récapitulatif. */
 interface Recap {
   label: string
-  kcal: number
-  protein: number
+  values: StockValues
   entry: Pick<NewMealEntry, 'items' | 'habit_id'>
 }
 
@@ -55,7 +54,7 @@ const choiceName = (choice: Choice) => (choice.kind === 'dish' ? todayTexts.othe
 function stockRecap(detail: DishDetail, day: string): Recap | null {
   for (const portion of detail.portions) {
     const stock = portion.cooked_on !== null && portion.cooked_on > day ? null : stockDishOf(detail, portion.portion_id)
-    if (stock !== null) return { label: detail.dish.short_name, kcal: stock.kcal, protein: stock.protein, entry: { items: [{ type: 'stock_dish', dish: stock.dish }] } }
+    if (stock !== null) return { label: detail.dish.short_name, values: stock.values, entry: { items: [{ type: 'stock_dish', dish: stock.dish }] } }
   }
   return null
 }
@@ -71,8 +70,11 @@ function habitRecap(habit: Habit, foods: readonly EditableFood[]): Recap | null 
   const known = values.filter((value) => value !== null)
   return {
     label: habit.name,
-    kcal: known.reduce((sum, value) => sum + value.kcal, 0),
-    protein: Math.round(known.reduce((sum, value) => sum + value.protein, 0)),
+    values: {
+      kcal: known.reduce((sum, value) => sum + value.kcal, 0),
+      protein: Math.round(known.reduce((sum, value) => sum + value.protein, 0)),
+      estimated: false,
+    },
     entry: { habit_id: habit.id, items: lines.map(({ foodId, quantity, unit }) => ({ type: 'food', food_id: foodId, quantity: { amount: quantity, unit } })) },
   }
 }
@@ -203,7 +205,7 @@ export function SaySheet({
             <Dots />
           ) : (
             <Bubble from="popote">
-              <StrongPhrase phrase={refused ? texts.say.refused : texts.say.recap(recap.label, recap.kcal, recap.protein, when, name)} />
+              {refused ? <StrongPhrase phrase={texts.say.refused} /> : <RecapPhrase recap={recap} when={when} name={name} />}
               {/* À l'issue inconnue, seul « Réessayer » de la petite ligne rejoue la note, sous sa clé : une autre la noterait deux fois. */}
               {failure?.status !== 'uncertain' && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -231,5 +233,22 @@ export function SaySheet({
         </>
       )}
     </PopoteSheet>
+  )
+}
+
+/** Le récapitulatif de ce que « Noter » écrira : la pastille « estimé » suit son nom quand ses valeurs sont estimées (« Aujourd'hui » § 5.4). */
+function RecapPhrase({ recap, when, name }: { recap: Recap; when: string; name: string | null }) {
+  const phrase = texts.say.recap(recap.label, recap.values, when, name)
+  return (
+    <>
+      <strong>{phrase.strong}</strong>
+      {recap.values?.estimated === true && (
+        <>
+          {' '}
+          <span className="pastille">{todayTexts.other.estimated}</span>
+        </>
+      )}
+      {phrase.after}
+    </>
   )
 }
