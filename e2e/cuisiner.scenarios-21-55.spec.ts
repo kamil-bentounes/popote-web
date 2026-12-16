@@ -326,7 +326,17 @@ test('42. ce que la cuisine garde sur l’appareil tient dans la liste blanche, 
 
   await expect.poll(() => keptKitchens(page)).toHaveLength(1)
   const [kept] = await keptKitchens(page)
-  expect(Object.keys(kept!).sort()).toEqual(['household', 'kitchen', 'lastDone', 'pending', 'person', 'readOn', 'savedOn', 'session'])
+  expect(Object.keys(kept!).sort()).toEqual([
+    'household',
+    'kitchen',
+    'labels',
+    'lastDone',
+    'pending',
+    'person',
+    'readOn',
+    'savedOn',
+    'session',
+  ])
   expect(kept).toMatchObject({ household: SAM.household.id, person: SAM.id, session: sessionId(1), pending: [] })
   // Le « Fait » de Sam, sur sa propre carte : sa clé de geste, rien d'autre.
   expect(kept!.lastDone).toEqual({ gestureKey: expect.stringMatching(/^[0-9a-f-]{36}$/), cookId: null })
