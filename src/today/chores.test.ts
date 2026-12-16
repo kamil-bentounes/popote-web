@@ -62,7 +62,7 @@ describe('les choses à faire de la bulle du frigo, reprises au mot près (§ 4.
     [
       'une part prévue qu’on n’a pas mangée',
       { ...LASAGNES, kind: 'ask_fate', meal: { day: '2026-11-12', meal: 'lunch' }, person_id: 'p1', portion_version: 2, noted: 'eaten_other', freeze: 'yes', freeze_refusal: null },
-      'Et ta part de lasagnes\u202f? Tu as mangé dehors.',
+      'Et ta part de lasagnes\u202f? Tu as mangé autre chose.',
     ],
   ])('%s', (_case, chore, phrase) => {
     expect(text(chorePhrase(chore, FRIDAY))).toBe(phrase)

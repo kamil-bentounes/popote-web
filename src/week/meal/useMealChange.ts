@@ -35,13 +35,28 @@ export interface MealTarget {
 /** La version lue de la case d'un membre à ce repas ; 0 s'il n'en a pas encore. */
 export const versionOf = (meal: WeekMeal, personId: string) => meal.slots.find((slot) => slot.person_id === personId)?.version ?? 0
 
+/** La ligne d'un repas où le focus revient après son changement : celle de ses convives touchés que la semaine relue montre. */
+export interface MealLanding {
+  day: string
+  meal: WeekMeal['meal']
+  personIds: readonly string[]
+}
+
 /** Un changement ou un déplacement. Son identifiant et sa clé naissent au toucher et se gardent d'un essai à l'autre. */
 type MealWrite = {
   key: CleIdempotence
   context: ChangeContext
   /** L'étape du placement quand l'écriture part : la phrase qu'elle laisse s'efface dès que le placement avance. */
   during: PlacementStep
-} & ({ kind: 'change'; change: MealChange } | { kind: 'move'; move: MealMove; names: MoveNames })
+} & (
+  | {
+      kind: 'change'
+      change: MealChange
+      /** Le choix de la feuille qui l'a fait partir : seul son bouton tourne. */
+      from: string
+    }
+  | { kind: 'move'; move: MealMove; names: MoveNames }
+)
 
 /** Une écriture pas encore notée : son issue est inconnue (à rejouer à l'identique), ou elle est refusée sans raison à dire. */
 export type MealFailure = { status: 'uncertain' | 'refused'; write: MealWrite }
@@ -59,10 +74,10 @@ const endOf = (day: string, meal: WeekMeal, personIds: readonly string[]): MealM
 /**
  * Changer un repas (§ 5.2) : la feuille d'un repas et son écriture, tout ou rien. Fait ou refusé pour une raison connue, la feuille se
  * ferme, la semaine se montre telle que le serveur l'a relue, Popote dit ce que le changement entraîne ou pourquoi il n'est pas fait,
- * et le focus va à sa bulle. Un seul envoi à la fois, même sous un double appui. « Déplacer » ferme la feuille : on touche alors le
- * repas visé, et la carte s'y pose (ou s'échange avec celle qui y est).
+ * et le focus va au repas changé (`landOnMeal`, § 16) ; après un déplacement, à la bulle (`land`). Un seul envoi à la fois, même sous
+ * un double appui. « Déplacer » ferme la feuille : on touche alors le repas visé, et la carte s'y pose (ou s'échange avec celle qui y est).
  */
-export function useMealChange({ step, land }: { step: PlacementStep; land: () => void }) {
+export function useMealChange({ step, land, landOnMeal }: { step: PlacementStep; land: () => void; landOnMeal: (landing: MealLanding) => void }) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
   const [target, setTarget] = useState<MealTarget | null>(null)
@@ -72,8 +87,9 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
   // La ligne dont la carte se déplace, le temps de toucher le repas visé : le placement qui avance (« Remplacer le reste ») y met fin.
   const [picked, setPicked] = useState<{ target: MealTarget; during: PlacementStep } | null>(null)
   const moving = picked !== null && picked.during === step ? picked.target : null
-  // Fermée par une écriture, la feuille rend le focus à la bulle, qui dit la suite ; fermée par la personne, au repas touché.
-  const landsOnBubble = useRef(false)
+  // Fermée par une écriture, la feuille rend le focus au repas changé, ou à la bulle qui dit la suite ; fermée par la personne, à la
+  // ligne qui l'avait ouverte (le dialogue le fait seul).
+  const landing = useRef<MealLanding | 'bubble' | null>(null)
 
   const applyPatch = (patch: WeekPatch) => applyWeekPatch(queryClient, patch)
 
@@ -86,7 +102,7 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
       land()
       return
     }
-    landsOnBubble.current = true
+    landing.current = { day: write.change.day, meal: write.change.meal, personIds: touchedByChange(write.change).personIds }
     setOpen(false)
   }
 
@@ -145,6 +161,8 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
     /** Hors ligne, l'écriture attend le réseau : seule l'absence de réseau fait dire « En attente. ». */
     pending: mutation.isPaused && !online,
     busy: mutation.isPending,
+    /** Le choix de la feuille dont le changement part : son bouton tourne, les autres attendent sans rond. */
+    sending: mutation.isPending && mutation.variables?.kind === 'change' ? mutation.variables.from : null,
     /**
      * Toucher un repas : sa feuille s'ouvre, sans rien de l'essai d'un autre repas. Tant qu'un changement part (hors ligne, il attend
      * le réseau), c'est sa feuille qui se rouvre et dit où il en est : une autre feuille recevrait sa réponse.
@@ -162,7 +180,7 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
     close: (phrase: Phrase) => {
       setFailure(null)
       setSaid({ phrase, during: step })
-      landsOnBubble.current = true
+      landing.current = 'bubble'
       setOpen(false)
     },
     /** Une écriture de la bulle, feuille fermée : Popote dit `phrase` (`null` : sa bulle reprend sa phrase), et le focus va à sa bulle. */
@@ -170,24 +188,28 @@ export function useMealChange({ step, land }: { step: PlacementStep; land: () =>
       setSaid({ phrase, during: step })
       land()
     },
-    /** La feuille fermée : le focus va à la bulle si une écriture l'a fermée. */
+    /** La feuille fermée par une écriture : le focus va où elle l'a dit. */
     afterClose: () => {
-      if (!landsOnBubble.current) return
-      landsOnBubble.current = false
-      land()
+      const to = landing.current
+      landing.current = null
+      if (to === 'bubble') land()
+      else if (to !== null) landOnMeal(to)
     },
-    /** Écrit le changement des convives `persons` du repas ouvert ; `dishNames` nomme un plat que la semaine ne montre pas encore. */
-    change: (week: Week, persons: MealGuest[], dishNames?: ReadonlyMap<string, string>) => {
+    /**
+     * Écrit le changement des convives `persons` du repas ouvert, parti du choix `from` de la feuille ; `dishNames` nomme un plat que
+     * la semaine ne montre pas encore.
+     */
+    change: (week: Week, persons: MealGuest[], from: string, dishNames?: ReadonlyMap<string, string>) => {
       if (target === null) return
       const change = { id: crypto.randomUUID(), day: target.day, meal: target.meal.meal, persons }
-      start({ kind: 'change', change, key: nouvelleCle(), context: contextOf(week, dishNames), during: step })
+      start({ kind: 'change', change, from, key: nouvelleCle(), context: contextOf(week, dishNames), during: step })
     },
     /** « Déplacer » : la feuille se ferme sur la question de Popote, et chaque repas à venir devient une cible. */
     startMove: () => {
       if (target === null) return
       setFailure(null)
       setPicked({ target, during: step })
-      landsOnBubble.current = true
+      landing.current = 'bubble'
       setOpen(false)
     },
     /**

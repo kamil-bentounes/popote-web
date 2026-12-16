@@ -192,10 +192,10 @@ export const cooking = {
     estimate: (amount: string) => `≈ ${amount}`,
     /**
      * La raison d'une carte, d'une liste fermée. « Avec tes … » est proposé ainsi : l'API rend l'aliment, pas sa quantité ni son
-     * genre.
+     * genre. Elle l'écrit avec une capitale, comme une ligne de la liste ; après le deux-points, c'est un nom commun.
      */
     reason: {
-      withStock: (food: string) => `Avec ce qui reste\u202f: ${food}`,
+      withStock: (food: string) => `Avec ce qui reste\u202f: ${food.charAt(0).toLocaleLowerCase('fr') + food.slice(1)}`,
       protein: (grams: string) => `${grams} de protéines par part`,
       neverTried: (duration: string) => `Jamais essayée, ${duration} pour toi`,
       liked: 'Vous avez aimé',

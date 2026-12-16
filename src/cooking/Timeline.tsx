@@ -81,10 +81,11 @@ export function Timeline({ timeline, recipeIds, titleOf, cookNameOf }: TimelineP
 
   return (
     <section aria-label={words.label} className="bloc flex gap-2 p-3">
-      <ul aria-hidden="true" className="flex shrink-0 flex-col">
+      {/* Un prénom de 40 caractères ne prend pas la place des briques : la colonne s'arrête à 6 rem, le prénom s'y coupe. */}
+      <ul aria-hidden="true" className="flex max-w-24 shrink-0 flex-col">
         {lines.map(({ key, name, laneCount }) => (
-          <li key={key} className="flex items-center truncate titre text-note" style={{ height: `${laneCount * LINE}rem` }}>
-            {name}
+          <li key={key} className="flex items-center titre text-note" style={{ height: `${laneCount * LINE}rem` }}>
+            <span className="truncate">{name}</span>
           </li>
         ))}
       </ul>

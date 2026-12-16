@@ -46,6 +46,7 @@ export function AccountChoice({ connection, purpose, onChosen }: { connection: B
   const [selected, setSelected] = useState<readonly string[]>([])
   const [confirming, setConfirming] = useState(false)
   const [stale, setStale] = useState(false)
+  const [picked, setPicked] = useState(false)
   const [checking, setChecking] = useState(false)
   const [checkedNotSaved, setCheckedNotSaved] = useState(false)
 
@@ -74,6 +75,7 @@ export function AccountChoice({ connection, purpose, onChosen }: { connection: B
     setSelected((current) => (!personal ? [accountId] : current.includes(accountId) ? current.filter((id) => id !== accountId) : [...current, accountId]))
     setConfirming(false)
     setStale(false)
+    setPicked(true)
   }
 
   const send = () => {
@@ -102,7 +104,8 @@ export function AccountChoice({ connection, purpose, onChosen }: { connection: B
   const notSaved = checkedNotSaved || (choose.isError && !(choose.error instanceof ErreurReseau) && !stale)
   return (
     <BankLayout bubble={stale ? { strong: budgetBank.write.stale, after: ask.after } : ask} heading={texts.heading}>
-      <StepTitle focus={stale}>{texts.stepTitle}</StepTitle>
+      {/* Le retour de la banque arrive sur le titre (§ 18) ; une liste relue (409, 412) l'y ramène. */}
+      <StepTitle focus={stale || !picked}>{texts.stepTitle}</StepTitle>
       <Block className="px-3.5 py-1.5">
         <fieldset>
           <legend className="sr-seul">{texts.stepTitle}</legend>
