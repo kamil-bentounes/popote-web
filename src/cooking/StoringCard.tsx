@@ -205,7 +205,13 @@ export function StoringCard({ id, dressing, titleOf, nameOf, onEvent, onStored }
             </p>
             {read.warnings.map((warning) => (
               <p key={warning.recipe_id}>
-                <StrongPhrase phrase={texts.notFreezable(titleOf(warning.recipe_id), warning.count, weekday(warning.until))} />
+                <StrongPhrase
+                  phrase={(warning.known ? texts.notFreezable : texts.freezableUnknown)(
+                    titleOf(warning.recipe_id),
+                    warning.count,
+                    weekday(warning.until),
+                  )}
+                />
               </p>
             ))}
             <StorePlaces placements={placements} recipeIds={recipeIds} titleOf={titleOf} nameOf={nameOf} onMove={move} />

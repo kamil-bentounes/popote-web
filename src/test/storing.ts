@@ -33,6 +33,8 @@ interface FakeStoringOptions {
   cooking: ReturnType<typeof fakeCooking>
   fridgeEach?: number
   notFreezable?: readonly string[]
+  /** Les recettes dont on ne sait pas si elles se congèlent : elles restent au frigo, comme celles qui ne se congèlent pas. */
+  unknownFreezable?: readonly string[]
   pantry?: PantryCard
   proposals?: readonly DurationProposal[]
   cost?: Omit<SessionCost, 'speakable'>
@@ -41,7 +43,7 @@ interface FakeStoringOptions {
 export function fakeStoring(
   server: SetupServer,
   session: string,
-  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN, proposals = [], cost = UNKNOWN_COST }: FakeStoringOptions,
+  { dressing, cooking, fridgeEach = 1, notFreezable = [], unknownFreezable = [], pantry = NOTHING_TAKEN, proposals = [], cost = UNKNOWN_COST }: FakeStoringOptions,
 ) {
   const writes: Write[] = []
   /** La réponse gardée pour chaque proposition, sous `recette/rang`. */
@@ -53,11 +55,12 @@ export function fakeStoring(
   let costReads = 0
 
   let chosen: StoragePlacement[] | null = null
+  const fridgeOnly = [...notFreezable, ...unknownFreezable]
 
   const proposed = (): StoragePlacement[] =>
     dressing.current().recipes.flatMap(({ recipe_id, shares }) =>
       shares.map(({ person_id, grams }) => {
-        const fridge = notFreezable.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
+        const fridge = fridgeOnly.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
         return { recipe_id, person_id, fridge, freezer: grams.length - fridge }
       }),
     )
@@ -92,10 +95,11 @@ export function fakeStoring(
         cooked_on: cookedOn,
         to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
         placements,
-        warnings: notFreezable
+        warnings: fridgeOnly
           .map((recipe_id) => ({
             kind: 'not_freezable' as const,
             recipe_id,
+            known: notFreezable.includes(recipe_id),
             count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
             until,
           }))
