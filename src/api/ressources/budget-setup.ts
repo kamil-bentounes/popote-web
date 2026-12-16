@@ -141,6 +141,18 @@ export const patchCharge = (id: string, change: ChargeChange, version: number, k
     ),
   )
 
+/**
+ * Une charge qui change de mains ou de pastille : la neuve posée et l'ancienne (`id`, à sa `version`) retirée d'un bloc. Un refus
+ * (l'ancienne changée ou retirée ailleurs, la neuve déjà dite avec un autre montant) ne change rien.
+ */
+export const moveCharge = (id: string, charge: ChargeSaid, version: number, key: CleIdempotence) =>
+  lit(
+    writesCharge(
+      id,
+      client.POST('/api/v1/budget/charges/{id}/moves', { params: { path: { id }, header: { 'If-Match': ifMatch(version), 'Idempotency-Key': key } }, body: charge }),
+    ),
+  )
+
 export const deleteCharge = (id: string, version: number) =>
   litVide(writesCharge(id, client.DELETE('/api/v1/budget/charges/{id}', { params: { path: { id }, header: { 'If-Match': ifMatch(version) } } })))
 

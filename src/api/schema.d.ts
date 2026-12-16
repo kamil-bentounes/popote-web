@@ -651,6 +651,26 @@ export interface paths {
         patch: operations["update_budget_charge"];
         trace?: never;
     };
+    "/api/v1/budget/charges/{id}/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Changer une charge de mains, ou de pastille
+         * @description Pose la charge du corps, comme `POST /budget/charges`, et retire la charge `{id}`, d'un bloc : un refus de l'une ou de l'autre ne laisse rien de changé. `If-Match: "v<version>"` est celle de la charge retirée ; périmée : `412` avec la charge à jour. La même charge existe déjà chez son nouveau propriétaire, au même montant : elle reste seule (`200` `outcome: already_exists`). Le corps qui désigne la charge retirée elle-même : `422 deplacement_sur_elle_meme`. Sur un budget posé, la pose ou le retrait d'une charge à deux ouvre la proposition ; les deux à la fois : `409 proposition_en_cours`.
+         */
+        post: operations["move_budget_charge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budget/label-choices": {
         parameters: {
             query?: never;
@@ -1734,7 +1754,7 @@ export interface paths {
         put?: never;
         /**
          * « Fait », « Passer », « Sorti », « + 5 min » ou « Pause »
-         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle ne revient plus comme carte, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, ou un repos que son minuteur a fini, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
+         * @description `done` marque faite la carte en cours du cuisinier (`target_id`, l'étape), à l'heure du serveur. `skip` (« Passer ») remet à plus tard une étape à faire du cuisinier, si aucune étape à faire ne l'attend (`passable` de la carte) : elle ne revient plus comme carte, et « Terminer quand même » la nomme. `pause` met la session en pause pour tout le monde, les minuteurs continuent ; une session déjà en pause rend `outcome: already_done`. `out` (« Sorti ») arrête le minuteur `target_id` et, pour le minuteur d'une étape, finit l'étape et le geste de sortie que le plan lui ajoute ; `plus5` le rallonge de 5 minutes après la plus tardive de sa fin et de maintenant. Un minuteur déjà arrêté, un repos que son minuteur a fini, ou un `plus5` d'une autre personne à moins de 10 s d'un `plus5` appliqué au même minuteur, rend `outcome: already_done`, sans effet : un autre téléphone l'a devancé. Tout membre du foyer peut dire « Sorti », « + 5 min » ou « Pause ». « Fait » et « Sorti » démarrent les minuteurs des étapes qui se font seules qu'ils libèrent ; si c'était la dernière étape, la session passe à ranger et `finished` porte le bilan (« C'est cuit ! »). `key` est l'identifiant du geste : la même clé rejouée par la même personne rend le même accusé sans rien refaire. L'écran relit ensuite sa cuisine. `409 etape_non_passable` (avec les étapes qui l'attendent, `needed_by`), `409 etape_deja_prise` pour l'étape d'un autre cuisinier, `409 plan_perime` pour une étape qui n'est pas la carte en cours (ou, pour `skip`, plus à faire), avec la cuisine à jour (`kitchen`) ; `409 cuisinier_absent` pour `done` ou `skip` d'un cuisinier qui n'était pas en cuisine à l'heure de l'appui, avec la cuisine à jour ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson, ou après elle pour le minuteur d'une étape ; `409 identifiant_pris` pour une clé d'un autre geste ; `403 geste_d_un_autre_compte` pour la clé d'une autre personne ou un `cook_id` qui n'est pas le sien ; `404 minuteur_introuvable` pour un minuteur qui n'est pas de la session ; `404 session_introuvable` hors du foyer. Hors ligne : le geste porte `sync_token` (celui de la dernière cuisine lue) et `elapsed_ms` (le temps écoulé depuis, mesuré par l'appareil), et s'applique à l'heure de l'appui, avec les mêmes règles ; `422 jeton_de_synchro_invalide` pour un jeton qui n'est pas le sien pour cette session, `422 geste_hors_bornes` pour une heure dans le futur, de plus de 12 h, ou avant le départ, l'étape précédente du cuisinier, sa carte, le minuteur ou la dernière pause.
          */
         post: operations["post_cooking_gesture"];
         delete?: never;
@@ -1966,7 +1986,7 @@ export interface paths {
         put?: never;
         /**
          * « Reprendre »
-         * @description Ferme la pause et remet la session en cuisine, pour tout le monde ; tout membre du foyer peut reprendre. L'heure de fin prévue recule de la durée de la pause. Si la dernière étape a fini pendant la pause (un repos, à son minuteur), la cuisine finit à l'heure de cette étape : `state: to_store` et `finished` porte le bilan. Une session déjà en cuisine rend `state: cooking` sans rien changer : deux téléphones qui reprennent ensemble ne reprennent qu'une fois. `409 session_etat_incompatible` (avec `state`) pour une session ni en pause ni en cuisine ; `404 session_introuvable` hors du foyer.
+         * @description Ferme la pause et remet la session en cuisine, pour tout le monde ; tout membre du foyer peut reprendre. Si plus personne n'est en cuisine, le cuisinier de la personne qui reprend revient en cuisine ; une personne hors de l'équipage reçoit alors `409 personne_en_cuisine`, rien ne change. L'heure de fin prévue recule de la durée de la pause. Si la dernière étape a fini pendant la pause (un repos, à son minuteur), la cuisine finit à l'heure de cette étape : `state: to_store` et `finished` porte le bilan. Une session déjà en cuisine rend `state: cooking` sans rien changer : deux téléphones qui reprennent ensemble ne reprennent qu'une fois. `409 session_etat_incompatible` (avec `state`) pour une session ni en pause ni en cuisine ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_cooking_resumption"];
         delete?: never;
@@ -3551,7 +3571,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler une saisie
-         * @description Défait exactement ce que la saisie a écrit : ses lignes, et pour un repas, la part mangée et le plat prévu d'avant s'il est encore disponible (`restored_planned`), et ce que ses aliments ont pris au stock. Seule la dernière saisie du repas s'annule. La même annulation renvoyée, d'ici ou d'un autre appareil, rend la même réponse, sans effet. Une saisie d'un membre du foyer s'annule aussi ; une saisie inconnue ou d'un autre foyer rend le même `404`. Un `409` porte l'état à jour dans `today`.
+         * @description Défait exactement ce que la saisie a écrit : ses lignes, et pour un repas, la part mangée et le plat prévu d'avant s'il est encore disponible (`restored_planned`), et ce que ses aliments ont pris au stock ; une part mangée en plus reprend ses repas prévus encore libres, les autres sont dans `lost_meals`. Seule la dernière saisie du repas s'annule. La même annulation renvoyée, d'ici ou d'un autre appareil, rend la même réponse, sans effet. Une saisie d'un membre du foyer s'annule aussi ; une saisie inconnue ou d'un autre foyer rend le même `404`. Un `409` porte l'état à jour dans `today`.
          */
         post: operations["cancel_meal_entry"];
         delete?: never;
@@ -4228,7 +4248,7 @@ export interface paths {
         put?: never;
         /**
          * Retirer une ligne notée
-         * @description La seule ligne d'une saisie, ou la part mangée du repas, annule la saisie (`removed: entry`), comme `POST /me/meal-entries/{entry_id}/cancellations` : seule la dernière saisie du repas s'annule (`409 saisie_non_derniere`). Une autre ligne part seule (`removed: line`) ; une part mangée en plus revient au frigo à son état d'avant. Le stock rend ce que la ligne avait pris. Si la date de la part revenue est passée, `ask_discarded`. Plus de 7 jours : `422 cible_impossible`. Un `409` porte l'état à jour dans `today`.
+         * @description La seule ligne d'une saisie, ou la part mangée du repas, annule la saisie (`removed: entry`), comme `POST /me/meal-entries/{entry_id}/cancellations` : seule la dernière saisie du repas s'annule (`409 saisie_non_derniere`). Une autre ligne part seule (`removed: line`) ; une part mangée en plus revient au frigo à son état d'avant, avec ses repas prévus encore libres (`lost_meals` : les autres). Le stock rend ce que la ligne avait pris. Si la date de la part revenue est passée, `ask_discarded`. Plus de 7 jours : `422 cible_impossible`. Un `409` porte l'état à jour dans `today`.
          */
         post: operations["remove_meal_line"];
         delete?: never;
@@ -7963,7 +7983,7 @@ export interface components {
         CookingKitchen: {
             /**
              * Ahead
-             * @description Ses six étapes suivantes au plus, dans l'ordre du plan.
+             * @description Ses six cartes suivantes au plus, dans l'ordre où elles viendront s'il enchaîne ses « Fait » : une étape qui attend celle d'un autre cuisinier, pas encore faite, n'y est pas, ni ce qui la suit. Vide s'il n'est pas en cuisine.
              */
             ahead: components["schemas"]["CardAhead"][];
             /**
@@ -7971,7 +7991,7 @@ export interface components {
              * @description Les appareils pris en cuisine (« Le four est pris »), le premier pris d'abord, à rendre par `POST …/appliance-returns` ; vide hors de la cuisson et de la pause.
              */
             appliances_out: components["schemas"]["ApplianceOut"][];
-            /** @description La carte en cours ; nulle quand rien n'est prêt pour lui. */
+            /** @description La carte en cours ; nulle quand rien n'est prêt pour lui, ou qu'il n'est pas en cuisine. */
             current: components["schemas"]["CurrentCard"] | null;
             /**
              * Finish At
@@ -11859,6 +11879,11 @@ export interface components {
              * @enum {string}
              */
             kind: "meal" | "addition" | "nothing";
+            /**
+             * Portions
+             * @description Les parts du frigo que la saisie a notées par ses lignes (« + Manger autre chose en plus ») : une `addition` qui en a n'est pas un dessert.
+             */
+            portions: number;
             /** Version */
             version: number;
         };
@@ -12150,6 +12175,11 @@ export interface components {
              * @description La date de la part revenue est passée : « Tu l'as jetée ? » (Oui : `POST /dishes/{dish_id}/discards`).
              */
             ask_discarded: boolean;
+            /**
+             * Lost Meals
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
             /** @description Le morceau d'« Aujourd'hui » à jour, au moment de la réponse. */
             patch: components["schemas"]["MealPatch"];
             /**
@@ -12406,6 +12436,11 @@ export interface components {
         /** MealEntryCancelled */
         MealEntryCancelled: {
             entry: components["schemas"]["CancelledMealEntry"];
+            /**
+             * Lost Meals
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
             patch: components["schemas"]["MealPatch"];
             /**
              * Restored Planned
@@ -20732,7 +20767,7 @@ export interface components {
         TimerExtended: {
             /**
              * Ends At
-             * @description La nouvelle fin du minuteur ; nulle sans effet.
+             * @description La fin du minuteur : la nouvelle, ou celle de l'autre rallongement ; nulle sinon.
              */
             ends_at: string | null;
             /**
@@ -20742,7 +20777,7 @@ export interface components {
             kind: "plus5";
             /**
              * Outcome
-             * @description `already_done` : le minuteur était déjà arrêté ou son étape finie, rien n'est rallongé.
+             * @description `already_done` : le minuteur était déjà arrêté ou son étape finie, ou une autre personne vient de le rallonger (moins de 10 s avant ou après) ; rien n'est rallongé.
              * @enum {string}
              */
             outcome: "applied" | "already_done";
@@ -26865,6 +26900,212 @@ export interface operations {
                 };
             };
             /** @description La charge a changé (`current`). */
+            412: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemeChargePerimee"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Précondition requise */
+            428: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    move_budget_charge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Étiquettes déjà connues du client ; `304` si l'une correspond. */
+                "If-None-Match"?: string | null;
+                /** @description Étiquette de la version lue ; `412` si elle n'est plus la bonne. */
+                "If-Match"?: string | null;
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargeDite"];
+            };
+        };
+        responses: {
+            /** @description La même charge existait chez son propriétaire (`outcome: already_exists`). */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargePosee"];
+                };
+            };
+            /** @description La charge neuve est posée, l'ancienne retirée. */
+            201: {
+                headers: {
+                    /** @description La version de la charge neuve. */
+                    ETag?: string;
+                    /** @description La ressource de la charge neuve. */
+                    Location?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargePosee"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Autre montant (`charge_existe`), plan en pause, ou une proposition attend. */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemeChargeExistante"];
+                };
+            };
+            /** @description La charge retirée a changé (`current`). */
             412: {
                 headers: {
                     /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
