@@ -128,6 +128,8 @@ interface KitchenScript {
   /** Mains libres pris (`POST`) ou rendu (`DELETE`) : sans lui, cet appareil le prend toujours. */
   onHandsFree?: (method: 'POST' | 'DELETE') => Response | void | Promise<Response | void>
   onOutage?: Answer<string>
+  /** « Le four est libre » ou « Je rallume le four » : sans lui, l'API le rend. */
+  onReturn?: Answer<string>
   onTimer?: Answer<components['schemas']['CustomTimer']>
   /** « Pause » : sans lui, la session passe en pause. */
   onPause?: Answer<PauseSent>
@@ -174,6 +176,7 @@ export function fakeKitchen(
     onArrival,
     onHandsFree,
     onOutage,
+    onReturn,
     onTimer,
     onPause,
     onResume,
@@ -195,6 +198,7 @@ export function fakeKitchen(
   /** Chaque prise (`POST`) et chaque rendu (`DELETE`) de mains libres, dans l'ordre où l'API les reçoit. */
   const handsFree: ('POST' | 'DELETE')[] = []
   const outages: string[] = []
+  const returns: { appliance: string; idempotencyKey: string | null }[] = []
   const timersStarted: { body: components['schemas']['CustomTimer']; idempotencyKey: string | null }[] = []
   const pauses: PauseSent[] = []
   const resumptions: (string | null)[] = []
@@ -303,6 +307,15 @@ export function fakeKitchen(
       }
       return onOutage?.(appliance, change) ?? HttpResponse.json({ appliance, outcome: 'applied' })
     }),
+    http.post(`${API}/cooking-sessions/:id/appliance-returns`, async ({ request }) => {
+      const { appliance } = (await request.json()) as components['schemas']['ApplianceOutage']
+      returns.push({ appliance, idempotencyKey: request.headers.get('Idempotency-Key') })
+      if (crewNow !== undefined) {
+        const appliances = crewNow.appliances.map((each) => (each.code === appliance ? { ...each, available: true } : each))
+        crewNow = { ...crewNow, appliances }
+      }
+      return onReturn?.(appliance, change) ?? HttpResponse.json({ appliance, outcome: 'applied' })
+    }),
     http.post(`${API}/cooking-sessions/:id/timers`, async ({ request }) => {
       const sent = (await request.json()) as components['schemas']['CustomTimer']
       timersStarted.push({ body: sent, idempotencyKey: request.headers.get('Idempotency-Key') })
@@ -348,6 +361,7 @@ export function fakeKitchen(
     arrivals,
     handsFree,
     outages,
+    returns,
     timersStarted,
     pauses,
     resumptions,

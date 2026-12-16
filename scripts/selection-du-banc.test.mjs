@@ -1,45 +1,57 @@
-// Le banc joue-t-il pour cette poussée (scripts/selection-du-banc.mjs, docs/ci.md) ?
+// Que jouent les essais pour cette poussée (scripts/selection-du-banc.mjs, docs/ci.md) ?
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { benchShouldRun } from './selection-du-banc.mjs'
+import { testSelection } from './selection-du-banc.mjs'
 
 const DOCUMENTATION_ONLY = ['docs/ci.md', 'docs/superpowers/plans/2026-12-16-un-plan.md', 'README.md', 'AGENTS.md']
+const COMPLETE = { bench: true, suite: 'complete' }
+const TARGETED = { bench: true, suite: 'ciblee' }
 
-describe('la sélection du banc', () => {
-  it('joue le banc sur un envoi sur main, quoi qu’il change', () => {
-    expect(benchShouldRun('push', '', DOCUMENTATION_ONLY)).toBe(true)
+describe('la sélection des essais', () => {
+  it.each(['push', 'schedule', 'workflow_dispatch'])('joue tout sur un événement %s, quoi qu’il change', (event) => {
+    expect(testSelection(event, '', DOCUMENTATION_ONLY)).toEqual(COMPLETE)
   })
 
   it('saute le banc d’une demande de fusion qui ne change que la documentation', () => {
-    expect(benchShouldRun('pull_request', 'docs(ci): les mesures', DOCUMENTATION_ONLY)).toBe(false)
+    expect(testSelection('pull_request', 'docs(ci): les mesures', DOCUMENTATION_ONLY)).toEqual({ bench: false, suite: 'ciblee' })
   })
+
+  it.each(['src/pages/Settings.tsx', 'e2e/banc.base.spec.ts', 'src/textes/aide.md', 'e2e/LISEZMOI.md', 'public/robots.txt', 'relais/serveur.ts'])(
+    'ne joue que les essais liés quand une demande ordinaire change %s',
+    (path) => {
+      expect(testSelection('pull_request', 'fix(reglages): un libellé', [...DOCUMENTATION_ONLY, path])).toEqual(TARGETED)
+    },
+  )
 
   it.each([
-    'src/pages/Settings.tsx',
-    'e2e/banc.base.spec.ts',
-    'src/textes/aide.md',
-    'e2e/LISEZMOI.md',
-    'package-lock.json',
-    'playwright.config.ts',
     '.github/workflows/ci.yml',
-    'public/robots.txt',
-  ])('joue le banc quand la demande change aussi %s', (path) => {
-    expect(benchShouldRun('pull_request', 'docs(ci): les mesures', [...DOCUMENTATION_ONLY, path])).toBe(true)
+    'package.json',
+    'package-lock.json',
+    'vite.config.ts',
+    'tsconfig.app.json',
+    'playwright.config.ts',
+    'src/test/setup.ts',
+    'contrat/openapi.json',
+    'contrat/AMONT',
+    'scripts/selection-du-banc.mjs',
+  ])('joue tout quand une demande ordinaire change la configuration %s', (path) => {
+    expect(testSelection('pull_request', 'fix(reglages): un libellé', ['src/pages/Settings.tsx', path])).toEqual(COMPLETE)
   })
 
-  it('joue le banc d’un train, même s’il ne change que la documentation', () => {
-    expect(benchShouldRun('pull_request', 'chore(train): docs', DOCUMENTATION_ONLY)).toBe(true)
+  it('joue tout sur un train, même s’il ne change que la documentation', () => {
+    expect(testSelection('pull_request', 'chore(train): docs', DOCUMENTATION_ONLY)).toEqual(COMPLETE)
   })
 
-  it('joue le banc quand la liste des changements est vide', () => {
-    expect(benchShouldRun('pull_request', 'docs(ci): les mesures', [])).toBe(true)
+  it('joue tout quand la liste des changements est vide', () => {
+    expect(testSelection('pull_request', 'fix(reglages): un libellé', [])).toEqual(COMPLETE)
   })
 
-  it('lit les chemins sur son entrée et écrit « banc=true » ou « banc=false »', () => {
+  it('lit les chemins sur son entrée et écrit les lignes de `$GITHUB_OUTPUT`', () => {
     const script = fileURLToPath(new URL('./selection-du-banc.mjs', import.meta.url))
     const run = (input) => spawnSync(process.execPath, [script, '--event', 'pull_request', '--title', 'docs: x'], { input, encoding: 'utf8' })
-    expect(run('docs/ci.md\n\nREADME.md\n').stdout).toBe('banc=false\n')
-    expect(run('docs/ci.md\nsrc/main.tsx\n').stdout).toBe('banc=true\n')
+    expect(run('docs/ci.md\n\nREADME.md\n').stdout).toBe('banc=false\nsuite=ciblee\n')
+    expect(run('docs/ci.md\nsrc/main.tsx\n').stdout).toBe('banc=true\nsuite=ciblee\n')
+    expect(run('src/main.tsx\npackage.json\n').stdout).toBe('banc=true\nsuite=complete\n')
   })
 })

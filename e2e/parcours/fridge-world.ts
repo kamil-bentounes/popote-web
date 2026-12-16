@@ -415,12 +415,15 @@ export class FridgeWorld {
       const reason = gesture === 'take_out' ? 'take_out_too_late' : gesture === 'freeze' ? 'freeze_too_late' : 'to_discard'
       return problem(409, 'part_non_eligible', { dish: this.detail(dishId), parts: ineligible.map((portion) => ({ portion_id: portion.portion_id, reason })) })
     }
+    // Ni corriger ni retirer ne s'annule (§ 10) : rien à garder.
+    if (gesture === 'correct') {
+      const released = this.recook(dishId, portions, body.cooked_on!)
+      return { status: 200, json: { dish: this.detail(dishId), released_meals: released, week_patch: {} } }
+    }
     const released = gesture === 'discard' || gesture === 'remove' || body.release_planned === true ? this.released(portions) : []
-    if (gesture === 'correct' || gesture === 'remove') {
-      // Ni l'un ni l'autre ne s'annule (§ 10) : rien à garder.
-      if (gesture === 'remove') this.discard(portions)
-      else this.recook(dishId, portions, body.cooked_on!)
-      return { status: 200, json: gesture === 'remove' ? { dish: this.detail(dishId), released_meals: released, week_patch: {} } : { dish: this.detail(dishId), week_patch: {} } }
+    if (gesture === 'remove') {
+      this.discard(portions)
+      return { status: 200, json: { dish: this.detail(dishId), released_meals: released, week_patch: {} } }
     }
     const id = body.id ?? this.gestureId()
     this.undoably(id, portions, () => {
@@ -442,11 +445,18 @@ export class FridgeWorld {
   }
 
   /** Une autre cuisson décale la date de chaque part d'autant. */
-  private recook(dishId: string, portions: readonly Portion[], cooked_on: string) {
+  /** Une part que le nouveau jour de cuisson rend déjà à jeter pour son repas le quitte (§ 4.2), et la réponse le dit. */
+  private recook(dishId: string, portions: readonly Portion[], cooked_on: string): Schemas['ReleasedMeal'][] {
     const dish = this.dish(dishId)
     const shift = daysBetween(dish.cooked_on, cooked_on)
-    for (const portion of portions) this.change(portion, { due_on: addDays(portion.due_on, shift) })
     dish.cooked_on = cooked_on
+    return portions.flatMap((portion) => {
+      const due_on = addDays(portion.due_on, shift)
+      const expired = portion.planned_on !== null && portion.planned_on.day >= due_on
+      const released = expired ? this.released([portion]) : []
+      this.change(portion, expired ? { due_on, planned_on: null } : { due_on })
+      return released
+    })
   }
 
   private cancelGesture(gestureId: string) {

@@ -116,5 +116,9 @@ export function fakeDressing(
       changedBy = null
       dressing = { ...dressing, version: dressing.version + 1 }
     },
+    /** « Tout ranger » est passé (`fakeStoring`) : le dressage le dit, et sa version avance. */
+    store: (stored: NonNullable<Dressing['stored']>) => {
+      dressing = { ...dressing, stored, version: dressing.version + 1 }
+    },
   }
 }
