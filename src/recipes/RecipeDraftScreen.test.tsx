@@ -173,6 +173,22 @@ describe('Le récapitulatif d’une recette lue (/recettes/brouillon/:id)', () =
     expect(await verifieAxe(container)).toEqual([])
   })
 
+  it('une quantité dite dans ses champs, que la ligne n’écrit pas, se lit à côté d’elle, comme sur la fiche gardée', async () => {
+    const recognized = { counted: true, state: 'recognized', food: null } as const
+    fakeApi({
+      ...GRATIN,
+      ingredients: [
+        { ...recognized, id: 'i1', text: 'Jambon blanc', quantity: 200, unit: 'g' },
+        { ...recognized, id: 'i2', text: '1 oignon', quantity: 2, unit: null },
+        { ...recognized, id: 'i3', text: '800 g de courgettes', quantity: 800, unit: 'g' },
+      ],
+    })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(lines(ingredients())).toEqual(['Jambon blanc 200 g reconnu', '1 oignon 2 reconnu', '800 g de courgettes reconnu'])
+  })
+
   it('marque chaque étape : sa durée, « estimé », « combien de temps ? » quand Popote ne peut pas l’estimer, « à vérifier »', async () => {
     fakeApi(GRATIN)
     mount()
