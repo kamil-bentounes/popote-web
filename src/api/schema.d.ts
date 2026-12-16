@@ -3551,7 +3551,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler une saisie
-         * @description Défait exactement ce que la saisie a écrit : ses lignes, et pour un repas, la part mangée et le plat prévu d'avant s'il est encore disponible (`restored_planned`), et ce que ses aliments ont pris au stock. Seule la dernière saisie du repas s'annule. La même annulation renvoyée, d'ici ou d'un autre appareil, rend la même réponse, sans effet. Une saisie d'un membre du foyer s'annule aussi ; une saisie inconnue ou d'un autre foyer rend le même `404`. Un `409` porte l'état à jour dans `today`.
+         * @description Défait exactement ce que la saisie a écrit : ses lignes, et pour un repas, la part mangée et le plat prévu d'avant s'il est encore disponible (`restored_planned`), et ce que ses aliments ont pris au stock ; une part mangée en plus reprend ses repas prévus encore libres, les autres sont dans `lost_meals`. Seule la dernière saisie du repas s'annule. La même annulation renvoyée, d'ici ou d'un autre appareil, rend la même réponse, sans effet. Une saisie d'un membre du foyer s'annule aussi ; une saisie inconnue ou d'un autre foyer rend le même `404`. Un `409` porte l'état à jour dans `today`.
          */
         post: operations["cancel_meal_entry"];
         delete?: never;
@@ -4228,7 +4228,7 @@ export interface paths {
         put?: never;
         /**
          * Retirer une ligne notée
-         * @description La seule ligne d'une saisie, ou la part mangée du repas, annule la saisie (`removed: entry`), comme `POST /me/meal-entries/{entry_id}/cancellations` : seule la dernière saisie du repas s'annule (`409 saisie_non_derniere`). Une autre ligne part seule (`removed: line`) ; une part mangée en plus revient au frigo à son état d'avant. Le stock rend ce que la ligne avait pris. Si la date de la part revenue est passée, `ask_discarded`. Plus de 7 jours : `422 cible_impossible`. Un `409` porte l'état à jour dans `today`.
+         * @description La seule ligne d'une saisie, ou la part mangée du repas, annule la saisie (`removed: entry`), comme `POST /me/meal-entries/{entry_id}/cancellations` : seule la dernière saisie du repas s'annule (`409 saisie_non_derniere`). Une autre ligne part seule (`removed: line`) ; une part mangée en plus revient au frigo à son état d'avant, avec ses repas prévus encore libres (`lost_meals` : les autres). Le stock rend ce que la ligne avait pris. Si la date de la part revenue est passée, `ask_discarded`. Plus de 7 jours : `422 cible_impossible`. Un `409` porte l'état à jour dans `today`.
          */
         post: operations["remove_meal_line"];
         delete?: never;
@@ -11859,6 +11859,11 @@ export interface components {
              * @enum {string}
              */
             kind: "meal" | "addition" | "nothing";
+            /**
+             * Portions
+             * @description Les parts du frigo que la saisie a notées par ses lignes (« + Manger autre chose en plus ») : une `addition` qui en a n'est pas un dessert.
+             */
+            portions: number;
             /** Version */
             version: number;
         };
@@ -12150,6 +12155,11 @@ export interface components {
              * @description La date de la part revenue est passée : « Tu l'as jetée ? » (Oui : `POST /dishes/{dish_id}/discards`).
              */
             ask_discarded: boolean;
+            /**
+             * Lost Meals
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
             /** @description Le morceau d'« Aujourd'hui » à jour, au moment de la réponse. */
             patch: components["schemas"]["MealPatch"];
             /**
@@ -12406,6 +12416,11 @@ export interface components {
         /** MealEntryCancelled */
         MealEntryCancelled: {
             entry: components["schemas"]["CancelledMealEntry"];
+            /**
+             * Lost Meals
+             * @description Les repas prévus que les parts mangées en plus avaient quittés et qu'elles ne reprennent pas : pris depuis, ou que la part n'atteint plus avant sa date. Les autres, encore libres, la portent de nouveau (spec Semaine et Frigo § 10). Les mêmes au rejeu.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
             patch: components["schemas"]["MealPatch"];
             /**
              * Restored Planned

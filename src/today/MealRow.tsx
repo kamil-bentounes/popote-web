@@ -54,6 +54,12 @@ function stepLine(step: Eaten['step']): string | undefined {
  * Le lien de la petite ligne : son texte reste « Annuler », son nom dit ce qu'il retire. Positionné, il passe au-dessus de la zone de
  * « Autre chose ? ».
  */
+/** Le nom de l'« Annuler » : ce que la saisie montrée retire. Une `addition` qui a noté des parts du frigo n'est pas un dessert. */
+function cancelLabel(shown: NonNullable<MealRow['last_entry']>): string {
+  if (shown.kind !== 'addition') return texts.mealRow.cancelMeal
+  return shown.portions > 0 ? texts.mealRow.cancelPortions(shown.portions) : texts.mealRow.cancelDessert
+}
+
 function CancelLink({ label, held = false, onClick, ref }: { label: string; held?: boolean; onClick: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <>
@@ -185,7 +191,7 @@ export function MealRowView({
           {line === undefined && shown !== null && (
             <CancelLink
               ref={cancelRef}
-              label={shown.kind === 'addition' ? texts.mealRow.cancelDessert : texts.mealRow.cancelMeal}
+              label={cancelLabel(shown)}
               held={eaten.step?.name === 'sending'}
               onClick={eaten.cancelEntry}
             />
