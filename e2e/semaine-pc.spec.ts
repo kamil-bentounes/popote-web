@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
 import { CONTROLES } from './banc.ts'
 import { test, expect, expectNoHorizontalScroll } from './garde.ts'
-import { simuleLesRepas } from './aides/semaine.ts'
+import { AUJOURDHUI, SEMAINE, simuleLesRepas } from './aides/semaine.ts'
 import { FRIGO, simuleLApi as simuleLeFrigo } from './aides/frigo.ts'
 
 // Sur PC (spec du monde Semaine et Frigo, § 12) : la semaine en grille de sept colonnes-jours et deux lignes, Midi et Soir, où une
@@ -185,6 +185,53 @@ test('à 1440 px, le nom d’un jour ouvre son détail en panneau à droite, la 
   await expect(jour).toBeFocused()
 })
 
+test('à 900 px, un nom de plat trop long pour sa colonne ne se coupe qu’avec un trait d’union', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  const longue = JSON.parse(JSON.stringify(SEMAINE).replaceAll('"Gratin"', '"Gratin dauphinois aux trois fromages et lardons fumés maison"')) as typeof SEMAINE
+  await page.route('**/api/v1/me/week', (route) => route.fulfill({ json: longue }))
+  await page.setViewportSize({ width: 900, height: 900 })
+  await ouvreLaSemaine(page)
+
+  // Le navigateur ne dit pas où il pose un trait d'union : un mot coupé d'une ligne à l'autre doit l'être là où la césure est permise.
+  const coupesSansTrait = await jours(page).evaluate((liste) => {
+    const coupes: string[] = []
+    const marcheur = document.createTreeWalker(liste, NodeFilter.SHOW_TEXT)
+    for (let noeud = marcheur.nextNode(); noeud !== null; noeud = marcheur.nextNode()) {
+      const parent = noeud.parentElement
+      if (parent === null || parent.closest('[aria-hidden="true"]') === null || getComputedStyle(parent).hyphens === 'auto') continue
+      for (const mot of (noeud.textContent ?? '').matchAll(/\S+/g)) {
+        const etendue = document.createRange()
+        etendue.setStart(noeud, mot.index)
+        etendue.setEnd(noeud, mot.index + mot[0].length)
+        if (new Set([...etendue.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size > 1) coupes.push(mot[0])
+      }
+    }
+    return coupes
+  })
+  expect(coupesSansTrait).toEqual([])
+  await expect(repas(page, 'mardi 17', 'soir')).toContainText('dauphinois')
+})
+
+test('à 1440 px, dans le panneau du jour, une ligne au nom fait d’un seul long mot se coupe à sa largeur', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'pc', HORS_PC)
+  await simuleLesRepas(context)
+  const nom = 'a'.repeat(61)
+  const lunch = AUJOURDHUI.blocks.lunch
+  const jour = { ...AUJOURDHUI, blocks: { ...AUJOURDHUI.blocks, lunch: { ...lunch, lines: [{ ...lunch.lines[0]!, label: nom }] } } }
+  await page.route((url) => url.pathname === '/api/v1/days/2026-11-15', (route) => route.fulfill({ json: jour }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await ouvreLaSemaine(page)
+
+  await jours(page).getByRole('link', { name: 'Aujourd’hui' }).click()
+  const panneau = page.getByRole('dialog', { name: 'Dimanche 15 novembre' })
+  const ligne = panneau.getByRole('region', { name: 'Midi' }).getByRole('button', { name: new RegExp(`^${nom}`) })
+  await expect(ligne).toBeVisible()
+  await expect.poll(async () => Math.round((await boite(panneau)).x + (await boite(panneau)).width)).toBe(1440)
+  expect(await ligne.evaluate((bouton) => bouton.scrollWidth <= bouton.clientWidth)).toBe(true)
+  expect((await boite(ligne)).x + (await boite(ligne)).width).toBeLessThanOrEqual((await boite(panneau)).x + (await boite(panneau)).width)
+})
+
 test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 899 px, ses onglets reviennent', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLeFrigo(context)
@@ -215,13 +262,15 @@ test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 89
   await expect(page.getByRole('region', { name: 'Congélateur' })).toHaveCount(0)
 })
 
-test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son cadre, au frigo comme au placard, sans sortir du placard', async ({ page, context }, info) => {
+test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son cadre, sous son ruban, au frigo comme au placard, sans sortir du placard', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLeFrigo(context)
   const jambon = { product_id: '00000000-0000-4000-8000-0000000000eb', label: 'Jambon blanc', quantity: 5, unit: 'tranches', due_on: null, to_check: false }
   const sauce = { product_id: '00000000-0000-4000-8000-0000000000ec', label: 'Sauce Worcestershire', quantity: 1, unit: 'flacon', due_on: null, to_check: false }
+  // Un nom trop long pour l'étiquette se coupe proprement ; sa quantité reste dessus (§ 8).
+  const bocal = { product_id: '00000000-0000-4000-8000-0000000000ed', label: 'Sauce tomate basilic bio en bocal de verre recyclable 750 g', quantity: 99999, unit: 'g', due_on: null, to_check: false }
   await context.route('**/api/v1/me/fridge', (route) =>
-    route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, pantry: { products: [jambon, sauce, ...FRIGO.places.pantry.products] } } } }),
+    route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, pantry: { products: [jambon, sauce, bocal, ...FRIGO.places.pantry.products] } } } }),
   )
   await page.goto('/frigo')
   await expect(page.getByRole('region', { name: 'Placard' }).getByRole('button', { name: 'Jambon blanc 5\u00a0tranches' })).toBeVisible()
@@ -233,6 +282,20 @@ test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son c
       etiquettes.filter((etiquette) => etiquette.scrollWidth > etiquette.clientWidth).map((etiquette) => etiquette.textContent),
     )
     expect(debordent, `à ${largeur} px`).toEqual([])
+    // Le dessin d'une étiquette du placard (nom, quantité) commence sous son ruban, au bas de sa marge, et finit avant son bord.
+    const horsDeLEtiquette = await page
+      .getByRole('region', { name: 'Placard' })
+      .locator('[data-product-id]')
+      .evaluateAll((etiquettes) =>
+        etiquettes
+          .filter((etiquette) => {
+            const cadre = etiquette.getBoundingClientRect()
+            const texte = etiquette.querySelector('[aria-hidden="true"]')!.getBoundingClientRect()
+            return texte.top < cadre.top + parseFloat(getComputedStyle(etiquette).paddingTop) - 0.5 || texte.bottom > cadre.bottom + 0.5
+          })
+          .map((etiquette) => etiquette.textContent),
+      )
+    expect(horsDeLEtiquette, `à ${largeur} px`).toEqual([])
     const horsDuPlacard = await page
       .getByRole('region', { name: 'Placard' })
       .locator('li:has([data-product-id])')

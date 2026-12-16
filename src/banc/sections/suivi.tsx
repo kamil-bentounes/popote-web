@@ -34,5 +34,18 @@ export const section: Section = {
         </>
       ),
     },
+    {
+      legende: 'Suivi : une étape manquée (l’invitation échue)',
+      rendu: (
+        <Steps
+          name="Suivi de l’invitation échue"
+          steps={[
+            { label: 'Lancée', done: true },
+            { label: 'Ouverte', done: false },
+            { label: 'Expirée', done: false, missed: true },
+          ]}
+        />
+      ),
+    },
   ],
 }

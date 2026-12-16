@@ -140,7 +140,8 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(within(lea).queryByRole('button')).toBeNull()
     expect(lea).toHaveTextContent(textes.other.vegetarian)
     expect(lea).not.toHaveTextContent(textes.other.moreProtein)
-    expect(lea).toHaveTextContent(plain(textes.other.allergies('Arachides, Lait')))
+    // Au milieu d'une phrase, un nom d'allergène s'écrit en minuscules.
+    expect(lea).toHaveTextContent('Allergies : arachides, lait.')
     await verifieAxe(container)
   })
 
@@ -303,7 +304,7 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(allergene('Soja')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('des allergies dites : leur choix tel que l’API le rend ; « Retirer » demande, « Garder » ne fait rien, « Retirer » efface', async () => {
+  it('des allergies dites : leur choix tel que l’API le rend ; « Retirer » demande, « Garder » ne fait rien, « Retirer » efface ; le focus suit', async () => {
     const { envois } = api({ moi: { ...MOI, allergies: { consented: true, allergens: ['gluten'] } } })
     const user = userEvent.setup()
     monte()
@@ -313,6 +314,8 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     expect(allergene('Lait')).toHaveAttribute('aria-pressed', 'false')
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdraw }))
     expect(allergies()).toHaveTextContent(plain(textes.allergies.withdrawQuestion))
+    // La question remplace le lien qui avait le focus : il va à la réponse qui ne défait rien.
+    expect(within(allergies()).getByRole('button', { name: textes.allergies.withdrawNo })).toHaveFocus()
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawNo }))
     expect(within(allergies()).getByRole('button', { name: textes.allergies.withdraw })).toHaveFocus()
     expect(envois).toEqual([])
@@ -321,6 +324,7 @@ describe('/reglages/objectifs/ce-que-je-mange', () => {
     await user.click(within(allergies()).getByRole('button', { name: textes.allergies.withdrawYes }))
     expect(await within(allergies()).findByText(textes.allergies.withdrawn)).toHaveRole('status')
     expect(allergies()).toHaveTextContent(textes.allergies.unknown)
+    await waitFor(() => expect(within(allergies()).getByRole('button', { name: textes.allergies.tell })).toHaveFocus())
     expect(envois).toEqual([{ method: 'DELETE', url: '/api/v1/me/allergies', body: null, key: null }])
   })
 

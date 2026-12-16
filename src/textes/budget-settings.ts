@@ -2,6 +2,9 @@
 // écrits (`src/budget/amount.ts`, `src/budget/calendar.ts`) : ce catalogue ne formate rien.
 import { budget, of, type Phrase } from './budget'
 
+// Ce que débrancher un compte perso laisse en place (§ 11.6).
+const STAYS = 'Tes charges «\u202fà moi\u202f» et les avances que tu as validées restent.'
+
 export const budgetSettings = {
   heading: 'Réglages du budget',
   backToBudget: 'Retour au budget',
@@ -46,10 +49,11 @@ export const budgetSettings = {
     // Hors spec : § 11.6 dit « Renouveler » et le branchement « depuis la ligne », sans leur texte.
     renew: (accounts: readonly string[]) => `Renouveler ${accounts.join(', ')}`,
     connect: 'Brancher un compte perso',
-    confirm: {
-      strong: 'Débrancher ce compte\u202f?',
-      after: ' Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. Tes charges «\u202fà moi\u202f» et les avances que tu as validées restent.',
-    } satisfies Phrase,
+    /** La confirmation du § 11.6. Hors spec : son pluriel, pour les comptes d'un même passage, qui se débranchent ensemble. */
+    confirm: (count: number): Phrase =>
+      count === 1
+        ? { strong: 'Débrancher ce compte\u202f?', after: ` Je ne lis plus rien, et j’efface toutes ses opérations, rangées ou pas. ${STAYS}` }
+        : { strong: 'Débrancher ces comptes\u202f?', after: ` Je ne lis plus rien, et j’efface toutes leurs opérations, rangées ou pas. ${STAYS}` },
   },
   leftover: {
     name: 'Le reste du mois',
@@ -77,6 +81,7 @@ export const budgetSettings = {
     part: (name: string, percent: number) => `${name} ${percent} %`,
     // Hors spec : sa propre place sans prénom.
     you: 'toi',
+    failed: 'Je n’arrive pas à relire les parts.',
     confirm: 'C’est bon',
     cancel: 'Annuler',
   },
@@ -148,10 +153,10 @@ export const budgetSettings = {
 
   proposal: {
     name: 'La proposition',
-    /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. » */
-    proposed: (name: string, month: string, transfers: string | null): Phrase => ({
+    /** « C'est proposé à Léa. Si c'est d'accord, à partir de décembre : toi 714 €, Léa 357 €. », et le rattrapage qu'ils comprennent. */
+    proposed: (name: string, month: string, transfers: string | null, catchUp: string | null): Phrase => ({
       strong: `C’est proposé à ${name}.`,
-      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)}\u202f: ${transfers}.`,
+      after: transfers === null ? undefined : ` Si c’est d’accord, à partir ${of(month)}\u202f: ${transfers}.${catchUp === null ? '' : ` ${catchUp}`}`,
     }),
     /** Dans une phrase : « à partir de décembre : toi 714 €, Léa 357 € ». */
     you: 'toi',

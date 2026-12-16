@@ -15,7 +15,9 @@ import { goToBank } from './leave'
 
 // L'API ne branche qu'une banque française : c'est le seul pays de sa liste (`BanqueChoisie`).
 type Aspsp = BankChosen
-type Step = { kind: 'bank' } | { kind: 'branch'; bank: BankProposal } | { kind: 'promises'; aspsp: Aspsp; from: Step }
+// `picked` : la banque ou la caisse qui avait ouvert l'étape suivante ; « Étape d'avant » y rend le focus (§ 18).
+type Choosing = { kind: 'bank'; picked?: string } | { kind: 'branch'; bank: BankProposal; picked?: string }
+type Step = Choosing | { kind: 'promises'; aspsp: Aspsp; from: Choosing }
 
 // Le compte joint se branche depuis le budget ; un compte perso, depuis les réglages (§ 11.6) : « Plus tard » y ramène.
 const FLOWS = {
@@ -37,22 +39,27 @@ export function BankStart({ use }: { use: AccountUse }) {
     setMoved(true)
     setStep(next)
   }
-  const pick = (bank: BankProposal) => (bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: 'FR' }, from: step }))
+  const pick = (from: Choosing) => (bank: BankProposal) =>
+    bank.entities_count > 1 ? go({ kind: 'branch', bank }) : go({ kind: 'promises', aspsp: { name: bank.name, country: 'FR' }, from: { ...from, picked: bank.name } })
   switch (step.kind) {
     case 'bank':
       return (
         <BankLayout bubble={flow.bubble} heading={flow.heading}>
-          <StepTitle focus={moved}>{texts.bank.stepTitle}</StepTitle>
-          <BankList key="bank" group={null} labels={texts.bank} onPick={pick} />
+          <StepTitle key="bank" focus={moved}>
+            {texts.bank.stepTitle}
+          </StepTitle>
+          <BankList key="bank" group={null} labels={texts.bank} returnTo={step.picked} onPick={pick(step)} />
           <Later use={use} />
         </BankLayout>
       )
     case 'branch':
       return (
-        <BankLayout bubble={texts.branch.bubble} heading={flow.heading} onBack={() => go({ kind: 'bank' })}>
-          <StepTitle focus={moved}>{texts.branch.stepTitle}</StepTitle>
+        <BankLayout bubble={texts.branch.bubble} heading={flow.heading} onBack={() => go({ kind: 'bank', picked: step.bank.name })}>
+          <StepTitle key="branch" focus={moved}>
+            {texts.branch.stepTitle}
+          </StepTitle>
           <p className="px-1 text-note">{texts.branch.note(step.bank.name, step.bank.entities_count)}</p>
-          <BankList key={step.bank.name} group={step.bank.group?.name ?? step.bank.name} labels={texts.branch} onPick={pick} />
+          <BankList key={step.bank.name} group={step.bank.group?.name ?? step.bank.name} labels={texts.branch} returnTo={step.picked} onPick={pick(step)} />
           <Later use={use} />
         </BankLayout>
       )

@@ -167,7 +167,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     expect(await ready()).toHaveFocus()
   })
 
-  it('un repos ou un préchauffage finit son étape à zéro : son alarme n’offre que « Sorti », sans « + 5 min » qui ne rallongerait rien', async () => {
+  it('un repos ou un préchauffage finit son étape à zéro : son alarme n’offre qu’un bouton, sans « + 5 min » qui ne rallongerait rien', async () => {
     open({
       timers: [
         lasagnes(-2, { id: 'a', label_code: 'preheat' }),
@@ -177,10 +177,32 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
       ],
     })
     await shownAlarm()
-    expect(screen.getAllByRole('button', { name: /^Sorti, / })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /^(Sorti|Vu), / })).toHaveLength(4)
     expect(screen.getAllByRole('button', { name: /^\+ 5 min, / }).map((button) => button.getAttribute('aria-label'))).toEqual([
       '+ 5 min, Minuteur',
       '+ 5 min, Plaques · Curry',
+    ])
+  })
+
+  it('rien n’est à sortir d’un four qui chauffe ni d’un minuteur sans appareil : leur alarme répond « Vu »', async () => {
+    open({
+      timers: [
+        lasagnes(-3, { id: 'a', label_code: 'preheat', recipe_ids: [] }),
+        lasagnes(-2, { id: 'b', appliance: null }),
+        lasagnes(-1, { id: 'c', step_id: null, appliance: null, recipe_ids: [] }),
+        lasagnes(0, { id: 'd', recipe_ids: [] }),
+        curry(0),
+      ],
+    })
+    await shownAlarm()
+    expect(
+      screen.getAllByRole('button', { name: /^(Sorti|Vu), / }).map((button) => [button.textContent, button.getAttribute('aria-label')]),
+    ).toEqual([
+      ['Vu', 'Vu, Four'],
+      ['Vu', 'Vu, Minuteur · Lasagnes'],
+      ['Vu', 'Vu, Minuteur'],
+      ['Sorti', 'Sorti, Four'],
+      ['Sorti', 'Sorti, Plaques · Curry'],
     ])
   })
 
@@ -281,7 +303,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     await shownAlarm()
   })
 
-  it('les minuteurs à la demande et les étapes sans appareil ont leur phrase', async () => {
+  it('les minuteurs à la demande et les étapes sans appareil ont leur phrase ; celui à la demande sonne aussi chez qui ne l’a pas lancé', async () => {
     open({
       timers: [
         lasagnes(-3, { id: 'a', label_code: 'preheat', recipe_ids: [] }),
@@ -292,7 +314,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     })
     await waitFor(async () =>
       expect(announced()).toBe(
-        'Dring ! Le four est chaud. Dring ! Le temps de « Lasagnes » est écoulé. Dring ! Le four a fini. Dring ! Ton minuteur est fini.',
+        'Dring ! Le four est chaud. Dring ! Le temps de « Lasagnes » est écoulé. Dring ! Le four a fini. Dring ! Le minuteur est fini.',
       ),
     )
   })
@@ -302,7 +324,7 @@ describe('l’alarme d’un minuteur (§ 11.3)', () => {
     await shownAlarm()
     await user.click(out())
     await waitFor(() =>
-      expect(textOf(screen.getByRole('status', { name: 'Popote', hidden: true }))).toBe('« Sorti » n’est pas parti. Réessaie.'),
+      expect(textOf(screen.getByRole('status', { name: 'Popote', hidden: true }))).toBe('L’alarme n’est pas arrêtée. Réessaie.'),
     )
     await shownAlarm()
   })

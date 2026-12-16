@@ -138,7 +138,7 @@ test('le menu proposé à 390 px : un long titre tient en deux lignes, les parts
   await page.getByRole('button', { name: 'Propose-moi' }).click()
 
   const card = proposed(page).first()
-  await expect(card).toContainText('Avec ce qui reste : Huile ou graisse de coco (coprah), raffinée')
+  await expect(card).toContainText('Avec ce qui reste : huile ou graisse de coco (coprah), raffinée')
   expect(await linesOf(card.getByRole('link', { name: long.title })), 'le titre').toBeLessThanOrEqual(2)
   expect(await linesOf(card.getByText('4 parts', { exact: true })), 'les parts').toBe(1)
   expect(await linesOf(card.getByText(/^Avec ce qui reste/)), 'la raison').toBeLessThanOrEqual(2)
@@ -520,8 +520,8 @@ test('16. Léa s’en va : le plan est refait pour Sam seul, l’heure de fin es
   await connect(page, SAM, [...api.handlers, ...cooking.handlers, ...plan(api, sessionId(1)).handlers], unexpected)
   await page.goto(kitchenOf(sessionId(1)))
   await expect(page.getByText('Fin vers 11 h 35', { exact: true })).toBeVisible()
-  // Ce que fait Léa : une ligne au téléphone, sa carte sur un grand écran.
-  await expect(page.getByText(STEPS.assemble.text)).toBeVisible()
+  // Ce que fait Léa : une ligne au téléphone, sa carte sur un grand écran (et non sa phrase pour le lecteur d'écran, « À Léa : … »).
+  await expect(page.getByText(/^(Léa\s: )?Monte les lasagnes\.$/)).toBeVisible()
 
   await page.getByRole('button', { name: 'Plus d’actions' }).click()
   await page.getByRole('dialog', { name: 'En cuisine' }).getByRole('button', { name: 'Léa s’en va' }).click()

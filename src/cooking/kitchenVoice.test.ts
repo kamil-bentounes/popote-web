@@ -24,6 +24,8 @@ describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
     ['un minuteur de 0 minute', { kind: 'timer', minutes: 0 }],
     ['Popote, il reste combien au four ?', { kind: 'time_left', appliance: 'four' }],
     ['combien de temps reste-t-il sur les plaques', { kind: 'time_left', appliance: 'plaques' }],
+    ['il reste combien à la friteuse à air', { kind: 'time_left', appliance: 'air_fryer' }],
+    ['il reste combien à l’air fryer', { kind: 'time_left', appliance: 'air_fryer' }],
     ['il reste combien ?', { kind: 'time_left', appliance: null }],
     ['combien de temps', { kind: 'time_left', appliance: null }],
   ])('« %s »', (heard, request) => {

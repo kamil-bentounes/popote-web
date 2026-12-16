@@ -1,5 +1,5 @@
 import * as m from 'motion/react-m'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react'
 import { classes } from './classes'
 import { dureeSortieFeuille, variantesFeuille } from './mouvement'
 import { useMouvementReduit } from './useMouvementReduit'
@@ -24,6 +24,8 @@ export interface SheetProps {
   initialFocus?: RefObject<HTMLElement | null>
   /** Le titre, et le nom du dialogue pour un lecteur d'écran. */
   title: string
+  /** Le titre, que le parent focalise après un geste qui le change (le jour marqué « je ne note pas ») : il devient focalisable par le code. */
+  titleRef?: Ref<HTMLHeadingElement>
   /** Un en-tête autour du titre (la marmite, une ligne, la croix de Popote) : il reçoit le titre, qui reste le nom du dialogue. */
   header?: (title: ReactElement) => ReactNode
   children: ReactNode
@@ -41,7 +43,7 @@ type Phase = 'fermee' | 'ouverte' | 'sortie'
  * La fermeture suit un minuteur de la durée du glissement (testable à l'horloge simulée), non la fin de l'animation. Fermée, elle ne garde
  * pas son contenu : une saisie repart à neuf à chaque ouverture.
  */
-export function Sheet({ open, onClose, afterClose, initialFocus, title, header = (heading) => heading, children, className, side = false }: SheetProps) {
+export function Sheet({ open, onClose, afterClose, initialFocus, title, titleRef, header = (heading) => heading, children, className, side = false }: SheetProps) {
   const reduit = useMouvementReduit()
   const identifiantTitre = useId()
   const dialogue = useRef<HTMLDialogElement>(null)
@@ -141,7 +143,7 @@ export function Sheet({ open, onClose, afterClose, initialFocus, title, header =
         // Inerte pendant la sortie : un second appui sur « Ajouter » pendant qu'elle redescend ne soumet pas deux fois.
         <div className="feuille-corps" inert={phase === 'sortie'}>
           {header(
-            <h2 id={identifiantTitre} className="titre text-titre-s">
+            <h2 id={identifiantTitre} ref={titleRef} tabIndex={titleRef === undefined ? undefined : -1} className="titre text-titre-s outline-none">
               {title}
             </h2>,
           )}

@@ -106,7 +106,7 @@ describe('/reglages : les réglages et leurs cartes', () => {
     await titre()
     await waitFor(() => expect(document.title).toBe(navigation.titreReglages))
     expect(screen.getByText('Sam', { selector: 'p' })).toBeInTheDocument()
-    expect(screen.getByText(textes.household('Sam et Léa'))).toBeInTheDocument()
+    expect(screen.getByText('Sam et Léa', { selector: 'span' })).toBeInTheDocument()
     expect(screen.getAllByRole('img', { name: 'Sam' })).toHaveLength(2)
     expect(screen.getByRole('img', { name: 'Léa' })).toBeInTheDocument()
     expect(screen.getByText(textes.bubble.strong).closest('.bulle')).toHaveTextContent(`${textes.bubble.strong} ${textes.bubble.after}`)
@@ -299,7 +299,7 @@ describe('/reglages sans foyer (spec § 3)', () => {
     const { routeur, container } = monte()
     await titre()
     expect(routeur.state.location.pathname).toBe('/reglages')
-    expect(screen.queryByText(textes.household(''), { exact: false })).toBeNull()
+    expect(screen.queryByText('Sam et Léa')).toBeNull()
     await waitFor(() => expect(cartes()[0]).toHaveTextContent('Sur cet appareil'))
     expect(cartes().map((carte) => [carte.textContent, carte.getAttribute('href')])).toEqual([
       [`${textes.cards.notifications} Sur cet appareil`, '/reglages/notifications'],

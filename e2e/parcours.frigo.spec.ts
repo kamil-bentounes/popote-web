@@ -108,7 +108,7 @@ test('12. congeler deux parts prévues lundi soir : la fiche le demande avant, �
   await expect(fiche.getByRole('button', { pressed: true })).toHaveCount(2)
   await fiche.getByRole('button', { name: 'Congeler 2 parts' }).click()
 
-  await expect(fiche.getByText('Je les retire de lundi soir ?')).toBeFocused()
+  await expect(fiche.getByText('Je les retire de votre lundi soir ?')).toBeFocused()
   expect(world.writesTo(/freezings$/), 'rien n’est écrit avant la réponse').toEqual([])
   await accessible(page)
   const versions = parts(planned, world)
@@ -559,7 +559,7 @@ test.describe('Ajouter (§ 11)', () => {
     await expect(ticket(page, 'Dans le placard').getByRole('listitem')).toHaveText(['café, placard : 500 g → fini'])
     await addSheet(page).getByRole('button', { name: 'Ranger' }).click()
 
-    await expect(addSheet(page).getByText('Plus de café. Je le mets sur la liste de courses ?')).toBeVisible()
+    await expect(addSheet(page).getByText('Plus de café. Sur la liste de courses ?')).toBeVisible()
     expect(world.productsIn('pantry')).toEqual([])
     expect(world.writesTo('/shopping-lines'), 'la liste attend la réponse').toEqual([])
     await accessible(page)

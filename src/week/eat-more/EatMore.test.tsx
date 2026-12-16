@@ -13,7 +13,7 @@ import { week as texts } from '../../textes/week'
 import { verifieAxe } from '../../test/axe'
 import { dish, dishDetail, dishPortion, fridgeView } from '../../test/fridge'
 import { refusal, weekPatchOf } from '../../test/meals'
-import { API, bubbleText, ME, mountWeek, plain } from '../../test/week-screen'
+import { API, bubbleText, DESSERT_HABIT, FROMAGE_BLANC, ME, mountWeek, plain, sayApi } from '../../test/week-screen'
 import { day, LEA, SAM, week } from '../../test/week'
 
 const serveur = setupServer()
@@ -172,7 +172,7 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(within(tomorrow).queryByRole('button', { name: texts.eatMore.open })).toBeNull()
   })
 
-  it('montre le frigo avec ses mots d’urgence, le congélateur « à décongeler », et « Autre chose », bientôt', async () => {
+  it('montre le frigo avec ses mots d’urgence, le congélateur « à décongeler », et « Autre chose »', async () => {
     eatMoreApi()
     const { sheet } = await eatsMore()
 
@@ -180,10 +180,34 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(dishes(texts.eatMore.fridge)).toEqual(['gratin à manger aujourd’hui, 3 parts − 0 +', 'chili encore 4 jours, 1 part − 0 +'])
     expect(dishes(texts.eatMore.freezer)).toEqual(['curry à décongeler, 1 part − 0 +', 'chili à décongeler, 1 part − 0 +'])
     expect(within(sheet).getByRole('heading', { level: 4, name: texts.eatMore.otherThing })).toBeVisible()
-    expect(within(sheet).getByText(plain(todayTexts.soon.listening))).toBeVisible()
+    expect(within(sheet).getByRole('button', { name: texts.eatMore.sayIt })).toBeVisible()
     expect(title(sheet)).toHaveFocus()
     expect(within(sheet).getByRole('button', { name: texts.eatMore.done })).toBeDisabled()
     expect(await verifieAxe(sheet)).toEqual([])
+  })
+
+  it('« Autre chose » ouvre la saisie d’« Aujourd’hui » visée sur ce repas : sans Popote, mes habitudes (les plats sont sur les étagères), puis c’est noté', async () => {
+    sayApi(serveur)
+    const api = eatMoreApi()
+    const { user, sheet } = await eatsMore()
+
+    await tap(user, sheet, texts.eatMore.sayIt)
+    const saying = await screen.findByRole('dialog', { name: todayTexts.popote.resting.title })
+    const habit = await within(saying).findByRole('button', { name: 'Mon dessert habituel' })
+    expect(within(saying).queryByRole('button', { name: 'Chili' })).toBeNull()
+    expect(within(saying).queryByRole('button', { name: 'Gratin' })).toBeNull()
+    await user.click(habit)
+    await waitFor(() => expect(saying).toHaveTextContent('Mon dessert habituel : 160 kcal et 16 g de protéines. Je le note pour ce soir ?'))
+    await user.click(within(saying).getByRole('button', { name: texts.say.note }))
+
+    await closed()
+    await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
+    expect(api.entries).toEqual([
+      {
+        key: expect.any(String),
+        body: { id: expect.any(String), day: day(0), meal: 'dinner', habit_id: DESSERT_HABIT, items: [{ type: 'food', food_id: FROMAGE_BLANC, quantity: { amount: 2, unit: 'pot' } }] },
+      },
+    ])
   })
 
   it('le frigo et le congélateur vides le disent', async () => {
@@ -328,6 +352,35 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     await closed()
     await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain midi.'))
     expect(api.changes[0]!.persons).toEqual([{ person_id: SAM, slot_version: 2, plan: { kind: 'portion', dish_id: LASAGNES, portion_id: part(9) } }])
+  })
+
+  it('un remplacement pris au congélateur : Popote dit aussi quand le sortir', async () => {
+    const LASAGNES = '00000000-0000-4000-8000-0000000000d4'
+    const offer = { day: day(1), meal: 'dinner' as const, person_id: SAM, portion_id: part(9), slot_version: 2, dish_id: LASAGNES, short_name: 'lasagnes' }
+    const api = eatMoreApi({
+      answer: () => noted([offer]),
+      changed: () =>
+        HttpResponse.json(
+          {
+            outcome: 'done',
+            meals: [{ day: day(1), meal: 'dinner' }],
+            consequences: [{ code: 'take_out_needed', dish_id: LASAGNES, day: day(1), meal: 'dinner', take_out_on: day(0) }],
+            week_patch: weekPatchOf(week()),
+          },
+          { status: 201 },
+        ),
+    })
+    const { user, sheet } = await eatsMore()
+    await add(user, sheet, texts.eatMore.fridge, 'gratin')
+    await recap(user, sheet)
+    await tap(user, sheet, texts.eatMore.note)
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de lasagnes demain soir\u202f?' })
+
+    await tap(user, sheet, texts.eatMore.yes)
+
+    await closed()
+    await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain soir. À sortir ce soir, du coup.'))
+    expect(api.changes).toHaveLength(1)
   })
 
   it('un remplacement refusé : Popote dit pourquoi, et propose le suivant', async () => {
