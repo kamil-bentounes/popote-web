@@ -40,8 +40,11 @@ export const budgetSetup = {
     themesDone: { strong: '7 thèmes passés.', after: ' Un dernier tour\u202f: les oublis.' },
     /** La carte des oublis, rouverte ou reprise (§ 5.3). */
     forgotten: { strong: 'Les oublis fréquents.', after: ' Surtout ce qui tombe une fois par an.' },
-    /** Un oubli qui ne tombe pas chaque mois, qu'on vient de poser (§ 5.3) : « mis de côté » ne se dit que d'une charge à deux. */
-    forgottenNoted: (perMonth: string, shared: boolean): Phrase => ({ strong: `${perMonth} par mois`, after: ` ${shared ? 'mis de côté' : 'à prévoir'} pour elle. Autre chose\u202f?` }),
+    /**
+     * Un oubli qui ne tombe pas chaque mois, qu'on vient de poser (§ 5.3) : « mis de côté » ne se dit que d'une charge à deux. Sans
+     * le « pour elle » de la spec, qui ne s'accorde qu'avec une charge au féminin (« Impôts », « Cadeaux » ne le sont pas).
+     */
+    forgottenNoted: (perMonth: string, shared: boolean): Phrase => ({ strong: `${perMonth} par mois`, after: ` ${shared ? 'mis de côté' : 'à prévoir'}. Autre chose\u202f?` }),
     summary: { strong: 'Voilà votre budget.', after: ' Tout est juste\u202f?' },
     noSharedCharge: { strong: 'Aucune charge à deux.', after: ' Sans elle, pas de virement à calculer.' },
     /** « C'est tout bon » : le total à deux, par mois, écrit par `formatAmount`. */
@@ -93,7 +96,7 @@ export const budgetSetup = {
     youEarn: 'Tu gagnes',
     you: 'Toi',
     unknown: '?',
-    invalid: 'Un montant de 0 à 99 999 €.',
+    invalid: 'Un montant en euros entiers, de 0 à 99 999 €.',
     otherName: 'Et l’autre, son prénom\u202f?',
     otherNameInvalid: 'Un prénom, en lettres\u202f: 30 au plus.',
   },
@@ -169,7 +172,8 @@ export const budgetSetup = {
     confirm: 'C’est bon',
     incomplete: 'Il manque quelque chose au budget\u202f: reviens sur les revenus ou les charges.',
     seeBudget: 'Voir le budget',
-    // L'étape Banque après la pose (§ 5.5).
+    // L'étape Banque après la pose (§ 5.5) ; son titre, proposé, que l'écran ne montre pas : le focus s'y pose après « C'est bon ».
+    bankHeading: 'La banque',
     connectBank: 'Brancher le compte joint',
     later: 'Plus tard',
   },

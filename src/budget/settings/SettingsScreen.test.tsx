@@ -158,10 +158,17 @@ describe('Changer son revenu', () => {
     expect(incomeWrites(api)).toHaveLength(1)
   })
 
+  it('refuse un revenu avec des centimes sans rien envoyer : il se dit en euros entiers (§ 5.1)', async () => {
+    const { api, user } = await opens()
+    await proposes(user, '2 800,50')
+    expect(incomeField()).toHaveAccessibleDescription('Un montant en euros entiers, de 0 à 99 999 €.')
+    expect(incomeWrites(api)).toEqual([])
+  })
+
   it('refuse un montant illisible sans rien envoyer, et « Annuler » rend la ligne telle quelle, le focus sur la ligne', async () => {
     const { api, user } = await opens()
     await proposes(user, 'beaucoup')
-    expect(incomeField()).toHaveAccessibleDescription('Un montant de 0 à 99 999 €.')
+    expect(incomeField()).toHaveAccessibleDescription('Un montant en euros entiers, de 0 à 99 999 €.')
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'Annuler' }))
     expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
     expect(within(setting('Revenus')).getByRole('button', { name: 'Revenus' })).toHaveFocus()
@@ -174,6 +181,16 @@ describe('Changer son revenu', () => {
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
     expect(plain((incomeField() as HTMLInputElement).value)).toBe('2 600 €')
     expect(incomeField()).toHaveFocus()
+    await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
+    expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
+    expect(incomeWrites(api)).toEqual([])
+  })
+
+  it('n’envoie rien non plus pour un revenu repris de l’ancienne appli avec ses centimes, laissé tel quel', async () => {
+    const setup = posedSetup()
+    const { api, user } = await opens({ setup: { ...setup, places: [seat({ ...setup.places[0], income: euros(213_456) }), setup.places[1]!] } })
+    await user.click(within(setting('Revenus')).getByRole('button', { name: 'Revenus' }))
+    expect(plain((incomeField() as HTMLInputElement).value)).toBe('2 134,56 €')
     await user.click(within(setting('Revenus')).getByRole('button', { name: 'C’est bon' }))
     expect(within(setting('Revenus')).queryByLabelText('Ton revenu net par mois')).not.toBeInTheDocument()
     expect(incomeWrites(api)).toEqual([])
