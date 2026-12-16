@@ -168,6 +168,24 @@ export const kitchen = {
     const { the, plural } = applianceName(code)
     return `${capitalized(the)} ${plural ? 'sont' : 'est'} ${agreedWith(code, 'pris')}`
   },
+  /** Proposé : « … » rend l'appareil pris, comme « Je rallume le four ». */
+  free: (code: string) => {
+    const { the, plural } = applianceName(code)
+    return `${capitalized(the)} ${plural ? 'sont libres' : 'est libre'}`
+  },
+  /** Un appareil pris (§ 11.4), sur chaque téléphone : ce qui l'attend, et les choix du § 10.1. */
+  applianceOut: {
+    waiting: (code: string, titles: readonly string[]): Phrase => ({
+      strong: `Sans ${applianceName(code).the}`,
+      after: `, ${quotedList(titles)} ${titles.length === 1 ? 'attend' : 'attendent'}.`,
+    }),
+    turnOn: (code: string) => `Je rallume ${applianceName(code).the}`,
+    /** Toutes les recettes qui attendent s'enlèvent : « Je l'enlève » ; sinon, le bouton nomme celles qui partent (proposé). */
+    remove: (titles: readonly string[], all: boolean) => {
+      if (!all) return `J’enlève ${quotedList(titles)}`
+      return titles.length === 1 ? 'Je l’enlève' : 'Je les enlève'
+    },
+  },
 
   /** La bulle de Popote, région `status` (proposé : son nom). */
   popote: 'Popote',
@@ -221,8 +239,13 @@ export const kitchen = {
     /** Proposé : la spec ne dit que la phrase de ceux qui restent (« Léa est là ! Je lui donne la sauce. »). */
     back: { strong: 'Te revoilà\u202f!', after: ' Je refais le plan avec toi.' } satisfies Phrase,
     nobodyLeft: { strong: 'Plus personne en cuisine\u202f:', after: ' je mets en pause.' } satisfies Phrase,
-    /** Proposé : la spec dit les recettes qui attendent l'appareil, que l'API ne rend pas. */
-    outage: (code: string): Phrase => ({ strong: `Sans ${applianceName(code).the},`, after: ' je refais le plan.' }),
+    /** Proposé : ce qui attend l'appareil se dit sous la bulle, sur chaque téléphone (`applianceOut`). */
+    outage: (code: string): Phrase => ({ strong: 'C’est noté\u202f:', after: ` je refais le plan sans ${applianceName(code).the}.` }),
+    returned: (code: string): Phrase => {
+      const { the, plural } = applianceName(code)
+      return { strong: `${capitalized(the)} ${plural ? 'sont' : 'est'} de retour\u202f:`, after: ' je refais le plan.' }
+    },
+    stillStarted: { strong: 'Une recette est déjà commencée\u202f:', after: ' elle reste au menu.' } satisfies Phrase,
     /** Proposé : la spec ne dit ni le minuteur lancé, ni le refus de l'API (« arrêtes-en un » : à l'écran, on le sort). */
     timer: (duration: string): Phrase => ({ strong: `C’est parti pour ${duration}.` }),
     tooManyTimers: { strong: 'Dix minuteurs tournent déjà\u202f:', after: ' sors-en un d’abord.' } satisfies Phrase,
@@ -244,6 +267,8 @@ export const kitchen = {
       leave: { strong: 'Ce départ n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       arrive: { strong: 'Ton retour n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
       outage: { strong: 'Cet appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
+      return: { strong: 'Le retour de l’appareil n’est pas noté.', after: ' Réessaie.' } satisfies Phrase,
+      remove: { strong: 'Ce n’est pas enlevé.', after: ' Réessaie.' } satisfies Phrase,
       out: { strong: 'L’alarme n’est pas arrêtée.', after: ' Réessaie.' } satisfies Phrase,
       plus5: { strong: `${quoted('+ 5 min')} n’est pas parti.`, after: ' Réessaie.' } satisfies Phrase,
       timer: { strong: 'Ton minuteur n’est pas lancé.', after: ' Réessaie.' } satisfies Phrase,
@@ -403,6 +428,16 @@ export const kitchen = {
       strong: portions > 1 ? `${portions} parts rangées\u202f!` : 'Une part rangée\u202f!',
       after: ' Je les place dans votre semaine\u202f?',
     }),
+    /**
+     * Rangé par un autre « Tout ranger » (l'autre téléphone, ou soi d'un autre appareil quand `by` est nul) : ce qu'il a rangé, et le
+     * jour de cuisson qu'il a dit, « hier ».
+     */
+    storedElsewhere: (by: string | null, portions: number, cookedDay: string): Phrase => ({
+      strong: by === null ? 'Déjà tout rangé\u202f:' : `${by} a déjà tout rangé\u202f:`,
+      after: ` ${portions > 1 ? `${portions} parts, cuites` : 'une part, cuite'} ${cookedDay}. Je les place dans votre semaine\u202f?`,
+    }),
+    /** « Cuit le » ou le placard choisis sur cet écran, que l'autre « Tout ranger » n'a pas emportés. */
+    lost: 'Ce que tu avais choisi ici («\u202fCuit le\u202f», placard) n’a pas été pris.',
     place: 'Oui, place-les',
     later: 'Plus tard',
   },

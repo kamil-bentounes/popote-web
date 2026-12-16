@@ -106,6 +106,7 @@ const cuisine = ({ state = 'cooking', finishIn = 80, ingredients = [] as Ingredi
       { id: 't2', step_id: null, label_code: null, appliance: null, recipe_ids: [], state: 'running', ends_at: new Date(now + 6 * 60_000).toISOString() },
     ],
     undoable_dones: [],
+    appliances_out: [],
     server_now: new Date(now).toISOString(),
   }
 }

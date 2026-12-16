@@ -27,6 +27,7 @@ import { focusLost } from '../ui/focus'
 import { Points } from '../ui/icones'
 import { Sheet } from '../ui/Sheet'
 import { useWideScreen } from '../ui/useWideScreen'
+import { AppliancesOut } from './AppliancesOut'
 import { EndSheet } from './EndSheet'
 import { KitchenCard, NoCard, SharedCard } from './KitchenCard'
 import { cookName, gestureOf, noCardPhrase, titleIn, waitingPhrase } from './kitchenPhrases'
@@ -54,9 +55,10 @@ const MORE =
  * L'écran de cuisine (spec du monde Cuisiner, § 11.1), lu de loin, les mains prises : en haut l'avancement, la fin prévue et ce que
  * font les autres ; la carte de l'étape et son « Fait », ou ce qu'on attend ; les minuteurs ; la bulle de Popote. Il se relit toutes
  * les 3 s et ne se met pas en veille. Un cuisinier sans compte qu'on a ajouté a sa propre carte ; « On partage cet écran » en montre
- * une pour chacun, chacune avec son « Fait » (lue de la cuisine de son cuisinier). « … » dit aussi « Je m'en vais »,
- * qu'un autre cuisinier s'en va ou qu'un appareil est pris (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille
- * ouverte ; et lance un minuteur à la demande (§ 11.3). Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
+ * une pour chacun, chacune avec son « Fait » (lue de la cuisine de son cuisinier). « … » dit aussi « Je m'en vais », qu'un autre
+ * cuisinier s'en va, qu'un appareil est pris ou qu'il est libre (§ 11.4) : l'équipage, qui dit les appareils, ne se lit que feuille
+ * ouverte ; et lance un minuteur à la demande (§ 11.3). Sous la bulle, chaque téléphone dit ce qu'un appareil pris fait attendre, et
+ * propose de le rallumer ou d'enlever ces recettes. Parti, « Je suis là ! », sous l'avancement, remet qui tient le téléphone en
  * cuisine, sans reprendre une pause. « Pause », dans « … » aussi, remplace les cartes par la pause, minuteurs gardés ; « Arrêter la
  * session » et « Terminer quand même », quand l'API l'offre, demandent ce qui est cuit (§ 11.6). Sans réseau, il continue sur ce que
  * l'API a donné d'avance, et se rouvre tel quel après un rechargement (§ 19), avec les noms de la session et de ses recettes : sans les
@@ -139,6 +141,14 @@ export function KitchenScreen() {
           <NoticeSaid notice={notice} finishAt={kitchen.finish_at} replanning={kitchen.replanning} nameOf={nameOf} titleOf={titleOf} />
         )}
       </Bubble>
+
+      <AppliancesOut
+        appliances={kitchen.appliances_out}
+        titleOf={titleOf}
+        busy={gestures.busy}
+        onReturn={gestures.returnAppliance}
+        onRemove={gestures.remove}
+      />
 
       {myAbsentCookId !== null && (
         <Button variant="jaune" busy={gestures.busy} onClick={() => gestures.arriveMyself(myAbsentCookId)}>
@@ -274,6 +284,18 @@ export function KitchenScreen() {
               }}
             >
               {texts.taken(code)}
+            </Button>
+          ))}
+          {kitchen.appliances_out.map(({ appliance }) => (
+            <Button
+              key={appliance}
+              variant="blanc"
+              onClick={() => {
+                gestures.returnAppliance(appliance)
+                setActions(false)
+              }}
+            >
+              {texts.free(appliance)}
             </Button>
           ))}
           {/* Il ne se garde pas en file : sans réseau, il ne partirait pas. */}
@@ -657,6 +679,12 @@ function noticePhrase(notice: SaidNotice, nameOf: (cook: OtherCook) => string, t
       return texts.notices.nobodyLeft
     case 'outage':
       return texts.notices.outage(notice.appliance)
+    case 'returned':
+      return texts.notices.returned(notice.appliance)
+    case 'removed':
+      return texts.notices.dropped(notice.titles)
+    case 'still_started':
+      return texts.notices.stillStarted
     case 'timer':
       return texts.notices.timer(formatDuration(notice.minutes))
     case 'too_many_timers':

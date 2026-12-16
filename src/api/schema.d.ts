@@ -1426,9 +1426,29 @@ export interface paths {
         put?: never;
         /**
          * « Le four est pris »
-         * @description Rend indisponible un appareil de la session : le plan ne l'utilise plus. Un appareil déjà indisponible rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         * @description Rend indisponible un appareil de la session : le plan ne l'utilise plus, et la cuisine le dit pris (`appliances_out`) jusqu'à son retour (`POST …/appliance-returns`). La session suivante, qui s'ouvre sur les choix de celle-ci, le rallume. Un appareil déjà indisponible rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_appliance_outage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cooking-sessions/{id}/appliance-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * « Le four est libre »
+         * @description Rend à la cuisine un appareil pris (`POST …/appliance-outages`) : le plan peut de nouveau l'utiliser, et se refait. Un appareil déjà là rend `outcome: already_done`. `404 appareil_introuvable` pour un appareil que la session n'a pas, ou éteint au plan ; `409 session_etat_incompatible` (avec `state`) hors de la cuisson et de la pause ; `404 session_introuvable` hors du foyer.
+         */
+        post: operations["post_appliance_return"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1756,7 +1776,7 @@ export interface paths {
         };
         /**
          * La cuisine d'un cuisinier : sa carte, la suite, les autres, les minuteurs
-         * @description Le cuisinier lu est celui de la personne, ou `cook_id`, un cuisinier sans compte qu'elle a ajouté (« On partage cet écran »). Sa carte en cours est sa première étape à faire dont tout ce qu'elle attend est fini ; sans elle, `waiting_for` dit ce qui manque. Le prénom d'un cuisinier sans compte n'est rendu qu'à qui l'a ajouté. Une personne du foyer hors de l'équipage lit la session sans carte. Chaque carte porte au dos ses lignes d'ingrédients aux parts de la session. Une fois la dernière étape finie, `finished` porte le bilan. La lecture lance le recalcul du plan qui attend. À relire toutes les 3 s avec `If-None-Match`. `403 geste_d_un_autre_compte` pour un autre `cook_id`, `404 session_introuvable` hors du foyer.
+         * @description Le cuisinier lu est celui de la personne, ou `cook_id`, un cuisinier sans compte qu'elle a ajouté (« On partage cet écran »). Sa carte en cours est sa première étape à faire dont tout ce qu'elle attend est fini ; sans elle, `waiting_for` dit ce qui manque. Le prénom d'un cuisinier sans compte n'est rendu qu'à qui l'a ajouté. Une personne du foyer hors de l'équipage lit la session sans carte. `appliances_out` dit à chaque téléphone les appareils pris et ce qui les attend. Chaque carte porte au dos ses lignes d'ingrédients aux parts de la session. Une fois la dernière étape finie, `finished` porte le bilan. La lecture lance le recalcul du plan qui attend. À relire toutes les 3 s avec `If-None-Match`. `403 geste_d_un_autre_compte` pour un autre `cook_id`, `404 session_introuvable` hors du foyer.
          */
         get: operations["get_cooking_kitchen"];
         put?: never;
@@ -2106,7 +2126,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même `key` rend les mêmes `portion_ids`. `409 session_deja_rangee` (avec `stored`, ce qui est rangé et par qui) quand un autre « Tout ranger » l'a rangée : rien de celui-ci ne se range. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -5709,6 +5729,17 @@ export interface components {
              */
             owned: boolean;
         };
+        /** ApplianceBack */
+        ApplianceBack: {
+            /** Appliance */
+            appliance: string;
+            /**
+             * Outcome
+             * @description `already_done` : l'appareil était déjà là ; rien n'a changé.
+             * @enum {string}
+             */
+            outcome: "applied" | "already_done";
+        };
         /** ApplianceChange */
         ApplianceChange: {
             /**
@@ -5747,6 +5778,22 @@ export interface components {
              * @enum {string}
              */
             outcome: "applied" | "already_done";
+        };
+        /** ApplianceOut */
+        ApplianceOut: {
+            /** Appliance */
+            appliance: string;
+            /**
+             * Out Since
+             * Format: date-time
+             * @description L'heure de « Le four est pris ».
+             */
+            out_since: string;
+            /**
+             * Waiting Recipes
+             * @description Les recettes dont une étape à faire l'attend, dans l'ordre du menu : « Sans le four, le poulet attend. » Un plat déjà dans l'appareil n'y est pas.
+             */
+            waiting_recipes: components["schemas"]["WaitingRecipe"][];
         };
         /** ApplianceOutage */
         ApplianceOutage: {
@@ -7919,6 +7966,11 @@ export interface components {
              * @description Ses six étapes suivantes au plus, dans l'ordre du plan.
              */
             ahead: components["schemas"]["CardAhead"][];
+            /**
+             * Appliances Out
+             * @description Les appareils pris en cuisine (« Le four est pris »), le premier pris d'abord, à rendre par `POST …/appliance-returns` ; vide hors de la cuisson et de la pause.
+             */
+            appliances_out: components["schemas"]["ApplianceOut"][];
             /** @description La carte en cours ; nulle quand rien n'est prêt pour lui. */
             current: components["schemas"]["CurrentCard"] | null;
             /**
@@ -8562,6 +8614,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /** DayMarked */
         DayMarked: {
@@ -9207,6 +9264,8 @@ export interface components {
              * @description Les recettes cuites, dans l'ordre du menu.
              */
             recipes: components["schemas"]["DressedRecipe"][];
+            /** @description Rangée (« Tout ranger », d'un téléphone ou de l'autre) : ce qui l'est ; nul avant. */
+            stored: components["schemas"]["DressingStored"] | null;
             /**
              * Version
              * @description La version du dressage, à rendre dans `If-Match: "v<version>"`.
@@ -9274,6 +9333,25 @@ export interface components {
              * Format: uuid
              */
             person_id: string;
+        };
+        /** DressingStored */
+        DressingStored: {
+            /**
+             * Cooked On
+             * Format: date
+             * @description « Cuit le » : le jour que le rangement leur a donné.
+             */
+            cooked_on: string;
+            /**
+             * Portions
+             * @description Le nombre de barquettes rangées.
+             */
+            portions: number;
+            /**
+             * Stored By
+             * @description Le prénom de qui a tout rangé ; nul si c'est l'appelant, ou s'il est inconnu.
+             */
+            stored_by: string | null;
         };
         /** DurationDecision */
         DurationDecision: {
@@ -13788,6 +13866,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /**
          * NothingBubble
@@ -21430,6 +21513,19 @@ export interface components {
              * @description Le tour fini dont la réponse est dite.
              */
             turn_id: string;
+        };
+        /** WaitingRecipe */
+        WaitingRecipe: {
+            /**
+             * Recipe Id
+             * Format: uuid
+             */
+            recipe_id: string;
+            /**
+             * Removable
+             * @description Vrai si aucune de ses étapes n'est commencée : « Je l'enlève » la retire (`DELETE …/recipes/{recipe_id}`) ; sinon, seul le retour de l'appareil la débloque.
+             */
+            removable: boolean;
         };
         /** Week */
         Week: {
@@ -33238,6 +33334,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplianceDown"];
+                };
+            };
+            /** @description Requête mal formée */
+            400: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Pas de session */
+            401: {
+                headers: {
+                    /** @description Le défi : `Cookie realm="popote"`. */
+                    "WWW-Authenticate"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Interdit */
+            403: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Introuvable */
+            404: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflit */
+            409: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Corps trop gros */
+            413: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Type de contenu non supporté */
+            415: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Données invalides */
+            422: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Trop de requêtes */
+            429: {
+                headers: {
+                    /** @description Ce qui reste de la fenêtre (IETF draft-ietf-httpapi-ratelimit-headers). */
+                    RateLimit?: string;
+                    /** @description Le quota et la fenêtre de la politique (même brouillon IETF). */
+                    "RateLimit-Policy"?: string;
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Erreur interne */
+            500: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service indisponible */
+            503: {
+                headers: {
+                    /** @description Secondes à attendre avant de réessayer (entier, RFC 9110 § 10.2.3). */
+                    "Retry-After"?: string;
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    post_appliance_return: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Clé d'idempotence du `POST` : une chaîne entre guillemets (RFC 9651), ASCII imprimable, 1 à 255 caractères, unique par envoi voulu. Le même envoi rejoué rend la même réponse sans refaire l'effet ; la même clé avec un autre contenu rend `422`, pendant que le premier envoi tourne `409`.
+                 * @example "depense-2026-11-12-0001"
+                 */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplianceOutage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Identifiant de la requête, repris dans le journal et dans `instance` d'une erreur. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplianceBack"];
                 };
             };
             /** @description Requête mal formée */
