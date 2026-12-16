@@ -645,7 +645,7 @@ test('19. Sam pèse le plat à 1 180 g : les poids des barquettes changent et le
   expect(estimated).toHaveLength(6)
 
   await lasagna.getByRole('button', { name: 'Peser le plat' }).click()
-  await lasagna.getByRole('textbox', { name: 'Le plat cuit, sans son récipient' }).fill('1180')
+  await lasagna.getByRole('textbox', { name: 'cuit, sans son récipient' }).fill('1180')
   await lasagna.getByRole('button', { name: 'C’est pesé' }).click()
   await expect(bubbleSaying(page, 'Pesé !')).toHaveText('Pesé ! Les poids sont justes maintenant.')
   await expect(lasagna.getByRole('paragraph').first()).toContainText('pesé')

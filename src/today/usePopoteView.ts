@@ -12,3 +12,8 @@ export function usePopoteView(enabled: boolean) {
   return { ...conversation, thread, threadLoading, resting, back: resting ? backOf(limit) : null }
 }
 export type PopoteView = ReturnType<typeof usePopoteView>
+
+/** Popote se repose (P9). `read` : lire la limite ; sinon, ce qu'un autre écran en a déjà lu, sans rien demander. */
+export function usePopoteResting(read: boolean) {
+  return useQuery({ ...assistantLimitOptions, enabled: read }).data?.mode === 'rest'
+}

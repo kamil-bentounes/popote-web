@@ -298,7 +298,7 @@ test.describe('dimanche 15, 17 h 30', () => {
 test.describe('mardi 17, midi : « Autre chose : kebab-frites », dit à Popote', () => {
   test.use({ at: MARDI_MIDI })
 
-  const fateQuestion = (dish: string) => `Et ta part de ${dish} ? Tu as mangé dehors.`
+  const fateQuestion = (dish: string) => `Et ta part de ${dish} ? Tu as mangé autre chose.`
   // Les noms se lisent en entier : sur PC, la suggestion « Reste quoi au congélateur ? » de la colonne de Popote contient « Au congélateur ».
 
   test('39. « Et ta part de lasagnes ? » : « Au congélateur » offert ; « Au frigo » garde sa date et propose ce soir ; pour le gratin, il est éteint avec sa raison', async ({
