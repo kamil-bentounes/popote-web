@@ -77,6 +77,7 @@ export const budgetSettings = {
     part: (name: string, percent: number) => `${name} ${percent} %`,
     // Hors spec : sa propre place sans prénom.
     you: 'toi',
+    failed: 'Je n’arrive pas à relire les parts.',
     confirm: 'C’est bon',
     cancel: 'Annuler',
   },

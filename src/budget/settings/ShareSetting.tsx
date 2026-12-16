@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
+import { useBudgetSettings, type BudgetSettings } from '../../api/ressources/budget-settings'
 import { fetchFreshSetup, putShare, shareOptionsOf, type Setup, type ShareOption, type ShareRule } from '../../api/ressources/budget-setup'
 import { budget } from '../../textes/budget'
 import { budgetSetup } from '../../textes/budget-setup'
@@ -7,6 +8,7 @@ import { budgetSettings as texts } from '../../textes/budget-settings'
 import { Button } from '../../ui/Button'
 import { Parts, RuleChoices, Sliders } from '../setup/ShareParts'
 import { partOf, useShareChoice } from '../setup/useShareChoice'
+import { ReadFailure } from './ReadFailure'
 import { SettingRow } from './SettingRow'
 import { SettingsWriteLine } from './SettingsWriteLine'
 import { useEditing } from './useEditing'
@@ -25,7 +27,10 @@ interface ShareSend {
  */
 export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string | null }) {
   const queryClient = useQueryClient()
-  const { editing, opener, open, close } = useEditing()
+  const { editing, opener, row, open, close } = useEditing(waiting === null)
+  const settings = useBudgetSettings()
+  // Le plan ne dit pas la part d'« Autre » : les réglages la disent. `undefined` tant qu'ils ne sont pas lus.
+  const savedBps = setup.share_rule === 'custom' ? firstShareOf(settings.data) : null
   const write = useSettingsWrite<ShareSend>({
     scope: 'budget-settings-share',
     write: ({ rule, customBps, planVersion }) => putShare(rule, customBps, planVersion),
@@ -40,13 +45,18 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
   })
   // Un nouvel essai part à la version du plan relu, pas à celle du premier envoi.
   const send = (rule: ShareRule, customBps: number | null) => write.start({ rule, customBps, planVersion: setup.plan_version })
+  // Ouverts sans la part posée, les curseurs partiraient de moitié-moitié : un « C'est bon » distrait la changerait.
+  let panel = <div aria-hidden="true" className="squelette h-24" />
+  if (savedBps !== undefined) panel = <ShareForm setup={setup} savedBps={savedBps} busy={write.busy} onSave={send} onCancel={close} />
+  else if (settings.isError) panel = <ReadFailure text={texts.share.failed} onRetry={() => void settings.refetch()} />
 
   return (
     <SettingRow
+      ref={row}
       name={texts.share.name}
-      summary={setup.state === 'paused' ? undefined : <ShareSummary setup={setup} />}
+      summary={setup.state === 'paused' ? undefined : <ShareSummary setup={setup} savedBps={savedBps} />}
       disclosure={waiting === null ? { open: editing, onToggle: editing ? close : open, opener } : undefined}
-      panel={<ShareForm setup={setup} busy={write.busy} onSave={send} onCancel={close} />}
+      panel={panel}
     >
       {waiting !== null && <p className="text-note">{waiting}</p>}
       <SettingsWriteLine write={write} onRetry={({ rule, customBps }) => send(rule, customBps)} />
@@ -54,9 +64,15 @@ export function ShareSetting({ setup, waiting }: { setup: Setup; waiting: string
   )
 }
 
+/** La part de la première place, en points de base, que les réglages disent pour « Autre ». */
+function firstShareOf(settings: BudgetSettings | undefined): number | null | undefined {
+  if (settings === undefined) return undefined
+  return settings.seats.toSorted((first, second) => first.slot - second.slot)[0]?.share_bps ?? null
+}
+
 /** « Selon les revenus : Sam 65 %, Léa 35 % » : les parts que l'API rend pour la règle du plan ; sans elles, la règle seule. */
-function ShareSummary({ setup }: { setup: Setup }) {
-  const { data } = useQuery(shareOptionsOf(setup.plan_version, null))
+function ShareSummary({ setup, savedBps }: { setup: Setup; savedBps: number | null | undefined }) {
+  const { data } = useQuery({ ...shareOptionsOf(setup.plan_version, savedBps ?? null), enabled: savedBps !== undefined })
   if (setup.share_rule === null) return null
   const option = data?.rules.find((candidate) => candidate.rule === setup.share_rule && candidate.available)
   return <>{texts.share.summary(budgetSetup.share.rules[setup.share_rule], option ? percentsOf(option, setup) : null)}</>
@@ -80,11 +96,23 @@ function percentsOf(option: ShareOption, setup: Setup): string[] | null {
 }
 
 /**
- * La carte du partage (§ 5.4), ouverte sur la règle du plan. « C'est bon » ne part qu'avec des parts rendues pour ce qui est affiché ;
- * la même règle referme sans rien envoyer, sauf « Autre », dont le plan ne dit pas la part.
+ * La carte du partage (§ 5.4), ouverte sur la règle du plan et, sous « Autre », sur la part posée (`savedBps`). « C'est bon » ne part
+ * qu'avec des parts rendues pour ce qui est affiché ; ce qui ne change rien referme sans rien envoyer.
  */
-function ShareForm({ setup, busy, onSave, onCancel }: { setup: Setup; busy: boolean; onSave: (rule: ShareRule, customBps: number | null) => void; onCancel: () => void }) {
-  const choice = useShareChoice(setup, true)
+function ShareForm({
+  setup,
+  savedBps,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  setup: Setup
+  savedBps: number | null
+  busy: boolean
+  onSave: (rule: ShareRule, customBps: number | null) => void
+  onCancel: () => void
+}) {
+  const choice = useShareChoice(setup, true, savedBps)
   const form = useRef<HTMLDivElement>(null)
   useEffect(() => form.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus(), [])
   const sharedCount = setup.charges.filter((charge) => charge.scope === 'shared').length
@@ -92,7 +120,7 @@ function ShareForm({ setup, busy, onSave, onCancel }: { setup: Setup; busy: bool
 
   const confirm = () => {
     if (rule === null) return
-    if (rule === setup.share_rule && rule !== 'custom') onCancel()
+    if (rule === setup.share_rule && choice.customBps === savedBps) onCancel()
     else onSave(rule, choice.customBps)
   }
 

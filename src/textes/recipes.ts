@@ -6,6 +6,8 @@ import type { LineState, RecipeFilter, RecipeSheet, StepNature, ValuesUnknownRea
 const plurals = new Intl.PluralRules('fr')
 const ingredients = (count: number) => `${count} ${plurals.select(count) === 'one' ? 'ingrédient' : 'ingrédients'}`
 const partWord = (count: number) => (plurals.select(count) === 'one' ? 'part' : 'parts')
+// « Session du 16 déc. » finit déjà sa phrase.
+const sentence = (words: string) => (words.endsWith('.') ? words : `${words}.`)
 
 export const recipes = {
   heading: 'Les recettes',
@@ -92,11 +94,13 @@ export const recipeSheet = {
   more: 'Une part de plus',
   tooMany: 'C’est plus de 3 fois la recette.',
   add: (count: number) => `Ajouter\u202f: ${count} ${partWord(count)}`,
+  // Proposé : la fiche montre la recette telle qu'écrite, un menu ne prend que 1 à 20 parts.
+  menuMax: (max: number) => `Un menu en prend ${max} au plus.`,
   // Proposés : la spec dit le geste (§ 7.2), pas les phrases qui suivent.
   toMenu: {
     which: 'Dans quel menu\u202f?',
-    added: (session: string) => `C’est au menu\u202f: ${session}.`,
-    already: (session: string) => `Elle est déjà au menu\u202f: ${session}.`,
+    added: (session: string) => sentence(`C’est au menu\u202f: ${session}`),
+    already: (session: string) => sentence(`Elle est déjà au menu\u202f: ${session}`),
     see: 'Voir le menu',
     noMenu: 'Aucun menu n’est ouvert.',
     open: 'Ouvrir un menu',
@@ -109,10 +113,17 @@ export const recipeSheet = {
   fixRefused: {
     stale: 'Elle a changé entre-temps. Regarde-la, puis redis-le.',
     tooLarge: 'Elle est trop longue pour que je la corrige ici.',
-    replaced: 'Tu l’as déjà corrigée\u202f: corrige plutôt ta version.',
-    seeCopy: 'Voir ta version',
+    // Sans sujet : l'autre membre du foyer a pu la corriger.
+    replaced: 'Elle a déjà été corrigée\u202f: corrige plutôt votre version.',
+    seeCopy: 'Voir votre version',
   },
   remove: 'Supprimer',
+  // Proposé : supprimée par l'autre membre, ou un lien vers une recette d'un autre foyer.
+  gone: {
+    title: 'Cette recette n’existe plus',
+    help: 'Elle a été supprimée, ou n’est pas dans votre foyer.',
+    back: 'Retour aux recettes',
+  },
   said: {
     like: 'Popote la reproposera.',
     never: 'Elle n’est plus proposée ni listée, sauf par «\u00a0Mes recettes\u00a0».',

@@ -243,11 +243,11 @@ describe('« Autre chose ? »', () => {
     expect(rowText()).toContain('Chili sin carne')
   })
 
-  it('Popote ne choisit jamais le sort de la part prévue : après la note, elle demande « Et ta part de lasagnes ? »', async () => {
+  it('Popote ne choisit jamais le sort de la part prévue : après la note, elle demande « Et ta part de lasagnes ? » sans dire où l’on a mangé', async () => {
     const { api, user } = await opens(todayState(), { noted: (state, entryId) => ({ ...chiliEaten(state, entryId), chore: ASK_FATE }) })
     await user.click(await chooseChili(user, await openOther(user)))
     await waitFor(() => expect(bubbleText()).toBe('C’est noté.'))
-    await waitFor(() => expect(bubbleText()).toBe('Et ta part de lasagnes ? Tu as mangé dehors.'), { timeout: 4000 })
+    await waitFor(() => expect(bubbleText()).toBe('Et ta part de lasagnes ? Tu as mangé autre chose.'), { timeout: 4000 })
     expect(api.posts[0]!.body).not.toHaveProperty('part_fate')
   })
 
