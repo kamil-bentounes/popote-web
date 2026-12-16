@@ -94,7 +94,7 @@ const summed = (taken: Quantity[], rest: Quantity[]) =>
  * La liste du foyer. Cocher écrit la quantité envoyée et met la ligne en bas de son rayon ; recocher de la même quantité rend
  * `already_done` ; une version périmée rend `409 ligne_changee` avec la liste à jour. Une ligne prise en partie se complète de son
  * reste, une ligne sans quantité se coche d'une prise vide (0381). Décocher rend tout au placard, sauf ce que
- * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main ;
+ * `used` dit déjà utilisé. « Je n'en ai plus » remet la ligne à acheter dans `outTo`. Un article ajouté va dans `addTo`, à la main, par Sam ;
  * déjà à acheter, il rend `already_on_list`, et son `id` renvoyé ne l'ajoute pas deux fois. Une ligne qu'une recette demande ne se
  * retire pas : `remove_recipe` nomme ses recettes, au menu de la session `menu`. Seul un article ajouté à la main se remet à chaque
  * fois (`409 pas_a_la_main`). « Remplacer » propose le remplaçant de `proposals` (sous `allergiesKnown`), que « D'accord » met dans
@@ -207,7 +207,8 @@ export function fakeShopping(
       if (added.get(item.id) === key || find(key)?.state === 'to_buy') return HttpResponse.json({ outcome: 'already_on_list', line_key: key, version: 0 })
       added.set(item.id, key)
       const to_buy = item.quantity == null ? [] : [item.quantity]
-      place(addTo, line(item.name.trim(), { line_key: key, to_buy, for: { manual: true, recipes: [] } }))
+      list = { ...list, added_by: { ...list.added_by, [SAM.id]: { name: SAM.display_name } } }
+      place(addTo, line(item.name.trim(), { line_key: key, to_buy, for: { manual: true, recipes: [] }, added_by: SAM.id }))
       return HttpResponse.json({ outcome: 'added', line_key: key, version: 0 }, { status: 201 })
     }),
     http.delete(`${API}/shopping-lines/:key`, async ({ request, params }) => {
