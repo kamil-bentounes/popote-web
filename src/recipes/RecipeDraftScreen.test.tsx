@@ -576,6 +576,14 @@ describe('Les questions de Popote, une à la fois, et « Garder la recette »', 
     await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ question_id: 'q', answer: { kind: 'food', food_id: 'f9' } }]))
   })
 
+  it('une recette écrite soi-même demande ses parts sans dire « Ce n’était pas écrit »', async () => {
+    fakeApi({ ...GRATIN, source: 'manual', servings: null, questions: [{ id: 'q', kind: 'servings', choices: [2, 4, 6, 8] }] })
+    mount()
+    await screen.findByRole('heading', { level: 1 })
+
+    expect(read(question().querySelector('p'))).toBe('Pour combien de parts ?')
+  })
+
   it('« Un filet (pas compté) » répond que la ligne ne compte pas', async () => {
     fakeApi(
       {
