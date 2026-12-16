@@ -10,7 +10,7 @@ pas la vitesse d'un job. D'où trois règles : peu de jobs, le parallélisme **d
 |---|---|---|---|
 | `front` | oui | oui | lint, `tsc -b`, `tsc -p relais`, contrat (`contrat:verifie`, `sync-contrat --verifie`), jetons, `npm test` (sur une PR ordinaire, les tests liés aux fichiers changés), build, arbre des routes, garde du build, `npm audit` ; **Lighthouse** sur la CI complète seulement |
 | `secrets` | oui | oui | gitleaks |
-| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation, et pour l'iPhone sur toute PR ordinaire |
+| `banc, part N sur 4` | sauté | oui | le banc Playwright (`docs/banc.md`), en quatre parts : téléphone, PC, deux moitiés de l'iPhone ; arrêtée dès sa première étape sur une PR qui ne change que la documentation, et, pour le PC et l'iPhone, sur toute PR ordinaire |
 | `banc` | sauté | oui | réussit si les quatre parts ont réussi |
 | `contrat-amont` | sauté | oui | rupture du contrat de `popote-api` (`docs/contrat.md`) ; avertissement sur une PR, rouge sur `main` |
 | `resultat` | sauté | oui | réussit si `front`, `banc` et `secrets` ont réussi ; `deploie-essai` (sur `main`) part après lui |
@@ -112,7 +112,10 @@ lance `scripts/selection-du-banc.mjs` sur `git diff HEAD^1 HEAD` (la PR fusionn�
 
 - **Vitest** : `vitest run --changed HEAD^1`, les tests qui importent un fichier changé, même de loin (le graphe des modules de Vite),
   et les tests changés eux-mêmes ; s'il n'y en a aucun, l'étape réussit (`--passWithNoTests`).
-- **Banc** : le téléphone et le PC (Chromium) jouent en entier ; les deux parts de l'iPhone (WebKit) réussissent sans rien jouer.
+- **Banc** : le téléphone (Chromium) joue en entier ; les parts du PC (Chromium) et de l'iPhone (WebKit) réussissent sans rien jouer
+  (17/12/2026 : le PC rejoint l'iPhone, décision de Kamil du 16/12/2026). Les trois projets jouent les mêmes fichiers d'essais, à
+  des tailles d'écran et des moteurs différents : une PR ordinaire voit ce qu'elle casse sous la taille d'un téléphone, le PC et
+  l'iPhone se jouent avant `main`, sur le train.
 - **Suite complète**, dans le doute : un changement sous `.github/`, `contrat/`, de `package.json`, du fichier de verrouillage, de
   `vite.config.ts` (la configuration de Vitest), de `playwright.config.ts`, d'un `tsconfig*.json`, de `src/test/setup.ts` ou du script
   de choix lui-même.
