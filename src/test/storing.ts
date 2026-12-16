@@ -11,8 +11,9 @@ import { kitchen } from './kitchen'
 // Le rangement simulé comme l'API le tient : la proposition lit le dressage du moment (sa version, les barquettes de chacun) ; au frigo,
 // `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas, que l'avertissement compte
 // au frigo. Les places posées (`PUT …/storage-placements`, `If-Match` vérifié) avancent la version du dressage et remplacent la
-// proposition tant que le nombre de barquettes de chacun ne change pas. « Tout ranger » range tout ou rien, une fois : rejoué, même sous
-// une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
+// proposition tant que le nombre de barquettes de chacun ne change pas. « Tout ranger » range tout ou rien, une fois, et le dressage le
+// dit : rejoué sous la même clé de rangement, il rend les mêmes barquettes ; un autre (l'autre téléphone, sous sa clé) est refusé,
+// `409 session_deja_rangee` avec ce qui est rangé ; sur un dressage changé, `409 dressage_change`.
 // La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) et ses propositions d'allonger une cuisson, dont la première
 // réponse est gardée ; la session porte son coût (`cost`, inconnu sans opération rattachée) ; un pouce levé dit « On aime », baissé
 // « Plus jamais ».
@@ -33,6 +34,8 @@ interface FakeStoringOptions {
   cooking: ReturnType<typeof fakeCooking>
   fridgeEach?: number
   notFreezable?: readonly string[]
+  /** Les recettes dont on ne sait pas si elles se congèlent : elles restent au frigo, comme celles qui ne se congèlent pas. */
+  unknownFreezable?: readonly string[]
   pantry?: PantryCard
   proposals?: readonly DurationProposal[]
   cost?: Omit<SessionCost, 'speakable'>
@@ -41,23 +44,24 @@ interface FakeStoringOptions {
 export function fakeStoring(
   server: SetupServer,
   session: string,
-  { dressing, cooking, fridgeEach = 1, notFreezable = [], pantry = NOTHING_TAKEN, proposals = [], cost = UNKNOWN_COST }: FakeStoringOptions,
+  { dressing, cooking, fridgeEach = 1, notFreezable = [], unknownFreezable = [], pantry = NOTHING_TAKEN, proposals = [], cost = UNKNOWN_COST }: FakeStoringOptions,
 ) {
   const writes: Write[] = []
   /** La réponse gardée pour chaque proposition, sous `recette/rang`. */
   const decisions = new Map<string, boolean>()
   const decisionKey = (recipeId: string, stepRank: number) => `${recipeId}/${stepRank}`
   const previews: (string | null)[] = []
-  let stored: string[] | null = null
+  let stored: { key: string; portionIds: string[] } | null = null
   let loseNextAnswer = false
   let costReads = 0
 
   let chosen: StoragePlacement[] | null = null
+  const fridgeOnly = [...notFreezable, ...unknownFreezable]
 
   const proposed = (): StoragePlacement[] =>
     dressing.current().recipes.flatMap(({ recipe_id, shares }) =>
       shares.map(({ person_id, grams }) => {
-        const fridge = notFreezable.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
+        const fridge = fridgeOnly.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
         return { recipe_id, person_id, fridge, freezer: grams.length - fridge }
       }),
     )
@@ -92,10 +96,11 @@ export function fakeStoring(
         cooked_on: cookedOn,
         to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
         placements,
-        warnings: notFreezable
+        warnings: fridgeOnly
           .map((recipe_id) => ({
             kind: 'not_freezable' as const,
             recipe_id,
+            known: notFreezable.includes(recipe_id),
             count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
             until,
           }))
@@ -117,9 +122,10 @@ export function fakeStoring(
       return HttpResponse.json({ version: dressing.current().version }, { headers: { ETag: etag() } })
     }),
     http.post(`${API}/cooking-sessions/${session}/storages`, async ({ request }) => {
-      const body = (await request.json()) as { dressing_version: number; cooked_on: string; placements: StoragePlacement[] }
+      const body = (await request.json()) as { key: string; dressing_version: number; cooked_on: string; placements: StoragePlacement[] }
       writes.push({ method: 'POST', path: 'storages', key: request.headers.get('Idempotency-Key'), body })
-      if (stored !== null) return HttpResponse.json({ portion_ids: stored })
+      if (stored?.key === body.key) return HttpResponse.json({ portion_ids: stored.portionIds })
+      if (stored !== null) return problem(409, 'session_deja_rangee', { stored: dressing.current().stored })
       if (body.dressing_version !== dressing.current().version)
         return problem(409, 'dressage_change', { dressing: dressing.current(), changed_by: dressing.changedBy() })
       if (outOfBounds(body.cooked_on)) return problem(422, 'cuit_le_invalide')
@@ -130,13 +136,15 @@ export function fakeStoring(
       })
       if (!once || body.placements.length !== expected.length) return problem(422, 'rangement_invalide')
       const count = expected.reduce((sum, each) => sum + each.fridge + each.freezer, 0)
-      stored = Array.from({ length: count }, (_, rank) => `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`)
+      const portionIds = Array.from({ length: count }, (_, rank) => `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`)
+      stored = { key: body.key, portionIds }
+      dressing.store({ portions: count, cooked_on: body.cooked_on, stored_by: null })
       cooking.change(session, { state: 'stored' })
       if (loseNextAnswer) {
         loseNextAnswer = false
         return HttpResponse.error()
       }
-      return HttpResponse.json({ portion_ids: stored })
+      return HttpResponse.json({ portion_ids: stored.portionIds })
     }),
     http.get(`${API}/cooking-sessions/${session}/kitchen`, () =>
       HttpResponse.json({
@@ -184,7 +192,7 @@ export function fakeStoring(
     /** Les lectures du coût de la session. */
     costReads: () => costReads,
     /** Les barquettes rangées, une seule fois, ou `null`. */
-    stored: () => stored,
+    stored: () => stored?.portionIds ?? null,
     /** Le prochain rangement se fait, mais sa réponse se perd en route. */
     loseNextAnswer: () => {
       loseNextAnswer = true
@@ -193,9 +201,12 @@ export function fakeStoring(
     answerElsewhere: ({ recipe_id, step_rank }: DurationProposal, accept: boolean) => {
       decisions.set(decisionKey(recipe_id, step_rank), accept)
     },
-    /** L'autre téléphone a déjà tout rangé. */
-    storeElsewhere: () => {
-      stored = placementsOf().flatMap(({ fridge, freezer }) => Array.from({ length: fridge + freezer }, () => crypto.randomUUID()))
+    /** L'autre téléphone a déjà tout rangé, cuit le jour dit, sous la main de `by` (nul : soi, d'un autre appareil). */
+    storeElsewhere: ({ by = 'Léa', cookedOn = TODAY }: { by?: string | null; cookedOn?: string } = {}) => {
+      const count = placementsOf().reduce((sum, { fridge, freezer }) => sum + fridge + freezer, 0)
+      const portionIds = Array.from({ length: count }, () => crypto.randomUUID())
+      stored = { key: crypto.randomUUID(), portionIds }
+      dressing.store({ portions: portionIds.length, cooked_on: cookedOn, stored_by: by })
       cooking.change(session, { state: 'stored' })
     },
   }

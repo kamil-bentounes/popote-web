@@ -18,8 +18,9 @@ export const Route = createFileRoute('/entrer')({
     raison: raisonDuRetour(recherche.raison),
   }),
   beforeLoad: async ({ search }) => {
-    // Le compte n'est plus : la porte redevient celle de l'adresse, lue après (« Content de te revoir » mentirait).
-    if (search.raison === 'supprime') oublieLaCle()
+    // Le compte n'est plus, ou la clé de cet appareil vient d'être retirée : la porte redevient celle de l'adresse, lue après
+    // (« Content de te revoir » mentirait, l'empreinte proposée serait refusée).
+    if (search.raison === 'supprime' || search.raison === 'retiree') oublieLaCle()
     return { capacite: await capaciteDuNavigateur() }
   },
   component: Outlet,

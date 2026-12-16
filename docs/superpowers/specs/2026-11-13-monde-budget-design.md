@@ -708,7 +708,8 @@ connectée depuis le serveur, sans refaire le passage chez la banque. Recharger 
 | L'accès s'arrête dans 7 jours ou moins | la bulle de priorité 1 ; « Renouveler » refait l'accord chez la banque (étapes 3 et 4), puis : « **C'est reparti !** Jusqu'au 1er novembre 2027. » |
 | L'accès est arrêté | la même bulle, « s'est arrêté » ; les chiffres restent ceux de la dernière lecture, datés |
 | La banque ne répond pas | « Lu hier, 21 h » en rouge clair, marmite inquiète, « **Ta banque ne répond pas.** Tes chiffres datent d'hier soir. Je réessaie cette nuit. » ; rien n'est perdu, tout le reste marche |
-| Débrancher (réglages) | une confirmation : « **Débrancher ta banque ?** Je ne lis plus rien, et j'efface ce que ta banque m'a donné et qui n'est pas rangé. Ce qui est rangé reste. » avec « Débrancher » et « Annuler » |
+| Débrancher (réglages) | une confirmation : « **Débrancher ta banque ?** Je ne lis plus rien, et j'efface ce que ta banque m'a donné et qui n'est pas validé. Ce qui est validé reste. » avec « Débrancher » et « Annuler » |
+| Changer de banque (réglages) | la même confirmation, avant de partir : « **Changer de banque ?** Une fois la nouvelle branchée, je ne lis plus l'ancienne, et j'efface ce qu'elle m'a donné et qui n'est pas validé. Ce qui est validé reste. » avec « Changer de banque » et « Annuler » |
 
 Débrancher **le compte joint** coupe l'accès chez le prestataire et efface les données brutes de la banque : les opérations pas encore
 validées, les soldes lus, la banque et le numéro masqué. Les opérations validées et les totaux des mois sont à

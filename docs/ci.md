@@ -120,6 +120,20 @@ lance `scripts/selection-du-banc.mjs` sur `git diff HEAD^1 HEAD` (la PR fusionn�
 Aucun test n'est retiré, aucun seuil baissé : les contrôles `front`, `banc` et `resultat` gardent leur nom et réussissent. Le risque : une
 PR fusionnée seule, hors train, n'a joué que sa sélection ; le run de `main` qui suit joue tout.
 
+**Mesure** (`mesure-ci.py` et durées des jobs, 16/12/2026) : avant, la médiane des 6 runs de `main` du 16/12 ; après, la PR d'essai
+#962 (un commentaire dans `src/shopping/details.ts`, importé par beaucoup d'écrans : un cas plutôt défavorable), prête. Vitest y a joué
+91 des 241 fichiers de tests ; les deux parts de l'iPhone se sont arrêtées après « Choisir ».
+
+| Minutes-jobs | Avant | Après, PR ordinaire prête |
+|---|---|---|
+| `front` | 8,5 | 6,6 |
+| parts du banc (téléphone, PC, iPhone 1/2, iPhone 2/2) | 13,3 ; 10,7 ; 11,9 ; 13,1 | 12,3 ; 12,8 ; 0,1 ; 0,1 |
+| les autres (sans `deploie-essai`, sur `main` seulement) | 0,8 | 1,0 |
+| run (avant : somme des médianes) | **58,3** | **32,9** |
+
+Un train, `main` et la nuit jouent toujours tout : 58,6 minutes-jobs par run en médiane, `deploie-essai` compris. Ce qui reste
+d'une PR ordinaire, c'est surtout le banc sous Chromium (25 minutes-jobs), que la décision garde.
+
 ## Ce qui n'a pas été retenu, mesures à l'appui
 
 - **Cache de `node_modules`** : 825 Mo à restaurer contre 12 s de `npm ci` sur le cache npm de `setup-node` : rien à gagner.

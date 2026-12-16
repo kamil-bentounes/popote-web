@@ -177,11 +177,18 @@ export const fridge = {
       remove: (count: number): Phrase => ({ strong: `${partsInWords(count)} ${isOne(count) ? 'retirée' : 'retirées'}.` }),
     },
     undo: 'Annuler',
-    /** Les repas qu'un geste a vidés ne reviennent pas : la part revient libre, et l'écran le dit (§ 10). */
-    undone: (restored: number, mealsReleased: boolean, notRestored: number): Phrase => ({
+    /**
+     * Une part rendue retrouve le repas qu'elle quittait, sauf s'il a changé entre-temps : elle revient alors libre, et l'écran le dit
+     * (§ 10). `lost` : ces repas, un par part ; `fromMeals` : les mêmes, chacun avec sa préposition (`fromMeal`).
+     */
+    undone: (lost: number, fromMeals: string, notRestored: number): Phrase => ({
       strong: 'Annulé.',
       after:
-        (mealsReleased && restored > 0 ? ` ${isOne(restored) ? 'Elle revient' : 'Elles reviennent'} sans repas prévu.` : '') +
+        (lost > 0
+          ? ` ${partsInWords(lost)} ${isOne(lost) ? 'revient libre' : 'reviennent libres'}\u202f: ${isOne(lost) ? 'le repas' : 'les repas'} ${fromMeals} ${
+              isOne(lost) ? 'a changé' : 'ont changé'
+            } entre-temps.`
+          : '') +
         (notRestored > 0 ? ` ${isOne(notRestored) ? 'Une part avait changé\u202f: je la laisse.' : `${notRestored} parts avaient changé\u202f: je les laisse.`}` : ''),
     }),
     tooLate: { strong: 'Trop tard pour annuler.' } satisfies Phrase,
