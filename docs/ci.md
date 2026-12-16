@@ -19,6 +19,11 @@ Le passage en prêt (`ready_for_review`) rejoue toute la CI sur le même commit 
 d'une même PR est annulé (`concurrency`), jamais un run de `main`. La prod ne se déploie jamais sur un envoi : `deploie-prod.yml`, lancé à la
 main, n'accepte qu'un commit de `main` dont `resultat` est vert (`docs/exploitation-front.md`, « La mise en prod »).
 
+CodeQL tourne dans `codeql.yml` (un seul job pour les trois langages), sur `main` et chaque lundi seulement, jamais sur une demande de fusion :
+le réglage par défaut du dépôt le lançait à chaque envoi (3 jobs, 364 runs en 33 h). GitHub refuse les analyses d'un workflow tant que ce
+réglage est actif : il se désactive par l'API REST (`PATCH /repos/{dépôt}/code-scanning/default-setup`, `state=not-configured`) une fois
+`codeql.yml` sur `main`.
+
 **Un brouillon ne doit jamais passer pour vérifié.** Un job sauté compte comme réussi pour la règle de branche : sur un brouillon, les jobs de la
 CI complète sont donc sautés sous un **autre nom**. GitHub n'évalue pas le `name:` d'un job sauté : le contrôle porte le texte de
 l'expression, `github.event.pull_request.draft && 'banc (au passage en prêt)' || 'banc'` (de même pour `resultat`), jamais `banc`. Un commit

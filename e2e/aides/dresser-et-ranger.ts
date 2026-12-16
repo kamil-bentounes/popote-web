@@ -108,6 +108,7 @@ export function dressingAndStoring(
     waiting_for: [],
     ahead: [],
     progress: { done: 7, total: 7 },
+    replanning: false,
     finish_at: null,
     others: [],
     others_todo: [],

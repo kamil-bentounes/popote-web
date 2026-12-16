@@ -40,6 +40,7 @@ export const navigation = {
   titreCuisiner: 'Cuisiner · Popote',
   titreNouvelleSession: 'Nouvelle session · Popote',
   titreSession: 'Une session · Popote',
+  titreSessionIntrouvable: 'Session introuvable · Popote',
   titreMenu: 'Le menu · Popote',
   titrePlan: 'Le plan · Popote',
   titreEnCuisine: 'En cuisine · Popote',

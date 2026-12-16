@@ -102,8 +102,11 @@ export interface NotSkippable {
   recipeIds: readonly string[]
 }
 
-/** Un geste écrit, refusé parce que l'écran n'était plus à jour, ou « Passer » refusé. */
-export type GestureAnswer = 'written' | Outdated | NotSkippable
+/**
+ * Un geste écrit, refusé parce que l'écran n'était plus à jour, « Passer » refusé, ou refusé à un cuisinier qui n'était pas en cuisine à
+ * l'heure de l'appui (`away`).
+ */
+export type GestureAnswer = 'written' | Outdated | NotSkippable | 'away'
 
 const OUTDATED: Partial<Record<string, { status: number; outdated: Outdated }>> = {
   plan_perime: { status: 409, outdated: 'stale' },
@@ -136,6 +139,7 @@ async function answerOf(write: Promise<unknown>): Promise<GestureAnswer> {
     if (error instanceof ErreurApi && error.status === 409 && error.code === 'etape_non_passable') {
       return { kind: 'not_skippable', recipeIds: error.neededByRecipes ?? [] }
     }
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'cuisinier_absent') return 'away'
     return outdatedOf(error)
   }
 }
@@ -147,6 +151,8 @@ async function answerOf(write: Promise<unknown>): Promise<GestureAnswer> {
 export interface PendingGesture {
   gesture: KitchenGesture
   idempotencyKey: CleIdempotence
+  /** Posé sans réseau : l'écran a déjà montré sa suite, si bien qu'un refus au retour doit se dire. */
+  offline?: true
 }
 
 /**

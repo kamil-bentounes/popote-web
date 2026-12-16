@@ -76,7 +76,8 @@ l'état de la mascotte à l'arrivée.
 - **Saisie :** un seul champ invisible porte la saisie (`inputmode="numeric"`, `autocomplete="one-time-code"`), les six
   cases l'affichent. À six chiffres, l'envoi part seul : `POST /api/v1/sessions {method:"email_code", …}`.
 - **Juste :** cases menthe, note « C'est le bon ! », marmite en joie, puis `/entrer/cle` si la personne n'a aucune clé
-  sur cet appareil et n'a pas dit « Plus tard » ici, sinon l'adresse demandée.
+  sur cet appareil (la proposition revient à chaque entrée par code, même après « Plus tard », § 4.3 : rien n'est retenu sur
+  l'appareil), sinon l'adresse demandée.
 - **Refusé (`401`) :** l'API rend exprès la même réponse pour un code faux, expiré ou épuisé. Un seul état : les cases
   tremblent une fois, passent en tomate pâle et se vident ; note en erreur « Ce code ne marche pas (faux ou
   expiré). » ; le lien devient le bouton jaune « Recevoir un nouveau code » ; marmite inquiète. Aucun compteur d'essais.

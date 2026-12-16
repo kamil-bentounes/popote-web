@@ -106,7 +106,7 @@ function timelineOf({ cooks }: CrewChange): PlanTimeline {
     recipe_ids: [recipeId(placed.recipe)],
     start_min: start,
     temperature: placed.temperature,
-    text: null,
+    text: placed.text,
   }))
   const leave = Math.max(...steps.map(({ start_min, duration_min }) => start_min + duration_min))
   return {
@@ -288,6 +288,7 @@ export function kitchen(
       ahead: ahead.map((stepId) => ({ ...cardOf(stepId), not_before: null })),
       progress: { done: done.size, total: steps.size },
       finish_at: new Date(START + Math.max(...[...present].map(minutesOf)) * 60_000).toISOString(),
+      replanning: false,
       others: others.map((cook) => {
         const theirs = currentOf(cook)
         return {
@@ -325,7 +326,9 @@ export function kitchen(
     http.get(`${API}/cooking-sessions/${id}/kitchen`, ({ request }) => {
       const etag = `"k${version}"`
       if (request.headers.get('If-None-Match') === etag) return new HttpResponse(null, { status: 304, headers: { ETag: etag } })
-      return fresh(screenOf(cookOf(request), now()), { headers: { ETag: etag } })
+      // L'écran partagé lit la carte d'un autre cuisinier de sa cuisine (`cook_id`).
+      const cook = new URL(request.url).searchParams.get('cook_id') ?? cookOf(request)
+      return fresh(screenOf(cook, now()), { headers: { ETag: etag } })
     }),
     http.post(`${API}/cooking-sessions/${id}/gestures`, async ({ request }) => {
       const gesture = (await request.json()) as GestureSent

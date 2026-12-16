@@ -75,6 +75,15 @@ export function useRecipes(search: RecipeSearch) {
 }
 
 /**
+ * « Mes recettes » à l'entrée de Cuisiner (§ 5) : les dernières ajoutées ou cuisinées, la dernière d'abord. Sous la clé de la liste :
+ * une recette ajoutée, corrigée ou supprimée les fait relire avec elle.
+ */
+export const recentRecipesOptions = queryOptions({
+  queryKey: ['recettes', 'liste', 'recentes'],
+  queryFn: ({ signal }) => lit(client.GET('/api/v1/recipes/recent', { signal })),
+})
+
+/**
  * La photo d'une recette (`GET /api/v1/images/{id}`) : une adresse pour `<img>`, hors du client. Une photo qui ne charge pas laisse
  * la vignette à son carré de couleur.
  */

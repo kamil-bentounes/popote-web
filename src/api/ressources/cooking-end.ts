@@ -15,7 +15,7 @@ export type PantryCard = Schemas['PantryCard']
 export type PantryItem = Schemas['PantryItem']
 type PantryCorrection = Schemas['PantryCorrection']
 
-/** Ce qui reste d'un aliment au placard, dans la mesure de la carte (grammes ou pièces) : au plus, selon le contrat. */
+/** Ce qui reste d'un aliment au placard, dans la mesure de la carte (grammes, millilitres ou pièces) : au plus, selon le contrat. */
 export const PANTRY_REMAINING_MAX = 100_000
 
 /**
@@ -37,9 +37,19 @@ export const stopPreviewOptions = (id: string, notCooked: readonly string[]) =>
     gcTime: 0,
   })
 
-/** Reprendre après la pause, pour tout le monde ; si la dernière étape a fini pendant la pause, la cuisine est finie (`to_store`). */
-export const resumeSession = (id: string, key: CleIdempotence) =>
-  lit(client.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+/**
+ * Reprendre après la pause, pour tout le monde ; si la dernière étape a fini pendant la pause, la cuisine est finie (`to_store`). Plus
+ * personne en cuisine, qui reprend y revient ; une personne hors de l'équipage ne reprend pas (`nobody_in`).
+ */
+export async function resumeSession(id: string, key: CleIdempotence): Promise<'resumed' | 'nobody_in'> {
+  try {
+    await lit(client.POST('/api/v1/cooking-sessions/{id}/resumptions', { params: { path: { id }, header: { 'Idempotency-Key': key } } }))
+    return 'resumed'
+  } catch (error) {
+    if (error instanceof ErreurApi && error.status === 409 && error.code === 'personne_en_cuisine') return 'nobody_in'
+    throw error
+  }
+}
 
 /**
  * Les réponses ne sont plus celles que l'API attend : une recette a commencé depuis la lecture, ou (« Terminer quand même ») ce n'est

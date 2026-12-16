@@ -41,8 +41,11 @@ export function fridgePhrase(fridge: Worlds['fridge']): string {
   }
 }
 
+/** Le jour de cuisine proposé, vu du jour de P1 : « aujourd'hui », sinon son jour de la semaine. */
+export const cookingDayIn = (suggestedDay: string, day: string) => (suggestedDay === day ? texts.chore.today : formatWeekdayName(suggestedDay))
+
 /** L'état de la session, dans l'ordre de la bulle du monde Cuisiner (spec du monde Cuisiner, § 14). */
-export function kitchenPhrase(kitchen: Worlds['kitchen']): string {
+export function kitchenPhrase(kitchen: Worlds['kitchen'], day: string): string {
   const words = texts.worlds.kitchen
   switch (kitchen.state) {
     case 'ringing':
@@ -60,6 +63,6 @@ export function kitchenPhrase(kitchen: Worlds['kitchen']): string {
     case 'menu':
       return words.menu(kitchen.servings, kitchen.target)
     case 'new_session':
-      return kitchen.highlight ? words.suggest(formatWeekdayName(kitchen.suggested_day)) : words.newSession
+      return kitchen.highlight ? words.suggest(cookingDayIn(kitchen.suggested_day, day)) : words.newSession
   }
 }

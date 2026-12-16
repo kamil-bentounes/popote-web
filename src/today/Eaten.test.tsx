@@ -497,6 +497,20 @@ describe('« Annuler » la saisie montrée', () => {
     expect(await verifieAxe(container)).toEqual([])
   })
 
+  it('« C’est annulé. » cède la parole et ne la reprend pas : la chose à faire réglée ailleurs, la bulle dit sa phrase calme', async () => {
+    const chili: Today['chore'] = { kind: 'discard', dish_id: '00000000-0000-4000-8000-0000000000c1', dish_short_name: 'chili', portion_ids: ['00000000-0000-4000-8000-0000000000f1'], origin: 'taken_out', due_on: '2026-11-07', taken_out_on: '2026-11-05' }
+    const { api, user, queryClient } = await opensEaten(before({ chore: chili }))
+    await user.click(undo())
+    await cancelled()
+    await waitFor(() => expect(bubbleText()).toContain('à jeter'), AFTER_RETRIES)
+
+    // Léa jette la part sur son téléphone : P1 relu n'a plus de chose à faire.
+    api.state = { ...api.state, chore: null }
+    await act(() => queryClient.refetchQueries({ queryKey: ['today'] }))
+    await waitFor(() => expect(bubbleText()).not.toContain('à jeter'))
+    expect(bubbleText()).toBe('Bonsoir Sam ! Ce soir, c’est lasagnes.')
+  })
+
   it('après un dessert, « Annuler le dessert » ne retire que le dessert ; un second « Annuler », « Annuler le repas », retire le repas', async () => {
     const meal = eaten(before(), MEAL)
     const { api, user } = await opens(withDessert(meal))

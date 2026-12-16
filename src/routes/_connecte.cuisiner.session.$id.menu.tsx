@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { recipesOptions } from '../api/ressources/recipes'
 import { MenuStep } from '../cooking/MenuStep'
-import { ErreurRoute } from '../etats/ErreurRoute'
+import { SessionRouteError } from '../cooking/SessionRouteError'
 import { readRecipesAddress, toRecipeSearch, type RecipesAddress } from '../recipes/address'
 import { navigation } from '../textes/navigation'
 
@@ -24,5 +24,5 @@ export const Route = createFileRoute('/_connecte/cuisiner/session/$id/menu')({
   },
   component: MenuStep,
   head: () => ({ meta: [{ title: navigation.titreMenu }] }),
-  errorComponent: ErreurRoute,
+  errorComponent: SessionRouteError,
 })
