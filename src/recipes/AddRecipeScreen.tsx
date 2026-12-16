@@ -48,7 +48,10 @@ export function AddRecipeScreen() {
     reading.read(request)
   }
   const open = (sheet: Exclude<Opened, null>) => {
-    if (!reading.busy) setOpened(sheet)
+    if (reading.busy) return
+    // L'échec d'une autre façon de donner sa recette ne dit rien de celle qu'on ouvre : la bulle reprend son accueil.
+    if (given !== sheet) reading.forget()
+    setOpened(sheet)
   }
   const popote: Said | string = reading.busy ? texts.reading : (reading.failure ?? (manual.failure ?? texts.hello))
 
@@ -121,7 +124,7 @@ export function AddRecipeScreen() {
           dictated={dictated}
           change={setDictated}
           done={(text) => read({ kind: 'dictation', text })}
-          paste={() => setOpened('text')}
+          paste={() => open('text')}
         />
       </Sheet>
     </Screen>

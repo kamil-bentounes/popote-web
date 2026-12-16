@@ -85,14 +85,15 @@ export function DraftTicket({ draft, busy, onEdit, marks = UNMARKED }: DraftTick
     <article ref={ticket} aria-label={texts.ticket} className="bloc flex flex-col gap-4 p-5">
       {draft.source === 'invented' && <InventedBand className="rounded-petit">{invention.untested}</InventedBand>}
       <div className="flex flex-col gap-2">
-        <h1 className="titre text-titre-l break-words">
+        {/* `wrap-anywhere`, pas `break-words` : avec ce dernier, le bouton prend la largeur du plus long mot, et un titre sans espace déborde. */}
+        <h1 className="titre text-titre-l wrap-anywhere">
           {editing === 'title' ? (
             (draft.title ?? texts.untitled)
           ) : (
             <button
               type="button"
               data-edit="title"
-              className={classes(TOUCHABLE, 'break-words', marks.changed.title && CHANGED)}
+              className={classes(TOUCHABLE, marks.changed.title && CHANGED)}
               onClick={() => edit('title')}
             >
               {draft.title ?? texts.untitled}
