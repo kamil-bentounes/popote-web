@@ -8,6 +8,8 @@ const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
 const NOTHING = nothingFor('toi')
 const DRING = 'Dring\u202f!'
+const token = (title: string, name: string, rank: number, count: number) =>
+  count > 1 ? `${title} pour ${name}, ${rank} sur ${count}` : `${title} pour ${name}`
 const countOf = (containers: number) => `${containers} ${containers > 1 ? 'barquettes' : 'barquette'}`
 /** « du four », « des plaques », « de l'autocuiseur ». */
 const fromThe = (the: string) =>
@@ -319,9 +321,12 @@ export const kitchen = {
         : fridge === 0
           ? { strong: `${freezer} au congélateur.` }
           : { strong: `${fridge} au frigo, ${freezer} au congélateur.`, after: ` À manger avant ${before} pour le frigo.` },
-    /** Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». */
-    toFreezer: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au congélateur`,
-    toFridge: (title: string, name: string) => `${title} pour ${name}\u202f: mettre au frigo`,
+    /**
+     * Un jeton, et ce que le toucher en fait : « Lasagnes pour Sam : mettre au congélateur ». Le rang dans la colonne quand elle en a
+     * plusieurs de la même recette pour la même personne (« Lasagnes pour Sam, 1 sur 2 ») : au lecteur d'écran, chacun a son nom.
+     */
+    toFreezer: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au congélateur`,
+    toFridge: (title: string, name: string, rank: number, count: number) => `${token(title, name, rank, count)}\u202f: mettre au frigo`,
     notFreezable: (title: string, count: number, until: string): Phrase => ({
       strong: `${quoted(title)} ne se congèle pas\u202f:`,
       after: ` ${count} à manger d’ici ${until}.`,
