@@ -111,8 +111,8 @@ type User = ReturnType<typeof userEvent.setup>
 async function opens(title = texts.catchUp.title) {
   const user = userEvent.setup()
   mountWeek()
-  await waitFor(() => expect(bubbleText()).not.toBe(texts.loading))
-  await user.click(screen.getByRole('button', { name: texts.catchUp.open }))
+  // Attendre le « Oui » lui-même : tant que la route n'est pas montée, la bulle n'existe pas et son texte n'est pas « loading ».
+  await user.click(await screen.findByRole('button', { name: texts.catchUp.open }))
   const sheet = await screen.findByRole('dialog', { name: title })
   return { user, sheet }
 }
