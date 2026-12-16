@@ -492,10 +492,11 @@ test.describe('le compte perso de Sam, lu par Léa', () => {
   }) => {
     await lea.goto('/budget')
     await expect(said(lea)).toHaveText(exactly('1 opération à ranger ce soir. Voir'))
-    const myAccount = lea.getByRole('link', { name: /^Mon compte/ })
-    await expect(myAccount).toHaveText('Mon compte')
+    const samAccount = lea.getByRole('link', { name: 'Le compte de Sam' })
+    await expect(samAccount).toBeVisible()
 
-    await myAccount.click()
+    await samAccount.click()
+    await expect(lea.getByRole('heading', { name: 'Le compte de Sam', level: 1 })).toBeVisible()
     await expect(lea.getByRole('tab')).toHaveText(['Sam'])
     await expect(lea.getByRole('tab', { name: 'Sam' })).toHaveAttribute('aria-selected', 'true')
     await expect(bubble(lea)).toHaveText('Voilà le mois perso de Sam. Rien de tout ça ne touche au budget du foyer.')

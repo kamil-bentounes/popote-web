@@ -201,7 +201,7 @@ describe('« Mon compte »', () => {
     expect(label.getAttribute('href')).toMatch(/^\/budget\/operations\?operation=[0-9a-f-]+$/)
     await user.click(screen.getByRole('tab', { name: 'Léa' }))
     await waitFor(() => expect(within(latest()).getAllByRole('listitem')).toHaveLength(3))
-    await waitFor(() => expect(items('Les dernières opérations')[0]).toBe('LCINEMA −10,00 € jeudi 12 À toi de dire'))
+    await waitFor(() => expect(items('Les dernières opérations')[0]).toBe('LCINEMA −10,00 € jeudi 12 À Léa de dire'))
     expect(within(latest()).queryAllByRole('link')).toEqual([])
   })
 
@@ -217,7 +217,7 @@ describe('« Mon compte »', () => {
     await waitFor(() => expect(items('Par thème')).toEqual(['Abonnements10 / 30 €reste 20 €']))
     expect(panel().getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: 'Léa' }).id)
     expect(items('Les dernières opérations')).toEqual([
-      'LCINEMA −10,00 € jeudi 12 À toi de dire',
+      'LCINEMA −10,00 € jeudi 12 À Léa de dire',
       'LLIBRAIRIE −23,90 € jeudi 12 Pharmacie validée',
       'LVIR COMPTE JOINT −691,00 € lundi 2 Virement vers le compte joint validée',
     ])
@@ -248,6 +248,7 @@ describe('« Mon compte »', () => {
   it('seule Léa a branché le sien : un onglet, le sien, et ma place jamais demandée', async () => {
     await shows(connected(false, true))
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Léa'])
+    expect(screen.getByRole('heading', { name: 'Le compte de Léa', level: 1 })).toBeTruthy()
     expect(bubbleText()).toBe('Voilà le mois perso de Léa. Rien de tout ça ne touche au budget du foyer.')
     expect(asked).toEqual([LEA_SEAT])
   })
@@ -286,6 +287,7 @@ describe('« Mon compte » sur PC (§ 14)', () => {
       ['jeudi 12', 'LIBRAIRIE'],
       ['lundi 2', 'VIR COMPTE JOINT'],
     ])
+    expect(rows()[0]![3]).toBe('À Léa de dire')
     for (const row of within(table()).getAllByRole('row').slice(1)) expect(within(within(row).getAllByRole('cell')[0]!).getByRole('img', { name: 'compte de Léa' })).toBeTruthy()
   })
 

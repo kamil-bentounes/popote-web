@@ -21,7 +21,7 @@ import { AdvanceToConfirm } from './advances/AdvanceToConfirm'
 import { BudgetBubble, TieQuestion } from './BudgetBubble'
 import { BudgetColumn } from './BudgetColumn'
 import { formatDayHeader } from './calendar'
-import { bubblePhrase } from './phrases'
+import { bubblePhrase, nameOf } from './phrases'
 import { Posts } from './Posts'
 import { RecentOperations } from './RecentOperations'
 import { StrongPhrase } from './StrongPhrase'
@@ -152,9 +152,10 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
         {state.personal.any_connected && (
           <Enter rang={3}>
             <Block className="p-0">
-              <Link to="/budget/perso" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
-                <span>{texts.posts.myAccount}</span>
+              <Link to="/budget/perso" className="lien flex items-center gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
+                <span className="flex-auto">{state.personal.mine.connected ? texts.posts.myAccount : texts.posts.partnerAccount(nameOf(state.partner))}</span>
                 {state.personal.mine.to_sort > 0 && <span className="pastille">{texts.posts.myAccountToSort(state.personal.mine.to_sort)}</span>}
+                <Fleche className="size-5 shrink-0" />
               </Link>
             </Block>
           </Enter>
@@ -165,6 +166,7 @@ function Blocks({ state, writes, focusOnArrival, wide }: BlocksProps) {
             <Block className="p-0">
               <Link to="/budget/operations" className="lien flex items-center justify-between gap-2 px-3 py-2.25 text-libelle text-encre no-underline">
                 {operations.latestHeading}
+                <Fleche className="size-5 shrink-0" />
               </Link>
             </Block>
           </Enter>
