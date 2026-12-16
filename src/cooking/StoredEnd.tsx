@@ -23,11 +23,25 @@ export interface StoredToken {
   initial: string
 }
 
-/** Ce que « Tout ranger » a rangé : le nombre de barquettes que dit l'API, les jetons qui s'envolent, et les recettes de la session. */
+/**
+ * Rangé par un autre « Tout ranger » : qui (nul : soi, d'un autre appareil), le jour de cuisson qu'il a dit, écrit pour une phrase
+ * (« hier »), et si ce que cet écran avait choisi est perdu.
+ */
+export interface StoredElsewhere {
+  by: string | null
+  cookedDay: string
+  lost: boolean
+}
+
+/**
+ * Ce que « Tout ranger » a rangé : le nombre de barquettes que dit l'API, les jetons qui s'envolent, les recettes de la session, et,
+ * rangé par un autre, ce qu'il en dit.
+ */
 export interface Stored {
   portions: number
   tokens: readonly StoredToken[]
   recipes: readonly EndedRecipe[]
+  elsewhere: StoredElsewhere | null
 }
 
 /**
@@ -42,6 +56,7 @@ export function StoredEnd({ id, stored }: { id: string; stored: Stored }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const reduced = useMouvementReduit()
+  const { elsewhere } = stored
   const message = useRef<HTMLParagraphElement>(null)
   const [burst, setBurst] = useState({ count: 0, origin: { x: 0, y: 0 } })
   const [cardOpen, setCardOpen] = useState(true)
@@ -66,8 +81,13 @@ export function StoredEnd({ id, stored }: { id: string; stored: Stored }) {
       )}
       <Stamp onArrive={celebrate}>{texts.stamp}</Stamp>
       <p ref={message} tabIndex={-1} data-focus-arrivee className="text-titre-s">
-        <StrongPhrase phrase={texts.stored(stored.portions)} />
+        <StrongPhrase
+          phrase={
+            elsewhere === null ? texts.stored(stored.portions) : texts.storedElsewhere(elsewhere.by, stored.portions, elsewhere.cookedDay)
+          }
+        />
       </p>
+      {elsewhere?.lost === true && <p>{texts.lost}</p>}
       <div className="flex flex-wrap justify-center gap-2.5">
         <Button variant="jaune" onClick={() => void navigate({ to: '/semaine', state: { placePortions: true } })}>
           {texts.place}

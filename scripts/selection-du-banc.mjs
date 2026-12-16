@@ -1,19 +1,34 @@
-// Le banc joue-t-il pour cette poussée ? Sur une demande de fusion qui ne change que la documentation (`docs/`, les `.md` de la
-// racine), non : aucun essai ne la lit. Un envoi sur main et une demande de train jouent toujours tout (docs/ci.md).
+// Que jouent les essais pour cette poussée (docs/ci.md, « Ne jouer que les essais liés ») ?
+// - La suite complète (`suite=complete`) : sur main, la nuit, sur une demande de train, et sur une demande qui change la configuration
+//   des essais ou des dépendances ; dans le doute, tout joue.
+// - Sinon (`suite=ciblee`), `front` ne lance que les tests de Vitest liés aux fichiers changés et le banc saute l'iPhone (WebKit).
+// - Le banc ne joue pas (`banc=false`) sur une demande ordinaire qui ne change que la documentation : aucun essai ne la lit.
 //
-// Usage (job `selection` de ci.yml) : git diff --no-renames --name-only HEAD^1 HEAD | node scripts/selection-du-banc.mjs --event … --title …
-// Il écrit `banc=true` ou `banc=false`, la ligne que le job ajoute à `$GITHUB_OUTPUT`.
+// Usage (étape « Choisir » de ci.yml) : git diff --no-renames --name-only HEAD^1 HEAD | node scripts/selection-du-banc.mjs --event … --title …
+// Il écrit les lignes que l'étape ajoute à `$GITHUB_OUTPUT`.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const TRAIN_TITLE_PREFIX = 'chore(train)'
 const isDocumentation = (path) => path.startsWith('docs/') || /^[^/]+\.md$/.test(path)
+// Ce que tous les essais lisent : le changer peut casser un essai qu'aucun import ne relie au changement.
+const isTestConfiguration = (path) =>
+  path.startsWith('.github/') ||
+  path.startsWith('contrat/') ||
+  ['package.json', 'package-lock.json', 'vite.config.ts', 'playwright.config.ts', 'src/test/setup.ts'].includes(path) ||
+  /^tsconfig[^/]*\.json$/.test(path) ||
+  path === 'scripts/selection-du-banc.mjs'
 
-/** Vrai sauf pour une demande de fusion, hors train, dont chaque fichier changé est de la documentation. */
-export function benchShouldRun(event, title, changedPaths) {
-  if (event !== 'pull_request' || title.startsWith(TRAIN_TITLE_PREFIX) || changedPaths.length === 0) return true
-  return !changedPaths.every(isDocumentation)
+/** La suite complète, ou les essais liés aux fichiers changés d'une demande de fusion ordinaire. */
+export function testSelection(event, title, changedPaths) {
+  const complete =
+    event !== 'pull_request' ||
+    title.startsWith(TRAIN_TITLE_PREFIX) ||
+    changedPaths.length === 0 ||
+    changedPaths.some(isTestConfiguration)
+  if (complete) return { bench: true, suite: 'complete' }
+  return { bench: !changedPaths.every(isDocumentation), suite: 'ciblee' }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -23,5 +38,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2)
   }
   const changedPaths = readFileSync(0, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean)
-  console.log(`banc=${benchShouldRun(values.event, values.title, changedPaths)}`)
+  const { bench, suite } = testSelection(values.event, values.title, changedPaths)
+  console.log(`banc=${bench}\nsuite=${suite}`)
 }

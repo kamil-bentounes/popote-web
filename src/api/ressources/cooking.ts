@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { lit } from '../appel'
 import { client } from '../client'
+import { estRefus } from '../erreurs'
 import { nouvelleCle, type CleIdempotence } from '../idempotence'
 import type { components } from '../schema'
 
@@ -112,6 +113,28 @@ export const removeRecipe = (id: string, recipeId: string, version: number) =>
       params: { path: { id, recipe_id: recipeId }, header: { 'If-Match': ifMatch(version) } },
     }),
   )
+
+/**
+ * « Je les enlève » (§ 11.4) : en cuisine, les recettes qu'un appareil pris fait attendre quittent le menu l'une après l'autre, chacune à
+ * la version que rend la précédente. Une recette déjà retirée, ailleurs ou par un envoi rejoué, est faite ; une recette commencée
+ * entre-temps reste au menu et arrête là (`started`).
+ */
+export async function removeWaitingRecipes(queryClient: QueryClient, id: string, recipeIds: readonly string[]): Promise<'removed' | 'started'> {
+  let { version } = await queryClient.fetchQuery(sessionOptions(id))
+  for (const recipeId of recipeIds) {
+    try {
+      const session = await removeRecipe(id, recipeId, version)
+      queryClient.setQueryData(sessionOptions(id).queryKey, session)
+      version = session.version
+    } catch (error) {
+      if (estRefus(error, 409, 'recette_commencee')) return 'started'
+      if (!estRefus(error, 404, 'recette_introuvable')) throw error
+      // La session a avancé sans cet envoi : la suivante part de sa version relue.
+      version = (await queryClient.fetchQuery(sessionOptions(id))).version
+    }
+  }
+  return 'removed'
+}
 
 /**
  * « On passe aux courses » d'un menu choisi à la main (§ 6.3) : les recettes retenues, telles quelles, à la version lue de la session.

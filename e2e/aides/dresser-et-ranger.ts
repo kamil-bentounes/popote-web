@@ -73,7 +73,8 @@ const RICOTTA = '00000000-0000-4000-b000-000000000001'
  * Le dressage et le rangement de la session `id`, à ranger : les plats `dishes`, d'office 6 barquettes de lasagnes et 4 de curry. Peser
  * un plat change le poids de ses barquettes (un poids hors de la moitié au double de l'estimation se confirme d'abord) ; un jeton déplacé
  * pose les places, qui avancent la version et que la proposition rend ensuite ; « Tout ranger »
- * range toutes les barquettes et retire la ricotta du placard, une fois : rejoué, d'un téléphone ou de l'autre, il rend les mêmes barquettes. `loseFirstAnswer` : le
+ * range toutes les barquettes et retire la ricotta du placard, une fois, et le dressage le dit : rejoué sous la même clé de rangement, il
+ * rend les mêmes barquettes ; un autre, sous la sienne, `409 session_deja_rangee` avec ce qui est rangé. `loseFirstAnswer` : le
  * premier rangement se fait, mais sa réponse se perd en route. `proposals` : les cuissons que l'API propose d'allonger, au bilan.
  */
 export function dressingAndStoring(
@@ -85,8 +86,9 @@ export function dressingAndStoring(
     proposals = [],
   }: { dishes?: Dish[]; loseFirstAnswer?: boolean; proposals?: Schemas['DurationProposal'][] } = {},
 ) {
-  let dressing: Dressing = { version: 1, recipes: dishes.map(dressed).map(shared) }
+  let dressing: Dressing = { version: 1, recipes: dishes.map(dressed).map(shared), stored: null }
   let stored: string[] | null = null
+  let storedKey: string | null = null
   let pantryWithdrawals = 0
   const storages: { idempotencyKey: string | null; key: string }[] = []
   let held: Promise<void> | null = null
@@ -104,6 +106,7 @@ export function dressingAndStoring(
     my_cook_id: null,
     my_absent_cook_id: null,
     hands_free: null,
+    appliances_out: [],
     current: null,
     waiting_for: [],
     ahead: [],
@@ -130,6 +133,7 @@ export function dressingAndStoring(
       const estimate = dressing.recipes.find((recipe) => recipe.recipe_id === recipe_id)!.estimated_g!
       if (!confirm && (grams < estimate / 2 || grams > estimate * 2)) return problem(422, 'poids_hors_bornes', { confirm_required: true })
       dressing = {
+        ...dressing,
         version: dressing.version + 1,
         recipes: dressing.recipes.map((recipe) => (recipe.recipe_id === recipe_id ? shared({ ...recipe, weighed_g: grams }) : recipe)),
       }
@@ -156,7 +160,7 @@ export function dressingAndStoring(
       return fresh({ version: dressing.version } satisfies Schemas['StoragePlaced'])
     }),
     http.post(`${API}/cooking-sessions/${id}/storages`, async ({ request }) => {
-      const { key, dressing_version, touch_pantry } = (await request.json()) as Schemas['Storage']
+      const { key, dressing_version, cooked_on, touch_pantry } = (await request.json()) as Schemas['Storage']
       storages.push({ idempotencyKey: request.headers.get('Idempotency-Key'), key })
       const waiting = held
       held = null
@@ -166,10 +170,12 @@ export function dressingAndStoring(
         stored = placements().flatMap(({ recipe_id, person_id, fridge, freezer }) =>
           Array.from({ length: fridge + freezer }, (_, rank) => `${recipe_id}-${person_id}-${rank}`),
         )
+        storedKey = key
+        dressing = { ...dressing, stored: { portions: stored.length, cooked_on, stored_by: null }, version: dressing.version + 1 }
         if (touch_pantry) pantryWithdrawals += 1
         api.change(id, { state: 'stored' })
         if (loseFirstAnswer) return HttpResponse.error()
-      }
+      } else if (key !== storedKey) return problem(409, 'session_deja_rangee', { stored: dressing.stored })
       return fresh({ portion_ids: stored })
     }),
     http.get(`${API}/cooking-sessions/${id}/kitchen`, () => fresh(finished)),
