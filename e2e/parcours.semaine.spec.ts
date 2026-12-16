@@ -459,7 +459,7 @@ test.describe('mercredi 18, midi', () => {
   test('8. Sam passe ses amandes de 30 à 50 g : la ligne et les jauges suivent ; au-delà de 7 jours, rien ne se change', async ({ page, world }) => {
     world.stock('curry', 2, 'fridge', world.day(1))
     world.noteThePast()
-    const line = { kind: 'food', provenance: 'known_food', estimated: false, entry_id: '00000000-0000-4000-8000-0000000000b1', editable: true } as const
+    const line = { kind: 'food', provenance: 'known_food', estimated: false, values_unknown: false, entry_id: '00000000-0000-4000-8000-0000000000b1', editable: true } as const
     world.note(world.day(-1), SAM, 'lunch', { ...line, line_id: '00000000-0000-4000-8000-0000000000c1', label: 'salade de lentilles', quantity: { amount: 300, unit: 'g' }, kcal: 1696, protein_g: 90, line_version: 1 })
     world.note(world.day(-1), SAM, 'rest', { ...line, line_id: '00000000-0000-4000-8000-0000000000c2', label: 'amandes', quantity: { amount: 30, unit: 'g' }, kcal: 180, protein_g: 6, line_version: 1 })
     world.note(world.day(-8), SAM, 'rest', { ...line, line_id: '00000000-0000-4000-8000-0000000000c3', label: 'amandes', quantity: { amount: 30, unit: 'g' }, kcal: 180, protein_g: 6, line_version: 1 })
@@ -602,7 +602,7 @@ test('au mouvement réduit, la semaine prête se pose sans confettis ni tampon q
 
 /** Une ligne notée à la main dans le détail d'un jour, à son poids. */
 const food = (line_id: string, label: string, grams: number, kcal: number, protein_g: number) =>
-  ({ kind: 'food', provenance: 'known_food', estimated: false, entry_id: line_id, editable: true, line_id, label, quantity: { amount: grams, unit: 'g' }, kcal, protein_g, line_version: 1 }) as const
+  ({ kind: 'food', provenance: 'known_food', estimated: false, values_unknown: false, entry_id: line_id, editable: true, line_id, label, quantity: { amount: grams, unit: 'g' }, kcal, protein_g, line_version: 1 }) as const
 
 /** La dernière colonne d'une ligne du tableau du bilan : l'état du jour. */
 const reviewState = (page: Page, day: string) => page.getByRole('table').getByRole('row').filter({ hasText: day }).getByRole('cell').last()
@@ -669,6 +669,7 @@ test.describe('mercredi 18, midi, la suite', () => {
       kind: 'free',
       provenance: 'estimate',
       estimated: true,
+      values_unknown: false,
       entry_id: TART,
       editable: true,
       line_id: TART,

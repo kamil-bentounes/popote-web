@@ -2046,7 +2046,7 @@ export interface paths {
         put?: never;
         /**
          * Arrêter la session
-         * @description En cuisine ou en pause. `cooked` répond pour chaque recette de `recipes` (`stop-preview`) : les cuites vont au rangement avec les recettes finies, les autres ne sont pas dressées ; sans recette cuite, la session est arrêtée, sans bilan, et une nouvelle session est possible. Ce que les recettes commencées et pas cuites ont pris est retiré du placard : `pantry_corrections` dit ce qu'il reste d'un aliment de leur carte, `touch_pantry: false` n'y touche pas. La pause ouverte se ferme et les minuteurs s'arrêtent. `409 recettes_a_revoir` (avec `recipes`, à jour) quand les réponses ne sont pas celles des recettes à demander, ou qu'une recette a commencé depuis la lecture : rien n'est arrêté ; `422 correction_hors_carte` ; `409 session_etat_incompatible` (avec `state`) hors de la cuisine et de la pause, comme pour un second arrêt ; `404 session_introuvable` hors du foyer.
+         * @description En cuisine ou en pause. `cooked` répond pour chaque recette de `recipes` (`stop-preview`) : les cuites vont au rangement avec les recettes finies, les autres ne sont pas dressées ; sans recette cuite, la session est arrêtée, sans bilan, et une nouvelle session est possible. Ce que les recettes commencées et pas cuites ont pris est retiré du placard : `pantry_corrections` dit ce qu'il reste d'un aliment de leur carte, `touch_pantry: false` n'y touche pas. La pause ouverte se ferme et les minuteurs s'arrêtent. `409 recettes_a_revoir` (avec `recipes`, à jour) quand les réponses ne sont pas celles des recettes à demander, ou qu'une recette a commencé depuis la lecture : rien n'est arrêté ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `409 session_etat_incompatible` (avec `state`) hors de la cuisine et de la pause, comme pour un second arrêt ; `404 session_introuvable` hors du foyer.
          */
         post: operations["post_cooking_stop"];
         delete?: never;
@@ -2106,7 +2106,7 @@ export interface paths {
         put?: never;
         /**
          * Tout ranger
-         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
+         * @description Range chaque barquette du dressage lu à `dressing_version`, au frigo ou au congélateur selon `placements`, et retire du placard ce que la session a pris : `pantry_corrections` dit ce qu'il reste d'un aliment de la carte (« Il reste 2 oignons »), `touch_pantry: false` n'y touche pas. Les valeurs et les retraits se calculent ici, jamais d'après le client. Tout ou rien ; un renvoi de la même session rend les mêmes `portion_ids`. `409 dressage_change` (avec `dressing`, le dressage à jour, et `changed_by`, le prénom de l'autre qui l'a changé, nul s'il est inconnu ou si c'est soi) quand il a changé depuis la lecture : rien n'est rangé ; `422 rangement_invalide` quand `placements` ne range pas chaque barquette une fois ; `422 correction_hors_carte` ; `422 correction_au_dela_du_placard` (il en resterait plus que le placard n'en avait) ; `422 cuit_le_invalide` ; `422 barquette_invraisemblable` ; `409 pesee_requise` (avec `recipe_ids`) ; `409 session_etat_incompatible` (avec `state`) ; `404 session_introuvable`.
          */
         post: operations["post_cooking_storage"];
         delete?: never;
@@ -2226,7 +2226,7 @@ export interface paths {
         put?: never;
         /**
          * Corriger le jour de cuisson ou la personne de parts
-         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger. `for_person_id` hors du foyer : `422 donnees_invalides`.
+         * @description Des parts choisies du plat, chacune à la version lue sur la fiche (1 à 50, chacune une fois), tout ou rien ; ni les parts mangées, ni les jetées, ni celles à jeter (`part_non_eligible`). La réponse porte la fiche relue (`dish`, nulle si le plat n'a plus de part) et la semaine relue (`week_patch`). Un plat d'un autre foyer : `404`. `cooked_on` dans le futur : `422 cible_impossible` ; plus tard que celui d'une part choisie : `422 correction_non_prudente`, une correction ne repousse jamais la date à manger ; une date rapprochée vide les repas prévus de la part à partir de ce jour-là (`released_meals`). `for_person_id` hors du foyer : `422 donnees_invalides`.
          */
         post: operations["correct_portions"];
         delete?: never;
@@ -2434,7 +2434,7 @@ export interface paths {
         put?: never;
         /**
          * Annuler un geste de la fiche
-         * @description « Annuler » après « Jeter », « Je les sors » ou « Congeler », jusqu'à son `undo_until` (30 s à l'heure de la base) : chaque part que le geste a changée et que rien n'a touchée depuis retrouve son état et sa date d'avant (`restored`) ; les autres restent telles quelles (`not_restored`). Les repas que le geste a vidés ne sont pas rattachés : la part revient libre. Rejouée : la même réponse. Au-delà de la fenêtre : `409 annulation_trop_tard`. Le geste d'un autre foyer : `404 reglement_introuvable`.
+         * @description « Annuler » après « Jeter », « Je les sors » ou « Congeler », jusqu'à son `undo_until` (30 s à l'heure de la base) : chaque part que le geste a changée et que rien n'a touchée depuis retrouve son état et sa date d'avant (`restored`) ; les autres restent telles quelles (`not_restored`). Une part rendue reprend les repas prévus que le geste a vidés s'ils sont encore libres ; ceux qui ont pris autre chose depuis sont les `lost_meals`, et la part revient libre. Rejouée : la même réponse. Au-delà de la fenêtre : `409 annulation_trop_tard`. Le geste d'un autre foyer : `404 reglement_introuvable`.
          */
         post: operations["cancel_gesture"];
         delete?: never;
@@ -8094,6 +8094,11 @@ export interface components {
         CorrectionDone: {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
+            /**
+             * Released Meals
+             * @description Les repas prévus le jour où une part corrigée devient à jeter, ou après : vidés.
+             */
+            released_meals: components["schemas"]["ReleasedMeal"][];
             /** @description La semaine relue après la correction. */
             week_patch: components["schemas"]["WeekPatch"];
         };
@@ -8557,6 +8562,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /** DayMarked */
         DayMarked: {
@@ -10500,7 +10510,7 @@ export interface components {
             to_discard: number;
             /**
              * Urgency
-             * @description Celle de la part la plus pressée.
+             * @description Celle de la plus pressée des parts bonnes ; « à jeter » seulement quand toutes le sont.
              */
             urgency: components["schemas"]["DaysLeft"] | components["schemas"]["ToDiscardSince"] | components["schemas"]["FreezerUntil"] | components["schemas"]["UrgencyWord"];
         };
@@ -13729,6 +13739,11 @@ export interface components {
              */
             kind: "not_freezable";
             /**
+             * Known
+             * @description `true` : la recette ne se congèle pas ; `false` : on ne sait pas si elle se congèle.
+             */
+            known: boolean;
+            /**
              * Recipe Id
              * Format: uuid
              */
@@ -13793,6 +13808,11 @@ export interface components {
             provenance: "portion" | "known_food" | "estimate";
             /** @description Nulle pour une part, ou si rien n'a été dit. */
             quantity: components["schemas"]["LineQuantity-Output"] | null;
+            /**
+             * Values Unknown
+             * @description Une part d'une recette sans valeurs au dressage : `kcal` et `protein_g` valent 0, faute de les savoir.
+             */
+            values_unknown: boolean;
         };
         /**
          * NothingBubble
@@ -21702,13 +21722,18 @@ export interface components {
             /** @description La fiche relue ; nulle si le plat n'a plus aucune part vivante. */
             dish: components["schemas"]["DishDetail"] | null;
             /**
+             * Lost Meals
+             * @description Les repas que le geste avait vidés et qui ont pris autre chose depuis : leur part revient libre.
+             */
+            lost_meals: components["schemas"]["ReleasedMeal"][];
+            /**
              * Not Restored
              * @description Les parts changées depuis le geste, laissées telles quelles.
              */
             not_restored: string[];
             /**
              * Restored
-             * @description Les parts revenues à leur état et à leur date d'avant, sans repas.
+             * @description Les parts revenues à leur état et à leur date d'avant, et à leurs repas prévus encore libres.
              */
             restored: string[];
         };

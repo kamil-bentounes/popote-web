@@ -256,9 +256,11 @@ function DayView({
   // Un jour se note jusqu'à 7 jours en arrière (l'API le dit) ; un jour à venir n'a que ses repas prévus.
   const writable = read.editable && !read.future
   const past = read.day < week.today
+  const notCounted = [...new Set(linesOf(read).filter((line) => line.values_unknown).map((line) => line.label))]
   return (
     <>
       {read.gauges !== null && <Gauges gauges={read.gauges} name={name} today={read.day === week.today} />}
+      {read.gauges !== null && notCounted.length > 0 && <p className="text-note wrap-anywhere">{texts.day.notCounted(notCounted)}</p>}
       {/* Fermée, la feuille d'une ligne laisse ici ce que Popote a dit de la dernière écriture. */}
       <div aria-live="polite">
         {!lineOpen && writes.said !== null && (
@@ -416,7 +418,7 @@ function LineRow({ line, block, writable, actions }: { line: DayLine; block: Blo
       <span className="font-semibold">{line.label}</span>
       {/* Le libellé d'un aliment dit déjà sa quantité (« skyr × 2 pots ») : la redire la doublerait. */}
       {line.kind !== 'food' && line.quantity !== null && <> {texts.day.quantity(line.quantity.amount, line.quantity.unit)}</>}{' '}
-      <span className="text-note">{texts.day.values(line.kcal, line.protein_g)}</span>
+      <span className="text-note">{line.values_unknown ? texts.day.valuesUnknown : texts.day.values(line.kcal, line.protein_g)}</span>
     </>
   )
   return (
