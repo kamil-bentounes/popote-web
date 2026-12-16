@@ -330,6 +330,35 @@ describe('Manger autre chose en plus (§ 6.1)', () => {
     expect(api.changes[0]!.persons).toEqual([{ person_id: SAM, slot_version: 2, plan: { kind: 'portion', dish_id: LASAGNES, portion_id: part(9) } }])
   })
 
+  it('un remplacement pris au congélateur : Popote dit aussi quand le sortir', async () => {
+    const LASAGNES = '00000000-0000-4000-8000-0000000000d4'
+    const offer = { day: day(1), meal: 'dinner' as const, person_id: SAM, portion_id: part(9), slot_version: 2, dish_id: LASAGNES, short_name: 'lasagnes' }
+    const api = eatMoreApi({
+      answer: () => noted([offer]),
+      changed: () =>
+        HttpResponse.json(
+          {
+            outcome: 'done',
+            meals: [{ day: day(1), meal: 'dinner' }],
+            consequences: [{ code: 'take_out_needed', dish_id: LASAGNES, day: day(1), meal: 'dinner', take_out_on: day(0) }],
+            week_patch: weekPatchOf(week()),
+          },
+          { status: 201 },
+        ),
+    })
+    const { user, sheet } = await eatsMore()
+    await add(user, sheet, texts.eatMore.fridge, 'gratin')
+    await recap(user, sheet)
+    await tap(user, sheet, texts.eatMore.note)
+    await within(sheet).findByRole('heading', { level: 3, name: 'Je te mets une part de lasagnes demain soir\u202f?' })
+
+    await tap(user, sheet, texts.eatMore.yes)
+
+    await closed()
+    await waitFor(() => expect(bubbleText()).toBe('Lasagnes demain soir. À sortir ce soir, du coup.'))
+    expect(api.changes).toHaveLength(1)
+  })
+
   it('un remplacement refusé : Popote dit pourquoi, et propose le suivant', async () => {
     const api = eatMoreApi({
       answer: () =>
