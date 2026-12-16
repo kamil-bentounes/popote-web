@@ -151,13 +151,15 @@ export function KitchenTalkBar({ sessionId, read, gestures, recipes, nothing, ti
     asked.current += 1
     void answer(heard, asked.current, false)
   })
-  // Dit une fois, quand un autre appareil prend l'écoute, et non à chaque reprise qui le redit ; avec le prénom, donc le foyer lu.
-  const listener = lease.kind === 'taken' ? lease.personId : null
-  const toldListener = useRef<string | null>(null)
+  // Dit une fois, quand un autre appareil ou un autre onglet prend l'écoute, et non à chaque reprise qui le redit ; avec le prénom, donc
+  // le foyer lu.
+  const listener = lease.kind === 'taken' ? lease.personId : lease.kind === 'otherTab' ? OTHER_TAB : null
+  const toldListener = useRef<typeof listener>(null)
   useEffect(() => {
-    if (toldListener.current === listener || (listener !== null && foyer.isPending)) return
+    if (toldListener.current === listener || (typeof listener === 'string' && foyer.isPending)) return
     toldListener.current = listener
-    if (listener !== null) gestures.tell({ kind: 'voice', phrase: takenPhrase(foyer.data?.members.find(({ id }) => id === listener)) })
+    if (listener === OTHER_TAB) gestures.tell({ kind: 'voice', phrase: texts.voice.takenByMe })
+    else if (listener !== null) gestures.tell({ kind: 'voice', phrase: takenPhrase(foyer.data?.members.find(({ id }) => id === listener)) })
   })
   const handsFree = useHandsFree(
     lease.kind === 'held',
@@ -229,6 +231,9 @@ export function HandsFreeSwitch() {
     </div>
   )
 }
+
+/** L'écoute tenue par un autre onglet de ce navigateur : c'est la personne elle-même, sans requête pour le savoir. */
+const OTHER_TAB = Symbol('un autre onglet')
 
 const takenPhrase = (listener: MembreDuFoyer | undefined): Phrase =>
   listener?.is_me === true

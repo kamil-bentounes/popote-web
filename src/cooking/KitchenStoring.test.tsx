@@ -355,6 +355,17 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     expect(storing.stored()).toBe(before)
   })
 
+  it('l’autre change le dressage pendant « Tout ranger » : la bulle le nomme', async () => {
+    const { dressing, storing, user } = open()
+    await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
+    dressing.change(CURRY, { containers: 8 }, 'Léa')
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Léa vient de changer le dressage. Regarde, et range.'))
+    expect(storing.stored()).toBeNull()
+  })
+
   it('l’autre change le dressage pendant « Tout ranger » : rien n’est rangé, l’écran se met à jour', async () => {
     const { dressing, storing, user } = open()
     await within(await places()).findByText(phrase('4 au frigo, 6 au congélateur. À manger avant jeudi pour le frigo.'))
@@ -402,8 +413,8 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
     await user.click(within(card).getByRole('button', { name: 'Voir' }))
     await user.click(within(card).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
-    await user.clear(within(card).getByLabelText('Oignons : il en reste combien ?'))
-    await user.type(within(card).getByLabelText('Oignons : il en reste combien ?'), '3')
+    await user.clear(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'))
+    await user.type(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'), '3')
     await user.click(within(card).getByRole('button', { name: 'Garder' }))
 
     await user.click(within(card).getByRole('switch', { name: 'Ne touche pas au placard' }))
@@ -421,14 +432,79 @@ describe('Tout ranger (§ 12.3, § 12.4)', () => {
     await user.click(within(card).getByRole('button', { name: 'Voir' }))
     expect(within(card).getByText('Un ingrédient que je ne sais pas compter')).toBeInTheDocument()
     await user.click(within(card).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
-    await user.clear(within(card).getByLabelText('Oignons : il en reste combien ?'))
-    await user.type(within(card).getByLabelText('Oignons : il en reste combien ?'), '3')
+    await user.clear(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'))
+    await user.type(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'), '3')
     await user.click(within(card).getByRole('button', { name: 'Garder' }))
 
     await user.click(storeButton())
 
     await waitFor(() =>
       expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-oignon', remaining: 3 }], touch_pantry: true }),
+    )
+  })
+
+  it('le placard a baissé entre-temps (`correction_au_dela_du_placard`) : rien n’est rangé, la carte se relit sans la correction', async () => {
+    const pantry = { items: [{ food_id: 'f-oignon', label: 'Oignons', measure: 'count' as const, before: 5, after: 2, volume: false }], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    let refused = 0
+    server.use(
+      http.post(`${API}/cooking-sessions/${ID}/storages`, async ({ request }) => {
+        if (refused > 0) return undefined
+        refused += 1
+        storing.writes.push({ method: 'POST', path: 'storages', key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        return problem(422, 'correction_au_dela_du_placard')
+      }),
+    )
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' }))
+    await user.clear(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'))
+    await user.type(within(card).getByLabelText('Oignons : il en reste combien, en pièces ?'), '4')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    const read = storing.previews.length
+
+    await user.click(storeButton())
+
+    await waitFor(() => expect(said()).toBe('Le placard vient de changer. Relis-le, et range.'))
+    expect(storing.stored()).toBeNull()
+    await waitFor(() => expect(storing.previews.length).toBeGreaterThan(read))
+    expect(within(card).getByRole('button', { name: 'Oignons\u202f: 5, il en reste 2' })).toBeInTheDocument()
+    await user.click(storeButton())
+    await screen.findByText(phrase('4 parts rangées ! Je les place dans votre semaine ?'))
+    expect(storages(storing).map(({ body }) => (body as { pantry_corrections: unknown }).pantry_corrections)).toEqual([
+      [{ food_id: 'f-oignon', remaining: 4 }],
+      [],
+    ])
+  })
+
+  it('un liquide du placard se lit et se corrige en centilitres, et part en millilitres', async () => {
+    const coconutMilk = { food_id: 'f-coco', label: 'Lait de coco', measure: 'mass' as const, before: 800, after: 400, volume: true }
+    const pantry = { items: [coconutMilk], uncountable: 0 }
+    const { storing, user } = open([LASAGNES_4], { pantry })
+    await within(await places()).findByText(phrase('2 au frigo, 2 au congélateur. À manger avant jeudi pour le frigo.'))
+    const card = screen.getByRole('region', { name: 'Je retire du placard ce que la session a pris.' })
+    await user.click(within(card).getByRole('button', { name: 'Voir' }))
+    await user.click(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 40\u00a0cl' }))
+    const field = within(card).getByLabelText('Lait de coco : il en reste combien, en centilitres ?')
+    expect(field).toHaveValue('40')
+    await user.clear(field)
+    await user.type(field, '12,55')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(field).toHaveAccessibleDescription('En centilitres, de 0 à 80, au dixième près.')
+    await user.clear(field)
+    await user.type(field, '80,5')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(field).toHaveAccessibleDescription('Au plus 80\u00a0cl, ce que le placard avait.')
+    await user.clear(field)
+    await user.type(field, '12,5')
+    await user.click(within(card).getByRole('button', { name: 'Garder' }))
+    expect(within(card).getByRole('button', { name: 'Lait de coco\u202f: 80\u00a0cl, il en reste 12,5\u00a0cl' })).toHaveFocus()
+
+    await user.click(storeButton())
+
+    await waitFor(() =>
+      expect(storages(storing)[0]?.body).toMatchObject({ pantry_corrections: [{ food_id: 'f-coco', remaining: 125 }], touch_pantry: true }),
     )
   })
 

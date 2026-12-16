@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KITCHEN_POLL_MS, type OtherCook } from '../api/ressources/cooking-kitchen'
+import { KITCHEN_POLL_MS, type OtherCard, type OtherCook } from '../api/ressources/cooking-kitchen'
 import { verifieAxe } from '../test/axe'
 import { API, fakeCooking, mount, problem, SAM as ME, session, sessionId } from '../test/cooking'
 import { LEA } from '../test/foyer'
@@ -189,6 +189,190 @@ describe('« Un souci » : c’est raté (§ 11.2)', () => {
   })
 })
 
+describe('« Un souci » : il me manque un ingrédient, ou la pause (§ 11.2, § 9.4)', () => {
+  const SPINACH = 'f0000000-0000-4000-8000-000000000001'
+  const FROZEN = 'f0000000-0000-4000-8000-000000000002'
+  const spinach = (recipe_id: string) => ({
+    food: { id: SPINACH, name: 'Épinards frais' },
+    quantity: 800,
+    unit: 'g',
+    recipe_id,
+    text: '800 g d’épinards frais',
+  })
+  // Les épinards des deux recettes, et une ligne que l'API n'a pas reconnue : elle ne se propose pas.
+  const washing = card('c1', {
+    text: 'Lave les épinards.',
+    recipe_ids: [CURRY, LASAGNES],
+    ingredients: [spinach(CURRY), spinach(LASAGNES), { food: null, quantity: null, unit: null, recipe_id: CURRY, text: 'Un peu d’amour' }],
+  })
+  const options = (overrides: Record<string, unknown> = {}) => ({
+    outcome: 'options',
+    food_id: SPINACH,
+    step_id: 'c1',
+    recipe_ids: [LASAGNES],
+    replacement: null,
+    can_continue_without: false,
+    can_drop_recipe: false,
+    allergies_known: true,
+    state: 'cooking',
+    finished: null,
+    ...overrides,
+  })
+  const frozen = { food_id: FROZEN, name: 'Épinards surgelés', quantities: [{ amount: 800, unit: 'g' }] }
+
+  async function missing(user: ReturnType<typeof open>['user']) {
+    await gesture('Lave les épinards.')
+    await user.click(button('Un souci'))
+    const sheet = screen.getByRole('dialog', { name: 'Un souci' })
+    await user.click(within(sheet).getByRole('button', { name: 'Il me manque un ingrédient' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Épinards frais' }))
+    return sheet
+  }
+
+  it('« Un souci » propose ses trois choix ; « Il me manque » demande lequel, parmi les ingrédients reconnus de la carte', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: washing }) } })
+    await gesture('Lave les épinards.')
+    await user.click(button('Un souci'))
+    const sheet = screen.getByRole('dialog', { name: 'Un souci' })
+
+    expect(within(sheet).getAllByRole('button', { name: /^(?!Fermer)/ }).map((each) => each.textContent)).toEqual([
+      'Il me manque un ingrédient',
+      'C’est raté',
+      'Pause',
+    ])
+    await user.click(within(sheet).getByRole('button', { name: 'Il me manque un ingrédient' }))
+    expect(within(sheet).getByText('Lequel ?')).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Épinards frais' })).toHaveFocus()
+    expect(within(sheet).getAllByRole('button', { name: /^(?!Fermer)/ }).map((each) => each.textContent)).toEqual(['Épinards frais'])
+    expect(api.problems).toEqual([])
+  })
+
+  it('une carte sans ingrédient reconnu ne propose pas « Il me manque un ingrédient »', async () => {
+    const { user } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    await user.click(button('Un souci'))
+
+    const sheet = screen.getByRole('dialog', { name: 'Un souci' })
+    expect(within(sheet).queryByRole('button', { name: 'Il me manque un ingrédient' })).not.toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'C’est raté' })).toBeInTheDocument()
+  })
+
+  it('remplacer : Popote dit le voisin sûr et sa quantité ; « D’accord » le note, sous un nouvel identifiant de geste', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: (sent) =>
+        HttpResponse.json(
+          sent.choice === 'replace' ? options({ outcome: 'replaced', replacement: frozen }) : options({ replacement: frozen, allergies_known: false }),
+        ),
+    })
+    const sheet = await missing(user)
+
+    expect(await within(sheet).findByText('Pas d’épinards frais ?')).toBeInTheDocument()
+    expect(within(sheet).getByText('Épinards surgelés').closest('p')).toHaveTextContent('Épinards surgelés, 800 g : ça marche pareil.')
+    expect(within(sheet).getByText('Je ne connais pas tes allergies :').closest('p')).toHaveTextContent(
+      'Je ne connais pas tes allergies : vérifie les ingrédients.',
+    )
+    expect(within(sheet).getByRole('button', { name: 'D’accord' })).toHaveFocus()
+    expect(within(sheet).queryByRole('button', { name: 'On fait sans' })).not.toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'D’accord' }))
+
+    await waitFor(() => expect(said()).toBe('C’est noté : épinards surgelés à la place.'))
+    expect(screen.queryByRole('dialog', { name: 'Un souci' })).not.toBeInTheDocument()
+    const [question, choice] = api.problems
+    expect(question).toEqual({ key: expect.stringMatching(UUID), kind: 'missing_ingredient', step_id: 'c1', food_id: SPINACH })
+    expect(choice).toEqual({
+      key: expect.stringMatching(UUID),
+      kind: 'missing_ingredient',
+      step_id: 'c1',
+      food_id: SPINACH,
+      choice: 'replace',
+      replacement_food_id: FROZEN,
+    })
+    // La même clé rejouée rendrait la réponse à la question : le choix est un autre geste.
+    expect(choice?.key).not.toBe(question?.key)
+  })
+
+  it('sans remplaçant sûr, un ingrédient mineur : « On fait sans » le retire des besoins de la session', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: (sent) => HttpResponse.json(options(sent.choice === 'without' ? { outcome: 'without' } : { can_continue_without: true })),
+    })
+    const sheet = await missing(user)
+
+    expect(await within(sheet).findByText('Je n’ai pas de remplaçant sûr.')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'D’accord' })).not.toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'On fait sans' }))
+
+    await waitFor(() => expect(said()).toBe('C’est noté : on fait sans épinards frais.'))
+    expect(api.problems.map((each) => each.choice)).toEqual([undefined, 'without'])
+  })
+
+  it('un ingrédient qui compte : « Sans épinards frais, pas de lasagnes. », et « Enlever du menu » retire la recette', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: (sent, change) => {
+        if (sent.choice !== 'drop_recipe') return HttpResponse.json(options({ can_drop_recipe: true }))
+        change('me', { current: next, finish_at: LATER })
+        return HttpResponse.json(options({ outcome: 'recipe_dropped' }))
+      },
+    })
+    const sheet = await missing(user)
+
+    expect(await within(sheet).findByText('Sans épinards frais, pas de lasagnes.')).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Enlever du menu' }))
+
+    await waitFor(() => expect(said()).toBe('On laisse tomber « Lasagnes » : la recette ne sera pas dressée. Fin vers 12 h 30.'))
+    expect(api.problems.map((each) => each.choice)).toEqual([undefined, 'drop_recipe'])
+    expect(screen.getByRole('heading', { level: 2, name: 'Rince le riz.' })).toHaveFocus()
+  })
+
+  it('rien de possible : l’API note le manque dès la question, la feuille se ferme et la bulle dit qu’on continue', async () => {
+    const { api, user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: () => HttpResponse.json(options({ outcome: 'noted' })),
+    })
+    await missing(user)
+
+    await waitFor(() => expect(said()).toBe('Je le note, et on continue.'))
+    expect(screen.queryByRole('dialog', { name: 'Un souci' })).not.toBeInTheDocument()
+    expect(api.problems).toHaveLength(1)
+  })
+
+  it('un choix que l’API ne permet plus (la recette vient d’être commencée) le dit, sans rien écrire', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: (sent) => (sent.choice === undefined ? HttpResponse.json(options({ can_drop_recipe: true })) : problem(409, 'recette_commencee')),
+    })
+    const sheet = await missing(user)
+    await user.click(await within(sheet).findByRole('button', { name: 'Enlever du menu' }))
+
+    await waitFor(() => expect(said()).toBe('Ce choix ne va plus. Redis-moi ce qui manque.'))
+    expect(screen.getByRole('heading', { level: 2, name: 'Lave les épinards.' })).toBeInTheDocument()
+  })
+
+  it('une question qui ne part pas le dit, et la feuille se ferme', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ current: washing }) },
+      onProblem: () => problem(409, 'session_etat_incompatible', { state: 'paused' }),
+    })
+    await missing(user)
+
+    await waitFor(() => expect(said()).toBe('Ce manque n’est pas noté. Réessaie.'))
+    expect(screen.queryByRole('dialog', { name: 'Un souci' })).not.toBeInTheDocument()
+  })
+
+  it('« Pause » met la cuisine en pause, comme dans « … »', async () => {
+    const { api, user } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+    await user.click(button('Un souci'))
+    await user.click(within(screen.getByRole('dialog', { name: 'Un souci' })).getByRole('button', { name: 'Pause' }))
+
+    expect(await screen.findByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
+    expect(api.pauses).toEqual([{ key: expect.stringMatching(UUID), kind: 'pause' }])
+    expect(screen.queryByRole('button', { name: 'Fait' })).not.toBeInTheDocument()
+  })
+})
+
 describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () => {
   it('« Léa s’en va » : le plan se refait sans elle, la bulle le dit avec la nouvelle fin, et elle n’est plus proposée', async () => {
     const { api, user } = open({
@@ -217,11 +401,58 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
     await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
   })
 
+  // L'autre le dit de son téléphone : celui-ci l'apprend à la relecture, et la bulle le dit comme s'il l'avait dit d'ici (§ 11.4).
+  it('Léa s’en va de son téléphone : le mien le dit à la relecture, avec la nouvelle fin', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [lea] }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa s’en va ? Je refais le plan pour toi seul. Fin vers 12 h 30.'))
+    expect(api.departures).toEqual([])
+  })
+
+  it.each<[OtherCard, string]>([
+    [{ step_id: 'l1', label_code: null, text: 'Prépare la sauce.' }, 'Prépare la sauce.'],
+    [{ step_id: 'l1', label_code: 'preheat', text: null }, 'Préchauffer.'],
+  ])('Léa revient de son téléphone : le mien dit ce qu’il lui donne, avec la nouvelle fin', async (current, given) => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1'), others: [someone] }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [someone, { ...lea, current }], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe(`Léa est là ! Je lui donne : ${given} Fin vers 12 h 30.`))
+    expect(api.arrivals).toEqual([])
+  })
+
+  it('Léa revient sans carte prête pour elle : le mien dit le plan refait', async () => {
+    const { api } = open({ screens: { me: kitchen({ current: card('c1') }) } })
+    await gesture('Émince 3 oignons.')
+
+    api.change('me', { others: [lea], finish_at: LATER })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    await waitFor(() => expect(said()).toBe('Léa est là ! Je refais le plan. Fin vers 12 h 30.'))
+  })
+
+  it('Léa, la dernière en cuisine, s’en va de son téléphone : la pause le dit, la bulle ne promet aucun plan', async () => {
+    const { api } = open({ screens: { me: kitchen({ my_cook_id: null, my_absent_cook_id: MY_COOK, others: [lea] }) } })
+    expect(await screen.findByText('Tu n’es pas en cuisine.', { selector: 'strong' })).toBeInTheDocument()
+
+    api.change('me', { others: [], session_state: 'paused' })
+    await act(() => vi.advanceTimersByTimeAsync(KITCHEN_POLL_MS))
+
+    expect(await screen.findByRole('region', { name: 'La pause' })).toBeInTheDocument()
+    expect(said()).toBe('')
+  })
+
   it('plus personne en cuisine : l’API met la session en pause, et la bulle le dit', async () => {
     const { user } = open({
       screens: { me: kitchen({ current: null, others: [lea] }) },
       onDeparture: (cookId, change) => {
-        change('me', { others: [] })
+        change('me', { others: [], session_state: 'paused' })
         return HttpResponse.json({ cook_id: cookId, present: false, outcome: 'applied', state: 'paused' })
       },
     })
@@ -301,6 +532,8 @@ describe('le plan qui se refait sans un cuisinier ou un appareil (§ 11.4)', () 
 
     expect(await gesture('Émince 3 oignons.')).toBeInTheDocument()
     await waitFor(() => expect(said()).toBe('Te revoilà ! Je refais le plan avec toi. Fin vers 12 h 30.'))
+    // « Je suis là ! », qui avait le focus, a disparu : il va à la carte qui arrive, pas à `body`.
+    expect(screen.getByRole('heading', { level: 2, name: 'Émince 3 oignons.' })).toHaveFocus()
     expect(api.arrivals).toEqual([{ cookId: MY_COOK, idempotencyKey: expect.any(String) }])
     expect(screen.queryByRole('button', { name: 'Je suis là\u202f!' })).not.toBeInTheDocument()
     await user.click(more())
@@ -381,6 +614,24 @@ describe('accessibilité', () => {
     await gesture('Émince 3 oignons.')
     await user.click(button('Un souci'))
     await user.click(within(screen.getByRole('dialog', { name: 'Un souci' })).getByRole('button', { name: 'C’est raté' }))
+    expect(await verifieAxe(container)).toEqual([])
+  })
+
+  it('les choix de « Il me manque un ingrédient » passent axe', async () => {
+    const food = { id: 'f0000000-0000-4000-8000-000000000001', name: 'Épinards frais' }
+    const replacement = { food_id: 'f0000000-0000-4000-8000-000000000002', name: 'Épinards surgelés', quantities: [] }
+    const answer = { outcome: 'options', food_id: food.id, step_id: 'c1', recipe_ids: [LASAGNES], replacement, state: 'cooking' }
+    const { user, container } = open({
+      screens: { me: kitchen({ current: card('c1', { ingredients: [{ food, quantity: null, unit: null, recipe_id: LASAGNES, text: 'Épinards' }] }) }) },
+      onProblem: () =>
+        HttpResponse.json({ ...answer, can_continue_without: false, can_drop_recipe: true, allergies_known: false, finished: null }),
+    })
+    await gesture('Émince 3 oignons.')
+    await user.click(button('Un souci'))
+    const sheet = screen.getByRole('dialog', { name: 'Un souci' })
+    await user.click(within(sheet).getByRole('button', { name: 'Il me manque un ingrédient' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Épinards frais' }))
+    await within(sheet).findByRole('button', { name: 'Enlever du menu' })
     expect(await verifieAxe(container)).toEqual([])
   })
 })

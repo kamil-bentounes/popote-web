@@ -72,13 +72,21 @@ export const storingKey = (id: string) => ['cuisiner', 'session', id, 'tout-rang
 /** Le dressage a changé depuis sa lecture (`409 dressage_change`) : rien n'est rangé, l'écran le relit. */
 export const DRESSING_CHANGED = 'dressing_changed'
 
+/** Le placard a baissé sous une correction depuis sa lecture (`422 correction_au_dela_du_placard`) : rien n'est rangé, la carte se relit. */
+export const PANTRY_CHANGED = 'pantry_changed'
+
 // Un plat qui attend la balance se voit, lui aussi, à la relecture du dressage.
 const CHANGED = ['dressage_change', 'pesee_requise']
 
+/** « Tout ranger » refusé sur un dressage changé : `changedBy`, le prénom de l'autre qui l'a changé, quand l'API le dit. */
+export interface DressingChanged {
+  changedBy: string | null
+}
+
 /**
  * « Tout ranger » : chaque barquette, au frigo ou au congélateur, et le placard, en une écriture, toutes ou aucune. Rend les barquettes
- * rangées, les mêmes quand la session l'était déjà (un second téléphone, une réponse perdue) ; `DRESSING_CHANGED` quand l'écran n'était
- * plus à jour, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
+ * rangées, les mêmes quand la session l'était déjà (un second téléphone, une réponse perdue) ; `DressingChanged` quand l'écran n'était
+ * plus à jour, `PANTRY_CHANGED` quand le placard non plus, `COOKED_ON_INVALID` quand « Cuit le » est sorti des bornes.
  */
 export async function storeAll(id: string, storage: Storage, key: CleIdempotence) {
   try {
@@ -96,8 +104,10 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
       }),
     )
   } catch (error) {
-    if (CHANGED.some((code) => estRefus(error, 409, code))) return DRESSING_CHANGED
+    if (estRefus(error, 409, 'dressage_change')) return { changedBy: error.changedBy ?? null } satisfies DressingChanged
+    if (estRefus(error, 409, 'pesee_requise')) return { changedBy: null } satisfies DressingChanged
     if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
+    if (estRefus(error, 422, 'correction_au_dela_du_placard')) return PANTRY_CHANGED
     throw error
   }
 }

@@ -3,7 +3,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { sessionOptions } from '../api/ressources/cooking'
 import { SESSION_ID } from '../cooking/places'
 import { SessionScreen } from '../cooking/SessionScreen'
-import { ErreurRoute } from '../etats/ErreurRoute'
+import { SessionRouteError } from '../cooking/SessionRouteError'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/cuisiner/session/$id')({
@@ -24,5 +24,5 @@ export const Route = createFileRoute('/_connecte/cuisiner/session/$id')({
   },
   component: SessionScreen,
   head: () => ({ meta: [{ title: navigation.titreSession }] }),
-  errorComponent: ErreurRoute,
+  errorComponent: SessionRouteError,
 })

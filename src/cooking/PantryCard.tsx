@@ -80,27 +80,35 @@ export function PantryCard({ card, corrections, onCorrect, touch, onTouch }: Pan
   )
 }
 
-/** Ce qui reste, en grammes ou en pièces entières : un nombre entier, bornes du contrat comprises ; sinon, le champ dit lesquelles. */
+/**
+ * Ce qui reste, en grammes ou en pièces entières, ou en centilitres au dixième près pour un liquide : au plus ce que le placard avait
+ * (retirer n'y ajoute rien) ; sinon, le champ dit la borne et reprend le focus.
+ */
 function RemainingForm({ item, remaining, onKeep }: { item: PantryItem; remaining: number; onKeep: (remaining: number) => void }) {
-  const [typed, setTyped] = useState(String(remaining))
-  const [invalid, setInvalid] = useState(false)
+  const [typed, setTyped] = useState(item.volume ? String(remaining / MILLILITRES_PER_CENTILITRE).replace('.', ',') : String(remaining))
+  const [refusal, setRefusal] = useState<string | null>(null)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
+  const most = Math.min(Math.floor(item.before), PANTRY_REMAINING_MAX)
+  const bounds = item.volume
+    ? texts.volumeBounds((most / MILLILITRES_PER_CENTILITRE).toLocaleString('fr-FR'))
+    : texts.bounds(quantity(item, most))
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const value = typed.trim()
-    if (!/^\d+$/.test(value) || Number(value) > PANTRY_REMAINING_MAX) return setInvalid(true)
-    onKeep(Number(value))
+    const kept = parseRemaining(item, typed.trim())
+    if (kept !== null && kept <= most) return onKeep(kept)
+    setRefusal(kept === null ? bounds : texts.most(quantity(item, most)))
+    field.current?.focus()
   }
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-2">
       <Field
         ref={field}
-        label={texts.remaining(item.label)}
+        label={texts.remaining(item.label, unitOf(item))}
         autoComplete="off"
-        inputMode="numeric"
+        inputMode={item.volume ? 'decimal' : 'numeric'}
         value={typed}
-        erreur={invalid ? texts.bounds(PANTRY_REMAINING_MAX.toLocaleString('fr-FR')) : undefined}
+        erreur={refusal ?? undefined}
         onChange={(event) => setTyped(event.target.value)}
       />
       <Button type="submit" variant="blanc" size="petit" className="self-start">
@@ -110,4 +118,21 @@ function RemainingForm({ item, remaining, onKeep }: { item: PantryItem; remainin
   )
 }
 
-const quantity = (item: PantryItem, value: number) => formatQuantity(value, item.measure === 'mass' ? 'g' : null)
+// Un liquide se compte en millilitres (`volume`) mais se lit et se tape en centilitres, comme sur la brique.
+const MILLILITRES_PER_CENTILITRE = 10
+
+/** Ce qui reste, tel que tapé, dans la mesure de l'API (millilitres pour un liquide) ; nul quand ce n'est pas un nombre accepté. */
+function parseRemaining(item: PantryItem, typed: string): number | null {
+  if (!item.volume) return /^\d+$/.test(typed) ? Number(typed) : null
+  return /^\d+([,.]\d)?$/.test(typed) ? Math.round(Number(typed.replace(',', '.')) * MILLILITRES_PER_CENTILITRE) : null
+}
+
+function unitOf(item: PantryItem) {
+  if (item.volume) return texts.inCentilitres
+  return item.measure === 'mass' ? texts.inGrams : texts.inPieces
+}
+
+function quantity(item: PantryItem, value: number) {
+  if (item.volume) return formatQuantity(value / MILLILITRES_PER_CENTILITRE, 'cl')
+  return formatQuantity(value, item.measure === 'mass' ? 'g' : null)
+}

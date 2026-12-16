@@ -3,7 +3,7 @@ import { isMyGuest, kitchenOptions } from '../api/ressources/cooking-kitchen'
 import { foyerOptions } from '../api/ressources/foyer'
 import { keptKitchenOptions, readOf } from '../cooking/kept-kitchen'
 import { KitchenScreen } from '../cooking/KitchenScreen'
-import { ErreurRoute } from '../etats/ErreurRoute'
+import { SessionRouteError } from '../cooking/SessionRouteError'
 import { navigation } from '../textes/navigation'
 
 export const Route = createFileRoute('/_connecte/cuisiner/session/$id/cuisine')({
@@ -26,5 +26,5 @@ export const Route = createFileRoute('/_connecte/cuisiner/session/$id/cuisine')(
   },
   component: KitchenScreen,
   head: () => ({ meta: [{ title: navigation.titreEnCuisine }] }),
-  errorComponent: ErreurRoute,
+  errorComponent: SessionRouteError,
 })

@@ -19,9 +19,10 @@ const SAID = {
   weighed: texts.weighedSaid,
   outdated: texts.outdated,
   failed: texts.failed,
-  changed: kitchen.storing.changed,
+  pantryChanged: kitchen.storing.pantryChanged,
   tooFar: kitchen.storing.tooFar,
 }
+const said = (event: DressingEvent | StoringEvent) => (typeof event === 'string' ? SAID[event] : kitchen.storing.changed(event.changedBy))
 
 /**
  * Dresser, puis ranger (spec du monde Cuisiner, § 12.1 à § 12.4) : une carte par recette cuite, ses barquettes et ce que chacun y met,
@@ -69,7 +70,7 @@ export function DressingStep({ id, onStored }: { id: string; onStored: (stored: 
       <div className="flex min-h-30 items-center gap-2">
         <Pot etat={event === null || event === 'weighed' ? 'repos' : 'inquiet'} className="size-24 shrink-0" />
         <Bubble ref={bubble} tabIndex={-1} data-focus-arrivee announce className="min-w-0 flex-auto text-texte">
-          {dressing === undefined ? waiting : <StrongPhrase phrase={event === null ? texts.said(total) : SAID[event]} />}
+          {dressing === undefined ? waiting : <StrongPhrase phrase={event === null ? texts.said(total) : said(event)} />}
         </Bubble>
       </div>
       {dressing !== undefined && (

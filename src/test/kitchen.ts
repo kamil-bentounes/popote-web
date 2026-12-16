@@ -36,6 +36,7 @@ export const kitchen = (overrides: Partial<KitchenShown> = {}): KitchenShown => 
   ahead: [],
   progress: { done: 7, total: 31 },
   finish_at: '2026-11-14T11:20:00Z',
+  replanning: false,
   others: [],
   others_todo: [],
   timers: [],
@@ -107,7 +108,7 @@ type GestureSent = Schemas['StepGesture'] | Schemas['TimerGesture']
 type PauseSent = Schemas['PauseGesture']
 type EndSchemas = components['schemas']
 type ClaimSent = Schemas['StepClaim'] & { stepId: string }
-type ProblemSent = components['schemas']['FailedStep']
+type ProblemSent = components['schemas']['FailedStep'] | components['schemas']['MissingIngredient']
 type Change = (who: string, overrides: Partial<KitchenShown>) => void
 /** Ce que fait l'API d'un envoi : changer les écrans comme elle le ferait, et rendre un refus (sinon, elle accepte). */
 type Answer<Sent> = (sent: Sent, change: Change) => Response | void

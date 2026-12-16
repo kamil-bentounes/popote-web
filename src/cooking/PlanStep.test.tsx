@@ -247,19 +247,38 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(api.writes.filter((write) => write.method === 'PUT').map((write) => write.ifMatch)).toEqual(['"v3"', '"v4"', '"v5"'])
   })
 
-  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume et relance ; « Je les enlève » mène au menu', async () => {
+  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume, garde le focus sur sa pastille et relance ; « Je l’enlève » mène au menu', async () => {
     const { api, user } = open({ crew: crew({ source: 'session' }) })
     api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [LASAGNES] }))
     await card('Sam')
     await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
     await user.click(prepare())
 
-    await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je les enlève ?')
-    expect(screen.getByRole('link', { name: 'Je les enlève' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
+    await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je l’enlève ?')
+    expect(screen.getByRole('link', { name: 'Je l’enlève' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
     await user.click(screen.getByRole('button', { name: 'Je rallume le four' }))
+    // Le bouton disparaît avec le refus : le focus va à la pastille qu'il vient d'allumer, non au corps de la page.
+    expect(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true })).toHaveFocus()
     await untilSaid('1 h 50 à deux')
     const puts = api.writes.filter((write) => write.method === 'PUT')
     expect(puts.at(-1)!.body).toMatchObject({ appliances: [{ code: 'four', available: true }, {}, {}] })
+  })
+
+  it('deux recettes sans l’appareil : « je les enlève » ; rallumé par sa pastille, le refus quitte la bulle', async () => {
+    const { api, user } = open({ crew: crew({ source: 'session' }) })
+    api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [CURRY, LASAGNES] }))
+    await card('Sam')
+    await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
+    await user.click(prepare())
+    await untilSaid('Sans four, pas de « Curry » et « Lasagnes ». Je rallume le four, ou je les enlève ?')
+    expect(screen.getByRole('link', { name: 'Je les enlève' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: false }))
+
+    expect(said()).toHaveTextContent('Qui cuisine ?')
+    expect(screen.queryByRole('button', { name: 'Je rallume le four' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Je les enlève' })).not.toBeInTheDocument()
+    expect(planOf(api.writes)).toHaveLength(1)
   })
 
   it.each([
@@ -434,7 +453,16 @@ const SHOWN = timeline(2, {
     planStep('emincer', { recipe_ids: [CURRY, LASAGNES], cook_ref: 0, start_min: 0, duration_min: 10 }),
     planStep('monter', { recipe_ids: [LASAGNES], cook_ref: 1, start_min: 0, duration_min: 25 }),
     planStep('mijoter', { recipe_ids: [CURRY], cook_ref: null, nature: 'alone', appliance: 'plaques', start_min: 10, duration_min: 40 }),
-    planStep('cuire', { recipe_ids: [LASAGNES], cook_ref: null, nature: 'alone', appliance: 'four', temperature: 180, start_min: 25, duration_min: 45 }),
+    planStep('cuire', {
+      recipe_ids: [LASAGNES],
+      cook_ref: null,
+      nature: 'alone',
+      appliance: 'four',
+      temperature: 180,
+      start_min: 25,
+      duration_min: 45,
+      text: 'Enfourner jusqu’à ce que le dessus dore.',
+    }),
     planStep('surveiller', { recipe_ids: [CURRY], cook_ref: 0, nature: 'watch', appliance: 'plaques', start_min: 50, duration_min: 10 }),
     planStep('sortir', { recipe_ids: [LASAGNES], cook_ref: 1, label_code: 'exit_take_out', appliance: 'four', start_min: 70, duration_min: 1 }),
   ],
@@ -482,7 +510,7 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
       '1. Curry + Lasagnes, Sam, tes gestes, dès le début, pendant 10 min',
       '2. Lasagnes, Léa, tes gestes, dès le début, pendant 25 min',
       '3. Curry, sans toi, avec les plaques, à 10 min, pendant 40 min',
-      '4. Lasagnes, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
+      '4. Lasagnes, enfourner jusqu’à ce que le dessus dore, sans toi, avec le four, 180 °C, à 25 min, pendant 45 min',
       '5. Curry, Sam, à surveiller, avec les plaques, à 50 min, pendant 10 min',
       '6. Sortir : Lasagnes, Léa, tes gestes, avec le four, à 1 h 10, pendant 1 min',
     ]
@@ -528,18 +556,22 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     expect(screen.getByRole('list', { name: 'Les étapes, dans l’ordre' }).parentElement!.parentElement!.style.height).toBe('9rem')
   })
 
-  it('toucher une brique montre l’étape, sa recette et sa durée', async () => {
+  it('toucher une brique montre l’étape, sa recette et sa durée ; « Fermer » la referme', async () => {
     const { user } = await shown()
-    await user.click(brick(/^4\. Lasagnes, sans toi/))
+    await user.click(brick(/^4\. Lasagnes, enfourner/))
     const sheet = await screen.findByRole('dialog', { name: '4. Lasagnes' })
+    // Le geste d'abord : trois briques d'une même recette sur les plaques ne se distinguent que par lui.
+    expect(sheet).toHaveTextContent('Enfourner jusqu’à ce que le dessus dore.')
     expect(sheet).toHaveTextContent('Sans toi, avec le four, 180 °C')
     expect(sheet).toHaveTextContent('À 25 min, pendant 45 min')
+    await user.click(within(sheet).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '4. Lasagnes' })).not.toBeInTheDocument())
   })
 
   it('les étapes s’envolent de leur recette vers la frise ; en mouvement réduit, la frise s’affiche d’un coup', async () => {
     const row = (name: RegExp) => brick(name).closest('li')!.style.top
     await shown({}, { reducedMotion: true })
-    expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
+    expect(row(/^4\. Lasagnes, enfourner/)).toBe('9rem')
     cleanup()
 
     // Motion saute d'ordinaire à l'état final (`setup.ts`). Ici il anime, tout en JS (happy-dom n'a pas l'animation du navigateur),
@@ -550,11 +582,11 @@ describe('le plan préparé (§ 10.2) et « C’est parti ! » (§ 10.4)', () =>
     })
     await shown({}, { reducedMotion: false })
     // Les lasagnes sont la deuxième recette du menu : leur cuisson part de la deuxième ligne, puis rejoint celle du four.
-    expect(row(/^4\. Lasagnes, sans toi/)).toBe('3rem')
+    expect(row(/^4\. Lasagnes, enfourner/)).toBe('3rem')
     await waitFor(async () => {
       await act(() => vi.advanceTimersByTimeAsync(100))
       act(() => processFrame(performance.now()))
-      expect(row(/^4\. Lasagnes, sans toi/)).toBe('9rem')
+      expect(row(/^4\. Lasagnes, enfourner/)).toBe('9rem')
     }, MOVING)
   })
 

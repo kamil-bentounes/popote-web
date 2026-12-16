@@ -17,6 +17,8 @@ export function listed(all: readonly string[]): string {
 
 /** « « Curry » », « « Curry » et « Gratin » », « « Curry », « Gratin » et « Tarte » ». */
 const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
+/** « je l’enlève » pour une recette, « je les enlève » pour plusieurs. */
+const removing = (count: number) => (count === 1 ? 'l’enlève' : 'les enlève')
 
 interface ApplianceName {
   /** Sur sa pastille. */
@@ -103,10 +105,10 @@ export const plan = {
   refusal: {
     missingAppliance: (code: string, titles: readonly string[]): Phrase => ({
       strong: `Sans ${applianceName(code).name.toLocaleLowerCase('fr')}, pas de ${quotedList(titles)}.`,
-      after: ` Je rallume ${applianceName(code).the}, ou je les enlève\u202f?`,
+      after: ` Je rallume ${applianceName(code).the}, ou je ${removing(titles.length)}\u202f?`,
     }),
     turnOn: (code: string) => `Je rallume ${applianceName(code).the}`,
-    removeThem: 'Je les enlève',
+    removeThem: (count: number) => `Je ${removing(count)}`,
     /** La phrase de la spec (§ 10.3, critère 54) compte en places, même pour le four dont le réglage compte en plats. */
     tooSmall: (code: string, places: number, needed: number): Phrase => {
       const { the, plural } = applianceName(code)
@@ -207,7 +209,13 @@ export const plan = {
     temperature: (degrees: number) => `${degrees}\u00a0°C`,
     from: (start: string | null) => (start === null ? 'dès le début' : `à ${start}`),
     during: (duration: string) => `pendant ${duration}`,
+    /** Le geste écrit de l'étape, lu au fil de la brique : « enfourner jusqu'à ce que le dessus dore ». */
+    gesture: (text: string) => {
+      const said = text.trim().replace(/\.+$/, '')
+      return said.charAt(0).toLocaleLowerCase('fr') + said.slice(1)
+    },
     capitalized,
+    close: 'Fermer',
   },
 
   start: 'C’est parti\u202f!',

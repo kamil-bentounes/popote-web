@@ -1,10 +1,12 @@
+import type { CookingSession, SessionRecipe } from '../api/ressources/cooking'
 import type { CardAhead, CardIngredient, CurrentCard, Kitchen, KitchenTimer, OtherCook, PendingGesture } from '../api/ressources/cooking-kitchen'
 
 /*
  * Ce que l'écran de cuisine garde sur l'appareil (spec du monde Cuisiner, § 19 ; K-C14), pour qu'un onglet rechargé ou un téléphone
  * verrouillé sans réseau ne perde rien : dans IndexedDB, sous la clé (foyer, personne, session), le temps de la session seulement. Les
- * étapes (texte, durées), les minuteurs, les gestes pas encore envoyés et la clé du dernier « Fait » ; jamais un prénom, un objectif, une
- * valeur de nutrition ni un montant. Rien d'autre de l'appli ne s'écrit dans le navigateur (`architecture.test.ts`).
+ * étapes (texte, durées), les minuteurs, les gestes pas encore envoyés, la clé du dernier « Fait », et ce qui nomme la session et ses
+ * recettes ; jamais un prénom, un objectif, une valeur de nutrition ni un montant. Rien d'autre de l'appli ne s'écrit dans le navigateur
+ * (`architecture.test.ts`).
  */
 
 const DATABASE = 'popote-cuisine'
@@ -35,9 +37,16 @@ export interface KeptKitchen extends Owner {
   pending: PendingGesture[]
   /** Le dernier « Fait » écrit, pour qu'un rechargement ne le rende pas inannulable ; absent d'une cuisine gardée par une version d'avant. */
   lastDone?: LastDone | null
+  /**
+   * Le jour de la session et ses recettes (titre, parts), qui la nomment à l'écran ; absents d'une cuisine gardée par une version
+   * d'avant, ou quand la session ne s'était pas encore lue.
+   */
+  labels?: SessionLabels | null
   /** L'heure de l'appareil à la dernière écriture. */
   savedOn: number
 }
+
+export type SessionLabels = Pick<CookingSession, 'day' | 'created_on' | 'recipes'>
 
 export const sameOwner = (one: Owner, other: Owner) => one.household === other.household && one.person === other.person
 
@@ -46,7 +55,8 @@ export async function keepKitchen(kept: KeptKitchen): Promise<void> {
   await inStore(
     'readwrite',
     (store) => {
-      store.put({ ...kept, kitchen: whitelisted(kept.kitchen) } satisfies KeptKitchen)
+      const named = kept.labels == null ? null : labels(kept.labels)
+      store.put({ ...kept, kitchen: whitelisted(kept.kitchen), labels: named } satisfies KeptKitchen)
     },
     { create: true },
   )
@@ -94,6 +104,8 @@ function whitelisted(kitchen: Kitchen): Kitchen {
     ahead: kitchen.ahead.map(cardAhead),
     progress: { done: kitchen.progress.done, total: kitchen.progress.total },
     finish_at: kitchen.finish_at,
+    // Sans réseau, rien ne se refait : la fin gardée se dit.
+    replanning: false,
     others: kitchen.others.map(otherCook),
     others_todo: [],
     timers: kitchen.timers.map(timer),
@@ -146,6 +158,16 @@ const otherCook = (cook: OtherCook): OtherCook => ({
   person_id: cook.person_id,
   display_name: null,
   current: cook.current === null ? null : { step_id: cook.current.step_id, label_code: cook.current.label_code, text: cook.current.text },
+})
+
+const labels = ({ day, created_on, recipes }: SessionLabels): SessionLabels => ({ day, created_on, recipes: recipes.map(sessionRecipe) })
+
+const sessionRecipe = ({ recipe_id, title, image_id, servings, recipe_servings }: SessionRecipe): SessionRecipe => ({
+  recipe_id,
+  title,
+  image_id,
+  servings,
+  recipe_servings,
 })
 
 const timer = (each: KitchenTimer): KitchenTimer => ({

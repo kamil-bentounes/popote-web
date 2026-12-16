@@ -83,6 +83,7 @@ export function dishPortion(overrides: Partial<DishPortion> = {}): DishPortion {
     kcal: 480,
     protein_g: 28,
     values_unknown: false,
+    values_estimated: false,
     place: 'fridge',
     state: 'fridge',
     due_on: '2026-11-19',
