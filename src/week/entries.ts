@@ -44,10 +44,14 @@ export const cardKey = (card: MealCard) => `${card.kind}-${card.kind === 'portio
 
 const NOTED: readonly MealSlot['state'][] = ['eaten', 'eaten_other', 'nothing_eaten']
 
-/** Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a quelque chose, « noté » quand tous ceux-là l'ont noté. */
-export function dotState(meal: WeekMeal, shown: ReadonlySet<string>): 'empty' | 'planned' | 'noted' {
-  const filled = meal.slots.filter((slot) => shown.has(slot.person_id) && slot.state !== 'nothing_planned')
-  if (filled.length === 0) return 'empty'
+/**
+ * Le point d'un repas sur le bandeau (§ 5) : plein dès qu'un membre montré a un repas prévu ou noté, « noté » quand tous ceux-là l'ont
+ * noté. « Pas là » n'est pas un repas prévu. Creux, il dit « pas noté » comme la liste quand le repas passé attend sa note.
+ */
+export function dotState(meal: WeekMeal, shown: ReadonlySet<string>): 'empty' | 'unnoted' | 'planned' | 'noted' {
+  const slots = meal.slots.filter((slot) => shown.has(slot.person_id))
+  const filled = slots.filter((slot) => slot.state !== 'nothing_planned' && slot.state !== 'away')
+  if (filled.length === 0) return slots.some((slot) => slot.needs_noting) ? 'unnoted' : 'empty'
   return filled.every((slot) => NOTED.includes(slot.state)) ? 'noted' : 'planned'
 }
 

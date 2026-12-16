@@ -44,7 +44,7 @@ export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlyS
                 </span>
                 <span aria-hidden="true" className="flex gap-1 pt-0.5">
                   {dots.map(({ meal, state }) => (
-                    <span key={meal} className={classes('size-2 rounded-full border-2 border-encre', state === 'empty' ? 'bg-papier' : 'bg-encre')} />
+                    <span key={meal} className={classes('size-2 rounded-full border-2 border-encre', state === 'empty' || state === 'unnoted' ? 'bg-papier' : 'bg-encre')} />
                   ))}
                 </span>
               </button>
