@@ -122,6 +122,17 @@ test('entrer : l’adresse, un code refusé (les cases se vident), un code bon, 
   expect(parCode[2]!.corps).toEqual({ method: 'email_code', email: 'sam@exemple.fr', code_request_id: DEMANDE.code_request_id, code: '482913' })
 })
 
+test('une session ouverte ne s’arrête pas à la porte : « /entrer » rouverte (un « retour », un favori) mène où elle allait', async ({ page, context }) => {
+  await simuleLApi(context)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
+
+  await page.goto('/entrer?retour=%2F')
+  await expect(page).toHaveURL(/^http:\/\/[^/]+\/$/)
+  await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeVisible()
+  await expect(page.getByLabel('Ton e-mail')).toBeHidden()
+})
+
 test('sur l’écran du code, l’adresse ne se coupe pas au milieu : elle passe entière à la ligne', async ({ page }) => {
   // Sans tiret ni espace, aucune coupure permise dans l'adresse : seule la règle de l'écran pourrait la casser.
   const adresse = 'sam.et.lea.du.foyer@exemple.fr'

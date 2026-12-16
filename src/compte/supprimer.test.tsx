@@ -9,6 +9,7 @@ import { StrictMode } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { keepKitchen, keptKitchenOf } from '../cooking/kitchen-store'
 import { cleConnueIci, oublieLaCle, retiensLaCle } from '../entrer/empreinte'
+import { oublieLaSession, retiensLaSession, sessionVueIci } from '../etats/session-vue'
 import { creeRouteur } from '../router'
 import { compte as textes } from '../textes/compte'
 import { erreurs } from '../textes/erreurs'
@@ -29,6 +30,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'credentials')
   oublieLaCle()
+  oublieLaSession()
 })
 afterAll(() => serveur.close())
 
@@ -188,8 +190,9 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(vu.suppressions).toBe(0)
   })
 
-  it('la preuve faite, le geste supprime une fois et mène à l’adieu ; rien de lu ne reste, l’appareil oublie sa clé et sa cuisine gardée', async () => {
+  it('la preuve faite, le geste supprime une fois et mène à l’adieu ; rien de lu ne reste, l’appareil oublie sa clé, sa session et sa cuisine gardée', async () => {
     retiensLaCle()
+    retiensLaSession()
     await keepKitchen(keptKitchen('s1'))
     const vu = apiDeLaSuppression()
     const user = userEvent.setup()
@@ -205,6 +208,7 @@ describe('/compte/supprimer : ce qui part, la preuve, puis le maintien', () => {
     expect(vu.suppressions).toBe(1)
     expect(queryClient.getQueryCache().getAll()).toEqual([])
     expect(cleConnueIci()).toBe(false)
+    expect(sessionVueIci()).toBe(false)
     expect(await keptKitchenOf('s1')).toBeNull()
   })
 
