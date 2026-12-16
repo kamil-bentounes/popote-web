@@ -71,7 +71,8 @@ const RICOTTA = '00000000-0000-4000-b000-000000000001'
 
 /**
  * Le dressage et le rangement de la session `id`, à ranger : les plats `dishes`, d'office 6 barquettes de lasagnes et 4 de curry. Peser
- * un plat change le poids de ses barquettes (un poids hors de la moitié au double de l'estimation se confirme d'abord) ; « Tout ranger »
+ * un plat change le poids de ses barquettes (un poids hors de la moitié au double de l'estimation se confirme d'abord) ; un jeton déplacé
+ * pose les places, qui avancent la version et que la proposition rend ensuite ; « Tout ranger »
  * range toutes les barquettes et retire la ricotta du placard, une fois : rejoué, d'un téléphone ou de l'autre, il rend les mêmes barquettes. `loseFirstAnswer` : le
  * premier rangement se fait, mais sa réponse se perd en route. `proposals` : les cuissons que l'API propose d'allonger, au bilan.
  */
@@ -91,7 +92,10 @@ export function dressingAndStoring(
   let held: Promise<void> | null = null
   const etag = () => `"d${dressing.version}"`
 
+  // Peser garde les places posées : le nombre de barquettes de chacun ne change pas.
+  let placed: StoragePlacement[] | null = null
   const placements = (): StoragePlacement[] =>
+    placed ??
     dressing.recipes.flatMap(({ recipe_id, shares }) =>
       shares.map(({ person_id, grams }) => ({ recipe_id, person_id, fridge: 1, freezer: grams.length - 1 })),
     )
@@ -140,6 +144,13 @@ export function dressingAndStoring(
         pantry: { items: [{ food_id: RICOTTA, label: 'Ricotta', before: 500, after: 250, measure: 'mass' }], uncountable: 0 },
       } satisfies StoragePreview),
     ),
+    http.put(`${API}/cooking-sessions/${id}/storage-placements`, async ({ request }) => {
+      if (request.headers.get('If-Match') !== `"v${dressing.version}"`) return problem(412, 'precondition_echouee')
+      const body = (await request.json()) as Schemas['StoragePlacements']
+      placed = body.placements
+      dressing = { ...dressing, version: dressing.version + 1 }
+      return fresh({ version: dressing.version } satisfies Schemas['StoragePlaced'])
+    }),
     http.post(`${API}/cooking-sessions/${id}/storages`, async ({ request }) => {
       const { key, dressing_version, touch_pantry } = (await request.json()) as Schemas['Storage']
       storages.push({ idempotencyKey: request.headers.get('Idempotency-Key'), key })

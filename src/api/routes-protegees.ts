@@ -251,6 +251,7 @@ export const routesProtegees = [
   'PUT /api/v1/budget/share',
   'PUT /api/v1/cooking-sessions/{id}/crew',
   'PUT /api/v1/cooking-sessions/{id}/dressing',
+  'PUT /api/v1/cooking-sessions/{id}/storage-placements',
   'PUT /api/v1/household/container-weights/{food_id}/{container}',
   'PUT /api/v1/household/ingredient-resolutions/{term}',
   'PUT /api/v1/household/kitchen/appliances/{code}',

@@ -9,8 +9,10 @@ import type { fakeDressing } from './dressing'
 import { kitchen } from './kitchen'
 
 // Le rangement simulé comme l'API le tient : la proposition lit le dressage du moment (sa version, les barquettes de chacun) ; au frigo,
-// `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas. « Tout ranger » range
-// tout ou rien, une fois : rejoué, même sous une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
+// `fridgeEach` barquettes par personne et par recette, le reste au congélateur, sauf ce qui ne se congèle pas, que l'avertissement compte
+// au frigo. Les places posées (`PUT …/storage-placements`, `If-Match` vérifié) avancent la version du dressage et remplacent la
+// proposition tant que le nombre de barquettes de chacun ne change pas. « Tout ranger » range tout ou rien, une fois : rejoué, même sous
+// une autre clé, il rend les mêmes barquettes ; sur un dressage changé, `409 dressage_change`.
 // La fin : la cuisine lue porte son bilan (`REAL_MIN` en cuisine) et ses propositions d'allonger une cuisson, dont la première
 // réponse est gardée ; la session porte son coût (`cost`, inconnu sans opération rattachée) ; un pouce levé dit « On aime », baissé
 // « Plus jamais ».
@@ -50,13 +52,29 @@ export function fakeStoring(
   let loseNextAnswer = false
   let costReads = 0
 
-  const placementsOf = (): StoragePlacement[] =>
+  let chosen: StoragePlacement[] | null = null
+
+  const proposed = (): StoragePlacement[] =>
     dressing.current().recipes.flatMap(({ recipe_id, shares }) =>
       shares.map(({ person_id, grams }) => {
         const fridge = notFreezable.includes(recipe_id) ? grams.length : Math.min(grams.length, fridgeEach)
         return { recipe_id, person_id, fridge, freezer: grams.length - fridge }
       }),
     )
+  // Chaque barquette une fois : les mêmes recettes et personnes, dans le même ordre, et autant de barquettes pour chacun.
+  const rangesEach = (placements: readonly StoragePlacement[], expected: readonly StoragePlacement[]) =>
+    placements.length === expected.length &&
+    expected.every(
+      (each, rank) =>
+        placements[rank]?.recipe_id === each.recipe_id &&
+        placements[rank].person_id === each.person_id &&
+        placements[rank].fridge + placements[rank].freezer === each.fridge + each.freezer,
+    )
+  const placementsOf = () => {
+    const proposal = proposed()
+    return chosen !== null && rangesEach(chosen, proposal) ? chosen : proposal
+  }
+  const etag = () => `"v${dressing.current().version}"`
   const outOfBounds = (day: string) => daysBack(day) < 0 || daysBack(day) > DAYS_BACK
 
   server.use(
@@ -74,15 +92,29 @@ export function fakeStoring(
         cooked_on: cookedOn,
         to_eat_before: { fridge: until, freezer: shiftDay(cookedOn, 89) },
         placements,
-        warnings: notFreezable.map((recipe_id) => ({
-          kind: 'not_freezable' as const,
-          recipe_id,
-          count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
-          until,
-        })),
+        warnings: notFreezable
+          .map((recipe_id) => ({
+            kind: 'not_freezable' as const,
+            recipe_id,
+            count: placements.filter((each) => each.recipe_id === recipe_id).reduce((sum, each) => sum + each.fridge, 0),
+            until,
+          }))
+          .filter(({ count }) => count > 0),
         pantry,
       }
       return HttpResponse.json(preview)
+    }),
+    http.put(`${API}/cooking-sessions/${session}/storage-placements`, async ({ request }) => {
+      const body = (await request.json()) as { placements: StoragePlacement[] }
+      const ifMatch = request.headers.get('If-Match')
+      writes.push({ method: 'PUT', path: 'storage-placements', key: request.headers.get('Idempotency-Key'), ifMatch, body })
+      if (ifMatch !== etag()) return problem(412, 'precondition_echouee')
+      if (!rangesEach(body.placements, proposed())) return problem(422, 'rangement_invalide')
+      if (JSON.stringify(body.placements) !== JSON.stringify(placementsOf())) {
+        chosen = body.placements
+        dressing.advance()
+      }
+      return HttpResponse.json({ version: dressing.current().version }, { headers: { ETag: etag() } })
     }),
     http.post(`${API}/cooking-sessions/${session}/storages`, async ({ request }) => {
       const body = (await request.json()) as { dressing_version: number; cooked_on: string; placements: StoragePlacement[] }

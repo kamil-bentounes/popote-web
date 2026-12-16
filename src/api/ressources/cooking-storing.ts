@@ -28,9 +28,10 @@ export const WEIGHING_NEEDED = 'weighing_needed'
 export const COOKED_ON_INVALID = 'cooked_on_invalid'
 
 /**
- * Où Popote propose de ranger chaque barquette du dressage lu à `version`, cuite le `cookedOn` (aujourd'hui, pour l'API, quand il est
- * nul). Sous la clé de la session : la relire après une écriture relit aussi la proposition ; la version du dressage dans la clé la fait
- * relire quand l'autre téléphone le change.
+ * Où ranger chaque barquette du dressage lu à `version`, cuite le `cookedOn` (aujourd'hui, pour l'API, quand il est nul) : les places
+ * posées, sinon celles que Popote propose. Sous la clé de la session : la relire après une écriture relit aussi la proposition ; la
+ * version du dressage dans la clé la fait relire quand l'autre téléphone le change, la version d'avant restant à l'écran, du même jour,
+ * le temps de la lire.
  */
 export const storagePreviewOptions = (id: string, version: number, cookedOn: string | null) =>
   queryOptions({
@@ -49,6 +50,8 @@ export const storagePreviewOptions = (id: string, version: number, cookedOn: str
         throw error
       }
     },
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[5] === cookedOn ? previous : undefined,
     staleTime: 0,
   })
 
@@ -95,6 +98,24 @@ export async function storeAll(id: string, storage: Storage, key: CleIdempotence
   } catch (error) {
     if (CHANGED.some((code) => estRefus(error, 409, code))) return DRESSING_CHANGED
     if (estRefus(error, 422, 'cuit_le_invalide')) return COOKED_ON_INVALID
+    throw error
+  }
+}
+
+/**
+ * Pose où ranger chaque barquette, sur la version lue du dressage, qu'elle avance : l'autre téléphone lit ces places, et son « Tout
+ * ranger » d'avant est refusé. Rend la version à jour, ou `DRESSING_CHANGED` quand l'autre a changé le dressage entre-temps.
+ */
+export async function placeContainers(id: string, version: number, placements: readonly StoragePlacement[], key: CleIdempotence) {
+  try {
+    return await lit(
+      client.PUT('/api/v1/cooking-sessions/{id}/storage-placements', {
+        params: { path: { id }, header: { 'If-Match': `"v${version}"`, 'Idempotency-Key': key } },
+        body: { placements: [...placements] },
+      }),
+    )
+  } catch (error) {
+    if (estRefus(error, 412, 'precondition_echouee') || CHANGED.some((code) => estRefus(error, 409, code))) return DRESSING_CHANGED
     throw error
   }
 }
