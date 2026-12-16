@@ -180,7 +180,7 @@ export const shopping = {
   removeRecipe: {
     title: (name: string, titles: (string | null)[]) =>
       `Sans ${lowerFirst(name)}, pas ${titles.map((title) => ofName(title ?? 'cette recette')).join(' ni ')}.`,
-    question: 'Je les enlève du menu\u202f?',
+    question: (count: number) => (count === 1 ? 'Je l’enlève du menu\u202f?' : 'Je les enlève du menu\u202f?'),
     yes: 'Oui',
     no: 'Non, j’en ai',
   },

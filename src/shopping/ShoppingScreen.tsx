@@ -416,7 +416,7 @@ export function ShoppingScreen() {
           }}
           title={texts.removeRecipe.title(needed.line.name, titlesOf(needed.recipes))}
         >
-          <p className="text-texte">{texts.removeRecipe.question}</p>
+          <p className="text-texte">{texts.removeRecipe.question(titlesOf(needed.recipes).length)}</p>
           <div className="mt-5 flex flex-col gap-3">
             <Button
               onClick={() => {
