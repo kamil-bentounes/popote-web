@@ -731,6 +731,7 @@ export class MonthWorld {
     const suggestion: Schemas['Suggestion'] = {
       id: String(body.id),
       operation_id: operation.id,
+      month: MONTH,
       state: 'open',
       theme: brand?.theme ?? null,
       suggested_code: brand?.code ?? null,
@@ -1057,6 +1058,7 @@ export class MonthWorld {
       plan_version: 1,
       step: null,
       theme: null,
+      month: MONTH,
       share_rule: 'income',
       places: this.people.map(({ seatId, firstName }, index) => ({
         id: seatId,

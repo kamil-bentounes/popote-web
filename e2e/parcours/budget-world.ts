@@ -14,6 +14,8 @@ type Charge = Schemas['Charge']
 type Connection = Schemas['ConnexionBancaire']
 type Thread = Schemas['Thread']
 type Segment = Schemas['ThreadMessage']['segments'][number]
+/** Le mois du budget, à Paris, tel que l'API le rend. */
+const MONTH = '2026-11'
 /** La banque d'essai : son adresse, celle où l'API envoie la personne donner son accord. */
 const TEST_BANK = 'https://banque-essai.exemple'
 const BANK_NAME = 'Banque d’essai'
@@ -161,6 +163,7 @@ export class BudgetWorld {
       plan_version: 1,
       step: start.step === 'posed' ? 'share' : start.step,
       theme: start.step === 'charges' ? start.theme : null,
+      month: MONTH,
       share_rule: start.step === 'posed' ? 'income' : null,
       charges: ('charges' in start ? (start.charges ?? []) : []).map((seed) => this.chargeOf(seed)),
     }
@@ -580,7 +583,7 @@ export class BudgetWorld {
     const connected = held?.connection
     return {
       today: '2026-11-13',
-      month: '2026-11',
+      month: MONTH,
       days_left: 18,
       currency: 'EUR',
       setup: {

@@ -1,3 +1,5 @@
+import { budgetSetup as texts } from '../../textes/budget-setup'
+
 const AMOUNT_MAX_CENTS = 9_999_900
 // Des euros, groupés ou non par des espaces (ordinaires ou insécables, comme les écrit `Intl`), une virgule et un ou deux chiffres
 // de centimes peut-être, puis « € » peut-être. Le point n'est pas lu : « 2.600 » se lirait 2,60 € ou 2 600 € selon l'habitude.
@@ -22,3 +24,18 @@ export function parseIncome(text: string): number | null {
 
 /** Le montant d'une charge, par période (« 60 », « 62,50 € »), en centimes, ou `null` hors de 0,01 à 99 999 € (§ 5.2 ; l'API). */
 export const parseCharge = (text: string): number | null => parseAmount(text, 1)
+
+// Un ou deux chiffres après le point ne peuvent être que des centimes (« 78.40 », le point du pavé numérique) ; trois restent illisibles.
+const DECIMAL_POINT = /^(\d+(?:[ \u00a0\u202f]\d{3})*)\.(\d{1,2}\s*€?)$/
+
+/** Un montant de charge tapé avec un point pour les centimes (« 78.40 »), réécrit avec la virgule (« 78,40 ») s'il se lit alors. */
+export function withDecimalComma(text: string): string | null {
+  const fixed = text.trim().replace(DECIMAL_POINT, '$1,$2')
+  return fixed !== text.trim() && parseCharge(fixed) !== null ? fixed : null
+}
+
+/** Ce que dit le champ d'un montant de charge refusé : d'écrire la virgule, si c'est un point qui manque, sinon les bornes. */
+export function chargeAmountError(text: string): string {
+  const fixed = withDecimalComma(text)
+  return fixed === null ? texts.line.invalid : texts.line.decimalComma(fixed)
+}

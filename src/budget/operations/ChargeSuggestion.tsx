@@ -16,7 +16,8 @@ import { Field } from '../../ui/Field'
 import { useWrite } from '../advances/useWrite'
 import { formatAmount } from '../amount'
 import { Choices } from '../setup/Choices'
-import { parseCharge } from '../setup/typedAmount'
+import { dueChoices, upcomingDue } from '../setup/dueMonths'
+import { chargeAmountError, parseCharge } from '../setup/typedAmount'
 import { StrongPhrase } from '../StrongPhrase'
 import { WriteLine } from './WriteLine'
 
@@ -111,6 +112,10 @@ function OpenSuggestion({
     setExisting(null)
     validation.start({ name: trimmed, amount: { amount_cents: amount, currency: 'EUR' }, period, theme, ...(dueMonth === null ? {} : { due_month: dueMonth }) })
   }
+  const choosePeriod = (next: Period) => {
+    setPeriod(next)
+    setDue((month) => upcomingDue(month, suggestion.month, next))
+  }
   const modify = () => {
     focusName.current = true
     setEditing(true)
@@ -150,24 +155,24 @@ function OpenSuggestion({
               inputMode="decimal"
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
-              erreur={errors.amount ? line.invalid : undefined}
+              erreur={errors.amount ? chargeAmountError(typed) : undefined}
             />
             <Choices
               legend={line.period}
               name={`${id}-period`}
               options={PERIODS.map((value) => ({ value, text: line.periods[value] }))}
               value={period}
-              onChange={setPeriod}
+              onChange={choosePeriod}
             />
             {period !== 'month' && (
               <Choices
                 legend={line.due}
                 name={`${id}-due`}
-                options={line.months.map((text, index) => ({ value: index + 1, text }))}
+                options={dueChoices(suggestion.month, period)}
                 value={due}
                 onChange={setDue}
                 error={errors.due ? line.dueMissing : undefined}
-                columns
+                columns={period === 'year'}
               />
             )}
             <Choices

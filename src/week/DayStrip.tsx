@@ -3,7 +3,7 @@ import type { Week } from '../api/ressources/week'
 import { week as texts } from '../textes/week'
 import { classes } from '../ui/classes'
 import { dayNumber, formatWeekdayNumber, weekdayInitial } from './days'
-import { dotState } from './entries'
+import { mealDot } from './entries'
 
 /**
  * Le bandeau des jours (§ 5) : quatorze pastilles qui défilent, sept à la fois (un peu moins sur un écran trop étroit pour sept
@@ -23,7 +23,7 @@ export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlyS
       <ul ref={list} className="relative flex snap-x snap-mandatory gap-1.5 overflow-x-auto pb-1.5 [scrollbar-width:none]">
         {week.days.map(({ day, meals }) => {
           const today = day === week.today
-          const dots = meals.map((meal) => ({ meal: meal.meal, state: dotState(meal, shown) }))
+          const dots = meals.map((meal) => ({ meal: meal.meal, ...mealDot(meal, shown) }))
           return (
             <li key={day} className="min-w-(--cible) shrink-0 basis-[calc((100%-2.25rem)/7)] snap-start">
               <button
@@ -43,8 +43,8 @@ export function DayStrip({ week, shown, onPick }: { week: Week; shown: ReadonlyS
                   {dayNumber(day)}
                 </span>
                 <span aria-hidden="true" className="flex gap-1 pt-0.5">
-                  {dots.map(({ meal, state }) => (
-                    <span key={meal} className={classes('size-2 rounded-full border-2 border-encre', state === 'empty' || state === 'unnoted' ? 'bg-papier' : 'bg-encre')} />
+                  {dots.map(({ meal, filled }) => (
+                    <span key={meal} className={classes('size-2 rounded-full border-2 border-encre', filled ? 'bg-encre' : 'bg-papier')} />
                   ))}
                 </span>
               </button>

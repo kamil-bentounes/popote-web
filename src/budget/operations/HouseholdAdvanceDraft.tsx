@@ -10,6 +10,7 @@ import {
 } from '../../api/ressources/budget-personal'
 import { setupOptions, type Charge } from '../../api/ressources/budget-setup'
 import { advances } from '../../textes/budget-advances'
+import { budgetSetup } from '../../textes/budget-setup'
 import type { Phrase } from '../../textes/budget'
 import { operations } from '../../textes/budget-operations'
 import { Button } from '../../ui/Button'
@@ -18,7 +19,7 @@ import { useWrite } from '../advances/useWrite'
 import { formatAmount } from '../amount'
 import { dayOfMonth } from '../calendar'
 import { Choices } from '../setup/Choices'
-import { parseCharge } from '../setup/typedAmount'
+import { parseCharge, withDecimalComma } from '../setup/typedAmount'
 import { StrongPhrase } from '../StrongPhrase'
 import { inSentence } from '../words'
 import { WriteLine } from './WriteLine'
@@ -89,6 +90,7 @@ function Draft({
   const cents = parseCharge(typed)
   const amountValid = cents !== null && cents <= most
   const shown = formatAmount(amountValid ? cents : most)
+  const withComma = withDecimalComma(typed)
 
   const validate = (event: FormEvent) => {
     event.preventDefault()
@@ -124,7 +126,7 @@ function Draft({
                 inputMode="decimal"
                 value={typed}
                 onChange={(event) => setTyped(event.target.value)}
-                erreur={tried && !amountValid ? texts.amountInvalid(formatAmount(most)) : undefined}
+                erreur={tried && !amountValid ? (withComma === null ? texts.amountInvalid(formatAmount(most)) : budgetSetup.line.decimalComma(withComma)) : undefined}
               />
               <Choices
                 legend={texts.chargeField}

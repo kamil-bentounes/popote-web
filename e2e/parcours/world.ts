@@ -56,6 +56,8 @@ interface CodeRequest {
 interface Session {
   id: string
   personId: string
+  /** La clé qui l'a ouverte ; null pour un code ou une invitation. */
+  passkeyId: string | null
   browser: string
   os: string
   createdAt: string
@@ -207,9 +209,9 @@ export class World {
       case 'POST /me/passkey-challenges':
         return this.passkeyChallenge(me, String(body.purpose))
       case 'POST /me/passkeys':
-        return this.registerPasskey(me, body)
+        return this.registerPasskey(device, me, body)
       case 'GET /me/passkeys':
-        return { status: 200, json: { items: me.passkeys.map((id) => this.describePasskey(id)), next_cursor: null } }
+        return { status: 200, json: { items: me.passkeys.map((id) => this.describePasskey(id, device)), next_cursor: null } }
       case 'POST /me/reauthentication-codes':
         return this.sendReauthenticationCode(me)
       case 'POST /me/reauthentication':
@@ -261,8 +263,8 @@ export class World {
     return invitation
   }
 
-  private openSession(device: Device, personId: string) {
-    const session: Session = { id: randomUUID(), personId, browser: device.browser, os: device.os, createdAt: now() }
+  private openSession(device: Device, personId: string, passkeyId: string | null = null) {
+    const session: Session = { id: randomUUID(), personId, passkeyId, browser: device.browser, os: device.os, createdAt: now() }
     this.sessions.push(session)
     device.proven = false
     return session.id
@@ -299,8 +301,9 @@ export class World {
     }
   }
 
-  private describePasskey(id: string) {
-    return { id, name: 'Clé de l’appareil', created_at: now(), last_used_at: null, device_type: 'multi_device', backed_up: true, transports: ['internal'] }
+  private describePasskey(id: string, device: Device) {
+    const openedThisSession = this.sessions.some((session) => session.id === device.sessionId && session.passkeyId === id)
+    return { id, name: 'Clé de l’appareil', created_at: now(), last_used_at: null, device_type: 'multi_device', backed_up: true, transports: ['internal'], opened_this_session: openedThisSession }
   }
 
   private sendLoginCode(email: string): Reply {
@@ -316,7 +319,7 @@ export class World {
       const credential = body.credential as { id: string; response: { userHandle: string } }
       const owner = this.people.find((person) => person.passkeys.includes(credential.id))
       if (owner === undefined || Buffer.from(credential.response.userHandle, 'base64url').toString() !== owner.id) return problem(401, 'cle_refusee')
-      device.sessionId = this.openSession(device, owner.id)
+      device.sessionId = this.openSession(device, owner.id, credential.id)
       return { status: 201, json: { id: device.sessionId } }
     }
     if (this.wrongCodes >= WRONG_CODES_BEFORE_PAUSE) return { ...problem(429, 'trop_de_demandes'), headers: { 'Retry-After': String(PAUSE_SECONDS) } }
@@ -350,10 +353,10 @@ export class World {
     }
   }
 
-  private registerPasskey(me: Person, body: Record<string, unknown>): Reply {
+  private registerPasskey(device: Device, me: Person, body: Record<string, unknown>): Reply {
     const { id } = body.credential as { id: string }
     me.passkeys.push(id)
-    return { status: 201, json: this.describePasskey(id) }
+    return { status: 201, json: this.describePasskey(id, device) }
   }
 
   private sendReauthenticationCode(me: Person): Reply {
