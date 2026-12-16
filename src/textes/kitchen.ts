@@ -3,6 +3,7 @@ import { formatDuration } from '../recipes/format'
 import { applianceName, capitalized, listed } from './plan'
 
 const quoted = (title: string) => `«\u00a0${title}\u00a0»`
+const ARRIVE = 'Je suis là\u202f!'
 const quotedList = (titles: readonly string[]) => listed(titles.map(quoted))
 /** Proposé pour un autre que soi : « Rien pour Léa pour l'instant. » */
 const nothingFor = (who: string) => `Rien pour ${who} pour l’instant.`
@@ -90,7 +91,8 @@ export const kitchen = {
       return `${capitalized(the)} ${plural ? 'ont' : 'a'} fini.`
     },
     timeUp: (titles: readonly string[]) => `Le temps de ${quotedList(titles)} est écoulé.`,
-    yours: 'Ton minuteur est fini.',
+    /** Il sonne sur chaque téléphone de la session, pas seulement chez qui l'a lancé. */
+    onDemand: 'Le minuteur est fini.',
     rang: 'Le minuteur a sonné.',
     /** Sans réponse au bout de 10 minutes, l'alarme se tait et dit qui attend : les plats, sinon l'appareil, sinon le minuteur. */
     waitsSince: (titles: readonly string[], code: string | null, minutes: number) => {
@@ -140,7 +142,7 @@ export const kitchen = {
   /** Dans « … » (§ 11.4) : qui tient le téléphone ou un autre cuisinier s'en va, un appareil n'est plus là. */
   leave: 'Je m’en vais',
   /** Hors de « … » : parti, qui tient le téléphone revient. */
-  arrive: 'Je suis là\u202f!',
+  arrive: ARRIVE,
   leaves: (name: string) => `${name} s’en va`,
   taken: (code: string) => {
     const { the, plural } = applianceName(code)
@@ -151,6 +153,20 @@ export const kitchen = {
   popote: 'Popote',
   notices: {
     stale: { strong: 'Le plan a changé.', after: ' Regarde ta nouvelle carte.' } satisfies Phrase,
+    /** Proposé : un geste fait sans réseau que le plan refait entre-temps refuse au retour ; sans le dire, il serait perdu en silence. */
+    lost: (gesture: 'done' | 'skip'): Phrase => ({
+      strong: 'Le plan a changé\u202f:',
+      after: ` ton ${quoted(gesture === 'done' ? 'Fait' : 'Passer')} sans réseau ne compte pas. Regarde ta nouvelle carte.`,
+    }),
+    /** Proposé : le geste d'un cuisinier noté parti (un « Fait » d'un autre téléphone, ou en file depuis son départ). */
+    away: { strong: 'Tu n’es pas en cuisine\u202f:', after: ` ${quoted(ARRIVE)} t’y remet.` } satisfies Phrase,
+    /** Proposé : le même geste sur la carte d'un autre cuisinier ; parti, il n'est plus dans l'écran relu, qui ne sait plus le nommer. */
+    otherAway: { strong: 'Ce cuisinier n’est plus en cuisine.' } satisfies Phrase,
+    /** Proposé : « Reprendre » d'une personne hors de l'équipage, quand plus personne n'est en cuisine. */
+    nobodyIn: {
+      strong: 'Personne n’est en cuisine\u202f:',
+      after: ` un cuisinier dit d’abord ${quoted(ARRIVE)}.`,
+    } satisfies Phrase,
     taken: (name: string): Phrase => ({ strong: `${name} l’a déjà prise.` }),
     /** Proposé : l'étape n'est plus dans ce que l'écran voit des autres. */
     takenUnknown: { strong: 'Elle est déjà prise.' } satisfies Phrase,
