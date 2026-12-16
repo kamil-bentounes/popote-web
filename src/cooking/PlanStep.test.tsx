@@ -247,19 +247,38 @@ describe('le plan (/cuisiner/session/:id/plan)', () => {
     expect(api.writes.filter((write) => write.method === 'PUT').map((write) => write.ifMatch)).toEqual(['"v3"', '"v4"', '"v5"'])
   })
 
-  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume et relance ; « Je les enlève » mène au menu', async () => {
+  it('un appareil éteint dont une recette a besoin : « Je rallume le four » le rallume, garde le focus sur sa pastille et relance ; « Je l’enlève » mène au menu', async () => {
     const { api, user } = open({ crew: crew({ source: 'session' }) })
     api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [LASAGNES] }))
     await card('Sam')
     await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
     await user.click(prepare())
 
-    await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je les enlève ?')
-    expect(screen.getByRole('link', { name: 'Je les enlève' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
+    await untilSaid('Sans four, pas de « Lasagnes ». Je rallume le four, ou je l’enlève ?')
+    expect(screen.getByRole('link', { name: 'Je l’enlève' })).toHaveAttribute('href', `/cuisiner/session/${ID}/menu`)
     await user.click(screen.getByRole('button', { name: 'Je rallume le four' }))
+    // Le bouton disparaît avec le refus : le focus va à la pastille qu'il vient d'allumer, non au corps de la page.
+    expect(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true })).toHaveFocus()
     await untilSaid('1 h 50 à deux')
     const puts = api.writes.filter((write) => write.method === 'PUT')
     expect(puts.at(-1)!.body).toMatchObject({ appliances: [{ code: 'four', available: true }, {}, {}] })
+  })
+
+  it('deux recettes sans l’appareil : « je les enlève » ; rallumé par sa pastille, le refus quitte la bulle', async () => {
+    const { api, user } = open({ crew: crew({ source: 'session' }) })
+    api.refuse(() => problem(409, 'appareil_manquant', { appliance: 'four', recipe_ids: [CURRY, LASAGNES] }))
+    await card('Sam')
+    await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: true }))
+    await user.click(prepare())
+    await untilSaid('Sans four, pas de « Curry » et « Lasagnes ». Je rallume le four, ou je les enlève ?')
+    expect(screen.getByRole('link', { name: 'Je les enlève' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Four · 2 plats', pressed: false }))
+
+    expect(said()).toHaveTextContent('Qui cuisine ?')
+    expect(screen.queryByRole('button', { name: 'Je rallume le four' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Je les enlève' })).not.toBeInTheDocument()
+    expect(planOf(api.writes)).toHaveLength(1)
   })
 
   it.each([

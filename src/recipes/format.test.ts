@@ -46,11 +46,22 @@ describe('formatQuantity', () => {
     [1333.33, 'g', '1\u202f333 g'],
     [12.5, 'cl', '12,5 cl'],
     [1.5, 'kg', '1,5 kg'],
-    [0.25, 'pincée', '0,25 pincée'],
+    [0.5, 'l', '0,5 l'],
+    // Ce qui ne se pèse pas se dit en fractions de cuisine ; le reste au centième, sans rien perdre.
+    [0.25, 'pincée', '¼ pincée'],
+    [0.75, 'verre', '¾ verre'],
+    [2.33, 'louche', '2 ⅓ louche'],
+    [0.67, null, '⅔'],
+    [0.13, 'pincée', '0,13 pincée'],
     [3, null, '3'],
-    [4.5, null, '4,5'],
+    [4.5, null, '4 ½'],
+    [12.5, null, '12,5'],
   ])('%s %s : « %s »', (quantity, unit, written) => {
     expect(formatQuantity(quantity, unit)).toBe(nbsp(written))
+  })
+
+  it('une cuillère se compte aussi en fractions, son unité écrite telle quelle', () => {
+    expect(formatQuantity(0.75, 'c. à soupe')).toBe('¾\u00a0c. à soupe')
   })
 })
 
