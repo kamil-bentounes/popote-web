@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { bankConnectionsOptions, type AccountUse, type BankConnection } from '../../api/ressources/budget-bank'
 import { budgetBank as texts } from '../../textes/budget-bank'
 import { AccountChoice } from './AccountChoice'
-import { BankLayout, headingOf } from './BankLayout'
+import { BankLayout, headingOf, StepTitle } from './BankLayout'
 import { FirstReading } from './FirstReading'
 import { readingTargetOf, type ReadingTarget } from './readingTarget'
 
@@ -31,8 +31,13 @@ const FAILURES = { refused: texts.failures.refused, no_accounts: texts.failures.
  * retour perdu : l'API ne dit rien d'une demande qu'elle ne trouve pas), le titre et la relance du compte joint.
  */
 function ReturnFailure({ issue, request }: { issue: Exclude<ReturnIssue, 'received'>; request: ReturnedRequest | undefined }) {
+  const failure = FAILURES[issue]
   return (
-    <BankLayout bubble={FAILURES[issue]} heading={request === undefined ? texts.heading : headingOf(request.use, request.purpose)} worried>
+    <BankLayout bubble={failure} heading={request === undefined ? texts.heading : headingOf(request.use, request.purpose)} worried>
+      <StepTitle focus>
+        {failure.strong}
+        {failure.after}
+      </StepTitle>
       <Retry request={request} />
       <Link to="/budget" className="lien self-center py-2 text-bouton">
         {texts.later}
@@ -79,7 +84,6 @@ const pendingOf = (items: BankConnection[] | undefined, use: AccountUse | undefi
 }
 
 interface ReadingState extends ReadingTarget {
-  chosenHere: boolean
   /** La fin du nouvel accès, quand il en renouvelle un. */
   renewedUntil: string | null
 }
@@ -92,9 +96,9 @@ function ResumeRequest({ request }: { request: ReturnedRequest | undefined }) {
   // Une fois la lecture commencée (ici ou avant un rechargement), l'écran y reste : la connexion passée à « branchée » ne le renvoie pas ailleurs.
   const [reading, setReading] = useState<ReadingState | null>(null)
   if (reading === null && pending?.state === 'reading') {
-    setReading({ ...readingTargetOf(pending), chosenHere: false, renewedUntil: purpose === 'renew' ? pending.valid_until : null })
+    setReading({ ...readingTargetOf(pending), renewedUntil: purpose === 'renew' ? pending.valid_until : null })
   }
-  if (reading !== null) return <FirstReading target={reading} purpose={purpose} focus={reading.chosenHere} renewedUntil={reading.renewedUntil} />
+  if (reading !== null) return <FirstReading target={reading} purpose={purpose} renewedUntil={reading.renewedUntil} />
   if (connections.data === undefined) {
     return (
       <BankLayout bubble={null}>
@@ -104,7 +108,7 @@ function ResumeRequest({ request }: { request: ReturnedRequest | undefined }) {
   }
   if (pending?.state === 'choosing_account') {
     const renewedUntil = purpose === 'renew' ? pending.valid_until : null
-    return <AccountChoice connection={pending} purpose={purpose} onChosen={(target) => setReading({ ...target, chosenHere: true, renewedUntil })} />
+    return <AccountChoice connection={pending} purpose={purpose} onChosen={(target) => setReading({ ...target, renewedUntil })} />
   }
   // Plus rien à reprendre (déjà branché, ou repris par l'autre) : le budget dit où en est la banque.
   return <Navigate to="/budget" replace />

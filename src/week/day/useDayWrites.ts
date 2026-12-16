@@ -82,18 +82,20 @@ function withLine(read: Day, line: DayLine, gauges: DayGauges | null): Day {
  * jour (§ 6). Une écriture à la fois, même sous un double appui. Un changement remplace la ligne et les jauges par celles que rend l'API ;
  * un retrait ôte la ligne et relit le jour. Ce que l'écriture touche ailleurs (l'accueil, la semaine, le frigo) se relit. `close` ferme la
  * feuille de la ligne (ou de son estimation) quand il n'y a plus rien à y dire ; `nothingRemoved` suit le « rien » retiré, avant que le jour
- * se relise sans lui.
+ * se relise sans lui ; `marked` suit le jour marqué ou démarqué, une fois relu.
  */
 export function useDayWrites({
   dayKey,
   today,
   close,
   nothingRemoved,
+  marked,
 }: {
   dayKey: QueryKey
   today: string
   close: () => void
   nothingRemoved: (meal: Meal) => void
+  marked: () => void
 }) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
@@ -136,6 +138,7 @@ export function useDayWrites({
     } else {
       settle(null)
       await reread(daysKey, ['catch-up'])
+      marked()
     }
   }
 

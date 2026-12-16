@@ -79,6 +79,7 @@ export const addRecipe = {
     remove: (count: number) => `Retirer la page ${count}`,
     preparing: 'Je prépare la photo…',
     tooMany: 'Trois photos au plus\u202f: retires-en une pour en ajouter une autre.',
+    kept: (count: number) => `Trois photos au plus\u202f: j’ai gardé ${count === 1 ? 'la première' : `les ${count} premières`}.`,
     unreadable: 'Je ne sais pas ouvrir cette photo. Choisis-en une autre.',
     tooHeavy: 'Cette photo est trop lourde, même réduite. Choisis-en une autre.',
     tooHeavyTogether: 'Ces photos sont trop lourdes ensemble\u202f: retires-en une.',
@@ -381,6 +382,8 @@ const CHECK: Record<CheckCode, string> = {
  */
 export const draftQuestions = {
   servings: { strong: 'Pour combien de parts\u202f?', after: ' Ce n’était pas écrit.' },
+  // Proposé : une recette qu'on écrit soi-même n'a rien eu à lire.
+  servingsToWrite: { strong: 'Pour combien de parts\u202f?', after: '' },
   // Proposé : la spec dit « La crème : laquelle ? », mais la ligne n'a pas de genre.
   confirmFood: (line: string): Said => ({ strong: `«\u00a0${line}\u00a0»\u202f: lequel de ces aliments\u202f?`, after: '' }),
   // Proposé : sans aucun aliment à proposer, on cherche d'emblée.

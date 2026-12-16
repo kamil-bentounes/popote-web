@@ -18,7 +18,7 @@ const single = (count: number) => plurals.select(count) === 'one'
 const portions = (count: number) => (single(count) ? 'une part' : `${number.format(count)} parts`)
 
 /** « lasagnes », « soupe de potiron » : le nom d'un plat ou d'un aliment au milieu d'une phrase, sans sa majuscule ; un sigle la garde. */
-const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
+export const inSentence = (name: string) => (/^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLocaleLowerCase('fr') + name.slice(1))
 /** « de granola », « d’ananas » : le nom d'un aliment dans une phrase. */
 const of = (name: string) => {
   const lower = inSentence(name)

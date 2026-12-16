@@ -11,10 +11,17 @@ export const SERVINGS: NumberBounds = { low: 1, lowExcluded: false, high: 20, wh
 export const MINUTES: NumberBounds = { low: 1, lowExcluded: false, high: 2880, whole: true }
 export const QUANTITY: NumberBounds = { low: 0, lowExcluded: true, high: 100_000, whole: false }
 
-/** « 1,5 » comme « 1.5 » ; un champ vide ou qui n'est pas un nombre ne l'est pas. */
+// « 1/2 », « 1 1/2 » : une fraction comme une recette l'écrit, sur des entiers.
+const FRACTION = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/
+
+/** « 1,5 » comme « 1.5 », « 1/2 » comme « 0,5 » ; un champ vide ou qui n'est pas un nombre ne l'est pas. */
 export function parseNumber(text: string): number {
   const trimmed = text.trim()
-  return trimmed === '' ? Number.NaN : Number(trimmed.replace(',', '.'))
+  if (trimmed === '') return Number.NaN
+  const fraction = FRACTION.exec(trimmed)
+  if (fraction === null) return Number(trimmed.replace(',', '.'))
+  const [, whole = '0', numerator, denominator] = fraction
+  return Number(whole) + Number(numerator) / Number(denominator)
 }
 
 export const fits = (value: number, bounds: NumberBounds) =>
