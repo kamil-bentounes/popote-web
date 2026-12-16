@@ -65,7 +65,7 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
 
   it('deux sessions ouvertes : une carte chacune, son nom, son étape, ses parts ; le « … » avant la cuisine seulement', async () => {
     fakeCooking(server, [
-      { ...SUNDAY, recipes: [{ recipe_id: sessionId(9), image_id: null, recipe_servings: 4, servings: 4, title: 'Chili' }] },
+      { ...SUNDAY, retained_servings: 10, recipes: [{ recipe_id: sessionId(9), image_id: null, recipe_servings: 4, servings: 4, title: 'Chili' }] },
       TONIGHT,
     ])
     await opens()
@@ -80,6 +80,15 @@ describe('l’entrée du monde Cuisiner (/cuisiner)', () => {
     expect(tonight).toHaveTextContent('2 parts')
     expect(more('session de dimanche')).toBeInTheDocument()
     expect(within(tonight!).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('une session validée sous sa cible : la carte dit les parts qui seront cuisinées, « 3 parts sur 6 »', async () => {
+    fakeCooking(server, [session(1, { state: 'ready', target_servings: 6, retained_servings: 3 }), session(2, { state: 'ready', target_servings: 1, retained_servings: 0 })])
+    await opens()
+    const [short, empty] = cards()
+    expect(short).toHaveTextContent('3 parts sur 6')
+    expect(short).not.toHaveTextContent('6 parts')
+    expect(empty).toHaveTextContent('0 part sur 1')
   })
 
   it('deux sessions nées le même jour, sans jour prévu : l’heure où chacune est née les sépare, à l’œil comme au lecteur d’écran', async () => {

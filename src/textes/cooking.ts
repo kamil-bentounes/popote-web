@@ -84,6 +84,7 @@ export const cooking = {
     to_store: 'À ranger',
   } satisfies Record<OpenState, string>,
   servings: parts,
+  sessionServings: (retained: number, target: number) => (retained < target ? `${parts(retained)} sur ${target}` : parts(target)),
   more: (session: string) => `Plus d’actions pour la ${session.charAt(0).toLocaleLowerCase('fr')}${session.slice(1)}`,
   newSession: 'Nouvelle session',
   menuOpen: {

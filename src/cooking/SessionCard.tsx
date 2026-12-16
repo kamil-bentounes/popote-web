@@ -48,7 +48,7 @@ export function SessionCard({ session, name, onMore }: SessionCardProps) {
       </div>
       <p className="flex flex-wrap items-center gap-2 text-note">
         <span className="pastille">{texts.state[session.state]}</span>
-        <span>{texts.servings(session.target_servings)}</span>
+        <span>{texts.sessionServings(session.retained_servings, session.target_servings)}</span>
       </p>
       {session.recipes.length > 0 && (
         <ul aria-hidden="true" className="flex gap-1.5">
