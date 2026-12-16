@@ -101,6 +101,24 @@ for (const largeur of [320, 390]) {
   })
 }
 
+test('à 390 px, le nom court d’un plat se lit entier sur sa carte, sur deux lignes s’il le faut (§ 8)', async ({ page, context }, testInfo) => {
+  test.skip(testInfo.project.name === 'pc', SUR_PC)
+  const [lasagnes, ...autres] = FRIGO.places.fridge.dishes
+  const longs = [{ ...lasagnes!, short_name: 'Poêlée express' }, { ...autres[0]!, short_name: 'Curry de pois chiches' }, ...autres.slice(1)]
+  await context.route('**/api/v1/me/fridge', (route) => route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, fridge: { ...FRIGO.places.fridge, dishes: longs } } } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/frigo')
+  const plats = page.getByRole('tabpanel').getByRole('list', { name: 'Les plats' })
+  await expect(plats.getByRole('link', { name: /^Curry de pois chiches,/ })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+
+  const coupes = await plats.locator('a [aria-hidden] > span > span:first-child').evaluateAll((noms) =>
+    noms.filter((nom) => nom.scrollWidth > nom.clientWidth || getComputedStyle(nom).textOverflow === 'ellipsis').map((nom) => nom.textContent),
+  )
+  expect(coupes).toEqual([])
+  await expectNoHorizontalScroll(page)
+})
+
 test('la fiche d’un plat : Entrée l’ouvre sur sa carte, Échap la ferme et rend le focus à la carte ; 44 px, aucune violation axe', async ({ page, browserName }, testInfo) => {
   const pc = testInfo.project.name === 'pc'
   await page.goto('/frigo')

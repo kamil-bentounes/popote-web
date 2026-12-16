@@ -93,6 +93,31 @@ describe('Dresser (§ 12.1)', () => {
     expect(lasagnes.textContent).not.toContain('selon vos objectifs')
   })
 
+  it('un partage posé à la main ne dit pas « parts égales » : 39 pour Sam, 1 pour Léa', async () => {
+    open([recipe(LASAGNES, { by_goals: false, containers: 40, estimated_g: 1410, split: { [SAM_ID]: 39, [LEA_ID]: 1 } })])
+
+    const lasagnes = await card('Lasagnes · 40 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 39 × 35 g · Léa : 45 g · estimé'))).toBeInTheDocument()
+  })
+
+  it('des barquettes d’un gramme d’écart se comptent par poids, pas une à une', async () => {
+    open()
+    const unequal = recipe(LASAGNES, {
+      by_goals: false,
+      containers: 40,
+      estimated_g: 1410,
+      split: { [SAM_ID]: 39, [LEA_ID]: 1 },
+      shares: [
+        { person_id: SAM_ID, grams: [...Array<number>(10).fill(36), ...Array<number>(29).fill(35)] },
+        { person_id: LEA_ID, grams: [35] },
+      ],
+    })
+    server.use(http.get(`${API}/cooking-sessions/${ID}/dressing`, () => HttpResponse.json({ recipes: [unequal], version: 7 })))
+
+    const lasagnes = await card('Lasagnes · 40 barquettes')
+    expect(within(lasagnes).getByText(phrase('Sam : 10 × 36 g + 29 × 35 g · Léa : 35 g · estimé'))).toBeInTheDocument()
+  })
+
   it('le complément de l’appelant : une information, rien n’est créé', async () => {
     const { api } = open([recipe(LASAGNES, { complement: { food: 'skyr', grams: 100 } })])
 

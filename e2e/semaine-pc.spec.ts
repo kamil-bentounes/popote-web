@@ -263,13 +263,15 @@ test('à 900 et 1440 px, le frigo ouvert en trois colonnes, sans onglets ; à 89
   await expect(page.getByRole('region', { name: 'Congélateur' })).toHaveCount(0)
 })
 
-test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son cadre, au frigo comme au placard, sans sortir du placard', async ({ page, context }, info) => {
+test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son cadre, sous son ruban, au frigo comme au placard, sans sortir du placard', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'pc', HORS_PC)
   await simuleLeFrigo(context)
   const jambon = { product_id: '00000000-0000-4000-8000-0000000000eb', label: 'Jambon blanc', quantity: 5, unit: 'tranches', due_on: null, to_check: false }
   const sauce = { product_id: '00000000-0000-4000-8000-0000000000ec', label: 'Sauce Worcestershire', quantity: 1, unit: 'flacon', due_on: null, to_check: false }
+  // Un nom trop long pour l'étiquette se coupe proprement ; sa quantité reste dessus (§ 8).
+  const bocal = { product_id: '00000000-0000-4000-8000-0000000000ed', label: 'Sauce tomate basilic bio en bocal de verre recyclable 750 g', quantity: 99999, unit: 'g', due_on: null, to_check: false }
   await context.route('**/api/v1/me/fridge', (route) =>
-    route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, pantry: { products: [jambon, sauce, ...FRIGO.places.pantry.products] } } } }),
+    route.fulfill({ json: { ...FRIGO, places: { ...FRIGO.places, pantry: { products: [jambon, sauce, bocal, ...FRIGO.places.pantry.products] } } } }),
   )
   await page.goto('/frigo')
   await expect(page.getByRole('region', { name: 'Placard' }).getByRole('button', { name: 'Jambon blanc 5\u00a0tranches' })).toBeVisible()
@@ -281,6 +283,20 @@ test('à 900, 1366 et 1440 px, chaque étiquette d’un produit tient dans son c
       etiquettes.filter((etiquette) => etiquette.scrollWidth > etiquette.clientWidth).map((etiquette) => etiquette.textContent),
     )
     expect(debordent, `à ${largeur} px`).toEqual([])
+    // Le dessin d'une étiquette du placard (nom, quantité) commence sous son ruban, au bas de sa marge, et finit avant son bord.
+    const horsDeLEtiquette = await page
+      .getByRole('region', { name: 'Placard' })
+      .locator('[data-product-id]')
+      .evaluateAll((etiquettes) =>
+        etiquettes
+          .filter((etiquette) => {
+            const cadre = etiquette.getBoundingClientRect()
+            const texte = etiquette.querySelector('[aria-hidden="true"]')!.getBoundingClientRect()
+            return texte.top < cadre.top + parseFloat(getComputedStyle(etiquette).paddingTop) - 0.5 || texte.bottom > cadre.bottom + 0.5
+          })
+          .map((etiquette) => etiquette.textContent),
+      )
+    expect(horsDeLEtiquette, `à ${largeur} px`).toEqual([])
     const horsDuPlacard = await page
       .getByRole('region', { name: 'Placard' })
       .locator('li:has([data-product-id])')

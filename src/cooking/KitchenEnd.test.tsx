@@ -38,8 +38,8 @@ const RECIPES = [
 const NO_PANTRY: PantryCard = { items: [], uncountable: 0 }
 const PANTRY: PantryCard = {
   items: [
-    { food_id: ONIONS, label: 'Oignons', measure: 'count', before: 5, after: 2 },
-    { food_id: FLOUR, label: 'Farine', measure: 'mass', before: 500, after: 200 },
+    { food_id: ONIONS, label: 'Oignons', measure: 'count', before: 5, after: 2, volume: false },
+    { food_id: FLOUR, label: 'Farine', measure: 'mass', before: 500, after: 200, volume: false },
   ],
   uncountable: 2,
 }
@@ -175,6 +175,18 @@ describe('la pause (§ 11.6)', () => {
     await user.click(await screen.findByRole('button', { name: 'Reprendre' }))
 
     await waitFor(() => expect(said()).toBe('« Reprendre » n’est pas parti. Réessaie.'))
+    expect(within(await paused()).getByText(phrase(PAUSED))).toBeInTheDocument()
+  })
+
+  it('« Reprendre » sans personne en cuisine, par qui n’en est pas : la bulle dit qu’un cuisinier revient d’abord, la pause reste', async () => {
+    const { user } = open({
+      screens: { me: kitchen({ session_state: 'paused', my_cook_id: null, current: null }) },
+      onResume: () => problem(409, 'personne_en_cuisine'),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Reprendre' }))
+
+    await waitFor(() => expect(said()).toBe('Personne n’est en cuisine : un cuisinier dit d’abord « Je suis là ! ».'))
     expect(within(await paused()).getByText(phrase(PAUSED))).toBeInTheDocument()
   })
 

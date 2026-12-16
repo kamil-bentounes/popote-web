@@ -192,6 +192,8 @@ export class MonthWorld {
   private readonly brands = new Map<string, ReturnType<typeof pastilleOf>>()
   private readonly suggestions: Schemas['Suggestion'][] = []
   private readonly transfers: HeldTransfer[]
+  /** Le jour du dernier « Lui rappeler », par virement : un seul par jour. */
+  private readonly remindedOn = new Map<string, string>()
   /** Les virements que la prochaine lecture de la banque trouvera, avec leur jour. */
   private readonly arriving = new Map<string, string>()
   /** Léa a quitté le foyer : le budget attend qu'ils soient de nouveau deux. */
@@ -365,6 +367,8 @@ export class MonthWorld {
       const transfer = this.transfers.find(({ id }) => id === transferId)
       if (transfer === undefined) return problem(404, 'virement_introuvable')
       if (transfer.person.first_name === me.firstName) return problem(403, 'rappel_de_soi')
+      if (this.remindedOn.get(transferId) === this.today) return problem(429, 'rappel_deja_envoye')
+      this.remindedOn.set(transferId, this.today)
       return { status: 201, json: { reminded_on: this.today } satisfies Answer<'/api/v1/budget/transfers/{virement_id}/reminders', 'post', 201> }
     }
     return problem(404, 'introuvable')
@@ -884,6 +888,7 @@ export class MonthWorld {
       ...transfer,
       amount: euros(transfer.amount.amount_cents - advanced),
       person: { ...transfer.person, is_me: transfer.person.first_name === me.firstName },
+      reminded_today: this.remindedOn.get(transfer.id) === this.today,
     }
   }
 
@@ -1149,6 +1154,7 @@ export class MonthWorld {
       announced_source: null,
       received: euros(receivedOn === null ? 0 : cents),
       received_on: receivedOn,
+      reminded_today: false,
       shortfalls: [],
     }
   }

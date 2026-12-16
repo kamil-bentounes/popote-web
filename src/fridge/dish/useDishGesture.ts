@@ -14,6 +14,7 @@ import {
   type GestureRequest,
   type GestureWrite,
 } from '../../api/ressources/dish'
+import type { MembreDuFoyer } from '../../api/ressources/foyer'
 import { fridgeKey } from '../../api/ressources/fridge'
 import { changeMeal, MealRefused, type MealChange } from '../../api/ressources/meals'
 import { weekOptions } from '../../api/ressources/week'
@@ -58,7 +59,7 @@ function frozenUntil(write: GestureWrite, dish: DishDetail | null): string | nul
 }
 
 /** Ce que Popote dit d'un geste fait ; une sortie dit aussi les repas trop lointains qu'elle a vidés (§ 4.6). */
-function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, today: string): Phrase {
+function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, today: string, members: readonly MembreDuFoyer[]): Phrase {
   const count = write.parts.length
   switch (write.gesture) {
     case 'eat':
@@ -69,7 +70,7 @@ function donePhrase(write: GestureWrite, { dish, releasedMeals }: GestureDone, t
       return texts.done.discard()
     case 'take_out': {
       const phrase = texts.done.take_out(count)
-      return releasedMeals.length === 0 ? phrase : { ...phrase, after: ` ${texts.leaves(releasedMeals.length, mealsLeft(releasedMeals, today))}` }
+      return releasedMeals.length === 0 ? phrase : { ...phrase, after: ` ${texts.leaves(releasedMeals.length, mealsLeft(releasedMeals, today, members))}` }
     }
     case 'freeze':
       return texts.done.freeze(count, frozenUntil(write, dish))
@@ -93,7 +94,7 @@ const firstToken = (dish: DishDetail | null, among?: readonly string[]): Landing
  */
 export function useDishGesture(
   dishId: string,
-  { today, land, closeChoice }: { today: string; land: (landing: Landing) => void; closeChoice: () => void },
+  { today, members, land, closeChoice }: { today: string; members: readonly MembreDuFoyer[]; land: (landing: Landing) => void; closeChoice: () => void },
 ) {
   const queryClient = useQueryClient()
   const online = useEnLigne()
@@ -145,7 +146,7 @@ export function useDishGesture(
       setFailure(null)
       if (outcome.kind === 'done' && sent.kind === 'gesture') {
         await show(outcome.done.dish)
-        setSaid(donePhrase(sent.write, outcome.done, today))
+        setSaid(donePhrase(sent.write, outcome.done, today, members))
         const { gestureId, releasedMeals, offers } = outcome.done
         setUndoable(gestureId === null ? null : { gestureId, releasedMeals: releasedMeals.length })
         setOffers(offers)

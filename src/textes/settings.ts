@@ -15,7 +15,6 @@ const inDays = (days: number) => `${count(days)} jour${days > 1 ? 's' : ''}`
 export const settings = {
   title: 'Réglages',
   back: 'Retour',
-  household: (name: string) => `Foyer ${name}`,
   unnamed: 'Sans prénom',
   bubble: { strong: 'Tout se règle ici.', after: 'Ou dis-le-moi, je le fais.' },
 
@@ -324,7 +323,7 @@ export const settings = {
         micro_ondes: 'Micro-ondes',
         plaques: 'Plaques',
         robot_cuiseur: 'Robot cuiseur',
-        friteuse_sans_huile: 'Friteuse sans huile',
+        friteuse_sans_huile: 'Friteuse à air',
         mixeur: 'Mixeur',
         cuiseur_vapeur: 'Cuiseur vapeur',
         autocuiseur: 'Autocuiseur',

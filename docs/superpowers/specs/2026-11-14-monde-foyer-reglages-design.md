@@ -85,7 +85,7 @@ du propriétaire du 14/11 y sont appliqués.
 
 ## 4. Les réglages (`/reglages`)
 
-En haut : l'avatar de la personne, son prénom, et « Foyer Sam et Léa » (le nom du foyer) avec les deux avatars.
+En haut : l'avatar de la personne, son prénom, et « Sam et Léa » (le nom du foyer, le même partout, § 8) avec les deux avatars.
 Popote : « **Tout se règle ici.** Ou dis-le-moi, je le fais. »
 
 Six cartes, deux par ligne ; chacune dit son état en une ligne, rendue par l'API (R1) :
