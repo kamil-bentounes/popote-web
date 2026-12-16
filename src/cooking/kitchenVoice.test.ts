@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RecipeSheet } from '../api/ressources/recipes'
-import { addressesPopote, lineFor, understood } from './kitchenVoice'
+import { addressesPopote, lineFor, linesNamedIn, understood } from './kitchenVoice'
 
 describe('les phrases de la cuisine (§ 11.5), une liste fixe', () => {
   it.each([
@@ -87,5 +87,31 @@ describe('la ligne d’ingrédient demandée', () => {
     expect(lineFor('lait', [line(1, 'lait de coco', 'lait de coco')])?.rank).toBe(1)
     expect(lineFor('coco', lines)).toBeUndefined()
     expect(lineFor('farine', lines)).toBeUndefined()
+  })
+})
+
+describe('linesNamedIn', () => {
+  const line = (rank: number, text: string, name: string | null) => ({ rank, text, food: name === null ? null : { name } })
+  const lines = [
+    line(1, '200 g de riz', 'riz blanc, cru'),
+    line(2, '40 cl de lait de coco', 'lait de coco'),
+    line(3, '1 oignon', 'oignon, cru'),
+    line(4, 'sel', null),
+    line(5, '2 œufs', 'œuf, cru'),
+  ]
+  const ranks = (text: string) => linesNamedIn(text, lines).map(({ rank }) => rank)
+
+  it.each([
+    ['Émincer l’oignon.', [3]],
+    ['Émince les oignons, puis sale.', [3]],
+    ['Rincer le riz, puis le cuire dans le lait de coco.', [1, 2]],
+    ['Ajouter le sel et les œufs battus.', [4, 5]],
+    ['Mélanger.', []],
+  ])('« %s »', (text, expected) => {
+    expect(ranks(text)).toEqual(expected)
+  })
+
+  it('un bout de mot ne nomme pas une ligne', () => {
+    expect(ranks('Saler et poivrer, puis servir en riant.')).toEqual([])
   })
 })
