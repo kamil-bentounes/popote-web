@@ -49,7 +49,8 @@ test('la semaine : le bandeau s’ouvre sur aujourd’hui, chaque cible fait 44 
   await page.waitForFunction(() => document.querySelector('[data-entree="en-cours"]') === null)
 
   const bandeau = page.getByRole('navigation', { name: 'Les jours' })
-  const aujourdhui = bandeau.getByRole('button', { name: 'dimanche 15, midi : rien de prévu, soir : prévu' })
+  // Le midi est passé sans note : la pastille le dit comme la liste.
+  const aujourdhui = bandeau.getByRole('button', { name: 'dimanche 15, midi : pas noté, soir : prévu' })
   await expect(aujourdhui).toHaveAttribute('aria-current', 'date')
   // Les sept jours d'avant sont à gauche, hors de la vue : aujourd'hui est la première pastille visible.
   await expect(aujourdhui).toBeInViewport()
